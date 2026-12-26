@@ -76,7 +76,6 @@ internal class ChatAccumulatorCompletionHandlers(
             failureErrorCategory = ChatInferenceErrorCategory.GENERIC
             failureKind = ChatInferenceFailureKind.TOOL_BLOCKED
             failureCorrelationId = null
-            failureProviderDetail = null
             isComplete = true
             currentState = MessageState.COMPLETE
         }
@@ -88,7 +87,6 @@ internal class ChatAccumulatorCompletionHandlers(
             failureErrorCategory = failure.category
             failureKind = failure.kind
             failureCorrelationId = failure.correlationId
-            failureProviderDetail = null
             isComplete = true
             currentState = MessageState.COMPLETE
         }

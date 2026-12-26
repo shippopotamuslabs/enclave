@@ -615,7 +615,6 @@ class ChatGenerationAccumulatorManagerTest {
             assertFalse(snapshot.content.contains("temporarily unavailable"))
             assertEquals(ChatInferenceErrorCategory.TRANSPORT_FAILURE, snapshot.failureErrorCategory)
             assertEquals(ChatInferenceFailureKind.TRANSPORT_FAILURE, snapshot.failureKind)
-            assertNull(snapshot.failureProviderDetail)
             assertEquals(MessageState.COMPLETE, snapshot.messageState)
         }
 
@@ -643,7 +642,6 @@ class ChatGenerationAccumulatorManagerTest {
             val snapshot = result.messages.getValue(MessageId("assistant"))
             assertEquals(ChatInferenceErrorCategory.RATE_LIMITED, snapshot.failureErrorCategory)
             assertEquals(ChatInferenceFailureKind.RATE_LIMITED, snapshot.failureKind)
-            assertNull(snapshot.failureProviderDetail)
             assertEquals("", snapshot.content)
             assertEquals(MessageState.COMPLETE, snapshot.messageState)
         }

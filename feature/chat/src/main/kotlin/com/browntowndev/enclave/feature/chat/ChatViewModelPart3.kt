@@ -138,7 +138,12 @@ fun ChatViewModel.onSendMessage() {
     }
 }
 
-/** ENC-1073: drop one queued notice (Ok / dismiss / after Upgrade navigation). */
+/** Hide the inline error card while keeping the message's failed status and Retry affordance. */
+fun ChatViewModel.dismissChatNoticeCard(noticeId: Long) {
+    mutableNoticeQueueFlow().value = ChatNoticeQueue.dismissCard(noticeQueue, noticeId)
+}
+
+/** Drop one queued notice completely (after navigating to Settings, picking another model, or retrying). */
 fun ChatViewModel.dismissChatNotice(noticeId: Long) {
     mutableNoticeQueueFlow().value = ChatNoticeQueue.remove(noticeQueue, noticeId)
 }
@@ -153,18 +158,16 @@ fun ChatViewModel.retryChatNotice(noticeId: Long) {
     val retryText = notice.retryText
     // Never clobber an in-progress draft, staged attachments, or a running
     // generation: the notice dismisses and nothing sends (ENC-1073).
-    if (retryText == null || !canRetryNotice()) return
+    val canRetry =
+        !uiState.value.isGenerating &&
+            chatInputCoordinator.inputText.value.isBlank() &&
+            chatInputCoordinator.selectedImageUris.value.isEmpty() &&
+            chatInputCoordinator.selectedFileText.value == null &&
+            chatInputCoordinator.selectedFileName.value == null
+    if (retryText == null || !canRetry) return
     chatInputCoordinator.onInputChange(retryText)
     onSendMessage()
 }
-
-/** Retry sends only into an idle, empty input with nothing staged (ENC-1073). */
-private fun ChatViewModel.canRetryNotice(): Boolean =
-    !uiState.value.isGenerating &&
-        chatInputCoordinator.inputText.value.isBlank() &&
-        chatInputCoordinator.selectedImageUris.value.isEmpty() &&
-        chatInputCoordinator.selectedFileText.value == null &&
-        chatInputCoordinator.selectedFileName.value == null
 
 internal fun ChatViewModel.councilSeatOverridesBySlot():
     Map<ModelType, ChatModelOverride> =

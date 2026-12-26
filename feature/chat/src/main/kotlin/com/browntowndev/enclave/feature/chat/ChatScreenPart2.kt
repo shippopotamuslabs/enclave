@@ -75,8 +75,6 @@ internal fun ChatScreenScaffold(
         },
         overlayTopBar = true,
         horizontalPadding = 0.dp,
-        snackbarHostState = args.noticeHolder.hostState,
-        snackbarHost = chatNoticeSnackbarHostSlot(args.noticeHolder),
     ) { chrome ->
         ChatMessageArea(
             uiState = uiState,
@@ -123,6 +121,12 @@ internal fun androidx.compose.foundation.layout.ColumnScope.ChatMessageArea(
             onNavigateToSettings = callbacks.onNavigateToSettings,
             onStatsClick = callbacks.onStatsClick,
             onCouncilSeatClick = callbacks.onCouncilSeatClick,
+            turnErrorsByMessageId =
+                uiState.pendingNotices
+                    .mapNotNull { notice -> notice.targetMessageId?.let { it to notice.toRowUi() } }
+                    .toMap(),
+            onTurnErrorAction = callbacks.onTurnErrorAction,
+            onTurnErrorDismiss = callbacks.onTurnErrorDismiss,
         )
         InFeatureOptionalPackSlot(
             prompt = uiState.optionalPackPrompt,

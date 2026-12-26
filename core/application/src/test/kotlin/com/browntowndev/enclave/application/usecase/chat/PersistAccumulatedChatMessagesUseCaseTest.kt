@@ -13,6 +13,7 @@ import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
 import com.browntowndev.enclave.domain.model.chat.Mode
 import com.browntowndev.enclave.domain.model.chat.WebSearchSource
+import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -341,5 +342,56 @@ class PersistAccumulatedChatMessagesUseCaseTest {
 
             val thrown = assertThrows<AssertionError> { persistUseCase(manager) }
             assertSame(error, thrown)
+        }
+
+    @Test
+    fun `failed and blocked turns persist zero error copy and partial streams keep only streamed text`() =
+        runTest {
+            val failedRepo = FakeChatPort()
+            val failedManager = manager(failedRepo)
+            failedManager.reduce(
+                MessageGenerationState.Failed(
+                    error = ProvidedInferenceException.Upstream(502, "upstream_error"),
+                    modelType = ModelType.DEFAULT,
+                ),
+            )
+            persistUseCase(failedRepo)(failedManager)
+            assertEquals("", failedRepo.persistAllMessageDataCalls.single().content)
+
+            val unknownRepo = FakeChatPort()
+            val unknownManager = manager(unknownRepo)
+            unknownManager.reduce(
+                MessageGenerationState.Failed(
+                    error = IllegalStateException("internal stack secret"),
+                    modelType = ModelType.DEFAULT,
+                ),
+            )
+            persistUseCase(unknownRepo)(unknownManager)
+            assertEquals("", unknownRepo.persistAllMessageDataCalls.single().content)
+
+            val blockedRepo = FakeChatPort()
+            val blockedManager = manager(blockedRepo)
+            blockedManager.reduce(
+                MessageGenerationState.Blocked(
+                    reason = "Safety policy triggered",
+                    modelType = ModelType.DEFAULT,
+                ),
+            )
+            persistUseCase(blockedRepo)(blockedManager)
+            val blockedContent = blockedRepo.persistAllMessageDataCalls.single().content
+            assertEquals("", blockedContent)
+            assertFalse(blockedContent.contains("[Blocked:"))
+
+            val partialRepo = FakeChatPort()
+            val partialManager = manager(partialRepo)
+            partialManager.reduce(MessageGenerationState.GeneratingText("Partial answer", ModelType.DEFAULT))
+            partialManager.reduce(
+                MessageGenerationState.Failed(
+                    error = ProvidedInferenceException.StreamEndedUnexpectedly(),
+                    modelType = ModelType.DEFAULT,
+                ),
+            )
+            persistUseCase(partialRepo)(partialManager)
+            assertEquals("Partial answer", partialRepo.persistAllMessageDataCalls.single().content)
         }
 }

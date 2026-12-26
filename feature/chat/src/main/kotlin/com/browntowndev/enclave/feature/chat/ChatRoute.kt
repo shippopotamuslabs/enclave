@@ -18,6 +18,7 @@ import com.browntowndev.enclave.core.ui.cac.openGitHubUrl
 import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackActions
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
+import com.browntowndev.enclave.feature.chat.mapping.ChatTurnErrorAction
 import com.browntowndev.enclave.feature.chat.stats.ChatStatsBottomSheet
 import com.browntowndev.enclave.feature.chat.stats.ResponseStatsBottomSheet
 
@@ -195,8 +196,8 @@ private fun ChatScreenRouteContent(
             onShareTurn = viewModel::onShareTurn, onShareFullChat = viewModel::onShareFullChat,
             onDismissShareSheet = viewModel::onDismissShareSheet, onStatsClick = { viewModel.onResponseStatsClick(MessageId(it)) },
             onViewChatStatsClick = viewModel::onChatStatsClick, onNavigateToSettings = nav.onNavigateToSettings,
-            onNoticeRetry = viewModel::retryChatNotice, onNoticeDismiss = viewModel::dismissChatNotice, // ENC-1073
-            onNoticeUpgrade = { noticeId -> viewModel.dismissChatNotice(noticeId); nav.onNavigateToSettings() },
+            onTurnErrorAction = { noticeId, action -> handleTurnErrorAction(viewModel, nav, noticeId, action) },
+            onTurnErrorDismiss = viewModel::dismissChatNoticeCard,
             onNavigateToWorkbench = { viewModel.onCacWorkbenchClick(nav.onNavigateToWorkbench) },
             optionalPackActions =
                 InFeatureOptionalPackActions(
@@ -216,6 +217,27 @@ private fun ChatScreenRouteContent(
                     ),
                 ),
         )
+    }
+}
+
+private fun handleTurnErrorAction(
+    viewModel: ChatViewModel,
+    nav: ChatRouteNavCallbacks,
+    noticeId: Long,
+    action: ChatTurnErrorAction,
+) {
+    when (action) {
+        ChatTurnErrorAction.OPEN_SETTINGS,
+        ChatTurnErrorAction.UPGRADE,
+        -> {
+            viewModel.dismissChatNotice(noticeId)
+            nav.onNavigateToSettings()
+        }
+        ChatTurnErrorAction.PICK_ANOTHER_MODEL -> {
+            viewModel.dismissChatNotice(noticeId)
+            viewModel.onOtherClick()
+        }
+        ChatTurnErrorAction.RETRY -> viewModel.retryChatNotice(noticeId)
     }
 }
 

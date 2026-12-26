@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.feature.chat
 
 import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
+import com.browntowndev.enclave.feature.chat.mapping.ChatTurnErrorAction
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -8,98 +9,99 @@ import org.junit.jupiter.api.Test
 
 class ChatNoticeTest {
     @Test
-    fun `provider down kinds map to plain copy with Retry`() {
-        val kinds =
-            listOf(
-                ChatInferenceFailureKind.PROVIDER_UNAVAILABLE,
-                ChatInferenceFailureKind.PROVIDER_UNAVAILABLE_RETRY_EXHAUSTED,
-                ChatInferenceFailureKind.TRANSPORT_FAILURE,
-            )
-        kinds.forEach { kind ->
-            assertEquals("This model's providers are unavailable right now.", ChatNoticeMapper.messageFor(kind), kind.name)
-            assertEquals(ChatNoticeAction.RETRY, ChatNoticeMapper.actionFor(kind), kind.name)
-        }
-    }
-
-    @Test
-    fun `subtitle carries the copy hint under the snackbar title`() {
-        // Provider kinds: snackbar title plus their existing hint as subtitle.
-        val providerHint = "Check your API key, base URL, and account credits in Settings, then try again."
+    fun `provider down kinds map to Pick another model`() {
         listOf(
             ChatInferenceFailureKind.PROVIDER_UNAVAILABLE,
             ChatInferenceFailureKind.PROVIDER_UNAVAILABLE_RETRY_EXHAUSTED,
         ).forEach { kind ->
-            val notice = ChatNoticeMapper.noticeFor(1L, kind, "hi")
-            assertEquals("This model's providers are unavailable right now.", notice.message, kind.name)
-            assertEquals(providerHint, notice.subtitle, kind.name)
-        }
-        assertEquals(
-            "Try again in a few moments.",
-            ChatNoticeMapper.subtitleFor(ChatInferenceFailureKind.TRANSPORT_FAILURE),
-        )
-        assertEquals(
-            "Please try again. If you use a cloud provider, check your API key and settings.",
-            ChatNoticeMapper.subtitleFor(ChatInferenceFailureKind.GENERIC),
-        )
-        assertEquals("Something went wrong.", ChatNoticeMapper.messageFor(ChatInferenceFailureKind.GENERIC))
-        assertEquals(
-            "Check your Enclave Cloud plan in Settings, or wait for your monthly allowance to reset, then try again.",
-            ChatNoticeMapper.subtitleFor(ChatInferenceFailureKind.ALLOWANCE_EXHAUSTED),
-        )
-        // Kinds without a hint show the title line only.
-        assertNull(ChatNoticeMapper.subtitleFor(ChatInferenceFailureKind.BUSY))
-        assertNull(ChatNoticeMapper.subtitleFor(ChatInferenceFailureKind.DECRYPT_FAILURE))
-    }
-
-    @Test
-    fun `allowance exhausted maps to Upgrade with existing usage copy`() {
-        assertEquals(ChatNoticeAction.UPGRADE, ChatNoticeMapper.actionFor(ChatInferenceFailureKind.ALLOWANCE_EXHAUSTED))
-        val message = ChatNoticeMapper.messageFor(ChatInferenceFailureKind.ALLOWANCE_EXHAUSTED)
-        assertTrue(message.startsWith("Monthly inference allowance exhausted."), message)
-    }
-
-    @Test
-    fun `non-transient kinds offer Ok only`() {
-        assertNull(ChatNoticeMapper.actionFor(ChatInferenceFailureKind.AUTH_FAILURE))
-        assertNull(ChatNoticeMapper.actionFor(ChatInferenceFailureKind.PROMPT_TOO_LARGE))
-        assertNull(ChatNoticeMapper.actionFor(ChatInferenceFailureKind.DECRYPT_FAILURE))
-    }
-
-    @Test
-    fun `notice copy never carries raw kind or status text`() {
-        ChatInferenceFailureKind.entries.forEach { kind ->
-            val message = ChatNoticeMapper.messageFor(kind)
-            assertTrue("kind=" !in message, "$kind: $message")
-            assertTrue("502" !in message, "$kind: $message")
-            assertTrue("Agent loop failed" !in message, "$kind: $message")
-            assertTrue("upstream_error" !in message, "$kind: $message")
+            assertEquals("This model is unavailable", ChatNoticeMapper.titleFor(kind), kind.name)
+            assertEquals(ChatTurnErrorAction.PICK_ANOTHER_MODEL, ChatNoticeMapper.actionFor(kind), kind.name)
         }
     }
 
     @Test
-    fun `queue keeps arrival order and dedupes by id`() {
+    fun `credential vault kind maps to Open Settings`() {
+        val notice =
+            ChatNoticeMapper.noticeFor(
+                id = 1L,
+                kind = ChatInferenceFailureKind.CREDENTIAL_VAULT_REQUIRED,
+                retryText = "hi",
+            )
+        assertEquals("Can't access this provider's key", notice.title)
+        assertEquals(ChatTurnErrorAction.OPEN_SETTINGS, notice.action)
+    }
+
+    @Test
+    fun `allowance exhausted maps to Upgrade`() {
+        assertEquals(ChatTurnErrorAction.UPGRADE, ChatNoticeMapper.actionFor(ChatInferenceFailureKind.ALLOWANCE_EXHAUSTED))
+        assertEquals("Monthly cloud limit reached", ChatNoticeMapper.titleFor(ChatInferenceFailureKind.ALLOWANCE_EXHAUSTED))
+    }
+
+    @Test
+    fun `partial stream overrides title and body to keep partial output`() {
+        val notice =
+            ChatNoticeMapper.noticeFor(
+                id = 9L,
+                kind = ChatInferenceFailureKind.TRANSPORT_FAILURE,
+                retryText = "hi",
+                targetMessageId = "assistant-1",
+                isPartialStream = true,
+            )
+        assertEquals("The response didn't finish", notice.title)
+        assertTrue(notice.body.contains("partial text stays above"))
+        assertEquals(ChatTurnErrorAction.RETRY, notice.action)
+        assertEquals("assistant-1", notice.targetMessageId)
+    }
+
+    @Test
+    fun `queue keeps arrival order, dismisses card without removing retry state, and removes by id`() {
         val first = ChatNoticeMapper.noticeFor(1L, ChatInferenceFailureKind.TRANSPORT_FAILURE, "hi")
         val second = ChatNoticeMapper.noticeFor(2L, ChatInferenceFailureKind.ALLOWANCE_EXHAUSTED, null)
         var queue = ChatNoticeQueue.enqueue(emptyList(), listOf(first))
-        queue = ChatNoticeQueue.enqueue(queue, listOf(second, first.copy(message = "duplicate")))
+        queue = ChatNoticeQueue.enqueue(queue, listOf(second, first.copy(title = "duplicate")))
         assertEquals(listOf(first, second), queue)
-        assertEquals(listOf(second), ChatNoticeQueue.remove(queue, first.id))
+
+        val dismissed = ChatNoticeQueue.dismissCard(queue, first.id)
+        assertTrue(dismissed.first().cardDismissed)
+        assertEquals(first.retryText, dismissed.first().retryText)
+
+        assertEquals(listOf(second), ChatNoticeQueue.remove(dismissed, first.id))
     }
 
     @Test
-    fun `retry text is kept blank-free`() {
-        val notice = ChatNoticeMapper.noticeFor(7L, ChatInferenceFailureKind.GENERIC, "  ")
-        assertNull(notice.retryText)
-        assertNull(notice.action)
-    }
-
-    @Test
-    fun `retry kind with null or blank retry text offers Ok only`() {
+    fun `retry kind with null or blank retry text suppresses Retry action`() {
         assertNull(ChatNoticeMapper.noticeFor(1L, ChatInferenceFailureKind.TRANSPORT_FAILURE, null).action)
         assertNull(ChatNoticeMapper.noticeFor(2L, ChatInferenceFailureKind.GENERIC, "  ").action)
         assertEquals(
-            ChatNoticeAction.RETRY,
+            ChatTurnErrorAction.RETRY,
             ChatNoticeMapper.noticeFor(3L, ChatInferenceFailureKind.GENERIC, "try again").action,
         )
+    }
+
+    @Test
+    fun `partial stream preserves non-retry action copy and unknown reference copy`() {
+        val allowance =
+            ChatNoticeMapper.noticeFor(
+                id = 10L,
+                kind = ChatInferenceFailureKind.ALLOWANCE_EXHAUSTED,
+                retryText = "hi",
+                isPartialStream = true,
+            )
+        assertEquals("Monthly cloud limit reached", allowance.title)
+        assertEquals(ChatTurnErrorAction.UPGRADE, allowance.action)
+        assertTrue(allowance.body.contains("Upgrade your plan"))
+        assertTrue(allowance.body.contains("partial text stays above"))
+
+        val unknown =
+            ChatNoticeMapper.noticeFor(
+                id = 11L,
+                kind = ChatInferenceFailureKind.UNKNOWN,
+                retryText = "hi",
+                isPartialStream = true,
+                correlationId = "ABCD-2345",
+            )
+        assertTrue(unknown.body.contains("share the reference below"))
+        assertTrue(unknown.body.contains("partial text stays above"))
+        assertEquals("ABCD-2345", unknown.correlationId)
     }
 }

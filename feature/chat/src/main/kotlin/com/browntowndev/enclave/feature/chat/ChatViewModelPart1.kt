@@ -239,9 +239,10 @@ internal fun ChatViewModel.startChatCoordinators() {
 internal fun ChatViewModel.observeChatFailures() {
     inferenceOrchestrator.promptTooLargeFailures
         .onEach { failure ->
+            // Single inline error surface handles PROMPT_TOO_LARGE messaging (ENC-1113);
+            // only restore the prompt into the input bar for quick editing.
             speechInputCoordinator.onInputChanged(failure.prompt)
             chatInputCoordinator.onInputChange(failure.prompt)
-            chatErrorMessagesChannel().send(R.string.chat_prompt_too_large)
         }.launchIn(vmScope)
 
     inferenceOrchestrator.messageNotSavedFailures

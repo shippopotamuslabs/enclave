@@ -317,8 +317,7 @@ class ChatViewModel
                                 hapticState = accumulator.hapticState,
                             ),
                         )
-                    // ENC-1073: enrol freshly detected failure notices into
-                    // the FIFO queue the snackbar host drains.
+                    // Enrol freshly detected failure notices for the inline error surface.
                     if (reduceResult.newNotices.isNotEmpty()) {
                         _noticeQueue.value = ChatNoticeQueue.enqueue(_noticeQueue.value, reduceResult.newNotices)
                     }

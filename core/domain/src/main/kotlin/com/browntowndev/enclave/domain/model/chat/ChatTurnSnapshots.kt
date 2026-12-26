@@ -32,8 +32,6 @@ data class MessageSnapshot(
     val failureKind: ChatInferenceFailureKind? = null,
     /** Short correlation reference logged with an UNKNOWN failure. */
     val failureCorrelationId: String? = null,
-    /** Sanitized provider detail behind a failed turn; never app-authored copy. */
-    val failureProviderDetail: String? = null,
     /** True when generation completed but final persistence failed (messages not saved). */
     val completedButNotSaved: Boolean = false,
 )

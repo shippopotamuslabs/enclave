@@ -1,65 +1,86 @@
 package com.browntowndev.enclave.feature.chat
 
 import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
+import com.browntowndev.enclave.feature.chat.components.error.ChatTurnErrorRowUi
+import com.browntowndev.enclave.feature.chat.components.error.ChatTurnErrorUi
 import com.browntowndev.enclave.feature.chat.mapping.ChatInferenceErrorCopyMapper
+import com.browntowndev.enclave.feature.chat.mapping.ChatTurnErrorAction
 
 /**
- * Chat-level failure notice (ENC-1073): shown in the screen's snackbar host,
- * never in the transcript. Carries only the plain-language message, the
- * action beside Ok, and the user text to resend on Retry. Raw provider
- * detail, status codes, and exception text never enter this type.
+ * Transient turn-level failure notice queued by the ViewModel and projected into [ChatTurnErrorRowUi].
+ * Never persisted to message storage and never appended as a chat message.
  */
 data class ChatNotice(
     val id: Long,
-    val message: String,
-    val subtitle: String? = null,
-    val action: ChatNoticeAction? = null,
+    val title: String,
+    val body: String,
+    val action: ChatTurnErrorAction? = null,
     val retryText: String? = null,
-)
+    val targetMessageId: String? = null,
+    val isPartialStream: Boolean = false,
+    val correlationId: String? = null,
+    val cardDismissed: Boolean = false,
+) {
+    fun toTurnErrorUi(): ChatTurnErrorUi =
+        ChatTurnErrorUi(
+            id = "turn-error-$id",
+            title = title,
+            body = body,
+            primaryAction = action,
+            correlationId = correlationId,
+        )
 
-/** The single secondary action a notice offers beside Ok (dismiss). */
-enum class ChatNoticeAction {
-    RETRY,
-    UPGRADE,
+    fun toRowUi(): ChatTurnErrorRowUi =
+        ChatTurnErrorRowUi(
+            noticeId = id,
+            statusLabel = if (isPartialStream) "Response stopped early" else "Not sent",
+            canRetry = retryText != null && action != null,
+            cardVisible = !cardDismissed,
+            error = toTurnErrorUi(),
+        )
 }
 
-/**
- * Maps a typed failure kind to snackbar copy and action (ENC-1073).
- * Provider detail is deliberately not passed in: it stays in logs only.
- */
 object ChatNoticeMapper {
-    /** Title line: the provider-down snackbar override, else the copy title. */
-    fun messageFor(kind: ChatInferenceFailureKind): String {
-        val copy = ChatInferenceErrorCopyMapper.copyFor(kind)
-        return copy.snackbarMessage ?: copy.title
-    }
+    fun titleFor(kind: ChatInferenceFailureKind): String =
+        ChatInferenceErrorCopyMapper.copyFor(kind).title
 
-    /** Muted subtitle line: the copy hint, shown under the title (ENC-1073). */
-    fun subtitleFor(kind: ChatInferenceFailureKind): String? =
-        ChatInferenceErrorCopyMapper.copyFor(kind).hint?.takeIf { it.isNotBlank() }
+    fun bodyFor(kind: ChatInferenceFailureKind): String =
+        ChatInferenceErrorCopyMapper.copyFor(kind).body
 
-    fun actionFor(kind: ChatInferenceFailureKind): ChatNoticeAction? =
-        ChatInferenceErrorCopyMapper.copyFor(kind).noticeAction
+    fun actionFor(kind: ChatInferenceFailureKind): ChatTurnErrorAction? =
+        ChatInferenceErrorCopyMapper.copyFor(kind).action
 
+    // ENC-1113 (LongParameterList, 6 params): flat factory preserves named-arg call sites across projector and tests.
+    @Suppress("LongParameterList")
     fun noticeFor(
         id: Long,
         kind: ChatInferenceFailureKind,
         retryText: String?,
+        targetMessageId: String? = null,
+        isPartialStream: Boolean = false,
+        correlationId: String? = null,
     ): ChatNotice {
         val normalizedRetryText = retryText?.takeIf { it.isNotBlank() }
-        val mappedAction = actionFor(kind)
+        val copy = ChatInferenceErrorCopyMapper.copyFor(kind, isPartialStream = isPartialStream)
+        val effectiveAction =
+            if (copy.action == ChatTurnErrorAction.RETRY && normalizedRetryText == null) {
+                null
+            } else {
+                copy.action
+            }
         return ChatNotice(
             id = id,
-            message = messageFor(kind),
-            subtitle = subtitleFor(kind),
-            // A Retry with nothing to resend is a dead action: offer Ok only.
-            action = if (mappedAction == ChatNoticeAction.RETRY && normalizedRetryText == null) null else mappedAction,
+            title = copy.title,
+            body = copy.body,
+            action = effectiveAction,
             retryText = normalizedRetryText,
+            targetMessageId = targetMessageId,
+            isPartialStream = isPartialStream,
+            correlationId = correlationId,
         )
     }
 }
 
-/** FIFO queue ops for [ChatNotice] lists (arrival order, deduped by id). */
 object ChatNoticeQueue {
     fun enqueue(
         queue: List<ChatNotice>,
@@ -69,6 +90,14 @@ object ChatNoticeQueue {
         val fresh = notices.filter { knownIds.add(it.id) }
         return if (fresh.isEmpty()) queue else queue + fresh
     }
+
+    fun dismissCard(
+        queue: List<ChatNotice>,
+        noticeId: Long,
+    ): List<ChatNotice> =
+        queue.map { notice ->
+            if (notice.id == noticeId) notice.copy(cardDismissed = true) else notice
+        }
 
     fun remove(
         queue: List<ChatNotice>,

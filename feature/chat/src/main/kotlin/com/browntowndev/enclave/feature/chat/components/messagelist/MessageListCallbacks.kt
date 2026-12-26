@@ -2,6 +2,7 @@ package com.browntowndev.enclave.feature.chat.components.messagelist
 
 import androidx.compose.runtime.Immutable
 import com.browntowndev.enclave.feature.chat.ArtifactCardUiModel
+import com.browntowndev.enclave.feature.chat.mapping.ChatTurnErrorAction
 
 @Immutable
 internal data class MessageListCallbacks(
@@ -18,4 +19,6 @@ internal data class MessageListCallbacks(
     ) -> Unit = { _, _, _, _ -> },
     val onShareClick: (String) -> Unit = {},
     val onStatsClick: (String) -> Unit = {},
+    val onTurnErrorAction: (Long, ChatTurnErrorAction) -> Unit = { _, _ -> },
+    val onTurnErrorDismiss: (Long) -> Unit = {},
 )

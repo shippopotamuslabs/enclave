@@ -28,6 +28,8 @@ import com.browntowndev.enclave.feature.chat.ChatMessage
 import com.browntowndev.enclave.feature.chat.ChatModeUi
 import com.browntowndev.enclave.feature.chat.MessageRole
 import com.browntowndev.enclave.feature.chat.ToolCallBannerUi
+import com.browntowndev.enclave.feature.chat.components.error.ChatTurnErrorRowUi
+import com.browntowndev.enclave.feature.chat.mapping.ChatTurnErrorAction
 import kotlinx.coroutines.launch
 
 // ~2–3 message rows ahead/behind at typical density; avoids retaining ~30 screens off-screen.
@@ -70,6 +72,9 @@ fun MessageList(
     onShareClick: (String) -> Unit = {},
     onStatsClick: (String) -> Unit = {},
     onCouncilSeatClick: ((com.browntowndev.enclave.feature.chat.PipelineStepUi) -> Unit)? = null,
+    turnErrorsByMessageId: Map<String, ChatTurnErrorRowUi> = emptyMap(),
+    onTurnErrorAction: (Long, ChatTurnErrorAction) -> Unit = { _, _ -> },
+    onTurnErrorDismiss: (Long) -> Unit = {},
 ) {
     val onCouncilSeatClickRef = rememberUpdatedState(onCouncilSeatClick)
     val onEditMessageRef = rememberUpdatedState(onEditMessage)
@@ -79,6 +84,8 @@ fun MessageList(
     val onNavigateToStudioRef = rememberUpdatedState(onNavigateToStudio)
     val onShareClickRef = rememberUpdatedState(onShareClick)
     val onStatsClickRef = rememberUpdatedState(onStatsClick)
+    val onTurnErrorActionRef = rememberUpdatedState(onTurnErrorAction)
+    val onTurnErrorDismissRef = rememberUpdatedState(onTurnErrorDismiss)
     val callbacks =
         remember {
             MessageListCallbacks(
@@ -97,6 +104,8 @@ fun MessageList(
                     onNavigateToStudioRef.value(ids, uris, types, prompts)
                 },
                 onShareClick = { onShareClickRef.value(it) }, onStatsClick = { onStatsClickRef.value(it) },
+                onTurnErrorAction = { id, action -> onTurnErrorActionRef.value(id, action) },
+                onTurnErrorDismiss = { id -> onTurnErrorDismissRef.value(id) },
             )
         }
     val listState = rememberMessageListState()
@@ -139,6 +148,7 @@ fun MessageList(
             isPausedTts = isPausedTts,
             chatMode = chatMode,
             callbacks = callbacks,
+            turnErrorsByMessageId = turnErrorsByMessageId,
             isPreview = isPreview,
         )
     }
@@ -195,6 +205,7 @@ private fun MessageListContent(
     isPausedTts: Boolean,
     chatMode: ChatModeUi,
     callbacks: MessageListCallbacks,
+    turnErrorsByMessageId: Map<String, ChatTurnErrorRowUi>,
     isPreview: Boolean,
 ) {
     val heightTracker = remember(chatId) { MessageListHeightTracker() }
@@ -246,6 +257,7 @@ private fun MessageListContent(
                     showBottomSpacer = index == messages.lastIndex && latestUserMessageIndex != -1,
                     activeTurnMessageHeightKeys = activeTurnMessageHeightKeys,
                     verticalContentPadding = topContentPadding + bottomContentPadding, itemSpacing = itemSpacing,
+                    turnError = turnErrorsByMessageId[message.id],
                 )
             }
         }

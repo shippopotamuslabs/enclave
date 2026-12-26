@@ -114,7 +114,6 @@ internal class ChatGenerationAccumulatorManager(
                 failureErrorCategory = snapshot.failureErrorCategory
                 failureKind = snapshot.failureKind
                 failureCorrelationId = snapshot.failureCorrelationId
-                failureProviderDetail = snapshot.failureProviderDetail
                 completedButNotSaved = snapshot.completedButNotSaved
             }
         }
