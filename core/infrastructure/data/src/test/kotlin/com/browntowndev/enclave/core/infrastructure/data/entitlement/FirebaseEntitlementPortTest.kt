@@ -1,38 +1,37 @@
-@file:Suppress("ForbiddenMockKInTests") // FirebaseAuth/Firestore SDK types have no JVM fake in this module (ENC-28 pattern).
+@file:Suppress("ForbiddenMockKInTests") // FirebaseAuth/FirebaseFunctions SDK types have no JVM fake in this module (ENC-28 pattern).
 
 package com.browntowndev.enclave.core.infrastructure.data.entitlement
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import app.cash.turbine.test
 import com.browntowndev.enclave.core.infrastructure.data.FirebaseAvailability
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.TestClock
+import com.browntowndev.enclave.domain.model.entitlement.EntitlementDenial
+import com.browntowndev.enclave.domain.model.entitlement.EntitlementRouteTarget
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
+import com.google.android.gms.tasks.Tasks
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
-import com.google.firebase.firestore.CollectionReference
-import com.google.firebase.firestore.DocumentReference
-import com.google.firebase.firestore.DocumentSnapshot
-import com.google.firebase.firestore.EventListener
-import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.ListenerRegistration
-import com.google.firebase.firestore.SnapshotMetadata
+import com.google.firebase.functions.FirebaseFunctions
+import com.google.firebase.functions.HttpsCallableReference
+import com.google.firebase.functions.HttpsCallableResult
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
-import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.tasks.asTask
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
@@ -55,12 +54,7 @@ class FirebaseEntitlementPortTest {
             expiryTimeMillis: Long?,
             monotonicMillis: Long,
         ) {
-            entries[uid] =
-                CachedEntitlement(
-                    cachedAtMillis = cachedAtMillis,
-                    expiryTimeMillis = expiryTimeMillis,
-                    monotonicMillis = monotonicMillis,
-                )
+            entries[uid] = CachedEntitlement(cachedAtMillis, expiryTimeMillis, monotonicMillis)
         }
 
         override fun clear(uid: String) {
@@ -69,79 +63,59 @@ class FirebaseEntitlementPortTest {
         }
     }
 
-    private class FakeMonotonicClock(
-        var now: Long,
-    ) : MonotonicClock {
-        override fun elapsedRealtimeMillis(): Long = now
-    }
-
     private val firebaseAuth = mockk<FirebaseAuth>(relaxed = true)
-    private val firestore = mockk<FirebaseFirestore>(relaxed = true)
+    private val functions = mockk<FirebaseFunctions>()
+    private val callable = mockk<HttpsCallableReference>()
     private val clock = TestClock(NOW)
-    private val monotonicClock = FakeMonotonicClock(MONO_NOW)
     private val graceStore = FakeGraceStore()
     private val loggingPort = FakeLoggingPort()
     private val authListenerSlot = slot<FirebaseAuth.AuthStateListener>()
-    private val stripeListenerSlot = slot<EventListener<DocumentSnapshot>>()
-    private val overrideListenerSlot = slot<EventListener<DocumentSnapshot>>()
     private var currentUid: String? = null
     private lateinit var context: Context
 
     @BeforeEach
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
-        ensureConfigBackedFirebaseApp()
+        if (!FirebaseAvailability.isConfigBacked(context)) {
+            runCatching {
+                FirebaseApp.initializeApp(
+                    context,
+                    FirebaseOptions
+                        .Builder()
+                        .setProjectId("enclave-test-project")
+                        .setApplicationId("1:123456789:android:abc123")
+                        .setApiKey("test-api-key")
+                        .build(),
+                )
+            }
+        }
         graceStore.entries.clear()
         graceStore.clearedUids.clear()
         clock.setTime(NOW)
-        monotonicClock.now = MONO_NOW
         currentUid = null
-
         every { firebaseAuth.addAuthStateListener(capture(authListenerSlot)) } returns Unit
         val user = mockk<FirebaseUser>(relaxed = true)
         every { user.uid } answers { currentUid!! }
         every { firebaseAuth.currentUser } answers { if (currentUid == null) null else user }
-
-        val usersCollection = mockk<CollectionReference>(relaxed = true)
-        val userDocument = mockk<DocumentReference>(relaxed = true)
-        val entitlementCollection = mockk<CollectionReference>(relaxed = true)
-        val stripeDocument = mockk<DocumentReference>(relaxed = true)
-        val overrideDocument = mockk<DocumentReference>(relaxed = true)
-        val registration = mockk<ListenerRegistration>(relaxed = true)
-        every { firestore.collection("users") } returns usersCollection
-        every { usersCollection.document(any<String>()) } returns userDocument
-        every { userDocument.collection("entitlement") } returns entitlementCollection
-        every { entitlementCollection.document(STRIPE_DOC_ID) } returns stripeDocument
-        every { entitlementCollection.document(OVERRIDE_DOC_ID) } returns overrideDocument
-        every { stripeDocument.addSnapshotListener(capture(stripeListenerSlot)) } returns registration
-        every { overrideDocument.addSnapshotListener(capture(overrideListenerSlot)) } returns registration
+        every { functions.getHttpsCallable(FirebaseEntitlementPort.CALLABLE_NAME) } returns callable
     }
 
-    private fun ensureConfigBackedFirebaseApp() {
-        if (FirebaseAvailability.isConfigBacked(context)) return
-        runCatching {
-            FirebaseApp.initializeApp(
-                context,
-                FirebaseOptions
-                    .Builder()
-                    .setProjectId("enclave-test-project")
-                    .setApplicationId("1:123456789:android:abc123")
-                    .setApiKey("test-api-key")
-                    .build(),
-            )
-        }
+    private fun callableResult(data: Map<String, Any?>): HttpsCallableResult {
+        val constructor = HttpsCallableResult::class.java.getDeclaredConstructor(Any::class.java)
+        constructor.isAccessible = true
+        return constructor.newInstance(data)
     }
 
-    private fun createPort(externalScope: CoroutineScope = TestScope(UnconfinedTestDispatcher())) =
+    private fun stubCallableResult(data: Map<String, Any?>) {
+        every { callable.call(any()) } returns Tasks.forResult(callableResult(data))
+    }
+
+    private fun createPort(scope: TestScope) =
         FirebaseEntitlementPort(
-            firebaseAuth = firebaseAuth,
-            firestore = firestore,
-            context = context,
-            externalScope = externalScope,
+            deps = EntitlementCheckDeps(firebaseAuth, functions, context, scope),
             clock = clock,
             loggingPort = loggingPort,
             graceStore = graceStore,
-            monotonicClock = monotonicClock,
         )
 
     private fun signIn(uid: String) {
@@ -149,148 +123,128 @@ class FirebaseEntitlementPortTest {
         authListenerSlot.captured.onAuthStateChanged(firebaseAuth)
     }
 
-    private fun snapshot(
-        data: Map<String, Any?>?,
-        isFromCache: Boolean = false,
-    ): DocumentSnapshot {
-        val metadata = mockk<SnapshotMetadata>(relaxed = true)
-        every { metadata.isFromCache } returns isFromCache
-        return mockk<DocumentSnapshot>(relaxed = true).also { snapshot ->
-            every { snapshot.data } returns data
-            every { snapshot.metadata } returns metadata
-        }
-    }
-
-    private fun emitStripe(
-        data: Map<String, Any?>?,
-        isFromCache: Boolean = false,
-    ) {
-        stripeListenerSlot.captured.onEvent(snapshot(data, isFromCache), null)
-    }
-
-    private fun emitOverride(
-        data: Map<String, Any?>?,
-        isFromCache: Boolean = false,
-    ) {
-        overrideListenerSlot.captured.onEvent(snapshot(data, isFromCache), null)
-    }
-
-    private fun emitEntitled() {
-        emitStripe(mapOf("active" to true, "expiryTimeMillis" to FUTURE_EXPIRY))
-        emitOverride(emptyMap())
-    }
-
     @Test
-    fun `valid cache seeds entitled on sign-in before any snapshot`() {
-        graceStore.entries["alice"] =
-            CachedEntitlement(cachedAtMillis = NOW - 1_000L, expiryTimeMillis = null, monotonicMillis = MONO_NOW - 1_000L)
-        val port = createPort()
-        signIn("alice")
-        assertEquals(EntitlementState.Entitled(expiryTimeMillis = null), port.entitlementState.value)
-    }
-
-    @Test
-    fun `expired grace cache seeds unknown on sign-in`() {
-        val age = EntitlementGrace.WINDOW_MILLIS + 1_000L
-        graceStore.entries["alice"] =
-            CachedEntitlement(cachedAtMillis = NOW - age, expiryTimeMillis = null, monotonicMillis = MONO_NOW - age)
-        val port = createPort()
-        signIn("alice")
-        assertEquals(EntitlementState.Checking, port.entitlementState.value)
-    }
-
-    @Test
-    fun `rollback cache seeds unknown on sign-in`() {
-        graceStore.entries["alice"] =
-            CachedEntitlement(
-                cachedAtMillis = NOW - 60_000L,
-                expiryTimeMillis = null,
-                monotonicMillis = MONO_NOW - 3_600_000L,
-            )
-        val port = createPort()
-        signIn("alice")
-        assertEquals(EntitlementState.Checking, port.entitlementState.value)
-    }
-
-    @Test
-    fun `listener error after resolved keeps the resolved state`() {
-        val port = createPort()
-        signIn("alice")
-        emitEntitled()
-        assertTrue(port.entitlementState.value is EntitlementState.Entitled)
-        stripeListenerSlot.captured.onEvent(null, mockk<com.google.firebase.firestore.FirebaseFirestoreException>(relaxed = true))
-        assertTrue(port.entitlementState.value is EntitlementState.Entitled)
-    }
-
-    @Test
-    fun `entitled snapshot writes the grace cache`() {
-        val port = createPort()
-        signIn("alice")
-        emitEntitled()
-        assertEquals(
-            CachedEntitlement(cachedAtMillis = NOW, expiryTimeMillis = FUTURE_EXPIRY, monotonicMillis = MONO_NOW),
-            graceStore.entries["alice"],
-        )
-    }
-
-    @Test
-    fun `not entitled snapshot clears the grace cache`() {
-        graceStore.entries["alice"] =
-            CachedEntitlement(cachedAtMillis = NOW - 1_000L, expiryTimeMillis = null, monotonicMillis = MONO_NOW - 1_000L)
-        val port = createPort()
-        signIn("alice")
-        emitStripe(mapOf("active" to false))
-        emitOverride(emptyMap())
-        assertEquals(EntitlementState.NotEntitled, port.entitlementState.value)
-        assertNull(graceStore.entries["alice"])
-        assertEquals(listOf("alice"), graceStore.clearedUids)
-    }
-
-    @Test
-    fun `cache-served snapshots are ignored until a server snapshot lands`() {
-        val port = createPort()
-        signIn("alice")
-        emitStripe(mapOf("active" to true, "expiryTimeMillis" to FUTURE_EXPIRY), isFromCache = true)
-        emitOverride(emptyMap(), isFromCache = true)
-        assertEquals(EntitlementState.Checking, port.entitlementState.value)
-        assertTrue(graceStore.entries.isEmpty())
-        emitEntitled()
-        assertTrue(port.entitlementState.value is EntitlementState.Entitled)
-    }
-
-    @Test
-    fun `seeded entitled revalidates to unknown when the grace deadline passes`() =
+    fun `success entitled admits and persists verdict`() =
         runTest {
             val scope = TestScope(StandardTestDispatcher(testScheduler))
-            graceStore.entries["alice"] =
-                CachedEntitlement(cachedAtMillis = NOW - 1_000L, expiryTimeMillis = null, monotonicMillis = MONO_NOW - 1_000L)
-            val port = createPort(externalScope = scope)
-            scope.runCurrent()
+            stubCallableResult(mapOf("entitled" to true, "expiryTimeMillis" to FUTURE_EXPIRY))
+            val port = createPort(scope)
             signIn("alice")
-            assertEquals(EntitlementState.Entitled(expiryTimeMillis = null), port.entitlementState.value)
-
-            clock.setTime(NOW + EntitlementGrace.WINDOW_MILLIS + 1_000L)
-            monotonicClock.now = MONO_NOW + EntitlementGrace.WINDOW_MILLIS + 1_000L
-            scope.testScheduler.advanceTimeBy(EntitlementGrace.WINDOW_MILLIS + 1_000L)
             scope.runCurrent()
 
-            assertEquals(EntitlementState.Checking, port.entitlementState.value)
+            assertEquals(EntitlementState.Entitled(FUTURE_EXPIRY), port.entitlementState.value)
+            assertEquals(FUTURE_EXPIRY, graceStore.entries["alice"]?.expiryTimeMillis)
+            assertEquals(NOW, graceStore.entries["alice"]?.cachedAtMillis)
         }
 
     @Test
-    fun `cache-served override snapshot does not complete resolution`() {
-        val port = createPort()
-        signIn("alice")
-        emitStripe(mapOf("active" to true, "expiryTimeMillis" to FUTURE_EXPIRY))
-        emitOverride(mapOf("freeAccess" to true), isFromCache = true)
-        assertEquals(EntitlementState.Checking, port.entitlementState.value)
-        emitOverride(mapOf("freeAccess" to true))
-        assertEquals(EntitlementState.Entitled(expiryTimeMillis = null), port.entitlementState.value)
-    }
+    fun `success not entitled paywalls and clears cached verdict`() =
+        runTest {
+            val scope = TestScope(StandardTestDispatcher(testScheduler))
+            graceStore.entries["alice"] = CachedEntitlement(NOW - 1_000L, null, 0L)
+            stubCallableResult(mapOf("entitled" to false, "expiryTimeMillis" to null))
+            val port = createPort(scope)
+            signIn("alice")
+            scope.runCurrent()
+
+            assertEquals(EntitlementState.NotEntitled, port.entitlementState.value)
+            assertNull(graceStore.entries["alice"])
+            assertEquals(listOf("alice"), graceStore.clearedUids)
+        }
+
+    @Test
+    fun `failure with valid cached verdict admits without paywall or error`() =
+        runTest {
+            val scope = TestScope(StandardTestDispatcher(testScheduler))
+            graceStore.entries["alice"] = CachedEntitlement(NOW - 1_000L, FUTURE_EXPIRY, 0L)
+            every { callable.call(any()) } returns Tasks.forException(RuntimeException("network down"))
+            val port = createPort(scope)
+            signIn("alice")
+            scope.runCurrent()
+
+            assertEquals(EntitlementState.Entitled(FUTURE_EXPIRY), port.entitlementState.value)
+        }
+
+    @Test
+    fun `failure with expired or stale cached verdict enters error state`() =
+        runTest {
+            val scope = TestScope(StandardTestDispatcher(testScheduler))
+            every { callable.call(any()) } returns Tasks.forException(RuntimeException("offline"))
+            graceStore.entries["alice"] = CachedEntitlement(NOW - 1_000L, NOW - 1L, 0L)
+            val port = createPort(scope)
+            signIn("alice")
+            scope.runCurrent()
+            assertEquals(EntitlementState.Error, port.entitlementState.value)
+
+            graceStore.entries["alice"] =
+                CachedEntitlement(NOW - FirebaseEntitlementPort.FALLBACK_WINDOW_MILLIS - 1L, null, 0L)
+            port.retry()
+            scope.runCurrent()
+            assertEquals(EntitlementState.Error, port.entitlementState.value)
+        }
+
+    @Test
+    fun `failure with no cache enters error state and retry recovers`() =
+        runTest {
+            val scope = TestScope(StandardTestDispatcher(testScheduler))
+            every { callable.call(any()) } returns Tasks.forException(RuntimeException("offline"))
+            val port = createPort(scope)
+            signIn("alice")
+            scope.runCurrent()
+            assertEquals(EntitlementState.Error, port.entitlementState.value)
+
+            stubCallableResult(mapOf("entitled" to true, "expiryTimeMillis" to null))
+            port.retry()
+            scope.runCurrent()
+            assertEquals(EntitlementState.Entitled(null), port.entitlementState.value)
+        }
+
+    @Test
+    fun `timeout with no cache enters error and loading holds only while in flight`() =
+        runTest {
+            val scope = TestScope(StandardTestDispatcher(testScheduler))
+            val pending = CompletableDeferred<HttpsCallableResult>()
+            every { callable.call(any()) } returns pending.asTask()
+            val port = createPort(scope)
+            signIn("alice")
+            assertEquals(EntitlementState.Checking, port.entitlementState.value)
+
+            scope.advanceTimeBy(FirebaseEntitlementPort.CHECK_TIMEOUT_MS + 1L)
+            scope.runCurrent()
+            assertEquals(EntitlementState.Error, port.entitlementState.value)
+        }
+
+    @Test
+    fun `downstream denial cancels in-flight check and routes correctly`() =
+        runTest {
+            val scope = TestScope(StandardTestDispatcher(testScheduler))
+            val pending = CompletableDeferred<HttpsCallableResult>()
+            every { callable.call(any()) } returns pending.asTask()
+            graceStore.entries["alice"] = CachedEntitlement(NOW, FUTURE_EXPIRY, 0L)
+            val port = createPort(scope)
+            port.routeEvents.test {
+                signIn("alice")
+                assertEquals(EntitlementState.Checking, port.entitlementState.value)
+
+                port.reportEntitlementDenial(EntitlementDenial.SubscriptionRequired)
+                assertEquals(EntitlementRouteTarget.Subscribe, awaitItem())
+                assertEquals(EntitlementState.NotEntitled, port.entitlementState.value)
+                assertNull(graceStore.entries["alice"])
+
+                pending.complete(callableResult(mapOf("entitled" to true, "expiryTimeMillis" to FUTURE_EXPIRY)))
+                scope.runCurrent()
+                assertEquals(EntitlementState.NotEntitled, port.entitlementState.value)
+                assertNull(graceStore.entries["alice"])
+
+                port.reportEntitlementDenial(EntitlementDenial.Unauthenticated)
+                assertEquals(EntitlementRouteTarget.SignIn, awaitItem())
+                assertEquals(EntitlementState.SignedOut, port.entitlementState.value)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
 
     private companion object {
         const val NOW = 1_700_000_000_000L
-        const val MONO_NOW = 500_000_000L
         const val FUTURE_EXPIRY = 1_800_000_000_000L
     }
 }
