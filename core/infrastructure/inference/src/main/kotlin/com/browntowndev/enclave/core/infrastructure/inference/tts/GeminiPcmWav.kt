@@ -4,9 +4,8 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /**
- * Shared Gemini PCM-to-WAV builder (ENC-792): wraps raw PCM 16-bit 24kHz
- * mono audio in a WAV/RIFF header so players can decode it. Previously
- * duplicated byte-for-byte in GoogleTtsService and GoogleMediaStreamService.
+ * Gemini PCM-to-WAV builder: wraps raw PCM 16-bit 24kHz mono audio in a
+ * WAV/RIFF header so Media3/MediaPlayer can decode relay `pcm16_24k` streams.
  */
 internal object GeminiPcmWav {
     const val TTS_SAMPLE_RATE = 24_000

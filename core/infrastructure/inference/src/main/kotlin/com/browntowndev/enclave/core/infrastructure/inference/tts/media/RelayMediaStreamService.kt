@@ -2,17 +2,23 @@ package com.browntowndev.enclave.core.infrastructure.inference.tts.media
 
 import com.browntowndev.enclave.application.port.media.TtsMediaStream
 import com.browntowndev.enclave.application.port.media.TtsMediaStreamServicePort
+import com.browntowndev.enclave.core.infrastructure.inference.tts.GeminiPcmWav
 import com.browntowndev.enclave.core.infrastructure.inference.tts.relay.DefaultRelayTtsCredentialResolver
 import com.browntowndev.enclave.core.infrastructure.inference.tts.relay.RelayTtsClient
 import com.browntowndev.enclave.core.infrastructure.inference.tts.relay.RelayTtsCredentialResolver
 import com.browntowndev.enclave.core.infrastructure.inference.tts.relay.RelayTtsHandle
+import com.browntowndev.enclave.core.infrastructure.inference.tts.relay.RelayTtsInput
+import com.browntowndev.enclave.core.infrastructure.inference.tts.relay.TtsAudioFormat
 import com.browntowndev.enclave.core.infrastructure.inference.tts.relay.validateRelayTtsRequest
 import com.browntowndev.enclave.core.logging.LocalLoggingPort
 import com.browntowndev.enclave.domain.model.config.TtsCredential
-import com.browntowndev.enclave.domain.model.error.InferenceException
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
@@ -21,18 +27,11 @@ import java.io.PipedOutputStream
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Speech-relay TTS media-stream adapter (ENC-1167): the Media3 seam
- * twin of the relay streaming service. The relay's binary MP3 chunks
- * are piped into a [PipedOutputStream] backing a [PipedInputStream]
- * that ExoPlayer reads incrementally (MP3 decoded natively by Media3,
- * exactly like the former direct-xAI media adapter).
+ * Speech-relay TTS media-stream adapter for Media3 playback.
  *
- * Credential, voice, and text are validated before any stream exists,
- * so those failures throw the typed [InferenceException]
- * from [openStream]; relay gate/socket failures after the session
- * opens surface as an [IOException] whose cause is the typed failure
- * once the pipe drains. Closing the returned stream cancels the
- * relay session (cancel frame + close).
+ * Awaits the relay `ready` frame to select MIME type from the stream
+ * format (`audio/mpeg` piped incrementally for MP3; `audio/wav` wrapped
+ * with a RIFF header for 24 kHz PCM16).
  */
 internal class RelayMediaStreamService(
     private val provider: ApiProvider,
@@ -47,46 +46,134 @@ internal class RelayMediaStreamService(
         modelId: String?,
     ): TtsMediaStream =
         withContext(Dispatchers.IO) {
-            logger.debug(TAG, "Starting MP3 stream for relay TTS")
-            val request = validateRelayTtsRequest(resolver, provider, credential, text, voice)
-            val pipedOut = PipedOutputStream()
-            val pipedIn = PipedInputStream(pipedOut, PIPE_BUFFER_SIZE)
-            val streamError = AtomicReference<Throwable?>(null)
+            logger.debug(TAG, "Starting relay TTS media stream")
+            val request =
+                validateRelayTtsRequest(
+                    resolver,
+                    RelayTtsInput(provider, credential, text, voice, modelId),
+                )
+            val state = RelayPipeState()
             val handle =
                 client.synthesize(
                     text = text,
                     voice = request.voice,
                     credentialId = request.credentialId,
-                    onAudio = { mp3Chunk ->
-                        try {
-                            pipedOut.write(mp3Chunk)
-                            pipedOut.flush()
-                        } catch (e: IOException) {
-                            // Reader closed the stream (stop): the pipe is gone.
-                            logger.debug(TAG, "Relay media pipe closed by reader: ${e.message}")
-                        }
+                    model = request.model,
+                    onReady = { format ->
+                        state.formatRef.set(format)
+                        state.readyFormat.complete(format)
                     },
-                    onDone = {
-                        logger.debug(TAG, "Relay MP3 stream complete")
-                        closePipe(pipedOut)
-                    },
-                    onError = { error ->
-                        streamError.set(error)
-                        closePipe(pipedOut)
-                    },
+                    onAudio = { chunk -> handleAudioChunk(state, chunk) },
+                    onDone = { handleDone(state) },
+                    onError = { error -> handleError(state, error) },
                 )
-            TtsMediaStream(
+            state.toMediaStream(handle)
+        }
+
+    private fun handleAudioChunk(
+        state: RelayPipeState,
+        chunk: ByteArray,
+    ) {
+        if (state.isPcm()) {
+            synchronized(state.pcmBuffer) { state.pcmBuffer.write(chunk) }
+            return
+        }
+        try {
+            state.pipedOut.write(chunk)
+            state.pipedOut.flush()
+        } catch (e: IOException) {
+            logger.debug(TAG, "Relay media pipe closed by reader: ${e.message}")
+        }
+    }
+
+    private fun handleDone(state: RelayPipeState) {
+        logger.debug(TAG, "Relay TTS stream complete")
+        if (state.isPcm()) {
+            state.pcmDone.complete(Unit)
+        }
+        closePipe(state.pipedOut)
+    }
+
+    private fun handleError(
+        state: RelayPipeState,
+        error: Throwable,
+    ) {
+        state.streamError.set(error)
+        state.readyFormat.completeExceptionally(error)
+        state.pcmDone.completeExceptionally(error)
+        closePipe(state.pipedOut)
+    }
+
+    private suspend fun RelayPipeState.toMediaStream(handle: RelayTtsHandle): TtsMediaStream {
+        val format = awaitReadyOrCancel(this, handle)
+        if (format != TtsAudioFormat.PCM16_24K) {
+            return TtsMediaStream(
                 mimeType = MIME_TYPE_MP3,
                 length = null,
                 stream = CancellingErrorAwareInputStream(pipedIn, streamError, handle),
             )
         }
-
-    private fun closePipe(outputStream: PipedOutputStream) {
-        runCatching { outputStream.close() }
+        closePipe(pipedOut)
+        awaitPcmOrCancel(this, handle)
+        val wavBytes = GeminiPcmWav.wrapPcmInWav(synchronized(pcmBuffer) { pcmBuffer.toByteArray() })
+        return TtsMediaStream(
+            mimeType = MIME_TYPE_WAV,
+            length = wavBytes.size.toLong(),
+            stream = ByteArrayInputStream(wavBytes),
+        )
     }
 
-    /** Pipe reader that cancels the relay session on close and surfaces typed failures. */
+    private suspend fun awaitReadyOrCancel(
+        state: RelayPipeState,
+        handle: RelayTtsHandle,
+    ): TtsAudioFormat =
+        try {
+            state.readyFormat.await()
+        } catch (e: CancellationException) {
+            closePipe(state.pipedOut)
+            handle.cancel()
+            throw e
+        } catch (e: Exception) {
+            closePipe(state.pipedOut)
+            handle.cancel()
+            throw e
+        }
+
+    private suspend fun awaitPcmOrCancel(
+        state: RelayPipeState,
+        handle: RelayTtsHandle,
+    ) {
+        try {
+            state.pcmDone.await()
+        } catch (e: CancellationException) {
+            handle.cancel()
+            throw e
+        } catch (e: Exception) {
+            handle.cancel()
+            throw e
+        }
+    }
+
+    private fun closePipe(outputStream: PipedOutputStream) {
+        try {
+            outputStream.close()
+        } catch (e: IOException) {
+            logger.debug(TAG, "Relay media pipe close ignored: ${e.message}")
+        }
+    }
+
+    private class RelayPipeState {
+        val formatRef = AtomicReference<TtsAudioFormat?>(null)
+        val readyFormat = CompletableDeferred<TtsAudioFormat>()
+        val pcmDone = CompletableDeferred<Unit>()
+        val pcmBuffer = ByteArrayOutputStream()
+        val pipedOut = PipedOutputStream()
+        val pipedIn = PipedInputStream(pipedOut, PIPE_BUFFER_SIZE)
+        val streamError = AtomicReference<Throwable?>(null)
+
+        fun isPcm(): Boolean = formatRef.get() == TtsAudioFormat.PCM16_24K
+    }
+
     private class CancellingErrorAwareInputStream(
         delegate: InputStream,
         private val streamError: AtomicReference<Throwable?>,
@@ -127,6 +214,7 @@ internal class RelayMediaStreamService(
     private companion object {
         const val TAG = "RelayMediaStream"
         const val MIME_TYPE_MP3 = "audio/mpeg"
+        const val MIME_TYPE_WAV = "audio/wav"
         const val PIPE_BUFFER_SIZE = 64 * 1024
     }
 }

@@ -8,8 +8,6 @@ import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeProvidedInferenceTokenPort
 import com.browntowndev.enclave.domain.model.config.TtsCredential
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
-import com.browntowndev.enclave.core.infrastructure.inference.FakeGoogleGenAiClientProviderPort
-import com.browntowndev.enclave.core.infrastructure.inference.FakeOpenAiClientProviderPort
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -28,8 +26,6 @@ class TtsServiceFactoryTest {
 
     private val factory =
         TtsServiceFactory(
-            openAiClientProvider = FakeOpenAiClientProviderPort(),
-            googleClientProvider = FakeGoogleGenAiClientProviderPort(),
             logger = FakeLoggingPort(),
             relayTtsClient = relayTtsClient,
         )
@@ -42,27 +38,23 @@ class TtsServiceFactoryTest {
     }
 
     @Test
-    fun create_providedProvider_returnsRelayTtsService() {
+    fun create_allCloudProviders_returnRelayTtsService() {
         assertTrue(factory.create(ApiProvider.PROVIDED, TtsCredential.Provided, null) is RelayTtsService)
-    }
-
-    @Test
-    fun create_xaiProvider_returnsRelayTtsService() {
         assertTrue(factory.create(ApiProvider.XAI, TtsCredential.Vaulted("cred-1"), null) is RelayTtsService)
+        assertTrue(factory.create(ApiProvider.OPENAI, TtsCredential.Vaulted("cred-2"), null) is RelayTtsService)
+        assertTrue(factory.create(ApiProvider.GOOGLE, TtsCredential.Vaulted("cred-3"), null) is RelayTtsService)
     }
 
     @Test
-    fun createStreaming_providedProvider_returnsRelayTtsService() {
+    fun createStreaming_allCloudProviders_returnRelayTtsService() {
         assertTrue(factory.createStreaming(ApiProvider.PROVIDED, TtsCredential.Provided, null) is RelayTtsService)
-    }
-
-    @Test
-    fun createStreaming_xaiProvider_returnsRelayTtsService() {
         assertTrue(factory.createStreaming(ApiProvider.XAI, TtsCredential.Vaulted("cred-1"), null) is RelayTtsService)
+        assertTrue(factory.createStreaming(ApiProvider.OPENAI, TtsCredential.Vaulted("cred-2"), null) is RelayTtsService)
+        assertTrue(factory.createStreaming(ApiProvider.GOOGLE, TtsCredential.Vaulted("cred-3"), null) is RelayTtsService)
     }
 
     @Test
-    fun createStreaming_falProvider_returnsNullForBatchFallback() {
+    fun createStreaming_falProvider_returnsNull() {
         assertNull(factory.createStreaming(ApiProvider.FAL, TtsCredential.DeviceKey("key"), null))
     }
 }

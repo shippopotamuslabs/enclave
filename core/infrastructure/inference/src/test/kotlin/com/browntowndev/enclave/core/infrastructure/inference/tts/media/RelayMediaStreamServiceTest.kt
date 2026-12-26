@@ -9,7 +9,11 @@ import com.browntowndev.enclave.domain.model.config.TtsCredential
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
 import com.browntowndev.enclave.domain.model.error.SpeechRelayException
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -17,19 +21,14 @@ import org.junit.jupiter.api.Assertions.fail
 import org.junit.jupiter.api.Test
 import java.io.IOException
 
-/**
- * Relay media-stream tests (ENC-1167): MP3 chunks pipe to the reader in
- * order, mid-stream relay failures surface as typed-cause IOExceptions,
- * and closing the stream cancels the relay session.
- */
 class RelayMediaStreamServiceTest {
-    private val sockets = mutableListOf<StubRelaySocket>()
+    private var socketLatch = CompletableDeferred<StubRelaySocket>()
 
     private val socketFactory =
         RelaySocketFactory { _, listener ->
             StubRelaySocket().also {
                 it.listener = listener
-                sockets += it
+                socketLatch.complete(it)
             }
         }
 
@@ -51,19 +50,24 @@ class RelayMediaStreamServiceTest {
         )
     }
 
-    private fun StubRelaySocket.startAndReady() {
+    private suspend fun awaitSocket(): StubRelaySocket = withTimeout(5_000L) { socketLatch.await() }
+
+    private fun StubRelaySocket.startAndReady(format: String = "mp3") {
         open()
-        receiveText("""{"type":"ready","sessionId":"s-1","kind":"tts"}""")
+        receiveText("""{"type":"ready","sessionId":"s-1","kind":"tts","format":"$format"}""")
     }
 
     @Test
     fun `openStream pipes mp3 chunks to the reader then ends at done`() =
         runBlocking {
-            val stream =
-                serviceWith().openStream(text = "hello", voice = "eve", modelId = null)
+            val opening =
+                async(Dispatchers.IO) {
+                    serviceWith().openStream(text = "hello", voice = "eve", modelId = null)
+                }
+            val socket = awaitSocket()
+            socket.startAndReady("mp3")
+            val stream = opening.await()
             assertEquals("audio/mpeg", stream.mimeType)
-            val socket = sockets.single()
-            socket.startAndReady()
             socket.receiveBytes(byteArrayOf(7, 8))
             socket.receiveBytes(byteArrayOf(9))
             socket.receiveText("""{"type":"done"}""")
@@ -74,12 +78,36 @@ class RelayMediaStreamServiceTest {
         }
 
     @Test
+    fun `openStream wraps pcm16_24k stream in wav header`() =
+        runBlocking {
+            val opening =
+                async(Dispatchers.IO) {
+                    serviceWith(provider = ApiProvider.GOOGLE, credential = TtsCredential.Vaulted("cred-g"))
+                        .openStream(text = "hello", voice = "Kore", modelId = "gemini-3.1-flash-tts-preview")
+                }
+            val socket = awaitSocket()
+            socket.startAndReady("pcm16_24k")
+            socket.receiveBytes(byteArrayOf(1, 2, 3, 4))
+            socket.receiveText("""{"type":"done"}""")
+
+            val stream = opening.await()
+            assertEquals("audio/wav", stream.mimeType)
+            assertEquals(48L, stream.length)
+            val bytes = stream.stream.use { it.readBytes() }
+            assertEquals("RIFF", bytes.copyOfRange(0, 4).toString(Charsets.US_ASCII))
+            assertArrayEquals(byteArrayOf(1, 2, 3, 4), bytes.copyOfRange(44, 48))
+        }
+
+    @Test
     fun `mid-stream relay error surfaces as IOException with the typed cause`() =
         runBlocking {
-            val stream =
-                serviceWith().openStream(text = "hello", voice = "eve", modelId = null)
-            val socket = sockets.single()
-            socket.startAndReady()
+            val opening =
+                async(Dispatchers.IO) {
+                    serviceWith().openStream(text = "hello", voice = "eve", modelId = null)
+                }
+            val socket = awaitSocket()
+            socket.startAndReady("mp3")
+            val stream = opening.await()
             socket.receiveBytes(byteArrayOf(7))
             socket.receiveText("""{"type":"error","reason":"rate_limited"}""")
 
@@ -92,37 +120,28 @@ class RelayMediaStreamServiceTest {
         }
 
     @Test
-    fun `unsupported voice throws typed from openStream without a socket`() =
+    fun `device-key credential throws VaultCredentialRequired from openStream without a socket`() =
         runBlocking {
             try {
-                serviceWith().openStream(text = "hello", voice = "alloy", modelId = null)
-                fail("expected UnsupportedVoice")
-            } catch (e: SpeechRelayException.UnsupportedVoice) {
-                assertEquals("alloy", e.voice)
-            }
-            assertTrue(sockets.isEmpty())
-        }
-
-    @Test
-    fun `device-key xai throws VaultCredentialRequired from openStream without a socket`() =
-        runBlocking {
-            try {
-                serviceWith(provider = ApiProvider.XAI, credential = TtsCredential.DeviceKey("alias-1"))
-                    .openStream(text = "hello", voice = "eve", modelId = null)
+                serviceWith(provider = ApiProvider.OPENAI, credential = TtsCredential.DeviceKey("alias-1"))
+                    .openStream(text = "hello", voice = "alloy", modelId = null)
                 fail("expected VaultCredentialRequired")
             } catch (e: SpeechRelayException.VaultCredentialRequired) {
                 assertTrue(true)
             }
-            assertTrue(sockets.isEmpty())
+            assertTrue(!socketLatch.isCompleted)
         }
 
     @Test
     fun `closing the stream cancels the relay session`() =
         runBlocking {
-            val stream =
-                serviceWith().openStream(text = "hello", voice = "eve", modelId = null)
-            val socket = sockets.single()
-            socket.startAndReady()
+            val opening =
+                async(Dispatchers.IO) {
+                    serviceWith().openStream(text = "hello", voice = "eve", modelId = null)
+                }
+            val socket = awaitSocket()
+            socket.startAndReady("mp3")
+            val stream = opening.await()
 
             stream.stream.close()
 

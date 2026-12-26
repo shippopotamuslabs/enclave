@@ -25,12 +25,10 @@ sealed interface TtsCredential {
 }
 
 /**
- * The single relay-bound predicate (ENC-1167): [ApiProvider.PROVIDED]
- * always runs through the speech relay, and [ApiProvider.XAI] runs
- * through it only with a vault credential (alias carries the
- * `vaulted:<id>` marker). Consumed by the credential lookup bypass in
- * `ApiKeyProviderPort.getApiKeyForProvider` and by the relay
- * credential resolver, so the branch can never diverge between them.
+ * True when a TTS request routes through the speech relay:
+ * [ApiProvider.PROVIDED] always uses the relay's Provided branch, and
+ * any non-fal vaulted credential runs through the relay's BYOK branch,
+ * where the server resolves the provider from the vault record.
  */
 fun isRelayBoundTts(
     provider: ApiProvider,
@@ -38,6 +36,6 @@ fun isRelayBoundTts(
 ): Boolean =
     provider == ApiProvider.PROVIDED ||
         (
-            provider == ApiProvider.XAI &&
+            provider != ApiProvider.FAL &&
                 ByokVaultCredentialMarker.vaultCredentialIdFromAlias(credentialAlias) != null
         )

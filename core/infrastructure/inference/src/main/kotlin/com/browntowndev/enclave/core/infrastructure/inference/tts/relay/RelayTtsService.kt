@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.inference.tts.relay
 
 import com.browntowndev.enclave.application.port.inference.StreamingTtsServicePort
 import com.browntowndev.enclave.application.port.inference.TtsServicePort
+import com.browntowndev.enclave.core.infrastructure.inference.tts.GeminiPcmWav
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.TtsCredential
 import com.browntowndev.enclave.domain.model.error.InferenceException
@@ -54,23 +55,24 @@ internal class RelayTtsService(
         flow {
             val request =
                 try {
-                    validateRelayTtsRequest(resolver, provider, credential, text, voice)
+                    validateRelayTtsRequest(
+                        resolver,
+                        RelayTtsInput(provider, credential, text, voice, modelId),
+                    )
                 } catch (e: InferenceException) {
                     emit(TtsAudioChunk.Error(e.message ?: "Relay TTS request failed", e))
                     return@flow
                 }
+            var format = TtsAudioFormat.MP3
             val decoder = decoderFactory()
             try {
-                // Abort upstream collection the moment a terminal chunk
-                // is emitted (decode failure, relay failure, or Done):
-                // a decode Error must not wait for a next relay chunk
-                // that may never arrive. The abort unwinds relayFlow
-                // (its finally cancels the relay handle); the finally
-                // below releases the decoder. Mirrors takeWhile's own
-                // AbortFlowException mechanism, caught just below.
                 try {
                     relayFlow(text, request).collect { event ->
-                        if (!emitStreamEvent(event, decoder)) throw TerminalAbortException()
+                        if (event is RelayEvent.Ready) {
+                            format = event.format
+                        } else if (!emitStreamEvent(event, format, decoder)) {
+                            throw TerminalAbortException()
+                        }
                     }
                 } catch (e: TerminalAbortException) {
                     // Terminal chunk already emitted; complete normally.
@@ -86,14 +88,15 @@ internal class RelayTtsService(
         modelId: String?,
     ): Result<ByteArray> =
         try {
-            val request = validateRelayTtsRequest(resolver, provider, credential, text, voice)
+            val request =
+                validateRelayTtsRequest(
+                    resolver,
+                    RelayTtsInput(provider, credential, text, voice, modelId),
+                )
             withContext(Dispatchers.IO) { collectBatch(text, request) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            // Fact-only log (stage/provider, no throwable, no message
-            // content): the returned failure itself is recorded once
-            // by the outer handler, never logged here.
             logger.debug(TAG, "Relay batch TTS failed provider=$provider")
             Result.failure(e)
         }
@@ -103,29 +106,44 @@ internal class RelayTtsService(
         request: RelayTtsRequest,
     ): Result<ByteArray> {
         val audio = ByteArrayOutputStream()
+        var format = TtsAudioFormat.MP3
         var failure: InferenceException? = null
         relayFlow(text, request).collect { event ->
             when (event) {
-                is RelayEvent.Audio -> audio.write(event.mp3Chunk)
+                is RelayEvent.Ready -> format = event.format
+                is RelayEvent.Audio -> audio.write(event.audioChunk)
                 RelayEvent.Done -> Unit
                 is RelayEvent.Failed -> failure = event.error
             }
         }
-        return failure?.let { Result.failure(it) } ?: Result.success(audio.toByteArray())
+        failure?.let { return Result.failure(it) }
+        val bytes = audio.toByteArray()
+        return Result.success(
+            if (format == TtsAudioFormat.PCM16_24K) GeminiPcmWav.wrapPcmInWav(bytes) else bytes,
+        )
     }
 
-    /**
-     * Emits the chunks for one relay [event]; returns false at a
-     * terminal event (error emitted, or Done emitted after the flush
-     * tail) so the caller cancels upstream collection promptly.
-     */
     private suspend fun FlowCollector<TtsAudioChunk>.emitStreamEvent(
         event: RelayEvent,
+        format: TtsAudioFormat,
         decoder: Mp3ToPcmDecoder,
     ): Boolean =
         when (event) {
-            is RelayEvent.Audio -> emitDecoded(event.mp3Chunk, decoder)
-            RelayEvent.Done -> emitFlushed(decoder)
+            is RelayEvent.Ready -> true
+            is RelayEvent.Audio ->
+                if (format == TtsAudioFormat.PCM16_24K) {
+                    if (event.audioChunk.isNotEmpty()) emit(TtsAudioChunk.Data(event.audioChunk))
+                    true
+                } else {
+                    emitDecoded(event.audioChunk, decoder)
+                }
+            RelayEvent.Done ->
+                if (format == TtsAudioFormat.PCM16_24K) {
+                    emit(TtsAudioChunk.Done)
+                    false
+                } else {
+                    emitFlushed(decoder)
+                }
             is RelayEvent.Failed -> {
                 logger.debug(TAG, "Relay streaming TTS failed provider=$provider stage=stream")
                 emit(TtsAudioChunk.Error(event.error.message ?: "Relay TTS failed", event.error))
@@ -203,6 +221,8 @@ internal class RelayTtsService(
                         text = text,
                         voice = request.voice,
                         credentialId = request.credentialId,
+                        model = request.model,
+                        onReady = { format -> channel.trySend(RelayEvent.Ready(format)) },
                         onAudio = { chunk -> channel.trySend(RelayEvent.Audio(chunk)) },
                         onDone = {
                             channel.trySend(RelayEvent.Done)
@@ -232,7 +252,9 @@ internal class RelayTtsService(
         }
 
     private sealed interface RelayEvent {
-        data class Audio(val mp3Chunk: ByteArray) : RelayEvent
+        data class Ready(val format: TtsAudioFormat) : RelayEvent
+
+        data class Audio(val audioChunk: ByteArray) : RelayEvent
 
         data object Done : RelayEvent
 

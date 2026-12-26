@@ -30,14 +30,27 @@ sealed class SpeechRelayException(
     class UnsupportedVoice(val voice: String) :
         SpeechRelayException("Unsupported cloud voice: $voice.")
 
+    /** Relay `4400 unsupported_provider`: vault credential provider cannot serve TTS. */
+    class UnsupportedProvider :
+        SpeechRelayException(
+            "This stored credential's provider does not support cloud TTS. " +
+                "Choose a different provider in Settings.",
+        )
+
+    /** Relay `4403 provider-not-provided`: Provided branch refuses OpenAI/Google requests. */
+    class ProviderNotProvided :
+        SpeechRelayException(
+            "This cloud voice requires a BYOK vault credential in Settings.",
+        )
+
     /**
-     * BYOK xAI TTS credential is a device key, not a vault credential:
+     * BYOK TTS credential is a device key, not a vault credential:
      * the relay accepts only vault credential ids, and silently falling
      * back to the metered Provided branch is forbidden (fail-closed).
      */
     class VaultCredentialRequired(cause: Throwable? = null) :
         SpeechRelayException(
-            "xAI credentials must be stored in your BYOK vault to use cloud TTS. " +
+            "Cloud TTS credentials must be stored in your BYOK vault. " +
                 "Re-add the credential in Settings with vault storage.",
             cause,
         )

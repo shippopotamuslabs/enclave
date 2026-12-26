@@ -317,18 +317,52 @@ class RelayTtsServiceTest {
         }
 
     @Test
-    fun `openai voice for provided fails as UnsupportedVoice without a socket`() =
+    fun `voice and model are forwarded to the relay without client-side provider filtering`() =
         runBlocking {
-            val chunks =
-                serviceWith()
-                    .synthesizeSpeechStreaming(text = "hello", voice = "alloy", modelId = null)
-                    .toList()
+            val service = serviceWith(provider = ApiProvider.OPENAI, credential = TtsCredential.Vaulted("cred-oa"))
+            val collecting =
+                async(Dispatchers.IO) {
+                    service
+                        .synthesizeSpeechStreaming(text = "hello", voice = "alloy", modelId = "tts-1")
+                        .toList()
+                }
+            val socket = awaitSocket()
+            socket.startAndReady()
+            socket.receiveText("""{"type":"done"}""")
+            collecting.await()
 
-            assertTrue(sockets.isEmpty())
-            val error = chunks.single() as TtsAudioChunk.Error
-            val cause = error.cause
-            assertTrue(cause is SpeechRelayException.UnsupportedVoice, "$cause")
-            assertEquals("alloy", (cause as SpeechRelayException.UnsupportedVoice).voice)
+            assertEquals(
+                """{"type":"start","kind":"tts","idToken":"test-id-token","credentialId":"cred-oa","voice":"alloy","model":"tts-1"}""",
+                socket.sentTexts[0],
+            )
+        }
+
+    @Test
+    fun `pcm16_24k streaming bypasses mp3 decoder`() =
+        runBlocking {
+            val decoder = FakeMp3Decoder(failOnDecode = true, failOnFlush = true)
+            val service =
+                serviceWith(
+                    provider = ApiProvider.GOOGLE,
+                    credential = TtsCredential.Vaulted("cred-g"),
+                    decoder = decoder,
+                )
+            val collecting =
+                async(Dispatchers.IO) {
+                    service
+                        .synthesizeSpeechStreaming(text = "hello", voice = "Kore", modelId = "gemini-3.1-flash-tts-preview")
+                        .toList()
+                }
+            val socket = awaitSocket()
+            socket.open()
+            socket.receiveText("""{"type":"ready","sessionId":"s-1","kind":"tts","format":"pcm16_24k"}""")
+            socket.receiveBytes(byteArrayOf(1, 2, 3, 4))
+            socket.receiveText("""{"type":"done"}""")
+
+            val chunks = collecting.await()
+            assertEquals(2, chunks.size)
+            assertArrayEquals(byteArrayOf(1, 2, 3, 4), (chunks[0] as TtsAudioChunk.Data).bytes)
+            assertEquals(TtsAudioChunk.Done, chunks[1])
         }
 
     @Test

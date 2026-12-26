@@ -132,6 +132,8 @@ class RelayTtsClient
             text: String,
             voice: String?,
             credentialId: String?,
+            model: String? = null,
+            onReady: (TtsAudioFormat) -> Unit = {},
             onAudio: (ByteArray) -> Unit,
             onDone: () -> Unit,
             onError: (InferenceException) -> Unit,
@@ -162,6 +164,7 @@ class RelayTtsClient
                                 idToken = idToken,
                                 credentialId = credentialId,
                                 voice = voice,
+                                model = model,
                             ),
                         )
                     }
@@ -171,8 +174,10 @@ class RelayTtsClient
                         frameText: String,
                     ) {
                         when (val frame = RelayTtsProtocol.parseServerFrame(frameText)) {
-                            RelayServerFrame.Ready ->
+                            is RelayServerFrame.Ready -> {
+                                onReady(frame.format)
                                 webSocket.send(RelayTtsProtocol.textFrameJson(text = utteranceText))
+                            }
                             RelayServerFrame.Done -> {
                                 succeed()
                                 webSocket.close(RelayTtsProtocol.NORMAL_CLOSE_CODE, "done")
