@@ -3,6 +3,7 @@ package com.browntowndev.enclave.feature.chat.components.assistantresponse
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -63,7 +64,10 @@ class AssistantResponseFinalSeatUiTest {
 
             onNodeWithText("Final Review Results").assertIsDisplayed()
             onNodeWithText("Final Review Results").performClick()
-            waitForIdle()
+            waitUntil(timeoutMillis = 5_000) {
+                onAllNodesWithText("Final Review Results").fetchSemanticsNodes().size == 2 &&
+                    onAllNodesWithText("The final reviewed answer.").fetchSemanticsNodes().size == 2
+            }
             assertNull(clickedSeat)
             onAllNodesWithText("Final Review Results").assertCountEquals(2)
             onAllNodesWithText("The final reviewed answer.").assertCountEquals(2)
@@ -86,6 +90,9 @@ class AssistantResponseFinalSeatUiTest {
                 }
             }
 
+            waitUntil(timeoutMillis = 5_000) {
+                onNodeWithText("A normal fast response.").isDisplayed()
+            }
             onAllNodesWithText("Final Review Results").assertCountEquals(0)
             onNodeWithText("A normal fast response.").assertIsDisplayed()
         }
