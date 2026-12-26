@@ -57,7 +57,11 @@ function makeDeps(
     return {
         config: {
             endpointBaseUrl: 'https://otlp-gateway.example.com/otlp',
-            apiKey: `glc_${Buffer.from('{"o":"12345"}').toString('base64')}`,
+            // The token's `o` field is the Grafana organization ID and must
+            // never be used as the Basic username (ENC-1143); it deliberately
+            // differs from the configured instance ID below.
+            apiKey: `glc_${Buffer.from('{"o":"99999"}').toString('base64')}`,
+            instanceId: '12345',
         },
         verifyIdToken: async (token) => {
             if (token === 'valid-token') {
@@ -201,7 +205,7 @@ describe('otelProxy (ENC-482)', () => {
             expect(forwarder.calls[0].url).to.equal(
                 'https://otlp-gateway.example.com/otlp/v1/logs',
             );
-            const token = `glc_${Buffer.from('{"o":"12345"}').toString('base64')}`;
+            const token = `glc_${Buffer.from('{"o":"99999"}').toString('base64')}`;
             const expectedBasic = Buffer.from(`12345:${token}`, 'utf8').toString('base64');
             expect(forwarder.calls[0].authHeader).to.equal(`Basic ${expectedBasic}`);
             expect(forwarder.calls[0].contentType).to.equal('application/json');
@@ -326,16 +330,30 @@ describe('otelProxy (ENC-482)', () => {
             expect(() => resolveOtlpSignalEndpoint('not-a-url', 'logs')).to.throw();
         });
 
-        it('formats Basic, Bearer, glc_ with org, glc_ without org, and raw headers', () => {
-            expect(buildOtlpAuthHeader('Basic abc')).to.equal('Basic abc');
-            expect(buildOtlpAuthHeader('Bearer xyz')).to.equal('Bearer xyz');
+        it('formats Basic, Bearer, and raw headers unchanged', () => {
+            expect(buildOtlpAuthHeader('Basic abc', '12345')).to.equal('Basic abc');
+            expect(buildOtlpAuthHeader('Bearer xyz', '12345')).to.equal('Bearer xyz');
+            expect(buildOtlpAuthHeader('raw-b64', '12345')).to.equal('Basic raw-b64');
+        });
+
+        it('uses the configured instance ID as the glc_ Basic username, ignoring the token payload', () => {
+            // `o` is the Grafana organization ID; Grafana rejects it as the
+            // OTLP Basic username (ENC-1143). Whatever the token carries, the
+            // configured instance ID is the username.
             const withOrg = `glc_${Buffer.from('{"o":"987"}').toString('base64')}`;
-            expect(buildOtlpAuthHeader(withOrg)).to.equal(
-                `Basic ${Buffer.from(`987:${withOrg}`).toString('base64')}`,
+            expect(buildOtlpAuthHeader(withOrg, '1900043')).to.equal(
+                `Basic ${Buffer.from(`1900043:${withOrg}`).toString('base64')}`,
             );
             const withoutOrg = `glc_${Buffer.from('{"n":"k"}').toString('base64')}`;
-            expect(buildOtlpAuthHeader(withoutOrg)).to.equal(`Bearer ${withoutOrg}`);
-            expect(buildOtlpAuthHeader('raw-b64')).to.equal('Basic raw-b64');
+            expect(buildOtlpAuthHeader(withoutOrg, '1900043')).to.equal(
+                `Basic ${Buffer.from(`1900043:${withoutOrg}`).toString('base64')}`,
+            );
+        });
+
+        it('throws for a glc_ token when no instance ID is configured', () => {
+            const token = `glc_${Buffer.from('{"o":"987"}').toString('base64')}`;
+            expect(() => buildOtlpAuthHeader(token, '')).to.throw();
+            expect(() => buildOtlpAuthHeader(token, '   ')).to.throw();
         });
     });
 
@@ -388,6 +406,7 @@ describe('otelProxy (ENC-482)', () => {
                 config: {
                     endpointBaseUrl: 'https://otlp.example.com/otlp',
                     apiKey: 'Bearer super-secret-glc-token',
+                    instanceId: '12345',
                 },
             });
             const failed = await handleOtlpProxyRequest(makeRequest(), secretDeps);
@@ -401,6 +420,70 @@ describe('otelProxy (ENC-482)', () => {
             const errored = await handleOtlpProxyRequest(makeRequest(), secretDeps);
             expect(errored.status).to.equal(502);
             expect(errored.body?.toString('utf8')).to.not.include('super-secret');
+        });
+
+        it('fails closed with a logged error when the instance ID is not configured (ENC-1143)', async () => {
+            const errors: string[] = [];
+            const originalError = console.error;
+            console.error = (...args: unknown[]) => {
+                errors.push(args.map(String).join(' '));
+            };
+            try {
+                const forwarder = new RecordingForwarder();
+                const response = await handleOtlpProxyRequest(
+                    makeRequest(),
+                    makeDeps(forwarder, {
+                        config: {
+                            endpointBaseUrl: 'https://otlp.example.com/otlp',
+                            apiKey: `glc_${Buffer.from('{"o":"987"}').toString('base64')}`,
+                            instanceId: '',
+                        },
+                    }),
+                );
+                expect(response.status).to.equal(502);
+                expect(forwarder.calls).to.have.lengthOf(0);
+            } finally {
+                console.error = originalError;
+            }
+            expect(errors).to.have.lengthOf(1);
+            expect(JSON.parse(errors[0])).to.deep.equal({
+                event: 'otel_proxy_forward_failed',
+                signal: 'logs',
+                failureClass: 'instance_id_not_configured',
+            });
+        });
+
+        it('logs the failure class on upstream error status and on forward throws (ENC-1143)', async () => {
+            const errors: string[] = [];
+            const originalError = console.error;
+            console.error = (...args: unknown[]) => {
+                errors.push(args.map(String).join(' '));
+            };
+            try {
+                const forwarder = new RecordingForwarder();
+                forwarder.nextOk = false;
+                forwarder.nextStatus = 401;
+                const failed = await handleOtlpProxyRequest(makeRequest(), makeDeps(forwarder));
+                expect(failed.status).to.equal(502);
+
+                forwarder.nextError = new Error('socket hang up');
+                const errored = await handleOtlpProxyRequest(makeRequest(), makeDeps(forwarder));
+                expect(errored.status).to.equal(502);
+            } finally {
+                console.error = originalError;
+            }
+            expect(errors).to.have.lengthOf(2);
+            expect(JSON.parse(errors[0])).to.deep.equal({
+                event: 'otel_proxy_forward_failed',
+                signal: 'logs',
+                failureClass: 'upstream_error_status',
+                upstreamStatus: 401,
+            });
+            expect(JSON.parse(errors[1])).to.deep.equal({
+                event: 'otel_proxy_forward_failed',
+                signal: 'logs',
+                failureClass: 'upstream_request_failed',
+            });
         });
     });
 });
