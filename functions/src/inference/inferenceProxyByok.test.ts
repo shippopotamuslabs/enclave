@@ -334,8 +334,9 @@ describe('inferenceProxy BYOK branch execution', () => {
         await expectLedgerUntouched(harness);
     });
 
-    it('normalizes BYOK upstream 400 error to byok_upstream_error, logs bounded excerpt, and stays unmetered', async () => {
-        const harness = await makeHarness();
+    async function captureWarnLogs<T>(
+        fn: (logged: Array<{ msg: unknown; meta: Record<string, unknown> }>) => Promise<T>,
+    ): Promise<T> {
         const logged: Array<{ msg: unknown; meta: Record<string, unknown> }> = [];
         const origWarn = logger.warn;
         (logger as { warn: typeof logger.warn }).warn = ((
@@ -344,15 +345,24 @@ describe('inferenceProxy BYOK branch execution', () => {
         ) => {
             logged.push({ msg, meta });
         }) as typeof logger.warn;
-        const upstreamBody = JSON.stringify({
-            error: { message: `bad model echoing ${API_KEY} ${'x'.repeat(700)}` },
-        });
-        harness.fetch.responseFactory = () =>
-            new Response(upstreamBody, {
-                status: 400,
-                headers: { 'Content-Type': 'application/json' },
-            });
         try {
+            return await fn(logged);
+        } finally {
+            (logger as { warn: typeof logger.warn }).warn = origWarn;
+        }
+    }
+
+    it('normalizes BYOK upstream 400 error to byok_upstream_error, logs bounded excerpt, and stays unmetered', async () => {
+        await captureWarnLogs(async (logged) => {
+            const harness = await makeHarness();
+            const upstreamBody = JSON.stringify({
+                error: { message: `bad model echoing ${API_KEY} ${'x'.repeat(700)}` },
+            });
+            harness.fetch.responseFactory = () =>
+                new Response(upstreamBody, {
+                    status: 400,
+                    headers: { 'Content-Type': 'application/json' },
+                });
             const res = await run(
                 byokRequest({
                     credentialId: harness.credentialId,
@@ -365,6 +375,8 @@ describe('inferenceProxy BYOK branch execution', () => {
             expect(res.statusCode).to.equal(400);
             expect(res.errorBody().error.code).to.equal('byok_upstream_error');
             expect(res.errorBody().error.message).to.include('bad model');
+            expect(res.errorBody().error.message).to.not.include(API_KEY);
+            expect(res.errorBody().error.message).to.include('[redacted]');
             const upstreamLog = logged.find((entry) => entry.msg === 'inference proxy: upstream error');
             expect(upstreamLog).to.not.equal(undefined);
             expect(upstreamLog?.meta.branch).to.equal('byok');
@@ -375,9 +387,7 @@ describe('inferenceProxy BYOK branch execution', () => {
             expect(excerpt).to.include('[redacted]');
             expect(excerpt).to.include('…[truncated:');
             await expectLedgerUntouched(harness);
-        } finally {
-            (logger as { warn: typeof logger.warn }).warn = origWarn;
-        }
+        });
     });
 
     it('maps BYOK upstream 401/403 to byok_key_rejected and 404 to byok_model_not_found', async () => {
@@ -432,28 +442,33 @@ describe('inferenceProxy BYOK branch execution', () => {
         await expectLedgerUntouched(harness);
     });
 
-    it('normalizes a 302 upstream to byok_upstream_error without following the redirect', async () => {
-        const harness = await makeHarness();
-        const upstreamBody = '{"redirect":true}';
-        harness.fetch.responseFactory = () =>
-            new Response(upstreamBody, {
-                status: 302,
-                headers: { 'Content-Type': 'application/json', Location: 'https://elsewhere.example/x' },
-            });
-        const res = await run(
-            byokRequest({
-                credentialId: harness.credentialId,
-                provider: 'openai',
-                path: '/chat/completions',
-                body: { model: 'gpt-5' },
-            }),
-            harness.deps,
-        );
-        expect(harness.fetch.calls).to.have.lengthOf(1);
-        expect(harness.fetch.calls[0].init.redirect).to.equal('manual');
-        expect(res.statusCode).to.equal(302);
-        expect(res.errorBody().error.code).to.equal('byok_upstream_error');
-        await expectLedgerUntouched(harness);
+    it('normalizes a 302 upstream to 502 byok_upstream_error without following the redirect', async () => {
+        await captureWarnLogs(async (logged) => {
+            const harness = await makeHarness();
+            const upstreamBody = '{"redirect":true}';
+            harness.fetch.responseFactory = () =>
+                new Response(upstreamBody, {
+                    status: 302,
+                    headers: { 'Content-Type': 'application/json', Location: 'https://elsewhere.example/x' },
+                });
+            const res = await run(
+                byokRequest({
+                    credentialId: harness.credentialId,
+                    provider: 'openai',
+                    path: '/chat/completions',
+                    body: { model: 'gpt-5' },
+                }),
+                harness.deps,
+            );
+            expect(harness.fetch.calls).to.have.lengthOf(1);
+            expect(harness.fetch.calls[0].init.redirect).to.equal('manual');
+            expect(res.statusCode).to.equal(502);
+            expect(res.errorBody().error.code).to.equal('byok_upstream_error');
+            const upstreamLog = logged.find((entry) => entry.msg === 'inference proxy: upstream error');
+            expect(upstreamLog?.meta.status).to.equal(502);
+            expect(upstreamLog?.meta.upstreamStatus).to.equal(302);
+            await expectLedgerUntouched(harness);
+        });
     });
 });
 

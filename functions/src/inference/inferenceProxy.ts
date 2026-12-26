@@ -130,35 +130,102 @@ function parseRequestJson(req: InferenceProxyRequestLike): Record<string, unknow
     }
 }
 
-function upstreamErrorMessage(bodyText: string): string {
+const UPSTREAM_ERROR_BODY_EXCERPT_MAX_CHARS = 512;
+const UPSTREAM_ERROR_READ_MAX_BYTES = 16 * 1024;
+const MIN_EXACT_SECRET_REDACT_LEN = 6;
+const BEARER_PATTERN = /\bBearer\s+[^\s"',;]{6,}/gi;
+const PROVIDER_KEY_PATTERN = /\bsk-[A-Za-z0-9_*-]{8,}/g;
+const KEY_VALUE_TOKEN_PATTERN = /\b(api[_-]?key|key)\s*[:=]\s*["']?[A-Za-z0-9_*-]{8,}["']?/gi;
+const EMAIL_PATTERN = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+
+function redactUpstreamText(text: string, secrets: readonly string[]): string {
+    let sanitized = text;
+    for (const secret of secrets) {
+        if (secret.length >= MIN_EXACT_SECRET_REDACT_LEN) {
+            sanitized = sanitized.split(secret).join('[redacted]');
+        }
+    }
+    return sanitized
+        .replace(BEARER_PATTERN, 'Bearer [redacted]')
+        .replace(PROVIDER_KEY_PATTERN, '[redacted]')
+        .replace(KEY_VALUE_TOKEN_PATTERN, '$1=[redacted]')
+        .replace(EMAIL_PATTERN, '[redacted-email]');
+}
+
+function boundedUpstreamBodyExcerpt(sanitizedText: string): string {
+    if (sanitizedText.length <= UPSTREAM_ERROR_BODY_EXCERPT_MAX_CHARS) {
+        return sanitizedText;
+    }
+    return `${sanitizedText.slice(0, UPSTREAM_ERROR_BODY_EXCERPT_MAX_CHARS)}…[truncated:${sanitizedText.length}]`;
+}
+
+async function readBoundedResponseText(response: Response, maxBytes: number): Promise<string> {
+    if (!response.body) {
+        return '';
+    }
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
     try {
-        const parsed: unknown = JSON.parse(bodyText);
+        for (;;) {
+            const { done, value } = await reader.read();
+            if (done) {
+                break;
+            }
+            if (!value || value.byteLength === 0) {
+                continue;
+            }
+            const remaining = maxBytes - total;
+            if (value.byteLength >= remaining) {
+                chunks.push(value.subarray(0, remaining));
+                total = maxBytes;
+                break;
+            }
+            chunks.push(value);
+            total += value.byteLength;
+        }
+    } catch {
+        // Preserve upstream HTTP status/code even when the error body read fails.
+    } finally {
+        try {
+            await reader.cancel();
+        } catch {
+            // Reader cancellation is best-effort.
+        }
+    }
+    return Buffer.concat(chunks, total).toString('utf8');
+}
+
+function upstreamErrorMessage(rawBodyText: string, redact: (text: string) => string): string {
+    let extracted: string | undefined;
+    try {
+        const parsed: unknown = JSON.parse(rawBodyText);
         if (isRecord(parsed)) {
             if (isRecord(parsed.error) && typeof parsed.error.message === 'string') {
-                return parsed.error.message;
-            }
-            if (typeof parsed.message === 'string') {
-                return parsed.message;
+                extracted = parsed.error.message;
+            } else if (typeof parsed.message === 'string') {
+                extracted = parsed.message;
             }
         }
     } catch {
-        // Non-JSON upstream body: fall through to the generic message.
+        // Non-JSON or truncated upstream body: fall through to generic message.
     }
-    return UPSTREAM_ERROR_MESSAGE;
+    const trimmed = extracted?.trim();
+    if (!trimmed) {
+        return UPSTREAM_ERROR_MESSAGE;
+    }
+    return boundedUpstreamBodyExcerpt(redact(trimmed));
 }
 
-const UPSTREAM_ERROR_BODY_EXCERPT_MAX_CHARS = 512;
-
-function redactSecret(text: string, secret?: string): string {
-    return secret && secret.length > 0 ? text.split(secret).join('[redacted]') : text;
+function normalizeUpstreamErrorStatus(status: number): number {
+    if (status < 200 || (status >= 300 && status < 400)) {
+        return 502;
+    }
+    return status;
 }
 
-export function boundedUpstreamBodyExcerpt(bodyText: string, secret?: string): string {
-    const sanitized = redactSecret(bodyText, secret);
-    if (sanitized.length <= UPSTREAM_ERROR_BODY_EXCERPT_MAX_CHARS) {
-        return sanitized;
-    }
-    return `${sanitized.slice(0, UPSTREAM_ERROR_BODY_EXCERPT_MAX_CHARS)}…[truncated:${sanitized.length}]`;
+function classifyProvidedUpstreamErrorCode(status: number): InferenceProxyErrorCode {
+    return status === 404 ? 'provided_model_not_found' : 'provided_upstream_error';
 }
 
 function classifyByokUpstreamErrorCode(status: number): InferenceProxyErrorCode {
@@ -169,6 +236,34 @@ function classifyByokUpstreamErrorCode(status: number): InferenceProxyErrorCode 
         return 'byok_model_not_found';
     }
     return 'byok_upstream_error';
+}
+
+async function respondWithUpstreamError(params: {
+    res: InferenceProxyResponseLike;
+    upstream: Response;
+    uid: string;
+    branch: 'provided' | 'byok';
+    code: InferenceProxyErrorCode;
+    redact: (text: string) => string;
+    logMeta: Record<string, unknown>;
+    isDisconnected: () => boolean;
+    signal: AbortSignal;
+}): Promise<void> {
+    const rawBody = await readBoundedResponseText(params.upstream, UPSTREAM_ERROR_READ_MAX_BYTES);
+    if (params.isDisconnected() || params.signal.aborted) {
+        return;
+    }
+    const responseStatus = normalizeUpstreamErrorStatus(params.upstream.status);
+    logger.warn('inference proxy: upstream error', {
+        uid: params.uid,
+        branch: params.branch,
+        status: responseStatus,
+        ...(responseStatus !== params.upstream.status ? { upstreamStatus: params.upstream.status } : {}),
+        code: params.code,
+        ...params.logMeta,
+        upstreamBody: boundedUpstreamBodyExcerpt(params.redact(rawBody)),
+    });
+    sendError(params.res, responseStatus, params.code, upstreamErrorMessage(rawBody, params.redact));
 }
 
 export type ValidateCatalogRequestResult =
@@ -182,7 +277,7 @@ export type ValidateCatalogRequestResult =
           stream: boolean;
           upstreamBody: Record<string, unknown>;
       }
-    | { ok: false; status: 400; code: InferenceProxyErrorCode; message: string }
+    | { ok: false; status: 400; code: 'invalid_request' | 'provided_model_not_found'; message: string }
     | { ok: false; status: 502; code: 'provided_upstream_error'; message: string };
 
 /**
@@ -516,7 +611,7 @@ export function settleMicroUsd(
 }
 
 export type CallUpstreamOutcome =
-    | { kind: 'response'; response: Response; redactKey?: (text: string) => string }
+    | { kind: 'response'; response: Response; redactKey: (text: string) => string }
     | { kind: 'key_not_provisioned' }
     | { kind: 'disconnected' };
 
@@ -592,10 +687,10 @@ async function callUpstreamWithRetry(
         }
     }
 
-    let usedKey = initialKey.rawKey;
+    const attemptedKeys: string[] = [initialKey.rawKey];
     let upstreamResponse: Response;
     try {
-        upstreamResponse = await callUpstream(usedKey);
+        upstreamResponse = await callUpstream(initialKey.rawKey);
     } catch (error) {
         if (params.isDisconnected() || params.signal.aborted) {
             return { kind: 'disconnected' };
@@ -615,9 +710,9 @@ async function callUpstreamWithRetry(
         if (!freshKey) {
             return { kind: 'key_not_provisioned' };
         }
-        usedKey = freshKey.rawKey;
+        attemptedKeys.push(freshKey.rawKey);
         try {
-            upstreamResponse = await callUpstream(usedKey);
+            upstreamResponse = await callUpstream(freshKey.rawKey);
         } catch (error) {
             if (params.isDisconnected() || params.signal.aborted) {
                 return { kind: 'disconnected' };
@@ -625,7 +720,7 @@ async function callUpstreamWithRetry(
             throw error;
         }
     }
-    const redactKey = (text: string): string => redactSecret(text, usedKey);
+    const redactKey = (text: string): string => redactUpstreamText(text, attemptedKeys);
     return { kind: 'response', response: upstreamResponse, redactKey };
 }
 
@@ -772,14 +867,17 @@ async function handleByokBranch(params: {
         let apiKey: string;
         try {
             apiKey = await openByokApiKey(kms, record);
-        } catch {
+        } catch (decryptError) {
             if (params.isDisconnected() || params.signal.aborted || res.headersSent) {
                 return;
             }
+            const errorCode = httpErrorCode(decryptError);
             logger.error('inference proxy: BYOK credential decrypt failed', {
                 uid: params.uid,
                 provider: validated.provider,
                 code: 'byok_key_unreadable',
+                errorName: decryptError instanceof Error ? decryptError.name : typeof decryptError,
+                ...(errorCode !== undefined ? { errorCode } : {}),
             });
             sendError(res, 500, 'byok_key_unreadable', 'BYOK credential could not be read.');
             return;
@@ -806,18 +904,17 @@ async function handleByokBranch(params: {
         }
 
         if (upstream.status < 200 || upstream.status >= 300) {
-            const bodyText = await upstream.text();
-            const sanitizedBody = redactSecret(bodyText, apiKey);
-            const code = classifyByokUpstreamErrorCode(upstream.status);
-            logger.warn('inference proxy: upstream error', {
+            await respondWithUpstreamError({
+                res,
+                upstream,
                 uid: params.uid,
                 branch: 'byok',
-                provider: validated.provider,
-                status: upstream.status,
-                code,
-                upstreamBody: boundedUpstreamBodyExcerpt(sanitizedBody),
+                code: classifyByokUpstreamErrorCode(upstream.status),
+                redact: (text) => redactUpstreamText(text, [apiKey]),
+                logMeta: { provider: validated.provider },
+                isDisconnected: params.isDisconnected,
+                signal: params.signal,
             });
-            sendError(res, upstream.status, code, upstreamErrorMessage(sanitizedBody));
             return;
         }
 
@@ -1111,24 +1208,25 @@ export async function handleInferenceProxyRequest(
         const upstream = upstreamOutcome.response;
 
         if (upstream.status < 200 || upstream.status >= 300) {
-            const code: InferenceProxyErrorCode =
-                upstream.status === 404 ? 'provided_model_not_found' : 'provided_upstream_error';
+            const code = classifyProvidedUpstreamErrorCode(upstream.status);
             await releaseReservation(code);
-            const bodyText = await upstream.text();
-            const sanitizedBody = upstreamOutcome.redactKey
-                ? upstreamOutcome.redactKey(bodyText)
-                : bodyText;
-            logger.warn('inference proxy: upstream error', {
+            await respondWithUpstreamError({
+                res,
+                upstream,
                 uid,
                 branch: 'provided',
-                model,
-                upstreamModel: catalogModel.upstreamId,
-                status: upstream.status,
                 code,
-                providerRouting: validated.upstreamBody.provider,
-                upstreamBody: boundedUpstreamBodyExcerpt(sanitizedBody),
+                redact: upstreamOutcome.redactKey,
+                logMeta: {
+                    model,
+                    upstreamModel: catalogModel.upstreamId,
+                    ...(validated.upstreamBody.provider !== undefined
+                        ? { providerRouting: validated.upstreamBody.provider }
+                        : {}),
+                },
+                isDisconnected: () => clientDisconnected,
+                signal: controller.signal,
             });
-            sendError(res, upstream.status, code, upstreamErrorMessage(sanitizedBody));
             return;
         }
 

@@ -6,8 +6,10 @@
 export const INFERENCE_PROXY_SERVICE_ACCOUNT =
     'enclave-inference-proxy@enclave-497101.iam.gserviceaccount.com';
 
-// Frozen error vocabulary (ENC-1145): every non-2xx body is exactly
-// {error:{code,message}}, naming key path + failure kind where paths differ.
+// Frozen error vocabulary for `inferenceProxy` (ENC-1145): every non-2xx body
+// is exactly {error:{code,message}}, naming key path + failure kind where
+// paths differ. Sibling endpoints (usageLedger, providedMedia/Search, relay)
+// retain their existing contracts until separately migrated.
 // allowance_exceeded (402) is emitted when the ENC-741 usage meter reserve fails.
 export const INFERENCE_PROXY_ERROR_CODES = [
     'unauthenticated',

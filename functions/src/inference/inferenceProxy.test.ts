@@ -575,7 +575,9 @@ describe('inferenceProxy (ENC-740)', () => {
             res.expectNoRawKey();
         });
 
-        it('maps upstream 404 to provided_model_not_found and logs bounded redacted body excerpt with providerRouting (ENC-1145)', async () => {
+        async function captureWarnLogs<T>(
+            fn: (logged: Array<{ msg: unknown; meta: Record<string, unknown> }>) => Promise<T>,
+        ): Promise<T> {
             const logged: Array<{ msg: unknown; meta: Record<string, unknown> }> = [];
             const origWarn = logger.warn;
             (logger as { warn: typeof logger.warn }).warn = ((
@@ -584,16 +586,24 @@ describe('inferenceProxy (ENC-740)', () => {
             ) => {
                 logged.push({ msg, meta });
             }) as typeof logger.warn;
-            const longBody = JSON.stringify({
-                error: { message: `No endpoints found matching policy key=${RAW_KEY} ${'y'.repeat(700)}` },
-            });
-            const { deps, usageEvents } = makeDeps({}, [
-                new Response(longBody, {
-                    status: 404,
-                    headers: { 'Content-Type': 'application/json' },
-                }),
-            ]);
             try {
+                return await fn(logged);
+            } finally {
+                (logger as { warn: typeof logger.warn }).warn = origWarn;
+            }
+        }
+
+        it('maps upstream 404 to provided_model_not_found and logs bounded redacted body excerpt with providerRouting (ENC-1145)', async () => {
+            await captureWarnLogs(async (logged) => {
+                const longBody = JSON.stringify({
+                    error: { message: `No endpoints found matching policy key=${RAW_KEY} ${'y'.repeat(700)}` },
+                });
+                const { deps, usageEvents } = makeDeps({}, [
+                    new Response(longBody, {
+                        status: 404,
+                        headers: { 'Content-Type': 'application/json' },
+                    }),
+                ]);
                 const res = await run(
                     makeRequest({
                         body: {
@@ -619,9 +629,42 @@ describe('inferenceProxy (ENC-740)', () => {
                 expect(excerpt).to.include('[redacted]');
                 expect(excerpt).to.include('…[truncated:');
                 res.expectNoRawKey();
-            } finally {
-                (logger as { warn: typeof logger.warn }).warn = origWarn;
-            }
+            });
+        });
+
+        it('redacts both initial and refreshed keys plus masked token and email patterns on retry failure (ENC-1145)', async () => {
+            const staleKey = 'stale-initial-key-value';
+            const freshKey = 'fresh-rotated-key-value';
+            const maskedKey = 'sk-proj-abcd****wxyz';
+            const email = 'user@example.com';
+            await captureWarnLogs(async (logged) => {
+                const { deps } = makeDeps(
+                    {
+                        upstreamKey: async (_uid, options) => ({
+                            rawKey: options?.forceRefresh ? freshKey : staleKey,
+                            fromCache: !options?.forceRefresh,
+                        }),
+                    },
+                    [
+                        jsonResponse(401, { error: { message: 'stale' } }),
+                        jsonResponse(400, {
+                            error: {
+                                message: `bad ${staleKey} ${freshKey} ${maskedKey} ${email}`,
+                            },
+                        }),
+                    ],
+                );
+                const res = await run(makeRequest(), deps);
+                expect(res.statusCode).to.equal(400);
+                expect(res.errorBody().error.code).to.equal('provided_upstream_error');
+                const upstreamLog = logged.find((entry) => entry.msg === 'inference proxy: upstream error');
+                expect(upstreamLog).to.not.equal(undefined);
+                expect(upstreamLog?.meta).to.not.have.property('providerRouting');
+                const combined = `${String(upstreamLog?.meta.upstreamBody ?? '')} ${res.errorBody().error.message}`;
+                for (const sensitive of [staleKey, freshKey, maskedKey, email]) {
+                    expect(combined).to.not.include(sensitive);
+                }
+            });
         });
 
         it('normalizes a non-JSON upstream error body to the generic message', async () => {
@@ -1457,7 +1500,7 @@ describe('inferenceProxy (ENC-740)', () => {
             expect(summary?.settledTokensMicroUsd).to.equal(0);
         });
 
-        it('key_not_provisioned releases the hold with no settle', async () => {
+        it('KeyNotProvisionedError maps to provided_key_not_provisioned and releases the hold with no settle', async () => {
             const { deps, ledger } = makeDeps({
                 upstreamKey: async () => {
                     throw new KeyNotProvisionedError();
