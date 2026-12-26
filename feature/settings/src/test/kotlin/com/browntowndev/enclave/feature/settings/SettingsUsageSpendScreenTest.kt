@@ -114,6 +114,8 @@ class SettingsUsageSpendScreenTest {
         composeExtension.onNodeWithText("Includes $0.75 held by a running session").assertExists()
         composeExtension.onNodeWithText("Resets Jan 1").assertExists()
         composeExtension.onNodeWithText("No usage on your own keys this period.").assertExists()
+        composeExtension.onNodeWithTag("usage_spend_empty").assertDoesNotExist()
+        composeExtension.onNodeWithText("No usage recorded").assertDoesNotExist()
         composeExtension.onNodeWithText("Total spend (local estimate)").assertDoesNotExist()
         composeExtension.onNodeWithText("Current Month").assertDoesNotExist()
     }
