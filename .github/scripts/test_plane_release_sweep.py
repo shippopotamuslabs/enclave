@@ -111,6 +111,34 @@ class ExtractKeysTest(unittest.TestCase):
         texts = ["feat: thing (#863)", "fix: other (CAC-12)", "see [STR-9]"]
         self.assertEqual(sweep.extract_keys(texts), [])
 
+    def test_mere_references_do_not_extract(self):
+        texts = [
+            "fix(chat): follow-up work\n\nSee (ENC-999) for context",
+            "fix(chat): partial fix\n\nDoes not fix [ENC-999]",
+            "feat(chat): child of the epic (ENC-999) rework",
+            'Revert "feat(chat): thing (ENC-999)"',
+        ]
+        self.assertEqual(sweep.extract_keys(texts), [])
+
+
+class HttpTest(unittest.TestCase):
+    def test_non_json_body_becomes_sweep_failure(self):
+        class HtmlResponse(io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                self.close()
+                return False
+
+        class HtmlOpener:
+            def open(self, req, timeout=None):
+                return HtmlResponse(b"<html>proxy error</html>")
+
+        http = sweep.Http(opener=HtmlOpener())
+        with self.assertRaises(sweep.SweepFailure):
+            http.request("GET", "https://example.invalid/")
+
 
 class DecideActionTest(unittest.TestCase):
     NAMES = {sweep.MERGED_STATE_ID: "Merged", sweep.RELEASED_STATE_ID: "Released"}

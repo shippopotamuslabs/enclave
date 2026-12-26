@@ -35,26 +35,35 @@ RELEASED_STATE_ID = "09de7080-33fe-436e-8089-22e3e248a78b"
 GITHUB_API = "https://api.github.com"
 DEFAULT_REPO = "shippopotamuslabs/enclave"
 
-# "Fixes [ENC-1147]" in a body, "(ENC-1147)" suffix in a subject.
-KEY_PATTERNS = (
-    re.compile(r"\[\s*ENC-(\d+)\s*\]"),
-    re.compile(r"\(\s*ENC-(\d+)\s*\)"),
-)
+# The two forms the house convention actually lands (ENC-1147):
+# "Fixes [ENC-1147]" in a PR body, and the "(ENC-1147)" suffix in a
+# PR-title subject (a squash merge appends " (#<pr>)" after it).
+# Mere references ("See (ENC-9)", "Does not fix [ENC-9]") never match.
+BODY_KEY_PATTERN = re.compile(r"Fixes\s*\[ENC-(\d+)\]")
+SUBJECT_KEY_PATTERN = re.compile(r"\(ENC-(\d+)\)(?:\s*\(#\d+\))?\s*$")
 
 
 class SweepFailure(Exception):
     """Total failure: the sweep cannot run at all."""
 
 
-def extract_keys(texts):
-    """Return sorted unique ENC sequence numbers found in texts."""
+def extract_keys(messages):
+    """Sorted unique ENC sequence numbers landed by commit messages.
+
+    Each message splits into subject (first line) and body: the body
+    yields keys only from "Fixes [ENC-X]" lines, the subject only
+    from its trailing "(ENC-X)" suffix.
+    """
     found = set()
-    for text in texts:
-        if not text:
+    for message in messages:
+        if not message:
             continue
-        for pattern in KEY_PATTERNS:
-            for match in pattern.finditer(text):
-                found.add(int(match.group(1)))
+        subject, _, body = message.partition("\n")
+        match = SUBJECT_KEY_PATTERN.search(subject)
+        if match:
+            found.add(int(match.group(1)))
+        for match in BODY_KEY_PATTERN.finditer(body):
+            found.add(int(match.group(1)))
     return sorted(found)
 
 
@@ -93,7 +102,12 @@ class Http:
             raise SweepFailure(f"request failed for {url}: {err}") from err
         if not raw:
             return {}
-        return json.loads(raw)
+        try:
+            return json.loads(raw)
+        except ValueError as err:
+            raise SweepFailure(
+                f"non-JSON response for {url}: {raw[:200]}"
+            ) from err
 
 
 class GitHub:
@@ -111,7 +125,13 @@ class GitHub:
         )
 
     def previous_release_tag(self, new_tag):
-        """Most recently published non-draft release other than new_tag."""
+        """Most recently published non-draft release other than new_tag.
+
+        Same predecessor rule scripts/previous-release.sh owns for
+        the release-notes step (publish order, drafts excluded, the
+        new tag excluded); the two implementations must not drift —
+        PreviousReleaseTagTest pins these semantics here.
+        """
         releases = []
         page = 1
         while True:
@@ -169,8 +189,13 @@ class Plane:
         results = payload.get("results", payload)
         return {entry["id"]: entry.get("name", entry["id"]) for entry in results}
 
-    def items_by_sequence(self):
-        """Map sequence_id -> item dict for every item in the project."""
+    def fetch_all_items(self):
+        """Map sequence_id -> item dict for every item in the project.
+
+        The Plane API has no lookup by sequence_id, so resolving the
+        handful of keys a release carries means one full scan; the
+        name keeps that cost explicit at the call site.
+        """
         items = {}
         cursor = None
         while True:
@@ -220,13 +245,19 @@ def run_sweep(new_tag, prev_tag, repo, plane_key, gh_token, dry_run, http=None):
         return 0
 
     try:
-        state_names = plane.state_names()
-        items = plane.items_by_sequence()
+        items = plane.fetch_all_items()
     except SweepFailure as err:
         print(f"error: cannot read Plane project: {err}", file=sys.stderr)
         return 2
+    try:
+        state_names = plane.state_names()
+    except SweepFailure:
+        # Display names only: a failed lookup must not fail a sweep
+        # whose gate compares state IDs. Reasons fall back to raw IDs.
+        state_names = {}
 
     moved = 0
+    failed = 0
     for seq in keys:
         label = f"ENC-{seq}"
         item = items.get(seq)
@@ -245,12 +276,14 @@ def run_sweep(new_tag, prev_tag, repo, plane_key, gh_token, dry_run, http=None):
             plane.move_to_released(item["id"])
         except SweepFailure as err:
             print(f"{label}: error ({err}); continuing")
+            failed += 1
             continue
         print(f"{label}: moved ({reason})")
         moved += 1
 
     verb = "would move" if dry_run else "moved"
-    print(f"done: {moved} item(s) {verb}, {len(keys)} key(s) seen")
+    print(f"done: {moved} item(s) {verb}, {failed} error(s), "
+          f"{len(keys)} key(s) seen")
     return 0
 
 
