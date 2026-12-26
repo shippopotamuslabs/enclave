@@ -45,12 +45,6 @@ private fun CardChip(text: String, testTag: String) {
     Text(text, style = EnclaveThemeAccessor.spec.typography.labelLarge, color = colors.textMuted, modifier = chipMod)
 }
 
-/**
- * Sheet card surface (ENC-1138): 16dp radius, 16dp internal padding, filled
- * with `surfaceBase` so the card reads against the sheet's `surfaceRaised`
- * background. `EnclaveTelemetryMetricPanel` fills with the same
- * `surfaceRaised` as the sheet, which rendered the ENC-512 cards flat.
- */
 @Composable
 private fun UsageSpendCard(
     testTag: String,

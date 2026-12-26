@@ -166,6 +166,28 @@ class SettingsUsageSpendScreenTest {
     }
 
     @Test
+    fun `ENC_1138 lifetime view keeps the empty state line`() {
+        composeExtension.setContent {
+            EnclaveTheme {
+                UsageSpendBottomSheet(
+                    state =
+                        UsageSpendSheetUiState(
+                            isVisible = true,
+                            selectedPeriod = UsagePeriodUi.LIFETIME,
+                            totalCostLabel = "$0",
+                            yourKeysRows = emptyList(),
+                            emptyMessage = "No usage recorded",
+                        ),
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeExtension.onNodeWithTag("usage_spend_empty").assertExists()
+        composeExtension.onNodeWithText("No usage recorded").assertExists()
+    }
+
+    @Test
     fun `TEL_012 settings sheet surfaces missing cost turn count`() {
         composeExtension.setContent {
             EnclaveTheme {

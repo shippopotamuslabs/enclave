@@ -2,6 +2,7 @@ package com.browntowndev.enclave.feature.settings.usage
 
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -12,6 +13,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTelemetryMetric
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTelemetryMetricRow
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTelemetrySectionTitle
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTelemetryStatsSheet
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.feature.settings.ProvidedUsageSectionUi
 import com.browntowndev.enclave.feature.settings.UsagePeriodUi
@@ -61,6 +63,17 @@ internal fun ColumnScope.UsageSpendSheetContent(
         UsagePeriodUi.LIFETIME -> {
             ProvidedUsageSection(section = state.providedUsage)
             UsageProviderRows(rows = state.providerRows)
+            state.emptyMessage?.let { message ->
+                Text(
+                    text = message,
+                    style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                    color = EnclaveThemeAccessor.colors.textMuted,
+                    modifier =
+                        Modifier
+                            .padding(top = ShippopotamusSpacing.s4)
+                            .testTag("usage_spend_empty"),
+                )
+            }
         }
     }
     UsageMissingCostPanel(state = state)
