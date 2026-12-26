@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.application.usecase.media
 
-import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
 import com.browntowndev.enclave.core.testing.FakeApiModelCatalogPort
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
@@ -16,12 +15,10 @@ import org.junit.jupiter.api.Test
 class ResolveMediaProviderCapabilitiesUseCaseTest {
     private val getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase()
     private val apiModelCatalog = FakeApiModelCatalogPort()
-    private val apiKeyProvider = FakeApiKeyProvider()
     private val useCase =
         ResolveMediaProviderCapabilitiesUseCase(
             getProviderCapabilitiesUseCase = getProviderCapabilitiesUseCase,
             apiModelCatalog = apiModelCatalog,
-            apiKeyProvider = apiKeyProvider,
         )
 
     @Test
@@ -33,10 +30,9 @@ class ResolveMediaProviderCapabilitiesUseCaseTest {
                     displayName = "fal",
                     provider = ApiProvider.FAL,
                     capability = MediaCapability.VIDEO,
-                    credentialAlias = "fal-key",
+                    credentialAlias = "vaulted:cred-1",
                     modelName = "fal-ai/happy-horse-1.0",
                 )
-            apiKeyProvider.saveApiKey("fal-key", "test-key")
             apiModelCatalog.modelResult =
                 DiscoveredApiModel(
                     id = "fal-ai/happy-horse-1.0",
@@ -71,10 +67,9 @@ class ResolveMediaProviderCapabilitiesUseCaseTest {
                     displayName = "fal",
                     provider = ApiProvider.FAL,
                     capability = MediaCapability.IMAGE,
-                    credentialAlias = "fal-key",
+                    credentialAlias = "vaulted:cred-2",
                     modelName = "fal-ai/flux/dev",
                 )
-            apiKeyProvider.saveApiKey("fal-key", "test-key")
             apiModelCatalog.modelResult =
                 DiscoveredApiModel(
                     id = "fal-ai/flux/dev",
