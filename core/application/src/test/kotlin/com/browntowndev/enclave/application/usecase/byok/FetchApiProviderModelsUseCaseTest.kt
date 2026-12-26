@@ -4,6 +4,7 @@ import com.browntowndev.enclave.core.testing.FakeApiModelCatalogPort
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.application.port.repository.ApiModelCatalogResult
+import com.browntowndev.enclave.application.port.repository.resolveCatalogCredential
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -38,23 +39,54 @@ class FetchApiProviderModelsUseCaseTest {
         }
 
     @Test
-    fun `legacy non-vault alias resolves to blank instead of reading device key store`() =
+    fun `legacy non-vault alias resolves to blank instead of reading device key store`() {
+        assertEquals(
+            "",
+            resolveCatalogCredential(
+                currentApiKey = "",
+                credentialAlias = "media-1234",
+            ),
+        )
+    }
+
+    @Test
+    fun `fal discovery forwards blank credential for legacy non-vault alias`() =
         runTest {
-            assertEquals(
-                "",
-                resolveCatalogCredential(
+            apiModelCatalog.modelsResult =
+                ApiModelCatalogResult(listOf(DiscoveredApiModel(id = "fal-ai/flux/dev")))
+
+            val catalog =
+                useCase(
+                    provider = ApiProvider.FAL,
                     currentApiKey = "",
                     credentialAlias = "media-1234",
-                ),
-            )
-            assertFailsWith<IllegalArgumentException> {
-                useCase(
-                    provider = ApiProvider.XAI,
-                    currentApiKey = "",
-                    credentialAlias = "saved-alias",
-                    baseUrl = "https://api.x.ai/v1",
+                    baseUrl = null,
                 )
-            }
+
+            assertEquals(listOf(DiscoveredApiModel(id = "fal-ai/flux/dev")), catalog.models)
+            assertEquals(
+                listOf(FakeApiModelCatalogPort.FetchModelsCall(ApiProvider.FAL, "", null)),
+                apiModelCatalog.fetchModelsCalls,
+            )
+        }
+
+    @Test
+    fun `fal model detail forwards blank credential for legacy non-vault alias`() =
+        runTest {
+            val detailUseCase = FetchApiProviderModelDetailUseCaseImpl(apiModelCatalog = apiModelCatalog)
+            apiModelCatalog.modelResult = DiscoveredApiModel(id = "fal-ai/flux/dev")
+
+            val model =
+                detailUseCase(
+                    provider = ApiProvider.FAL,
+                    modelId = "fal-ai/flux/dev",
+                    currentApiKey = "",
+                    credentialAlias = "media-1234",
+                    baseUrl = null,
+                )
+
+            assertEquals("fal-ai/flux/dev", model?.id)
+            assertEquals("", apiModelCatalog.fetchModelCalls.single().credential)
         }
 
     @Test
@@ -131,8 +163,6 @@ class FetchApiProviderModelsUseCaseTest {
     @Test
     fun `fails when no api key is available`() =
         runTest {
-            // No key stored for the alias, so getApiKey returns null.
-
             assertFailsWith<IllegalArgumentException> {
                 useCase(
                     provider = ApiProvider.OPENAI,

@@ -6,7 +6,7 @@ import com.browntowndev.enclave.application.port.media.LOCAL_IMAGE_GENERATION_UN
 import com.browntowndev.enclave.application.port.repository.ApiModelCatalogPort
 import com.browntowndev.enclave.application.port.repository.MediaProviderPort
 import com.browntowndev.enclave.application.port.repository.StudioPort
-import com.browntowndev.enclave.application.usecase.byok.resolveCatalogCredential
+import com.browntowndev.enclave.application.port.repository.resolveCatalogCredential
 import com.browntowndev.enclave.application.usecase.media.fetchFalInputSchema
 import com.browntowndev.enclave.core.infrastructure.inference.media.local.LocalStableDiffusionImageGenerator
 import com.browntowndev.enclave.core.logging.LoggingPort
@@ -25,7 +25,7 @@ import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
 
 class ImageGenerationPortImpl
-    // ENC-943 (LongParameterList, 8 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-943 (LongParameterList, 7 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
     @Suppress("LongParameterList")
     @Inject
     constructor(

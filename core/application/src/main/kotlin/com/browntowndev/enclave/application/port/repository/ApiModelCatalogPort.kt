@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.application.port.repository
 
+import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 
@@ -9,13 +10,9 @@ data class ApiModelCatalogResult(
 )
 
 /**
- * Live BYOK model discovery (ENC-1035): [credential] is either a raw
- * provider key (a just-typed key or a device-stored key) or a vault
- * marker alias (`vaulted:<credentialId>`, see
- * `ByokVaultCredentialMarker`) naming the server-vaulted credential.
- * Implementations forward it to the Enclave proxy function, which
- * alone chooses the key branch server-side; the Provided catalog
- * never constrains the result.
+ * Live BYOK model discovery (ENC-1035): [credential] is either a just-typed
+ * key, a vault marker alias (`vaulted:<credentialId>`), or blank when a
+ * server-held secret serves the catalog.
  */
 interface ApiModelCatalogPort {
     suspend fun fetchModels(
@@ -31,3 +28,16 @@ interface ApiModelCatalogPort {
         baseUrl: String? = null,
     ): DiscoveredApiModel?
 }
+
+/** Returns a just-typed key, a vaulted credential marker, or blank for non-vault aliases. */
+fun resolveCatalogCredential(
+    currentApiKey: String,
+    credentialAlias: String?,
+): String =
+    when {
+        currentApiKey.isNotBlank() -> currentApiKey
+        credentialAlias != null &&
+            ByokVaultCredentialMarker.vaultCredentialIdFromAlias(credentialAlias) != null ->
+            credentialAlias
+        else -> ""
+    }

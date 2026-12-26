@@ -5,7 +5,6 @@ import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.application.port.media.LOCAL_IMAGE_GENERATION_UNSUPPORTED_MESSAGE
 import com.browntowndev.enclave.core.infrastructure.inference.media.ImageGenerationPortImpl
 import com.browntowndev.enclave.core.infrastructure.inference.media.local.LocalStableDiffusionGenerationResult
-import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
@@ -263,7 +262,7 @@ class ImageGenerationPortImplTest {
             val warning = loggingPort.warningCalls.single()
             assertTrue(warning.second.contains("vendor/custom"))
             assertTrue(warning.second.contains("boom"))
-            assertTrue(!warning.second.contains("secret-key-value"))
+            assertEquals("", apiModelCatalog.fetchModelCalls.single().credential)
         }
 
     @Test

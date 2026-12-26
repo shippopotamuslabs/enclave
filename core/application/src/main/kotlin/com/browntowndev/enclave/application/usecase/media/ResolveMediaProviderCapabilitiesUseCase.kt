@@ -7,7 +7,7 @@ import com.browntowndev.enclave.domain.model.media.ModelGenerationInputSchema
 import com.browntowndev.enclave.domain.model.media.ProviderCapabilities
 import com.browntowndev.enclave.domain.model.media.toProviderCapabilities
 import com.browntowndev.enclave.application.port.repository.ApiModelCatalogPort
-import com.browntowndev.enclave.application.usecase.byok.resolveCatalogCredential
+import com.browntowndev.enclave.application.port.repository.resolveCatalogCredential
 import javax.inject.Inject
 
 open class ResolveMediaProviderCapabilitiesUseCase
