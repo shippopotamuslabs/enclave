@@ -20,9 +20,8 @@ class CacGitHubPrPortImpl
     internal constructor(
         okHttpClient: OkHttpClient,
         endpointResolver: CacEndpointResolver,
-        baseUrl: String = CAC_DASHBOARD_BASE_URL,
     ) : GitHubPrPort {
-        private val dashboardHttp = CacDashboardHttp(okHttpClient, endpointResolver, baseUrl)
+        private val dashboardHttp = CacDashboardHttp(okHttpClient, endpointResolver)
 
         private val delegate: CacGitHubPrPortImplDelegate =
             CacGitHubPrPortImplDelegate(

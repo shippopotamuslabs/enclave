@@ -4,6 +4,8 @@ import com.browntowndev.enclave.application.port.cac.CacEffectiveEndpointPort
 import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.FirebaseIdTokenProvider
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.util.suspendRunCatching
+import java.net.URI
+import java.net.URISyntaxException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -41,6 +43,25 @@ class CacEndpointResolver
         internal suspend fun resolveEndpoint(): CacEndpoint {
             daemonOverrideProvider.override()?.let { return it }
             return gatewayEndpoint()
+        }
+
+        /**
+         * Dashboard base URL. A debug override stays debug-only (release binds a null provider);
+         * production is always the gateway.
+         */
+        internal fun dashboardBaseUrl(): String? {
+            daemonOverrideProvider.override()?.let { override ->
+                val uri =
+                    try {
+                        URI(override.mcpUrl)
+                    } catch (_: URISyntaxException) {
+                        return null
+                    }
+                val scheme = uri.scheme?.takeIf { it.isNotBlank() } ?: return null
+                val authority = uri.authority?.takeIf { it.isNotBlank() } ?: return null
+                return "$scheme://$authority"
+            }
+            return gatewayUrlProvider.gatewayUrl()
         }
 
         /** Dashboard bearer (ENC-1024): fetch failure → TransportIo, signed-out → NotConfigured. */

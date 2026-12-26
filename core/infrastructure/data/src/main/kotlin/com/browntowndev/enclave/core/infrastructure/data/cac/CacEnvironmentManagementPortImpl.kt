@@ -33,9 +33,8 @@ class CacEnvironmentManagementPortImpl
         private val endpointResolver: CacEndpointResolver,
         private val mcpClient: CacMcpClient,
         private val dataStore: DataStore<Preferences>,
-        baseUrl: String = CAC_DASHBOARD_BASE_URL,
     ) : CacEnvironmentManagementPort {
-        private val dashboardHttp = CacDashboardHttp(okHttpClient, endpointResolver, baseUrl)
+        private val dashboardHttp = CacDashboardHttp(okHttpClient, endpointResolver)
 
         private val draftDelegate = CacEnvironmentManagementPortImplDraftDelegate(dataStore = dataStore, dashboardHttp = dashboardHttp)
         private val delegate =
