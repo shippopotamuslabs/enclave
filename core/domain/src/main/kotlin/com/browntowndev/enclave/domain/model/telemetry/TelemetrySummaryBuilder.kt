@@ -125,10 +125,14 @@ object TelemetrySummaryBuilder {
             missingCostTurnCount = missingCostTurnCount,
             providerBreakdown =
                 providerBreakdown(filtered).map { row ->
+                    val providerRows = filtered.filter { it.providerLabel == row.providerLabel }
                     ProviderUsageSpendRow(
                         providerLabel = row.providerLabel,
                         totalCostUsd = row.totalCostUsd,
                         turnCount = row.turnCount,
+                        requestCount = row.requestCount,
+                        totalTokens =
+                            providerRows.sumOf { (it.inputTokens ?: 0) + (it.outputTokens ?: 0) },
                     )
                 },
         )

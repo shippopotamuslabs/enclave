@@ -6,7 +6,14 @@ import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
 import com.browntowndev.enclave.core.ui.testing.EnclaveStagedSheet
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
+import com.browntowndev.enclave.domain.model.inference.ProvidedMonthlyUsage
+import com.browntowndev.enclave.domain.model.inference.ProvidedMonthlyUsageResult
+import com.browntowndev.enclave.domain.model.telemetry.ProviderUsageSpendRow
+import com.browntowndev.enclave.domain.model.telemetry.UsagePeriod
+import com.browntowndev.enclave.domain.model.telemetry.UsageSpendSummary
 import com.browntowndev.enclave.feature.settings.usage.UsageSpendSheetContent
+import com.browntowndev.enclave.feature.settings.usage.UsageSpendUiMapper
+import java.math.BigDecimal
 
 /**
  * ENC-1155 goldens for the usage & spend sheet's Enclave Cloud pool section.
@@ -18,21 +25,41 @@ import com.browntowndev.enclave.feature.settings.usage.UsageSpendSheetContent
  * the production `EnclaveTelemetryStatsSheet` wrapper renders. Sample
  * values mirror `SettingsUsageSpendScreenTest`.
  */
+private val periodEnd2026 = 1_767_225_600_000L
+private fun mappedState(tokens: Long, compute: Long, reserved: Long, providers: List<ProviderUsageSpendRow>) =
+    UsageSpendUiMapper().mapUsageSpend(
+        UsageSpendSummary(UsagePeriod.CURRENT_MONTH, null, null, BigDecimal("0.006700"), if (providers.isEmpty()) 0 else 2, 0, providers),
+        isVisible = true,
+        providedResult = ProvidedMonthlyUsageResult.Success(ProvidedMonthlyUsage("m_2026-01", "standard", 50_000_000, tokens, compute, reserved, 0, periodEnd2026)),
+    )
+
+@Composable
+private fun MappedSample(state: UsageSpendSheetUiState) {
+    EnclaveStagedSheet {
+        EnclaveSheetHeader(title = "Usage & spend", subtitle = "API inference costs across providers", onDismiss = {})
+        UsageSpendSheetContent(state = state)
+    }
+}
+
+private val defaultProviders = listOf(
+    ProviderUsageSpendRow("OpenAI", BigDecimal("0.002500"), 640, 1284, 2_100_000),
+    ProviderUsageSpendRow("Anthropic", BigDecimal("0.003000"), 320, 640, 1_050_000),
+)
+
 @Composable
 private fun UsageSpendProvidedSuccessSample() =
-    UsageSpendProvidedSample(
-        UsagePeriodUi.CURRENT_MONTH,
-        providedSuccessUi(
-            meter =
-                ProvidedUsageSectionUi.ProvidedUsageMeterUi(
-                    fillFraction = 0.33f,
-                    headlineLabel = "$16.5 of $50 this period",
-                    periodLabel = "Resets Jan 1, 2027",
-                    statusLabel = null,
-                    state = ProvidedUsageMeterStateUi.NORMAL,
-                ),
+    MappedSample(mappedState(9_100_000, 3_300_000, 3_000_000, defaultProviders))
+@Composable
+private fun UsageSpendByokPopulatedSample() =
+    MappedSample(
+        mappedState(
+            9_100_000, 3_300_000, 3_000_000,
+            listOf(ProviderUsageSpendRow("OpenAI", BigDecimal("0.042100"), 1284, 1284, 2_100_000)),
         ),
     )
+@Composable
+private fun UsageSpendByokEmptySample() =
+    MappedSample(mappedState(9_100_000, 3_300_000, 0, emptyList()))
 
 // The Error golden carries no provider rows, as before.
 @Composable
@@ -55,14 +82,7 @@ private fun providedSuccessUi(
     tokensLabel: String = "$12.5",
     computeLabel: String = "$3.25",
     reservedLabel: String? = "$0.75",
-    meter: ProvidedUsageSectionUi.ProvidedUsageMeterUi? =
-        ProvidedUsageSectionUi.ProvidedUsageMeterUi(
-            fillFraction = 0.33f,
-            headlineLabel = "$16.5 of $50 this period",
-            periodLabel = "Resets Jan 1, 2027",
-            statusLabel = null,
-            state = ProvidedUsageMeterStateUi.NORMAL,
-        ),
+    meter: ProvidedUsageSectionUi.ProvidedUsageMeterUi? = null,
 ) = ProvidedUsageSectionUi.Success(
     planLabel = planLabel,
     allowanceLabel = allowanceLabel,
@@ -110,48 +130,11 @@ private fun UsageSpendLifetimeProvidedSample() =
 
 @Composable
 private fun UsageSpendProvidedNearCapSample() =
-    UsageSpendProvidedSample(
-        UsagePeriodUi.CURRENT_MONTH,
-        providedSuccessUi(
-            planLabel = "standard",
-            allowanceLabel = "$20",
-            usedLabel = "$16.5",
-            remainingLabel = "$3",
-            tokensLabel = "$14",
-            computeLabel = "$2.5",
-            reservedLabel = "$0.5",
-            meter =
-                ProvidedUsageSectionUi.ProvidedUsageMeterUi(
-                    fillFraction = 0.85f,
-                    headlineLabel = "$17 of $20 this period",
-                    periodLabel = "Renews Jan 15, 2027",
-                    statusLabel = "You're near this period's limit.",
-                    state = ProvidedUsageMeterStateUi.NEAR_CAP,
-                ),
-        ),
-    )
+    MappedSample(mappedState(33_900_000, 7_300_000, 3_000_000, emptyList()))
 
 @Composable
 private fun UsageSpendProvidedExhaustedSample() =
-    UsageSpendProvidedSample(
-        UsagePeriodUi.CURRENT_MONTH,
-        providedSuccessUi(
-            usedLabel = "$49.25",
-            remainingLabel = "$0",
-            tokensLabel = "$40",
-            computeLabel = "$9.25",
-            meter =
-                ProvidedUsageSectionUi.ProvidedUsageMeterUi(
-                    fillFraction = 1f,
-                    headlineLabel = "$50 of $50 this period",
-                    periodLabel = "Resets Jan 1, 2027",
-                    statusLabel =
-                        "Monthly inference allowance exhausted. " +
-                            "Provided models and new cloud sessions pause until Jan 1, 2027.",
-                    state = ProvidedUsageMeterStateUi.EXHAUSTED,
-                ),
-        ),
-    )
+    MappedSample(mappedState(41_600_000, 8_400_000, 3_000_000, emptyList()))
 
 @PreviewTest
 @Preview(name = "UsageSpendProvidedSuccess Tonal Light", showBackground = true)
@@ -237,3 +220,23 @@ fun UsageSpendProvidedExhaustedTonalDarkPreview() {
     EnclaveTheme(darkTheme = true) { UsageSpendProvidedExhaustedSample() }
 }
 
+
+@PreviewTest
+@Preview(name = "UsageSpendByokPopulated Tonal Light", showBackground = true)
+@Composable
+fun UsageSpendByokPopulatedTonalLightPreview() { EnclaveTheme(darkTheme = false) { UsageSpendByokPopulatedSample() } }
+
+@PreviewTest
+@Preview(name = "UsageSpendByokPopulated Tonal Dark", showBackground = true)
+@Composable
+fun UsageSpendByokPopulatedTonalDarkPreview() { EnclaveTheme(darkTheme = true) { UsageSpendByokPopulatedSample() } }
+
+@PreviewTest
+@Preview(name = "UsageSpendByokEmpty Tonal Light", showBackground = true)
+@Composable
+fun UsageSpendByokEmptyTonalLightPreview() { EnclaveTheme(darkTheme = false) { UsageSpendByokEmptySample() } }
+
+@PreviewTest
+@Preview(name = "UsageSpendByokEmpty Tonal Dark", showBackground = true)
+@Composable
+fun UsageSpendByokEmptyTonalDarkPreview() { EnclaveTheme(darkTheme = true) { UsageSpendByokEmptySample() } }

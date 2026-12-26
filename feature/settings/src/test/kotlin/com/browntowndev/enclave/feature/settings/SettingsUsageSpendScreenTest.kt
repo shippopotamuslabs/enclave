@@ -30,10 +30,16 @@ class SettingsUsageSpendScreenTest {
             meter =
                 if (selectedPeriod == UsagePeriodUi.CURRENT_MONTH) {
                     ProvidedUsageSectionUi.ProvidedUsageMeterUi(
-                        fillFraction = 0.33f,
-                        headlineLabel = "$16.5 of $50 this period",
-                        periodLabel = "Resets Jan 1, 2027",
+                        settledFraction = 0.315f,
+                        totalFraction = 0.33f,
+                        headlineLabel = "$15.75 used of $50",
+                        percentLabel = "32%",
+                        chipLabel = "FreeAccess · $50",
+                        legendLabel = "Includes $0.75 held by a running session",
+                        resetLabel = "Resets Jan 1",
                         statusLabel = null,
+                        tokensLabel = "$12.50",
+                        computeLabel = "$3.25",
                         state = ProvidedUsageMeterStateUi.NORMAL,
                     )
                 } else {
@@ -98,11 +104,13 @@ class SettingsUsageSpendScreenTest {
         composeExtension.onNodeWithTag("usage_spend_provided_headline").assertExists()
         composeExtension.onNodeWithTag("telemetry_metric_provided_tokens").assertExists()
         composeExtension.onNodeWithTag("telemetry_metric_provided_compute").assertExists()
-        composeExtension.onNodeWithTag("telemetry_metric_provided_reserved").assertExists()
-        composeExtension.onNodeWithText("Enclave Cloud pool (monthly)").assertExists()
-        composeExtension.onNodeWithText("$16.5 of $50 this period").assertExists()
-        composeExtension.onNodeWithText("Resets Jan 1, 2027").assertExists()
-        composeExtension.onNodeWithText("$33.5").assertExists()
+        composeExtension.onNodeWithTag("usage_spend_provided_percent").assertExists()
+        composeExtension.onNodeWithText("Included usage").assertExists()
+        composeExtension.onNodeWithText("FreeAccess · $50").assertExists()
+        composeExtension.onNodeWithText("$15.75 used of $50").assertExists()
+        composeExtension.onNodeWithText("Includes $0.75 held by a running session").assertExists()
+        composeExtension.onNodeWithText("Resets Jan 1").assertExists()
+        composeExtension.onNodeWithText("No usage on your own keys this period.").assertExists()
         composeExtension.onNodeWithText("Total spend (local estimate)").assertExists()
     }
 
@@ -125,7 +133,7 @@ class SettingsUsageSpendScreenTest {
 
         composeExtension.onNodeWithTag("usage_spend_provided").assertExists()
         composeExtension.onNodeWithTag("usage_spend_provided_meter").assertDoesNotExist()
-        composeExtension.onNodeWithText("$16.5 of $50 this period").assertDoesNotExist()
+        composeExtension.onNodeWithText("$15.75 used of $50").assertDoesNotExist()
         composeExtension.onNodeWithText("Total spend (local estimate)").assertExists()
     }
 
