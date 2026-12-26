@@ -582,6 +582,20 @@ class ModelConfigurationViewModelTest {
         }
 
     @Test
+    fun `enabled only change updates ui state`() =
+        runTest {
+            viewModel.enabledModelsHandlers.onEnabledModelsEnabledOnlyChange(true)
+            advanceUntilIdle()
+
+            assertTrue(viewModel.uiState.value.enabledModels.enabledOnly)
+
+            viewModel.enabledModelsHandlers.onEnabledModelsEnabledOnlyChange(false)
+            advanceUntilIdle()
+
+            assertTrue(!viewModel.uiState.value.enabledModels.enabledOnly)
+        }
+
+    @Test
     fun `blank model id toggle shows invalid model message`() =
         runTest {
             viewModel.enabledModelsHandlers.onToggleEnabledModel(modelId = "", enabled = true)

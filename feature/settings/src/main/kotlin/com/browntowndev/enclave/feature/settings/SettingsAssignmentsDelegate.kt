@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-// ENC-943 (TooManyFunctions, 13 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+// ENC-943 (TooManyFunctions, 14 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
 @Suppress("TooManyFunctions")
 internal class SettingsAssignmentsDelegate
     @Inject
@@ -100,6 +100,11 @@ internal class SettingsAssignmentsDelegate
             enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
             availableOnly: Boolean,
         ) = updateEnabledModelsTransient(enabledModelsTransient) { it.copy(availableOnly = availableOnly) }
+
+        fun onEnabledModelsEnabledOnlyChange(
+            enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
+            enabledOnly: Boolean,
+        ) = updateEnabledModelsTransient(enabledModelsTransient) { it.copy(enabledOnly = enabledOnly) }
 
         /** Sets the Enabled Models sort option from the sort sheet (ENC-1075). */
         fun onEnabledModelsSortSelection(

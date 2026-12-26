@@ -484,6 +484,8 @@ data class EnabledModelsUiState(
     val labs: List<String> = emptyList(),
     /** True hides Provided models with no usable provider (ENC-1075). */
     val availableOnly: Boolean = false,
+    /** True shows enabled models only, in every source tab (ENC-1159). */
+    val enabledOnly: Boolean = false,
     val sortOption: EnabledModelsSortOptionUi = EnabledModelsSortOptionUi.NAME_ASCENDING,
     val models: List<EnabledModelUi> = emptyList(),
     val enabledCount: Int = 0,

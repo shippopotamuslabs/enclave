@@ -208,6 +208,13 @@ internal val previewAvailableOnlyModelsState =
         models = previewProvidersDownModelsState.models.drop(1),
     )
 
+internal val previewEnabledOnlyModelsState =
+    previewEnabledModelsState.copy(
+        enabledOnly = true,
+        // The mapper keeps enabled rows only under enabled-only (ENC-1159).
+        models = previewEnabledModelsState.models.filter { it.isEnabled },
+    )
+
 private fun previewSortState(option: EnabledModelsSortOptionUi): EnabledModelsUiState =
     previewEnabledModelsState.copy(
         sortOption = option,
