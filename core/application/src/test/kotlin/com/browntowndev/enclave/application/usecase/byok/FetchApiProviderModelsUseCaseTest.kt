@@ -72,10 +72,10 @@ class FetchApiProviderModelsUseCaseTest {
 
     @Test
     fun `malformed vaulted alias throws instead of falling back to blank`() {
-        assertFailsWith<IllegalArgumentException> {
+        assertFailsWith<com.browntowndev.enclave.application.port.repository.ApiModelCatalogException> {
             resolveCatalogCredential(currentApiKey = "", credentialAlias = "vaulted:")
         }
-        assertFailsWith<IllegalArgumentException> {
+        assertFailsWith<com.browntowndev.enclave.application.port.repository.ApiModelCatalogException> {
             resolveCatalogCredential(currentApiKey = "", credentialAlias = "vaulted:   ")
         }
         assertEquals(

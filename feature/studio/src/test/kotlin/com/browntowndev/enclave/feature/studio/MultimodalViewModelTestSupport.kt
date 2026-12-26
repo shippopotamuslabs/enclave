@@ -107,7 +107,7 @@ object MultimodalViewModelTestSupport {
         studioUiStateReducer: StudioUiStateReducer = StudioUiStateReducer(),
         capabilitiesCoordinator: StudioCapabilitiesCoordinator = StudioCapabilitiesCoordinator(),
         remoteCapabilitiesCoordinator: StudioRemoteCapabilitiesCoordinator =
-            StudioRemoteCapabilitiesCoordinator(resolveMediaProviderCapabilitiesUseCase),
+            StudioRemoteCapabilitiesCoordinator(resolveMediaProviderCapabilitiesUseCase, errorHandler),
         promptCoordinator: StudioPromptCoordinator =
             StudioPromptCoordinator(generationCoordinator),
         mediaActionsCoordinator: StudioMediaActionsCoordinator =

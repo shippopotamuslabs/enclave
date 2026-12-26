@@ -165,4 +165,58 @@ class ResolveMediaProviderCapabilitiesUseCaseTest {
             assertEquals("", apiModelCatalog.fetchModelCalls.single().credential)
             assertEquals(listOf("1K", "4K"), capabilities.supportedImageResolutions)
         }
+
+    @Test
+    fun resolve_falCatalogFailure_degradesToFallbackWithTypedError() =
+        runTest {
+            val provider =
+                MediaProviderAsset(
+                    id = MediaProviderId("fal-401"),
+                    displayName = "fal",
+                    provider = ApiProvider.FAL,
+                    capability = MediaCapability.VIDEO,
+                    credentialAlias = "vaulted:cred-bad",
+                    modelName = "fal-ai/grok-imagine-ttv",
+                )
+            apiModelCatalog.failure =
+                com.browntowndev.enclave.application.port.repository.ApiModelCatalogException(
+                    errorCode = com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode.UPSTREAM_ERROR,
+                    message = "fal model catalog failed (upstream_error): Upstream provider error.",
+                )
+
+            val resolution = useCase.resolve(mediaProvider = provider, mediaCapability = MediaCapability.VIDEO)
+
+            val diagnostic = resolution.catalogError as CapabilitiesDiagnostic.CatalogFailure
+            assertEquals(
+                com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode.UPSTREAM_ERROR,
+                diagnostic.errorCode,
+            )
+            assertEquals(
+                getProviderCapabilitiesUseCase("fal"),
+                resolution.capabilities,
+            )
+        }
+
+    @Test
+    fun resolve_malformedVaultedAlias_degradesToFallbackWithInvalidCredentialError() =
+        runTest {
+            val provider =
+                MediaProviderAsset(
+                    id = MediaProviderId("fal-bad-alias"),
+                    displayName = "fal",
+                    provider = ApiProvider.FAL,
+                    capability = MediaCapability.VIDEO,
+                    credentialAlias = "vaulted:",
+                    modelName = "fal-ai/grok-imagine-ttv",
+                )
+
+            val resolution = useCase.resolve(mediaProvider = provider, mediaCapability = MediaCapability.VIDEO)
+
+            val diagnostic = resolution.catalogError as CapabilitiesDiagnostic.CatalogFailure
+            assertEquals(
+                com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode.INVALID_CREDENTIAL,
+                diagnostic.errorCode,
+            )
+            assertEquals(getProviderCapabilitiesUseCase("fal"), resolution.capabilities)
+        }
 }
