@@ -16,9 +16,13 @@ sealed class ProvidedInferenceException(
     class Unauthenticated(cause: Throwable? = null) :
         ProvidedInferenceException("Provided inference requires a valid signed-in session.", cause)
 
-    /** 403 `entitlement_required` / `key_not_provisioned`. */
+    /** 403 `entitlement_required`. */
     class EntitlementRequired(val code: String) :
         ProvidedInferenceException("Provided inference is not available for this account ($code).")
+
+    /** `key_not_provisioned`: per-user cloud key is not ready yet. */
+    class KeyNotProvisioned :
+        ProvidedInferenceException("Provided inference key is not provisioned yet.")
 
     /** 402 `allowance_exhausted`: monthly inference allowance spent. */
     class AllowanceExhausted :

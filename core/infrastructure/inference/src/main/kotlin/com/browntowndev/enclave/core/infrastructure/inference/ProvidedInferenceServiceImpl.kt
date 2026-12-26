@@ -64,6 +64,7 @@ internal class ProvidedInferenceServiceImpl(
         return when (info.kind) {
             ProvidedHttpErrorKind.UNAUTHENTICATED -> ProvidedInferenceException.Unauthenticated()
             ProvidedHttpErrorKind.ALLOWANCE_EXHAUSTED -> ProvidedInferenceException.AllowanceExhausted()
+            ProvidedHttpErrorKind.KEY_NOT_PROVISIONED -> ProvidedInferenceException.KeyNotProvisioned()
             ProvidedHttpErrorKind.ENTITLEMENT_REQUIRED ->
                 ProvidedInferenceException.EntitlementRequired(info.code.ifBlank { "entitlement_required" })
 

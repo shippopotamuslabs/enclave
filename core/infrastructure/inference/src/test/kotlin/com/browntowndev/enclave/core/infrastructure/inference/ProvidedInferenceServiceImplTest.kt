@@ -217,7 +217,7 @@ class ProvidedInferenceServiceImplTest {
             listOf(
                 Triple(401, "unauthenticated", ProvidedInferenceException.Unauthenticated::class),
                 Triple(403, "entitlement_required", ProvidedInferenceException.EntitlementRequired::class),
-                Triple(403, "key_not_provisioned", ProvidedInferenceException.EntitlementRequired::class),
+                Triple(403, "key_not_provisioned", ProvidedInferenceException.KeyNotProvisioned::class),
                 Triple(402, "allowance_exhausted", ProvidedInferenceException.AllowanceExhausted::class),
                 Triple(429, "rate_limited", ProvidedInferenceException.RateLimited::class),
             )

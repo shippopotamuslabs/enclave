@@ -32,12 +32,13 @@ internal data class ProvidedHttpErrorInfo(
  * client keeps its own outcome type. Checked in enum order — when a
  * status and a code disagree across kinds, the earlier kind wins
  * (401/`unauthenticated`, 402/`allowance_exhausted`,
- * 403/`entitlement_required` or `key_not_provisioned`,
+ * `key_not_provisioned`, 403/`entitlement_required`,
  * 429/`rate_limited`, else upstream).
  */
 internal enum class ProvidedHttpErrorKind {
     UNAUTHENTICATED,
     ALLOWANCE_EXHAUSTED,
+    KEY_NOT_PROVISIONED,
     ENTITLEMENT_REQUIRED,
     RATE_LIMITED,
     UPSTREAM,
@@ -51,10 +52,8 @@ internal enum class ProvidedHttpErrorKind {
             when {
                 status == HTTP_UNAUTHORIZED || code == "unauthenticated" -> UNAUTHENTICATED
                 status == HTTP_PAYMENT_REQUIRED || code == "allowance_exhausted" -> ALLOWANCE_EXHAUSTED
-                status == HTTP_FORBIDDEN ||
-                    code == "entitlement_required" ||
-                    code == "key_not_provisioned" -> ENTITLEMENT_REQUIRED
-
+                code == "key_not_provisioned" -> KEY_NOT_PROVISIONED
+                status == HTTP_FORBIDDEN || code == "entitlement_required" -> ENTITLEMENT_REQUIRED
                 status == HTTP_TOO_MANY_REQUESTS || code == "rate_limited" -> RATE_LIMITED
                 else -> UPSTREAM
             }

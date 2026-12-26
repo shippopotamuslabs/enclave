@@ -77,6 +77,12 @@ object ChatInferenceErrorCopyMapper {
                     body = "Check your Enclave Cloud plan in Settings to continue.",
                     action = ChatTurnErrorAction.UPGRADE,
                 ),
+            ChatInferenceFailureKind.KEY_NOT_PROVISIONED to
+                Copy(
+                    title = "Setting up your cloud key",
+                    body = "Your Enclave Cloud key isn't ready yet. Retry your message in a moment.",
+                    action = ChatTurnErrorAction.RETRY,
+                ),
             ChatInferenceFailureKind.ALLOWANCE_EXHAUSTED to
                 Copy(
                     title = "Monthly cloud limit reached",

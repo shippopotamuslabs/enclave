@@ -105,6 +105,8 @@ object ChatInferenceErrorClassifier {
                 Failure(ChatInferenceErrorCategory.AUTH_FAILURE, ChatInferenceFailureKind.UNAUTHENTICATED)
             is ProvidedInferenceException.EntitlementRequired ->
                 Failure(ChatInferenceErrorCategory.ACCESS_DENIED, ChatInferenceFailureKind.ENTITLEMENT_REQUIRED)
+            is ProvidedInferenceException.KeyNotProvisioned ->
+                Failure(ChatInferenceErrorCategory.GENERIC, ChatInferenceFailureKind.KEY_NOT_PROVISIONED)
             is ProvidedInferenceException.AllowanceExhausted ->
                 Failure(ChatInferenceErrorCategory.GENERIC, ChatInferenceFailureKind.ALLOWANCE_EXHAUSTED)
             is ProvidedInferenceException.RateLimited ->
@@ -169,6 +171,7 @@ object ChatInferenceErrorClassifier {
             ChatInferenceFailureKind.UNAUTHENTICATED to ChatInferenceErrorCategory.AUTH_FAILURE,
             ChatInferenceFailureKind.AUTH_FAILURE to ChatInferenceErrorCategory.AUTH_FAILURE,
             ChatInferenceFailureKind.ENTITLEMENT_REQUIRED to ChatInferenceErrorCategory.ACCESS_DENIED,
+            ChatInferenceFailureKind.KEY_NOT_PROVISIONED to ChatInferenceErrorCategory.GENERIC,
             ChatInferenceFailureKind.ACCESS_DENIED to ChatInferenceErrorCategory.ACCESS_DENIED,
             ChatInferenceFailureKind.RATE_LIMITED to ChatInferenceErrorCategory.RATE_LIMITED,
             ChatInferenceFailureKind.ENDPOINT_NOT_FOUND to ChatInferenceErrorCategory.ENDPOINT_NOT_FOUND,

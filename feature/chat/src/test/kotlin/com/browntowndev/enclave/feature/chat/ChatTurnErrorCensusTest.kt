@@ -109,6 +109,11 @@ class ChatTurnErrorCensusTest {
         assertEquals(listOf(userId), entitlement.first.messages.map { it.id })
         assertEquals(ChatTurnErrorAction.UPGRADE, entitlement.second.action)
 
+        val keyNotProvisioned = projectFailure(ProvidedInferenceException.KeyNotProvisioned())
+        assertEquals(listOf(userId), keyNotProvisioned.first.messages.map { it.id })
+        assertEquals(ChatTurnErrorAction.RETRY, keyNotProvisioned.second.action)
+        assertFalse(keyNotProvisioned.second.title == entitlement.second.title)
+
         val rateLimit = projectFailure(ProvidedInferenceException.RateLimited())
         assertEquals(listOf(userId), rateLimit.first.messages.map { it.id })
         assertEquals(ChatTurnErrorAction.RETRY, rateLimit.second.action)
