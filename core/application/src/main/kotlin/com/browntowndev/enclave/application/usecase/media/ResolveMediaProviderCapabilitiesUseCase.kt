@@ -34,26 +34,17 @@ open class ResolveMediaProviderCapabilitiesUseCase
                 getProviderCapabilitiesUseCase(
                     mediaProvider?.provider?.name?.lowercase(),
                 )
-            return try {
-                val schema = loadFalInputSchema(mediaProvider)
-                CapabilitiesResolution(
-                    capabilities = schema?.toProviderCapabilities(mediaCapability, fallback) ?: fallback,
-                )
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (error: ApiModelCatalogException) {
-                CapabilitiesResolution(capabilities = fallback, catalogError = error)
-            } catch (error: IllegalArgumentException) {
-                CapabilitiesResolution(
-                    capabilities = fallback,
-                    catalogError =
-                        ApiModelCatalogException(
-                            code = "invalid_credential",
-                            message = error.message ?: "Invalid catalog credential.",
-                            cause = error,
-                        ),
-                )
-            }
+            val schema =
+                try {
+                    loadFalInputSchema(mediaProvider)
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (error: ApiModelCatalogException) {
+                    return CapabilitiesResolution(capabilities = fallback, catalogError = error)
+                }
+            return CapabilitiesResolution(
+                capabilities = schema?.toProviderCapabilities(mediaCapability, fallback) ?: fallback,
+            )
         }
 
         private suspend fun loadFalInputSchema(mediaProvider: MediaProviderAsset?): ModelGenerationInputSchema? {

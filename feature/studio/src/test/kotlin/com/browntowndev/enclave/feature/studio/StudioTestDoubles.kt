@@ -61,11 +61,6 @@ class FakeResolveMediaProviderCapabilitiesUseCase(
         gate?.await()
         return com.browntowndev.enclave.application.usecase.media.CapabilitiesResolution(capabilities = result)
     }
-
-    override suspend fun invoke(
-        mediaProvider: MediaProviderAsset?,
-        mediaCapability: MediaCapability,
-    ): ProviderCapabilities = resolve(mediaProvider, mediaCapability).capabilities
 }
 
 class FakeListenToSpeechUseCase : ListenToSpeechUseCase(

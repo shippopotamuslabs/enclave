@@ -9,10 +9,25 @@ data class ApiModelCatalogResult(
     val isTruncated: Boolean = false,
 )
 
+/** Closed vocabulary for local/remote failures raised by [ApiModelCatalogPort]. */
+enum class ApiModelCatalogErrorCode(
+    val wireCode: String,
+) {
+    UNAUTHENTICATED("unauthenticated"),
+    CATALOG_NOT_CONFIGURED("catalog_not_configured"),
+    UNSUPPORTED_PROVIDER("unsupported_provider"),
+    INVALID_CREDENTIAL("invalid_credential"),
+    NETWORK_ERROR("network_error"),
+    MALFORMED_RESPONSE("malformed_response"),
+    UPSTREAM_ERROR("upstream_error"),
+}
+
 /** Typed failure raised by [ApiModelCatalogPort] implementations across network, auth, upstream, and parse errors. */
 class ApiModelCatalogException(
     val code: String,
     override val message: String,
+    val errorCode: ApiModelCatalogErrorCode = ApiModelCatalogErrorCode.UPSTREAM_ERROR,
+    val httpStatus: Int? = null,
     cause: Throwable? = null,
 ) : RuntimeException(message, cause)
 
@@ -45,8 +60,12 @@ fun resolveCatalogCredential(
     val trimmedAlias = credentialAlias?.trim().orEmpty()
     if (trimmedAlias.startsWith(ByokVaultCredentialMarker.ALIAS_PREFIX)) {
         val vaultId = ByokVaultCredentialMarker.vaultCredentialIdFromAlias(trimmedAlias)
-        require(vaultId != null) { "Malformed vaulted credential alias." }
-        return trimmedAlias
+            ?: throw ApiModelCatalogException(
+                code = ApiModelCatalogErrorCode.INVALID_CREDENTIAL.wireCode,
+                message = "Malformed vaulted credential alias.",
+                errorCode = ApiModelCatalogErrorCode.INVALID_CREDENTIAL,
+            )
+        if (vaultId.isNotBlank()) return trimmedAlias
     }
     return ""
 }

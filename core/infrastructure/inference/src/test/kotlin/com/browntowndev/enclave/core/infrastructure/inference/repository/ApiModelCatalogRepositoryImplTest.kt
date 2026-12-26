@@ -278,7 +278,11 @@ class ApiModelCatalogRepositoryImplTest {
 
             val thrown =
                 runCatching { repo.fetchModels(ApiProvider.PROVIDED, credential = "key") }.exceptionOrNull()
-            assertTrue(thrown is IllegalArgumentException)
+            assertTrue(thrown is com.browntowndev.enclave.application.port.repository.ApiModelCatalogException)
+            assertEquals(
+                com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode.UNSUPPORTED_PROVIDER,
+                (thrown as com.browntowndev.enclave.application.port.repository.ApiModelCatalogException).errorCode,
+            )
         }
 
     @Test
@@ -370,5 +374,37 @@ class ApiModelCatalogRepositoryImplTest {
                 "catalog_not_configured",
                 (chatEndpointError as com.browntowndev.enclave.application.port.repository.ApiModelCatalogException).code,
             )
+        }
+
+    @Test
+    fun `fetchModels throws malformed_response for null models array and network_error for IOException`() =
+        runTest {
+            val nullModelsFal = repoWith(responseBody = """{"models":null}""", statusCode = 200)
+            val falNullError = runCatching { nullModelsFal.fetchModels(ApiProvider.FAL, credential = "") }.exceptionOrNull()
+            assertEquals(
+                com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode.MALFORMED_RESPONSE,
+                (falNullError as com.browntowndev.enclave.application.port.repository.ApiModelCatalogException).errorCode,
+            )
+
+            val nullModelsChat = repoWith(responseBody = """{"models":null}""", statusCode = 200)
+            val chatNullError = runCatching { nullModelsChat.fetchModels(ApiProvider.OPENAI, credential = "sk") }.exceptionOrNull()
+            assertEquals(
+                com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode.MALFORMED_RESPONSE,
+                (chatNullError as com.browntowndev.enclave.application.port.repository.ApiModelCatalogException).errorCode,
+            )
+
+            val ioCause = java.io.IOException("connection reset")
+            val ioRepo =
+                ApiModelCatalogRepositoryImpl(
+                    tokenPort = com.browntowndev.enclave.core.testing.FakeProvidedInferenceTokenPort(token = "id-token"),
+                    endpointsPort = com.browntowndev.enclave.core.testing.FakeProvidedEndpointsPort(),
+                    loggingPort = com.browntowndev.enclave.core.testing.FakeLoggingPort(),
+                    okHttpClient = OkHttpClient.Builder().addInterceptor { throw ioCause }.build(),
+                )
+            val networkError = runCatching { ioRepo.fetchModels(ApiProvider.FAL, credential = "") }.exceptionOrNull()
+            val typed = networkError as com.browntowndev.enclave.application.port.repository.ApiModelCatalogException
+            assertEquals(com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode.NETWORK_ERROR, typed.errorCode)
+            assertTrue(typed.cause is java.io.IOException)
+            assertEquals("connection reset", typed.cause?.message)
         }
 }

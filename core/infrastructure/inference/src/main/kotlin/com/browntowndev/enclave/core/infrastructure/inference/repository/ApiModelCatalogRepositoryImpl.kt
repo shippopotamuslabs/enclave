@@ -1,9 +1,26 @@
 package com.browntowndev.enclave.core.infrastructure.inference.repository
 
+import java.io.IOException
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.put
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import com.browntowndev.enclave.application.port.inference.BYOK_MODEL_DISCOVERY_FUNCTION
 import com.browntowndev.enclave.application.port.inference.PROVIDED_FAL_MODEL_CATALOG_FUNCTION
 import com.browntowndev.enclave.application.port.inference.ProvidedEndpointsPort
 import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
+import com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode
 import com.browntowndev.enclave.application.port.repository.ApiModelCatalogException
 import com.browntowndev.enclave.application.port.repository.ApiModelCatalogPort
 import com.browntowndev.enclave.application.port.repository.ApiModelCatalogResult
@@ -14,23 +31,6 @@ import com.browntowndev.enclave.domain.model.config.byokVaultProviderId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ApiProviderModelPolicy
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
-import kotlinx.coroutines.CancellationException
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.put
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
-import java.io.IOException
-import javax.inject.Inject
-import javax.inject.Singleton
 
 /**
  * Live model discovery through Enclave functions:
@@ -56,8 +56,12 @@ class ApiModelCatalogRepositoryImpl
             credential: String,
             baseUrl: String?,
         ): ApiModelCatalogResult {
-            require(ApiProviderModelPolicy.supportsModelDiscovery(provider)) {
-                "Model discovery is not supported for provider $provider."
+            if (!ApiProviderModelPolicy.supportsModelDiscovery(provider)) {
+                throw ApiModelCatalogException(
+                    code = ApiModelCatalogErrorCode.UNSUPPORTED_PROVIDER.wireCode,
+                    message = "Model discovery is not supported for provider $provider.",
+                    errorCode = ApiModelCatalogErrorCode.UNSUPPORTED_PROVIDER,
+                )
             }
             val models =
                 if (provider == ApiProvider.FAL) {
@@ -96,11 +100,10 @@ class ApiModelCatalogRepositoryImpl
         ): List<DiscoveredApiModel> {
             val token = requiredToken()
             val endpoint =
-                endpointsPort.url(PROVIDED_FAL_MODEL_CATALOG_FUNCTION)?.takeIf { it.isNotBlank() }
-                    ?: throw ApiModelCatalogException(
-                        code = "catalog_not_configured",
-                        message = "fal model catalog endpoint is not configured.",
-                    )
+                requiredEndpoint(
+                    functionName = PROVIDED_FAL_MODEL_CATALOG_FUNCTION,
+                    message = "fal model catalog endpoint is not configured.",
+                )
             val vaultCredentialId = ByokVaultCredentialMarker.vaultCredentialIdFromAlias(credential)
             val body =
                 buildJsonObject {
@@ -110,47 +113,42 @@ class ApiModelCatalogRepositoryImpl
                     }
                     modelId?.takeIf { it.isNotBlank() }?.let { put("modelId", it) }
                 }
-            val request =
-                Request
-                    .Builder()
-                    .url(endpoint)
-                    .header("Authorization", "Bearer $token")
-                    .header("Content-Type", "application/json")
-                    .post(body.toString().toRequestBody(JSON_MEDIA_TYPE))
-                    .build()
-            val (statusCode, text) = executeTextOrThrow(request)
-            if (statusCode !in SUCCESS_RANGE) {
-                val info = ProvidedHttpSupport.parseErrorInfo(statusCode, text, loggingPort, TAG)
-                val code = info.code.ifBlank { "http_$statusCode" }
-                throw ApiModelCatalogException(
-                    code = code,
-                    message =
-                        "fal model catalog failed ($code): " +
-                            (info.message.ifBlank { "request failed with HTTP $statusCode" }),
-                )
-            }
-            return parseFalCatalogModels(text)
+            val text = postJsonOrThrow(endpoint, token, body, failureLabel = "fal model catalog failed")
+            val root =
+                ProvidedHttpSupport.parseObject(text, loggingPort, TAG)
+                    ?: throw ApiModelCatalogException(
+                        code = ApiModelCatalogErrorCode.MALFORMED_RESPONSE.wireCode,
+                        message = "Malformed fal model catalog response.",
+                        errorCode = ApiModelCatalogErrorCode.MALFORMED_RESPONSE,
+                    )
+            return parseFalCatalogModels(root)
         }
 
         private suspend fun requiredToken(): String =
             tokenPort.idToken()?.takeIf { it.isNotBlank() }
                 ?: throw ApiModelCatalogException(
-                    code = "unauthenticated",
+                    code = ApiModelCatalogErrorCode.UNAUTHENTICATED.wireCode,
                     message = "Model discovery runs through Enclave functions and requires sign-in.",
+                    errorCode = ApiModelCatalogErrorCode.UNAUTHENTICATED,
                 )
 
-        private fun requiredEndpoint(): String =
-            endpointsPort.url(BYOK_MODEL_DISCOVERY_FUNCTION)?.takeIf { it.isNotBlank() }
+        private fun requiredEndpoint(
+            functionName: String,
+            message: String,
+        ): String =
+            endpointsPort.url(functionName)?.takeIf { it.isNotBlank() }
                 ?: throw ApiModelCatalogException(
-                    code = "catalog_not_configured",
-                    message = "Model discovery endpoint is not configured.",
+                    code = ApiModelCatalogErrorCode.CATALOG_NOT_CONFIGURED.wireCode,
+                    message = message,
+                    errorCode = ApiModelCatalogErrorCode.CATALOG_NOT_CONFIGURED,
                 )
 
         private fun serverProviderId(provider: ApiProvider): String =
             provider.byokVaultProviderId
                 ?: throw ApiModelCatalogException(
-                    code = "unsupported_provider",
+                    code = ApiModelCatalogErrorCode.UNSUPPORTED_PROVIDER.wireCode,
                     message = "Model discovery is not supported for provider $provider.",
+                    errorCode = ApiModelCatalogErrorCode.UNSUPPORTED_PROVIDER,
                 )
 
         private suspend fun discover(
@@ -158,7 +156,11 @@ class ApiModelCatalogRepositoryImpl
             credential: String,
         ): List<DiscoveredApiModel> {
             val token = requiredToken()
-            val endpoint = requiredEndpoint()
+            val endpoint =
+                requiredEndpoint(
+                    functionName = BYOK_MODEL_DISCOVERY_FUNCTION,
+                    message = "Model discovery endpoint is not configured.",
+                )
             val serverProviderId = serverProviderId(provider)
             val vaultCredentialId = ByokVaultCredentialMarker.vaultCredentialIdFromAlias(credential)
             val body =
@@ -170,6 +172,23 @@ class ApiModelCatalogRepositoryImpl
                         put("apiKey", credential)
                     }
                 }
+            val text = postJsonOrThrow(endpoint, token, body, failureLabel = "Model discovery failed")
+            val root =
+                ProvidedHttpSupport.parseObject(text, loggingPort, TAG)
+                    ?: throw ApiModelCatalogException(
+                        code = ApiModelCatalogErrorCode.MALFORMED_RESPONSE.wireCode,
+                        message = "Malformed model discovery response.",
+                        errorCode = ApiModelCatalogErrorCode.MALFORMED_RESPONSE,
+                    )
+            return parseModels(root)
+        }
+
+        private suspend fun postJsonOrThrow(
+            endpoint: String,
+            token: String,
+            body: JsonObject,
+            failureLabel: String,
+        ): String {
             val request =
                 Request
                     .Builder()
@@ -184,12 +203,12 @@ class ApiModelCatalogRepositoryImpl
                 val code = info.code.ifBlank { "http_$statusCode" }
                 throw ApiModelCatalogException(
                     code = code,
-                    message =
-                        "Model discovery failed ($code): " +
-                            (info.message.ifBlank { "request failed with HTTP $statusCode" }),
+                    message = "$failureLabel ($code): ${info.message.ifBlank { "request failed with HTTP $statusCode" }}",
+                    errorCode = ApiModelCatalogErrorCode.UPSTREAM_ERROR,
+                    httpStatus = statusCode,
                 )
             }
-            return parseModels(text)
+            return text
         }
 
         private suspend fun executeTextOrThrow(request: Request): Pair<Int, String> =
@@ -198,33 +217,34 @@ class ApiModelCatalogRepositoryImpl
             } catch (e: CancellationException) {
                 throw e
             } catch (e: IOException) {
-                loggingPort.warning(TAG, "Model discovery request failed error=${e.message}")
                 throw ApiModelCatalogException(
-                    code = "network_error",
+                    code = ApiModelCatalogErrorCode.NETWORK_ERROR.wireCode,
                     message = "Model discovery request failed: ${e.message}",
+                    errorCode = ApiModelCatalogErrorCode.NETWORK_ERROR,
                     cause = e,
                 )
             }
 
-        private fun parseModels(text: String): List<DiscoveredApiModel> {
-            val root =
-                runCatching { Json.parseToJsonElement(text).jsonObject }.getOrNull()
+        private fun parseModels(root: JsonObject): List<DiscoveredApiModel> {
+            val modelsElement = root["models"] ?: return emptyList()
+            val rows =
+                modelsElement as? JsonArray
                     ?: throw ApiModelCatalogException(
-                        code = "malformed_response",
+                        code = ApiModelCatalogErrorCode.MALFORMED_RESPONSE.wireCode,
                         message = "Malformed model discovery response.",
+                        errorCode = ApiModelCatalogErrorCode.MALFORMED_RESPONSE,
                     )
-            val rows = root["models"]?.jsonArray ?: return emptyList()
             return rows.mapNotNull { element ->
                 val row = element as? JsonObject ?: return@mapNotNull null
-                val id = row["id"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val id = (row["id"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
                 DiscoveredApiModel(
                     id = id,
-                    name = row["name"]?.jsonPrimitive?.content,
-                    contextWindowTokens = row["contextWindowTokens"]?.jsonPrimitive?.intOrNull,
-                    maxOutputTokens = row["maxOutputTokens"]?.jsonPrimitive?.intOrNull,
-                    promptPrice = row["promptUsdPerMillion"]?.jsonPrimitive?.content?.toDoubleOrNull(),
-                    completionPrice = row["completionUsdPerMillion"]?.jsonPrimitive?.content?.toDoubleOrNull(),
-                    isMultimodal = row["isMultimodal"]?.jsonPrimitive?.booleanOrNull,
+                    name = (row["name"] as? JsonPrimitive)?.contentOrNull,
+                    contextWindowTokens = (row["contextWindowTokens"] as? JsonPrimitive)?.intOrNull,
+                    maxOutputTokens = (row["maxOutputTokens"] as? JsonPrimitive)?.intOrNull,
+                    promptPrice = (row["promptUsdPerMillion"] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull(),
+                    completionPrice = (row["completionUsdPerMillion"] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull(),
+                    isMultimodal = (row["isMultimodal"] as? JsonPrimitive)?.booleanOrNull,
                 )
             }
         }

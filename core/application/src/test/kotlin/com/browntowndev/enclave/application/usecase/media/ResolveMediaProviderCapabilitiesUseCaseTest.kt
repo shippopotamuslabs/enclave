@@ -192,4 +192,23 @@ class ResolveMediaProviderCapabilitiesUseCaseTest {
                 resolution.capabilities,
             )
         }
+
+    @Test
+    fun resolve_malformedVaultedAlias_degradesToFallbackWithInvalidCredentialError() =
+        runTest {
+            val provider =
+                MediaProviderAsset(
+                    id = MediaProviderId("fal-bad-alias"),
+                    displayName = "fal",
+                    provider = ApiProvider.FAL,
+                    capability = MediaCapability.VIDEO,
+                    credentialAlias = "vaulted:",
+                    modelName = "fal-ai/grok-imagine-ttv",
+                )
+
+            val resolution = useCase.resolve(mediaProvider = provider, mediaCapability = MediaCapability.VIDEO)
+
+            assertEquals("invalid_credential", resolution.catalogError?.code)
+            assertEquals(getProviderCapabilitiesUseCase("fal"), resolution.capabilities)
+        }
 }
