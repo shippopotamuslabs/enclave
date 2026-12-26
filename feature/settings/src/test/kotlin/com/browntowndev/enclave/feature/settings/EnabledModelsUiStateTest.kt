@@ -921,4 +921,34 @@ class EnabledModelsUiStateTest {
             formatEnabledModelsLastFetched(1_700_000_000_000L, java.time.ZoneId.of("UTC")),
         )
     }
+
+    @Test
+    fun `source tab defaults to enclave cloud and preserves selected tab with provided counts`() {
+        val byokCatalog =
+            listOf(
+                ByokEnabledModelCatalogEntry(
+                    configId = "cfg-1",
+                    displayName = "My GPT",
+                    modelId = "openai/gpt-5",
+                    isMultimodal = true,
+                ),
+            )
+        val state =
+            buildEnabledModelsUiState(
+                enabledState = EnabledModelsState(enabledModelIds = setOf("openai/gpt-5"), isSeeded = true),
+                transient = EnabledModelsTransientState(sourceTab = EnabledModelsSourceTabUi.BYOK),
+                defaultModels = emptyList(),
+                catalog = catalog,
+                defaultEnabledIds = defaultEnabledIds,
+                byokCatalog = byokCatalog,
+            )
+
+        assertEquals(EnabledModelsSourceTabUi.BYOK, state.sourceTab)
+        assertEquals(1, state.providedEnabledCount)
+        assertEquals(3, state.providedTotalCount)
+        assertEquals(1, state.byokEnabledCount)
+        assertEquals(1, state.byokTotalCount)
+        assertEquals(2, state.enabledCount)
+        assertEquals(4, state.totalCount)
+    }
 }

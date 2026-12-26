@@ -140,11 +140,13 @@ internal fun buildEnabledModelsUiState(
         }
     val byokSortableRows = buildByokEnabledModelRows(byokCatalog, byokState, defaultModels)
     val localSortableRows = buildLocalEnabledModelRows(localCatalog, localState, defaultModels)
+    val providedEnabledCount = rows.count { it.ui.isEnabled }
     val byokEnabledCount = byokSortableRows.count { it.ui.isEnabled }
     val localEnabledCount = localSortableRows.count { it.ui.isEnabled }
     return EnabledModelsUiState(
         accountPresence = accountPresence,
         tab = transient.tab,
+        sourceTab = transient.sourceTab,
         catalogStatus =
             when (catalogState) {
                 ProvidedCatalogLoadState.Loading -> EnabledModelsCatalogStatusUi.LOADING
@@ -161,8 +163,10 @@ internal fun buildEnabledModelsUiState(
         models = filtered.sortedByEnabledModelsSort(transient.sortOption).map { it.ui },
         // Headline counts span all three subsections (unfiltered), so the
         // headline moves with BYOK/Local toggles as well as Provided ones.
-        enabledCount = rows.count { it.ui.isEnabled } + byokEnabledCount + localEnabledCount,
+        enabledCount = providedEnabledCount + byokEnabledCount + localEnabledCount,
         totalCount = rows.size + byokSortableRows.size + localSortableRows.size,
+        providedEnabledCount = providedEnabledCount,
+        providedTotalCount = rows.size,
         blockedMessage = transient.blockedMessage,
         byokModels =
             byokSortableRows
