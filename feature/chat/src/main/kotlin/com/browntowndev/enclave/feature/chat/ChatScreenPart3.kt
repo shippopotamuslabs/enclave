@@ -79,11 +79,11 @@ internal fun ChatOverlays(
             localAssets = uiState.modelOverrideSheetLocalAssets,
             apiAssets = uiState.modelOverrideSheetApiAssets,
             providedAssets = uiState.modelOverrideSheetProvidedAssets,
-            selectedProvidedModelId = uiState.modelOverrideSheetSelectedProvidedModelId,
+            initialSelection = uiState.modelOverrideSheetSelectedSelection,
             ttsAssets = emptyList(),
             liveVoiceAssets = emptyList(),
             mediaAssets = emptyList(),
-            initialTab = AssignmentSelectionTab.Provided,
+            initialTab = uiState.modelOverrideSheetSelectedSelection.initialOverrideTab(),
             chrome = AssignmentPickerChrome.Chat,
             onDismiss = onDismissModelOverrideSheet,
             onSelect = onModelOverrideSelected,
@@ -99,6 +99,16 @@ internal fun ChatOverlays(
         )
     }
 }
+
+private fun com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection?.initialOverrideTab():
+    AssignmentSelectionTab =
+    when (this) {
+        is com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection.Local ->
+            AssignmentSelectionTab.Local
+        is com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection.Api ->
+            AssignmentSelectionTab.Api
+        else -> AssignmentSelectionTab.Provided
+    }
 
 @Composable
 internal fun CouncilSeatOverlays(

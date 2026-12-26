@@ -114,3 +114,19 @@ internal fun assignmentTabAvailability(lists: AssignmentAssetLists): AssignmentT
         hasLiveVoiceTab = lists.liveVoiceAssets.isNotEmpty(),
         hasMediaTab = lists.mediaAssets.isNotEmpty(),
     )
+
+internal fun AssignmentSelection.isPresentIn(lists: AssignmentAssetLists): Boolean =
+    when (this) {
+        is AssignmentSelection.Local ->
+            lists.localAssets.any { asset -> asset.configurations.any { it.id == id } }
+        is AssignmentSelection.Api ->
+            lists.apiAssets.any { asset -> asset.configurations.any { it.id == id } }
+        is AssignmentSelection.Provided ->
+            lists.providedAssets.any { it.modelId == modelId }
+        is AssignmentSelection.Tts ->
+            lists.ttsAssets.any { it.id == id }
+        is AssignmentSelection.LiveVoice ->
+            lists.liveVoiceAssets.any { it.id == id }
+        is AssignmentSelection.Media ->
+            lists.mediaAssets.any { it.id == id }
+    }

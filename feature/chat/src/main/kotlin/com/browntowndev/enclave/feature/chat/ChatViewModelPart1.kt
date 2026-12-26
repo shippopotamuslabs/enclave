@@ -157,11 +157,8 @@ internal fun ChatViewModel.buildUiStateWithoutPendingConfirmation(): Flow<ChatUi
             )
         }
     return combine(baseInputs, seatInputs) { base, pending ->
-        val selectedProvidedModelId =
-            (chatInputCoordinator.selectedModelOverride.value as? ChatModelOverride.Provided)
-                ?.configId
-                ?.value
-                ?.takeIf { id -> base.sheetAssets.providedAssets.any { it.modelId == id } }
+        val selectedModelOverrideSelection =
+            chatInputCoordinator.selectedModelOverride.value.toAssignmentSelection(base.sheetAssets)
         base.reduceResult.uiState.copy(
             responseStatsSheet = base.responseStatsSheet,
             chatStatsSheet = base.chatStatsSheet,
@@ -169,7 +166,7 @@ internal fun ChatViewModel.buildUiStateWithoutPendingConfirmation(): Flow<ChatUi
             modelOverrideSheetLocalAssets = base.sheetAssets.localAssets,
             modelOverrideSheetApiAssets = base.sheetAssets.apiAssets,
             modelOverrideSheetProvidedAssets = base.sheetAssets.providedAssets,
-            modelOverrideSheetSelectedProvidedModelId = selectedProvidedModelId,
+            modelOverrideSheetSelectedSelection = selectedModelOverrideSelection,
             councilSeatPicker =
                 pending.seatPickerSeat?.let { seatStep ->
                     CouncilSeatPickerUi(seat = seatStep, slotLabel = seatStep.slotLabel())

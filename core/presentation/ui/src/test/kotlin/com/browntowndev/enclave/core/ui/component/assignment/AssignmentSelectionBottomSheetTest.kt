@@ -6,6 +6,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -291,5 +293,207 @@ class AssignmentSelectionBottomSheetTest {
 
         composeExtension.onNodeWithText("No options available.").assertIsDisplayed()
         composeExtension.onNodeWithText("Confirm").assertIsNotEnabled()
+    }
+
+    @Test
+    fun `ENC-1142 — Provided preselection enables Confirm and selects only the active top-level row`() {
+        composeExtension.setContent {
+            AssignmentSelectionContent(
+                slotLabel = "Other",
+                localAssets = emptyList(),
+                apiAssets = emptyList(),
+                ttsAssets = emptyList(),
+                liveVoiceAssets = emptyList(),
+                mediaAssets = emptyList(),
+                providedAssets =
+                    listOf(
+                        ProvidedModelAssetUi(modelId = "openai/gpt-5", displayName = "OpenAI: GPT-5"),
+                        ProvidedModelAssetUi(modelId = "anthropic/claude-sonnet-4.5", displayName = "Anthropic: Claude Sonnet 4.5"),
+                    ),
+                initialSelection = AssignmentSelection.Provided("openai/gpt-5"),
+                initialTab = AssignmentSelectionTab.Provided,
+                onDismiss = {},
+                onSelect = {},
+            )
+        }
+
+        composeExtension.onNodeWithText("Confirm").assertIsEnabled()
+        composeExtension.onNodeWithText("OpenAI: GPT-5").assertIsSelected()
+        composeExtension.onNodeWithText("Anthropic: Claude Sonnet 4.5").assertIsNotSelected()
+
+        composeExtension.onNodeWithText("Anthropic: Claude Sonnet 4.5").performClick()
+        composeExtension.onNodeWithText("Anthropic: Claude Sonnet 4.5").assertIsSelected()
+        composeExtension.onNodeWithText("OpenAI: GPT-5").assertIsNotSelected()
+    }
+
+    @Test
+    fun `ENC-1142 — Api preselection enables Confirm and selects matching top-level and preset rows`() {
+        val apiAssets =
+            listOf(
+                ApiModelAssetUi(
+                    credentialsId = "cred-1",
+                    displayName = "OpenRouter",
+                    provider = ApiProviderUi.OPENROUTER,
+                    baseUrl = null,
+                    credentialAlias = "openrouter",
+                    configurations =
+                        listOf(
+                            ApiModelConfigUi(id = "api-cfg-1", credentialsId = "cred-1", modelId = "anthropic/claude-3.5-sonnet"),
+                            ApiModelConfigUi(id = "api-cfg-2", credentialsId = "cred-1", modelId = "openai/gpt-4.1"),
+                        ),
+                ),
+                ApiModelAssetUi(
+                    credentialsId = "cred-2",
+                    displayName = "OpenAI Direct",
+                    provider = ApiProviderUi.OPENAI,
+                    baseUrl = null,
+                    credentialAlias = "openai",
+                    configurations = listOf(ApiModelConfigUi(id = "api-cfg-3", credentialsId = "cred-2", modelId = "gpt-4o")),
+                ),
+            )
+        composeExtension.setContent {
+            AssignmentSelectionContent(
+                slotLabel = "Other",
+                localAssets = emptyList(),
+                apiAssets = apiAssets,
+                ttsAssets = emptyList(),
+                liveVoiceAssets = emptyList(),
+                mediaAssets = emptyList(),
+                initialSelection = AssignmentSelection.Api("api-cfg-1"),
+                initialTab = AssignmentSelectionTab.Api,
+                onDismiss = {},
+                onSelect = {},
+            )
+        }
+
+        composeExtension.onNodeWithText("Confirm").assertIsEnabled()
+        composeExtension.onNodeWithText("OpenRouter").assertIsSelected()
+        composeExtension.onNodeWithText("OpenAI Direct").assertIsNotSelected()
+
+        composeExtension.onNodeWithText("OpenRouter").performClick()
+        composeExtension.onNodeWithText("anthropic/claude-3.5-sonnet").assertIsSelected()
+        composeExtension.onNodeWithText("openai/gpt-4.1").assertIsNotSelected()
+    }
+
+    @Test
+    fun `ENC-1142 — Local preselection enables Confirm and selects matching top-level and preset rows`() {
+        val localAssets =
+            listOf(
+                LocalModelAssetUi(
+                    metadataId = "local-1",
+                    huggingFaceModelName = "huggingface/Qwen-3-8B",
+                    friendlyName = "Qwen 3 8B",
+                    providerName = "HuggingFace",
+                    format = "GGUF",
+                    remoteFileName = "qwen-3-8b.gguf",
+                    sizeInBytes = 42L,
+                    configurations =
+                        listOf(
+                            LocalModelConfigUi(id = "cfg-1", displayName = "Fast Preset"),
+                            LocalModelConfigUi(id = "cfg-2", displayName = "Quality Preset"),
+                        ),
+                ),
+                LocalModelAssetUi(
+                    metadataId = "local-2",
+                    huggingFaceModelName = "huggingface/Llama-3.2-3B",
+                    friendlyName = "Llama 3.2 3B",
+                    providerName = "HuggingFace",
+                    format = "GGUF",
+                    remoteFileName = "llama-3.2-3b.gguf",
+                    sizeInBytes = 24L,
+                    configurations = listOf(LocalModelConfigUi(id = "cfg-3", displayName = "Balanced Preset")),
+                ),
+            )
+        composeExtension.setContent {
+            AssignmentSelectionContent(
+                slotLabel = "Other",
+                localAssets = localAssets,
+                apiAssets = emptyList(),
+                ttsAssets = emptyList(),
+                liveVoiceAssets = emptyList(),
+                mediaAssets = emptyList(),
+                initialSelection = AssignmentSelection.Local("cfg-1"),
+                initialTab = AssignmentSelectionTab.Local,
+                onDismiss = {},
+                onSelect = {},
+            )
+        }
+
+        composeExtension.onNodeWithText("Confirm").assertIsEnabled()
+        composeExtension.onNodeWithText("Qwen 3 8B").assertIsSelected()
+        composeExtension.onNodeWithText("Llama 3.2 3B").assertIsNotSelected()
+
+        composeExtension.onNodeWithText("Qwen 3 8B").performClick()
+        composeExtension.onNodeWithText("Fast Preset").assertIsSelected()
+        composeExtension.onNodeWithText("Quality Preset").assertIsNotSelected()
+    }
+
+    @Test
+    fun `ENC-1142 — stale Api preselection does not enable Confirm`() {
+        composeExtension.setContent {
+            AssignmentSelectionContent(
+                slotLabel = "Other",
+                localAssets = emptyList(),
+                apiAssets =
+                    listOf(
+                        ApiModelAssetUi(
+                            credentialsId = "cred-1",
+                            displayName = "OpenRouter",
+                            provider = ApiProviderUi.OPENROUTER,
+                            baseUrl = null,
+                            credentialAlias = "openrouter",
+                            configurations =
+                                listOf(
+                                    ApiModelConfigUi(
+                                        id = "api-cfg-1",
+                                        credentialsId = "cred-1",
+                                        modelId = "anthropic/claude-3.5-sonnet",
+                                    ),
+                                ),
+                        ),
+                    ),
+                ttsAssets = emptyList(),
+                liveVoiceAssets = emptyList(),
+                mediaAssets = emptyList(),
+                initialSelection = AssignmentSelection.Api("stale-api"),
+                onDismiss = {},
+                onSelect = {},
+            )
+        }
+
+        composeExtension.onNodeWithText("Confirm").assertIsNotEnabled()
+        composeExtension.onNodeWithText("OpenRouter").assertIsNotSelected()
+    }
+
+    @Test
+    fun `ENC-1142 — stale Local preselection does not enable Confirm`() {
+        composeExtension.setContent {
+            AssignmentSelectionContent(
+                slotLabel = "Other",
+                localAssets =
+                    listOf(
+                        LocalModelAssetUi(
+                            metadataId = "local-1",
+                            huggingFaceModelName = "huggingface/Qwen-3-8B",
+                            friendlyName = "Qwen 3 8B",
+                            providerName = "HuggingFace",
+                            format = "GGUF",
+                            remoteFileName = "qwen-3-8b.gguf",
+                            sizeInBytes = 42L,
+                            configurations = listOf(LocalModelConfigUi(id = "cfg-1", displayName = "Fast Preset")),
+                        ),
+                    ),
+                apiAssets = emptyList(),
+                ttsAssets = emptyList(),
+                liveVoiceAssets = emptyList(),
+                mediaAssets = emptyList(),
+                initialSelection = AssignmentSelection.Local("stale-cfg"),
+                onDismiss = {},
+                onSelect = {},
+            )
+        }
+
+        composeExtension.onNodeWithText("Confirm").assertIsNotEnabled()
+        composeExtension.onNodeWithText("Qwen 3 8B").assertIsNotSelected()
     }
 }
