@@ -35,6 +35,8 @@ import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.error.ActiveModelConfigurationDecryptException
 import com.browntowndev.enclave.domain.model.error.InferenceBusyException
+import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
+import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -108,6 +110,7 @@ class DirectChatInferenceExecutorTest {
         activeModelProvider: ActiveModelProviderPort = fakeActiveModelProvider(fastConfig = fastConfig(), visionConfig = fastConfig()),
         messageRepository: MessagePort = fakeMessageRepository(initialMessages = emptyList()),
         settingsRepository: SettingsPort = fakeSettingsRepository(),
+        entitlementPort: FakeEntitlementPort = FakeEntitlementPort(),
     ): DirectChatInferenceExecutor =
         DirectChatInferenceExecutor(
             monotonicToolActivation = FakeMonotonicToolActivationPort(),
@@ -116,7 +119,7 @@ class DirectChatInferenceExecutorTest {
             activeModelProvider = activeModelProvider,
             messageRepository = messageRepository,
             settingsRepository = settingsRepository,
-            entitlementPort = FakeEntitlementPort(),
+            entitlementPort = entitlementPort,
             memoriesRepository = memoriesRepository,
             embeddingEnginePort = embeddingEnginePort,
             promptComposer = promptComposer,
@@ -733,6 +736,64 @@ class DirectChatInferenceExecutorTest {
             val failed = states.filterIsInstance<MessageGenerationState.Failed>().single()
             assertTrue(failed.error is ActiveModelConfigurationDecryptException)
             assertEquals("Failed to decrypt model configuration", failed.error.message)
+        }
+
+    @Test
+    fun `entitlement required inference failure reports to entitlement port`() =
+        runTest {
+            val entitlementPort = FakeEntitlementPort(EntitlementState.Entitled(), isAuthenticated = { true })
+            val throwingFactory =
+                FakeInferenceFactory().apply {
+                    serviceMap[ModelType.FAST] =
+                        FakeLlmInferencePort().apply {
+                            promptFlowOverride =
+                                kotlinx.coroutines.flow.flow {
+                                    throw ProvidedInferenceException.EntitlementRequired("entitlement_required")
+                                }
+                        }
+                }
+            val localExecutor = createExecutor(inferenceFactory = throwingFactory, entitlementPort = entitlementPort)
+            localExecutor
+                .execute(
+                    prompt = "hello",
+                    userMessageId = MessageId("u1"),
+                    assistantMessageId = MessageId("a1"),
+                    chatId = ChatId("c1"),
+                    userHasImage = false,
+                    modelType = ModelType.FAST,
+                    backgroundInferenceEnabled = false,
+                ).toList()
+
+            assertEquals(EntitlementState.NotEntitled, entitlementPort.entitlementState.value)
+        }
+
+    @Test
+    fun `unauthenticated inference failure reports unauthenticated denial even when locally signed in`() =
+        runTest {
+            val entitlementPort = FakeEntitlementPort(EntitlementState.Entitled(), isAuthenticated = { true })
+            val throwingFactory =
+                FakeInferenceFactory().apply {
+                    serviceMap[ModelType.FAST] =
+                        FakeLlmInferencePort().apply {
+                            promptFlowOverride =
+                                kotlinx.coroutines.flow.flow {
+                                    throw ProvidedInferenceException.Unauthenticated()
+                                }
+                        }
+                }
+            val localExecutor = createExecutor(inferenceFactory = throwingFactory, entitlementPort = entitlementPort)
+            localExecutor
+                .execute(
+                    prompt = "hello",
+                    userMessageId = MessageId("u1"),
+                    assistantMessageId = MessageId("a1"),
+                    chatId = ChatId("c1"),
+                    userHasImage = false,
+                    modelType = ModelType.FAST,
+                    backgroundInferenceEnabled = false,
+                ).toList()
+
+            assertEquals(EntitlementState.SignedOut, entitlementPort.entitlementState.value)
         }
 
     private fun fastConfig(): ActiveModelConfiguration =

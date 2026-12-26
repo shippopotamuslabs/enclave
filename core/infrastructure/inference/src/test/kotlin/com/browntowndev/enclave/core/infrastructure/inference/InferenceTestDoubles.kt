@@ -78,6 +78,7 @@ open class FakeProvidedMediaClient :
             com.browntowndev.enclave.core.testing
                 .FakeLoggingPort(),
         okHttpClient = OkHttpClient(),
+        entitlementPort = com.browntowndev.enclave.core.testing.FakeEntitlementPort(),
     ) {
     data class Call(
         val functionName: String,

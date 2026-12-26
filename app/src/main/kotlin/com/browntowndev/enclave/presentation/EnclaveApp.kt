@@ -10,8 +10,11 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -109,6 +112,12 @@ fun EnclaveApp(
         val navController = rememberNavController()
         val scope = rememberCoroutineScope()
 
+        EntitlementRouteEffect(
+            viewModel = viewModel,
+            gate = appUiState.entitlementGate,
+            onNavigateToSignIn = { navController.navigate(Routes.ONBOARDING) { launchSingleTop = true } },
+        )
+
         val paywallViewModel: PaywallViewModel = hiltViewModel()
         val onShowSnackbar: (String, String?, (() -> Unit)?) -> Unit =
             { message, actionLabel, onActionClick -> showEnclaveSnackbar(scope, snackbarHostState, message, actionLabel, onActionClick) }
@@ -173,6 +182,31 @@ private fun SharedChatDeepLinkEffect(
         } else {
             handlers.markHandled(intent)
             handlers.onHandleDeepLink(intent)
+        }
+    }
+}
+
+@Composable
+private fun EntitlementRouteEffect(
+    viewModel: EnclaveAppViewModel,
+    gate: EntitlementGatePresentation,
+    onNavigateToSignIn: () -> Unit,
+) {
+    var pendingSignInNavigation by remember { mutableStateOf(false) }
+    val currentOnNavigateToSignIn by rememberUpdatedState(onNavigateToSignIn)
+    LaunchedEffect(Unit) {
+        viewModel.entitlementRouteEvents.collect { target ->
+            if (target == EntitlementRouteEvent.SignIn) {
+                pendingSignInNavigation = true
+            }
+        }
+    }
+    LaunchedEffect(gate, pendingSignInNavigation) {
+        val navHostAttached =
+            gate == EntitlementGatePresentation.Bypass || gate == EntitlementGatePresentation.Admit
+        if (pendingSignInNavigation && navHostAttached) {
+            pendingSignInNavigation = false
+            currentOnNavigateToSignIn()
         }
     }
 }
