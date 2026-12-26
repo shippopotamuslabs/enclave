@@ -32,6 +32,8 @@ export class FakeRequest extends EventEmitter {
         authorization: `Bearer ${GATEWAY_TEST_TOKEN}`,
     };
     query?: Record<string, unknown>;
+    url?: string;
+    path?: string;
     body: unknown;
     rawBody?: unknown;
 

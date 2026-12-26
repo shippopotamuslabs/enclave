@@ -36,7 +36,7 @@ import {
  * mints a short-lived signed tenant assertion for the verified uid and
  * forwards the JSON-RPC body to the CAC daemon with the daemon's
  * transport bearer plus the assertion header. Responses pass through
- * verbatim.
+ * verbatim. ENC-1102 management routes ride the same stack.
  */
 
 // The gateway's service account and the CAC_ASSERTION_SECRET,
@@ -208,6 +208,10 @@ function scanIdentity(
     return sanitized;
 }
 
+function logRefused(deps: CacGatewayDeps, method: string | null, status: number): void {
+    deps.onCallLog({ uid: null, tenant: null, method, outcome: 'refused', status });
+}
+
 /** Maps a gate rejection to its call-log line and error response. */
 function rejectGate(
     gate: Extract<HttpProxyGateOutcome, { ok: false }>,
@@ -216,13 +220,13 @@ function rejectGate(
     res: HttpProxyResponseLike,
 ): void {
     if (gate.code === 'unauthenticated') {
-        deps.onCallLog({ uid: null, tenant: null, method, outcome: 'refused', status: 401 });
+        logRefused(deps, method, 401);
         sendError(res, 401, 'unauthenticated', 'User must be logged in to use CAC.');
     } else if (gate.code === 'permission-denied') {
-        deps.onCallLog({ uid: null, tenant: null, method, outcome: 'refused', status: 403 });
+        logRefused(deps, method, 403);
         sendError(res, 403, 'entitlement_required', 'Enclave subscription required.');
     } else {
-        deps.onCallLog({ uid: null, tenant: null, method, outcome: 'refused', status: 429 });
+        logRefused(deps, method, 429);
         sendError(
             res,
             429,
@@ -259,16 +263,16 @@ function headerValue(
     return undefined;
 }
 
+function baseDaemonHeaders(daemonBearer: string, assertion: string): Record<string, string> {
+    return { Authorization: `Bearer ${daemonBearer}`, [CAC_ASSERTION_HEADER_NAME]: assertion };
+}
+
 function daemonRequestHeaders(
     reqHeaders: HttpProxyRequestLike['headers'],
     daemonBearer: string,
     assertion: string,
 ): Record<string, string> {
-    const headers: Record<string, string> = {
-        Authorization: `Bearer ${daemonBearer}`,
-        'Content-Type': 'application/json',
-        [CAC_ASSERTION_HEADER_NAME]: assertion,
-    };
+    const headers: Record<string, string> = { ...baseDaemonHeaders(daemonBearer, assertion), 'Content-Type': 'application/json' };
     for (const [lowerName, canonicalName] of MCP_REQUEST_HEADERS) {
         const value = headerValue(reqHeaders, lowerName);
         if (value !== undefined) {
@@ -282,6 +286,152 @@ function daemonRequestHeaders(
         headers.Accept = 'application/json, text/event-stream';
     }
     return headers;
+}
+
+// ENC-1102: management routes through the same gate stack as MCP.
+// Exact shapes only; `{seg}` is one non-empty, non-dot segment.
+interface ManagementRoute {
+    httpMethod: 'GET' | 'POST';
+    pathTemplate: string;
+    segments: ReadonlyArray<string>;
+}
+
+function mgmtRoute(httpMethod: 'GET' | 'POST', pathTemplate: string): ManagementRoute {
+    return { httpMethod, pathTemplate, segments: pathTemplate.split('/').slice(1) };
+}
+
+const MANAGEMENT_ROUTES: ReadonlyArray<ManagementRoute> = [
+    mgmtRoute('GET', '/api/environments'),
+    mgmtRoute('POST', '/api/environments'),
+    mgmtRoute('GET', '/api/environments/{seg}'),
+    mgmtRoute('POST', '/api/environments/{seg}/{seg}'),
+    mgmtRoute('GET', '/api/account/github-installation'),
+    mgmtRoute('POST', '/api/account/github/connect'),
+    mgmtRoute('POST', '/api/account/github-installation/unregister'),
+    mgmtRoute('GET', '/api/sessions/{seg}/pull-requests'),
+    mgmtRoute('GET', '/api/sessions/{seg}/pull-requests/{seg}'),
+    mgmtRoute('POST', '/api/sessions/{seg}/pull-requests/{seg}/merge'),
+    mgmtRoute('GET', '/api/sessions/{seg}/working-diff'),
+];
+
+function isPathSegment(segment: string): boolean {
+    if (segment.length === 0 || segment === '.' || segment === '..') return false;
+    // Classification must equal the forwarded path: URL normalization collapses encoded dot/slash segments.
+    try {
+        const decoded = decodeURIComponent(segment);
+        return decoded !== '.' && decoded !== '..' && !decoded.includes('/') && !decoded.includes('\\');
+    } catch { return false; }
+}
+
+function routeShapeMatches(route: ManagementRoute, segments: string[]): boolean {
+    if (route.segments.length !== segments.length) {
+        return false;
+    }
+    return route.segments.every((expected, index) => {
+        const actual = segments[index];
+        return actual !== undefined && (expected === '{seg}' ? isPathSegment(actual) : expected === actual);
+    });
+}
+
+type ManagementClassification =
+    | { kind: 'route'; route: ManagementRoute }
+    | { kind: 'method_not_allowed'; pathTemplate: string }
+    | { kind: 'not_found' };
+
+function classifyManagement(pathname: string, httpMethod: string): ManagementClassification {
+    const segments = pathname.split('/').slice(1);
+    const shapeMatches = MANAGEMENT_ROUTES.filter((route) => routeShapeMatches(route, segments));
+    const first = shapeMatches[0];
+    if (!first) return { kind: 'not_found' };
+    const route = shapeMatches.find((candidate) => candidate.httpMethod === httpMethod);
+    if (route) return { kind: 'route', route };
+    return { kind: 'method_not_allowed', pathTemplate: first.pathTemplate };
+}
+
+function stripQueryAndFragment(value: string): string {
+    const index = value.search(/[?#]/);
+    return index >= 0 ? value.slice(0, index) : value;
+}
+
+// Pathname as sent, parsed by hand: URL parsing would normalize dot
+// segments away before the route shapes could refuse them.
+function requestPathname(req: HttpProxyRequestLike): string | undefined {
+    const candidate = req as unknown as { path?: unknown; url?: unknown };
+    if (typeof candidate.path === 'string' && candidate.path.length > 0) {
+        return stripQueryAndFragment(candidate.path);
+    }
+    if (typeof candidate.url === 'string' && candidate.url.length > 0) {
+        let rest = candidate.url;
+        const schemeEnd = rest.indexOf('://');
+        if (schemeEnd >= 0) {
+            const afterScheme = rest.slice(schemeEnd + 3);
+            const slash = afterScheme.indexOf('/');
+            rest = slash >= 0 ? afterScheme.slice(slash) : '/';
+        }
+        return stripQueryAndFragment(rest);
+    }
+    return undefined;
+}
+
+function decodedQueryKey(rawKey: string): string {
+    try { return decodeURIComponent(rawKey.replace(/\+/g, ' ')); } catch { return rawKey; }
+}
+
+// Query to forward: raw pairs as sent, or the parsed query object —
+// either way minus identity keys (already reported by scanIdentity).
+function managementQueryString(req: HttpProxyRequestLike): string {
+    const candidate = req as unknown as { url?: unknown };
+    if (typeof candidate.url === 'string') {
+        const queryStart = candidate.url.indexOf('?');
+        if (queryStart >= 0) {
+            let raw = candidate.url.slice(queryStart + 1);
+            const fragmentStart = raw.indexOf('#');
+            if (fragmentStart >= 0) raw = raw.slice(0, fragmentStart);
+            if (raw.length > 0) {
+                return raw
+                    .split('&')
+                    .filter((pair) => !isIdentityKey(decodedQueryKey(pair.split('=')[0] ?? '').split('[')[0] ?? ''))
+                    .join('&');
+            }
+        }
+    }
+    if (!req.query) return '';
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(req.query)) {
+        if (isIdentityKey(key)) continue;
+        const items = Array.isArray(value) ? value : [value];
+        for (const item of items) {
+            if (typeof item === 'string' || typeof item === 'number' || typeof item === 'boolean') params.append(key, String(item));
+        }
+    }
+    return params.toString();
+}
+
+function managementDaemonRequestHeaders(daemonBearer: string, assertion: string, isPost: boolean): Record<string, string> {
+    const headers: Record<string, string> = { ...baseDaemonHeaders(daemonBearer, assertion), Accept: 'application/json' };
+    if (isPost) headers['Content-Type'] = 'application/json';
+    return headers;
+}
+
+async function runGatewayGate(
+    req: HttpProxyRequestLike,
+    deps: CacGatewayDeps,
+): Promise<HttpProxyGateOutcome> {
+    return runHttpProxyGate({
+        authorization: req.headers.authorization,
+        verifyIdToken: deps.verifyIdToken,
+        assertEntitled: deps.assertEntitled,
+        rateLimiter: {
+            assertAndRecord: (uid, nowMs) =>
+                deps.rateLimiter.assertAndRecord(uid, CAC_GATEWAY_RATE_LIMIT, nowMs),
+        },
+        nowMs: deps.nowMs,
+    });
+}
+
+function mintAssertionFor(deps: CacGatewayDeps, uid: string): string {
+    const keyring = deps.assertionKeyring();
+    return mintTenantAssertion({ tenantUid: uid, keyring, nowMs: deps.nowMs(), jti: deps.newJti() });
 }
 
 function daemonResponseHeaders(upstream: Response): Record<string, string> {
@@ -358,8 +508,11 @@ interface ForwardRequest {
     deps: CacGatewayDeps;
     uid: string;
     method: string | null;
-    body: Record<string, unknown>;
-    assertion: string;
+    body: Record<string, unknown> | undefined;
+    url: string;
+    httpMethod: string;
+    headers: Record<string, string>;
+    swallow202: boolean;
     controller: AbortController;
     state: ForwardState;
     isDisconnected: () => boolean;
@@ -380,10 +533,10 @@ async function forwardToDaemon(forward: ForwardRequest): Promise<void> {
         deps.upstreamTimeoutMs ?? DEFAULT_UPSTREAM_TIMEOUT_MS,
     );
     try {
-        upstream = await deps.daemon.fetch(deps.daemon.url, {
-            method: 'POST',
-            headers: daemonRequestHeaders(forward.req.headers, deps.daemon.bearer, forward.assertion),
-            body: JSON.stringify(forward.body),
+        upstream = await deps.daemon.fetch(forward.url, {
+            method: forward.httpMethod,
+            headers: forward.headers,
+            body: forward.body === undefined ? undefined : JSON.stringify(forward.body),
             signal: forward.controller.signal,
         });
     } catch {
@@ -399,7 +552,7 @@ async function forwardToDaemon(forward: ForwardRequest): Promise<void> {
     }
 
     try {
-        if (upstream.status === 202) {
+        if (forward.swallow202 && upstream.status === 202) {
             // MCP notification accepted: no body passes through. Cancel
             // the upstream body so its connection is released at once
             // instead of lingering unconsumed until GC.
@@ -434,6 +587,80 @@ async function forwardToDaemon(forward: ForwardRequest): Promise<void> {
     }
 }
 
+interface ManagementRequest {
+    req: HttpProxyRequestLike; res: HttpProxyResponseLike; deps: CacGatewayDeps;
+    pathname: string; httpMethod: string;
+    controller: AbortController; state: ForwardState; isDisconnected: () => boolean;
+}
+
+// Empty/absent POST bodies forward as {} (the client sends bodyless posts).
+async function handleManagementRequest(request: ManagementRequest): Promise<void> {
+    const { req, res, deps, pathname, httpMethod } = request;
+    const classification = classifyManagement(pathname, httpMethod);
+    if (classification.kind === 'not_found') {
+        logRefused(deps, null, 404);
+        sendError(res, 404, 'not_found', 'Not found.');
+        return;
+    }
+    if (classification.kind === 'method_not_allowed') {
+        logRefused(deps, `${httpMethod} ${classification.pathTemplate}`, 405);
+        sendError(res, 405, 'method_not_allowed', 'Method not allowed.');
+        return;
+    }
+    const route = classification.route;
+    const template = `${route.httpMethod} ${route.pathTemplate}`;
+
+    let parsed: Record<string, unknown> = {};
+    if (route.httpMethod === 'POST') {
+        const text = rawBodyFromRequest(req).toString('utf8').trim();
+        if (text.length > 0) {
+            let body: unknown;
+            try {
+                body = JSON.parse(text);
+            } catch {
+                body = undefined;
+            }
+            if (!isRecord(body)) {
+                logRefused(deps, template, 400);
+                sendError(res, 400, 'invalid_request', 'Invalid request.');
+                return;
+            }
+            parsed = body;
+        }
+    }
+
+    const gate = await runGatewayGate(req, deps);
+    if (!gate.ok) { rejectGate(gate, template, deps, res); return; }
+    const uid = gate.uid;
+    if (request.isDisconnected()) return;
+    const { body } = scanIdentity(req, parsed, uid, deps);
+    if (request.isDisconnected()) return;
+    const assertion = mintAssertionFor(deps, uid);
+    const isPost = route.httpMethod === 'POST';
+    const query = managementQueryString(req);
+    let origin: string;
+    try { origin = new URL(deps.daemon.url).origin; } catch {
+        deps.onCallLog({ uid, tenant: uid, method: template, outcome: 'upstream_error', status: 502 });
+        sendError(res, 502, 'upstream_error', 'CAC daemon error.');
+        return;
+    }
+    await forwardToDaemon({
+        req,
+        res,
+        deps,
+        uid,
+        method: template,
+        body: isPost ? body : undefined,
+        url: `${origin}${pathname}${query ? `?${query}` : ''}`,
+        httpMethod: route.httpMethod,
+        headers: managementDaemonRequestHeaders(deps.daemon.bearer, assertion, isPost),
+        swallow202: false,
+        controller: request.controller,
+        state: request.state,
+        isDisconnected: request.isDisconnected,
+    });
+}
+
 /**
  * Pure CAC gateway handler, in sequence: method/body gates → the shared
  * verify → entitle → rate-limit gate → identity scan → mint → forward.
@@ -461,6 +688,21 @@ export async function handleCacGatewayRequest(
     res.on('error', onDisconnect);
 
     try {
+        const pathname = requestPathname(req);
+        const httpMethod = req.method ?? '';
+        if (pathname !== undefined && pathname !== '' && pathname !== '/') {
+            await handleManagementRequest({
+                req, res, deps, pathname, httpMethod,
+                controller, state: forwardState, isDisconnected: () => clientDisconnected,
+            });
+            return;
+        }
+        if (pathname === '/' && httpMethod !== 'POST') {
+            logRefused(deps, null, 404);
+            sendError(res, 404, 'not_found', 'Not found.');
+            return;
+        }
+
         if (req.method !== 'POST') {
             sendError(res, 405, 'method_not_allowed', 'Method not allowed.');
             return;
@@ -473,28 +715,13 @@ export async function handleCacGatewayRequest(
             parsed = undefined;
         }
         if (!isRecord(parsed)) {
-            deps.onCallLog({
-                uid: null,
-                tenant: null,
-                method: null,
-                outcome: 'refused',
-                status: 400,
-            });
+            logRefused(deps, null, 400);
             sendError(res, 400, 'invalid_request', 'Invalid request.');
             return;
         }
         const method = typeof parsed.method === 'string' ? parsed.method : null;
 
-        const gate = await runHttpProxyGate({
-            authorization: req.headers.authorization,
-            verifyIdToken: deps.verifyIdToken,
-            assertEntitled: deps.assertEntitled,
-            rateLimiter: {
-                assertAndRecord: (uid, nowMs) =>
-                    deps.rateLimiter.assertAndRecord(uid, CAC_GATEWAY_RATE_LIMIT, nowMs),
-            },
-            nowMs: deps.nowMs,
-        });
+        const gate = await runGatewayGate(req, deps);
         if (!gate.ok) {
             rejectGate(gate, method, deps, res);
             return;
@@ -514,12 +741,7 @@ export async function handleCacGatewayRequest(
             return;
         }
 
-        const assertion = mintTenantAssertion({
-            tenantUid: uid,
-            keyring: deps.assertionKeyring(),
-            nowMs: deps.nowMs(),
-            jti: deps.newJti(),
-        });
+        const assertion = mintAssertionFor(deps, uid);
 
         await forwardToDaemon({
             req,
@@ -528,7 +750,10 @@ export async function handleCacGatewayRequest(
             uid,
             method,
             body,
-            assertion,
+            url: deps.daemon.url,
+            httpMethod: 'POST',
+            headers: daemonRequestHeaders(req.headers, deps.daemon.bearer, assertion),
+            swallow202: true,
             controller,
             state: forwardState,
             isDisconnected: () => clientDisconnected,

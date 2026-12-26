@@ -9,6 +9,7 @@ export const CAC_GATEWAY_ERROR_CODES = [
     'rate_limited',
     'invalid_request',
     'method_not_allowed',
+    'not_found',
     'upstream_error',
     'internal',
 ] as const;
