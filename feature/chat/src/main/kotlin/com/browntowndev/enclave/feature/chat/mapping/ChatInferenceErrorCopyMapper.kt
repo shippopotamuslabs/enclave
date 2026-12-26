@@ -19,6 +19,7 @@ object ChatInferenceErrorCopyMapper {
     )
 
     private const val MODEL_STOPPED_TITLE = "The response didn't finish"
+    private const val MODEL_UNAVAILABLE_TITLE = "This model is unavailable"
     private const val PARTIAL_TEXT_NOTE = " Your partial text stays above."
 
     private val GENERIC_COPY =
@@ -37,7 +38,7 @@ object ChatInferenceErrorCopyMapper {
 
     private val PROVIDER_DOWN_COPY =
         Copy(
-            title = "This model is unavailable",
+            title = MODEL_UNAVAILABLE_TITLE,
             body = "The provider couldn't respond right now. Pick another model to continue.",
             action = ChatTurnErrorAction.PICK_ANOTHER_MODEL,
         )
@@ -171,13 +172,13 @@ object ChatInferenceErrorCopyMapper {
                 ),
             ChatInferenceFailureKind.PROVIDED_UPSTREAM_ERROR to
                 Copy(
-                    title = "This model is unavailable",
+                    title = MODEL_UNAVAILABLE_TITLE,
                     body = "Enclave Cloud couldn't get a response right now. Pick another model or retry.",
                     action = ChatTurnErrorAction.PICK_ANOTHER_MODEL,
                 ),
             ChatInferenceFailureKind.BYOK_UPSTREAM_ERROR to
                 Copy(
-                    title = "This model is unavailable",
+                    title = MODEL_UNAVAILABLE_TITLE,
                     body = "Your provider couldn't respond right now. Pick another model or retry.",
                     action = ChatTurnErrorAction.PICK_ANOTHER_MODEL,
                 ),

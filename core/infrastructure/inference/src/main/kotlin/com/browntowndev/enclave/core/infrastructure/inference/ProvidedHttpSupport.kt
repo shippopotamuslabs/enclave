@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.browntowndev.enclave.core.logging.LocalLoggingPort
 import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -27,13 +28,12 @@ internal data class ProvidedHttpErrorInfo(
 }
 
 /**
- * Shared classification of a failed Provided HTTP response (ENC-1158):
- * one status/code → kind mapping for every Provided client, while each
- * client keeps its own outcome type. Checked in enum order — when a
- * status and a code disagree across kinds, the earlier kind wins
- * (401/`unauthenticated`, 402/`allowance_exhausted`,
- * `key_not_provisioned`, 403/`entitlement_required`,
- * 429/`rate_limited`, else upstream).
+ * Shared classification of a failed Provided HTTP response (ENC-1145 / ENC-1158):
+ * explicit server error codes always win over HTTP status (`unauthenticated`,
+ * `allowance_exceeded`/`allowance_exhausted`,
+ * `provided_key_not_provisioned`/`key_not_provisioned`, `entitlement_required`,
+ * `rate_limited`, else `UPSTREAM`). Only when `code` is blank (e.g., empty or
+ * non-JSON error page) do non-chat sibling clients fall back to HTTP status.
  */
 internal enum class ProvidedHttpErrorKind {
     UNAUTHENTICATED,
@@ -45,24 +45,31 @@ internal enum class ProvidedHttpErrorKind {
     ;
 
     companion object {
+        fun fromCode(code: String): ProvidedHttpErrorKind? =
+            when (code) {
+                "unauthenticated" -> UNAUTHENTICATED
+                "allowance_exceeded", "allowance_exhausted" -> ALLOWANCE_EXHAUSTED
+                "provided_key_not_provisioned", "key_not_provisioned" -> KEY_NOT_PROVISIONED
+                "entitlement_required" -> ENTITLEMENT_REQUIRED
+                "rate_limited" -> RATE_LIMITED
+                else -> null
+            }
+
         fun from(
             status: Int,
             code: String,
-        ): ProvidedHttpErrorKind =
-            when {
-                code == "unauthenticated" -> UNAUTHENTICATED
-                code == "allowance_exceeded" || code == "allowance_exhausted" -> ALLOWANCE_EXHAUSTED
-                code == "provided_key_not_provisioned" || code == "key_not_provisioned" -> KEY_NOT_PROVISIONED
-                code == "entitlement_required" -> ENTITLEMENT_REQUIRED
-                code == "rate_limited" -> RATE_LIMITED
-                // Explicit non-gate code always wins over HTTP status (ENC-1145).
-                code.isNotBlank() -> UPSTREAM
-                status == HTTP_UNAUTHORIZED -> UNAUTHENTICATED
-                status == HTTP_PAYMENT_REQUIRED -> ALLOWANCE_EXHAUSTED
-                status == HTTP_FORBIDDEN -> ENTITLEMENT_REQUIRED
-                status == HTTP_TOO_MANY_REQUESTS -> RATE_LIMITED
+        ): ProvidedHttpErrorKind {
+            fromCode(code)?.let { return it }
+            // Explicit non-gate code always wins over HTTP status (ENC-1145).
+            if (code.isNotBlank()) return UPSTREAM
+            return when (status) {
+                HTTP_UNAUTHORIZED -> UNAUTHENTICATED
+                HTTP_PAYMENT_REQUIRED -> ALLOWANCE_EXHAUSTED
+                HTTP_FORBIDDEN -> ENTITLEMENT_REQUIRED
+                HTTP_TOO_MANY_REQUESTS -> RATE_LIMITED
                 else -> UPSTREAM
             }
+        }
 
         private const val HTTP_UNAUTHORIZED = 401
         private const val HTTP_PAYMENT_REQUIRED = 402
@@ -75,22 +82,37 @@ internal enum class ProvidedHttpErrorKind {
  * Code-only error mapping shared by [ProvidedInferenceServiceImpl] and
  * [ByokProxyInferenceServiceImpl] (ENC-1145). HTTP [status] is carried only
  * for diagnostics on [ProvidedInferenceException.Upstream] and never drives
- * classification. Accepts legacy `allowance_exhausted` / `key_not_provisioned`
- * alongside the ENC-1145 names so rolling deploys cannot misclassify.
+ * classification. Provided-only billing/key codes are only mapped when
+ * [includeProvidedOnlyCodes] is true so BYOK responses never trigger Enclave
+ * Cloud plan or provisioning copy.
  */
 internal fun mapProxyErrorByCode(
     status: Int,
     code: String,
     fallbackCode: String,
-): ProvidedInferenceException =
-    when (code) {
-        "unauthenticated" -> ProvidedInferenceException.Unauthenticated()
-        "entitlement_required" -> ProvidedInferenceException.EntitlementRequired(code)
-        "allowance_exceeded", "allowance_exhausted" -> ProvidedInferenceException.AllowanceExhausted()
-        "provided_key_not_provisioned", "key_not_provisioned" -> ProvidedInferenceException.KeyNotProvisioned()
-        "rate_limited" -> ProvidedInferenceException.RateLimited()
-        else -> ProvidedInferenceException.Upstream(status, code.ifBlank { fallbackCode })
+    includeProvidedOnlyCodes: Boolean,
+): ProvidedInferenceException {
+    val kind = ProvidedHttpErrorKind.fromCode(code)
+    return when (kind) {
+        ProvidedHttpErrorKind.UNAUTHENTICATED -> ProvidedInferenceException.Unauthenticated()
+        ProvidedHttpErrorKind.ENTITLEMENT_REQUIRED -> ProvidedInferenceException.EntitlementRequired(code)
+        ProvidedHttpErrorKind.RATE_LIMITED -> ProvidedInferenceException.RateLimited()
+        ProvidedHttpErrorKind.ALLOWANCE_EXHAUSTED ->
+            if (includeProvidedOnlyCodes) {
+                ProvidedInferenceException.AllowanceExhausted()
+            } else {
+                ProvidedInferenceException.Upstream(status, code)
+            }
+        ProvidedHttpErrorKind.KEY_NOT_PROVISIONED ->
+            if (includeProvidedOnlyCodes) {
+                ProvidedInferenceException.KeyNotProvisioned()
+            } else {
+                ProvidedInferenceException.Upstream(status, code)
+            }
+        ProvidedHttpErrorKind.UPSTREAM, null ->
+            ProvidedInferenceException.Upstream(status, code.ifBlank { fallbackCode })
     }
+}
 
 /**
  * Shared OkHttp execution and HTTP-error parsing for the Provided

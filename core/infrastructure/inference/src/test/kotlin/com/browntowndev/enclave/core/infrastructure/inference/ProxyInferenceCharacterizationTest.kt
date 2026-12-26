@@ -25,9 +25,9 @@ import org.junit.jupiter.api.Test
 /**
  * Characterization for the BYOK-proxy / Provided turn pipeline shared by
  * [ByokProxyInferenceServiceImpl] and [ProvidedInferenceServiceImpl]
- * (ENC-942 dedupe): pins the divergences that must survive extracting the
- * common pipeline — per-client HTTP-error vocabularies, endpoint-missing
- * messages, blank-token handling, and the unsupported sendPrompt surface.
+ * (ENC-942 dedupe, ENC-1145 code-only mapping): pins code-only HTTP error
+ * classification, BYOK isolation from Provided-only billing/key codes,
+ * endpoint-missing messages, blank-token handling, and unsupported sendPrompt.
  */
 class ProxyInferenceCharacterizationTest {
     private var capturedRequest: Request? = null
@@ -133,11 +133,15 @@ class ProxyInferenceCharacterizationTest {
                 runCatching { runProvidedTurn(providedService(code = status, bodyText = errorBody(code))) }
                     .exceptionOrNull() ?: error("expected failure for $status/$code")
 
-            // Shared gate / allowance / provisioning codes map identically on both clients.
-            assertTrue(byokError(402, "allowance_exceeded") is ProvidedInferenceException.AllowanceExhausted)
-            assertTrue(byokError(403, "provided_key_not_provisioned") is ProvidedInferenceException.KeyNotProvisioned)
+            // Provided maps its own billing/key codes; BYOK keeps them in Upstream.
             assertTrue(providedError(402, "allowance_exceeded") is ProvidedInferenceException.AllowanceExhausted)
             assertTrue(providedError(403, "provided_key_not_provisioned") is ProvidedInferenceException.KeyNotProvisioned)
+            val byokAllowance = byokError(402, "allowance_exceeded")
+            assertTrue(byokAllowance is ProvidedInferenceException.Upstream, "$byokAllowance")
+            assertEquals("allowance_exceeded", (byokAllowance as ProvidedInferenceException.Upstream).code)
+            val byokKey = byokError(403, "provided_key_not_provisioned")
+            assertTrue(byokKey is ProvidedInferenceException.Upstream, "$byokKey")
+            assertEquals("provided_key_not_provisioned", (byokKey as ProvidedInferenceException.Upstream).code)
 
             // Non-gate codes keep their exact code in Upstream even when status is 401/402/403/404/429.
             val rejected = byokError(401, "byok_key_rejected")

@@ -69,12 +69,14 @@ class ChatInferenceErrorClassifierTest {
         val codeCases =
             listOf(
                 Triple(500, "provided_model_not_found", ChatInferenceFailureKind.PROVIDED_MODEL_NOT_FOUND),
+                Triple(400, "model_not_in_catalog", ChatInferenceFailureKind.PROVIDED_MODEL_NOT_FOUND),
                 Triple(400, "byok_model_not_found", ChatInferenceFailureKind.BYOK_MODEL_NOT_FOUND),
                 Triple(500, "provided_key_not_provisioned", ChatInferenceFailureKind.KEY_NOT_PROVISIONED),
                 Triple(403, "key_not_provisioned", ChatInferenceFailureKind.KEY_NOT_PROVISIONED),
                 Triple(400, "byok_key_unreadable", ChatInferenceFailureKind.BYOK_KEY_UNREADABLE),
                 Triple(500, "byok_key_rejected", ChatInferenceFailureKind.BYOK_KEY_REJECTED),
                 Triple(401, "provided_upstream_error", ChatInferenceFailureKind.PROVIDED_UPSTREAM_ERROR),
+                Triple(502, "upstream_error", ChatInferenceFailureKind.PROVIDED_UPSTREAM_ERROR),
                 Triple(404, "byok_upstream_error", ChatInferenceFailureKind.BYOK_UPSTREAM_ERROR),
                 Triple(500, "entitlement_required", ChatInferenceFailureKind.ENTITLEMENT_REQUIRED),
                 Triple(500, "allowance_exceeded", ChatInferenceFailureKind.ALLOWANCE_EXHAUSTED),
@@ -85,12 +87,34 @@ class ChatInferenceErrorClassifierTest {
                 Triple(500, "rate_limited", ChatInferenceFailureKind.RATE_LIMITED),
             )
         codeCases.forEach { (status, code, expectedKind) ->
-            assertEquals(
-                expectedKind,
-                ChatInferenceErrorClassifier.classify(ProvidedInferenceException.Upstream(status, code)).kind,
-                "status=$status code=$code",
-            )
+            val failure = ChatInferenceErrorClassifier.classify(ProvidedInferenceException.Upstream(status, code))
+            assertEquals(expectedKind, failure.kind, "status=$status code=$code")
+            assertEquals(ChatInferenceErrorClassifier.categoryForKind(expectedKind), failure.category, "status=$status code=$code")
         }
+        assertEquals(
+            ChatInferenceErrorCategory.ENDPOINT_NOT_FOUND,
+            ChatInferenceErrorClassifier.categoryForKind(ChatInferenceFailureKind.PROVIDED_MODEL_NOT_FOUND),
+        )
+        assertEquals(
+            ChatInferenceErrorCategory.ENDPOINT_NOT_FOUND,
+            ChatInferenceErrorClassifier.categoryForKind(ChatInferenceFailureKind.BYOK_MODEL_NOT_FOUND),
+        )
+        assertEquals(
+            ChatInferenceErrorCategory.AUTH_FAILURE,
+            ChatInferenceErrorClassifier.categoryForKind(ChatInferenceFailureKind.BYOK_KEY_UNREADABLE),
+        )
+        assertEquals(
+            ChatInferenceErrorCategory.AUTH_FAILURE,
+            ChatInferenceErrorClassifier.categoryForKind(ChatInferenceFailureKind.BYOK_KEY_REJECTED),
+        )
+        assertEquals(
+            ChatInferenceErrorCategory.PROVIDER_UNAVAILABLE,
+            ChatInferenceErrorClassifier.categoryForKind(ChatInferenceFailureKind.PROVIDED_UPSTREAM_ERROR),
+        )
+        assertEquals(
+            ChatInferenceErrorCategory.PROVIDER_UNAVAILABLE,
+            ChatInferenceErrorClassifier.categoryForKind(ChatInferenceFailureKind.BYOK_UPSTREAM_ERROR),
+        )
         val unmapped =
             ChatInferenceErrorClassifier.classify(
                 error = ProvidedInferenceException.Upstream(404, "unknown_code"),

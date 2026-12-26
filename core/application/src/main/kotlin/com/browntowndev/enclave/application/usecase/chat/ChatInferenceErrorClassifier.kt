@@ -117,7 +117,7 @@ object ChatInferenceErrorClassifier {
 
     private fun classifyProvidedCode(code: String): Failure? =
         when (code) {
-            "provided_model_not_found" ->
+            "provided_model_not_found", "model_not_in_catalog" ->
                 Failure(ChatInferenceErrorCategory.ENDPOINT_NOT_FOUND, ChatInferenceFailureKind.PROVIDED_MODEL_NOT_FOUND)
             "byok_model_not_found" ->
                 Failure(ChatInferenceErrorCategory.ENDPOINT_NOT_FOUND, ChatInferenceFailureKind.BYOK_MODEL_NOT_FOUND)
@@ -127,7 +127,7 @@ object ChatInferenceErrorClassifier {
                 Failure(ChatInferenceErrorCategory.AUTH_FAILURE, ChatInferenceFailureKind.BYOK_KEY_UNREADABLE)
             "byok_key_rejected" ->
                 Failure(ChatInferenceErrorCategory.AUTH_FAILURE, ChatInferenceFailureKind.BYOK_KEY_REJECTED)
-            "provided_upstream_error" ->
+            "provided_upstream_error", "upstream_error" ->
                 Failure(ChatInferenceErrorCategory.PROVIDER_UNAVAILABLE, ChatInferenceFailureKind.PROVIDED_UPSTREAM_ERROR)
             "byok_upstream_error" ->
                 Failure(ChatInferenceErrorCategory.PROVIDER_UNAVAILABLE, ChatInferenceFailureKind.BYOK_UPSTREAM_ERROR)
