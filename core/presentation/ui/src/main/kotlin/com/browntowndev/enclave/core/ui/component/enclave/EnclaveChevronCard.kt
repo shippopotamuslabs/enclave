@@ -37,13 +37,14 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
  * pixel-identical; ListItem slots cannot host the badge row. Always
  * clickable, as before.
  */
-// ENC-943 (LongParameterList, 9 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-943 (LongParameterList, 10 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @Composable
 fun EnclaveChevronCard(
     title: String,
     onClick: () -> Unit,
     subtitle: String? = null,
+    subtitleTabularNumerals: Boolean = false,
     footer: String? = null,
     isMultimodal: Boolean = false,
     badges: List<String> = emptyList(),
@@ -69,6 +70,7 @@ fun EnclaveChevronCard(
             ChevronCardTextColumn(
                 title = title,
                 subtitle = subtitle,
+                subtitleTabularNumerals = subtitleTabularNumerals,
                 footer = footer,
                 isMultimodal = isMultimodal,
                 badges = badges,
@@ -87,7 +89,7 @@ fun EnclaveChevronCard(
     }
 }
 
-// ENC-943 (LongParameterList, 7 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-943 (LongParameterList, 8 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @Composable
 private fun androidx.compose.foundation.layout.RowScope.ChevronCardTextColumn(
@@ -98,6 +100,7 @@ private fun androidx.compose.foundation.layout.RowScope.ChevronCardTextColumn(
     badges: List<String> = emptyList(),
     showProvidersDownChip: Boolean = false,
     isSelected: Boolean = false,
+    subtitleTabularNumerals: Boolean = false,
 ) {
     Column(modifier = Modifier.weight(1f)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -120,7 +123,7 @@ private fun androidx.compose.foundation.layout.RowScope.ChevronCardTextColumn(
         if (subtitle != null) {
             Text(
                 text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
+                style = chevronCardSubtitleStyle(subtitleTabularNumerals),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 2.dp),
             )
@@ -143,6 +146,14 @@ private fun androidx.compose.foundation.layout.RowScope.ChevronCardTextColumn(
         }
     }
 }
+
+@Composable
+private fun chevronCardSubtitleStyle(tabularNumerals: Boolean) =
+    if (tabularNumerals) {
+        MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum")
+    } else {
+        MaterialTheme.typography.bodySmall
+    }
 
 @Composable
 private fun ChevronCardBadges(

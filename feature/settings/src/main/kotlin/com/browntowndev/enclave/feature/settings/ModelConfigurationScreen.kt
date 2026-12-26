@@ -19,7 +19,6 @@ import com.browntowndev.enclave.core.ui.component.assignment.MediaCapabilityUi
 import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
 import com.browntowndev.enclave.core.ui.component.assignment.toDefaultModelTarget
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveBackScreenHeader
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSegmentedControl
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
 import com.browntowndev.enclave.core.ui.component.rememberEnclaveShimmer
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
@@ -29,7 +28,7 @@ import com.browntowndev.enclave.domain.model.config.toMediaTaskOrNull
 @Composable
 internal fun ModelConfigurationRoute(
     onNavigateBack: () -> Unit,
-    onOpenProvidedModel: (String) -> Unit = {},
+    onOpenEnabledModels: () -> Unit = {},
     viewModel: ModelConfigurationViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -37,6 +36,7 @@ internal fun ModelConfigurationRoute(
     ModelConfigurationScreen(
         uiState = uiState,
         onNavigateBack = onNavigateBack,
+        onOpenEnabledModels = onOpenEnabledModels,
         onSetDefaultModel = { modelType, selection ->
             viewModel.onSetDefaultModel(
                 modelType.toDomain(),
@@ -44,32 +44,9 @@ internal fun ModelConfigurationRoute(
             )
         },
         onShowAssignmentDialog = { show, slot -> viewModel.onShowAssignmentDialog(show, slot?.toDomain()) },
-        onModelConfigurationTabChange = viewModel.enabledModelsHandlers::onModelConfigurationTabChange,
-        onEnabledModelsSourceTabChange = viewModel.enabledModelsHandlers::onEnabledModelsSourceTabChange,
-        onEnabledModelsSearchQueryChange = viewModel.enabledModelsHandlers::onEnabledModelsSearchQueryChange,
-        onEnabledModelsLabToggle = { lab ->
-            viewModel.enabledModelsHandlers.onEnabledModelsLabToggle(uiState.enabledModels.labs, lab)
-        },
-        onEnabledModelsSelectAllLabs = { selectAll ->
-            viewModel.enabledModelsHandlers.onEnabledModelsSelectAllLabs(uiState.enabledModels.labs, selectAll)
-        },
-        onEnabledModelsSortSelection = viewModel.enabledModelsHandlers::onEnabledModelsSortSelection,
-        onEnabledModelsAvailableOnlyChange = viewModel.enabledModelsHandlers::onEnabledModelsAvailableOnlyChange,
-        onEnabledModelsEnabledOnlyChange = viewModel.enabledModelsHandlers::onEnabledModelsEnabledOnlyChange,
-        onToggleEnabledModel = viewModel.enabledModelsHandlers::onToggleEnabledModel,
-        onToggleByokModelEnabled = viewModel.enabledModelsHandlers::onToggleByokModelEnabled,
-        onToggleLocalModelEnabled = viewModel.enabledModelsHandlers::onToggleLocalModelEnabled,
-        onToggleProvidedMediaModelEnabled = viewModel.enabledModelsHandlers::onToggleProvidedMediaModelEnabled,
-        onRetryProvidedMediaCatalog = viewModel.enabledModelsHandlers::onRetryProvidedMediaCatalog,
-        onRetryEnabledModelsCatalog = viewModel.enabledModelsHandlers::onRetryEnabledModelsCatalog,
-        onRefreshEnabledModelsCatalog = viewModel.enabledModelsHandlers::onRefreshEnabledModelsCatalog,
-        onOpenProvidedModel = onOpenProvidedModel,
     )
 }
 
-// ENC-943 (LongParameterList, 12 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-// ENC-943 (LongMethod, 60+ lines): Compose screen body: declarative layout in reading order.; grouping rejected: extracting would fragment the declarative reading order.
-@Suppress("LongParameterList", "LongMethod")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ModelConfigurationScreen(
@@ -80,22 +57,7 @@ fun ModelConfigurationScreen(
         com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection,
     ) -> Unit,
     onShowAssignmentDialog: (Boolean, ModelTypeUi?) -> Unit,
-    onModelConfigurationTabChange: (ModelConfigurationTabUi) -> Unit = {},
-    onEnabledModelsSourceTabChange: (EnabledModelsSourceTabUi) -> Unit = {},
-    onEnabledModelsSearchQueryChange: (String) -> Unit = {},
-    onEnabledModelsLabToggle: (String) -> Unit = {},
-    onEnabledModelsSelectAllLabs: (Boolean) -> Unit = {},
-    onEnabledModelsSortSelection: (EnabledModelsSortOptionUi) -> Unit = {},
-    onEnabledModelsAvailableOnlyChange: (Boolean) -> Unit = { _ -> },
-    onEnabledModelsEnabledOnlyChange: (Boolean) -> Unit = { _ -> },
-    onToggleEnabledModel: (String, Boolean) -> Unit = { _, _ -> },
-    onToggleByokModelEnabled: (String, Boolean) -> Unit = { _, _ -> },
-    onToggleLocalModelEnabled: (String, Boolean) -> Unit = { _, _ -> },
-    onToggleProvidedMediaModelEnabled: (String, Boolean) -> Unit = { _, _ -> },
-    onRetryProvidedMediaCatalog: () -> Unit = {},
-    onRetryEnabledModelsCatalog: () -> Unit = {},
-    onRefreshEnabledModelsCatalog: () -> Unit = {},
-    onOpenProvidedModel: (String) -> Unit = {},
+    onOpenEnabledModels: () -> Unit = {},
 ) {
     // Glass-host detail route (ENC-437, ENC-431/432/433/434/435/436 seam):
     // with an EnclaveGlassHost above and the Tonal family, the content
@@ -115,55 +77,14 @@ fun ModelConfigurationScreen(
         },
     ) { chrome ->
         val shimmer = rememberEnclaveShimmer(label = "shimmer")
-        val isLoading = uiState.assignments.assignments.isEmpty()
-        val enabledState = uiState.enabledModels
 
-        EnclaveSegmentedControl(
-            options = listOf("Enabled Models", "Model Roles"),
-            selectedIndex =
-                if (enabledState.tab == ModelConfigurationTabUi.ENABLED_MODELS) 0 else 1,
-            onOptionSelected = { index ->
-                onModelConfigurationTabChange(
-                    if (index == 0) ModelConfigurationTabUi.ENABLED_MODELS else ModelConfigurationTabUi.MODEL_ROLES,
-                )
-            },
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    // ENC-1052: chrome.top is 0 without a glass host, which
-                    // left the track flush against the header divider.
-                    .padding(top = chrome.top + ShippopotamusSpacing.s8),
+        ModelAssignmentsList(
+            uiState = uiState,
+            shimmer = shimmer,
+            onShowAssignmentDialog = onShowAssignmentDialog,
+            onOpenEnabledModels = onOpenEnabledModels,
+            topPadding = chrome.top,
         )
-        Spacer(modifier = Modifier.height(ShippopotamusSpacing.s16))
-
-        if (enabledState.tab == ModelConfigurationTabUi.ENABLED_MODELS) {
-            EnabledModelsList(
-                state = enabledState,
-                onSourceTabChange = onEnabledModelsSourceTabChange,
-                onSearchQueryChange = onEnabledModelsSearchQueryChange,
-                onLabToggle = onEnabledModelsLabToggle,
-                onSelectAllLabs = onEnabledModelsSelectAllLabs,
-                onSortSelection = onEnabledModelsSortSelection,
-                onAvailableOnlyChange = onEnabledModelsAvailableOnlyChange,
-                onEnabledOnlyChange = onEnabledModelsEnabledOnlyChange,
-                onToggleEnabledModel = onToggleEnabledModel,
-                onToggleByokModelEnabled = onToggleByokModelEnabled,
-                onToggleLocalModelEnabled = onToggleLocalModelEnabled,
-                onToggleProvidedMediaModelEnabled = onToggleProvidedMediaModelEnabled,
-                onRetryProvidedMediaCatalog = onRetryProvidedMediaCatalog,
-                onOpenProvidedModel = onOpenProvidedModel,
-                onRetryCatalog = onRetryEnabledModelsCatalog,
-                onRefreshCatalog = onRefreshEnabledModelsCatalog,
-                modifier = Modifier.weight(1f),
-            )
-        } else {
-            ModelAssignmentsList(
-                uiState = uiState,
-                shimmer = shimmer,
-                isLoading = isLoading,
-                onShowAssignmentDialog = onShowAssignmentDialog,
-            )
-        }
 
         AssignmentDialogSection(
             uiState = uiState,
@@ -190,17 +111,27 @@ private val studioMediaTypes =
 private fun androidx.compose.foundation.layout.ColumnScope.ModelAssignmentsList(
     uiState: SettingsUiState,
     shimmer: com.browntowndev.enclave.core.ui.component.EnclaveShimmer,
-    isLoading: Boolean,
     onShowAssignmentDialog: (Boolean, ModelTypeUi?) -> Unit,
+    onOpenEnabledModels: () -> Unit,
+    topPadding: androidx.compose.ui.unit.Dp,
 ) {
+    val isLoading = uiState.assignments.assignments.isEmpty()
     LazyColumn(
         modifier =
             Modifier
                 .weight(1f)
                 .fillMaxWidth(),
-        contentPadding = PaddingValues(),
+        // ENC-1052: chrome.top is 0 without a glass host, which left the
+        // first card flush against the header divider.
+        contentPadding = PaddingValues(top = topPadding + ShippopotamusSpacing.s8),
         verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
     ) {
+        item {
+            EnabledModelsNavCard(
+                state = uiState.enabledModels,
+                onOpenEnabledModels = onOpenEnabledModels,
+            )
+        }
         item {
             DefaultAssignmentsCard(
                 title = "General Chat",

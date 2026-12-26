@@ -358,11 +358,9 @@ private fun EnabledModelsVariantSample(state: EnabledModelsUiState) {
     CompositionLocalProvider(
         LocalContentColor provides EnclaveThemeAccessor.colors.textPrimary,
     ) {
-        ModelConfigurationScreen(
-            uiState = MockSettingsData.baseUiState.copy(enabledModels = state),
+        EnabledModelsScreen(
+            state = state,
             onNavigateBack = {},
-            onSetDefaultModel = { _, _ -> },
-            onShowAssignmentDialog = { _, _ -> },
         )
     }
 }
@@ -401,7 +399,10 @@ private fun ModelConfigurationSample() {
         LocalContentColor provides EnclaveThemeAccessor.colors.textPrimary,
     ) {
         ModelConfigurationScreen(
-            uiState = MockSettingsData.baseUiState,
+            uiState =
+                MockSettingsData.baseUiState.copy(
+                    enabledModels = previewEnabledModelsUiState(),
+                ),
             onNavigateBack = {},
             onSetDefaultModel = { _, _ -> },
             onShowAssignmentDialog = { _, _ -> },
@@ -412,136 +413,15 @@ private fun ModelConfigurationSample() {
 @Composable
 private fun EnabledModelsSample(
     sourceTab: EnabledModelsSourceTabUi = EnabledModelsSourceTabUi.ENCLAVE_CLOUD,
-    mediaCatalogState: com.browntowndev.enclave.domain.model.config.ProvidedMediaCatalogLoadState =
-        com.browntowndev.enclave.domain.model.config.ProvidedMediaCatalogLoadState.Loaded(
-            listOf(
-                com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel(
-                    id = "fal-ai/flux/schnell",
-                    name = "Flux Schnell",
-                    tasks = setOf(com.browntowndev.enclave.domain.model.config.MediaTask.TEXT_TO_IMAGE),
-                ),
-                com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel(
-                    id = "fal-ai/flux/dev",
-                    name = "Flux Dev",
-                    tasks =
-                        setOf(
-                            com.browntowndev.enclave.domain.model.config.MediaTask.TEXT_TO_IMAGE,
-                            com.browntowndev.enclave.domain.model.config.MediaTask.EDIT_IMAGE,
-                        ),
-                ),
-            ),
-        ),
+    mediaCatalogState: com.browntowndev.enclave.domain.model.config.ProvidedMediaCatalogLoadState = previewLoadedMediaCatalog,
 ) {
     CompositionLocalProvider(
         LocalContentColor provides EnclaveThemeAccessor.colors.textPrimary,
     ) {
-        val enabled =
-            buildEnabledModelsUiState(
-                accountPresence = AccountPresenceUi.SIGNED_IN,
-                enabledState =
-                    EnabledModelsState(
-                        enabledModelIds = setOf("openai/gpt-5", "anthropic/claude-sonnet-4.5", "google/gemini-3-flash-preview"),
-                        isSeeded = true,
-                    ),
-                transient =
-                    EnabledModelsTransientState(
-                        tab = ModelConfigurationTabUi.ENABLED_MODELS,
-                        sourceTab = sourceTab,
-                    ),
-                defaultModels = emptyList(),
-                catalog =
-                    listOf(
-                        com.browntowndev.enclave.domain.model.config.ProvidedRosterModel(
-                            modelId = "openai/gpt-5",
-                            displayName = "OpenAI: GPT-5",
-                            isMultimodal = true,
-                            contextLength = 0,
-                            promptUsdPerMillion = 0.0,
-                            completionUsdPerMillion = 0.0,
-                            supportsReasoning = false,
-                        ),
-                        com.browntowndev.enclave.domain.model.config.ProvidedRosterModel(
-                            modelId = "anthropic/claude-sonnet-4.5",
-                            displayName = "Anthropic: Claude Sonnet 4.5",
-                            isMultimodal = true,
-                            contextLength = 0,
-                            promptUsdPerMillion = 0.0,
-                            completionUsdPerMillion = 0.0,
-                            supportsReasoning = false,
-                        ),
-                        com.browntowndev.enclave.domain.model.config.ProvidedRosterModel(
-                            modelId = "google/gemini-3-flash-preview",
-                            displayName = "Google: Gemini 3 Flash Preview",
-                            isMultimodal = true,
-                            contextLength = 0,
-                            promptUsdPerMillion = 0.0,
-                            completionUsdPerMillion = 0.0,
-                            supportsReasoning = false,
-                        ),
-                        // Disabled row (ENC-1042): in the catalog but in
-                        // neither the seeded allowlist nor the defaults.
-                        com.browntowndev.enclave.domain.model.config.ProvidedRosterModel(
-                            modelId = "deepseek/deepseek-chat-v3.1",
-                            displayName = "DeepSeek: DeepSeek V3.1",
-                            isMultimodal = false,
-                            contextLength = 163840,
-                            promptUsdPerMillion = 0.25,
-                            completionUsdPerMillion = 0.95,
-                            supportsReasoning = true,
-                        ),
-                    ),
-                defaultEnabledIds =
-                    setOf("openai/gpt-5", "anthropic/claude-sonnet-4.5", "google/gemini-3-flash-preview"),
-                byokState =
-                    com.browntowndev.enclave.domain.model.config.ByokEnabledModelsState(
-                        enabledConfigIds = setOf("cfg-or-1"),
-                        isSeeded = true,
-                    ),
-                byokCatalog =
-                    listOf(
-                        ByokEnabledModelCatalogEntry(
-                            configId = "cfg-or-1",
-                            displayName = "GPT-5.2 Reliability",
-                            modelId = "openai/gpt-5.2",
-                            isMultimodal = true,
-                        ),
-                        ByokEnabledModelCatalogEntry(
-                            configId = "cfg-or-2",
-                            displayName = "Claude Sonnet via OpenRouter",
-                            modelId = "anthropic/claude-sonnet-4.5",
-                            isMultimodal = false,
-                        ),
-                    ),
-                localState =
-                    com.browntowndev.enclave.domain.model.config.LocalEnabledModelsState(
-                        enabledConfigIds = setOf("cfg-loc-1"),
-                        isSeeded = true,
-                    ),
-                mediaState =
-                    com.browntowndev.enclave.domain.model.config.ProvidedMediaEnabledModelsState(
-                        enabledModelIds = setOf("fal-ai/flux/dev"),
-                        isSeeded = true,
-                    ),
-                mediaCatalogState = mediaCatalogState,
-                localCatalog =
-                    listOf(
-                        LocalEnabledModelCatalogEntry(
-                            configId = "cfg-loc-1",
-                            displayName = "Default",
-                            assetDisplayName = "Meta Llama 3 8B Instruct",
-                        ),
-                        LocalEnabledModelCatalogEntry(
-                            configId = "cfg-loc-2",
-                            displayName = "Creative",
-                            assetDisplayName = "Meta Llama 3 8B Instruct",
-                        ),
-                    ),
-            )
-        ModelConfigurationScreen(
-            uiState = MockSettingsData.baseUiState.copy(enabledModels = enabled),
+        val enabled = previewEnabledModelsUiState(sourceTab, mediaCatalogState)
+        EnabledModelsScreen(
+            state = enabled,
             onNavigateBack = {},
-            onSetDefaultModel = { _, _ -> },
-            onShowAssignmentDialog = { _, _ -> },
         )
     }
 }
@@ -561,3 +441,131 @@ private fun AssignmentSheetSample() {
         )
     }
 }
+
+private val previewLoadedMediaCatalog:
+    com.browntowndev.enclave.domain.model.config.ProvidedMediaCatalogLoadState =
+    com.browntowndev.enclave.domain.model.config.ProvidedMediaCatalogLoadState.Loaded(
+        listOf(
+            com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel(
+                id = "fal-ai/flux/schnell",
+                name = "Flux Schnell",
+                tasks = setOf(com.browntowndev.enclave.domain.model.config.MediaTask.TEXT_TO_IMAGE),
+            ),
+            com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel(
+                id = "fal-ai/flux/dev",
+                name = "Flux Dev",
+                tasks =
+                    setOf(
+                        com.browntowndev.enclave.domain.model.config.MediaTask.TEXT_TO_IMAGE,
+                        com.browntowndev.enclave.domain.model.config.MediaTask.EDIT_IMAGE,
+                    ),
+            ),
+        ),
+    )
+
+/**
+ * Fully loaded Enabled Models fixture shared by the Enabled Models
+ * samples and the Model Configuration sample, so the nav card subtitle
+ * renders the same counts the fixture rows produce (ENC-1162).
+ */
+private fun previewEnabledModelsUiState(
+    sourceTab: EnabledModelsSourceTabUi = EnabledModelsSourceTabUi.ENCLAVE_CLOUD,
+    mediaCatalogState: com.browntowndev.enclave.domain.model.config.ProvidedMediaCatalogLoadState = previewLoadedMediaCatalog,
+): EnabledModelsUiState =
+    buildEnabledModelsUiState(
+        accountPresence = AccountPresenceUi.SIGNED_IN,
+        enabledState =
+            EnabledModelsState(
+                enabledModelIds = setOf("openai/gpt-5", "anthropic/claude-sonnet-4.5", "google/gemini-3-flash-preview"),
+                isSeeded = true,
+            ),
+        transient = EnabledModelsTransientState(sourceTab = sourceTab),
+        defaultModels = emptyList(),
+        catalog =
+            listOf(
+                com.browntowndev.enclave.domain.model.config.ProvidedRosterModel(
+                    modelId = "openai/gpt-5",
+                    displayName = "OpenAI: GPT-5",
+                    isMultimodal = true,
+                    contextLength = 0,
+                    promptUsdPerMillion = 0.0,
+                    completionUsdPerMillion = 0.0,
+                    supportsReasoning = false,
+                ),
+                com.browntowndev.enclave.domain.model.config.ProvidedRosterModel(
+                    modelId = "anthropic/claude-sonnet-4.5",
+                    displayName = "Anthropic: Claude Sonnet 4.5",
+                    isMultimodal = true,
+                    contextLength = 0,
+                    promptUsdPerMillion = 0.0,
+                    completionUsdPerMillion = 0.0,
+                    supportsReasoning = false,
+                ),
+                com.browntowndev.enclave.domain.model.config.ProvidedRosterModel(
+                    modelId = "google/gemini-3-flash-preview",
+                    displayName = "Google: Gemini 3 Flash Preview",
+                    isMultimodal = true,
+                    contextLength = 0,
+                    promptUsdPerMillion = 0.0,
+                    completionUsdPerMillion = 0.0,
+                    supportsReasoning = false,
+                ),
+                // Disabled row (ENC-1042): in the catalog but in
+                // neither the seeded allowlist nor the defaults.
+                com.browntowndev.enclave.domain.model.config.ProvidedRosterModel(
+                    modelId = "deepseek/deepseek-chat-v3.1",
+                    displayName = "DeepSeek: DeepSeek V3.1",
+                    isMultimodal = false,
+                    contextLength = 163840,
+                    promptUsdPerMillion = 0.25,
+                    completionUsdPerMillion = 0.95,
+                    supportsReasoning = true,
+                ),
+            ),
+        defaultEnabledIds =
+            setOf("openai/gpt-5", "anthropic/claude-sonnet-4.5", "google/gemini-3-flash-preview"),
+        byokState =
+            com.browntowndev.enclave.domain.model.config.ByokEnabledModelsState(
+                enabledConfigIds = setOf("cfg-or-1"),
+                isSeeded = true,
+            ),
+        byokCatalog =
+            listOf(
+                ByokEnabledModelCatalogEntry(
+                    configId = "cfg-or-1",
+                    displayName = "GPT-5.2 Reliability",
+                    modelId = "openai/gpt-5.2",
+                    isMultimodal = true,
+                ),
+                ByokEnabledModelCatalogEntry(
+                    configId = "cfg-or-2",
+                    displayName = "Claude Sonnet via OpenRouter",
+                    modelId = "anthropic/claude-sonnet-4.5",
+                    isMultimodal = false,
+                ),
+            ),
+        localState =
+            com.browntowndev.enclave.domain.model.config.LocalEnabledModelsState(
+                enabledConfigIds = setOf("cfg-loc-1"),
+                isSeeded = true,
+            ),
+        mediaState =
+            com.browntowndev.enclave.domain.model.config.ProvidedMediaEnabledModelsState(
+                enabledModelIds = setOf("fal-ai/flux/dev"),
+                isSeeded = true,
+            ),
+        mediaCatalogState = mediaCatalogState,
+        localCatalog =
+            listOf(
+                LocalEnabledModelCatalogEntry(
+                    configId = "cfg-loc-1",
+                    displayName = "Default",
+                    assetDisplayName = "Meta Llama 3 8B Instruct",
+                ),
+                LocalEnabledModelCatalogEntry(
+                    configId = "cfg-loc-2",
+                    displayName = "Creative",
+                    assetDisplayName = "Meta Llama 3 8B Instruct",
+                ),
+            ),
+    )

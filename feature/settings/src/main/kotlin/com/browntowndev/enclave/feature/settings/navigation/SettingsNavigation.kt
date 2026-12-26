@@ -26,6 +26,7 @@ fun NavGraphBuilder.settingsGraph(
         settingsByokCustomHeadersRoute(onPopBackStack)
         settingsLocalModelConfigureRoute(onPopBackStack)
         settingsModelConfigureRoute(onNavigate, onPopBackStack)
+        settingsEnabledModelsRoute(onNavigate, onPopBackStack)
         settingsProvidedModelConfigureRoute(onPopBackStack)
         settingsConnectorsRoute(onNavigate, onPopBackStack)
         settingsGitHubConnectorRoute(onPopBackStack)

@@ -372,13 +372,6 @@ data class ModelAssignmentsUiState(
     val selectedProvidedModelId: String? = null,
 )
 
-/** Segmented tabs on the Model Role Assignments screen (ENC-644). */
-@Immutable
-enum class ModelConfigurationTabUi {
-    ENABLED_MODELS,
-    MODEL_ROLES,
-}
-
 /** Sort choices for the Enabled Models list (ENC-644). */
 @Immutable
 enum class EnabledModelsSortUi(
@@ -476,7 +469,6 @@ enum class EnabledModelsSourceTabUi(
 @Immutable
 data class EnabledModelsUiState(
     val accountPresence: AccountPresenceUi = AccountPresenceUi.NO_ACCOUNT,
-    val tab: ModelConfigurationTabUi = ModelConfigurationTabUi.MODEL_ROLES,
     val sourceTab: EnabledModelsSourceTabUi = EnabledModelsSourceTabUi.ENCLAVE_CLOUD,
     val catalogStatus: EnabledModelsCatalogStatusUi = EnabledModelsCatalogStatusUi.LOADING,
     val builtAtMillis: Long? = null,

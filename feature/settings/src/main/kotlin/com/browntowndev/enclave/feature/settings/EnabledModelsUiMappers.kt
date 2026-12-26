@@ -159,7 +159,6 @@ internal fun buildEnabledModelsUiState(
     val mediaEnabledCount = mediaSortableRows.count { it.ui.isEnabled }
     return EnabledModelsUiState(
         accountPresence = accountPresence,
-        tab = transient.tab,
         sourceTab = transient.sourceTab,
         catalogStatus = providedCatalogStatusUi(catalogState),
         builtAtMillis = (catalogState as? ProvidedCatalogLoadState.Loaded)?.builtAtMillis,
