@@ -67,14 +67,16 @@ fun AssistantResponse(
     Column(modifier = modifier.fillMaxWidth()) {
         val isCompletedStep = pipelineStep != null && pipelineStep != PipelineStepUi.FINAL
 
-        FinalSeatRowIfPresent(pipelineStep, contentText, message.indicatorState) { stepName ->
-            selectedStepName = stepName
-            showStepDetails = true
-        }
-        CompletedStepRowIfPresent(pipelineStep, contentText, message.indicatorState, onCouncilSeatClick) { stepName ->
-            selectedStepName = stepName
-            showStepDetails = true
-        }
+        StepResultsRowIfPresent(
+            pipelineStep = pipelineStep,
+            contentText = contentText,
+            indicatorState = message.indicatorState,
+            onCouncilSeatClick = onCouncilSeatClick,
+            onShowDetails = { stepName ->
+                selectedStepName = stepName
+                showStepDetails = true
+            },
+        )
 
         if (!isCompletedStep) {
             AssistantResponseFinalMessage(
@@ -100,50 +102,39 @@ fun AssistantResponse(
     }
 }
 
-/**
- * Renders the Final Review results row only when a completed council review
- * produced output; tapping it always opens the review results sheet, never
- * the role-assignment model picker.
- */
 @Composable
-private fun FinalSeatRowIfPresent(
-    pipelineStep: PipelineStepUi?,
-    contentText: String,
-    indicatorState: IndicatorState?,
-    onShowDetails: (String) -> Unit,
-) {
-    if (
-        pipelineStep == PipelineStepUi.FINAL &&
-        indicatorState is IndicatorState.Complete &&
-        contentText.isNotBlank()
-    ) {
-        val stepName = PipelineStepUi.FINAL.displayName()
-        CompletedStepRow(
-            stepName = stepName,
-            stepOutput = contentText,
-            indicatorState = indicatorState,
-            onClick = { onShowDetails(stepName) },
-        )
-    }
-}
-
-@Composable
-private fun CompletedStepRowIfPresent(
+private fun StepResultsRowIfPresent(
     pipelineStep: PipelineStepUi?,
     contentText: String,
     indicatorState: IndicatorState?,
     onCouncilSeatClick: ((PipelineStepUi) -> Unit)?,
     onShowDetails: (String) -> Unit,
 ) {
-    if (pipelineStep != null && pipelineStep != PipelineStepUi.FINAL) {
-        CompletedStepRow(
-            stepName = pipelineStep.displayName(),
-            stepOutput = contentText,
-            indicatorState = indicatorState,
-            onClick = completedStepOnClick(pipelineStep, onCouncilSeatClick) {
-                onShowDetails(pipelineStep.displayName())
-            },
-        )
+    when (pipelineStep) {
+        null -> Unit
+        // Opens the results sheet directly, never the role-assignment model picker.
+        PipelineStepUi.FINAL -> {
+            if (indicatorState is IndicatorState.Complete && contentText.isNotBlank()) {
+                val stepName = PipelineStepUi.FINAL.displayName()
+                CompletedStepRow(
+                    stepName = stepName,
+                    stepOutput = contentText,
+                    indicatorState = indicatorState,
+                    onClick = { onShowDetails(stepName) },
+                )
+            }
+        }
+        else -> {
+            val stepName = pipelineStep.displayName()
+            CompletedStepRow(
+                stepName = stepName,
+                stepOutput = contentText,
+                indicatorState = indicatorState,
+                onClick = completedStepOnClick(pipelineStep, onCouncilSeatClick) {
+                    onShowDetails(stepName)
+                },
+            )
+        }
     }
 }
 

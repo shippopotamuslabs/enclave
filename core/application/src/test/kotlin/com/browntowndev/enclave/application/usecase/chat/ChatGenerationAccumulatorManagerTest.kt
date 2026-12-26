@@ -54,7 +54,7 @@ class ChatGenerationAccumulatorManagerTest {
         }
 
     @Test
-    fun `failed fast send leaves pipelineStep null`() =
+    fun `failed default send leaves pipelineStep null`() =
         runTest {
             val manager =
                 ChatGenerationAccumulatorManager(
@@ -66,10 +66,10 @@ class ChatGenerationAccumulatorManagerTest {
                     clock = SystemClock(),
                 )
 
-            manager.reduce(MessageGenerationState.Processing(ModelType.FAST))
+            manager.reduce(MessageGenerationState.Processing(ModelType.DEFAULT))
             val failed =
                 manager.reduce(
-                    MessageGenerationState.Failed(IllegalStateException("boom"), ModelType.FAST),
+                    MessageGenerationState.Failed(IllegalStateException("boom"), ModelType.DEFAULT),
                 )
 
             val snapshot = failed.messages.getValue(MessageId("assistant"))

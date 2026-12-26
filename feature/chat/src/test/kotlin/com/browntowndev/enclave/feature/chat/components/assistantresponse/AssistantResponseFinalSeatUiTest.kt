@@ -92,7 +92,7 @@ class AssistantResponseFinalSeatUiTest {
 
     @OptIn(ExperimentalTestApi::class)
     @Test
-    fun inFlightOrFailedFinalStepWithNoOutputShowsNoFinalReviewCard(): TestResult =
+    fun inFlightFinalStepWithNoOutputShowsNoFinalReviewCard(): TestResult =
         runComposeUiTest {
             setContent {
                 EnclaveTheme {
@@ -134,5 +134,27 @@ class AssistantResponseFinalSeatUiTest {
             }
 
             onAllNodesWithText("Final Review Results").assertCountEquals(0)
+        }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun completedFinalStepWithBlankOutputShowsNoFinalReviewCard(): TestResult =
+        runComposeUiTest {
+            setContent {
+                EnclaveTheme {
+                    AssistantResponse(
+                        message =
+                            assistantMessage(
+                                text = "   ",
+                                pipelineStep = PipelineStepUi.FINAL,
+                                indicatorState = IndicatorState.Complete(thinkingData = null),
+                            ),
+                        onCouncilSeatClick = {},
+                    )
+                }
+            }
+
+            onAllNodesWithText("Final Review Results").assertCountEquals(0)
+            onAllNodesWithText("Tap to View").assertCountEquals(0)
         }
 }

@@ -7,6 +7,7 @@ import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.model.inference.PipelineStep
 import com.browntowndev.enclave.feature.chat.ChatMessage
 import com.browntowndev.enclave.feature.chat.ContentUi
 import com.browntowndev.enclave.feature.chat.MessageRole
@@ -69,7 +70,7 @@ class ChatMessageUiMapper
                     content =
                         ContentUi(
                             text = message.content.text,
-                            pipelineStep = message.content.pipelineStep?.toPipelineStepUi(),
+                            pipelineStep = resolvePipelineStepUi(message),
                             imageUris = message.content.imageUris,
                             webSearchSources = message.webSearchSources.toUiList(),
                             artifacts =
@@ -99,4 +100,11 @@ class ChatMessageUiMapper
             return chatMessage
         }
 
+        // Guard legacy Room/Firestore rows stamped FINAL on non-council models.
+        private fun resolvePipelineStepUi(message: Message) =
+            when (val step = message.content.pipelineStep) {
+                PipelineStep.FINAL ->
+                    if (message.modelType == ModelType.FINAL_SYNTHESIS) step.toPipelineStepUi() else null
+                else -> step?.toPipelineStepUi()
+            }
     }
