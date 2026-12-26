@@ -453,7 +453,7 @@ class SettingsUiStateFactoryTest {
             factory.create(
                 localAssets = emptyList(),
                 defaults = defaultFactoryArgs(),
-                entitlementState = EntitlementState.Unknown,
+                entitlementState = EntitlementState.Error,
             )
 
         assertEquals(SubscriptionUiState.Error, state.home.subscription)

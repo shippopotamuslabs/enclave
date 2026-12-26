@@ -15,7 +15,7 @@ class ObserveEntitlementStateUseCaseTest {
             val useCase = ObserveEntitlementStateUseCase(fake)
 
             useCase().test {
-                assertEquals(EntitlementState.Unknown, awaitItem())
+                assertEquals(EntitlementState.Checking, awaitItem())
 
                 fake.setEntitlementState(EntitlementState.Entitled())
                 assertEquals(EntitlementState.Entitled(), awaitItem())

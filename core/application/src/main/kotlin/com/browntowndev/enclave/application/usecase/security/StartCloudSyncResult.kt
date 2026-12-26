@@ -20,7 +20,8 @@ sealed interface StartCloudSyncResult {
 internal fun EntitlementState.cloudSyncGateFailureOrNull(): StartCloudSyncResult? =
     when (this) {
         is EntitlementState.NotEntitled -> StartCloudSyncResult.SubscriptionRequired
-        is EntitlementState.Unknown -> StartCloudSyncResult.Failed(IllegalStateException("Entitlement state unknown"))
+        is EntitlementState.Checking -> StartCloudSyncResult.Failed(IllegalStateException("Entitlement check in progress"))
+        is EntitlementState.Error -> StartCloudSyncResult.Failed(IllegalStateException("Entitlement check failed"))
         is EntitlementState.SignedOut -> StartCloudSyncResult.Failed(IllegalStateException("Signed out"))
         is EntitlementState.Entitled -> null
     }

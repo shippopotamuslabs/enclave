@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test
 /**
  * BUG-04 — Application-level cloud sync gate stops listeners when unsafe; start is owned by
  * [StartCloudSyncListeningUseCase][com.browntowndev.enclave.application.usecase.security.StartCloudSyncListeningUseCase].
- * Only [EntitlementState.NotEntitled] stops sync; [EntitlementState.Unknown] keeps the existing
+ * Only [EntitlementState.NotEntitled] stops sync; [EntitlementState.Checking] and [EntitlementState.Error] keep the existing
  * retryable-error behavior and [EntitlementState.SignedOut] keeps the existing sign-in gate.
  * Moved from :app with the gate itself in ENC-786.
  */
@@ -70,7 +70,7 @@ class ObserveCloudSyncGateUseCaseTest {
         useCase.onAuthAndVaultStateChanged(
             AuthState.Loading,
             isVaultUnlocked = true,
-            EntitlementState.Unknown,
+            EntitlementState.Checking,
         )
 
         assertEquals(0, cloudSyncPort.count("startListening"))
@@ -93,7 +93,7 @@ class ObserveCloudSyncGateUseCaseTest {
         useCase.onAuthAndVaultStateChanged(
             authenticated,
             isVaultUnlocked = true,
-            EntitlementState.Unknown,
+            EntitlementState.Checking,
         )
 
         assertEquals(0, cloudSyncPort.count("stopListening"))

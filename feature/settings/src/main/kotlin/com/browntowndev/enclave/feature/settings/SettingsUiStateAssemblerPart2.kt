@@ -55,8 +55,10 @@ internal fun EntitlementState.toSubscriptionUiState(): SubscriptionUiState =
                 expiryLabel = expiryTimeMillis?.let { formatSubscriptionExpiry(it) },
             )
         EntitlementState.NotEntitled -> SubscriptionUiState.NotSubscribed
-        EntitlementState.Unknown -> SubscriptionUiState.Error
-        EntitlementState.SignedOut -> SubscriptionUiState.Hidden
+        EntitlementState.Error -> SubscriptionUiState.Error
+        EntitlementState.Checking,
+        EntitlementState.SignedOut,
+        -> SubscriptionUiState.Hidden
     }
 
 internal fun UserProfile.toUi(): UserProfileUi =

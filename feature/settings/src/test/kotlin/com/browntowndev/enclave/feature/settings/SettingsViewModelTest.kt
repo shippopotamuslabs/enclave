@@ -615,7 +615,7 @@ class SettingsViewModelTest {
             runCurrent()
             assertEquals(SubscriptionUiState.Subscribed(expiryLabel = null), viewModel.uiState.value.home.subscription)
 
-            entitlementPort.setEntitlementState(EntitlementState.Unknown)
+            entitlementPort.setEntitlementState(EntitlementState.Error)
             runCurrent()
             assertEquals(SubscriptionUiState.Error, viewModel.uiState.value.home.subscription)
 

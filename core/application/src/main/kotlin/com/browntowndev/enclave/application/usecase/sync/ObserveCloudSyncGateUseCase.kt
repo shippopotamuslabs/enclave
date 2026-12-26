@@ -19,8 +19,8 @@ import javax.inject.Inject
  * so unlock/adopt paths do not race this gate.
  *
  * Only [EntitlementState.NotEntitled] stops sync on entitlement grounds;
- * [EntitlementState.Unknown] keeps the existing retryable-error behavior
- * and [EntitlementState.SignedOut] keeps the existing sign-in gate.
+ * [EntitlementState.Checking] and [EntitlementState.Error] keep the existing
+ * retryable-error behavior and [EntitlementState.SignedOut] keeps the existing sign-in gate.
  */
 class ObserveCloudSyncGateUseCase
     @Inject

@@ -115,6 +115,7 @@ fun EnclaveApp(
 
         EntitlementGateBox(
             gate = appUiState.entitlementGate,
+            onRetryClick = viewModel::onRetryEntitlementClick,
             onSignOutClick = paywallViewModel::onSignOutClick,
             snackbarHostState = snackbarHostState,
         ) {
@@ -191,6 +192,7 @@ private fun ErrorSnackbarEffect(
 @Composable
 private fun EntitlementGateBox(
     gate: EntitlementGatePresentation,
+    onRetryClick: () -> Unit,
     onSignOutClick: () -> Unit,
     snackbarHostState: SnackbarHostState,
     navGraphContent: @Composable () -> Unit,
@@ -198,6 +200,11 @@ private fun EntitlementGateBox(
     Box(Modifier.fillMaxSize()) {
         when (gate) {
             EntitlementGatePresentation.Loading -> EntitlementLoadingScreen(onSignOutClick = onSignOutClick)
+            EntitlementGatePresentation.Error ->
+                EntitlementErrorScreen(
+                    onRetryClick = onRetryClick,
+                    onSignOutClick = onSignOutClick,
+                )
             EntitlementGatePresentation.Paywall -> PaywallRoute()
             EntitlementGatePresentation.Bypass,
             EntitlementGatePresentation.Admit,

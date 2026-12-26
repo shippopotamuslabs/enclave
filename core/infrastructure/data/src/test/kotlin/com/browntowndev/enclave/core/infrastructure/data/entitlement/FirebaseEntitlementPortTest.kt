@@ -196,7 +196,7 @@ class FirebaseEntitlementPortTest {
             CachedEntitlement(cachedAtMillis = NOW - age, expiryTimeMillis = null, monotonicMillis = MONO_NOW - age)
         val port = createPort()
         signIn("alice")
-        assertEquals(EntitlementState.Unknown, port.entitlementState.value)
+        assertEquals(EntitlementState.Checking, port.entitlementState.value)
     }
 
     @Test
@@ -209,7 +209,7 @@ class FirebaseEntitlementPortTest {
             )
         val port = createPort()
         signIn("alice")
-        assertEquals(EntitlementState.Unknown, port.entitlementState.value)
+        assertEquals(EntitlementState.Checking, port.entitlementState.value)
     }
 
     @Test
@@ -252,7 +252,7 @@ class FirebaseEntitlementPortTest {
         signIn("alice")
         emitStripe(mapOf("active" to true, "expiryTimeMillis" to FUTURE_EXPIRY), isFromCache = true)
         emitOverride(emptyMap(), isFromCache = true)
-        assertEquals(EntitlementState.Unknown, port.entitlementState.value)
+        assertEquals(EntitlementState.Checking, port.entitlementState.value)
         assertTrue(graceStore.entries.isEmpty())
         emitEntitled()
         assertTrue(port.entitlementState.value is EntitlementState.Entitled)
@@ -274,7 +274,7 @@ class FirebaseEntitlementPortTest {
             scope.testScheduler.advanceTimeBy(EntitlementGrace.WINDOW_MILLIS + 1_000L)
             scope.runCurrent()
 
-            assertEquals(EntitlementState.Unknown, port.entitlementState.value)
+            assertEquals(EntitlementState.Checking, port.entitlementState.value)
         }
 
     @Test
@@ -283,7 +283,7 @@ class FirebaseEntitlementPortTest {
         signIn("alice")
         emitStripe(mapOf("active" to true, "expiryTimeMillis" to FUTURE_EXPIRY))
         emitOverride(mapOf("freeAccess" to true), isFromCache = true)
-        assertEquals(EntitlementState.Unknown, port.entitlementState.value)
+        assertEquals(EntitlementState.Checking, port.entitlementState.value)
         emitOverride(mapOf("freeAccess" to true))
         assertEquals(EntitlementState.Entitled(expiryTimeMillis = null), port.entitlementState.value)
     }

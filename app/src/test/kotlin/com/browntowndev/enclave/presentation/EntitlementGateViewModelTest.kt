@@ -7,13 +7,16 @@ import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.theme.ObserveThemePreferencesUseCase
 import com.browntowndev.enclave.application.usecase.auth.ObserveAccountPresenceUseCase
 import com.browntowndev.enclave.application.usecase.auth.ObserveOnboardingCompletedUseCase
+import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementRouteEventsUseCase
 import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
+import com.browntowndev.enclave.application.usecase.security.RetryEntitlementCheckUseCase
 import com.browntowndev.enclave.core.testing.FakeAuthManager
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.testing.theme.FakeThemePreferencesPort
+import com.browntowndev.enclave.domain.model.entitlement.EntitlementRouteTarget
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.map
@@ -41,7 +44,12 @@ class EntitlementGateViewModelTest {
         EnclaveAppViewModel(
             observeThemePreferences = ObserveThemePreferencesUseCase(FakeThemePreferencesPort()),
             observeAccountPresenceUseCase = ObserveAccountPresenceUseCase(authManager, settingsPort),
-            observeEntitlementStateUseCase = ObserveEntitlementStateUseCase(entitlementPort),
+            entitlementGateUseCases =
+                EntitlementGateUseCases(
+                    observeState = ObserveEntitlementStateUseCase(entitlementPort),
+                    observeRouteEvents = ObserveEntitlementRouteEventsUseCase(entitlementPort),
+                    retryCheck = RetryEntitlementCheckUseCase(entitlementPort),
+                ),
             observeOnboardingCompletedUseCase = ObserveOnboardingCompletedUseCase(settingsPort),
             errorHandler = FakeViewModelErrorHandler(),
         )
@@ -62,16 +70,65 @@ class EntitlementGateViewModelTest {
         }
 
     @Test
-    fun `signed-in unknown entitlement gates to loading never paywall`() =
+    fun `signed-in checking entitlement gates to loading never paywall`() =
         runTest {
             val viewModel =
                 viewModel(
                     authManager = FakeAuthManager(AuthState.Authenticated(user)),
-                    entitlementPort = FakeEntitlementPort(EntitlementState.Unknown),
+                    entitlementPort = FakeEntitlementPort(EntitlementState.Checking),
                     settingsPort = FakeSettingsPort(SettingsData(onboardingCompleted = true)),
                 )
             viewModel.uiState.map { it.entitlementGate }.test {
                 assertEquals(EntitlementGatePresentation.Loading, awaitItem())
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `signed-in failed entitlement gates to error and retry delegates to port`() =
+        runTest {
+            val entitlementPort = FakeEntitlementPort(EntitlementState.Error)
+            val viewModel =
+                viewModel(
+                    authManager = FakeAuthManager(AuthState.Authenticated(user)),
+                    entitlementPort = entitlementPort,
+                    settingsPort = FakeSettingsPort(SettingsData(onboardingCompleted = true)),
+                )
+            viewModel.uiState.map { it.entitlementGate }.test {
+                assertEquals(EntitlementGatePresentation.Error, awaitItem())
+                viewModel.onRetryEntitlementClick()
+                assertEquals(1, entitlementPort.retryCount)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `downstream entitlement error routes authenticated to paywall and unauthenticated to sign-in`() =
+        runTest {
+            val authedPort = FakeEntitlementPort(EntitlementState.Entitled(), isAuthenticated = { true })
+            val authedVm =
+                viewModel(
+                    authManager = FakeAuthManager(AuthState.Authenticated(user)),
+                    entitlementPort = authedPort,
+                    settingsPort = FakeSettingsPort(SettingsData(onboardingCompleted = true)),
+                )
+            authedVm.uiState.map { it.entitlementGate }.test {
+                assertEquals(EntitlementGatePresentation.Admit, awaitItem())
+                authedPort.reportEntitlementError("entitlement_required")
+                assertEquals(EntitlementGatePresentation.Paywall, awaitItem())
+                cancelAndIgnoreRemainingEvents()
+            }
+
+            val unauthedPort = FakeEntitlementPort(EntitlementState.Entitled(), isAuthenticated = { false })
+            val unauthedVm =
+                viewModel(
+                    authManager = FakeAuthManager(AuthState.Unauthenticated),
+                    entitlementPort = unauthedPort,
+                    settingsPort = FakeSettingsPort(SettingsData(onboardingCompleted = true)),
+                )
+            unauthedVm.entitlementRouteEvents.test {
+                unauthedPort.reportEntitlementError("entitlement_required")
+                assertEquals(EntitlementRouteTarget.SignIn, awaitItem())
                 cancelAndIgnoreRemainingEvents()
             }
         }

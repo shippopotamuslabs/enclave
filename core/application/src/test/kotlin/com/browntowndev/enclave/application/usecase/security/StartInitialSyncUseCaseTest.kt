@@ -56,7 +56,7 @@ class StartInitialSyncUseCaseTest {
         runTest {
             val orchestrator = FakeSyncOrchestrator()
             val enqueuePort = FakeEmbeddingRegenerationEnqueuePort()
-            val useCase = StartInitialSyncUseCase(orchestrator, FakeEntitlementPort(EntitlementState.Unknown), enqueuePort)
+            val useCase = StartInitialSyncUseCase(orchestrator, FakeEntitlementPort(EntitlementState.Checking), enqueuePort)
 
             useCase.retrySyncAndIndexing()
 

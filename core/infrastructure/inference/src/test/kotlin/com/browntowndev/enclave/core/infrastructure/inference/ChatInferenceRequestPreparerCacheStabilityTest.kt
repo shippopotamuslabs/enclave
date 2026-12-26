@@ -145,7 +145,7 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
                     if (settings.cacPasswordPresent) {
                         com.browntowndev.enclave.domain.model.entitlement.EntitlementState.Entitled()
                     } else {
-                        com.browntowndev.enclave.domain.model.entitlement.EntitlementState.Unknown
+                        com.browntowndev.enclave.domain.model.entitlement.EntitlementState.Checking
                     },
                 ),
             embeddingEnginePort = fakeEmbeddingEngine(),

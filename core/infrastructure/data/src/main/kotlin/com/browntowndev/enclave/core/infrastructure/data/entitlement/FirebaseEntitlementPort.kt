@@ -27,7 +27,7 @@ import javax.inject.Singleton
  * `users/{uid}/entitlement/stripe` and `users/{uid}/entitlement/override` whenever the
  * FirebaseAuth user changes, and combines the latest snapshots into [EntitlementState].
  *
- * Listener errors surface as [EntitlementState.Unknown] only until the first
+ * Listener errors surface as [EntitlementState.Checking] only until the first
  * resolved reading; after that the last resolved state stands and listeners
  * stay attached so the next good snapshot recovers. A positive
  * [EntitlementState.Entitled] reading seeds the per-uid grace cache, so an
@@ -98,7 +98,7 @@ class FirebaseEntitlementPort
             private const val TAG = "EntitlementPort"
         }
 
-        private val _entitlementState = MutableStateFlow<EntitlementState>(EntitlementState.Unknown)
+        private val _entitlementState = MutableStateFlow<EntitlementState>(EntitlementState.Checking)
         override val entitlementState: StateFlow<EntitlementState> = _entitlementState.asStateFlow()
 
         private var stripeRegistration: ListenerRegistration? = null
@@ -134,7 +134,7 @@ class FirebaseEntitlementPort
 
         private fun onListenerError(message: String) {
             loggingPort.warning(TAG, message)
-            if (!resolved) publish(EntitlementState.Unknown, resolvedValue = false)
+            if (!resolved) publish(EntitlementState.Checking, resolvedValue = false)
         }
 
         private fun cancelRevalidation() {
@@ -196,7 +196,7 @@ class FirebaseEntitlementPort
                 publish(EntitlementState.Entitled(expiryTimeMillis = cached.expiryTimeMillis), resolvedValue = true)
                 scheduleRevalidation(uid = uid, cached = cached, nowMillis = now)
             } else {
-                publish(EntitlementState.Unknown, resolvedValue = false)
+                publish(EntitlementState.Checking, resolvedValue = false)
             }
         }
 
@@ -220,7 +220,7 @@ class FirebaseEntitlementPort
                             monotonicNowMillis = monotonicClock.elapsedRealtimeMillis(),
                         )
                     if (stillValid == null && currentUid == uid) {
-                        publish(EntitlementState.Unknown, resolvedValue = false)
+                        publish(EntitlementState.Checking, resolvedValue = false)
                     }
                 }
         }

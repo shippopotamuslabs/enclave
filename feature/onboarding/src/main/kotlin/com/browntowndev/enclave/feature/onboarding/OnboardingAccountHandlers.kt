@@ -25,7 +25,9 @@ internal fun EntitlementState.toPlanUi(): OnboardingPlanUi =
         is EntitlementState.Entitled -> OnboardingPlanUi.ENTITLED
         EntitlementState.NotEntitled -> OnboardingPlanUi.NOT_ENTITLED
         EntitlementState.SignedOut -> OnboardingPlanUi.SIGNED_OUT
-        EntitlementState.Unknown -> OnboardingPlanUi.UNKNOWN
+        EntitlementState.Checking,
+        EntitlementState.Error,
+        -> OnboardingPlanUi.UNKNOWN
     }
 
 /**
