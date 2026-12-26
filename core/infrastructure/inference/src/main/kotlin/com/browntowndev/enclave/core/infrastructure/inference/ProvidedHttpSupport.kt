@@ -50,11 +50,17 @@ internal enum class ProvidedHttpErrorKind {
             code: String,
         ): ProvidedHttpErrorKind =
             when {
-                status == HTTP_UNAUTHORIZED || code == "unauthenticated" -> UNAUTHENTICATED
-                status == HTTP_PAYMENT_REQUIRED || code == "allowance_exhausted" -> ALLOWANCE_EXHAUSTED
-                code == "key_not_provisioned" -> KEY_NOT_PROVISIONED
-                status == HTTP_FORBIDDEN || code == "entitlement_required" -> ENTITLEMENT_REQUIRED
-                status == HTTP_TOO_MANY_REQUESTS || code == "rate_limited" -> RATE_LIMITED
+                code == "unauthenticated" -> UNAUTHENTICATED
+                code == "allowance_exceeded" || code == "allowance_exhausted" -> ALLOWANCE_EXHAUSTED
+                code == "provided_key_not_provisioned" || code == "key_not_provisioned" -> KEY_NOT_PROVISIONED
+                code == "entitlement_required" -> ENTITLEMENT_REQUIRED
+                code == "rate_limited" -> RATE_LIMITED
+                // Explicit non-gate code always wins over HTTP status (ENC-1145).
+                code.isNotBlank() -> UPSTREAM
+                status == HTTP_UNAUTHORIZED -> UNAUTHENTICATED
+                status == HTTP_PAYMENT_REQUIRED -> ALLOWANCE_EXHAUSTED
+                status == HTTP_FORBIDDEN -> ENTITLEMENT_REQUIRED
+                status == HTTP_TOO_MANY_REQUESTS -> RATE_LIMITED
                 else -> UPSTREAM
             }
 
@@ -64,6 +70,27 @@ internal enum class ProvidedHttpErrorKind {
         private const val HTTP_TOO_MANY_REQUESTS = 429
     }
 }
+
+/**
+ * Code-only error mapping shared by [ProvidedInferenceServiceImpl] and
+ * [ByokProxyInferenceServiceImpl] (ENC-1145). HTTP [status] is carried only
+ * for diagnostics on [ProvidedInferenceException.Upstream] and never drives
+ * classification. Accepts legacy `allowance_exhausted` / `key_not_provisioned`
+ * alongside the ENC-1145 names so rolling deploys cannot misclassify.
+ */
+internal fun mapProxyErrorByCode(
+    status: Int,
+    code: String,
+    fallbackCode: String,
+): ProvidedInferenceException =
+    when (code) {
+        "unauthenticated" -> ProvidedInferenceException.Unauthenticated()
+        "entitlement_required" -> ProvidedInferenceException.EntitlementRequired(code)
+        "allowance_exceeded", "allowance_exhausted" -> ProvidedInferenceException.AllowanceExhausted()
+        "provided_key_not_provisioned", "key_not_provisioned" -> ProvidedInferenceException.KeyNotProvisioned()
+        "rate_limited" -> ProvidedInferenceException.RateLimited()
+        else -> ProvidedInferenceException.Upstream(status, code.ifBlank { fallbackCode })
+    }
 
 /**
  * Shared OkHttp execution and HTTP-error parsing for the Provided

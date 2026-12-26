@@ -61,17 +61,11 @@ internal class ProvidedInferenceServiceImpl(
     override suspend fun mapHttpError(response: Response): ProvidedInferenceException {
         val info = ProvidedHttpSupport.readErrorInfo(response, loggingPort, TAG)
         loggingPort.warning(TAG, "Provided inference HTTP ${response.code} code=${info.code}")
-        return when (info.kind) {
-            ProvidedHttpErrorKind.UNAUTHENTICATED -> ProvidedInferenceException.Unauthenticated()
-            ProvidedHttpErrorKind.ALLOWANCE_EXHAUSTED -> ProvidedInferenceException.AllowanceExhausted()
-            ProvidedHttpErrorKind.KEY_NOT_PROVISIONED -> ProvidedInferenceException.KeyNotProvisioned()
-            ProvidedHttpErrorKind.ENTITLEMENT_REQUIRED ->
-                ProvidedInferenceException.EntitlementRequired(info.code.ifBlank { "entitlement_required" })
-
-            ProvidedHttpErrorKind.RATE_LIMITED -> ProvidedInferenceException.RateLimited()
-            ProvidedHttpErrorKind.UPSTREAM ->
-                ProvidedInferenceException.Upstream(response.code, info.code.ifBlank { "upstream_error" })
-        }.also { if (info.message.isNotBlank()) loggingPort.debug(TAG, "Provided inference error: ${info.message}") }
+        return mapProxyErrorByCode(
+            status = response.code,
+            code = info.code,
+            fallbackCode = "provided_upstream_error",
+        ).also { if (info.message.isNotBlank()) loggingPort.debug(TAG, "Provided inference error: ${info.message}") }
     }
 
     private companion object {

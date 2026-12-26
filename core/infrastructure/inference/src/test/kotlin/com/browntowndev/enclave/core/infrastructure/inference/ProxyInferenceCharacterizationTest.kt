@@ -114,10 +114,10 @@ class ProxyInferenceCharacterizationTest {
 
     private fun errorBody(code: String) = """{"error":{"code":"$code","message":"m"}}"""
 
-    // --- HTTP error vocabularies diverge by design and must stay divergent ---
+    // --- HTTP error contract is code-only across both proxy clients (ENC-1145) ---
 
     @Test
-    fun `BYOK proxy maps only its gate codes by string and passes everything else upstream`() =
+    fun `both proxy clients classify strictly by server error code regardless of HTTP status`() =
         runBlocking {
             suspend fun byokError(
                 status: Int,
@@ -126,42 +126,36 @@ class ProxyInferenceCharacterizationTest {
                 runCatching { runByokTurn(byokService(code = status, bodyText = errorBody(code))) }
                     .exceptionOrNull() ?: error("expected failure for $status/$code")
 
-            // 402 allowance has no BYOK gate case: stays a passed-through upstream error.
-            val allowance = byokError(402, "allowance_exhausted")
-            assertTrue(allowance is ProvidedInferenceException.Upstream, "$allowance")
-            assertEquals(402, (allowance as ProvidedInferenceException.Upstream).status)
-            assertEquals("allowance_exhausted", allowance.code)
+            suspend fun providedError(
+                status: Int,
+                code: String,
+            ): Throwable =
+                runCatching { runProvidedTurn(providedService(code = status, bodyText = errorBody(code))) }
+                    .exceptionOrNull() ?: error("expected failure for $status/$code")
 
-            // key_not_provisioned is a Provided-only entitlement alias; BYOK passes it upstream.
-            val unprovisioned = byokError(403, "key_not_provisioned")
-            assertTrue(unprovisioned is ProvidedInferenceException.Upstream, "$unprovisioned")
-            assertEquals(403, (unprovisioned as ProvidedInferenceException.Upstream).status)
-            assertEquals("key_not_provisioned", unprovisioned.code)
+            // Shared gate / allowance / provisioning codes map identically on both clients.
+            assertTrue(byokError(402, "allowance_exceeded") is ProvidedInferenceException.AllowanceExhausted)
+            assertTrue(byokError(403, "provided_key_not_provisioned") is ProvidedInferenceException.KeyNotProvisioned)
+            assertTrue(providedError(402, "allowance_exceeded") is ProvidedInferenceException.AllowanceExhausted)
+            assertTrue(providedError(403, "provided_key_not_provisioned") is ProvidedInferenceException.KeyNotProvisioned)
 
-            // Blank upstream code falls back to upstream_error.
-            val blank = byokError(500, "")
-            assertTrue(blank is ProvidedInferenceException.Upstream, "$blank")
-            assertEquals(500, (blank as ProvidedInferenceException.Upstream).status)
-            assertEquals("upstream_error", blank.code)
-        }
+            // Non-gate codes keep their exact code in Upstream even when status is 401/402/403/404/429.
+            val rejected = byokError(401, "byok_key_rejected")
+            assertTrue(rejected is ProvidedInferenceException.Upstream, "$rejected")
+            assertEquals("byok_key_rejected", (rejected as ProvidedInferenceException.Upstream).code)
 
-    @Test
-    fun `Provided maps 401 by status even when the code is an upstream rejection`() =
-        runBlocking {
-            // ProvidedHttpErrorKind checks status first: 401 always means the
-            // session, unlike BYOK where 401+invalid_api_key stays Upstream.
-            val thrown =
-                runCatching {
-                    runProvidedTurn(providedService(code = 401, bodyText = errorBody("invalid_api_key")))
-                }.exceptionOrNull()
-            assertTrue(thrown is ProvidedInferenceException.Unauthenticated, "$thrown")
+            val providedUpstream = providedError(401, "provided_upstream_error")
+            assertTrue(providedUpstream is ProvidedInferenceException.Upstream, "$providedUpstream")
+            assertEquals("provided_upstream_error", (providedUpstream as ProvidedInferenceException.Upstream).code)
 
-            val blank =
-                runCatching { runProvidedTurn(providedService(code = 500, bodyText = errorBody(""))) }
-                    .exceptionOrNull()
-            assertTrue(blank is ProvidedInferenceException.Upstream, "$blank")
-            assertEquals(500, (blank as ProvidedInferenceException.Upstream).status)
-            assertEquals("upstream_error", (blank as ProvidedInferenceException.Upstream).code)
+            // Blank code falls back to each branch's own upstream code.
+            val byokBlank = byokError(500, "")
+            assertTrue(byokBlank is ProvidedInferenceException.Upstream, "$byokBlank")
+            assertEquals("byok_upstream_error", (byokBlank as ProvidedInferenceException.Upstream).code)
+
+            val providedBlank = providedError(500, "")
+            assertTrue(providedBlank is ProvidedInferenceException.Upstream, "$providedBlank")
+            assertEquals("provided_upstream_error", (providedBlank as ProvidedInferenceException.Upstream).code)
         }
 
     // --- Shared pre-request pipeline ---

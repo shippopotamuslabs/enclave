@@ -217,9 +217,16 @@ class ProvidedInferenceServiceImplTest {
             listOf(
                 Triple(401, "unauthenticated", ProvidedInferenceException.Unauthenticated::class),
                 Triple(403, "entitlement_required", ProvidedInferenceException.EntitlementRequired::class),
+                Triple(403, "provided_key_not_provisioned", ProvidedInferenceException.KeyNotProvisioned::class),
                 Triple(403, "key_not_provisioned", ProvidedInferenceException.KeyNotProvisioned::class),
+                Triple(402, "allowance_exceeded", ProvidedInferenceException.AllowanceExhausted::class),
                 Triple(402, "allowance_exhausted", ProvidedInferenceException.AllowanceExhausted::class),
                 Triple(429, "rate_limited", ProvidedInferenceException.RateLimited::class),
+                Triple(404, "provided_model_not_found", ProvidedInferenceException.Upstream::class),
+                Triple(401, "provided_upstream_error", ProvidedInferenceException.Upstream::class),
+                Triple(403, "provided_upstream_error", ProvidedInferenceException.Upstream::class),
+                Triple(402, "provided_upstream_error", ProvidedInferenceException.Upstream::class),
+                Triple(429, "provided_upstream_error", ProvidedInferenceException.Upstream::class),
             )
         for ((status, code, expectedType) in cases) {
             val service =

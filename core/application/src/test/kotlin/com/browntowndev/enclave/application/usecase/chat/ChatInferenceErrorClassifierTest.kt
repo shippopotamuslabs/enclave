@@ -66,35 +66,34 @@ class ChatInferenceErrorClassifierTest {
             ChatInferenceFailureKind.TRANSPORT_FAILURE,
             ChatInferenceErrorClassifier.classify(ProvidedInferenceException.StreamEndedUnexpectedly()).kind,
         )
-        listOf(408, 502, 503, 504).forEach { status ->
+        val codeCases =
+            listOf(
+                Triple(500, "provided_model_not_found", ChatInferenceFailureKind.PROVIDED_MODEL_NOT_FOUND),
+                Triple(400, "byok_model_not_found", ChatInferenceFailureKind.BYOK_MODEL_NOT_FOUND),
+                Triple(500, "provided_key_not_provisioned", ChatInferenceFailureKind.KEY_NOT_PROVISIONED),
+                Triple(403, "key_not_provisioned", ChatInferenceFailureKind.KEY_NOT_PROVISIONED),
+                Triple(400, "byok_key_unreadable", ChatInferenceFailureKind.BYOK_KEY_UNREADABLE),
+                Triple(500, "byok_key_rejected", ChatInferenceFailureKind.BYOK_KEY_REJECTED),
+                Triple(401, "provided_upstream_error", ChatInferenceFailureKind.PROVIDED_UPSTREAM_ERROR),
+                Triple(404, "byok_upstream_error", ChatInferenceFailureKind.BYOK_UPSTREAM_ERROR),
+                Triple(500, "entitlement_required", ChatInferenceFailureKind.ENTITLEMENT_REQUIRED),
+                Triple(500, "allowance_exceeded", ChatInferenceFailureKind.ALLOWANCE_EXHAUSTED),
+                Triple(402, "allowance_exhausted", ChatInferenceFailureKind.ALLOWANCE_EXHAUSTED),
+                Triple(500, "invalid_request", ChatInferenceFailureKind.INVALID_REQUEST),
+                Triple(404, "credential_not_found", ChatInferenceFailureKind.CREDENTIAL_VAULT_REQUIRED),
+                Triple(500, "unauthenticated", ChatInferenceFailureKind.UNAUTHENTICATED),
+                Triple(500, "rate_limited", ChatInferenceFailureKind.RATE_LIMITED),
+            )
+        codeCases.forEach { (status, code, expectedKind) ->
             assertEquals(
-                ChatInferenceFailureKind.PROVIDER_UNAVAILABLE,
-                ChatInferenceErrorClassifier.classify(ProvidedInferenceException.Upstream(status, "upstream")).kind,
+                expectedKind,
+                ChatInferenceErrorClassifier.classify(ProvidedInferenceException.Upstream(status, code)).kind,
+                "status=$status code=$code",
             )
         }
-        assertEquals(
-            ChatInferenceFailureKind.AUTH_FAILURE,
-            ChatInferenceErrorClassifier.classify(ProvidedInferenceException.Upstream(401, "unauthorized")).kind,
-        )
-        assertEquals(
-            ChatInferenceFailureKind.ACCESS_DENIED,
-            ChatInferenceErrorClassifier.classify(ProvidedInferenceException.Upstream(403, "forbidden")).kind,
-        )
-        assertEquals(
-            ChatInferenceFailureKind.ENDPOINT_NOT_FOUND,
-            ChatInferenceErrorClassifier.classify(ProvidedInferenceException.Upstream(404, "not_found")).kind,
-        )
-        assertEquals(
-            ChatInferenceFailureKind.RATE_LIMITED,
-            ChatInferenceErrorClassifier.classify(ProvidedInferenceException.Upstream(429, "rate_limited")).kind,
-        )
-        assertEquals(
-            ChatInferenceFailureKind.INVALID_REQUEST,
-            ChatInferenceErrorClassifier.classify(ProvidedInferenceException.Upstream(400, "bad_request")).kind,
-        )
         val unmapped =
             ChatInferenceErrorClassifier.classify(
-                error = ProvidedInferenceException.Upstream(418, "teapot"),
+                error = ProvidedInferenceException.Upstream(404, "unknown_code"),
                 correlationIdFactory = { "ABCD-2345" },
             )
         assertEquals(ChatInferenceFailureKind.UNKNOWN, unmapped.kind)
@@ -204,9 +203,14 @@ class ChatInferenceErrorClassifierTest {
     }
 
     @Test
-    fun `http 500 maps to provider unavailable and unmapped inner status preserves outer fallback`() {
-        val fiveHundred = ChatInferenceErrorClassifier.classify(ProvidedInferenceException.Upstream(500, "boom"))
-        assertEquals(ChatInferenceFailureKind.PROVIDER_UNAVAILABLE, fiveHundred.kind)
+    fun `unknown code on http 500 collapses to UNKNOWN and unmapped inner code preserves outer fallback`() {
+        val fiveHundred =
+            ChatInferenceErrorClassifier.classify(
+                error = ProvidedInferenceException.Upstream(500, "boom"),
+                correlationIdFactory = { "FIVE-0000" },
+            )
+        assertEquals(ChatInferenceFailureKind.UNKNOWN, fiveHundred.kind)
+        assertEquals("FIVE-0000", fiveHundred.correlationId)
 
         val wrapped =
             UpstreamProviderException(

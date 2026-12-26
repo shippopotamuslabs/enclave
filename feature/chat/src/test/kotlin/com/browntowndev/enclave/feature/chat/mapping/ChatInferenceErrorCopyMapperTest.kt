@@ -79,6 +79,26 @@ class ChatInferenceErrorCopyMapperTest {
         assertFalse(keyCopy.body == entitlementCopy.body)
         assertFalse(keyCopy.title.contains("plan", ignoreCase = true))
         assertFalse(keyCopy.body.contains("plan", ignoreCase = true))
+
+        val providedModelMissing = ChatInferenceErrorCopyMapper.copyFor(ChatInferenceFailureKind.PROVIDED_MODEL_NOT_FOUND)
+        assertEquals(ChatTurnErrorAction.PICK_ANOTHER_MODEL, providedModelMissing.action)
+        assertFalse(providedModelMissing.title.contains("key", ignoreCase = true))
+        assertFalse(providedModelMissing.body.contains("key", ignoreCase = true))
+
+        val byokModelMissing = ChatInferenceErrorCopyMapper.copyFor(ChatInferenceFailureKind.BYOK_MODEL_NOT_FOUND)
+        assertEquals(ChatTurnErrorAction.PICK_ANOTHER_MODEL, byokModelMissing.action)
+
+        val byokUnreadable = ChatInferenceErrorCopyMapper.copyFor(ChatInferenceFailureKind.BYOK_KEY_UNREADABLE)
+        val byokRejected = ChatInferenceErrorCopyMapper.copyFor(ChatInferenceFailureKind.BYOK_KEY_REJECTED)
+        assertEquals(ChatTurnErrorAction.OPEN_SETTINGS, byokUnreadable.action)
+        assertEquals(ChatTurnErrorAction.OPEN_SETTINGS, byokRejected.action)
+        assertFalse(byokUnreadable.title == byokRejected.title)
+
+        val providedUpstream = ChatInferenceErrorCopyMapper.copyFor(ChatInferenceFailureKind.PROVIDED_UPSTREAM_ERROR)
+        val byokUpstream = ChatInferenceErrorCopyMapper.copyFor(ChatInferenceFailureKind.BYOK_UPSTREAM_ERROR)
+        assertEquals(ChatTurnErrorAction.PICK_ANOTHER_MODEL, providedUpstream.action)
+        assertEquals(ChatTurnErrorAction.PICK_ANOTHER_MODEL, byokUpstream.action)
+        assertFalse(providedUpstream.body == byokUpstream.body)
     }
 
     @Test

@@ -88,13 +88,11 @@ internal class ByokProxyInferenceServiceImpl(
     override suspend fun mapHttpError(response: Response): ProvidedInferenceException {
         val info = ProvidedHttpSupport.readErrorInfo(response, loggingPort, TAG)
         loggingPort.warning(TAG, "BYOK proxy HTTP ${response.code} code=${info.code}")
-        return when {
-            info.code == "unauthenticated" -> ProvidedInferenceException.Unauthenticated()
-            info.code == "entitlement_required" ->
-                ProvidedInferenceException.EntitlementRequired(info.code)
-            info.code == "rate_limited" -> ProvidedInferenceException.RateLimited()
-            else -> ProvidedInferenceException.Upstream(response.code, info.code.ifBlank { "upstream_error" })
-        }.also { if (info.message.isNotBlank()) loggingPort.debug(TAG, "BYOK proxy error: ${info.message}") }
+        return mapProxyErrorByCode(
+            status = response.code,
+            code = info.code,
+            fallbackCode = "byok_upstream_error",
+        ).also { if (info.message.isNotBlank()) loggingPort.debug(TAG, "BYOK proxy error: ${info.message}") }
     }
 
     private companion object {
