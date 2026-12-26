@@ -1,6 +1,8 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 
 import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
+import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.logging.NoOpLoggingPort
 
 /**
  * Narrow seam for the data source to dispatch ordered sync events to the applier. Tests stub
@@ -33,6 +35,7 @@ internal class FirestoreSyncEventApplier(
     private val sourceDocuments: FirestoreSyncSourceDocumentStore = ThrowingFirestoreSyncSourceDocumentStore,
     private val localStore: FirestoreSyncLocalStore = ThrowingFirestoreSyncLocalStore,
     private val stateStore: FirestoreSyncStateStore = FirestoreSyncStateStore(),
+    private val loggingPort: LoggingPort = NoOpLoggingPort,
 ) : FirestoreSyncEventDispatcher {
     data class ApplyResult(
         val appliedCount: Int,
@@ -110,24 +113,54 @@ internal class FirestoreSyncEventApplier(
 
         // resolutionOrder is parents-first because the recursion appends the requested
         // document last. Apply inside a single transaction so a constraint failure rolls
-        // the whole event back. A handler-level Skipped outcome is a no-op on this
-        // path: required parents were resolved (and a missing parent rejected)
-        // before the transaction opened, so a skip only records that the handler
-        // chose not to write; the event still counts as applied and the sequence
-        // advances.
-        localStore.withTransaction {
-            for (doc in resolutionOrder) {
-                val originDeviceId =
-                    doc.data[SYNC_DEVICE_ID_FIELD] as? String ?: event.deviceId
+        // the whole event back. Report each skipped or decode-failed outcome once here.
+        // If a required parent is skipped/undecodable, stop before applying dependent
+        // children so they do not write against a stale or missing parent.
+        return localStore.withTransaction {
+            applyResolutionOrder(resolutionOrder, event)
+        }
+    }
+
+    private suspend fun applyResolutionOrder(
+        resolutionOrder: List<ResolvedDocument>,
+        event: FirestoreSyncEvent,
+    ): Boolean {
+        for ((index, doc) in resolutionOrder.withIndex()) {
+            val originDeviceId =
+                doc.data[SYNC_DEVICE_ID_FIELD] as? String ?: event.deviceId
+            val outcome =
                 localStore.upsert(
                     collectionPath = doc.collectionPath,
                     entityId = doc.entityId,
                     data = doc.data,
                     eventDeviceId = originDeviceId,
                 )
+            reportOutcome(doc, outcome)
+            if (outcome !is UpsertLocalOutcome.Applied && index < resolutionOrder.lastIndex) {
+                return false
             }
         }
         return true
+    }
+
+    private fun reportOutcome(
+        doc: ResolvedDocument,
+        outcome: UpsertLocalOutcome,
+    ) {
+        when (outcome) {
+            UpsertLocalOutcome.Applied -> Unit
+            is UpsertLocalOutcome.Skipped ->
+                loggingPort.warning(
+                    FirestoreSyncContext.TAG,
+                    "Skipping ${doc.collectionPath} doc ${doc.entityId} during event apply: ${outcome.reason}",
+                )
+            is UpsertLocalOutcome.DecodeFailed ->
+                loggingPort.recordExceptionalFailure(
+                    tag = FirestoreSyncContext.TAG,
+                    message = outcome.reason,
+                    throwable = IllegalStateException(outcome.reason),
+                )
+        }
     }
 
     private suspend fun applyDelete(event: FirestoreSyncEvent) {

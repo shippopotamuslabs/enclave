@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handl
 
 import com.browntowndev.enclave.core.infrastructure.data.local.UtilityModelEntity
 import com.browntowndev.enclave.core.infrastructure.data.remote.EntitySyncAdapter
+import com.browntowndev.enclave.core.infrastructure.data.remote.ExpectedSkipSyncAdapter
 import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncContext
 import com.browntowndev.enclave.domain.model.config.UtilityModelId
@@ -11,7 +12,8 @@ import com.google.firebase.firestore.DocumentSnapshot
 
 internal class UtilityModelSyncHandler(
     private val ctx: FirestoreSyncContext,
-) : EntitySyncAdapter<UtilityModelEntity> {
+) : EntitySyncAdapter<UtilityModelEntity>,
+    ExpectedSkipSyncAdapter {
     override val collectionPath = "utility_models"
 
     override suspend fun claimPending() = ctx.daos.utilityModelsDao.claimPending()
@@ -34,6 +36,9 @@ internal class UtilityModelSyncHandler(
             "updated_at" to local.updatedAt,
             "deleted" to local.deleted,
         )
+
+    override fun isExpectedSkip(doc: DocumentSnapshot): Boolean =
+        UtilityType.fromApiValue(doc.getString("utility_type")) == null
 
     override fun fromFirestore(doc: DocumentSnapshot): UtilityModelEntity? {
         val utilityType = UtilityType.fromApiValue(doc.getString("utility_type"))

@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handl
 
 import com.browntowndev.enclave.core.infrastructure.data.local.*
 import com.browntowndev.enclave.core.infrastructure.data.remote.EntitySyncAdapter
+import com.browntowndev.enclave.core.infrastructure.data.remote.ExpectedSkipSyncAdapter
 import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.*
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.mappers.*
@@ -12,7 +13,8 @@ import com.google.firebase.firestore.DocumentSnapshot
 
 internal class DefaultModelSyncHandler(
     private val ctx: FirestoreSyncContext,
-) : EntitySyncAdapter<DefaultModelEntity> {
+) : EntitySyncAdapter<DefaultModelEntity>,
+    ExpectedSkipSyncAdapter {
     private val delegate = DefaultModelSyncHandlerDelegate(ctx)
 
     override val collectionPath = "default_models"
@@ -39,6 +41,15 @@ internal class DefaultModelSyncHandler(
             "deleted" to local.deleted,
         )
 
+    override fun isExpectedSkip(doc: DocumentSnapshot): Boolean {
+        val ids = delegate.decodeIds(doc)
+        val fkCount =
+            listOf(ids.localConfigId, ids.apiConfigId, ids.ttsProviderId, ids.mediaProviderId, ids.liveVoiceProviderId)
+                .count { it != null }
+        if (delegate.invalidReasonFor(ids = ids, fkCount = fkCount) != null) return false
+        return resolveDefaultModelType(doc.id, doc.getBoolean("deleted") ?: false) == null
+    }
+
     override fun fromFirestore(doc: DocumentSnapshot): DefaultModelEntity? {
         val ids = delegate.decodeIds(doc)
         val fkCount =
@@ -62,7 +73,7 @@ internal class DefaultModelSyncHandler(
         // every sync.
         val deleted = doc.getBoolean("deleted") ?: false
         val modelType =
-            resolveModelType(doc.id, deleted) ?: run {
+            resolveDefaultModelType(doc.id, deleted) ?: run {
                 ctx.loggingPort.warning(
                     FirestoreSyncContext.TAG,
                     "Skipping DefaultModel document ${doc.id}: unknown model type",
@@ -82,19 +93,6 @@ internal class DefaultModelSyncHandler(
             deleted = deleted,
         )
     }
-
-    @Suppress("DEPRECATION")
-    private fun resolveModelType(
-        docId: String,
-        deleted: Boolean = false,
-    ): ModelType? =
-        when (docId) {
-            // ENC-659: legacy live FAST documents land on the DEFAULT row.
-            // A deleted FAST document targets the FAST row only (B-1), so
-            // it can never soft-delete the DEFAULT assignment.
-            ModelType.FAST.name -> if (deleted) ModelType.FAST else ModelType.DEFAULT
-            else -> ModelType.entries.firstOrNull { it.name == docId }
-        }
 
     @Suppress("DEPRECATION")
     override suspend fun upsertLocal(
@@ -220,7 +218,7 @@ internal class DefaultModelSyncHandler(
         // document's own row, so a legacy FAST delete soft-deletes the
         // FAST row only, never DEFAULT (B-1).
         val modelType =
-            resolveModelType(id, deleted = true) ?: run {
+            resolveDefaultModelType(id, deleted = true) ?: run {
                 ctx.loggingPort.warning(
                     FirestoreSyncContext.TAG,
                     "Skipping DefaultModel delete for unknown document id $id",
@@ -230,3 +228,16 @@ internal class DefaultModelSyncHandler(
         ctx.daos.defaultModelsDao.softDeleteById(modelType)
     }
 }
+
+@Suppress("DEPRECATION")
+private fun resolveDefaultModelType(
+    docId: String,
+    deleted: Boolean = false,
+): ModelType? =
+    when (docId) {
+        // ENC-659: legacy live FAST documents land on the DEFAULT row.
+        // A deleted FAST document targets the FAST row only (B-1), so
+        // it can never soft-delete the DEFAULT assignment.
+        ModelType.FAST.name -> if (deleted) ModelType.FAST else ModelType.DEFAULT
+        else -> ModelType.entries.firstOrNull { it.name == docId }
+    }

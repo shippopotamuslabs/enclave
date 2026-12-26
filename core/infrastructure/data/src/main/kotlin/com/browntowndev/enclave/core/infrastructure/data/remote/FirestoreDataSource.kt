@@ -566,7 +566,7 @@ class FirestoreSyncDependenciesFacade
                 )
 
             private fun buildProductionApplier(params: ProductionSyncParams): FirestoreSyncEventApplier {
-                val (_, repairer, adapterLookup) = buildProductionSyncParts(params)
+                val (syncContext, repairer, adapterLookup) = buildProductionSyncParts(params)
                 val localStore = buildLocalStore(params, adapterLookup, repairer)
                 val sourceDocStore =
                     com.browntowndev.enclave.core.infrastructure.data.remote.firestore
@@ -575,6 +575,7 @@ class FirestoreSyncDependenciesFacade
                     sourceDocuments = sourceDocStore,
                     localStore = localStore,
                     stateStore = params.stateStore,
+                    loggingPort = syncContext.loggingPort,
                 )
             }
 

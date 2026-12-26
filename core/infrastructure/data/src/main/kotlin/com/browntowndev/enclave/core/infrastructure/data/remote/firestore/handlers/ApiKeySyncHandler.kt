@@ -6,6 +6,7 @@ import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutco
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncContext
 import com.browntowndev.enclave.core.infrastructure.data.security.AadContext
 import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
+import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceLockedException
 import com.browntowndev.enclave.core.infrastructure.data.security.isEnrolledApiKeySyncExempt
 import com.google.firebase.firestore.Blob
 import com.google.firebase.firestore.DocumentSnapshot
@@ -104,6 +105,11 @@ internal class ApiKeySyncHandler(
     override fun fromFirestore(doc: DocumentSnapshot): Pair<String, String>? {
         val alias = doc.id
         val blob = doc.getBlob("encrypted_key") ?: return null
+        // Fail closed while locked so transient vault-lock races stay buffered
+        // for retry instead of advancing the feed cursor past a valid key.
+        if (!ctx.cryptoManager.hasCachedKey()) {
+            throw SensitivePersistenceLockedException("Vault locked while decoding api_keys/$alias")
+        }
         val decrypted =
             ctx.cryptoManager
                 .decryptLegacyFallback(

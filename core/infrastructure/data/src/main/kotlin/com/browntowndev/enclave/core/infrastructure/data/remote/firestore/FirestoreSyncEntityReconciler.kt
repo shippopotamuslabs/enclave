@@ -87,9 +87,10 @@ internal open class FirestoreSyncEntityReconciler(
             // credentials parent is gone). Both are recorded as skipped in the
             // same log shape and reconciliation continues, so a single poison
             // doc cannot abort the remaining collections or the tombstone sweep
-            // on every sync. A null handler decode is already recorded and returned
-            // as UpsertLocalOutcome.Skipped by RoomFirestoreSyncLocalStore. Every
-            // other failure — network re-fetch, repair write-back, missing source
+            // on every sync. A null handler decode returns either an expected
+            // UpsertLocalOutcome.Skipped or an unexpected UpsertLocalOutcome.DecodeFailed
+            // from RoomFirestoreSyncLocalStore; this boundary reports each once.
+            // Every other failure — network re-fetch, repair write-back, missing source
             // document — is systemic or transient and must propagate, because the
             // recovery caller advances the feed cursor once reconciliation returns
             // normally.
@@ -110,6 +111,14 @@ internal open class FirestoreSyncEntityReconciler(
                         loggingPort.warning(
                             FirestoreSyncContext.TAG,
                             "Skipping $collectionPath doc ${document.id} during reconciliation: ${outcome.reason}",
+                        )
+                    }
+                    is UpsertLocalOutcome.DecodeFailed -> {
+                        skipped += 1
+                        loggingPort.recordExceptionalFailure(
+                            tag = FirestoreSyncContext.TAG,
+                            message = outcome.reason,
+                            throwable = IllegalStateException(outcome.reason),
                         )
                     }
                 }

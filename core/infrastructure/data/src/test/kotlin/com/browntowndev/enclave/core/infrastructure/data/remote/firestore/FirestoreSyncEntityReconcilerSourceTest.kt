@@ -8,14 +8,9 @@ import android.database.sqlite.SQLiteConstraintException
 import com.browntowndev.enclave.core.infrastructure.data.remote.EntitySyncAdapter
 import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.google.android.gms.tasks.Tasks
-import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.QuerySnapshot
-import com.google.firebase.firestore.SnapshotMetadata
-import com.google.firebase.firestore.Source
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
@@ -34,15 +29,7 @@ class FirestoreSyncEntityReconcilerSourceTest {
     private fun snapshotOf(
         documents: List<DocumentSnapshot>,
         fromCache: Boolean = false,
-    ): QuerySnapshot {
-        val metadata = mockk<SnapshotMetadata>(relaxed = true)
-        every { metadata.isFromCache } returns fromCache
-        val snapshot = mockk<QuerySnapshot>(relaxed = true)
-        every { snapshot.metadata } returns metadata
-        every { snapshot.documents } returns documents
-        every { snapshot.size() } returns documents.size
-        return snapshot
-    }
+    ): QuerySnapshot = firestoreQuerySnapshotOf(documents = documents, fromCache = fromCache)
 
     private fun document(
         id: String,
@@ -63,11 +50,7 @@ class FirestoreSyncEntityReconcilerSourceTest {
     ): FirestoreSyncEntityReconciler {
         val firestore = mockk<FirebaseFirestore>(relaxed = true)
         snapshotsByPath.forEach { (path, snapshot) ->
-            val query = mockk<Query>(relaxed = true)
-            val collection = mockk<CollectionReference>(relaxed = true)
-            every { collection.limit(any()) } returns query
-            every { query.get(Source.SERVER) } returns Tasks.forResult(snapshot)
-            every { firestore.collection(path) } returns collection
+            every { firestore.collection(path) } returns firestoreCollectionOf(snapshot)
         }
         val adapter = mockk<EntitySyncAdapter<*>>(relaxed = true)
         return FirestoreSyncEntityReconciler(
