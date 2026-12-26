@@ -979,6 +979,8 @@ export async function fetchAllFalModelDescriptors(params: {
     return { kind: 'error', ...falCatalogError(502, 'catalog_pagination_limit') };
 }
 
+export type FalCatalogKeyBranch = 'credential_id' | 'api_key' | 'server_secret';
+
 export async function handleFalModelCatalogRequest(
     req: HttpProxyRequestLike,
     res: HttpProxyResponseLike,
@@ -1001,11 +1003,13 @@ export async function handleFalModelCatalogRequest(
         return;
     }
 
+    let keyBranch: FalCatalogKeyBranch | undefined;
     try {
         let apiKey: string | undefined;
         if (parsed.credentialId !== undefined) {
+            keyBranch = 'credential_id';
             if (!deps.byokStore || !deps.byokKms) {
-                logger.error('fal model catalog: BYOK vault unwired', { uid });
+                logger.error('fal model catalog: BYOK vault unwired', { uid, keyBranch });
                 sendError(res, 500, 'internal', 'Internal error.');
                 return;
             }
@@ -1016,8 +1020,10 @@ export async function handleFalModelCatalogRequest(
             }
             apiKey = await openByokApiKey(deps.byokKms, record);
         } else if (parsed.typedApiKey !== undefined) {
+            keyBranch = 'api_key';
             apiKey = parsed.typedApiKey;
         } else {
+            keyBranch = 'server_secret';
             apiKey = deps.getProviderApiKey()?.trim();
             if (!apiKey) {
                 sendError(res, 503, 'catalog_not_configured', 'fal model catalog is not configured.');
@@ -1039,12 +1045,21 @@ export async function handleFalModelCatalogRequest(
         );
         if (pageOutcome.kind === 'error') {
             if (pageOutcome.reason === 'catalog_upstream_error') {
-                logger.warn('fal model catalog: upstream error', { uid, status: pageOutcome.status });
+                logger.warn('fal model catalog: upstream error', {
+                    uid,
+                    status: pageOutcome.status,
+                    keyBranch,
+                });
+                const isKeyRejected = pageOutcome.status === 401 || pageOutcome.status === 403;
+                if (isKeyRejected && keyBranch !== 'server_secret') {
+                    sendError(res, pageOutcome.status, 'byok_key_rejected', 'Your Fal API key was rejected.');
+                    return;
+                }
                 sendError(res, pageOutcome.status, 'upstream_error', 'Upstream provider error.');
                 return;
             }
             if (pageOutcome.reason === 'catalog_malformed_payload') {
-                logger.warn('fal model catalog: malformed upstream payload', { uid });
+                logger.warn('fal model catalog: malformed upstream payload', { uid, keyBranch });
                 sendError(res, 502, 'upstream_error', 'fal model catalog returned an invalid payload.');
                 return;
             }
@@ -1064,7 +1079,11 @@ export async function handleFalModelCatalogRequest(
             }
             const descriptor = deriveFalModelDescriptor(match);
             if (!descriptor) {
-                logger.warn('fal model catalog: missing OpenAPI schema', { uid, modelId: parsed.modelId });
+                logger.warn('fal model catalog: missing OpenAPI schema', {
+                    uid,
+                    modelId: parsed.modelId,
+                    keyBranch,
+                });
                 sendError(res, 502, 'upstream_error', `fal returned no usable OpenAPI schema for '${parsed.modelId}'.`);
                 return;
             }
@@ -1080,7 +1099,11 @@ export async function handleFalModelCatalogRequest(
                     isRecord(entry)
                         ? nonEmptyString(entry.endpoint_id) ?? nonEmptyString(entry.id) ?? 'unknown'
                         : 'unknown';
-                logger.warn('fal model catalog: missing OpenAPI schema in list', { uid, modelId: entryId });
+                logger.warn('fal model catalog: missing OpenAPI schema in list', {
+                    uid,
+                    modelId: entryId,
+                    keyBranch,
+                });
                 sendError(res, 502, 'upstream_error', `fal returned no usable OpenAPI schema for '${entryId}'.`);
                 return;
             }
@@ -1098,7 +1121,10 @@ export async function handleFalModelCatalogRequest(
         if (res.headersSent) {
             return;
         }
-        logger.error('fal model catalog: unexpected error', { uid });
+        logger.error('fal model catalog: unexpected error', {
+            uid,
+            ...(keyBranch !== undefined ? { keyBranch } : {}),
+        });
         sendError(res, 500, 'internal', 'Internal error.');
     }
 }
