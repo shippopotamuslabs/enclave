@@ -454,6 +454,12 @@ jobs:
     needs: release
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # Least privilege, overriding the workflow-level contents: write
+    # (which only the release job needs): the sweep checks out main
+    # and reads releases/compare data through the API. The Plane key
+    # comes from the repo secret below and is never printed.
+    permissions:
+      contents: read
     env:
       PLANE_API_KEY: ${{ secrets.PLANE_API_KEY }}
       GH_TOKEN: ${{ github.token }}
