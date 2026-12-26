@@ -38,10 +38,46 @@ class EntitlementGateTest {
     }
 
     @Test
-    fun `signed-in unknown entitlement loads instead of paywall`() {
+    fun `signed-in checking entitlement loads instead of paywall`() {
         assertEquals(
             EntitlementGateDisposition.Loading,
-            entitlementGateDisposition(AccountPresence.SignedIn, EntitlementState.Unknown, true),
+            entitlementGateDisposition(AccountPresence.SignedIn, EntitlementState.Checking, true),
+        )
+    }
+
+    @Test
+    fun `signed-in failed entitlement check shows error instead of paywall`() {
+        assertEquals(
+            EntitlementGateDisposition.Error,
+            entitlementGateDisposition(AccountPresence.SignedIn, EntitlementState.Error, true),
+        )
+    }
+
+    @Test
+    fun `downstream entitlement error routes unauthenticated to sign-in and authenticated to subscribe`() {
+        assertEquals(
+            EntitlementRouteTarget.SignIn,
+            routeForEntitlementError(ENTITLEMENT_REQUIRED_ERROR_CODE, isAuthenticated = false),
+        )
+        assertEquals(
+            EntitlementRouteTarget.Subscribe,
+            routeForEntitlementError(ENTITLEMENT_REQUIRED_ERROR_CODE, isAuthenticated = true),
+        )
+        assertEquals(
+            EntitlementRouteTarget.SignIn,
+            routeForEntitlementError(UNAUTHENTICATED_ERROR_CODE, isAuthenticated = true),
+        )
+        assertEquals(
+            EntitlementRouteTarget.SignIn,
+            routeForEntitlementDenial(EntitlementDenial.Unauthenticated, isAuthenticated = true),
+        )
+        assertEquals(
+            EntitlementRouteTarget.Subscribe,
+            routeForEntitlementDenial(EntitlementDenial.SubscriptionRequired, isAuthenticated = true),
+        )
+        assertEquals(
+            null,
+            routeForEntitlementError("rate_limited", isAuthenticated = true),
         )
     }
 

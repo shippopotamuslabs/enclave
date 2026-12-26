@@ -94,6 +94,8 @@ class OnboardingViewModel
             get() = accountDeps.recordAccountPresenceChoiceUseCase
         internal val observeEntitlementStateUseCase: com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
             get() = accountDeps.observeEntitlementStateUseCase
+        internal val retryEntitlementCheckUseCase: com.browntowndev.enclave.application.usecase.security.RetryEntitlementCheckUseCase
+            get() = accountDeps.retryEntitlementCheckUseCase
         internal val vmScope: CoroutineScope
             get() = viewModelScope
         companion object {

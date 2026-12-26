@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.browntowndev.enclave.application.usecase.auth.LogoutUseCase
 import com.browntowndev.enclave.application.usecase.billing.StartCheckoutSessionUseCase
+import com.browntowndev.enclave.application.usecase.security.RetryEntitlementCheckUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -26,6 +27,7 @@ class PaywallViewModel
     constructor(
         private val startCheckoutSessionUseCase: StartCheckoutSessionUseCase,
         private val logoutUseCase: LogoutUseCase,
+        private val retryEntitlementCheckUseCase: RetryEntitlementCheckUseCase,
     ) : ViewModel() {
         private val _uiState = MutableStateFlow(PaywallUiState())
         val uiState: StateFlow<PaywallUiState> = _uiState.asStateFlow()
@@ -34,6 +36,7 @@ class PaywallViewModel
         val checkoutUrlEvents: Flow<String> = checkoutChannel.receiveAsFlow()
 
         private var activeCheckoutRequest = 0
+        private var awaitingCheckoutReturn = false
 
         fun onSubscribeClick() {
             if (_uiState.value.isStartingCheckout) return
@@ -43,6 +46,7 @@ class PaywallViewModel
                 startCheckoutSessionUseCase()
                     .onSuccess { url ->
                         if (request == activeCheckoutRequest) {
+                            awaitingCheckoutReturn = true
                             _uiState.update { it.copy(isStartingCheckout = false) }
                             checkoutChannel.trySend(url)
                         }
@@ -60,11 +64,19 @@ class PaywallViewModel
         }
 
         fun onCheckoutOpenFailed() {
+            awaitingCheckoutReturn = false
             _uiState.update { it.copy(errorMessage = "Could not open checkout. No charge was made. Please try again.") }
+        }
+
+        fun onResume() {
+            if (!awaitingCheckoutReturn) return
+            awaitingCheckoutReturn = false
+            retryEntitlementCheckUseCase()
         }
 
         fun onSignOutClick() {
             activeCheckoutRequest++
+            awaitingCheckoutReturn = false
             while (checkoutChannel.tryReceive().isSuccess) {
                 Unit
             }

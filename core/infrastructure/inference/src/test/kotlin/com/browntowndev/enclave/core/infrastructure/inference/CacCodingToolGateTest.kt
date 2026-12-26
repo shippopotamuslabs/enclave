@@ -331,7 +331,7 @@ class CacCodingToolGateTest {
     @Test
     fun `start soft-fails when entitlement is unknown`() =
         runTest {
-            entitlement.setEntitlementState(EntitlementState.Unknown)
+            entitlement.setEntitlementState(EntitlementState.Checking)
 
             val decision = gate.intercept(call("start_coding_session"), ChatId("chat-1"))
 

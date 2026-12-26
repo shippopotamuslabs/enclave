@@ -171,7 +171,7 @@ class StartCloudSyncListeningUseCaseTest {
     @Test
     fun `Unknown returns Failed without touching CloudSyncPort`() =
         runTest {
-            entitlementPort.setEntitlementState(EntitlementState.Unknown)
+            entitlementPort.setEntitlementState(EntitlementState.Checking)
 
             val result = useCase(uploadLocalFirst = true)
 

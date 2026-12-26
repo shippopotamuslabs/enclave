@@ -6,7 +6,11 @@ import com.browntowndev.enclave.application.qualifier.ApplicationScope
 import com.browntowndev.enclave.core.infrastructure.data.FirebaseAvailability
 import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
 import com.browntowndev.enclave.core.logging.LocalLoggingPort
+import com.browntowndev.enclave.domain.model.entitlement.EntitlementDenial
+import com.browntowndev.enclave.domain.model.entitlement.EntitlementRouteTarget
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import com.browntowndev.enclave.domain.util.Clock
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -27,7 +31,7 @@ import javax.inject.Singleton
  * `users/{uid}/entitlement/stripe` and `users/{uid}/entitlement/override` whenever the
  * FirebaseAuth user changes, and combines the latest snapshots into [EntitlementState].
  *
- * Listener errors surface as [EntitlementState.Unknown] only until the first
+ * Listener errors surface as [EntitlementState.Checking] only until the first
  * resolved reading; after that the last resolved state stands and listeners
  * stay attached so the next good snapshot recovers. A positive
  * [EntitlementState.Entitled] reading seeds the per-uid grace cache, so an
@@ -98,8 +102,14 @@ class FirebaseEntitlementPort
             private const val TAG = "EntitlementPort"
         }
 
-        private val _entitlementState = MutableStateFlow<EntitlementState>(EntitlementState.Unknown)
+        private val _entitlementState = MutableStateFlow<EntitlementState>(EntitlementState.Checking)
         override val entitlementState: StateFlow<EntitlementState> = _entitlementState.asStateFlow()
+
+        override val routeEvents: Flow<EntitlementRouteTarget> = emptyFlow()
+
+        override fun retry(): Unit = Unit
+
+        override fun reportEntitlementDenial(denial: EntitlementDenial): Unit = Unit
 
         private var stripeRegistration: ListenerRegistration? = null
         private var overrideRegistration: ListenerRegistration? = null
@@ -134,7 +144,7 @@ class FirebaseEntitlementPort
 
         private fun onListenerError(message: String) {
             loggingPort.warning(TAG, message)
-            if (!resolved) publish(EntitlementState.Unknown, resolvedValue = false)
+            if (!resolved) publish(EntitlementState.Checking, resolvedValue = false)
         }
 
         private fun cancelRevalidation() {
@@ -196,7 +206,7 @@ class FirebaseEntitlementPort
                 publish(EntitlementState.Entitled(expiryTimeMillis = cached.expiryTimeMillis), resolvedValue = true)
                 scheduleRevalidation(uid = uid, cached = cached, nowMillis = now)
             } else {
-                publish(EntitlementState.Unknown, resolvedValue = false)
+                publish(EntitlementState.Checking, resolvedValue = false)
             }
         }
 
@@ -220,7 +230,7 @@ class FirebaseEntitlementPort
                             monotonicNowMillis = monotonicClock.elapsedRealtimeMillis(),
                         )
                     if (stillValid == null && currentUid == uid) {
-                        publish(EntitlementState.Unknown, resolvedValue = false)
+                        publish(EntitlementState.Checking, resolvedValue = false)
                     }
                 }
         }

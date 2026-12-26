@@ -7,8 +7,9 @@ import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
  *
  * Signed-out and local-only users see no CAC surface. Signed-in users
  * without a subscription hit the same paywall as Settings. Entitled
- * users get the live gateway path. [EntitlementState.Unknown] stays
- * hidden so a transient entitlement read never flashes a paywall.
+ * users get the live gateway path. [EntitlementState.Checking] and
+ * [EntitlementState.Error] stay hidden so a transient entitlement check never
+ * flashes a paywall.
  */
 enum class CacAccess {
     Hidden,
@@ -21,6 +22,7 @@ fun EntitlementState.toCacAccess(): CacAccess =
         is EntitlementState.Entitled -> CacAccess.Live
         EntitlementState.NotEntitled -> CacAccess.Paywall
         EntitlementState.SignedOut,
-        EntitlementState.Unknown,
+        EntitlementState.Checking,
+        EntitlementState.Error,
         -> CacAccess.Hidden
     }

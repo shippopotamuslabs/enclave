@@ -41,7 +41,7 @@ class StartCacSessionUseCaseTest {
     @Test
     fun `unknown entitlement cannot start a session`() =
         runTest {
-            assertStartBlocked(EntitlementState.Unknown)
+            assertStartBlocked(EntitlementState.Checking)
         }
 
     private suspend fun assertStartBlocked(state: EntitlementState) {

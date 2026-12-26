@@ -144,7 +144,8 @@ private fun entitlementLabelOf(entitlement: EntitlementState): String =
     when (entitlement) {
         is EntitlementState.Entitled -> "Entitled"
         EntitlementState.NotEntitled -> "NotEntitled"
-        EntitlementState.Unknown -> "Unknown"
+        EntitlementState.Checking -> "Checking"
+        EntitlementState.Error -> "Error"
         EntitlementState.SignedOut -> "SignedOut"
     }
 

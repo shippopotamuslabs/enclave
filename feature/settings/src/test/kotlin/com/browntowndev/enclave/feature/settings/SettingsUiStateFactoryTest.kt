@@ -448,12 +448,24 @@ class SettingsUiStateFactoryTest {
     }
 
     @Test
+    fun `checking entitlement maps to hidden`() {
+        val state =
+            factory.create(
+                localAssets = emptyList(),
+                defaults = defaultFactoryArgs(),
+                entitlementState = EntitlementState.Checking,
+            )
+
+        assertEquals(SubscriptionUiState.Hidden, state.home.subscription)
+    }
+
+    @Test
     fun `unknown entitlement maps to error`() {
         val state =
             factory.create(
                 localAssets = emptyList(),
                 defaults = defaultFactoryArgs(),
-                entitlementState = EntitlementState.Unknown,
+                entitlementState = EntitlementState.Error,
             )
 
         assertEquals(SubscriptionUiState.Error, state.home.subscription)

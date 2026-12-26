@@ -3,6 +3,7 @@ package com.browntowndev.enclave.presentation
 import app.cash.turbine.test
 import com.browntowndev.enclave.application.usecase.auth.LogoutUseCase
 import com.browntowndev.enclave.application.usecase.billing.StartCheckoutSessionUseCase
+import com.browntowndev.enclave.application.usecase.security.RetryEntitlementCheckUseCase
 import com.browntowndev.enclave.application.usecase.byok.ByokEnabledModelsGuard
 import com.browntowndev.enclave.application.usecase.byok.EnabledModelsGuard
 import com.browntowndev.enclave.application.usecase.byok.GetApiModelAssetsUseCaseImpl
@@ -22,6 +23,7 @@ import com.browntowndev.enclave.core.testing.FakeCleanupRepository
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
+import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort
 import com.browntowndev.enclave.core.testing.FakeLocalEnabledModelsPort
@@ -102,11 +104,29 @@ class PaywallViewModelTest {
 
     private fun viewModel(
         checkoutPort: FakeCheckoutSessionPort = FakeCheckoutSessionPort(),
+        entitlementPort: FakeEntitlementPort = FakeEntitlementPort(),
     ): PaywallViewModel =
         PaywallViewModel(
             startCheckoutSessionUseCase = StartCheckoutSessionUseCase(checkoutPort),
             logoutUseCase = logoutUseCase(),
+            retryEntitlementCheckUseCase = RetryEntitlementCheckUseCase(entitlementPort),
         )
+
+    @Test
+    fun `resume after checkout triggers entitlement retry once`() =
+        runTest {
+            val entitlementPort = FakeEntitlementPort()
+            val viewModel = viewModel(entitlementPort = entitlementPort)
+            viewModel.onResume()
+            assertEquals(0, entitlementPort.retryCount)
+
+            viewModel.onSubscribeClick()
+            advanceUntilIdle()
+            viewModel.onResume()
+            assertEquals(1, entitlementPort.retryCount)
+            viewModel.onResume()
+            assertEquals(1, entitlementPort.retryCount)
+        }
 
     @Test
     fun `subscribe success emits the checkout url as an event`() =

@@ -18,6 +18,7 @@ class CacAccessTest {
     @Test
     fun `signed-out and unknown entitlement hide CAC`() {
         assertEquals(CacAccess.Hidden, EntitlementState.SignedOut.toCacAccess())
-        assertEquals(CacAccess.Hidden, EntitlementState.Unknown.toCacAccess())
+        assertEquals(CacAccess.Hidden, EntitlementState.Checking.toCacAccess())
+        assertEquals(CacAccess.Hidden, EntitlementState.Error.toCacAccess())
     }
 }

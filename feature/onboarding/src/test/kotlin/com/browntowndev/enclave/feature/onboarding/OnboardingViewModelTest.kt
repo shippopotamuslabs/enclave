@@ -444,6 +444,7 @@ class OnboardingViewModelTest {
                     RecordAccountPresenceChoiceUseCase(fakeSettingsRepository),
                 ),
             observeEntitlementStateUseCase = ObserveEntitlementStateUseCase(fakeEntitlementPort),
+            retryEntitlementCheckUseCase = com.browntowndev.enclave.application.usecase.security.RetryEntitlementCheckUseCase(fakeEntitlementPort),
             recordAccountPresenceChoiceUseCase = RecordAccountPresenceChoiceUseCase(fakeSettingsRepository),
         )
 
