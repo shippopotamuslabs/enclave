@@ -48,7 +48,7 @@ class SettingsUsageSpendScreenTest {
         )
 
     @Test
-    fun `TEL_007 settings lifetime view shows provider spend totals`() {
+    fun `TEL_007 settings lifetime view shows provider spend rows`() {
         composeExtension.setContent {
             EnclaveTheme {
                 UsageSpendBottomSheet(
@@ -71,8 +71,9 @@ class SettingsUsageSpendScreenTest {
             }
         }
 
-        composeExtension.onNodeWithTag("usage_spend_period").assertExists()
-        composeExtension.onNodeWithTag("usage_spend_total").assertExists()
+        composeExtension.onNodeWithTag("usage_spend_period").assertDoesNotExist()
+        composeExtension.onNodeWithTag("usage_spend_total").assertDoesNotExist()
+        composeExtension.onNodeWithText("Total spend (local estimate)").assertDoesNotExist()
         composeExtension.onNodeWithText("OpenAI").assertExists()
         composeExtension.onNodeWithText("$0.002500").assertExists()
         composeExtension.onNodeWithText("Anthropic").assertExists()
@@ -84,7 +85,7 @@ class SettingsUsageSpendScreenTest {
     }
 
     @Test
-    fun `ENC_1155 sheet shows provided pool split alongside local estimate`() {
+    fun `ENC_1155 sheet shows provided pool split without local estimate panel`() {
         composeExtension.setContent {
             EnclaveTheme {
                 UsageSpendBottomSheet(
@@ -113,7 +114,10 @@ class SettingsUsageSpendScreenTest {
         composeExtension.onNodeWithText("Includes $0.75 held by a running session").assertExists()
         composeExtension.onNodeWithText("Resets Jan 1").assertExists()
         composeExtension.onNodeWithText("No usage on your own keys this period.").assertExists()
-        composeExtension.onNodeWithText("Total spend (local estimate)").assertExists()
+        composeExtension.onNodeWithTag("usage_spend_empty").assertDoesNotExist()
+        composeExtension.onNodeWithText("No usage recorded").assertDoesNotExist()
+        composeExtension.onNodeWithText("Total spend (local estimate)").assertDoesNotExist()
+        composeExtension.onNodeWithText("Current Month").assertDoesNotExist()
     }
 
     @Test
@@ -137,7 +141,7 @@ class SettingsUsageSpendScreenTest {
         composeExtension.onNodeWithTag("usage_spend_provided").assertExists()
         composeExtension.onNodeWithTag("usage_spend_provided_meter").assertDoesNotExist()
         composeExtension.onNodeWithText("$15.75 used of $50").assertDoesNotExist()
-        composeExtension.onNodeWithText("Total spend (local estimate)").assertExists()
+        composeExtension.onNodeWithText("Total spend (local estimate)").assertDoesNotExist()
     }
 
     @Test
@@ -158,7 +162,29 @@ class SettingsUsageSpendScreenTest {
         }
 
         composeExtension.onNodeWithTag("usage_spend_provided").assertDoesNotExist()
-        composeExtension.onNodeWithTag("usage_spend_total").assertExists()
+        composeExtension.onNodeWithTag("usage_spend_total").assertDoesNotExist()
+    }
+
+    @Test
+    fun `ENC_1138 lifetime view keeps the empty state line`() {
+        composeExtension.setContent {
+            EnclaveTheme {
+                UsageSpendBottomSheet(
+                    state =
+                        UsageSpendSheetUiState(
+                            isVisible = true,
+                            selectedPeriod = UsagePeriodUi.LIFETIME,
+                            totalCostLabel = "$0",
+                            yourKeysRows = emptyList(),
+                            emptyMessage = "No usage recorded",
+                        ),
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeExtension.onNodeWithTag("usage_spend_empty").assertExists()
+        composeExtension.onNodeWithText("No usage recorded").assertExists()
     }
 
     @Test

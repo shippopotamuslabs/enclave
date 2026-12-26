@@ -58,13 +58,22 @@ internal fun ColumnScope.UsageSpendSheetContent(
                 ProvidedUsageSection(section = state.providedUsage)
             }
             YourKeysCard(rows = state.yourKeysRows)
-            UsageSpendTotalsSection(state = state)
         }
 
         UsagePeriodUi.LIFETIME -> {
             ProvidedUsageSection(section = state.providedUsage)
-            UsageSpendTotalsSection(state = state)
             UsageProviderRows(rows = state.providerRows)
+            state.emptyMessage?.let { message ->
+                Text(
+                    text = message,
+                    style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                    color = EnclaveThemeAccessor.colors.textMuted,
+                    modifier =
+                        Modifier
+                            .padding(top = ShippopotamusSpacing.s4)
+                            .testTag("usage_spend_empty"),
+                )
+            }
         }
     }
     UsageMissingCostPanel(state = state)
@@ -97,43 +106,6 @@ private fun UsagePeriodSection(
                 .padding(bottom = ShippopotamusSpacing.s4)
                 .testTag("usage_spend_period_control"),
     )
-    Text(
-        text =
-            when (selectedPeriod) {
-                UsagePeriodUi.LIFETIME -> "Lifetime"
-                UsagePeriodUi.CURRENT_MONTH -> "Current Month"
-            },
-        style = EnclaveThemeAccessor.spec.typography.labelLarge,
-        color = EnclaveThemeAccessor.colors.textMuted,
-        modifier = Modifier.testTag("usage_spend_period"),
-    )
-}
-
-@Composable
-private fun UsageSpendTotalsSection(state: UsageSpendSheetUiState) {
-    EnclaveTelemetryMetricPanel(
-        modifier =
-            Modifier
-                .padding(top = ShippopotamusSpacing.s4)
-                .testTag("usage_spend_total"),
-    ) {
-        EnclaveTelemetryMetricRow(
-            label = "Total spend (local estimate)",
-            value = state.totalCostLabel,
-            testTagSuffix = "total",
-        )
-    }
-    state.emptyMessage?.let { message ->
-        Text(
-            text = message,
-            style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-            color = EnclaveThemeAccessor.colors.textMuted,
-            modifier =
-                Modifier
-                    .padding(top = ShippopotamusSpacing.s4)
-                    .testTag("usage_spend_empty"),
-        )
-    }
 }
 
 @Composable
