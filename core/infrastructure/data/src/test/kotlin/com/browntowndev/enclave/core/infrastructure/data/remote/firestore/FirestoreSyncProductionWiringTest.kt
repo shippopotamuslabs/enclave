@@ -147,6 +147,7 @@ class FirestoreSyncProductionWiringTest {
                         ),
                 )
 
+            assertEquals(0, result.appliedCount)
             assertEquals(5L, result.lastAppliedSequence)
             assertEquals(5L, stateStore.sequence)
             assertEquals(1, loggingPort.exceptionalCalls.size)
@@ -159,7 +160,8 @@ class FirestoreSyncProductionWiringTest {
     fun `retired utility_model doc skips as warning without exceptional failure and completes later collections`() =
         runTest {
             val loggingPort = FakeLoggingPort()
-            val utilityHandler = UtilityModelSyncHandler(testSyncContext(daos = testFirestoreSyncDaos()))
+            val syncContext = testSyncContext(daos = testFirestoreSyncDaos(), loggingPort = loggingPort)
+            val utilityHandler = UtilityModelSyncHandler(syncContext)
             val mediaEntity = StudioMediaEntity(id = "m-1", prompt = "p", mediaUri = "u", mediaType = "IMAGE")
             val mediaAdapter = FakeSyncAdapter<StudioMediaEntity>(collectionPath = "studio_gallery", fromFirestoreResult = mediaEntity)
 
@@ -209,7 +211,7 @@ class FirestoreSyncProductionWiringTest {
             val reconciler =
                 FirestoreSyncEntityReconciler(
                     firestore = firestore,
-                    ctx = testSyncContext(daos = testFirestoreSyncDaos()),
+                    ctx = syncContext,
                     adapterLookup = adapters,
                     localStore = localStore,
                     pendingSyncLookup = FirestoreSyncPendingSyncLookup(database),
@@ -221,6 +223,7 @@ class FirestoreSyncProductionWiringTest {
             assertEquals(1, result.upsertsSkipped)
             assertEquals(1, result.upsertsApplied)
             assertEquals(0, loggingPort.exceptionalCalls.size)
+            assertEquals(0, loggingPort.debugCalls.size)
             assertEquals(
                 1,
                 loggingPort.warningCalls.count { (_, msg) ->

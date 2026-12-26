@@ -56,9 +56,11 @@ internal interface ExpectedSkipSyncAdapter {
 }
 
 /**
- * Typed outcome of a single [EntitySyncAdapter.upsertLocal], surfaced unchanged
- * through the local-store boundary so every caller counts a doc the same way:
- * a handler-level skip and a store-level skip are one counted outcome with one
+ * Typed outcome of decoding and locally applying a single remote document
+ * (across both [EntitySyncAdapter.fromFirestore] in `RoomFirestoreSyncLocalStore`
+ * and [EntitySyncAdapter.upsertLocal]), surfaced unchanged through the
+ * local-store boundary so every caller counts a doc the same way: a
+ * handler-level skip and a store-level skip are one counted outcome with one
  * log shape, never an applied upsert that silently wrote nothing.
  */
 internal sealed interface UpsertLocalOutcome {

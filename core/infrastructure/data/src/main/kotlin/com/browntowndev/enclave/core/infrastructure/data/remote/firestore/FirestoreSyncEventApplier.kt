@@ -125,7 +125,7 @@ internal class FirestoreSyncEventApplier(
         resolutionOrder: List<ResolvedDocument>,
         event: FirestoreSyncEvent,
     ): Boolean {
-        for ((index, doc) in resolutionOrder.withIndex()) {
+        for (doc in resolutionOrder) {
             val originDeviceId =
                 doc.data[SYNC_DEVICE_ID_FIELD] as? String ?: event.deviceId
             val outcome =
@@ -136,7 +136,7 @@ internal class FirestoreSyncEventApplier(
                     eventDeviceId = originDeviceId,
                 )
             reportOutcome(doc, outcome)
-            if (outcome !is UpsertLocalOutcome.Applied && index < resolutionOrder.lastIndex) {
+            if (outcome !is UpsertLocalOutcome.Applied) {
                 return false
             }
         }
@@ -147,20 +147,12 @@ internal class FirestoreSyncEventApplier(
         doc: ResolvedDocument,
         outcome: UpsertLocalOutcome,
     ) {
-        when (outcome) {
-            UpsertLocalOutcome.Applied -> Unit
-            is UpsertLocalOutcome.Skipped ->
-                loggingPort.warning(
-                    FirestoreSyncContext.TAG,
-                    "Skipping ${doc.collectionPath} doc ${doc.entityId} during event apply: ${outcome.reason}",
-                )
-            is UpsertLocalOutcome.DecodeFailed ->
-                loggingPort.recordExceptionalFailure(
-                    tag = FirestoreSyncContext.TAG,
-                    message = outcome.reason,
-                    throwable = IllegalStateException(outcome.reason),
-                )
-        }
+        loggingPort.reportUpsertOutcome(
+            collectionPath = doc.collectionPath,
+            entityId = doc.entityId,
+            phase = "event apply",
+            outcome = outcome,
+        )
     }
 
     private suspend fun applyDelete(event: FirestoreSyncEvent) {
@@ -217,6 +209,29 @@ internal interface FirestoreSyncSourceDocumentStore {
 }
 
 private const val SYNC_DEVICE_ID_FIELD = "_sync_device_id"
+
+/** Single shared reporting policy for [UpsertLocalOutcome] across reconciler and event applier. */
+internal fun LoggingPort.reportUpsertOutcome(
+    collectionPath: String,
+    entityId: String,
+    phase: String,
+    outcome: UpsertLocalOutcome,
+) {
+    when (outcome) {
+        UpsertLocalOutcome.Applied -> Unit
+        is UpsertLocalOutcome.Skipped ->
+            warning(
+                FirestoreSyncContext.TAG,
+                "Skipping $collectionPath doc $entityId during $phase: ${outcome.reason}",
+            )
+        is UpsertLocalOutcome.DecodeFailed ->
+            recordExceptionalFailure(
+                tag = FirestoreSyncContext.TAG,
+                message = outcome.reason,
+                throwable = IllegalStateException(outcome.reason),
+            )
+    }
+}
 
 internal interface FirestoreSyncLocalStore {
     /**

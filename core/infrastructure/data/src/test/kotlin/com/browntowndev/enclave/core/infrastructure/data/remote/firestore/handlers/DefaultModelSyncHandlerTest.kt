@@ -95,7 +95,7 @@ class DefaultModelSyncHandlerTest {
             )
         assertNotNull(valid)
         assertEquals("api-1", valid?.apiConfigId?.value)
-        assertTrue(loggingPort.warningCalls.any { it.second.contains("FAST") })
+        assertTrue(loggingPort.warningCalls.isEmpty())
     }
 
     @Test
@@ -123,8 +123,11 @@ class DefaultModelSyncHandlerTest {
                     mapOf("local_config_id" to "local-1", "api_config_id" to "api-1"),
                 ),
             )
-        invalidDocs.forEach { snapshot -> assertNull(handler.fromFirestore(snapshot)) }
-        assertEquals(invalidDocs.size, loggingPort.warningCalls.size)
+        invalidDocs.forEach { snapshot ->
+            assertNull(handler.fromFirestore(snapshot))
+            assertTrue(!handler.isExpectedSkip(snapshot))
+        }
+        assertTrue(loggingPort.warningCalls.isEmpty())
     }
 
     private fun captureUseCase(
@@ -245,6 +248,9 @@ class DefaultModelSyncHandlerTest {
                 )
 
             assertNull(handler.fromFirestore(snapshot))
+            assertTrue(handler.isExpectedSkip(snapshot))
+            assertTrue(!handler.isExpectedSkip(doc("DEFAULT", mapOf("api_config_id" to "api-1", "updated_at" to 7L))))
+            assertTrue(handler.isExpectedSkip(doc("FUTURE_SLOT_NEW_FK", mapOf("future_fk" to "x", "updated_at" to 7L))))
             handler.deleteLocal("FUTURE_SLOT")
             assertTrue(loggingPort.warningCalls.any { it.second.contains("FUTURE_SLOT") })
         }

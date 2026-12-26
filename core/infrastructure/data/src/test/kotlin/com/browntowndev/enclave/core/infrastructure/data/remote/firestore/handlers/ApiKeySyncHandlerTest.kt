@@ -200,6 +200,35 @@ class ApiKeySyncHandlerTest {
         }
     }
 
+    @Test
+    fun `fromFirestore throws SensitivePersistenceLockedException when vault locks during decrypt`() {
+        val delegate =
+            com.browntowndev.enclave.core.testing.FakeCryptoManagerPort().apply {
+                hasCachedKeyValue = true
+            }
+        val cryptoManager =
+            object : com.browntowndev.enclave.application.port.security.CryptoManagerPort by delegate {
+                override fun decrypt(
+                    ciphertext: ByteArray,
+                    aad: ByteArray?,
+                ): Result<String> {
+                    delegate.hasCachedKeyValue = false
+                    return Result.failure(IllegalStateException("No DEK cached"))
+                }
+            }
+        val handler =
+            ApiKeySyncHandler(
+                testSyncContext(
+                    apiKeyManager = testApiKeyManager(),
+                    cryptoManager = cryptoManager,
+                ),
+            )
+
+        assertThrows(SensitivePersistenceLockedException::class.java) {
+            handler.fromFirestore(mockApiKeyDocument("media-main"))
+        }
+    }
+
     private fun mockApiKeyDocument(alias: String): DocumentSnapshot {
         val doc = mockk<DocumentSnapshot>(relaxed = true)
         every { doc.id } returns alias

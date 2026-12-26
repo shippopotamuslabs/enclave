@@ -106,19 +106,15 @@ internal open class FirestoreSyncEntityReconciler(
                     }
                 when (outcome) {
                     UpsertLocalOutcome.Applied -> applied += 1
-                    is UpsertLocalOutcome.Skipped -> {
+                    is UpsertLocalOutcome.Skipped,
+                    is UpsertLocalOutcome.DecodeFailed,
+                    -> {
                         skipped += 1
-                        loggingPort.warning(
-                            FirestoreSyncContext.TAG,
-                            "Skipping $collectionPath doc ${document.id} during reconciliation: ${outcome.reason}",
-                        )
-                    }
-                    is UpsertLocalOutcome.DecodeFailed -> {
-                        skipped += 1
-                        loggingPort.recordExceptionalFailure(
-                            tag = FirestoreSyncContext.TAG,
-                            message = outcome.reason,
-                            throwable = IllegalStateException(outcome.reason),
+                        loggingPort.reportUpsertOutcome(
+                            collectionPath = collectionPath,
+                            entityId = document.id,
+                            phase = "reconciliation",
+                            outcome = outcome,
                         )
                     }
                 }

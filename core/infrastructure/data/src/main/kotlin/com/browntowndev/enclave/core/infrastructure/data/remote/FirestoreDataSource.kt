@@ -807,7 +807,7 @@ private suspend fun completedReplayPageResult(
     outcomeLastApplied: Long,
     hasMore: Boolean,
 ): CloudSyncEventReplayResult? {
-    if (retriedAfterRecovery && eventsApplied == 0 && pageIsNotEmpty) return null
+    if (retriedAfterRecovery && outcomeLastApplied <= lastApplied && pageIsNotEmpty) return null
     if (outcomeLastApplied > lastApplied) {
         syncStateStore.setLastAppliedSequence(userId, outcomeLastApplied)
     }

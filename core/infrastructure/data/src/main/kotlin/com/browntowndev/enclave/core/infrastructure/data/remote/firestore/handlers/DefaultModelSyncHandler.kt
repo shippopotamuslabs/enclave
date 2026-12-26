@@ -41,26 +41,15 @@ internal class DefaultModelSyncHandler(
             "deleted" to local.deleted,
         )
 
-    override fun isExpectedSkip(doc: DocumentSnapshot): Boolean {
-        val ids = delegate.decodeIds(doc)
-        val fkCount =
-            listOf(ids.localConfigId, ids.apiConfigId, ids.ttsProviderId, ids.mediaProviderId, ids.liveVoiceProviderId)
-                .count { it != null }
-        if (delegate.invalidReasonFor(ids = ids, fkCount = fkCount) != null) return false
-        return resolveDefaultModelType(doc.id, doc.getBoolean("deleted") ?: false) == null
-    }
+    override fun isExpectedSkip(doc: DocumentSnapshot): Boolean =
+        resolveDefaultModelType(doc.id, doc.getBoolean("deleted") ?: false) == null
 
     override fun fromFirestore(doc: DocumentSnapshot): DefaultModelEntity? {
         val ids = delegate.decodeIds(doc)
         val fkCount =
             listOf(ids.localConfigId, ids.apiConfigId, ids.ttsProviderId, ids.mediaProviderId, ids.liveVoiceProviderId)
                 .count { it != null }
-        val invalidReason = delegate.invalidReasonFor(ids = ids, fkCount = fkCount)
-        if (invalidReason != null) {
-            ctx.loggingPort.warning(
-                FirestoreSyncContext.TAG,
-                "Skipping invalid DefaultModel document ${doc.id}: $invalidReason",
-            )
+        if (delegate.invalidReasonFor(ids = ids, fkCount = fkCount) != null) {
             return null
         }
         // ENC-659 legacy tolerance (read path only): a live FAST document
@@ -68,18 +57,10 @@ internal class DefaultModelSyncHandler(
         // FAST row so it can never wipe the DEFAULT assignment (B-1). A
         // THINKING document decodes as THINKING and is captured into its
         // enabled set by upsertLocal instead of being stored as an
-        // assignment. Unknown future document ids are skipped with a
-        // warning rather than throwing, so one such document cannot kill
-        // every sync.
+        // assignment. Unknown future document ids are skipped by the outer
+        // boundary with a warning rather than throwing.
         val deleted = doc.getBoolean("deleted") ?: false
-        val modelType =
-            resolveDefaultModelType(doc.id, deleted) ?: run {
-                ctx.loggingPort.warning(
-                    FirestoreSyncContext.TAG,
-                    "Skipping DefaultModel document ${doc.id}: unknown model type",
-                )
-                return null
-            }
+        val modelType = resolveDefaultModelType(doc.id, deleted) ?: return null
         return DefaultModelEntity(
             modelType = modelType,
             localConfigId = ids.localConfigId,

@@ -163,6 +163,42 @@ class FirestoreSyncEntityReconcilerSourceTest {
         }
 
     @Test
+    fun `reconciliation records one exceptional failure for DecodeFailed and continues remaining collections`() =
+        runTest {
+            val localStore = RecordingSyncLocalStore()
+            localStore.upsertOutcome = { collectionPath, _ ->
+                if (collectionPath == "api_model_configs") {
+                    UpsertLocalOutcome.DecodeFailed("failed to decode api_model_configs/bad-doc from Firestore")
+                } else {
+                    UpsertLocalOutcome.Applied
+                }
+            }
+            val loggingPort = FakeLoggingPort()
+            val reconciler =
+                reconcilerWithSnapshots(
+                    snapshotsByPath =
+                        mapOf(
+                            "users/user-1/api_credentials" to
+                                snapshotOf(listOf(document("cred-1", mapOf("provider" to "OPENAI")))),
+                            "users/user-1/api_model_configs" to
+                                snapshotOf(listOf(document("bad-doc", emptyMap()))),
+                            "users/user-1/default_models" to
+                                snapshotOf(listOf(document("default-1", emptyMap()))),
+                        ),
+                    localStore = localStore,
+                    loggingPort = loggingPort,
+                )
+
+            val result = reconciler.reconcileFromCloudEntitySources("user-1")
+
+            assertEquals(2, result.upsertsApplied)
+            assertEquals(1, result.upsertsSkipped)
+            assertEquals(1, loggingPort.exceptionalCalls.size)
+            assertTrue(loggingPort.exceptionalCalls.single().message.contains("api_model_configs/bad-doc"))
+            assertTrue(loggingPort.warningCalls.none { (_, msg) -> msg.contains("bad-doc") })
+        }
+
+    @Test
     fun `reconciliation propagates a non-constraint doc failure instead of skipping it`() =
         runTest {
             val localStore = RecordingSyncLocalStore()
