@@ -386,7 +386,14 @@ private fun EnabledModelsLocalOnlyList(
         if (state.localModels.isEmpty()) {
             item(key = "enabled-models-empty") {
                 Text(
-                    text = enabledModelsEmptyText(state),
+                    // Same total-zero guard as sourceTabEmptyText (ENC-1159):
+                    // nothing configured is not a filter result.
+                    text =
+                        if (state.localTotalCount == 0) {
+                            "No local models configured."
+                        } else {
+                            enabledModelsEmptyText(state)
+                        },
                     style = EnclaveThemeAccessor.spec.typography.bodyMedium,
                     color = EnclaveThemeAccessor.colors.textMuted,
                 )
