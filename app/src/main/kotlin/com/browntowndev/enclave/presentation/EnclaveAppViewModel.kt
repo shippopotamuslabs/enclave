@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.stateIn
 import javax.inject.Inject
 
@@ -40,6 +41,16 @@ enum class EntitlementGatePresentation {
     Paywall,
     Admit,
 }
+
+enum class EntitlementRouteEvent {
+    SignIn,
+}
+
+internal fun EntitlementRouteTarget.toPresentationEventOrNull(): EntitlementRouteEvent? =
+    when (this) {
+        EntitlementRouteTarget.SignIn -> EntitlementRouteEvent.SignIn
+        EntitlementRouteTarget.Subscribe -> null
+    }
 
 internal fun EntitlementGateDisposition.toPresentation(): EntitlementGatePresentation =
     when (this) {
@@ -77,7 +88,8 @@ class EnclaveAppViewModel
         observeOnboardingCompletedUseCase: ObserveOnboardingCompletedUseCase,
         val errorHandler: ViewModelErrorHandler,
     ) : ViewModel() {
-        val entitlementRouteEvents: Flow<EntitlementRouteTarget> = entitlementGateUseCases.observeRouteEvents()
+        val entitlementRouteEvents: Flow<EntitlementRouteEvent> =
+            entitlementGateUseCases.observeRouteEvents().mapNotNull { it.toPresentationEventOrNull() }
 
         fun onRetryEntitlementClick() {
             entitlementGateUseCases.retryCheck()

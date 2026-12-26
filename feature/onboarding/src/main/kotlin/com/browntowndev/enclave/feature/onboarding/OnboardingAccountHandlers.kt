@@ -149,15 +149,15 @@ internal class OnboardingAccountCoordinator(
 }
 
 /**
- * Upper bound for the plan refresh spinner. The entitlement port exposes only
- * a StateFlow fed by live Firestore listeners (no re-query/refresh API), so
- * a manual refresh cannot force a new reading: the spinner clears on the
- * next collector emission, or when this timeout elapses with none.
+ * Upper bound for the plan refresh spinner. Triggering a manual refresh calls
+ * `retryEntitlementCheckUseCase()`; the spinner clears on the next entitlement
+ * emission, or when this timeout elapses with none.
  */
 internal const val PLAN_REFRESH_TIMEOUT_MILLIS = 3_000L
 
 /**
- * Manual plan refresh for webhook lag: show Checking until the next entitlement emission (or timeout).
+ * Manual plan refresh for webhook lag: re-runs `checkEntitlement` and shows
+ * Checking until the next entitlement emission (or timeout).
  *
  * Each tap takes a new generation token and cancels the prior tap's timeout
  * job. An emission clears the spinner without cancelling the pending
@@ -169,6 +169,7 @@ fun OnboardingViewModel.onRefreshEntitlement() {
     planRefreshTimeoutJob?.cancel()
     val generation = ++planRefreshGeneration
     mutableUiStateFlow().update { it.copy(isRefreshingPlan = true) }
+    retryEntitlementCheckUseCase()
     planRefreshTimeoutJob =
         vmScope.launch {
             delay(PLAN_REFRESH_TIMEOUT_MILLIS)

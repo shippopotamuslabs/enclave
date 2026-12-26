@@ -1,13 +1,15 @@
 package com.browntowndev.enclave.core.testing
 
 import com.browntowndev.enclave.application.port.repository.EntitlementPort
+import com.browntowndev.enclave.domain.model.entitlement.EntitlementDenial
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementRouteTarget
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
-import com.browntowndev.enclave.domain.model.entitlement.routeForEntitlementError
+import com.browntowndev.enclave.domain.model.entitlement.routeForEntitlementDenial
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 
 /** In-memory [EntitlementPort] fake. Defaults to [EntitlementState.Checking]. */
 class FakeEntitlementPort(
@@ -17,23 +19,23 @@ class FakeEntitlementPort(
     private val mutableEntitlementState = MutableStateFlow(initialState)
     override val entitlementState: StateFlow<EntitlementState> = mutableEntitlementState
 
-    private val mutableRouteEvents = MutableSharedFlow<EntitlementRouteTarget>(extraBufferCapacity = 4)
-    override val routeEvents: Flow<EntitlementRouteTarget> = mutableRouteEvents
+    private val routeEventChannel = Channel<EntitlementRouteTarget>(Channel.BUFFERED)
+    override val routeEvents: Flow<EntitlementRouteTarget> = routeEventChannel.receiveAsFlow()
 
     var retryCount: Int = 0
         private set
 
-    override fun retry() {
+    override fun retry(): Unit {
         retryCount++
     }
 
-    override fun reportEntitlementError(errorCode: String?) {
-        val target = routeForEntitlementError(errorCode, isAuthenticated()) ?: return
+    override fun reportEntitlementDenial(denial: EntitlementDenial): Unit {
+        val target = routeForEntitlementDenial(denial, isAuthenticated())
         when (target) {
             EntitlementRouteTarget.Subscribe -> mutableEntitlementState.value = EntitlementState.NotEntitled
             EntitlementRouteTarget.SignIn -> mutableEntitlementState.value = EntitlementState.SignedOut
         }
-        mutableRouteEvents.tryEmit(target)
+        routeEventChannel.trySend(target)
     }
 
     fun setEntitlementState(state: EntitlementState) {
@@ -41,6 +43,6 @@ class FakeEntitlementPort(
     }
 
     fun emitRouteEvent(target: EntitlementRouteTarget) {
-        mutableRouteEvents.tryEmit(target)
+        routeEventChannel.trySend(target)
     }
 }

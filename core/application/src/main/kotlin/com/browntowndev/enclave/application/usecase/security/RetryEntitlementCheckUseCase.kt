@@ -8,5 +8,5 @@ class RetryEntitlementCheckUseCase
     constructor(
         private val entitlementPort: EntitlementPort,
     ) {
-        operator fun invoke() = entitlementPort.retry()
+        operator fun invoke(): Unit = entitlementPort.retry()
     }

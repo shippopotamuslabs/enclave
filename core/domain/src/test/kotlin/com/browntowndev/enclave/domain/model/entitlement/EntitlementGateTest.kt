@@ -64,6 +64,18 @@ class EntitlementGateTest {
             routeForEntitlementError(ENTITLEMENT_REQUIRED_ERROR_CODE, isAuthenticated = true),
         )
         assertEquals(
+            EntitlementRouteTarget.SignIn,
+            routeForEntitlementError(UNAUTHENTICATED_ERROR_CODE, isAuthenticated = true),
+        )
+        assertEquals(
+            EntitlementRouteTarget.SignIn,
+            routeForEntitlementDenial(EntitlementDenial.Unauthenticated, isAuthenticated = true),
+        )
+        assertEquals(
+            EntitlementRouteTarget.Subscribe,
+            routeForEntitlementDenial(EntitlementDenial.SubscriptionRequired, isAuthenticated = true),
+        )
+        assertEquals(
             null,
             routeForEntitlementError("rate_limited", isAuthenticated = true),
         )

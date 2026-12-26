@@ -6,7 +6,11 @@ import com.browntowndev.enclave.application.qualifier.ApplicationScope
 import com.browntowndev.enclave.core.infrastructure.data.FirebaseAvailability
 import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
 import com.browntowndev.enclave.core.logging.LocalLoggingPort
+import com.browntowndev.enclave.domain.model.entitlement.EntitlementDenial
+import com.browntowndev.enclave.domain.model.entitlement.EntitlementRouteTarget
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import com.browntowndev.enclave.domain.util.Clock
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -100,6 +104,12 @@ class FirebaseEntitlementPort
 
         private val _entitlementState = MutableStateFlow<EntitlementState>(EntitlementState.Checking)
         override val entitlementState: StateFlow<EntitlementState> = _entitlementState.asStateFlow()
+
+        override val routeEvents: Flow<EntitlementRouteTarget> = emptyFlow()
+
+        override fun retry(): Unit = Unit
+
+        override fun reportEntitlementDenial(denial: EntitlementDenial): Unit = Unit
 
         private var stripeRegistration: ListenerRegistration? = null
         private var overrideRegistration: ListenerRegistration? = null

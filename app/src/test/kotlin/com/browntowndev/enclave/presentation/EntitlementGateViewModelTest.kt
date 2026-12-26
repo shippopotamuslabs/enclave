@@ -16,7 +16,7 @@ import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.testing.theme.FakeThemePreferencesPort
-import com.browntowndev.enclave.domain.model.entitlement.EntitlementRouteTarget
+import com.browntowndev.enclave.domain.model.entitlement.EntitlementDenial
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.map
@@ -114,7 +114,7 @@ class EntitlementGateViewModelTest {
                 )
             authedVm.uiState.map { it.entitlementGate }.test {
                 assertEquals(EntitlementGatePresentation.Admit, awaitItem())
-                authedPort.reportEntitlementError("entitlement_required")
+                authedPort.reportEntitlementDenial(EntitlementDenial.SubscriptionRequired)
                 assertEquals(EntitlementGatePresentation.Paywall, awaitItem())
                 cancelAndIgnoreRemainingEvents()
             }
@@ -127,8 +127,21 @@ class EntitlementGateViewModelTest {
                     settingsPort = FakeSettingsPort(SettingsData(onboardingCompleted = true)),
                 )
             unauthedVm.entitlementRouteEvents.test {
-                unauthedPort.reportEntitlementError("entitlement_required")
-                assertEquals(EntitlementRouteTarget.SignIn, awaitItem())
+                unauthedPort.reportEntitlementDenial(EntitlementDenial.SubscriptionRequired)
+                assertEquals(EntitlementRouteEvent.SignIn, awaitItem())
+                cancelAndIgnoreRemainingEvents()
+            }
+
+            val revokedPort = FakeEntitlementPort(EntitlementState.Entitled(), isAuthenticated = { true })
+            val revokedVm =
+                viewModel(
+                    authManager = FakeAuthManager(AuthState.Authenticated(user)),
+                    entitlementPort = revokedPort,
+                    settingsPort = FakeSettingsPort(SettingsData(onboardingCompleted = true)),
+                )
+            revokedVm.entitlementRouteEvents.test {
+                revokedPort.reportEntitlementDenial(EntitlementDenial.Unauthenticated)
+                assertEquals(EntitlementRouteEvent.SignIn, awaitItem())
                 cancelAndIgnoreRemainingEvents()
             }
         }
