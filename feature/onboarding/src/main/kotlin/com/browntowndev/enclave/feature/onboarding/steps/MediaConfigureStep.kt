@@ -37,7 +37,7 @@ fun MediaConfigureStep(
     val draft = mediaState.draft
     Column(modifier = modifier.fillMaxSize()) {
         ConfigureStepHeader(
-            title = "Media Generation Models",
+            title = "Media (BYOK)",
             onBack = onBack,
         )
 

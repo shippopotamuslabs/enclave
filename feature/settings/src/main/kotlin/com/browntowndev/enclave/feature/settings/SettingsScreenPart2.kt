@@ -118,7 +118,7 @@ internal fun LazyListScope.settingsAdvancedItem(advanced: SettingsAdvancedCallba
                 modifier = Modifier.testTag("live_voice_row"),
             )
             EnclaveNavRow(
-                title = "Media Generation Models",
+                title = "Media (BYOK)",
                 subtitle = "Manage Image and Video generation APIs",
                 icon = Icons.Default.Palette,
                 onClick = { advanced.onShowMediaProvidersSheet(true) },

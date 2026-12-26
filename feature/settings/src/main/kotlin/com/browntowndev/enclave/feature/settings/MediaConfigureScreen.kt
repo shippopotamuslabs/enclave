@@ -88,7 +88,7 @@ fun MediaConfigureScreen(
         )
 
     EnclaveProviderConfigureScaffold(
-        title = "Media Generation Models",
+        title = "Media (BYOK)",
         saveText = "Save Media Provider",
         saveEnabled = isSaveEnabled,
         onNavigateBack = onNavigateBack,
