@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.application.port.inference
 
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
+import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 import com.browntowndev.enclave.domain.model.inference.AgentContextReference
 import com.browntowndev.enclave.domain.model.inference.AgentLoopConfig
 import com.browntowndev.enclave.domain.model.inference.AgentLoopHostCallbacks
@@ -104,6 +105,8 @@ sealed interface AgentLoopEvent {
 
     data class Failed(
         val message: String,
+        val cause: Throwable? = null,
+        val failureKind: ChatInferenceFailureKind? = null,
     ) : AgentLoopEvent
 
     /** Rust scheduled a transient model API retry for the in-flight model turn. */

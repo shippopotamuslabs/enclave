@@ -11,6 +11,8 @@ import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.domain.model.chat.AccumulatedMessages
 import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.chat.ChatInferenceErrorCategory
+import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 import com.browntowndev.enclave.domain.model.chat.ChatResponseMode
 import com.browntowndev.enclave.domain.model.chat.Content
 import com.browntowndev.enclave.domain.model.chat.Message
@@ -240,12 +242,11 @@ class ChatViewModelSendHappyPathTest {
                                     MessageSnapshot(
                                         messageId = MessageId("assistant-failed"),
                                         modelType = ModelType.DEFAULT,
-                                        content =
-                                            "Sorry, something went wrong. Please try again.\n\n" +
-                                                "Error: Agent loop failed: tier=pipeline, " +
-                                                "reason=Projected prompt exceeds hard ceiling",
+                                        content = "",
                                         thinkingRaw = "",
                                         isComplete = true,
+                                        failureErrorCategory = ChatInferenceErrorCategory.PROMPT_TOO_LARGE,
+                                        failureKind = ChatInferenceFailureKind.PROMPT_TOO_LARGE,
                                     ),
                             ),
                     ),

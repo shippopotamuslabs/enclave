@@ -4,6 +4,7 @@ package com.browntowndev.enclave.core.agent
 
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.inference.AgentContextReference
+import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 import com.browntowndev.enclave.domain.model.inference.AgentLoopConfig
 import com.browntowndev.enclave.domain.model.inference.AgentLoopHostCallbacks
 import com.browntowndev.enclave.domain.model.inference.AgentLoopSessionContext
@@ -91,10 +92,22 @@ class RustAgentEngineAdapter
                     io = config.io.toFfi(),
                 )
             } catch (e: AgentException) {
-                send(AgentLoopEvent.Failed("Failed to create agent session: ${e.message ?: e.toString()}"))
+                send(
+                    AgentLoopEvent.Failed(
+                        message = "Failed to create agent session: ${e.message ?: e.toString()}",
+                        cause = e,
+                        failureKind = mapAgentExceptionKind(e),
+                    ),
+                )
                 null
             } catch (e: IllegalArgumentException) {
-                send(AgentLoopEvent.Failed("Invalid agent tool configuration: ${e.message}"))
+                send(
+                    AgentLoopEvent.Failed(
+                        message = "Invalid agent tool configuration: ${e.message}",
+                        cause = e,
+                        failureKind = ChatInferenceFailureKind.AGENT_INTERNAL,
+                    ),
+                )
                 null
             }
         }

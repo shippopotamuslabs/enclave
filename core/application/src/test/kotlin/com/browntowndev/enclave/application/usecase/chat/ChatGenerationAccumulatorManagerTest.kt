@@ -17,7 +17,9 @@ import com.browntowndev.enclave.domain.model.chat.Mode
 import com.browntowndev.enclave.domain.model.chat.WebSearchSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.PipelineStep
+import com.browntowndev.enclave.domain.model.error.AgentFailureException
 import com.browntowndev.enclave.domain.model.error.InferenceBusyException
+import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
 import com.browntowndev.enclave.domain.telemetry.TelemetryTestFixtures
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -603,17 +605,13 @@ class ChatGenerationAccumulatorManagerTest {
             val result =
                 manager.reduce(
                     MessageGenerationState.Failed(
-                        error =
-                            RuntimeException(
-                                "Agent loop failed: Model API unavailable: stream ended unexpectedly (attempts=3)",
-                            ),
-                        modelType = ModelType.FAST,
+                        error = ProvidedInferenceException.StreamEndedUnexpectedly(),
+                        modelType = ModelType.DEFAULT,
                     ),
                 )
 
             val snapshot = result.messages.getValue(MessageId("assistant"))
             assertFalse(snapshot.content.contains("temporarily unavailable"))
-            assertFalse(snapshot.content.contains("attempts=3"))
             assertEquals(ChatInferenceErrorCategory.TRANSPORT_FAILURE, snapshot.failureErrorCategory)
             assertEquals(ChatInferenceFailureKind.TRANSPORT_FAILURE, snapshot.failureKind)
             assertNull(snapshot.failureProviderDetail)
@@ -621,7 +619,7 @@ class ChatGenerationAccumulatorManagerTest {
         }
 
     @Test
-    fun `failed guardrail retry exhaustion records provider reset detail as data`() =
+    fun `failed rate limited exception records typed classification without provider detail`() =
         runTest {
             val manager =
                 ChatGenerationAccumulatorManager(
@@ -630,28 +628,22 @@ class ChatGenerationAccumulatorManagerTest {
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
                     chatRepository = FakeChatPort(),
-                    clock = SystemClock(),)
+                    clock = SystemClock(),
+                )
 
             val result =
                 manager.reduce(
                     MessageGenerationState.Failed(
-                        error =
-                            RuntimeException(
-                                "Agent loop failed: Guardrail exceeded: model_api_retries_exhausted: " +
-                                    "RateLimitException: 429: Weekly/Monthly Limit Exhausted. " +
-                                    "Your limit will reset at 2026-06-21 05:51:46",
-                            ),
-                        modelType = ModelType.FAST,
+                        error = ProvidedInferenceException.RateLimited(),
+                        modelType = ModelType.DEFAULT,
                     ),
                 )
 
             val snapshot = result.messages.getValue(MessageId("assistant"))
             assertEquals(ChatInferenceErrorCategory.RATE_LIMITED, snapshot.failureErrorCategory)
             assertEquals(ChatInferenceFailureKind.RATE_LIMITED, snapshot.failureKind)
-            assertTrue(snapshot.failureProviderDetail.orEmpty().contains("Weekly/Monthly Limit Exhausted"))
-            assertTrue(snapshot.failureProviderDetail.orEmpty().contains("2026-06-21 05:51:46"))
-            assertFalse(snapshot.failureProviderDetail.orEmpty().contains("model_api_retries_exhausted"))
-            assertFalse(snapshot.content.contains("Weekly/Monthly Limit Exhausted"))
+            assertNull(snapshot.failureProviderDetail)
+            assertEquals("", snapshot.content)
             assertEquals(MessageState.COMPLETE, snapshot.messageState)
         }
 
@@ -665,17 +657,14 @@ class ChatGenerationAccumulatorManagerTest {
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
                     chatRepository = FakeChatPort(),
-                    clock = SystemClock(),)
+                    clock = SystemClock(),
+                )
 
             val result =
                 manager.reduce(
                     MessageGenerationState.Failed(
-                        error =
-                            RuntimeException(
-                                "Compaction failed (tier=pipeline): " +
-                                    "Projected prompt exceeds hard ceiling",
-                            ),
-                        modelType = ModelType.FAST,
+                        error = AgentFailureException(ChatInferenceFailureKind.PROMPT_TOO_LARGE, "too large"),
+                        modelType = ModelType.DEFAULT,
                     ),
                 )
 
@@ -686,7 +675,7 @@ class ChatGenerationAccumulatorManagerTest {
         }
 
     @Test
-    fun `failed state without error message classifies generic and bakes nothing`() =
+    fun `blocked state records TOOL_BLOCKED and writes no error text to content`() =
         runTest {
             val manager =
                 ChatGenerationAccumulatorManager(
@@ -695,19 +684,44 @@ class ChatGenerationAccumulatorManagerTest {
                     userMessageId = MessageId("user"),
                     defaultAssistantMessageId = MessageId("assistant"),
                     chatRepository = FakeChatPort(),
-                    clock = SystemClock(),)
+                    clock = SystemClock(),
+                )
+
+            val result =
+                manager.reduce(
+                    MessageGenerationState.Blocked(reason = "policy_denied", modelType = ModelType.DEFAULT),
+                )
+
+            val snapshot = result.messages.getValue(MessageId("assistant"))
+            assertEquals(ChatInferenceFailureKind.TOOL_BLOCKED, snapshot.failureKind)
+            assertEquals("", snapshot.content)
+        }
+
+    @Test
+    fun `failed state without recognized error classifies UNKNOWN with correlation id and bakes nothing`() =
+        runTest {
+            val manager =
+                ChatGenerationAccumulatorManager(
+                    mode = Mode.DEFAULT,
+                    chatId = ChatId("chat"),
+                    userMessageId = MessageId("user"),
+                    defaultAssistantMessageId = MessageId("assistant"),
+                    chatRepository = FakeChatPort(),
+                    clock = SystemClock(),
+                )
 
             val result =
                 manager.reduce(
                     MessageGenerationState.Failed(
-                        error = RuntimeException(),
-                        modelType = ModelType.FAST,
+                        error = RuntimeException("raw internal detail"),
+                        modelType = ModelType.DEFAULT,
                     ),
                 )
 
             val snapshot = result.messages.getValue(MessageId("assistant"))
             assertEquals(ChatInferenceErrorCategory.GENERIC, snapshot.failureErrorCategory)
-            assertEquals(ChatInferenceFailureKind.GENERIC, snapshot.failureKind)
+            assertEquals(ChatInferenceFailureKind.UNKNOWN, snapshot.failureKind)
+            assertEquals(true, snapshot.failureCorrelationId?.matches(Regex("^[0-9A-F]{4}-[0-9A-F]{4}$")))
             assertEquals("", snapshot.content)
         }
 
@@ -724,18 +738,18 @@ class ChatGenerationAccumulatorManagerTest {
                     clock = SystemClock(),
                 )
 
-            manager.reduce(MessageGenerationState.GeneratingText("partial answer", ModelType.FAST))
+            manager.reduce(MessageGenerationState.GeneratingText("partial answer", ModelType.DEFAULT))
             val result =
                 manager.reduce(
                     MessageGenerationState.Failed(
                         error = RuntimeException(),
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                     ),
                 )
 
             val snapshot = result.messages.getValue(MessageId("assistant"))
             assertEquals("partial answer", snapshot.content)
-            assertEquals(ChatInferenceFailureKind.GENERIC, snapshot.failureKind)
+            assertEquals(ChatInferenceFailureKind.UNKNOWN, snapshot.failureKind)
             assertTrue(
                 snapshot.transcriptSegments
                     .filterIsInstance<MessageTranscriptSegment.AssistantText>()

@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.agent
 
+import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.AgentContextReference
@@ -87,7 +88,10 @@ class AgentEngineActionDriverTest {
                         host = host,
                     ).toList()
 
-            assertEquals(AgentLoopEvent.Failed("Model stopped before completion: max_tokens"), events.last())
+            val failed = events.last() as AgentLoopEvent.Failed
+            assertEquals("Model stopped before completion: max_tokens", failed.message)
+            assertEquals(ChatInferenceFailureKind.AGENT_INTERNAL, failed.failureKind)
+            assertEquals(AgentException.Internal::class.java, failed.cause?.javaClass)
             assertEquals(0, events.count { it == AgentLoopEvent.Finished })
         }
 
