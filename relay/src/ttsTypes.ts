@@ -1,15 +1,9 @@
-/**
- * Shared provider-agnostic TTS session contract for the speech relay (ENC-1112).
- *
- * `xaiClient`, `openaiTtsClient`, and `googleTtsClient` all implement this
- * interface so `session.ts` routes solely on the server-resolved vault
- * provider without branching on wire behavior per provider.
- */
-
 export type TtsProvider = "xai" | "openai" | "google";
 
+export type TtsAudioFormat = "mp3" | "pcm16_24k";
+
 export type TtsSessionEvents = {
-  onReady: () => void;
+  onReady: (format?: TtsAudioFormat) => void;
   onAudio: (chunk: Buffer) => void;
   onDone: () => void;
   /** Terminal failure; `reason` is a stable client-safe code. */

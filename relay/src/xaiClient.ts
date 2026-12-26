@@ -20,6 +20,7 @@
  * natively without PCM configuration.
  */
 import WebSocket from "ws";
+import type { TtsSession, TtsSessionEvents, TtsSessionFactory } from "./ttsTypes";
 import { UPSTREAM_MAX_PAYLOAD_BYTES, XAI_HANDSHAKE_TIMEOUT_MS } from "./upstreamLimits";
 
 export { UPSTREAM_MAX_PAYLOAD_BYTES, XAI_HANDSHAKE_TIMEOUT_MS };
@@ -34,24 +35,11 @@ export const XAI_TTS_BIT_RATE = 128_000;
  */
 export const DEFAULT_XAI_VOICE = "eve";
 
-export type XaiSessionEvents = {
-  onReady: () => void;
-  onAudio: (mp3: Buffer) => void;
-  onDone: () => void;
-  /** Terminal failure; `reason` is a stable client-safe code. */
-  onError: (reason: string) => void;
-};
+export type XaiSessionEvents = TtsSessionEvents;
 
-export interface XaiSession {
-  sendText: (text: string) => void;
-  /** Tear the session down immediately; no done frame is produced. */
-  abort: () => void;
-}
+export type XaiSession = TtsSession;
 
-export type XaiSessionFactory = (
-  args: { apiKey: string; voice: string },
-  events: XaiSessionEvents,
-) => XaiSession;
+export type XaiSessionFactory = TtsSessionFactory;
 
 /** Build the upstream URL exactly as `XAiTtsWebSocket.buildUrl(Mp3)` does. */
 export function buildXaiTtsUrl(voice: string): string {
@@ -88,7 +76,7 @@ export const createXaiSessionAt =
     };
 
     socket.on("open", () => {
-      events.onReady();
+      events.onReady("mp3");
     });
 
     socket.on("message", (data: WebSocket.RawData) => {

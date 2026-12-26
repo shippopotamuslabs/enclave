@@ -1,34 +1,23 @@
-/**
- * Google Gemini TTS adapter for the speech relay (ENC-1112).
- *
- * Calls `POST https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent`
- * with the user's vault-decrypted `x-goog-api-key` header. Gemini TTS
- * returns base64 raw PCM 16-bit 24 kHz mono audio; the relay emits it
- * in bounded binary chunks and signals `format: "pcm16_24k"` on the
- * `ready` frame so the client plays it directly (or wraps it in WAV
- * for Media3/batch) without ever knowing which provider ran.
- *
- * Provider error bodies, API keys, and utterance text are never
- * propagated or logged — failures surface as stable reason codes.
- */
 import {
-  emitChunkedAudio,
-  MAX_TTS_AUDIO_BYTES,
-  TTS_AUDIO_CHUNK_BYTES,
-} from "./openaiTtsClient";
+  cancelBody,
+  createHttpTtsSessionFactory,
+  invokeOnAudioGuarded,
+  PayloadTooLargeError,
+  readBoundedBytes,
+  UpstreamStreamError,
+  type HttpTtsOptions,
+} from "./ttsHttp";
 import type { TtsSessionFactory } from "./ttsTypes";
 
 export const GOOGLE_TTS_BASE_URL = "https://generativelanguage.googleapis.com/v1beta";
-/** Existing default matching Android `TtsProviderPolicy.defaultModelId(GOOGLE)`. */
 export const DEFAULT_GOOGLE_TTS_MODEL = "gemini-3.1-flash-tts-preview";
-/** Existing legacy fallback voice matching Android `GoogleTtsService`. */
 const GOOGLE_LEGACY_FALLBACK_VOICE = "Puck";
+const GOOGLE_MODEL_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+const STRICT_BASE64_PATTERN = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+const JSON_OVERHEAD_BYTES = 64 * 1024;
 
-export type GoogleTtsOptions = {
+export type GoogleTtsOptions = HttpTtsOptions & {
   baseUrl?: string;
-  fetchImpl?: typeof fetch;
-  chunkBytes?: number;
-  maxAudioBytes?: number;
 };
 
 type GeminiGenerateContentResponse = {
@@ -43,38 +32,57 @@ type GeminiGenerateContentResponse = {
   }>;
 };
 
+function isValidGoogleModel(model: string): boolean {
+  return GOOGLE_MODEL_PATTERN.test(model) && !model.includes("..");
+}
+
 function resolveGoogleVoice(voice: string): string {
-  // Mirrors Android GoogleTtsService: legacy "languageCode:voiceName"
-  // Cloud TTS format falls back to the Gemini default voice.
+  // Legacy "languageCode:voiceName" Cloud TTS ids are incompatible with Gemini AI Studio keys.
   return voice.includes(":") ? GOOGLE_LEGACY_FALLBACK_VOICE : voice;
 }
 
+function extractInlineAudioBase64(payload: GeminiGenerateContentResponse): string | undefined {
+  const parts = payload.candidates?.[0]?.content?.parts;
+  if (!Array.isArray(parts)) return undefined;
+  for (const part of parts) {
+    const data = part?.inlineData?.data;
+    if (typeof data === "string" && data.length > 0) {
+      return data;
+    }
+  }
+  return undefined;
+}
+
+function decodeStrictBase64(raw: string, maxAudioBytes: number): Buffer {
+  const compact = raw.replace(/\s+/g, "");
+  if (compact.length === 0 || !STRICT_BASE64_PATTERN.test(compact)) {
+    throw new UpstreamStreamError();
+  }
+  if (Math.ceil((compact.length * 3) / 4) > maxAudioBytes + 3) {
+    throw new PayloadTooLargeError();
+  }
+  const bytes = Buffer.from(compact, "base64");
+  if (bytes.length === 0 || bytes.length > maxAudioBytes) {
+    throw new PayloadTooLargeError();
+  }
+  return bytes;
+}
+
+/** Google Gemini TTS adapter emitting chunked 24 kHz PCM16 audio. */
 export function createGoogleTtsSessionAt(
   options: GoogleTtsOptions = {},
 ): TtsSessionFactory {
   const baseUrl = (options.baseUrl ?? GOOGLE_TTS_BASE_URL).replace(/\/+$/, "");
-  const fetchImpl = options.fetchImpl ?? fetch;
-  const chunkBytes = options.chunkBytes ?? TTS_AUDIO_CHUNK_BYTES;
-  const maxAudioBytes = options.maxAudioBytes ?? MAX_TTS_AUDIO_BYTES;
-
-  return (args, events) => {
-    const controller = new AbortController();
-    let settled = false;
-    let started = false;
-
-    const fail = (reason: string) => {
-      if (settled) return;
-      settled = true;
-      controller.abort();
-      events.onError(reason);
-    };
-
-    const run = async (text: string) => {
-      try {
-        const model = (args.model?.trim() || DEFAULT_GOOGLE_TTS_MODEL);
-        const url = `${baseUrl}/models/${encodeURIComponent(model)}:generateContent`;
-        const response = await fetchImpl(url, {
-          method: "POST",
+  return createHttpTtsSessionFactory(
+    {
+      format: "pcm16_24k",
+      buildRequest: (args, text) => {
+        const model = args.model?.trim() || DEFAULT_GOOGLE_TTS_MODEL;
+        if (!isValidGoogleModel(model)) {
+          return null;
+        }
+        return {
+          url: `${baseUrl}/models/${encodeURIComponent(model)}:generateContent`,
           headers: {
             "x-goog-api-key": args.apiKey,
             "Content-Type": "application/json",
@@ -92,58 +100,27 @@ export function createGoogleTtsSessionAt(
               },
             },
           }),
-          signal: controller.signal,
-        });
-        if (!response.ok) {
-          void response.body?.cancel().catch(() => {});
-          fail("provider-unavailable");
-          return;
-        }
-        const payload = (await response.json()) as GeminiGenerateContentResponse;
-        const base64Data = payload.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
-        if (typeof base64Data !== "string" || base64Data.length === 0) {
-          fail("provider-unavailable");
-          return;
-        }
-        // Reject oversized payloads before decoding the base64 buffer.
-        if (Math.ceil((base64Data.length * 3) / 4) > maxAudioBytes + 3) {
-          fail("provider-unavailable");
-          return;
-        }
-        const pcmBytes = Buffer.from(base64Data, "base64");
-        if (pcmBytes.length === 0 || pcmBytes.length > maxAudioBytes) {
-          fail("provider-unavailable");
-          return;
-        }
-        emitChunkedAudio(pcmBytes, chunkBytes, () => settled, events.onAudio);
-        if (!settled) {
-          settled = true;
-          events.onDone();
-        }
-      } catch {
-        fail("provider-unavailable");
-      }
-    };
-
-    queueMicrotask(() => {
-      if (!settled) {
-        events.onReady();
-      }
-    });
-
-    return {
-      sendText: (text: string) => {
-        if (settled || started) return;
-        started = true;
-        void run(text);
+        };
       },
-      abort: () => {
-        if (settled) return;
-        settled = true;
-        controller.abort();
+      handleResponse: async (response, ctx) => {
+        const maxJsonBytes = Math.ceil((ctx.maxAudioBytes * 4) / 3) + JSON_OVERHEAD_BYTES;
+        const contentLength = Number(response.headers.get("content-length"));
+        if (Number.isFinite(contentLength) && contentLength > maxJsonBytes) {
+          await cancelBody(response.body);
+          throw new PayloadTooLargeError();
+        }
+        const rawBytes = await readBoundedBytes(response.body, maxJsonBytes);
+        const payload = JSON.parse(rawBytes.toString("utf8")) as GeminiGenerateContentResponse;
+        const base64Data = extractInlineAudioBase64(payload);
+        if (!base64Data) {
+          throw new UpstreamStreamError();
+        }
+        const pcmBytes = decodeStrictBase64(base64Data, ctx.maxAudioBytes);
+        invokeOnAudioGuarded(pcmBytes, ctx.chunkBytes, ctx.isSettled, ctx.onAudio);
       },
-    };
-  };
+    },
+    options,
+  );
 }
 
 export const createGoogleTtsSession: TtsSessionFactory = createGoogleTtsSessionAt();
