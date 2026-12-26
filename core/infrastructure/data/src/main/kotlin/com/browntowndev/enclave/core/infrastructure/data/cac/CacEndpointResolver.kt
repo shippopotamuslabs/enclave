@@ -57,12 +57,18 @@ class CacEndpointResolver
                     } catch (_: URISyntaxException) {
                         return null
                     }
-                val scheme = uri.scheme?.takeIf { it.isNotBlank() } ?: return null
-                val authority = uri.authority?.takeIf { it.isNotBlank() } ?: return null
+                val scheme = uri.scheme?.takeIf { it.isNotBlank() }
+                val authority = uri.authority?.takeIf { it.isNotBlank() }
+                if (scheme == null || authority == null || !uri.isValidDashboardOrigin()) return null
                 return "$scheme://$authority"
             }
-            return gatewayUrlProvider.gatewayUrl()
+            return gatewayUrlProvider.gatewayUrl()?.takeIf { it.isNotBlank() }
         }
+
+        private fun URI.isValidDashboardOrigin(): Boolean =
+            scheme?.lowercase() in setOf("http", "https") &&
+                !host.isNullOrBlank() &&
+                (port == -1 || port in 1..MAX_PORT)
 
         /** Dashboard bearer (ENC-1024): fetch failure → TransportIo, signed-out → NotConfigured. */
         internal suspend fun dashboardBearerToken(): String {
@@ -93,5 +99,9 @@ class CacEndpointResolver
         override suspend fun effectiveEndpointUrlOrNull(): String? {
             daemonOverrideProvider.override()?.let { return it.mcpUrl }
             return gatewayUrlProvider.gatewayUrl()
+        }
+
+        private companion object {
+            const val MAX_PORT = 65535
         }
     }

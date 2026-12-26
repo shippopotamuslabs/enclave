@@ -91,6 +91,34 @@ class CacEndpointResolverTest {
         assertNull(resolver.dashboardBaseUrl())
     }
 
+    @Test
+    fun `dashboard base url is null for non-http scheme override`() {
+        daemonOverride = CacEndpoint(mcpUrl = "ftp://daemon.test:21/mcp", bearerToken = "debug-password")
+
+        assertNull(resolver.dashboardBaseUrl())
+    }
+
+    @Test
+    fun `dashboard base url is null for out-of-range port override`() {
+        daemonOverride = CacEndpoint(mcpUrl = "https://daemon.test:99999/mcp", bearerToken = "debug-password")
+
+        assertNull(resolver.dashboardBaseUrl())
+    }
+
+    @Test
+    fun `dashboard base url is null for port zero override`() {
+        daemonOverride = CacEndpoint(mcpUrl = "https://daemon.test:0/mcp", bearerToken = "debug-password")
+
+        assertNull(resolver.dashboardBaseUrl())
+    }
+
+    @Test
+    fun `dashboard base url is null for blank gateway url`() {
+        gatewayUrl = ""
+
+        assertNull(resolver.dashboardBaseUrl())
+    }
+
     private companion object {
         const val TEST_GATEWAY_URL = "https://us-central1-test-project.cloudfunctions.net/cacGateway"
     }
