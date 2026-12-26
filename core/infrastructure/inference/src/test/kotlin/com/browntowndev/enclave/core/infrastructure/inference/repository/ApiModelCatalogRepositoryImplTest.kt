@@ -429,7 +429,33 @@ class ApiModelCatalogRepositoryImplTest {
         }
 
     @Test
-    fun `fetchModels wraps token acquisition failure as NETWORK_ERROR`() =
+    fun `fetchModels wraps IOException token acquisition failure as NETWORK_ERROR`() =
+        runTest {
+            val failure = java.io.IOException("offline")
+            val throwingTokenPort =
+                object : com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort {
+                    override suspend fun idToken(): String? = throw failure
+                }
+            val repo =
+                ApiModelCatalogRepositoryImpl(
+                    tokenPort = throwingTokenPort,
+                    endpointsPort = com.browntowndev.enclave.core.testing.FakeProvidedEndpointsPort(),
+                    loggingPort = com.browntowndev.enclave.core.testing.FakeLoggingPort(),
+                    okHttpClient = OkHttpClient(),
+                )
+            val err =
+                runCatching { repo.fetchModels(ApiProvider.FAL, credential = "") }.exceptionOrNull()
+                    as com.browntowndev.enclave.application.port.repository.ApiModelCatalogException
+            assertEquals(
+                com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode.NETWORK_ERROR,
+                err.errorCode,
+            )
+            assertTrue(err.cause is java.io.IOException)
+            assertEquals("offline", err.cause?.message)
+        }
+
+    @Test
+    fun `fetchModels wraps unexpected token acquisition failure as UPSTREAM_ERROR`() =
         runTest {
             val failure = IllegalStateException("token refresh failed")
             val throwingTokenPort =
@@ -447,7 +473,7 @@ class ApiModelCatalogRepositoryImplTest {
                 runCatching { repo.fetchModels(ApiProvider.FAL, credential = "") }.exceptionOrNull()
                     as com.browntowndev.enclave.application.port.repository.ApiModelCatalogException
             assertEquals(
-                com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode.NETWORK_ERROR,
+                com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode.UPSTREAM_ERROR,
                 err.errorCode,
             )
             assertTrue(err.cause is IllegalStateException)

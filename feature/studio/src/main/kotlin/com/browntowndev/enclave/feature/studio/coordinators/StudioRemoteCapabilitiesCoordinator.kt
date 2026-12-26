@@ -103,11 +103,10 @@ class StudioRemoteCapabilitiesCoordinator
 
         private fun reportCatalogFailure(failure: CapabilitiesDiagnostic.CatalogFailure) {
             val errorType = failure.errorCode.toOperationErrorType()
-            val userMessage = failure.errorCode.toUserMessage()
             if (failure.errorCode.isExpectedRejection()) {
                 errorHandler.handleExpected(
                     operationName = OPERATION_NAME,
-                    userMessage = userMessage,
+                    userMessage = failure.errorCode.toUserMessage(),
                     cause = failure.cause,
                     errorType = errorType,
                     devMessage = failure.message,
@@ -118,7 +117,6 @@ class StudioRemoteCapabilitiesCoordinator
                     cause = failure.cause,
                     errorType = errorType,
                     devMessage = failure.message,
-                    userMessage = userMessage,
                 )
             }
         }
@@ -160,6 +158,8 @@ class StudioRemoteCapabilitiesCoordinator
             when (this) {
                 ApiModelCatalogErrorCode.UNAUTHENTICATED ->
                     "Couldn't load model options. Using defaults. Sign in and try again."
+                ApiModelCatalogErrorCode.NOT_ENTITLED ->
+                    "Couldn't load model options. Using defaults. Check your plan in Settings."
                 ApiModelCatalogErrorCode.NETWORK_ERROR ->
                     "Couldn't load model options. Using defaults. Check your connection and try again."
                 ApiModelCatalogErrorCode.INVALID_CREDENTIAL ->

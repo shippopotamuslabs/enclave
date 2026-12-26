@@ -261,13 +261,31 @@ private suspend fun acquireToken(tokenPort: ProvidedInferenceTokenPort): String?
         tokenPort.idToken()
     } catch (e: CancellationException) {
         throw e
-    } catch (e: Exception) {
+    } catch (e: IOException) {
         throw ApiModelCatalogException(
             errorCode = ApiModelCatalogErrorCode.NETWORK_ERROR,
             message = "Failed to acquire auth token for model discovery: ${e.message}",
             cause = e,
         )
+    } catch (e: Exception) {
+        throw ApiModelCatalogException(
+            errorCode = classifyTokenFailure(e),
+            message = "Failed to acquire auth token for model discovery: ${e.message}",
+            cause = e,
+        )
     }
+
+private fun classifyTokenFailure(error: Throwable): ApiModelCatalogErrorCode {
+    var current: Class<*>? = error.javaClass
+    while (current != null) {
+        when (current.name) {
+            "com.google.firebase.FirebaseNetworkException" -> return ApiModelCatalogErrorCode.NETWORK_ERROR
+            "com.google.firebase.auth.FirebaseAuthException" -> return ApiModelCatalogErrorCode.UNAUTHENTICATED
+        }
+        current = current.superclass
+    }
+    return ApiModelCatalogErrorCode.UPSTREAM_ERROR
+}
 
 private fun parseRootObjectOrThrow(
     text: String,
