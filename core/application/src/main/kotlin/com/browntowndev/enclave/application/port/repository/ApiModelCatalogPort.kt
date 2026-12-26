@@ -10,7 +10,7 @@ data class ApiModelCatalogResult(
 )
 
 /**
- * Live BYOK model discovery (ENC-1035): [credential] is either a just-typed
+ * Live BYOK model discovery: [credential] is either a just-typed
  * key, a vault marker alias (`vaulted:<credentialId>`), or blank when a
  * server-held secret serves the catalog.
  */
@@ -29,15 +29,17 @@ interface ApiModelCatalogPort {
     ): DiscoveredApiModel?
 }
 
-/** Returns a just-typed key, a vaulted credential marker, or blank for non-vault aliases. */
+/** Returns a just-typed key, a valid vaulted credential marker, or blank for non-vault aliases. */
 fun resolveCatalogCredential(
     currentApiKey: String,
     credentialAlias: String?,
-): String =
-    when {
-        currentApiKey.isNotBlank() -> currentApiKey
-        credentialAlias != null &&
-            ByokVaultCredentialMarker.vaultCredentialIdFromAlias(credentialAlias) != null ->
-            credentialAlias
-        else -> ""
+): String {
+    if (currentApiKey.isNotBlank()) return currentApiKey
+    val trimmedAlias = credentialAlias?.trim().orEmpty()
+    if (trimmedAlias.startsWith(ByokVaultCredentialMarker.ALIAS_PREFIX)) {
+        val vaultId = ByokVaultCredentialMarker.vaultCredentialIdFromAlias(trimmedAlias)
+        require(vaultId != null) { "Malformed vaulted credential alias." }
+        return trimmedAlias
     }
+    return ""
+}

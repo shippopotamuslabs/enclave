@@ -1,10 +1,10 @@
 package com.browntowndev.enclave.application.usecase.byok
 
-import com.browntowndev.enclave.domain.model.inference.ApiProvider
-import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
+import javax.inject.Inject
 import com.browntowndev.enclave.application.port.repository.ApiModelCatalogPort
 import com.browntowndev.enclave.application.port.repository.resolveCatalogCredential
-import javax.inject.Inject
+import com.browntowndev.enclave.domain.model.inference.ApiProvider
+import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 
 interface FetchApiProviderModelDetailUseCase {
     suspend operator fun invoke(

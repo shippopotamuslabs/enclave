@@ -217,7 +217,7 @@ class ImageGenerationPortImplTest {
             // visible degradation, not silent — one warning naming the
             // model and the flat default, then generation proceeds.
             val falProvider =
-                provider(ApiProvider.FAL, modelName = "vendor/custom")
+                provider(ApiProvider.FAL, modelName = "vendor/custom", credentialAlias = "vaulted:cred-secret")
                     .copy(tasks = setOf(MediaTask.EDIT_IMAGE))
             mediaProviderRepository.emitProviders(listOf(falProvider))
             falAdapter.result = Result.success(listOf("fal".toByteArray()))
@@ -234,7 +234,9 @@ class ImageGenerationPortImplTest {
             assertTrue(warning.second.contains("descriptor unavailable"))
             assertTrue(warning.second.contains("vendor/custom"))
             assertTrue(warning.second.contains("flat image_url default"))
-            assertEquals("", apiModelCatalog.fetchModelCalls.single().credential)
+            assertTrue(!warning.second.contains("vaulted:cred-secret"))
+            assertTrue(!warning.second.contains("cred-secret"))
+            assertEquals("vaulted:cred-secret", apiModelCatalog.fetchModelCalls.single().credential)
         }
 
     @Test
@@ -242,7 +244,7 @@ class ImageGenerationPortImplTest {
         runTest {
             // ENC-950 fix round: a failed schema lookup must not be
             // swallowed silently — it logs model/provider/error-message
-            // (never the api key) and generation proceeds with the
+            // (never credential identifiers) and generation proceeds with the
             // adapter's flat default (null descriptor).
             val falProvider =
                 provider(ApiProvider.FAL, modelName = "vendor/custom")
@@ -263,6 +265,7 @@ class ImageGenerationPortImplTest {
             assertTrue(warning.second.contains("vendor/custom"))
             assertTrue(warning.second.contains("boom"))
             assertEquals("", apiModelCatalog.fetchModelCalls.single().credential)
+            assertTrue(!warning.second.contains("alias"))
         }
 
     @Test

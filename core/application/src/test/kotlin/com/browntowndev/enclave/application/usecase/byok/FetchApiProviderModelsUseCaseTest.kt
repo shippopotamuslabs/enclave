@@ -1,14 +1,14 @@
 package com.browntowndev.enclave.application.usecase.byok
 
-import com.browntowndev.enclave.core.testing.FakeApiModelCatalogPort
-import com.browntowndev.enclave.domain.model.inference.ApiProvider
-import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
-import com.browntowndev.enclave.application.port.repository.ApiModelCatalogResult
-import com.browntowndev.enclave.application.port.repository.resolveCatalogCredential
-import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlinx.coroutines.test.runTest
+import com.browntowndev.enclave.application.port.repository.ApiModelCatalogResult
+import com.browntowndev.enclave.application.port.repository.resolveCatalogCredential
+import com.browntowndev.enclave.core.testing.FakeApiModelCatalogPort
+import com.browntowndev.enclave.domain.model.inference.ApiProvider
+import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 
 class FetchApiProviderModelsUseCaseTest {
     private val apiModelCatalog = FakeApiModelCatalogPort()
@@ -65,9 +65,40 @@ class FetchApiProviderModelsUseCaseTest {
 
             assertEquals(listOf(DiscoveredApiModel(id = "fal-ai/flux/dev")), catalog.models)
             assertEquals(
-                listOf(FakeApiModelCatalogPort.FetchModelsCall(ApiProvider.FAL, "", null)),
+                listOf(FakeApiModelCatalogPort.FetchModelsCall(provider = ApiProvider.FAL, credential = "", baseUrl = null)),
                 apiModelCatalog.fetchModelsCalls,
             )
+        }
+
+    @Test
+    fun `malformed vaulted alias throws instead of falling back to blank`() {
+        assertFailsWith<IllegalArgumentException> {
+            resolveCatalogCredential(currentApiKey = "", credentialAlias = "vaulted:")
+        }
+        assertFailsWith<IllegalArgumentException> {
+            resolveCatalogCredential(currentApiKey = "", credentialAlias = "vaulted:   ")
+        }
+        assertEquals(
+            "vaulted:cred-1",
+            resolveCatalogCredential(currentApiKey = "", credentialAlias = " vaulted:cred-1 "),
+        )
+    }
+
+    @Test
+    fun `non-fal model detail rejects legacy non-vault alias without calling catalog`() =
+        runTest {
+            val detailUseCase = FetchApiProviderModelDetailUseCaseImpl(apiModelCatalog = apiModelCatalog)
+
+            assertFailsWith<IllegalArgumentException> {
+                detailUseCase(
+                    provider = ApiProvider.OPENAI,
+                    modelId = "gpt-5",
+                    currentApiKey = "",
+                    credentialAlias = "legacy-alias",
+                    baseUrl = null,
+                )
+            }
+            assertEquals(emptyList(), apiModelCatalog.fetchModelCalls)
         }
 
     @Test
