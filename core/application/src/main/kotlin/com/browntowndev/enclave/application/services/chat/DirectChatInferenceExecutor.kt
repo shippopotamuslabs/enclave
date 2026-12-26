@@ -28,6 +28,7 @@ import com.browntowndev.enclave.application.usecase.chat.ChatInferenceRequestPre
 import com.browntowndev.enclave.application.usecase.chat.TurnContextContributors
 import com.browntowndev.enclave.application.usecase.chat.TurnContextDependencies
 import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -149,6 +150,7 @@ open class DirectChatInferenceExecutor
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
+                    reportIfEntitlementError(e)
                     emitInferenceFailureState(e, modelType)
                 }
             }.flowOn(ioDispatcher)
@@ -201,6 +203,7 @@ open class DirectChatInferenceExecutor
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
+                    reportIfEntitlementError(e)
                     emitInferenceFailureState(e, modelType)
                 }
             }.flowOn(ioDispatcher)
@@ -242,6 +245,12 @@ open class DirectChatInferenceExecutor
 
         override fun stop() {
             onDeviceInferenceCancellation.cancelActiveGeneration()
+        }
+
+        private fun reportIfEntitlementError(error: Exception) {
+            if (error is ProvidedInferenceException.EntitlementRequired) {
+                entitlementPort.reportEntitlementError(error.code)
+            }
         }
 
     }

@@ -19,6 +19,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.rememberNavController
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
+import com.browntowndev.enclave.domain.model.entitlement.EntitlementRouteTarget
 import com.browntowndev.enclave.feature.download.DownloadPlanRefresher
 import com.browntowndev.enclave.presentation.navigation.EnclaveNavGraph
 import com.browntowndev.enclave.presentation.navigation.Routes
@@ -109,6 +110,11 @@ fun EnclaveApp(
         val navController = rememberNavController()
         val scope = rememberCoroutineScope()
 
+        EntitlementRouteEffect(
+            viewModel = viewModel,
+            onNavigateToSignIn = { navController.navigate(Routes.ONBOARDING) { launchSingleTop = true } },
+        )
+
         val paywallViewModel: PaywallViewModel = hiltViewModel()
         val onShowSnackbar: (String, String?, (() -> Unit)?) -> Unit =
             { message, actionLabel, onActionClick -> showEnclaveSnackbar(scope, snackbarHostState, message, actionLabel, onActionClick) }
@@ -173,6 +179,20 @@ private fun SharedChatDeepLinkEffect(
         } else {
             handlers.markHandled(intent)
             handlers.onHandleDeepLink(intent)
+        }
+    }
+}
+
+@Composable
+private fun EntitlementRouteEffect(
+    viewModel: EnclaveAppViewModel,
+    onNavigateToSignIn: () -> Unit,
+) {
+    LaunchedEffect(viewModel) {
+        viewModel.entitlementRouteEvents.collect { target ->
+            if (target == EntitlementRouteTarget.SignIn) {
+                onNavigateToSignIn()
+            }
         }
     }
 }

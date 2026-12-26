@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.inference.media
 
 import com.browntowndev.enclave.application.port.inference.ProvidedEndpointsPort
 import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
+import com.browntowndev.enclave.application.port.repository.EntitlementPort
 import com.browntowndev.enclave.core.infrastructure.inference.ProvidedHttpErrorKind
 import com.browntowndev.enclave.core.infrastructure.inference.ProvidedHttpSupport
 import com.browntowndev.enclave.core.logging.LoggingPort
@@ -40,6 +41,7 @@ open class ProvidedMediaClient
         private val endpointsPort: ProvidedEndpointsPort,
         private val loggingPort: LoggingPort,
         private val okHttpClient: OkHttpClient,
+        private val entitlementPort: EntitlementPort,
     ) {
         open suspend fun postResult(
             functionName: String,
@@ -110,6 +112,7 @@ open class ProvidedMediaClient
                                 else -> "upstream_error"
                             }
                     }
+            entitlementPort.reportEntitlementError(code)
             val message = info.message.takeIf { it.isNotBlank() } ?: "request failed with HTTP $statusCode"
             return IllegalStateException("Media generation failed ($code): $message")
         }
