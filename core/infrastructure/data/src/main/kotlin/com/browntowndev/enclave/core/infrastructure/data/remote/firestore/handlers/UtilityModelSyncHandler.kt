@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handl
 
 import com.browntowndev.enclave.core.infrastructure.data.local.UtilityModelEntity
 import com.browntowndev.enclave.core.infrastructure.data.remote.EntitySyncAdapter
+import com.browntowndev.enclave.core.infrastructure.data.remote.ExpectedSkipSyncAdapter
 import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncContext
 import com.browntowndev.enclave.domain.model.config.UtilityModelId
@@ -11,7 +12,8 @@ import com.google.firebase.firestore.DocumentSnapshot
 
 internal class UtilityModelSyncHandler(
     private val ctx: FirestoreSyncContext,
-) : EntitySyncAdapter<UtilityModelEntity> {
+) : EntitySyncAdapter<UtilityModelEntity>,
+    ExpectedSkipSyncAdapter {
     override val collectionPath = "utility_models"
 
     override suspend fun claimPending() = ctx.daos.utilityModelsDao.claimPending()
@@ -35,15 +37,16 @@ internal class UtilityModelSyncHandler(
             "deleted" to local.deleted,
         )
 
+    override fun isExpectedSkip(doc: DocumentSnapshot): Boolean {
+        val rawType = doc.getString("utility_type")
+        return !rawType.isNullOrBlank() && UtilityType.fromApiValue(rawType) == null
+    }
+
     override fun fromFirestore(doc: DocumentSnapshot): UtilityModelEntity? {
         val utilityType = UtilityType.fromApiValue(doc.getString("utility_type"))
         if (utilityType == null) {
             // Dead entries (e.g. image_safety_classifier, removed in ENC-317)
-            // can still exist in Firestore; skip them instead of failing sync.
-            ctx.loggingPort.debug(
-                FirestoreSyncContext.TAG,
-                "UtilityModel ${doc.id}: skipping doc with unknown utility_type",
-            )
+            // can still exist in Firestore; outer boundaries log the skip once.
             return null
         }
         return UtilityModelEntity(
