@@ -34,10 +34,9 @@ import java.io.IOException
  * check must precede body building exactly as before the extraction), the
  * request-body envelope ([wrapRequestBody] — identity for Provided, the
  * BYOK credential envelope for BYOK proxy), and the HTTP-error mapping
- * ([mapHttpError] — the two clients deliberately speak different error
- * vocabularies: BYOK maps gate codes by string so a passed-through
- * upstream 401 is never mistaken for a signed-out session, while Provided
- * maps by the shared status/code kind).
+ * ([mapHttpError] — both clients share code-only [mapProxyErrorByCode],
+ * with BYOK excluding Provided-only billing/key codes so a provider error
+ * can never trigger Enclave Cloud plan or provisioning copy).
  */
 internal abstract class ProvidedProxyInferenceServiceBase(
     protected val tokenPort: ProvidedInferenceTokenPort,

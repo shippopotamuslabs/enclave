@@ -92,11 +92,18 @@ class ChatTurnErrorCensusTest {
 
     @Test
     fun `combined acceptance - provider down adds no assistant msg and offers Pick another model`() {
-        val (projected, notice) = projectFailure(ProvidedInferenceException.Upstream(502, "upstream_error"))
+        val (projected, notice) = projectFailure(ProvidedInferenceException.Upstream(502, "provided_upstream_error"))
         assertEquals(listOf(userId), projected.messages.map { it.id })
         assertEquals("This model is unavailable", notice.title)
         assertEquals(ChatTurnErrorAction.PICK_ANOTHER_MODEL, notice.action)
         assertFalse(notice.title.contains("502"))
+
+        val (modelProjected, modelNotice) =
+            projectFailure(ProvidedInferenceException.Upstream(404, "provided_model_not_found"))
+        assertEquals(listOf(userId), modelProjected.messages.map { it.id })
+        assertEquals("This model isn't available", modelNotice.title)
+        assertEquals(ChatTurnErrorAction.PICK_ANOTHER_MODEL, modelNotice.action)
+        assertFalse(modelNotice.title.contains("key", ignoreCase = true))
     }
 
     @Test

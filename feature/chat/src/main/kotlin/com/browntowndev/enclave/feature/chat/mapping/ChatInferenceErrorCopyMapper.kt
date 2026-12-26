@@ -19,6 +19,7 @@ object ChatInferenceErrorCopyMapper {
     )
 
     private const val MODEL_STOPPED_TITLE = "The response didn't finish"
+    private const val MODEL_UNAVAILABLE_TITLE = "This model is unavailable"
     private const val PARTIAL_TEXT_NOTE = " Your partial text stays above."
 
     private val GENERIC_COPY =
@@ -37,7 +38,7 @@ object ChatInferenceErrorCopyMapper {
 
     private val PROVIDER_DOWN_COPY =
         Copy(
-            title = "This model is unavailable",
+            title = MODEL_UNAVAILABLE_TITLE,
             body = "The provider couldn't respond right now. Pick another model to continue.",
             action = ChatTurnErrorAction.PICK_ANOTHER_MODEL,
         )
@@ -144,6 +145,42 @@ object ChatInferenceErrorCopyMapper {
                     title = "That action was blocked",
                     body = "Retry or adjust your request.",
                     action = ChatTurnErrorAction.RETRY,
+                ),
+            ChatInferenceFailureKind.PROVIDED_MODEL_NOT_FOUND to
+                Copy(
+                    title = "This model isn't available",
+                    body = "This Enclave Cloud model isn't available right now. Pick another model to continue.",
+                    action = ChatTurnErrorAction.PICK_ANOTHER_MODEL,
+                ),
+            ChatInferenceFailureKind.BYOK_MODEL_NOT_FOUND to
+                Copy(
+                    title = "This model wasn't found",
+                    body = "Your provider couldn't find this model. Pick another model or check its ID in Settings.",
+                    action = ChatTurnErrorAction.PICK_ANOTHER_MODEL,
+                ),
+            ChatInferenceFailureKind.BYOK_KEY_UNREADABLE to
+                Copy(
+                    title = "Can't read your API key",
+                    body = "Re-enter your provider key in Settings to continue.",
+                    action = ChatTurnErrorAction.OPEN_SETTINGS,
+                ),
+            ChatInferenceFailureKind.BYOK_KEY_REJECTED to
+                Copy(
+                    title = "Your API key was rejected",
+                    body = "Update your provider key in Settings, then retry.",
+                    action = ChatTurnErrorAction.OPEN_SETTINGS,
+                ),
+            ChatInferenceFailureKind.PROVIDED_UPSTREAM_ERROR to
+                Copy(
+                    title = MODEL_UNAVAILABLE_TITLE,
+                    body = "Enclave Cloud couldn't get a response right now. Pick another model or retry.",
+                    action = ChatTurnErrorAction.PICK_ANOTHER_MODEL,
+                ),
+            ChatInferenceFailureKind.BYOK_UPSTREAM_ERROR to
+                Copy(
+                    title = MODEL_UNAVAILABLE_TITLE,
+                    body = "Your provider couldn't respond right now. Pick another model or retry.",
+                    action = ChatTurnErrorAction.PICK_ANOTHER_MODEL,
                 ),
         )
 

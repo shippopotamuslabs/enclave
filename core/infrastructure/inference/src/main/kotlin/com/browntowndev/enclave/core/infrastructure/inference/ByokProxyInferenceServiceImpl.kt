@@ -26,15 +26,16 @@ import okhttp3.Response
  * Implements [RustCompatibleInferenceService] so the factory wraps it
  * in the Rust loop exactly like the direct BYOK services.
  *
- * Error mapping: proxy gate vocabulary (`unauthenticated` /
- * `entitlement_required` / `rate_limited`) maps to the typed Provided
- * exceptions; a passed-through upstream status keeps its own code in
- * [ProvidedInferenceException.Upstream] so a rejected provider key is
- * not mistaken for a signed-out session.
+ * Error mapping: shared proxy gate codes (`unauthenticated` /
+ * `entitlement_required` / `rate_limited`) map to the typed Provided
+ * exceptions via [mapProxyErrorByCode] with `includeProvidedOnlyCodes = false`;
+ * all other codes (including `byok_*` and any Provided-only billing/key codes)
+ * stay in [ProvidedInferenceException.Upstream] so BYOK never triggers
+ * Enclave Cloud plan or provisioning copy.
  *
  * The shared proxy turn pipeline lives in
  * [ProvidedProxyInferenceServiceBase] (ENC-942); this client keeps only
- * its envelope, log line, messages, and its by-code HTTP-error mapping.
+ * its envelope, log line, messages, and its code-only HTTP-error mapping.
  */
 // ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
@@ -88,13 +89,12 @@ internal class ByokProxyInferenceServiceImpl(
     override suspend fun mapHttpError(response: Response): ProvidedInferenceException {
         val info = ProvidedHttpSupport.readErrorInfo(response, loggingPort, TAG)
         loggingPort.warning(TAG, "BYOK proxy HTTP ${response.code} code=${info.code}")
-        return when {
-            info.code == "unauthenticated" -> ProvidedInferenceException.Unauthenticated()
-            info.code == "entitlement_required" ->
-                ProvidedInferenceException.EntitlementRequired(info.code)
-            info.code == "rate_limited" -> ProvidedInferenceException.RateLimited()
-            else -> ProvidedInferenceException.Upstream(response.code, info.code.ifBlank { "upstream_error" })
-        }.also { if (info.message.isNotBlank()) loggingPort.debug(TAG, "BYOK proxy error: ${info.message}") }
+        return mapProxyErrorByCode(
+            status = response.code,
+            code = info.code,
+            fallbackCode = "byok_upstream_error",
+            includeProvidedOnlyCodes = false,
+        ).also { if (info.message.isNotBlank()) loggingPort.debug(TAG, "BYOK proxy error: ${info.message}") }
     }
 
     private companion object {

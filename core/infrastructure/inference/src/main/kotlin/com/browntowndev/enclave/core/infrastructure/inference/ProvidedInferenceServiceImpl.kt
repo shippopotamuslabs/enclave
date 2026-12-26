@@ -26,7 +26,8 @@ import okhttp3.Response
  * [ProvidedRequestMapper], SSE parsing/assembly in [ProvidedSseParser],
  * and the shared proxy turn pipeline in [ProvidedProxyInferenceServiceBase]
  * (ENC-942) — this client keeps only its log line, messages, and its
- * status/code-kind HTTP-error mapping.
+ * status/code-kind note superseded: code-only mapping via [mapProxyErrorByCode]
+ * (ENC-1145).
  */
 // ENC-943 (LongParameterList, 7 params): Hilt DI constructor: each parameter is a distinct port/use case; grouping rejected: a holder would hide the injected graph from its provision site.
 @Suppress("LongParameterList")
@@ -61,17 +62,12 @@ internal class ProvidedInferenceServiceImpl(
     override suspend fun mapHttpError(response: Response): ProvidedInferenceException {
         val info = ProvidedHttpSupport.readErrorInfo(response, loggingPort, TAG)
         loggingPort.warning(TAG, "Provided inference HTTP ${response.code} code=${info.code}")
-        return when (info.kind) {
-            ProvidedHttpErrorKind.UNAUTHENTICATED -> ProvidedInferenceException.Unauthenticated()
-            ProvidedHttpErrorKind.ALLOWANCE_EXHAUSTED -> ProvidedInferenceException.AllowanceExhausted()
-            ProvidedHttpErrorKind.KEY_NOT_PROVISIONED -> ProvidedInferenceException.KeyNotProvisioned()
-            ProvidedHttpErrorKind.ENTITLEMENT_REQUIRED ->
-                ProvidedInferenceException.EntitlementRequired(info.code.ifBlank { "entitlement_required" })
-
-            ProvidedHttpErrorKind.RATE_LIMITED -> ProvidedInferenceException.RateLimited()
-            ProvidedHttpErrorKind.UPSTREAM ->
-                ProvidedInferenceException.Upstream(response.code, info.code.ifBlank { "upstream_error" })
-        }.also { if (info.message.isNotBlank()) loggingPort.debug(TAG, "Provided inference error: ${info.message}") }
+        return mapProxyErrorByCode(
+            status = response.code,
+            code = info.code,
+            fallbackCode = "provided_upstream_error",
+            includeProvidedOnlyCodes = true,
+        ).also { if (info.message.isNotBlank()) loggingPort.debug(TAG, "Provided inference error: ${info.message}") }
     }
 
     private companion object {

@@ -9,19 +9,18 @@ import com.browntowndev.enclave.domain.model.error.InferenceIOException
 import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
 import com.browntowndev.enclave.domain.model.error.UpstreamProviderException
-import com.browntowndev.enclave.domain.model.inference.ModelApiTransportHeuristics
 import com.browntowndev.enclave.domain.util.telemetry.CorrelationIdGenerator
 
 /**
  * Pure type-based classifier for chat inference failures.
  *
- * Inspects exception types and structured status codes only; never parses
- * exception message text. Unrecognized failures collapse to [ChatInferenceFailureKind.UNKNOWN]
- * carrying a support correlation ID from [CorrelationIdGenerator].
+ * Inspects exception types and structured error codes only; never parses
+ * exception message text or relies on HTTP status codes. Unrecognized failures
+ * collapse to [ChatInferenceFailureKind.UNKNOWN] carrying a support correlation
+ * ID from [CorrelationIdGenerator].
  */
 object ChatInferenceErrorClassifier {
     private const val MAX_CAUSE_CHAIN_DEPTH = 32
-    private const val HTTP_INTERNAL_SERVER_ERROR = 500
 
     data class Failure(
         val category: ChatInferenceErrorCategory,
@@ -113,30 +112,48 @@ object ChatInferenceErrorClassifier {
                 Failure(ChatInferenceErrorCategory.RATE_LIMITED, ChatInferenceFailureKind.RATE_LIMITED)
             is ProvidedInferenceException.StreamEndedUnexpectedly ->
                 Failure(ChatInferenceErrorCategory.TRANSPORT_FAILURE, ChatInferenceFailureKind.TRANSPORT_FAILURE)
-            is ProvidedInferenceException.Upstream -> classifyUpstreamStatus(error.status)
+            is ProvidedInferenceException.Upstream -> classifyProvidedCode(error.code)
         }
 
-    private fun classifyUpstreamStatus(status: Int): Failure? =
-        when (status) {
-            ModelApiTransportHeuristics.HTTP_UNAUTHORIZED ->
-                Failure(ChatInferenceErrorCategory.AUTH_FAILURE, ChatInferenceFailureKind.AUTH_FAILURE)
-            ModelApiTransportHeuristics.HTTP_FORBIDDEN ->
-                Failure(ChatInferenceErrorCategory.ACCESS_DENIED, ChatInferenceFailureKind.ACCESS_DENIED)
-            ModelApiTransportHeuristics.HTTP_NOT_FOUND ->
-                Failure(ChatInferenceErrorCategory.ENDPOINT_NOT_FOUND, ChatInferenceFailureKind.ENDPOINT_NOT_FOUND)
-            ModelApiTransportHeuristics.HTTP_TOO_MANY_REQUESTS ->
-                Failure(ChatInferenceErrorCategory.RATE_LIMITED, ChatInferenceFailureKind.RATE_LIMITED)
-            ModelApiTransportHeuristics.HTTP_BAD_REQUEST ->
-                Failure(ChatInferenceErrorCategory.INVALID_REQUEST, ChatInferenceFailureKind.INVALID_REQUEST)
-            ModelApiTransportHeuristics.HTTP_REQUEST_TIMEOUT,
-            HTTP_INTERNAL_SERVER_ERROR,
-            ModelApiTransportHeuristics.HTTP_BAD_GATEWAY,
-            ModelApiTransportHeuristics.HTTP_SERVICE_UNAVAILABLE,
-            ModelApiTransportHeuristics.HTTP_GATEWAY_TIMEOUT,
-            ->
-                Failure(ChatInferenceErrorCategory.PROVIDER_UNAVAILABLE, ChatInferenceFailureKind.PROVIDER_UNAVAILABLE)
-            else -> null
-        }
+    private fun classifyProvidedCode(code: String): Failure? = PROVIDED_CODE_FAILURES[code]
+
+    private val PROVIDED_CODE_FAILURES: Map<String, Failure> =
+        mapOf(
+            "provided_model_not_found" to
+                Failure(ChatInferenceErrorCategory.ENDPOINT_NOT_FOUND, ChatInferenceFailureKind.PROVIDED_MODEL_NOT_FOUND),
+            "model_not_in_catalog" to
+                Failure(ChatInferenceErrorCategory.ENDPOINT_NOT_FOUND, ChatInferenceFailureKind.PROVIDED_MODEL_NOT_FOUND),
+            "byok_model_not_found" to
+                Failure(ChatInferenceErrorCategory.ENDPOINT_NOT_FOUND, ChatInferenceFailureKind.BYOK_MODEL_NOT_FOUND),
+            "provided_key_not_provisioned" to
+                Failure(ChatInferenceErrorCategory.GENERIC, ChatInferenceFailureKind.KEY_NOT_PROVISIONED),
+            "key_not_provisioned" to
+                Failure(ChatInferenceErrorCategory.GENERIC, ChatInferenceFailureKind.KEY_NOT_PROVISIONED),
+            "byok_key_unreadable" to
+                Failure(ChatInferenceErrorCategory.AUTH_FAILURE, ChatInferenceFailureKind.BYOK_KEY_UNREADABLE),
+            "byok_key_rejected" to
+                Failure(ChatInferenceErrorCategory.AUTH_FAILURE, ChatInferenceFailureKind.BYOK_KEY_REJECTED),
+            "provided_upstream_error" to
+                Failure(ChatInferenceErrorCategory.PROVIDER_UNAVAILABLE, ChatInferenceFailureKind.PROVIDED_UPSTREAM_ERROR),
+            "upstream_error" to
+                Failure(ChatInferenceErrorCategory.PROVIDER_UNAVAILABLE, ChatInferenceFailureKind.PROVIDED_UPSTREAM_ERROR),
+            "byok_upstream_error" to
+                Failure(ChatInferenceErrorCategory.PROVIDER_UNAVAILABLE, ChatInferenceFailureKind.BYOK_UPSTREAM_ERROR),
+            "entitlement_required" to
+                Failure(ChatInferenceErrorCategory.ACCESS_DENIED, ChatInferenceFailureKind.ENTITLEMENT_REQUIRED),
+            "allowance_exceeded" to
+                Failure(ChatInferenceErrorCategory.GENERIC, ChatInferenceFailureKind.ALLOWANCE_EXHAUSTED),
+            "allowance_exhausted" to
+                Failure(ChatInferenceErrorCategory.GENERIC, ChatInferenceFailureKind.ALLOWANCE_EXHAUSTED),
+            "invalid_request" to
+                Failure(ChatInferenceErrorCategory.INVALID_REQUEST, ChatInferenceFailureKind.INVALID_REQUEST),
+            "credential_not_found" to
+                Failure(ChatInferenceErrorCategory.AUTH_FAILURE, ChatInferenceFailureKind.CREDENTIAL_VAULT_REQUIRED),
+            "unauthenticated" to
+                Failure(ChatInferenceErrorCategory.AUTH_FAILURE, ChatInferenceFailureKind.UNAUTHENTICATED),
+            "rate_limited" to
+                Failure(ChatInferenceErrorCategory.RATE_LIMITED, ChatInferenceFailureKind.RATE_LIMITED),
+        )
 
     private fun failureForAgentKind(
         kind: ChatInferenceFailureKind,
@@ -175,6 +192,12 @@ object ChatInferenceErrorClassifier {
             ChatInferenceFailureKind.ACCESS_DENIED to ChatInferenceErrorCategory.ACCESS_DENIED,
             ChatInferenceFailureKind.RATE_LIMITED to ChatInferenceErrorCategory.RATE_LIMITED,
             ChatInferenceFailureKind.ENDPOINT_NOT_FOUND to ChatInferenceErrorCategory.ENDPOINT_NOT_FOUND,
+            ChatInferenceFailureKind.PROVIDED_MODEL_NOT_FOUND to ChatInferenceErrorCategory.ENDPOINT_NOT_FOUND,
+            ChatInferenceFailureKind.BYOK_MODEL_NOT_FOUND to ChatInferenceErrorCategory.ENDPOINT_NOT_FOUND,
+            ChatInferenceFailureKind.BYOK_KEY_UNREADABLE to ChatInferenceErrorCategory.AUTH_FAILURE,
+            ChatInferenceFailureKind.BYOK_KEY_REJECTED to ChatInferenceErrorCategory.AUTH_FAILURE,
+            ChatInferenceFailureKind.PROVIDED_UPSTREAM_ERROR to ChatInferenceErrorCategory.PROVIDER_UNAVAILABLE,
+            ChatInferenceFailureKind.BYOK_UPSTREAM_ERROR to ChatInferenceErrorCategory.PROVIDER_UNAVAILABLE,
             ChatInferenceFailureKind.PROVIDER_UNAVAILABLE to ChatInferenceErrorCategory.PROVIDER_UNAVAILABLE,
             ChatInferenceFailureKind.PROVIDER_UNAVAILABLE_RETRY_EXHAUSTED to ChatInferenceErrorCategory.PROVIDER_UNAVAILABLE,
             ChatInferenceFailureKind.NETWORK_OFFLINE to ChatInferenceErrorCategory.TRANSPORT_FAILURE,
