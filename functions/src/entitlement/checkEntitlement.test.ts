@@ -128,7 +128,9 @@ describe('checkEntitlement', () => {
             await runCheckEntitlement({ data: {}, auth: { uid: 'alice' } } as never, deps);
             expect.fail('Should have thrown');
         } catch (error: unknown) {
-            expect((error as { code?: string }).code).to.equal('deadline-exceeded');
+            const err = error as { code?: string; message?: string };
+            expect(err.code).to.equal('internal');
+            expect(err.message).to.equal('Unable to check entitlement.');
         }
         expect(logs).to.deep.equal([
             { fn: 'checkEntitlement', uid: 'alice', code: 'deadline-exceeded' },

@@ -1,5 +1,5 @@
 import * as logger from 'firebase-functions/logger';
-import { CallableRequest, onCall } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError, onCall } from 'firebase-functions/v2/https';
 import { CORE_FUNCTIONS_SERVICE_ACCOUNT } from '../coreFunctionsRuntime';
 import {
     CHECK_ENTITLEMENT_RATE_LIMIT,
@@ -67,8 +67,11 @@ export async function runCheckEntitlement(
             checkedAtMillis: nowMs,
         };
     } catch (error) {
+        if (error instanceof HttpsError) {
+            throw error;
+        }
         deps.logFailure({ fn: 'checkEntitlement', uid, code: errorCodeOf(error) });
-        throw error;
+        throw new HttpsError('internal', 'Unable to check entitlement.');
     }
 }
 
