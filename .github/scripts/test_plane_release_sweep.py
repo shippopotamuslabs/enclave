@@ -16,6 +16,14 @@ import plane_release_sweep as sweep
 
 
 class FakeResponse(io.BytesIO):
+    """BytesIO response; pass raw bytes to serve a non-JSON body."""
+
+    def __init__(self, payload):
+        if isinstance(payload, (bytes, bytearray)):
+            super().__init__(bytes(payload))
+        else:
+            super().__init__(json.dumps(payload).encode())
+
     def __enter__(self):
         return self
 
@@ -35,7 +43,7 @@ class FakeOpener:
         self.calls.append(req)
         for (method, prefix), payload in self.routes:
             if req.get_method() == method and req.full_url.startswith(prefix):
-                return FakeResponse(json.dumps(payload).encode())
+                return FakeResponse(payload)
         raise AssertionError(f"unexpected request: {req.get_method()} {req.full_url}")
 
 
@@ -90,7 +98,8 @@ def base_routes(patch_payload=None):
 def run(http, **overrides):
     kwargs = {"new_tag": "v1.2.2", "prev_tag": "v1.2.1",
               "repo": "shippopotamuslabs/enclave", "plane_key": "test-key",
-              "gh_token": "test-token", "dry_run": False, "http": http}
+              "gh_token": "test-token", "dry_run": False,
+              "from_workflow": True, "http": http}
     kwargs.update(overrides)
     out = io.StringIO()
     with redirect_stdout(out):
@@ -123,19 +132,8 @@ class ExtractKeysTest(unittest.TestCase):
 
 class HttpTest(unittest.TestCase):
     def test_non_json_body_becomes_sweep_failure(self):
-        class HtmlResponse(io.BytesIO):
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *exc):
-                self.close()
-                return False
-
-        class HtmlOpener:
-            def open(self, req, timeout=None):
-                return HtmlResponse(b"<html>proxy error</html>")
-
-        http = sweep.Http(opener=HtmlOpener())
+        http = make_http([(("GET", "https://example.invalid/"),
+                           b"<html>proxy error</html>")])
         with self.assertRaises(sweep.SweepFailure):
             http.request("GET", "https://example.invalid/")
 
@@ -182,6 +180,15 @@ class SweepRunTest(unittest.TestCase):
             any(c.get_method() == "PATCH" for c in http._opener.calls)
         )
 
+    def test_moves_refused_outside_workflow(self):
+        http = make_http(base_routes(patch_payload={}))
+        err = io.StringIO()
+        with redirect_stderr(err):
+            code, _ = run(http, from_workflow=False)
+        self.assertEqual(code, 2)
+        self.assertIn("refused outside the release workflow", err.getvalue())
+        self.assertEqual(http._opener.calls, [])
+
     def test_missing_key_fails_before_any_request(self):
         http = make_http(base_routes(patch_payload={}))
         err = io.StringIO()
@@ -215,6 +222,35 @@ class PreviousReleaseTagTest(unittest.TestCase):
         http = make_http([(("GET", f"{GH}/releases"), payload)])
         gh = sweep.GitHub(http, "shippopotamuslabs/enclave", "t")
         self.assertEqual(gh.previous_release_tag("v1.2.2"), "v1.2.1")
+
+    def test_newer_release_is_never_the_predecessor(self):
+        def rel(tag, draft, when):
+            return {"tag_name": tag, "draft": draft, "published_at": when}
+
+        payload = [
+            rel("v1.3.0", False, "2026-12-27T10:00:00Z"),
+            rel("v1.2.2", False, "2026-12-26T10:00:00Z"),
+            rel("v1.2.1", False, "2026-12-25T10:00:00Z"),
+        ]
+        http = make_http([(("GET", f"{GH}/releases"), payload)])
+        gh = sweep.GitHub(http, "shippopotamuslabs/enclave", "t")
+        self.assertEqual(gh.previous_release_tag("v1.2.2"), "v1.2.1")
+
+
+class PlaneShapeTest(unittest.TestCase):
+    def test_state_names_tolerates_a_bare_list_payload(self):
+        http = make_http([(("GET", f"{PLANE}/states/"),
+                           [{"id": "s1", "name": "Merged"}, {"name": "no id"}])])
+        plane = sweep.Plane(http, "k")
+        self.assertEqual(plane.state_names(), {"s1": "Merged"})
+
+    def test_repeating_cursor_fails_instead_of_looping(self):
+        page = {"next_page_results": True, "next_cursor": "abc",
+                "results": [{"id": "i1", "sequence_id": 1, "state": "x"}]}
+        http = make_http([(("GET", f"{PLANE}/issues/"), page)])
+        plane = sweep.Plane(http, "k")
+        with self.assertRaises(sweep.SweepFailure):
+            plane.fetch_all_items()
 
 
 if __name__ == "__main__":

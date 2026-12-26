@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Plane release sweep (ENC-1147): move this release's Plane items
 from Merged to Released. Run by the plane-sweep job in
-.github/workflows/release.yml after the release job succeeds, or by
-hand:  PLANE_API_KEY=... GH_TOKEN=... plane_release_sweep.py v1.2.3
+.github/workflows/release.yml after the release job succeeds; that
+job passes --from-workflow, and moves are refused without it (the
+contract exception in contracts/WORKFLOW.md section 4 covers the
+dispatched release only). By hand, only --dry-run is available:
+    PLANE_API_KEY=... GH_TOKEN=... plane_release_sweep.py v1.2.3 --dry-run
 
 Steps: resolve the previous published release tag (GitHub Releases
 API, publish order, excluding the new tag; --prev-tag overrides);
@@ -142,10 +145,21 @@ class GitHub:
             if len(batch) < 100:
                 break
             page += 1
+        # Only releases published no later than the new tag count as
+        # its predecessor: re-running an older release (or dispatching
+        # a hotfix on an older line) must not pick a newer release and
+        # walk a backwards range.
+        new_entry = next(
+            (r for r in releases if r.get("tag_name") == new_tag), None
+        )
+        new_published_at = (new_entry or {}).get("published_at") or ""
         published = [
             r
             for r in releases
-            if not r.get("draft") and r.get("tag_name") != new_tag
+            if not r.get("draft")
+            and r.get("tag_name") != new_tag
+            and (not new_published_at
+                 or (r.get("published_at") or "") <= new_published_at)
         ]
         if not published:
             raise SweepFailure(
@@ -186,8 +200,15 @@ class Plane:
         payload = self._http.request(
             "GET", f"{self._project_url}/states/", headers=self._headers
         )
-        results = payload.get("results", payload)
-        return {entry["id"]: entry.get("name", entry["id"]) for entry in results}
+        results = payload.get("results", payload) if isinstance(payload, dict) \
+            else payload
+        if not isinstance(results, list):
+            return {}
+        return {
+            entry["id"]: entry.get("name", entry["id"])
+            for entry in results
+            if isinstance(entry, dict) and entry.get("id")
+        }
 
     def fetch_all_items(self):
         """Map sequence_id -> item dict for every item in the project.
@@ -198,6 +219,7 @@ class Plane:
         """
         items = {}
         cursor = None
+        seen_cursors = set()
         while True:
             query = "per_page=100"
             if cursor:
@@ -209,6 +231,11 @@ class Plane:
                 items[entry["sequence_id"]] = entry
             if payload.get("next_page_results") and payload.get("next_cursor"):
                 cursor = payload["next_cursor"]
+                if cursor in seen_cursors:
+                    raise SweepFailure(
+                        "Plane issues pagination returned a repeating cursor"
+                    )
+                seen_cursors.add(cursor)
             else:
                 return items
 
@@ -221,10 +248,16 @@ class Plane:
         )
 
 
-def run_sweep(new_tag, prev_tag, repo, plane_key, gh_token, dry_run, http=None):
+def run_sweep(new_tag, prev_tag, repo, plane_key, gh_token, dry_run,
+              from_workflow=False, http=None):
     """Execute the sweep; print one line per key. Returns exit code."""
     if not plane_key:
         print("error: PLANE_API_KEY is not set", file=sys.stderr)
+        return 2
+    if not dry_run and not from_workflow:
+        print("error: moves are refused outside the release workflow; "
+              "pass --from-workflow (workflow) or --dry-run (by hand)",
+              file=sys.stderr)
         return 2
     http = http or Http()
     github = GitHub(http, repo, gh_token)
@@ -297,6 +330,9 @@ def main(argv=None):
                         help="owner/repo (default: $GITHUB_REPOSITORY or enclave)")
     parser.add_argument("--dry-run", action="store_true",
                         help="print what would move; change nothing")
+    parser.add_argument("--from-workflow", action="store_true",
+                        help="assert the release-workflow context; "
+                             "required for any non-dry-run move")
     args = parser.parse_args(argv)
     return run_sweep(
         new_tag=args.tag,
@@ -305,6 +341,7 @@ def main(argv=None):
         plane_key=os.environ.get("PLANE_API_KEY", ""),
         gh_token=os.environ.get("GH_TOKEN", ""),
         dry_run=args.dry_run,
+        from_workflow=args.from_workflow,
     )
 
 

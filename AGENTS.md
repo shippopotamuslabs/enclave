@@ -94,10 +94,8 @@ ticket. PR descriptions carry `Fixes [ENC-X]` — the bracketed reference
 drives Plane's GitHub state automation (moves to In Review on open, Merged
 on merge — a merge is not a deploy); a plain `ENC-X` mention links without
 moving state. `Deployed/Released` are manual and
-parent-only. One exception, at Sean's direction (ENC-1147): the
-release workflow's plane-sweep job moves the items in a release's
-merged range from Merged to Released when Sean dispatches that
-release; the dispatch is the manual act. Landing mechanics and the
+parent-only; the one ENC-1147 exception lives in
+`contracts/WORKFLOW.md` §4. Landing mechanics and the
 status lifecycle: `contracts/WORKFLOW.md` only — don't restate them
 elsewhere.
 
