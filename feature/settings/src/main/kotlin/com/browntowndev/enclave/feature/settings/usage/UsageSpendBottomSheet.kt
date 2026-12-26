@@ -2,7 +2,6 @@ package com.browntowndev.enclave.feature.settings.usage
 
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -13,7 +12,6 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTelemetryMetric
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTelemetryMetricRow
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTelemetrySectionTitle
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTelemetryStatsSheet
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.feature.settings.ProvidedUsageSectionUi
 import com.browntowndev.enclave.feature.settings.UsagePeriodUi
@@ -58,12 +56,10 @@ internal fun ColumnScope.UsageSpendSheetContent(
                 ProvidedUsageSection(section = state.providedUsage)
             }
             YourKeysCard(rows = state.yourKeysRows)
-            UsageSpendTotalsSection(state = state)
         }
 
         UsagePeriodUi.LIFETIME -> {
             ProvidedUsageSection(section = state.providedUsage)
-            UsageSpendTotalsSection(state = state)
             UsageProviderRows(rows = state.providerRows)
         }
     }
@@ -97,43 +93,6 @@ private fun UsagePeriodSection(
                 .padding(bottom = ShippopotamusSpacing.s4)
                 .testTag("usage_spend_period_control"),
     )
-    Text(
-        text =
-            when (selectedPeriod) {
-                UsagePeriodUi.LIFETIME -> "Lifetime"
-                UsagePeriodUi.CURRENT_MONTH -> "Current Month"
-            },
-        style = EnclaveThemeAccessor.spec.typography.labelLarge,
-        color = EnclaveThemeAccessor.colors.textMuted,
-        modifier = Modifier.testTag("usage_spend_period"),
-    )
-}
-
-@Composable
-private fun UsageSpendTotalsSection(state: UsageSpendSheetUiState) {
-    EnclaveTelemetryMetricPanel(
-        modifier =
-            Modifier
-                .padding(top = ShippopotamusSpacing.s4)
-                .testTag("usage_spend_total"),
-    ) {
-        EnclaveTelemetryMetricRow(
-            label = "Total spend (local estimate)",
-            value = state.totalCostLabel,
-            testTagSuffix = "total",
-        )
-    }
-    state.emptyMessage?.let { message ->
-        Text(
-            text = message,
-            style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-            color = EnclaveThemeAccessor.colors.textMuted,
-            modifier =
-                Modifier
-                    .padding(top = ShippopotamusSpacing.s4)
-                    .testTag("usage_spend_empty"),
-        )
-    }
 }
 
 @Composable
