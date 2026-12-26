@@ -22,6 +22,7 @@ import javax.inject.Singleton
 class CryptoManagerImpl
     @Inject
     constructor() : CryptoManagerPort {
+        @Volatile
         private var inMemoryKey: SecretKeySpec? = null
             set(value) {
                 field = value

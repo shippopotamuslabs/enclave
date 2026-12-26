@@ -1,12 +1,13 @@
 package com.browntowndev.enclave.core.infrastructure.inference.media
 
+import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import com.browntowndev.enclave.application.port.media.GpuCapabilityPort
 import com.browntowndev.enclave.application.port.media.ImageGenerationPort
 import com.browntowndev.enclave.application.port.media.LOCAL_IMAGE_GENERATION_UNSUPPORTED_MESSAGE
 import com.browntowndev.enclave.application.port.repository.ApiModelCatalogPort
 import com.browntowndev.enclave.application.port.repository.MediaProviderPort
 import com.browntowndev.enclave.application.port.repository.StudioPort
-import com.browntowndev.enclave.application.port.security.ApiKeyProviderPort
 import com.browntowndev.enclave.application.usecase.media.fetchFalInputSchema
 import com.browntowndev.enclave.core.infrastructure.inference.media.local.LocalStableDiffusionImageGenerator
 import com.browntowndev.enclave.core.logging.LoggingPort
@@ -21,11 +22,9 @@ import com.browntowndev.enclave.domain.model.media.ImageGenerationTarget
 import com.browntowndev.enclave.domain.model.media.ReferenceImageField
 import com.browntowndev.enclave.domain.model.media.VisualGenerationSettings
 import com.browntowndev.enclave.domain.model.media.withClampedGenerationCount
-import kotlinx.coroutines.CancellationException
-import javax.inject.Inject
 
 class ImageGenerationPortImpl
-    // ENC-943 (LongParameterList, 8 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-943 (LongParameterList, 7 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
     @Suppress("LongParameterList")
     @Inject
     constructor(
@@ -35,7 +34,6 @@ class ImageGenerationPortImpl
         private val localStableDiffusionImageGenerator: LocalStableDiffusionImageGenerator,
         private val falAdapter: FalImageGenerationAdapter,
         private val apiModelCatalog: ApiModelCatalogPort,
-        private val apiKeyProvider: ApiKeyProviderPort,
         private val loggingPort: LoggingPort,
     ) : ImageGenerationPort {
         override suspend fun generateImage(
@@ -201,8 +199,8 @@ class ImageGenerationPortImpl
          * (ENC-950), via the shared `fetchFalInputSchema` helper also
          * used by `ResolveMediaProviderCapabilitiesUseCase`. An absent
          * descriptor leaves the adapter's fal-queue flat default in
-         * place — visibly, via a warning (message only, never the api
-         * key) on both the normal-absence and exception paths.
+         * place — visibly, via a warning (message only, never credential
+         * identifiers) on both the normal-absence and exception paths.
          * Cancellation always propagates.
          */
         private suspend fun resolveReferenceImageField(
@@ -214,13 +212,7 @@ class ImageGenerationPortImpl
             if (referenceImageBytes == null || !supportsEdit) return null
             val descriptor =
                 try {
-                    val credential =
-                        if (ByokVaultCredentialMarker.vaultCredentialIdFromAlias(provider.credentialAlias) != null) {
-                            provider.credentialAlias
-                        } else {
-                            apiKeyProvider.getApiKey(provider.credentialAlias).orEmpty()
-                        }
-                    apiModelCatalog.fetchFalInputSchema(provider, credential)?.referenceImageField
+                    apiModelCatalog.fetchFalInputSchema(provider)?.referenceImageField
                 } catch (cancellation: CancellationException) {
                     throw cancellation
                 } catch (failure: Exception) {

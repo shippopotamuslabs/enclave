@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.application.port.repository
 
+import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 
@@ -8,14 +9,32 @@ data class ApiModelCatalogResult(
     val isTruncated: Boolean = false,
 )
 
+/** Closed transport-neutral vocabulary for failures raised by [ApiModelCatalogPort]. */
+enum class ApiModelCatalogErrorCode {
+    UNAUTHENTICATED,
+    NOT_ENTITLED,
+    RATE_LIMITED,
+    CATALOG_NOT_CONFIGURED,
+    UNSUPPORTED_PROVIDER,
+    INVALID_CREDENTIAL,
+    NETWORK_ERROR,
+    MALFORMED_RESPONSE,
+    UPSTREAM_CLIENT_ERROR,
+    UPSTREAM_SERVER_ERROR,
+    UPSTREAM_ERROR,
+}
+
+/** Typed failure raised by [ApiModelCatalogPort] implementations across network, auth, upstream, and parse errors. */
+class ApiModelCatalogException(
+    val errorCode: ApiModelCatalogErrorCode,
+    override val message: String,
+    cause: Throwable? = null,
+) : RuntimeException(message, cause)
+
 /**
- * Live BYOK model discovery (ENC-1035): [credential] is either a raw
- * provider key (a just-typed key or a device-stored key) or a vault
- * marker alias (`vaulted:<credentialId>`, see
- * `ByokVaultCredentialMarker`) naming the server-vaulted credential.
- * Implementations forward it to the Enclave proxy function, which
- * alone chooses the key branch server-side; the Provided catalog
- * never constrains the result.
+ * Live BYOK model discovery: [credential] is either a just-typed
+ * key, a vault marker alias (`vaulted:<credentialId>`), or blank when a
+ * server-held secret serves the catalog.
  */
 interface ApiModelCatalogPort {
     suspend fun fetchModels(
@@ -30,4 +49,23 @@ interface ApiModelCatalogPort {
         modelId: String,
         baseUrl: String? = null,
     ): DiscoveredApiModel?
+}
+
+/** Returns a just-typed key, a valid vaulted credential marker, or blank for non-vault aliases. */
+fun resolveCatalogCredential(
+    currentApiKey: String,
+    credentialAlias: String?,
+): String {
+    if (currentApiKey.isNotBlank()) return currentApiKey
+    val trimmedAlias = credentialAlias?.trim().orEmpty()
+    if (trimmedAlias.startsWith(ByokVaultCredentialMarker.ALIAS_PREFIX)) {
+        if (ByokVaultCredentialMarker.vaultCredentialIdFromAlias(trimmedAlias) == null) {
+            throw ApiModelCatalogException(
+                errorCode = ApiModelCatalogErrorCode.INVALID_CREDENTIAL,
+                message = "Malformed vaulted credential alias.",
+            )
+        }
+        return trimmedAlias
+    }
+    return ""
 }
