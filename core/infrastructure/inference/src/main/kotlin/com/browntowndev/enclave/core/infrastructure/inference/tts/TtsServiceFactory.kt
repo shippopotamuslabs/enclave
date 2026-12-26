@@ -7,6 +7,7 @@ import com.browntowndev.enclave.core.infrastructure.inference.tts.relay.RelayTts
 import com.browntowndev.enclave.core.infrastructure.inference.tts.relay.RelayTtsService
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.TtsCredential
+import com.browntowndev.enclave.domain.model.config.isCloudTtsRelayProvider
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -23,29 +24,17 @@ class TtsServiceFactory
             provider: ApiProvider,
             credential: TtsCredential,
             baseUrl: String?,
-        ): TtsServicePort =
-            when (provider) {
-                ApiProvider.OPENAI,
-                ApiProvider.GOOGLE,
-                ApiProvider.XAI,
-                ApiProvider.PROVIDED,
-                -> relayTtsService(provider, credential)
-                else -> throw IllegalArgumentException("TTS not supported for provider: $provider")
-            }
+        ): TtsServicePort {
+            require(provider.isCloudTtsRelayProvider) { "TTS not supported for provider: $provider" }
+            return relayTtsService(provider, credential)
+        }
 
         override fun createStreaming(
             provider: ApiProvider,
             credential: TtsCredential,
             baseUrl: String?,
         ): StreamingTtsServicePort? =
-            when (provider) {
-                ApiProvider.OPENAI,
-                ApiProvider.GOOGLE,
-                ApiProvider.XAI,
-                ApiProvider.PROVIDED,
-                -> relayTtsService(provider, credential)
-                else -> null
-            }
+            if (provider.isCloudTtsRelayProvider) relayTtsService(provider, credential) else null
 
         private fun relayTtsService(
             provider: ApiProvider,

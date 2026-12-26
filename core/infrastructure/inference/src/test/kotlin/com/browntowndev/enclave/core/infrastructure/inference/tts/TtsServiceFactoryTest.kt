@@ -31,25 +31,49 @@ class TtsServiceFactoryTest {
         )
 
     @Test
-    fun create_falProvider_throwsUnsupportedAfterDirectFalTtsDeletion() {
+    fun create_falProvider_throwsUnsupported() {
         assertThrows(IllegalArgumentException::class.java) {
             factory.create(ApiProvider.FAL, TtsCredential.DeviceKey("key"), null)
         }
     }
 
     @Test
-    fun create_allCloudProviders_returnRelayTtsService() {
+    fun create_providedProvider_returnsRelayTtsService() {
         assertTrue(factory.create(ApiProvider.PROVIDED, TtsCredential.Provided, null) is RelayTtsService)
+    }
+
+    @Test
+    fun create_xaiProvider_returnsRelayTtsService() {
         assertTrue(factory.create(ApiProvider.XAI, TtsCredential.Vaulted("cred-1"), null) is RelayTtsService)
+    }
+
+    @Test
+    fun create_openaiProvider_returnsRelayTtsService() {
         assertTrue(factory.create(ApiProvider.OPENAI, TtsCredential.Vaulted("cred-2"), null) is RelayTtsService)
+    }
+
+    @Test
+    fun create_googleProvider_returnsRelayTtsService() {
         assertTrue(factory.create(ApiProvider.GOOGLE, TtsCredential.Vaulted("cred-3"), null) is RelayTtsService)
     }
 
     @Test
-    fun createStreaming_allCloudProviders_returnRelayTtsService() {
+    fun createStreaming_providedProvider_returnsRelayTtsService() {
         assertTrue(factory.createStreaming(ApiProvider.PROVIDED, TtsCredential.Provided, null) is RelayTtsService)
+    }
+
+    @Test
+    fun createStreaming_xaiProvider_returnsRelayTtsService() {
         assertTrue(factory.createStreaming(ApiProvider.XAI, TtsCredential.Vaulted("cred-1"), null) is RelayTtsService)
+    }
+
+    @Test
+    fun createStreaming_openaiProvider_returnsRelayTtsService() {
         assertTrue(factory.createStreaming(ApiProvider.OPENAI, TtsCredential.Vaulted("cred-2"), null) is RelayTtsService)
+    }
+
+    @Test
+    fun createStreaming_googleProvider_returnsRelayTtsService() {
         assertTrue(factory.createStreaming(ApiProvider.GOOGLE, TtsCredential.Vaulted("cred-3"), null) is RelayTtsService)
     }
 

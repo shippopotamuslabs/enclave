@@ -20,8 +20,6 @@ import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.ModelGenerationOutputSchema
 import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry
-import com.google.genai.Client
-import com.openai.client.OpenAIClient
 import kotlinx.serialization.json.JsonObject
 import okhttp3.OkHttpClient
 
@@ -266,64 +264,6 @@ class FakeInferenceTelemetrySupport :
         return localTelemetryBuilder?.invoke(call)
             ?: localTelemetryResult
             ?: error("FakeInferenceTelemetrySupport.localTelemetryResult not set")
-    }
-}
-
-/** Provider-port fake: returns whatever SDK client the test installs. */
-class FakeOpenAiClientProviderPort : OpenAiClientProviderPort {
-    lateinit var client: OpenAIClient
-    var getClientCalls = 0
-
-    /** When set, getClient throws this instead of returning [client]. */
-    var failure: Throwable? = null
-
-    data class GetClientRequest(
-        val apiKey: String,
-        val baseUrl: String?,
-        val organizationId: String?,
-        val projectId: String?,
-        val headers: Map<String, String>,
-    )
-
-    val getClientRequests = mutableListOf<GetClientRequest>()
-
-    override fun getClient(
-        apiKey: String,
-        baseUrl: String?,
-        organizationId: String?,
-        projectId: String?,
-        headers: Map<String, String>,
-    ): OpenAIClient {
-        getClientCalls++
-        getClientRequests += GetClientRequest(apiKey, baseUrl, organizationId, projectId, headers)
-        failure?.let { throw it }
-        return client
-    }
-}
-
-/** Provider-port fake: returns whatever SDK client the test installs. */
-class FakeGoogleGenAiClientProviderPort : GoogleGenAiClientProviderPort {
-    lateinit var client: Client
-    var getClientCalls = 0
-
-    data class GetClientRequest(
-        val apiKey: String,
-        val baseUrl: String?,
-        val headers: Map<String, String>,
-        val apiVersion: String,
-    )
-
-    val getClientRequests = mutableListOf<GetClientRequest>()
-
-    override fun getClient(
-        apiKey: String,
-        baseUrl: String?,
-        headers: Map<String, String>,
-        apiVersion: String,
-    ): Client {
-        getClientCalls++
-        getClientRequests += GetClientRequest(apiKey, baseUrl, headers, apiVersion)
-        return client
     }
 }
 

@@ -20,23 +20,14 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 
 /**
- * Speech-relay TTS service (ENC-1167): the [ApiProvider.PROVIDED] and
- * vaulted-[ApiProvider.XAI] implementation behind both TTS ports,
- * replacing the one-shot `providedTts` function path and the direct
- * xAI WebSocket synthesis paths.
+ * Speech-relay TTS service backing all cloud TTS providers (`PROVIDED`,
+ * `XAI`, `OPENAI`, `GOOGLE`) behind both TTS ports.
  *
- * Streaming ([synthesizeSpeechStreaming]) decodes the relay's MP3
- * chunks to PCM (24 kHz) as they arrive so the AudioTrack player
- * starts on the first chunk; batch ([synthesizeSpeech]) collects the
- * MP3 whole for the MediaPlayer seam. [modelId] is ignored: the relay
- * fixes the upstream model server-side. Every failure before or
- * mid-stream surfaces as the typed [InferenceException] cause
- * (streaming: [TtsAudioChunk.Error] cause; batch: `Result` failure) —
- * shared billing/session subtypes from `ProvidedInferenceException`,
- * relay-only subtypes from [SpeechRelayException] — so callers keep
- * reacting distinctly, and no path falls back to the metered branch
- * or the deleted function lane. Failures are returned to the caller,
- * never logged here with their throwable; outer handlers record once.
+ * Streaming decodes MP3 chunks to 24 kHz PCM (or forwards `pcm16_24k`
+ * chunks directly without decoding); batch collects MP3 whole (or wraps
+ * `pcm16_24k` in a RIFF/WAV header). Optional [modelId] is forwarded in
+ * the `start` frame for the relay to pass to the vault-resolved provider.
+ * Failures surface as typed [InferenceException] causes.
  */
 internal class RelayTtsService(
     private val provider: ApiProvider,
@@ -106,12 +97,22 @@ internal class RelayTtsService(
         request: RelayTtsRequest,
     ): Result<ByteArray> {
         val audio = ByteArrayOutputStream()
-        var format = TtsAudioFormat.MP3
+        var format: TtsAudioFormat? = null
         var failure: InferenceException? = null
         relayFlow(text, request).collect { event ->
             when (event) {
-                is RelayEvent.Ready -> format = event.format
-                is RelayEvent.Audio -> audio.write(event.audioChunk)
+                is RelayEvent.Ready ->
+                    if (format == null) {
+                        format = event.format
+                    } else if (failure == null) {
+                        failure = SpeechRelayException.ProtocolFailure("duplicate_ready")
+                    }
+                is RelayEvent.Audio ->
+                    if (audio.size() + event.audioChunk.size > RelayTtsProtocol.MAX_AUDIO_BYTES) {
+                        failure = SpeechRelayException.ProtocolFailure("audio_too_large")
+                    } else {
+                        audio.write(event.audioChunk)
+                    }
                 RelayEvent.Done -> Unit
                 is RelayEvent.Failed -> failure = event.error
             }
@@ -218,20 +219,26 @@ internal class RelayTtsService(
             try {
                 handle =
                     client.synthesize(
-                        text = text,
-                        voice = request.voice,
-                        credentialId = request.credentialId,
-                        model = request.model,
-                        onReady = { format -> channel.trySend(RelayEvent.Ready(format)) },
-                        onAudio = { chunk -> channel.trySend(RelayEvent.Audio(chunk)) },
-                        onDone = {
-                            channel.trySend(RelayEvent.Done)
-                            channel.close()
-                        },
-                        onError = { error ->
-                            channel.trySend(RelayEvent.Failed(error))
-                            channel.close()
-                        },
+                        sessionRequest =
+                            RelayTtsSessionRequest(
+                                text = text,
+                                voice = request.voice,
+                                credentialId = request.credentialId,
+                                model = request.model,
+                            ),
+                        callbacks =
+                            RelayTtsCallbacks(
+                                onReady = { format -> channel.trySend(RelayEvent.Ready(format)) },
+                                onAudio = { chunk -> channel.trySend(RelayEvent.Audio(chunk)) },
+                                onDone = {
+                                    channel.trySend(RelayEvent.Done)
+                                    channel.close()
+                                },
+                                onError = { error ->
+                                    channel.trySend(RelayEvent.Failed(error))
+                                    channel.close()
+                                },
+                            ),
                     )
             } catch (e: CancellationException) {
                 throw e

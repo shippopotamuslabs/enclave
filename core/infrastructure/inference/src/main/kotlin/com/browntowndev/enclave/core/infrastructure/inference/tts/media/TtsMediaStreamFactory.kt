@@ -6,6 +6,7 @@ import com.browntowndev.enclave.core.infrastructure.inference.tts.relay.RelayTts
 import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
 import com.browntowndev.enclave.core.logging.LocalLoggingPort
 import com.browntowndev.enclave.domain.model.config.TtsCredential
+import com.browntowndev.enclave.domain.model.config.isCloudTtsRelayProvider
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -23,18 +24,14 @@ class TtsMediaStreamFactory
             credential: TtsCredential,
             baseUrl: String?,
         ): TtsMediaStreamServicePort? =
-            when (provider) {
-                ApiProvider.OPENAI,
-                ApiProvider.GOOGLE,
-                ApiProvider.XAI,
-                ApiProvider.PROVIDED,
-                ->
-                    RelayMediaStreamService(
-                        provider = provider,
-                        credential = credential,
-                        client = relayTtsClient,
-                        logger = logger,
-                    )
-                else -> null
+            if (provider.isCloudTtsRelayProvider) {
+                RelayMediaStreamService(
+                    provider = provider,
+                    credential = credential,
+                    client = relayTtsClient,
+                    logger = logger,
+                )
+            } else {
+                null
             }
     }

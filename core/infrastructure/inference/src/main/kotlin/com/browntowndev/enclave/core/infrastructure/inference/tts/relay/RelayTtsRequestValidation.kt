@@ -25,7 +25,7 @@ internal data class RelayTtsRequest(
 
 /**
  * Pre-socket validation shared by relay TTS entry points: resolves the
- * credential branch fail-closed and validates text/voice/model bounds
+ * credential branch fail-closed and mirrors `relay/src/protocol.ts` bounds
  * without branching on provider or filtering provider-specific voices.
  */
 internal fun validateRelayTtsRequest(
@@ -34,13 +34,11 @@ internal fun validateRelayTtsRequest(
 ): RelayTtsRequest {
     val resolved = resolveCredentialOrThrow(resolver, input.provider, input.credential)
     validateTextOrThrow(input.text)
-    val resolvedModel = input.modelId?.trim()?.takeIf { it.isNotEmpty() }
-    if (resolvedModel != null && resolvedModel.length > RelayTtsProtocol.MAX_MODEL_CHARS) {
-        throw SpeechRelayException.ProtocolFailure("model_too_long")
-    }
+    val resolvedVoice = validateVoiceOrThrow(input.voice)
+    val resolvedModel = validateModelOrThrow(input.modelId)
     return RelayTtsRequest(
         credentialId = (resolved as? RelayCredential.Vaulted)?.credentialId,
-        voice = input.voice.trim().takeIf { it.isNotEmpty() },
+        voice = resolvedVoice,
         model = resolvedModel,
     )
 }
@@ -55,7 +53,6 @@ private fun resolveCredentialOrThrow(
     } catch (e: InferenceException) {
         throw e
     } catch (e: Exception) {
-        // Fail-closed: an unresolvable credential never falls back to the metered Provided branch.
         throw SpeechRelayException.VaultCredentialRequired(e)
     }
 
@@ -67,4 +64,23 @@ private fun validateTextOrThrow(text: String) {
             else -> null
         }
     reason?.let { throw SpeechRelayException.ProtocolFailure(it) }
+}
+
+private fun validateVoiceOrThrow(voice: String): String? {
+    val trimmed = voice.trim().takeIf { it.isNotEmpty() } ?: return null
+    if (trimmed.length > RelayTtsProtocol.MAX_VOICE_CHARS) {
+        throw SpeechRelayException.ProtocolFailure("voice_too_long")
+    }
+    return trimmed
+}
+
+private fun validateModelOrThrow(modelId: String?): String? {
+    val trimmed = modelId?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    if (trimmed.length > RelayTtsProtocol.MAX_MODEL_CHARS) {
+        throw SpeechRelayException.ProtocolFailure("model_too_long")
+    }
+    if (!RelayTtsProtocol.MODEL_ID_PATTERN.matches(trimmed) || trimmed.contains("..")) {
+        throw SpeechRelayException.ProtocolFailure("model_invalid")
+    }
+    return trimmed
 }

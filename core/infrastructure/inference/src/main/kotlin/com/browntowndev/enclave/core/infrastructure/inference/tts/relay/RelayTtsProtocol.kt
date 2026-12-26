@@ -32,8 +32,17 @@ internal object RelayTtsProtocol {
     /** Mirrors `MAX_TTS_TEXT_CHARS` in `relay/src/protocol.ts`. */
     const val MAX_TTS_TEXT_CHARS = 4096
 
+    /** Mirrors `MAX_VOICE_CHARS` in `relay/src/protocol.ts`. */
+    const val MAX_VOICE_CHARS = 64
+
     /** Mirrors `MAX_MODEL_CHARS` in `relay/src/protocol.ts`. */
     const val MAX_MODEL_CHARS = 128
+
+    /** Mirrors `MODEL_ID_PATTERN` in `relay/src/protocol.ts`. */
+    val MODEL_ID_PATTERN = Regex("^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$")
+
+    /** Mirrors `MAX_TTS_AUDIO_BYTES` in `relay/src/ttsHttp.ts`. */
+    const val MAX_AUDIO_BYTES = 25 * 1024 * 1024
 
     /** Normal WebSocket close code the relay uses after `done`/cancel. */
     const val NORMAL_CLOSE_CODE = 1000
@@ -158,7 +167,7 @@ internal data class RelayCancelFrame(
 )
 
 /** Wire encoding of binary TTS audio chunks signaled by the relay `ready` frame. */
-enum class TtsAudioFormat {
+internal enum class TtsAudioFormat {
     MP3,
     PCM16_24K,
 }

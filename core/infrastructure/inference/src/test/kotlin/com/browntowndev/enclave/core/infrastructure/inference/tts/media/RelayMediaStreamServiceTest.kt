@@ -13,6 +13,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -130,6 +131,71 @@ class RelayMediaStreamServiceTest {
                 assertTrue(true)
             }
             assertTrue(!socketLatch.isCompleted)
+        }
+
+    @Test
+    fun `relay error before ready throws typed failure from openStream`() =
+        runBlocking {
+            supervisorScope {
+                val opening =
+                    async(Dispatchers.IO) {
+                        serviceWith().openStream(text = "hello", voice = "eve", modelId = null)
+                    }
+                val socket = awaitSocket()
+                socket.open()
+                socket.receiveText("""{"type":"error","reason":"credential_not_found"}""")
+
+                try {
+                    opening.await()
+                    fail("expected CredentialNotFound")
+                } catch (e: SpeechRelayException.CredentialNotFound) {
+                    assertTrue(true)
+                }
+            }
+        }
+
+    @Test
+    fun `relay error mid-pcm throws typed failure from openStream`() =
+        runBlocking {
+            supervisorScope {
+                val opening =
+                    async(Dispatchers.IO) {
+                        serviceWith(provider = ApiProvider.GOOGLE, credential = TtsCredential.Vaulted("cred-g"))
+                            .openStream(text = "hello", voice = "Kore", modelId = "gemini-3.1-flash-tts-preview")
+                    }
+                val socket = awaitSocket()
+                socket.startAndReady("pcm16_24k")
+                socket.receiveBytes(byteArrayOf(1, 2))
+                socket.receiveText("""{"type":"error","reason":"rate_limited"}""")
+
+                try {
+                    opening.await()
+                    fail("expected RateLimited")
+                } catch (e: ProvidedInferenceException.RateLimited) {
+                    assertTrue(true)
+                }
+            }
+        }
+
+    @Test
+    fun `done before ready fails openStream with done_before_ready`() =
+        runBlocking {
+            supervisorScope {
+                val opening =
+                    async(Dispatchers.IO) {
+                        serviceWith().openStream(text = "hello", voice = "eve", modelId = null)
+                    }
+                val socket = awaitSocket()
+                socket.open()
+                socket.receiveText("""{"type":"done"}""")
+
+                try {
+                    opening.await()
+                    fail("expected ProtocolFailure")
+                } catch (e: SpeechRelayException.ProtocolFailure) {
+                    assertEquals("done_before_ready", e.reason)
+                }
+            }
         }
 
     @Test
