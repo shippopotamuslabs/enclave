@@ -10,8 +10,11 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -19,7 +22,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.rememberNavController
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
-import com.browntowndev.enclave.domain.model.entitlement.EntitlementRouteTarget
 import com.browntowndev.enclave.feature.download.DownloadPlanRefresher
 import com.browntowndev.enclave.presentation.navigation.EnclaveNavGraph
 import com.browntowndev.enclave.presentation.navigation.Routes
@@ -112,6 +114,7 @@ fun EnclaveApp(
 
         EntitlementRouteEffect(
             viewModel = viewModel,
+            gate = appUiState.entitlementGate,
             onNavigateToSignIn = { navController.navigate(Routes.ONBOARDING) { launchSingleTop = true } },
         )
 
@@ -186,13 +189,24 @@ private fun SharedChatDeepLinkEffect(
 @Composable
 private fun EntitlementRouteEffect(
     viewModel: EnclaveAppViewModel,
+    gate: EntitlementGatePresentation,
     onNavigateToSignIn: () -> Unit,
 ) {
-    LaunchedEffect(viewModel) {
+    var pendingSignInNavigation by remember { mutableStateOf(false) }
+    val currentOnNavigateToSignIn by rememberUpdatedState(onNavigateToSignIn)
+    LaunchedEffect(Unit) {
         viewModel.entitlementRouteEvents.collect { target ->
-            if (target == EntitlementRouteTarget.SignIn) {
-                onNavigateToSignIn()
+            if (target == EntitlementRouteEvent.SignIn) {
+                pendingSignInNavigation = true
             }
+        }
+    }
+    LaunchedEffect(gate, pendingSignInNavigation) {
+        val navHostAttached =
+            gate == EntitlementGatePresentation.Bypass || gate == EntitlementGatePresentation.Admit
+        if (pendingSignInNavigation && navHostAttached) {
+            pendingSignInNavigation = false
+            currentOnNavigateToSignIn()
         }
     }
 }

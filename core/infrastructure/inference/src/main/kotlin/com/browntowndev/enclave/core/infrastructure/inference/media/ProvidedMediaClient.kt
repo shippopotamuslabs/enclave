@@ -6,6 +6,9 @@ import com.browntowndev.enclave.application.port.repository.EntitlementPort
 import com.browntowndev.enclave.core.infrastructure.inference.ProvidedHttpErrorKind
 import com.browntowndev.enclave.core.infrastructure.inference.ProvidedHttpSupport
 import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.domain.model.entitlement.ENTITLEMENT_REQUIRED_ERROR_CODE
+import com.browntowndev.enclave.domain.model.entitlement.EntitlementDenial
+import com.browntowndev.enclave.domain.model.entitlement.UNAUTHENTICATED_ERROR_CODE
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonObject
 import okhttp3.MediaType.Companion.toMediaType
@@ -112,7 +115,12 @@ open class ProvidedMediaClient
                                 else -> "upstream_error"
                             }
                     }
-            entitlementPort.reportEntitlementError(code)
+            when (info.code) {
+                UNAUTHENTICATED_ERROR_CODE ->
+                    entitlementPort.reportEntitlementDenial(EntitlementDenial.Unauthenticated)
+                ENTITLEMENT_REQUIRED_ERROR_CODE ->
+                    entitlementPort.reportEntitlementDenial(EntitlementDenial.SubscriptionRequired)
+            }
             val message = info.message.takeIf { it.isNotBlank() } ?: "request failed with HTTP $statusCode"
             return IllegalStateException("Media generation failed ($code): $message")
         }

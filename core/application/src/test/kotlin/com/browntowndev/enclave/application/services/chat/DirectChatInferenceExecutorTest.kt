@@ -767,6 +767,35 @@ class DirectChatInferenceExecutorTest {
             assertEquals(EntitlementState.NotEntitled, entitlementPort.entitlementState.value)
         }
 
+    @Test
+    fun `unauthenticated inference failure reports unauthenticated denial even when locally signed in`() =
+        runTest {
+            val entitlementPort = FakeEntitlementPort(EntitlementState.Entitled(), isAuthenticated = { true })
+            val throwingFactory =
+                FakeInferenceFactory().apply {
+                    serviceMap[ModelType.FAST] =
+                        FakeLlmInferencePort().apply {
+                            promptFlowOverride =
+                                kotlinx.coroutines.flow.flow {
+                                    throw ProvidedInferenceException.Unauthenticated()
+                                }
+                        }
+                }
+            val localExecutor = createExecutor(inferenceFactory = throwingFactory, entitlementPort = entitlementPort)
+            localExecutor
+                .execute(
+                    prompt = "hello",
+                    userMessageId = MessageId("u1"),
+                    assistantMessageId = MessageId("a1"),
+                    chatId = ChatId("c1"),
+                    userHasImage = false,
+                    modelType = ModelType.FAST,
+                    backgroundInferenceEnabled = false,
+                ).toList()
+
+            assertEquals(EntitlementState.SignedOut, entitlementPort.entitlementState.value)
+        }
+
     private fun fastConfig(): ActiveModelConfiguration =
         ActiveModelConfiguration(
             modelId = "test-model",

@@ -28,6 +28,8 @@ import com.browntowndev.enclave.application.usecase.chat.ChatInferenceRequestPre
 import com.browntowndev.enclave.application.usecase.chat.TurnContextContributors
 import com.browntowndev.enclave.application.usecase.chat.TurnContextDependencies
 import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.entitlement.ENTITLEMENT_REQUIRED_ERROR_CODE
+import com.browntowndev.enclave.domain.model.entitlement.EntitlementDenial
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
@@ -248,8 +250,12 @@ open class DirectChatInferenceExecutor
         }
 
         private fun reportIfEntitlementError(error: Exception) {
-            if (error is ProvidedInferenceException.EntitlementRequired) {
-                entitlementPort.reportEntitlementError(error.code)
+            when {
+                error is ProvidedInferenceException.Unauthenticated ->
+                    entitlementPort.reportEntitlementDenial(EntitlementDenial.Unauthenticated)
+                error is ProvidedInferenceException.EntitlementRequired &&
+                    error.code == ENTITLEMENT_REQUIRED_ERROR_CODE ->
+                    entitlementPort.reportEntitlementDenial(EntitlementDenial.SubscriptionRequired)
             }
         }
 
