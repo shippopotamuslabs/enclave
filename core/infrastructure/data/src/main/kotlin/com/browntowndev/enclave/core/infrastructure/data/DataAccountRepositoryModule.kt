@@ -16,9 +16,7 @@ import com.browntowndev.enclave.application.port.billing.CheckoutSessionPort
 import com.browntowndev.enclave.core.infrastructure.data.entitlement.EntitlementGraceStore
 import com.browntowndev.enclave.core.infrastructure.data.entitlement.FirebaseCheckoutSessionPort
 import com.browntowndev.enclave.core.infrastructure.data.entitlement.FirebaseEntitlementPort
-import com.browntowndev.enclave.core.infrastructure.data.entitlement.MonotonicClock
 import com.browntowndev.enclave.core.infrastructure.data.entitlement.SharedPreferencesEntitlementGraceStore
-import com.browntowndev.enclave.core.infrastructure.data.entitlement.SystemMonotonicClock
 import com.browntowndev.enclave.core.infrastructure.data.remote.FirestoreDataSource
 import com.browntowndev.enclave.core.infrastructure.data.repository.DataStoreByokEnabledModelsRepository
 import com.browntowndev.enclave.core.infrastructure.data.repository.DataStoreEnabledModelsRepository
@@ -55,10 +53,6 @@ abstract class DataAccountRepositoryModule {
     abstract fun bindEntitlementGraceStore(
         impl: SharedPreferencesEntitlementGraceStore,
     ): EntitlementGraceStore
-
-    @Binds
-    @Singleton
-    abstract fun bindMonotonicClock(impl: SystemMonotonicClock): MonotonicClock
 
     @Binds
     @Singleton

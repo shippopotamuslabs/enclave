@@ -195,7 +195,6 @@ class FirebaseEntitlementPort
                     uid = uid,
                     cachedAtMillis = clock.currentTimeMillis(),
                     expiryTimeMillis = verdict.expiryTimeMillis,
-                    monotonicMillis = 0L,
                 )
                 _entitlementState.value = EntitlementState.Entitled(expiryTimeMillis = verdict.expiryTimeMillis)
             } else {

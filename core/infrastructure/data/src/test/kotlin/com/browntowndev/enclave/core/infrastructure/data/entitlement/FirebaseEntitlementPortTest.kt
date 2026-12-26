@@ -52,9 +52,8 @@ class FirebaseEntitlementPortTest {
             uid: String,
             cachedAtMillis: Long,
             expiryTimeMillis: Long?,
-            monotonicMillis: Long,
         ) {
-            entries[uid] = CachedEntitlement(cachedAtMillis, expiryTimeMillis, monotonicMillis)
+            entries[uid] = CachedEntitlement(cachedAtMillis, expiryTimeMillis)
         }
 
         override fun clear(uid: String) {
@@ -141,7 +140,7 @@ class FirebaseEntitlementPortTest {
     fun `success not entitled paywalls and clears cached verdict`() =
         runTest {
             val scope = TestScope(StandardTestDispatcher(testScheduler))
-            graceStore.entries["alice"] = CachedEntitlement(NOW - 1_000L, null, 0L)
+            graceStore.entries["alice"] = CachedEntitlement(NOW - 1_000L, null)
             stubCallableResult(mapOf("entitled" to false, "expiryTimeMillis" to null))
             val port = createPort(scope)
             signIn("alice")
@@ -156,7 +155,7 @@ class FirebaseEntitlementPortTest {
     fun `failure with valid cached verdict admits without paywall or error`() =
         runTest {
             val scope = TestScope(StandardTestDispatcher(testScheduler))
-            graceStore.entries["alice"] = CachedEntitlement(NOW - 1_000L, FUTURE_EXPIRY, 0L)
+            graceStore.entries["alice"] = CachedEntitlement(NOW - 1_000L, FUTURE_EXPIRY)
             every { callable.call(any()) } returns Tasks.forException(RuntimeException("network down"))
             val port = createPort(scope)
             signIn("alice")
@@ -170,14 +169,14 @@ class FirebaseEntitlementPortTest {
         runTest {
             val scope = TestScope(StandardTestDispatcher(testScheduler))
             every { callable.call(any()) } returns Tasks.forException(RuntimeException("offline"))
-            graceStore.entries["alice"] = CachedEntitlement(NOW - 1_000L, NOW - 1L, 0L)
+            graceStore.entries["alice"] = CachedEntitlement(NOW - 1_000L, NOW - 1L)
             val port = createPort(scope)
             signIn("alice")
             scope.runCurrent()
             assertEquals(EntitlementState.Error, port.entitlementState.value)
 
             graceStore.entries["alice"] =
-                CachedEntitlement(NOW - FirebaseEntitlementPort.FALLBACK_WINDOW_MILLIS - 1L, null, 0L)
+                CachedEntitlement(NOW - FirebaseEntitlementPort.FALLBACK_WINDOW_MILLIS - 1L, null)
             port.retry()
             scope.runCurrent()
             assertEquals(EntitlementState.Error, port.entitlementState.value)
@@ -220,7 +219,7 @@ class FirebaseEntitlementPortTest {
             val scope = TestScope(StandardTestDispatcher(testScheduler))
             val pending = CompletableDeferred<HttpsCallableResult>()
             every { callable.call(any()) } returns pending.asTask()
-            graceStore.entries["alice"] = CachedEntitlement(NOW, FUTURE_EXPIRY, 0L)
+            graceStore.entries["alice"] = CachedEntitlement(NOW, FUTURE_EXPIRY)
             val port = createPort(scope)
             port.routeEvents.test {
                 signIn("alice")
