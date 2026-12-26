@@ -16,6 +16,7 @@ import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
 import com.browntowndev.enclave.domain.model.chat.Mode
 import com.browntowndev.enclave.domain.model.chat.WebSearchSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.util.telemetry.CorrelationIdGenerator
 import com.browntowndev.enclave.domain.model.inference.PipelineStep
 import com.browntowndev.enclave.domain.model.error.AgentFailureException
 import com.browntowndev.enclave.domain.model.error.InferenceBusyException
@@ -721,7 +722,9 @@ class ChatGenerationAccumulatorManagerTest {
             val snapshot = result.messages.getValue(MessageId("assistant"))
             assertEquals(ChatInferenceErrorCategory.GENERIC, snapshot.failureErrorCategory)
             assertEquals(ChatInferenceFailureKind.UNKNOWN, snapshot.failureKind)
-            assertEquals(true, snapshot.failureCorrelationId?.matches(Regex("^[0-9A-F]{4}-[0-9A-F]{4}$")))
+            val correlationId = requireNotNull(snapshot.failureCorrelationId) { "Expected correlationId" }
+            val pattern = Regex("^[${CorrelationIdGenerator.ALPHABET}]{4}-[${CorrelationIdGenerator.ALPHABET}]{4}$")
+            assertTrue(pattern.matches(correlationId), "Unexpected correlationId: $correlationId")
             assertEquals("", snapshot.content)
         }
 

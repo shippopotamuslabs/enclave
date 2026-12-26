@@ -10,9 +10,10 @@ import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredEx
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
 import com.browntowndev.enclave.domain.model.error.UpstreamProviderException
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.util.telemetry.CorrelationIdGenerator
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class ChatInferenceErrorClassifierTest {
@@ -64,10 +65,12 @@ class ChatInferenceErrorClassifierTest {
             ChatInferenceFailureKind.TRANSPORT_FAILURE,
             ChatInferenceErrorClassifier.classify(ProvidedInferenceException.StreamEndedUnexpectedly()).kind,
         )
-        assertEquals(
-            ChatInferenceFailureKind.PROVIDER_UNAVAILABLE,
-            ChatInferenceErrorClassifier.classify(ProvidedInferenceException.Upstream(502, "upstream_error")).kind,
-        )
+        listOf(408, 502, 503, 504).forEach { status ->
+            assertEquals(
+                ChatInferenceFailureKind.PROVIDER_UNAVAILABLE,
+                ChatInferenceErrorClassifier.classify(ProvidedInferenceException.Upstream(status, "upstream")).kind,
+            )
+        }
         assertEquals(
             ChatInferenceFailureKind.AUTH_FAILURE,
             ChatInferenceErrorClassifier.classify(ProvidedInferenceException.Upstream(401, "unauthorized")).kind,
@@ -88,10 +91,17 @@ class ChatInferenceErrorClassifierTest {
             ChatInferenceFailureKind.INVALID_REQUEST,
             ChatInferenceErrorClassifier.classify(ProvidedInferenceException.Upstream(400, "bad_request")).kind,
         )
+        val unmapped =
+            ChatInferenceErrorClassifier.classify(
+                error = ProvidedInferenceException.Upstream(418, "teapot"),
+                correlationIdFactory = { "ABCD-2345" },
+            )
+        assertEquals(ChatInferenceFailureKind.UNKNOWN, unmapped.kind)
+        assertEquals("ABCD-2345", unmapped.correlationId)
     }
 
     @Test
-    fun `classifies network offline and upstream provider exceptions by type and unwraps cause`() {
+    fun `classifies network offline and upstream provider fallback and cause unwrapping`() {
         assertEquals(
             ChatInferenceFailureKind.NETWORK_OFFLINE,
             ChatInferenceErrorClassifier.classify(InferenceIOException("timeout")).kind,
@@ -99,6 +109,12 @@ class ChatInferenceErrorClassifierTest {
         assertEquals(
             ChatInferenceFailureKind.PROVIDER_UNAVAILABLE,
             ChatInferenceErrorClassifier.classify(UpstreamProviderException("down")).kind,
+        )
+        assertEquals(
+            ChatInferenceFailureKind.PROVIDER_UNAVAILABLE,
+            ChatInferenceErrorClassifier
+                .classify(UpstreamProviderException("wrapped", RuntimeException("unrecognized")))
+                .kind,
         )
         assertEquals(
             ChatInferenceFailureKind.ALLOWANCE_EXHAUSTED,
@@ -109,7 +125,7 @@ class ChatInferenceErrorClassifierTest {
     }
 
     @Test
-    fun `classifies typed agent failures by kind`() {
+    fun `classifies typed agent failures by kind and preserves cause precedence for fallback kinds`() {
         assertEquals(
             ChatInferenceFailureKind.PROMPT_TOO_LARGE,
             ChatInferenceErrorClassifier
@@ -122,26 +138,68 @@ class ChatInferenceErrorClassifierTest {
                 .classify(AgentFailureException(ChatInferenceFailureKind.AGENT_LIMIT, "max turns"))
                 .kind,
         )
+        assertEquals(
+            ChatInferenceFailureKind.RATE_LIMITED,
+            ChatInferenceErrorClassifier
+                .classify(
+                    AgentFailureException(
+                        kind = ChatInferenceFailureKind.PROVIDER_UNAVAILABLE_RETRY_EXHAUSTED,
+                        message = "retries exhausted",
+                        cause = ProvidedInferenceException.RateLimited(),
+                    ),
+                ).kind,
+        )
+        assertEquals(
+            ChatInferenceFailureKind.PROVIDER_UNAVAILABLE_RETRY_EXHAUSTED,
+            ChatInferenceErrorClassifier
+                .classify(
+                    AgentFailureException(
+                        kind = ChatInferenceFailureKind.PROVIDER_UNAVAILABLE_RETRY_EXHAUSTED,
+                        message = "retries exhausted",
+                        cause = RuntimeException("unrecognized"),
+                    ),
+                ).kind,
+        )
+        assertEquals(
+            ChatInferenceErrorCategory.RATE_LIMITED,
+            ChatInferenceErrorClassifier
+                .classify(AgentFailureException(ChatInferenceFailureKind.RATE_LIMITED, "429"))
+                .category,
+        )
+        val unknownAgent =
+            ChatInferenceErrorClassifier.classify(
+                error = AgentFailureException(ChatInferenceFailureKind.UNKNOWN, "mystery"),
+                correlationIdFactory = { "WXYZ-6789" },
+            )
+        assertEquals(ChatInferenceFailureKind.UNKNOWN, unknownAgent.kind)
+        assertEquals("WXYZ-6789", unknownAgent.correlationId)
     }
 
     @Test
-    fun `unrecognized exception collapses to UNKNOWN with correlation id and ignores message strings`() {
+    fun `terminates on cyclic cause chain and falls back to UNKNOWN`() {
+        val first = RuntimeException("first")
+        val second = RuntimeException("second", first)
+        first.initCause(second)
+
+        val failure = ChatInferenceErrorClassifier.classify(first) { "CYCL-2345" }
+        assertEquals(ChatInferenceFailureKind.UNKNOWN, failure.kind)
+        assertEquals("CYCL-2345", failure.correlationId)
+        ChatInferenceFailureKind.entries.forEach { kind ->
+            ChatInferenceErrorClassifier.categoryForKind(kind)
+        }
+    }
+
+    @Test
+    fun `unrecognized exception collapses to UNKNOWN with CorrelationIdGenerator alphabet and ignores message strings`() {
         val failure =
             ChatInferenceErrorClassifier.classify(
-                error = RuntimeException("Agent loop failed: status=502 rate limit monthly inference allowance exhausted"),
-                correlationIdFactory = { "A7F3-92C1" },
+                RuntimeException("Agent loop failed: status=502 rate limit monthly inference allowance exhausted"),
             )
         assertEquals(ChatInferenceErrorCategory.GENERIC, failure.category)
         assertEquals(ChatInferenceFailureKind.UNKNOWN, failure.kind)
-        assertEquals("A7F3-92C1", failure.correlationId)
+        val correlationId = requireNotNull(failure.correlationId) { "Expected correlationId for UNKNOWN failure" }
+        val chars = Regex("^[${CorrelationIdGenerator.ALPHABET}]{4}-[${CorrelationIdGenerator.ALPHABET}]{4}$")
+        assertTrue(chars.matches(correlationId), "Unexpected correlationId format: $correlationId")
         assertNull(failure.providerDetail)
-    }
-
-    @Test
-    fun `default correlation id matches XXXX-XXXX hex format`() {
-        val failure = ChatInferenceErrorClassifier.classify(IllegalStateException("boom"))
-        assertEquals(ChatInferenceFailureKind.UNKNOWN, failure.kind)
-        assertNotNull(failure.correlationId)
-        assertEquals(true, Regex("^[0-9A-F]{4}-[0-9A-F]{4}$").matches(failure.correlationId!!))
     }
 }

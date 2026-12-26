@@ -92,13 +92,7 @@ class RustAgentEngineAdapter
                     io = config.io.toFfi(),
                 )
             } catch (e: AgentException) {
-                send(
-                    AgentLoopEvent.Failed(
-                        message = "Failed to create agent session: ${e.message ?: e.toString()}",
-                        cause = e,
-                        failureKind = mapAgentExceptionKind(e),
-                    ),
-                )
+                send(e.toFailedEvent(message = "Failed to create agent session: ${e.message ?: e.toString()}"))
                 null
             } catch (e: IllegalArgumentException) {
                 send(

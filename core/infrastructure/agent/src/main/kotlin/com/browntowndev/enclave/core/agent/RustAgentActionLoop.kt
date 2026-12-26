@@ -3,7 +3,6 @@ package com.browntowndev.enclave.core.agent
 import com.browntowndev.enclave.application.port.inference.AgentLoopEvent
 import com.browntowndev.enclave.application.port.inference.ToolStreamGatePort
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 import com.browntowndev.enclave.domain.model.inference.AgentLoopConfig
 import com.browntowndev.enclave.domain.model.inference.AgentLoopHostCallbacks
 import com.browntowndev.enclave.domain.model.inference.AgentModelTurnResult
@@ -52,12 +51,12 @@ internal class RustAgentActionLoop(
             }
         } catch (e: AgentException) {
             send(
-                AgentLoopEvent.Failed(
+                e.toFailedEvent(
                     message = "Agent engine failed: ${e.message ?: e.toString()}",
-                    cause = state.lastModelTurnError ?: e,
-                    failureKind = mapAgentExceptionKind(e),
+                    modelTurnError = state.lastModelTurnError,
                 ),
             )
+            state.lastModelTurnError = null
         }
     }
 
@@ -89,21 +88,13 @@ internal class RustAgentActionLoop(
             }
             is FfiAgentAction.Failed -> {
                 drainEvents(state.engine, state.session)
-                val mappedKind = mapAgentExceptionKind(action.error)
-                val preservedCause =
-                    when {
-                        mappedKind == ChatInferenceFailureKind.PROVIDER_UNAVAILABLE ||
-                            mappedKind == ChatInferenceFailureKind.PROVIDER_UNAVAILABLE_RETRY_EXHAUSTED ->
-                            state.lastModelTurnError ?: action.error
-                        else -> action.error
-                    }
                 send(
-                    AgentLoopEvent.Failed(
+                    action.error.toFailedEvent(
                         message = action.error.message ?: "agent failed",
-                        cause = preservedCause,
-                        failureKind = mappedKind,
+                        modelTurnError = state.lastModelTurnError,
                     ),
                 )
+                state.lastModelTurnError = null
                 LoopOutcome.RETURN
             }
             is FfiAgentAction.ManualCompactCompleted -> {
@@ -234,13 +225,7 @@ internal class RustAgentActionLoop(
             engine.submitToolResults(session, results.map { it.toFfi() })
             LoopOutcome.CONTINUE
         } catch (e: AgentException) {
-            send(
-                AgentLoopEvent.Failed(
-                    message = "Failed to submit tool results: ${e.message ?: e.toString()}",
-                    cause = e,
-                    failureKind = mapAgentExceptionKind(e),
-                ),
-            )
+            send(e.toFailedEvent(message = "Failed to submit tool results: ${e.message ?: e.toString()}"))
             LoopOutcome.RETURN
         }
     }

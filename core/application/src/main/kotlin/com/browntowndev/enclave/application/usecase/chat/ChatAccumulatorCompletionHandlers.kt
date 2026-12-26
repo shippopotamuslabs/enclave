@@ -75,6 +75,7 @@ internal class ChatAccumulatorCompletionHandlers(
             // Never write blocked/error text into message content or storage.
             failureErrorCategory = ChatInferenceErrorCategory.GENERIC
             failureKind = ChatInferenceFailureKind.TOOL_BLOCKED
+            failureCorrelationId = null
             failureProviderDetail = null
             isComplete = true
             currentState = MessageState.COMPLETE

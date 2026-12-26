@@ -74,6 +74,22 @@ class ChatInferenceErrorCopyMapperTest {
     }
 
     @Test
+    fun `every ChatInferenceFailureKind has mapped copy`() {
+        ChatInferenceFailureKind.entries.forEach { kind ->
+            val copy = ChatInferenceErrorCopyMapper.copyFor(kind)
+            assertTrue(copy.title.isNotBlank(), "Missing title for $kind")
+        }
+        assertEquals(
+            "Model or key not configured.",
+            ChatInferenceErrorCopyMapper.copyFor(ChatInferenceFailureKind.CREDENTIAL_VAULT_REQUIRED).title,
+        )
+        assertEquals(
+            "Your plan doesn't include this model.",
+            ChatInferenceErrorCopyMapper.copyFor(ChatInferenceFailureKind.ENTITLEMENT_REQUIRED).title,
+        )
+    }
+
+    @Test
     fun `prompt too large title is verbatim`() {
         assertEquals(
             "Your prompt is too large for this model.",

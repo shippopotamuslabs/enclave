@@ -65,8 +65,8 @@ object ChatInferenceErrorCopyMapper {
                 Copy(title = GENERIC_TITLE, hint = GENERIC_HINT, noticeAction = ChatNoticeAction.RETRY),
             ChatInferenceFailureKind.CREDENTIAL_VAULT_REQUIRED to
                 Copy(
-                    title = "Authentication failed with your model provider.",
-                    hint = "Add or update your key in Settings and try again.",
+                    title = "Model or key not configured.",
+                    hint = "Check your model assignment and vault key in Settings, then try again.",
                 ),
             ChatInferenceFailureKind.UNAUTHENTICATED to
                 Copy(
@@ -75,8 +75,8 @@ object ChatInferenceErrorCopyMapper {
                 ),
             ChatInferenceFailureKind.ENTITLEMENT_REQUIRED to
                 Copy(
-                    title = ALLOWANCE_EXHAUSTED_TITLE,
-                    hint = ALLOWANCE_EXHAUSTED_HINT,
+                    title = "Your plan doesn't include this model.",
+                    hint = "Check your Enclave Cloud plan in Settings to continue.",
                     noticeAction = ChatNoticeAction.UPGRADE,
                 ),
             ChatInferenceFailureKind.NETWORK_OFFLINE to
