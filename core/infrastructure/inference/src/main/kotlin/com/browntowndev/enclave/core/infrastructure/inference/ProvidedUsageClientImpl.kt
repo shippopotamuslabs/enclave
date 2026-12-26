@@ -136,9 +136,10 @@ class ProvidedUsageClientImpl
                 ProvidedHttpErrorKind.RATE_LIMITED ->
                     ProvidedMonthlyUsageResult.RateLimited
 
-                // No dedicated allowance variant: allowance exhaustion
-                // stays the generic Unavailable carrying the server code.
+                // No dedicated allowance/key-provisioning variant: stays the
+                // generic Unavailable carrying the server code.
                 ProvidedHttpErrorKind.ALLOWANCE_EXHAUSTED,
+                ProvidedHttpErrorKind.KEY_NOT_PROVISIONED,
                 ProvidedHttpErrorKind.UPSTREAM,
                 ->
                     ProvidedMonthlyUsageResult.Unavailable(info.code.ifBlank { "upstream_error" })

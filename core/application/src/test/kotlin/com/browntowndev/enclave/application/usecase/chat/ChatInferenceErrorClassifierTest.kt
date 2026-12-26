@@ -51,6 +51,9 @@ class ChatInferenceErrorClassifierTest {
             ChatInferenceFailureKind.ENTITLEMENT_REQUIRED,
             ChatInferenceErrorClassifier.classify(ProvidedInferenceException.EntitlementRequired("entitlement_required")).kind,
         )
+        val keyNotProvisioned = ChatInferenceErrorClassifier.classify(ProvidedInferenceException.KeyNotProvisioned())
+        assertEquals(ChatInferenceFailureKind.KEY_NOT_PROVISIONED, keyNotProvisioned.kind)
+        assertEquals(ChatInferenceErrorCategory.GENERIC, keyNotProvisioned.category)
         assertEquals(
             ChatInferenceFailureKind.ALLOWANCE_EXHAUSTED,
             ChatInferenceErrorClassifier.classify(ProvidedInferenceException.AllowanceExhausted()).kind,

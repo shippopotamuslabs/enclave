@@ -105,6 +105,7 @@ open class ProvidedMediaClient
                 info.code.takeIf { it.isNotBlank() }
                     ?: when (info.kind) {
                         ProvidedHttpErrorKind.UNAUTHENTICATED -> "unauthenticated"
+                        ProvidedHttpErrorKind.KEY_NOT_PROVISIONED -> "key_not_provisioned"
                         ProvidedHttpErrorKind.ENTITLEMENT_REQUIRED -> "entitlement_required"
                         ProvidedHttpErrorKind.ALLOWANCE_EXHAUSTED -> "allowance_exhausted"
                         ProvidedHttpErrorKind.RATE_LIMITED -> "rate_limited"

@@ -72,6 +72,13 @@ class ChatInferenceErrorCopyMapperTest {
             ChatTurnErrorAction.UPGRADE,
             ChatInferenceErrorCopyMapper.copyFor(ChatInferenceFailureKind.ENTITLEMENT_REQUIRED).action,
         )
+        val entitlementCopy = ChatInferenceErrorCopyMapper.copyFor(ChatInferenceFailureKind.ENTITLEMENT_REQUIRED)
+        val keyCopy = ChatInferenceErrorCopyMapper.copyFor(ChatInferenceFailureKind.KEY_NOT_PROVISIONED)
+        assertEquals(ChatTurnErrorAction.RETRY, keyCopy.action)
+        assertFalse(keyCopy.title == entitlementCopy.title)
+        assertFalse(keyCopy.body == entitlementCopy.body)
+        assertFalse(keyCopy.title.contains("plan", ignoreCase = true))
+        assertFalse(keyCopy.body.contains("plan", ignoreCase = true))
     }
 
     @Test
