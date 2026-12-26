@@ -85,6 +85,13 @@ export const CAC_GATEWAY_RATE_LIMIT: CallableRateLimitPolicy = Object.freeze({
     errorMessage: 'CAC gateway rate limit exceeded. Please try again later.',
 });
 
+export const CHECK_ENTITLEMENT_RATE_LIMIT: CallableRateLimitPolicy = Object.freeze({
+    bucket: 'checkEntitlement',
+    windowMs: 60_000,
+    maxRequests: 60,
+    errorMessage: 'Entitlement check rate limit exceeded. Please try again later.',
+});
+
 export const SHARE_UPLOAD_RATE_LIMIT: CallableRateLimitPolicy = Object.freeze({
     bucket: 'uploadSharedChat',
     windowMs: RATE_LIMIT_WINDOW_MS,
@@ -197,9 +204,9 @@ export async function requireGuardedCallerV2(
     try {
         return await requireGuardedCallerCore(req, options);
     } catch (error) {
-        // Shared core/rate limiter throw v1 HttpsError; Gen 2 dispatches only on its own class — rethrow as v2 (same code/message) instead of surfacing 'internal'.
+        // Shared core/rate limiter throw v1 HttpsError; Gen 2 dispatches only on its own class — rethrow as v2 (same code/message/details) instead of surfacing 'internal'.
         if (error instanceof functions.https.HttpsError) {
-            throw new HttpsErrorV2(error.code as never, error.message);
+            throw new HttpsErrorV2(error.code as never, error.message, error.details);
         }
         throw error;
     }
