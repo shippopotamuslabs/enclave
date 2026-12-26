@@ -2,7 +2,6 @@ import { expect } from 'chai';
 import 'mocha';
 import {
     buildPublicStorageMediaUrl,
-    ensureInferenceKey,
     inferenceProxy,
     providedExaContents,
     providedExaSearch,
@@ -21,8 +20,7 @@ import {
 } from './index';
 
 describe('inference key provisioning exports', () => {
-    it('exports the ENC-980 callable functions', () => {
-        expect(ensureInferenceKey).to.be.a('function');
+    it('exports the ENC-980 rotate/revoke callable functions', () => {
         expect(rotateInferenceKey).to.be.a('function');
         expect(revokeInferenceKey).to.be.a('function');
     });

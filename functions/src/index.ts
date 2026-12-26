@@ -12,7 +12,7 @@ export { createCheckoutSession, createPortalSession } from './billing/checkoutSe
 export { checkEntitlement } from './entitlement/checkEntitlement';
 export { resolveGemmaDownloadUrl } from './models/gemmaDownloadUrl';
 export { deleteUserAccount } from './deleteUserAccount';
-export { ensureInferenceKey, rotateInferenceKey, revokeInferenceKey } from './inference/keyProvisioningCallables';
+export { rotateInferenceKey, revokeInferenceKey } from './inference/keyProvisioningCallables';
 export { reconcileOpenRouterKeys } from './inference/keyReconciliation';
 export { revokeKeyForAccountDeletion } from './inference/accountDeletionRevocation';
 export { inferenceProxy } from './inference/inferenceProxy';
