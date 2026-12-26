@@ -15,9 +15,6 @@ import kotlinx.serialization.json.contentOrNull
 import okhttp3.OkHttpClient
 import javax.inject.Singleton
 
-/** Dashboard host serving the `/api/account/github*` routes (ENC-1024). */
-internal const val CAC_DASHBOARD_BASE_URL = "https://cac.enclave-app.com"
-
 /** Wire DTO for the summary route; id/account/registered fields are never read. */
 internal data class GitHubInstallationSummaryDto(
     val accountLogin: String?,
@@ -76,9 +73,8 @@ class CacGitHubConnectionPortImpl
     internal constructor(
         okHttpClient: OkHttpClient,
         endpointResolver: CacEndpointResolver,
-        baseUrl: String = CAC_DASHBOARD_BASE_URL,
     ) : GitHubConnectionPort {
-        private val dashboardHttp = CacDashboardHttp(okHttpClient, endpointResolver, baseUrl)
+        private val dashboardHttp = CacDashboardHttp(okHttpClient, endpointResolver)
 
         override suspend fun getConnectionState(): GitHubConnectionResult<GitHubConnectionState> {
             val body =

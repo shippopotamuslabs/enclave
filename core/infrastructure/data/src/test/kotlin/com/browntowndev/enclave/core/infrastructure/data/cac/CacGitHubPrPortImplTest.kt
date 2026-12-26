@@ -24,10 +24,9 @@ class CacGitHubPrPortImplTest {
             server.okHttpClient,
             CacEndpointResolver(
                 provider,
-                CacGatewayUrlProvider { null },
+                CacGatewayUrlProvider { BASE },
                 CacDaemonOverrideProvider { null },
             ),
-            BASE,
         )
 
     private val port = portWith(FirebaseIdTokenProvider { "test-id-token" })

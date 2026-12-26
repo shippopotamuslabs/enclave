@@ -21,7 +21,6 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 
 private const val TEST_DASHBOARD_BASE = "https://cac.test"
-private const val TEST_MCP_URL = "https://gateway.test/mcp"
 private const val TEST_SHA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
 @DisplayName("CacEnvironmentManagementPortImpl")
@@ -34,12 +33,11 @@ class CacEnvironmentManagementPortImplTest {
             endpointResolver =
                 CacEndpointResolver(
                     idTokenProvider = FirebaseIdTokenProvider { "fb-id-token" },
-                    gatewayUrlProvider = CacGatewayUrlProvider { TEST_MCP_URL },
+                    gatewayUrlProvider = CacGatewayUrlProvider { TEST_DASHBOARD_BASE },
                     daemonOverrideProvider = CacDaemonOverrideProvider { null },
                 ),
             mcpClient = CacMcpClient(server.okHttpClient),
             dataStore = dataStore,
-            baseUrl = TEST_DASHBOARD_BASE,
         )
 
     private val draft =

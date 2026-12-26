@@ -20,9 +20,8 @@ class CacWorkingDiffPortImpl
     internal constructor(
         okHttpClient: OkHttpClient,
         endpointResolver: CacEndpointResolver,
-        baseUrl: String = CAC_DASHBOARD_BASE_URL,
     ) : CacWorkingDiffPort {
-        private val dashboardHttp = CacDashboardHttp(okHttpClient, endpointResolver, baseUrl)
+        private val dashboardHttp = CacDashboardHttp(okHttpClient, endpointResolver)
 
         override suspend fun fetchWorkingDiff(sessionId: String): CacWorkingDiffResult<CacWorkingDiff> {
             val encodedId = encodeDashboardPathSegment(sessionId)

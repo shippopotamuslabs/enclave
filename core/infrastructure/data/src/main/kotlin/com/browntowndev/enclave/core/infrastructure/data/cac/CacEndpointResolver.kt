@@ -4,6 +4,8 @@ import com.browntowndev.enclave.application.port.cac.CacEffectiveEndpointPort
 import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.FirebaseIdTokenProvider
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.util.suspendRunCatching
+import java.net.URI
+import java.net.URISyntaxException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -43,6 +45,31 @@ class CacEndpointResolver
             return gatewayEndpoint()
         }
 
+        /**
+         * Dashboard base URL. A debug override stays debug-only (release binds a null provider);
+         * production is always the gateway.
+         */
+        internal fun dashboardBaseUrl(): String? {
+            daemonOverrideProvider.override()?.let { override ->
+                val uri =
+                    try {
+                        URI(override.mcpUrl)
+                    } catch (_: URISyntaxException) {
+                        return null
+                    }
+                val scheme = uri.scheme?.takeIf { it.isNotBlank() }
+                val authority = uri.authority?.takeIf { it.isNotBlank() }
+                if (scheme == null || authority == null || !uri.isValidDashboardOrigin()) return null
+                return "$scheme://$authority"
+            }
+            return gatewayUrlProvider.gatewayUrl()?.takeIf { it.isNotBlank() }
+        }
+
+        private fun URI.isValidDashboardOrigin(): Boolean =
+            scheme?.lowercase() in setOf("http", "https") &&
+                !host.isNullOrBlank() &&
+                (port == -1 || port in 1..MAX_PORT)
+
         /** Dashboard bearer (ENC-1024): fetch failure → TransportIo, signed-out → NotConfigured. */
         internal suspend fun dashboardBearerToken(): String {
             val idToken =
@@ -72,5 +99,9 @@ class CacEndpointResolver
         override suspend fun effectiveEndpointUrlOrNull(): String? {
             daemonOverrideProvider.override()?.let { return it.mcpUrl }
             return gatewayUrlProvider.gatewayUrl()
+        }
+
+        private companion object {
+            const val MAX_PORT = 65535
         }
     }

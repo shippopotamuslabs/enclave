@@ -48,7 +48,6 @@ internal sealed interface CacDashboardCall {
 internal class CacDashboardHttp(
     private val okHttpClient: OkHttpClient,
     private val endpointResolver: CacEndpointResolver,
-    private val baseUrl: String,
 ) {
     suspend fun get(path: String): CacDashboardCall = execute("GET", path)
 
@@ -70,10 +69,13 @@ internal class CacDashboardHttp(
             } catch (error: CacRemoteException) {
                 return CacDashboardCall.Failed(error.toConnectionDiagnostic())
             }
+        val base =
+            endpointResolver.dashboardBaseUrl()
+                ?: return CacDashboardCall.Failed(CacRemoteException.NotConfigured.toConnectionDiagnostic())
         val builder =
             Request
                 .Builder()
-                .url(baseUrl.trimEnd('/') + path)
+                .url(base.trimEnd('/') + path)
                 .header("Authorization", "Bearer $token")
                 .header("Accept", "application/json")
         val request =
