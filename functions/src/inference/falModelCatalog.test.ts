@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { expect } from 'chai';
 import { EventEmitter } from 'node:events';
+import { logger } from 'firebase-functions';
 import 'mocha';
 import { InMemoryCallableRateLimiter } from '../security/callableGuard';
 import { createFakeKmsEnvelopeClient, InMemoryByokVaultStore } from './byokTestFakes';
@@ -791,6 +792,73 @@ describe('providedFalModelCatalog HTTP handler (ENC-1027)', () => {
         );
         expect(unauthRes.statusCode).to.equal(401);
         expect(fetch.calls).to.have.lengthOf(0);
+    });
+
+    async function captureWarnLogs(
+        fn: () => Promise<void>,
+    ): Promise<Array<{ msg: string; meta: Record<string, unknown> }>> {
+        const warnLogs: Array<{ msg: string; meta: Record<string, unknown> }> = [];
+        const origWarn = logger.warn;
+        (logger as { warn: typeof logger.warn }).warn = ((
+            msg: string,
+            meta: Record<string, unknown>,
+        ) => {
+            warnLogs.push({ msg, meta });
+        }) as typeof logger.warn;
+        try {
+            await fn();
+        } finally {
+            (logger as { warn: typeof logger.warn }).warn = origWarn;
+        }
+        return warnLogs;
+    }
+
+    const typedKey = 'fal-' + 'typed-secret-value';
+    const branchErrorCases = [
+        { body: { credentialId: 'fal-cred-1' }, expectedBranch: 'credential_id', secret: FAL_BYOK_KEY, status: 401, expectedCode: 'byok_key_rejected' },
+        { body: { credentialId: 'fal-cred-1' }, expectedBranch: 'credential_id', secret: FAL_BYOK_KEY, status: 403, expectedCode: 'byok_key_rejected' },
+        { body: { apiKey: typedKey }, expectedBranch: 'api_key', secret: typedKey, status: 401, expectedCode: 'byok_key_rejected' },
+        { body: { apiKey: typedKey }, expectedBranch: 'api_key', secret: typedKey, status: 403, expectedCode: 'byok_key_rejected' },
+        { body: {}, expectedBranch: 'server_secret', secret: FAL_SERVER_KEY, status: 401, expectedCode: 'upstream_error' },
+        { body: {}, expectedBranch: 'server_secret', secret: FAL_SERVER_KEY, status: 403, expectedCode: 'upstream_error' },
+        { body: { apiKey: typedKey }, expectedBranch: 'api_key', secret: typedKey, status: 500, expectedCode: 'upstream_error' },
+    ] as const;
+
+    for (const tc of branchErrorCases) {
+        it(`maps ${tc.expectedBranch} HTTP ${tc.status} to ${tc.expectedCode} and logs keyBranch without secret`, async () => {
+            const { deps, fetch } = await makeHarness(FAL_SERVER_KEY);
+            fetch.responseFactory = () => new Response('unauthorized', { status: tc.status });
+            const res = new FakeResponse();
+            const warnLogs = await captureWarnLogs(() =>
+                handleFalModelCatalogRequest(new FakeRequest({ body: tc.body }), res, deps),
+            );
+            expect(res.statusCode).to.equal(tc.status);
+            expect(res.errorBody().error.code).to.equal(tc.expectedCode);
+            const logEntry = warnLogs.find((l) => l.msg === 'fal model catalog: upstream error');
+            expect(logEntry?.meta.keyBranch).to.equal(tc.expectedBranch);
+            expect(logEntry?.meta.status).to.equal(tc.status);
+            expect(JSON.stringify(logEntry)).to.not.include(tc.secret);
+        });
+    }
+
+    it('returns user-facing rejection message for byok_key_rejected', async () => {
+        const { deps, fetch } = await makeHarness(FAL_SERVER_KEY);
+        fetch.responseFactory = () => new Response('unauthorized', { status: 401 });
+        const res = new FakeResponse();
+        await handleFalModelCatalogRequest(new FakeRequest({ body: { credentialId: 'fal-cred-1' } }), res, deps);
+        expect(res.errorBody().error.message).to.equal('Your Fal API key was rejected.');
+    });
+
+    it('logs keyBranch on malformed upstream payloads', async () => {
+        const { deps, fetch } = await makeHarness(FAL_SERVER_KEY);
+        fetch.responseFactory = () => new Response(JSON.stringify({ nope: true }), { status: 200 });
+        const res = new FakeResponse();
+        const warnLogs = await captureWarnLogs(() =>
+            handleFalModelCatalogRequest(new FakeRequest({ body: { credentialId: 'fal-cred-1' } }), res, deps),
+        );
+        expect(res.statusCode).to.equal(502);
+        const logEntry = warnLogs.find((l) => l.msg === 'fal model catalog: malformed upstream payload');
+        expect(logEntry?.meta.keyBranch).to.equal('credential_id');
     });
 });
 
