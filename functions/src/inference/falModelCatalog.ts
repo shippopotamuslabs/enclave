@@ -1003,11 +1003,15 @@ export async function handleFalModelCatalogRequest(
         return;
     }
 
-    let keyBranch: FalCatalogKeyBranch | undefined;
+    const keyBranch: FalCatalogKeyBranch =
+        parsed.credentialId !== undefined
+            ? 'credential_id'
+            : parsed.typedApiKey !== undefined
+              ? 'api_key'
+              : 'server_secret';
     try {
         let apiKey: string | undefined;
         if (parsed.credentialId !== undefined) {
-            keyBranch = 'credential_id';
             if (!deps.byokStore || !deps.byokKms) {
                 logger.error('fal model catalog: BYOK vault unwired', { uid, keyBranch });
                 sendError(res, 500, 'internal', 'Internal error.');
@@ -1020,10 +1024,8 @@ export async function handleFalModelCatalogRequest(
             }
             apiKey = await openByokApiKey(deps.byokKms, record);
         } else if (parsed.typedApiKey !== undefined) {
-            keyBranch = 'api_key';
             apiKey = parsed.typedApiKey;
         } else {
-            keyBranch = 'server_secret';
             apiKey = deps.getProviderApiKey()?.trim();
             if (!apiKey) {
                 sendError(res, 503, 'catalog_not_configured', 'fal model catalog is not configured.');
@@ -1050,8 +1052,9 @@ export async function handleFalModelCatalogRequest(
                     status: pageOutcome.status,
                     keyBranch,
                 });
+                const isByokBranch = keyBranch === 'credential_id' || keyBranch === 'api_key';
                 const isKeyRejected = pageOutcome.status === 401 || pageOutcome.status === 403;
-                if (isKeyRejected && keyBranch !== 'server_secret') {
+                if (isByokBranch && isKeyRejected) {
                     sendError(res, pageOutcome.status, 'byok_key_rejected', 'Your Fal API key was rejected.');
                     return;
                 }
@@ -1121,10 +1124,7 @@ export async function handleFalModelCatalogRequest(
         if (res.headersSent) {
             return;
         }
-        logger.error('fal model catalog: unexpected error', {
-            uid,
-            ...(keyBranch !== undefined ? { keyBranch } : {}),
-        });
+        logger.error('fal model catalog: unexpected error', { uid, keyBranch });
         sendError(res, 500, 'internal', 'Internal error.');
     }
 }
