@@ -40,6 +40,7 @@ const OTLP_CONTENT_TYPES: ReadonlySet<string> = new Set([
 
 const grafanaApiKey = defineSecret('OTEL_EXPORTER_OTLP_API_KEY');
 const otlpEndpoint = defineString('OTEL_EXPORTER_OTLP_ENDPOINT');
+const otlpInstanceId = defineString('OTEL_EXPORTER_OTLP_INSTANCE_ID');
 
 /**
  * Dedicated least-privilege identity for this function (ENC-1037). Without a
@@ -53,6 +54,7 @@ export const OTEL_PROXY_SERVICE_ACCOUNT =
 export interface OtlpProxyConfig {
     endpointBaseUrl: string;
     apiKey: string;
+    instanceId: string;
 }
 
 export interface OtlpProxyRequest {
@@ -142,34 +144,26 @@ export function resolveOtlpSignalEndpoint(endpointBaseUrl: string, signal: OtlpS
 /**
  * Constructs the upstream Authorization header for OTLP HTTP export,
  * converting Grafana Cloud `glc_` tokens to `Basic base64(<instanceId>:<token>)`.
+ *
+ * The instance ID is the Grafana Cloud stack ID from the configured
+ * `OTEL_EXPORTER_OTLP_INSTANCE_ID` param, never a value parsed out of the
+ * token: a `glc_` token's payload carries the organization ID, and Grafana
+ * rejects it as the Basic username (ENC-1143). Throws when a `glc_` token is
+ * presented without a configured instance ID so the handler fails closed
+ * instead of sending a username Grafana will never accept.
  */
-export function buildOtlpAuthHeader(apiKey: string): string {
+export function buildOtlpAuthHeader(apiKey: string, instanceId: string): string {
     const trimmed = apiKey.trim();
     if (trimmed.startsWith('Basic ') || trimmed.startsWith('Bearer ')) {
         return trimmed;
     }
     if (trimmed.startsWith('glc_')) {
-        try {
-            const base64Part = trimmed.slice('glc_'.length);
-            const decoded = Buffer.from(base64Part, 'base64').toString('utf8');
-            let instanceId: string | undefined;
-            try {
-                const parsed = JSON.parse(decoded) as { o?: unknown };
-                if (typeof parsed.o === 'string' && parsed.o.length > 0) {
-                    instanceId = parsed.o;
-                }
-            } catch {
-                const match = /"o"\s*:\s*"([^"]+)"/.exec(decoded);
-                instanceId = match?.[1];
-            }
-            if (instanceId) {
-                const encoded = Buffer.from(`${instanceId}:${trimmed}`, 'utf8').toString('base64');
-                return `Basic ${encoded}`;
-            }
-            return `Bearer ${trimmed}`;
-        } catch {
-            return `Bearer ${trimmed}`;
+        const configuredInstanceId = instanceId.trim();
+        if (configuredInstanceId.length === 0) {
+            throw new Error('Telemetry upload is not configured.');
         }
+        const encoded = Buffer.from(`${configuredInstanceId}:${trimmed}`, 'utf8').toString('base64');
+        return `Basic ${encoded}`;
     }
     return `Basic ${trimmed}`;
 }
@@ -185,6 +179,27 @@ const GATE_REJECTION_RESPONSES: Record<
         message: 'Telemetry upload rate limit exceeded. Please try again later.',
     },
 };
+
+/**
+ * Forward failures were silent before ENC-1143: every branch returned a bare
+ * 502 with no log line, which kept a 100% upload failure invisible for a
+ * week. Log the failure class (and the upstream status when there is one);
+ * never log the endpoint credentials or the request body.
+ */
+function logOtlpForwardFailure(
+    signal: OtlpSignal,
+    failureClass: string,
+    upstreamStatus?: number,
+): void {
+    console.error(
+        JSON.stringify({
+            event: 'otel_proxy_forward_failed',
+            signal,
+            failureClass,
+            ...(upstreamStatus !== undefined ? { upstreamStatus } : {}),
+        }),
+    );
+}
 
 function errorResponse(status: number, message: string): OtlpProxyResponse {
     return { status, contentType: 'application/json', body: Buffer.from(JSON.stringify({ error: message })) };
@@ -249,17 +264,26 @@ export async function handleOtlpProxyRequest(
     try {
         upstreamUrl = resolveOtlpSignalEndpoint(deps.config.endpointBaseUrl, signal);
     } catch {
+        logOtlpForwardFailure(signal, 'endpoint_not_configured');
         return errorResponse(502, 'Telemetry upstream upload failed.');
     }
-    const authHeader = buildOtlpAuthHeader(deps.config.apiKey);
+    let authHeader: string;
+    try {
+        authHeader = buildOtlpAuthHeader(deps.config.apiKey, deps.config.instanceId);
+    } catch {
+        logOtlpForwardFailure(signal, 'instance_id_not_configured');
+        return errorResponse(502, 'Telemetry upstream upload failed.');
+    }
 
     let upstream: OtlpRawForwardResponse;
     try {
         upstream = await deps.forwarder.post(upstreamUrl, authHeader, contentType, request.body);
     } catch {
+        logOtlpForwardFailure(signal, 'upstream_request_failed');
         return errorResponse(502, 'Telemetry upstream upload failed.');
     }
     if (!upstream.ok) {
+        logOtlpForwardFailure(signal, 'upstream_error_status', upstream.status);
         return errorResponse(502, 'Telemetry upstream upload failed.');
     }
     return { status: upstream.status, contentType: upstream.contentType, body: upstream.body };
@@ -313,6 +337,7 @@ function defaultOtlpProxyDeps(): OtlpProxyDeps {
         config: {
             endpointBaseUrl: otlpEndpoint.value(),
             apiKey: grafanaApiKey.value(),
+            instanceId: otlpInstanceId.value(),
         },
         verifyIdToken: verifyIdTokenRevocationChecked,
         assertEntitled: assertUserEntitled,
