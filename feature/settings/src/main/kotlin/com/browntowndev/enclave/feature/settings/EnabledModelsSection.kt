@@ -112,6 +112,8 @@ internal fun EnabledModelsList(
     onToggleEnabledModel: (String, Boolean) -> Unit,
     onToggleByokModelEnabled: (String, Boolean) -> Unit = { _, _ -> },
     onToggleLocalModelEnabled: (String, Boolean) -> Unit = { _, _ -> },
+    onToggleProvidedMediaModelEnabled: (String, Boolean) -> Unit = { _, _ -> },
+    onRetryProvidedMediaCatalog: () -> Unit = {},
     onOpenProvidedModel: (String) -> Unit = {},
     onRetryCatalog: () -> Unit = {},
     onAvailableOnlyChange: (Boolean) -> Unit = { _ -> },
@@ -176,6 +178,30 @@ internal fun EnabledModelsList(
                     onToggle = onToggleByokModelEnabled,
                     modifier = Modifier.weight(1f),
                 )
+            EnabledModelsSourceTabUi.MEDIA -> {
+                if (state.mediaCatalogStatus != EnabledModelsCatalogStatusUi.LOADED) {
+                    EnabledModelsCatalogStatusContent(
+                        status = state.mediaCatalogStatus,
+                        onRetry = onRetryProvidedMediaCatalog,
+                        modifier = Modifier.weight(1f),
+                    )
+                } else {
+                    SourceModelsTab(
+                        state = state,
+                        onEnabledOnlyChange = onEnabledOnlyChange,
+                        models = state.mediaModels,
+                        enabledCount = state.mediaEnabledCount,
+                        totalCount = state.mediaTotalCount,
+                        keyPrefix = "media-",
+                        noModelsText = "No media models available.",
+                        onSearchQueryChange = onSearchQueryChange,
+                        onSortChipClick = { activeSheet = EnabledModelsActiveSheet.SORT },
+                        onToggle = onToggleProvidedMediaModelEnabled,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
             EnabledModelsSourceTabUi.LOCAL ->
                 SourceModelsTab(
                     state = state,

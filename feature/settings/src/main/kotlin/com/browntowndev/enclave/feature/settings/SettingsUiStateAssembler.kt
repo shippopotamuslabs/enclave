@@ -92,6 +92,10 @@ internal data class SettingsUiStateCreateArgs(
         ProvidedCatalogLoadState.Loaded(providedRoster),
     val byokEnabledModelsState: ByokEnabledModelsState = ByokEnabledModelsState(),
     val localEnabledModelsState: LocalEnabledModelsState = LocalEnabledModelsState(),
+    val providedMediaEnabledModelsState: com.browntowndev.enclave.domain.model.config.ProvidedMediaEnabledModelsState =
+        com.browntowndev.enclave.domain.model.config.ProvidedMediaEnabledModelsState(),
+    val providedMediaCatalogState: com.browntowndev.enclave.domain.model.config.ProvidedMediaCatalogLoadState =
+        com.browntowndev.enclave.domain.model.config.ProvidedMediaCatalogLoadState.Loading,
 )
 
 // ENC-943 (LargeClass, 582 lines): Large cohesive implementation/facade over delegated logic.; grouping rejected: splitting would scatter one lifecycle across classes.
@@ -551,6 +555,8 @@ class SettingsUiStateAssembler
                         accountPresence = accountPresence.toUi(),
                         byokCatalog = byokCatalogEntries(accountPresence, apiAssets),
                         localState = args.localEnabledModelsState,
+                        mediaState = args.providedMediaEnabledModelsState,
+                        mediaCatalogState = args.providedMediaCatalogState,
                         localCatalog =
                             localAssets.flatMap { asset ->
                                 asset.configurations.map { config ->

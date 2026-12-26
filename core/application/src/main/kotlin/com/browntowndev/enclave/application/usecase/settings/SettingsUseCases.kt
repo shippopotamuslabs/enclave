@@ -84,6 +84,9 @@ interface SettingsAssignmentUseCases {
     val setByokModelEnabled: SetByokModelEnabledUseCase
     val observeLocalEnabledModels: ObserveLocalEnabledModelsUseCase
     val setLocalModelEnabled: SetLocalModelEnabledUseCase
+    val observeProvidedMediaEnabledModels: ObserveProvidedMediaEnabledModelsUseCase
+    val setProvidedMediaModelEnabled: SetProvidedMediaModelEnabledUseCase
+    val observeProvidedMediaCatalog: ObserveProvidedMediaCatalogUseCase
 }
 
 interface SettingsDeletionUseCases {

@@ -102,6 +102,9 @@ class SettingsAssignmentUseCasesImpl
         override val setByokModelEnabled: SetByokModelEnabledUseCase,
         override val observeLocalEnabledModels: ObserveLocalEnabledModelsUseCase,
         override val setLocalModelEnabled: SetLocalModelEnabledUseCase,
+        override val observeProvidedMediaEnabledModels: ObserveProvidedMediaEnabledModelsUseCase,
+        override val setProvidedMediaModelEnabled: SetProvidedMediaModelEnabledUseCase,
+        override val observeProvidedMediaCatalog: ObserveProvidedMediaCatalogUseCase,
     ) : SettingsAssignmentUseCases
 
 class SettingsDeletionUseCasesImpl

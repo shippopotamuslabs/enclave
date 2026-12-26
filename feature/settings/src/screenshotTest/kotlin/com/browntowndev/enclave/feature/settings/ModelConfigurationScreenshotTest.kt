@@ -143,6 +143,39 @@ fun EnabledModelsLocalTabTonalDarkPreview() {
 
 
 @PreviewTest
+@Preview(name = "EnabledModels MediaTab Tonal Light", showBackground = true)
+@Composable
+fun EnabledModelsMediaTabTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { EnabledModelsSample(sourceTab = EnabledModelsSourceTabUi.MEDIA) }
+    }
+}
+
+@PreviewTest
+@Preview(name = "EnabledModels MediaTab Tonal Dark", showBackground = true)
+@Composable
+fun EnabledModelsMediaTabTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { EnabledModelsSample(sourceTab = EnabledModelsSourceTabUi.MEDIA) }
+    }
+}
+
+@PreviewTest
+@Preview(name = "EnabledModels MediaTabFailed Tonal Light", showBackground = true)
+@Composable
+fun EnabledModelsMediaTabFailedTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost {
+            EnabledModelsSample(
+                sourceTab = EnabledModelsSourceTabUi.MEDIA,
+                mediaCatalogState =
+                    com.browntowndev.enclave.domain.model.config.ProvidedMediaCatalogLoadState.Failed,
+            )
+        }
+    }
+}
+
+@PreviewTest
 @Preview(name = "EnabledModels Picker Tonal Light", showBackground = true)
 @Composable
 fun EnabledModelsPickerTonalLightPreview() {
@@ -381,6 +414,25 @@ private fun ModelConfigurationSample() {
 @Composable
 private fun EnabledModelsSample(
     sourceTab: EnabledModelsSourceTabUi = EnabledModelsSourceTabUi.ENCLAVE_CLOUD,
+    mediaCatalogState: com.browntowndev.enclave.domain.model.config.ProvidedMediaCatalogLoadState =
+        com.browntowndev.enclave.domain.model.config.ProvidedMediaCatalogLoadState.Loaded(
+            listOf(
+                com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel(
+                    id = "fal-ai/flux/schnell",
+                    name = "Flux Schnell",
+                    tasks = setOf(com.browntowndev.enclave.domain.model.config.MediaTask.TEXT_TO_IMAGE),
+                ),
+                com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel(
+                    id = "fal-ai/flux/dev",
+                    name = "Flux Dev",
+                    tasks =
+                        setOf(
+                            com.browntowndev.enclave.domain.model.config.MediaTask.TEXT_TO_IMAGE,
+                            com.browntowndev.enclave.domain.model.config.MediaTask.EDIT_IMAGE,
+                        ),
+                ),
+            ),
+        ),
 ) {
     CompositionLocalProvider(
         LocalContentColor provides EnclaveThemeAccessor.colors.textPrimary,
@@ -467,6 +519,12 @@ private fun EnabledModelsSample(
                         enabledConfigIds = setOf("cfg-loc-1"),
                         isSeeded = true,
                     ),
+                mediaState =
+                    com.browntowndev.enclave.domain.model.config.ProvidedMediaEnabledModelsState(
+                        enabledModelIds = setOf("fal-ai/flux/dev"),
+                        isSeeded = true,
+                    ),
+                mediaCatalogState = mediaCatalogState,
                 localCatalog =
                     listOf(
                         LocalEnabledModelCatalogEntry(

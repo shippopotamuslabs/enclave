@@ -2,7 +2,11 @@ package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.EnabledModelsState
+import com.browntowndev.enclave.domain.model.config.MediaTask
+import com.browntowndev.enclave.domain.model.config.ProvidedMediaCatalogLoadState
+import com.browntowndev.enclave.domain.model.config.ProvidedMediaEnabledModelsState
 import com.browntowndev.enclave.domain.model.config.ProvidedRosterModel
+import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.domain.model.inference.ModelSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -1065,5 +1069,114 @@ class EnabledModelsUiStateTest {
         assertEquals(1, state.byokTotalCount)
         assertEquals(2, state.enabledCount)
         assertEquals(4, state.totalCount)
+    }
+
+    private val mediaCatalog =
+        listOf(
+            DiscoveredApiModel(
+                id = "fal-ai/flux/schnell",
+                name = "Flux Schnell",
+                tasks = setOf(MediaTask.TEXT_TO_IMAGE),
+            ),
+            DiscoveredApiModel(
+                id = "fal-ai/flux/dev",
+                name = "Flux Dev",
+                tasks = setOf(MediaTask.TEXT_TO_IMAGE, MediaTask.EDIT_IMAGE),
+            ),
+        )
+
+    private fun mediaStateOf(
+        transient: EnabledModelsTransientState = EnabledModelsTransientState(sourceTab = EnabledModelsSourceTabUi.MEDIA),
+        mediaState: ProvidedMediaEnabledModelsState = ProvidedMediaEnabledModelsState(),
+        mediaCatalogState: ProvidedMediaCatalogLoadState =
+            ProvidedMediaCatalogLoadState.Loaded(mediaCatalog),
+    ): EnabledModelsUiState =
+        buildEnabledModelsUiState(
+            enabledState = EnabledModelsState(),
+            transient = transient,
+            defaultModels = emptyList(),
+            catalog = catalog,
+            defaultEnabledIds = defaultEnabledIds,
+            mediaState = mediaState,
+            mediaCatalogState = mediaCatalogState,
+        )
+
+    @Test
+    fun `media rows count seeded state and map task labels`() {
+        val state =
+            mediaStateOf(
+                mediaState =
+                    ProvidedMediaEnabledModelsState(
+                        enabledModelIds = setOf("fal-ai/flux/dev"),
+                        isSeeded = true,
+                    ),
+            )
+
+        assertEquals(EnabledModelsCatalogStatusUi.LOADED, state.mediaCatalogStatus)
+        assertEquals(1, state.mediaEnabledCount)
+        assertEquals(2, state.mediaTotalCount)
+        assertEquals(listOf("fal-ai/flux/dev", "fal-ai/flux/schnell"), state.mediaModels.map { it.id })
+        assertEquals(
+            "Text to Image · Edit Image",
+            state.mediaModels.single { it.id == "fal-ai/flux/dev" }.capabilityLabel,
+        )
+        // Headline counts include media rows (ENC-1158).
+        assertEquals(state.enabledCount, state.providedEnabledCount + 1)
+    }
+
+    @Test
+    fun `media search and enabled-only compose with seeded state`() {
+        val seeded =
+            ProvidedMediaEnabledModelsState(
+                enabledModelIds = setOf("fal-ai/flux/dev"),
+                isSeeded = true,
+            )
+        val searched =
+            mediaStateOf(
+                transient =
+                    EnabledModelsTransientState(
+                        sourceTab = EnabledModelsSourceTabUi.MEDIA,
+                        searchQuery = "schnell",
+                    ),
+                mediaState = seeded,
+            )
+        assertEquals(listOf("fal-ai/flux/schnell"), searched.mediaModels.map { it.id })
+
+        val enabledOnly =
+            mediaStateOf(
+                transient =
+                    EnabledModelsTransientState(
+                        sourceTab = EnabledModelsSourceTabUi.MEDIA,
+                        enabledOnly = true,
+                    ),
+                mediaState = seeded,
+            )
+        assertEquals(listOf("fal-ai/flux/dev"), enabledOnly.mediaModels.map { it.id })
+    }
+
+    @Test
+    fun `media loading and failed states map with empty rows`() {
+        val loading = mediaStateOf(mediaCatalogState = ProvidedMediaCatalogLoadState.Loading)
+        assertEquals(EnabledModelsCatalogStatusUi.LOADING, loading.mediaCatalogStatus)
+        assertEquals(0, loading.mediaTotalCount)
+        assertTrue(loading.mediaModels.isEmpty())
+
+        val failed = mediaStateOf(mediaCatalogState = ProvidedMediaCatalogLoadState.Failed)
+        assertEquals(EnabledModelsCatalogStatusUi.FAILED, failed.mediaCatalogStatus)
+        assertTrue(failed.mediaModels.isEmpty())
+    }
+
+    @Test
+    fun `media name descending sort reverses alphabetical order`() {
+        val state =
+            mediaStateOf(
+                transient =
+                    EnabledModelsTransientState(
+                        sourceTab = EnabledModelsSourceTabUi.MEDIA,
+                        sortOption = EnabledModelsSortOptionUi.NAME_DESCENDING,
+                    ),
+            )
+
+        assertEquals(listOf("fal-ai/flux/schnell", "fal-ai/flux/dev"), state.mediaModels.map { it.id })
     }
 }

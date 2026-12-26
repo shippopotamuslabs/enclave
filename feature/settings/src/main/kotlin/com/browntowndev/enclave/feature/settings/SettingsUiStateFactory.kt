@@ -20,6 +20,8 @@ import com.browntowndev.enclave.domain.model.config.ByokEnabledModelsState
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.EnabledModelsState
 import com.browntowndev.enclave.domain.model.config.LocalEnabledModelsState
+import com.browntowndev.enclave.domain.model.config.ProvidedMediaCatalogLoadState
+import com.browntowndev.enclave.domain.model.config.ProvidedMediaEnabledModelsState
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelId
@@ -237,6 +239,10 @@ internal data class SettingsUiStateSources(
         flowOf(ByokEnabledModelsState()),
     val localEnabledModelsState: Flow<LocalEnabledModelsState> =
         flowOf(LocalEnabledModelsState()),
+    val providedMediaEnabledModelsState: Flow<ProvidedMediaEnabledModelsState> =
+        flowOf(ProvidedMediaEnabledModelsState()),
+    val providedMediaCatalogState: Flow<ProvidedMediaCatalogLoadState> =
+        flowOf(ProvidedMediaCatalogLoadState.Loading),
 )
 
 class SettingsUiStateFactory
@@ -297,6 +303,8 @@ class SettingsUiStateFactory
                         providedCatalogState = repository.providedRosterData.catalogState,
                         byokEnabledModelsState = repository.byokEnabledModelsState,
                         localEnabledModelsState = repository.localEnabledModelsState,
+                        providedMediaEnabledModelsState = repository.providedMediaEnabledModelsState,
+                        providedMediaCatalogState = repository.providedMediaCatalogState,
                     ),
                 )
             }
@@ -336,6 +344,10 @@ class SettingsUiStateFactory
                 flowOf(ByokEnabledModelsState()),
             localEnabledModelsState: Flow<LocalEnabledModelsState> =
                 flowOf(LocalEnabledModelsState()),
+            providedMediaEnabledModelsState: Flow<ProvidedMediaEnabledModelsState> =
+                flowOf(ProvidedMediaEnabledModelsState()),
+            providedMediaCatalogState: Flow<ProvidedMediaCatalogLoadState> =
+                flowOf(ProvidedMediaCatalogLoadState.Loading),
             searchSkillState: StateFlow<SearchSkillTransientState>,
             deletionState: StateFlow<DeletionTransientState>,
             currentTavilyApiKey: StateFlow<String>,
@@ -377,6 +389,8 @@ class SettingsUiStateFactory
                     enabledModelsTransient = enabledModelsTransient,
                     byokEnabledModelsState = byokEnabledModelsState,
                     localEnabledModelsState = localEnabledModelsState,
+                    providedMediaEnabledModelsState = providedMediaEnabledModelsState,
+                    providedMediaCatalogState = providedMediaCatalogState,
                 ),
             )
 
