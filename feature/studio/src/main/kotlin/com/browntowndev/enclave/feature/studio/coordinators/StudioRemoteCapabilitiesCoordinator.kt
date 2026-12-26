@@ -6,7 +6,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.launchIn
@@ -37,10 +37,14 @@ class StudioRemoteCapabilitiesCoordinator
         ) {
             combine(activeProviderFlow, mediaType) { provider, mediaCapability ->
                 provider to mediaCapability
-            }.distinctUntilChanged { previous, next ->
-                previous.second == next.second &&
-                    remoteCapabilitiesRequestKey(previous.first) ==
-                    remoteCapabilitiesRequestKey(next.first)
+            }.distinctUntilChangedBy { (provider, mediaCapability) ->
+                CapabilitiesRequestKey(
+                    id = provider?.id?.value.orEmpty(),
+                    provider = provider?.provider?.name.orEmpty(),
+                    modelName = provider?.modelName.orEmpty(),
+                    credentialAlias = provider?.credentialAlias.orEmpty(),
+                    mediaCapability = mediaCapability,
+                )
             }.flatMapLatest { (provider, mediaCapability) ->
                 if (provider == null) {
                     // Local image-generation assignments expose capabilities via MultimodalViewModel's
@@ -71,7 +75,7 @@ class StudioRemoteCapabilitiesCoordinator
                 snapshot.catalogError?.let { error ->
                     errorHandler.handleExpected(
                         operationName = OPERATION_NAME,
-                        userMessage = "Couldn't load model options. Using defaults. Check your connection or API key and try again.",
+                        userMessage = error.toUserMessage(),
                         cause = error,
                         errorType = error.toOperationErrorType(),
                     )
@@ -87,39 +91,50 @@ class StudioRemoteCapabilitiesCoordinator
             val catalogError: ApiModelCatalogException? = null,
         )
 
+        private data class CapabilitiesRequestKey(
+            val id: String,
+            val provider: String,
+            val modelName: String,
+            val credentialAlias: String,
+            val mediaCapability: MediaCapability,
+        )
+
         private fun requiresRemoteCapabilities(provider: MediaProviderAsset?): Boolean {
             if (provider == null || provider.provider != ApiProvider.FAL) return false
             return !provider.modelName.isNullOrBlank()
         }
 
-        private fun remoteCapabilitiesRequestKey(provider: MediaProviderAsset?): String =
-            buildString {
-                append(provider?.id?.value.orEmpty())
-                append('|')
-                append(provider?.provider?.name.orEmpty())
-                append('|')
-                append(provider?.modelName.orEmpty())
-                append('|')
-                append(provider?.credentialAlias.orEmpty())
-            }
-
         private fun ApiModelCatalogException.toOperationErrorType(): OperationErrorType =
             when (errorCode) {
                 ApiModelCatalogErrorCode.UNAUTHENTICATED -> OperationErrorType.AUTH_UNAUTHENTICATED
+                ApiModelCatalogErrorCode.NOT_ENTITLED -> OperationErrorType.AUTH_NOT_ENTITLED
+                ApiModelCatalogErrorCode.RATE_LIMITED -> OperationErrorType.RATE_LIMITED
                 ApiModelCatalogErrorCode.CATALOG_NOT_CONFIGURED -> OperationErrorType.RESOURCE_NOT_FOUND
                 ApiModelCatalogErrorCode.UNSUPPORTED_PROVIDER -> OperationErrorType.BYOK_VAULT_PROVIDER_UNSUPPORTED
                 ApiModelCatalogErrorCode.INVALID_CREDENTIAL -> OperationErrorType.VALIDATION_FAILED
                 ApiModelCatalogErrorCode.NETWORK_ERROR -> OperationErrorType.NETWORK_OFFLINE
-                ApiModelCatalogErrorCode.MALFORMED_RESPONSE -> OperationErrorType.HTTP_5XX
-                ApiModelCatalogErrorCode.UPSTREAM_ERROR ->
-                    when (httpStatus) {
-                        in HTTP_CLIENT_ERROR_RANGE -> OperationErrorType.HTTP_4XX
-                        else -> OperationErrorType.HTTP_5XX
-                    }
+                ApiModelCatalogErrorCode.UPSTREAM_CLIENT_ERROR -> OperationErrorType.HTTP_4XX
+                ApiModelCatalogErrorCode.UPSTREAM_SERVER_ERROR -> OperationErrorType.HTTP_5XX
+                ApiModelCatalogErrorCode.MALFORMED_RESPONSE,
+                ApiModelCatalogErrorCode.UPSTREAM_ERROR,
+                -> OperationErrorType.UNKNOWN
+            }
+
+        private fun ApiModelCatalogException.toUserMessage(): String =
+            when (errorCode) {
+                ApiModelCatalogErrorCode.UNAUTHENTICATED ->
+                    "Couldn't load model options. Using defaults. Sign in and try again."
+                ApiModelCatalogErrorCode.NETWORK_ERROR ->
+                    "Couldn't load model options. Using defaults. Check your connection and try again."
+                ApiModelCatalogErrorCode.INVALID_CREDENTIAL ->
+                    "Couldn't load model options. Using defaults. Update your API key in Settings."
+                ApiModelCatalogErrorCode.RATE_LIMITED ->
+                    "Couldn't load model options. Using defaults. Wait a moment and try again."
+                else ->
+                    "Couldn't load model options. Using defaults. Try again later."
             }
 
         private companion object {
             const val OPERATION_NAME = "studio.capabilities.load"
-            val HTTP_CLIENT_ERROR_RANGE = 400..499
         }
     }

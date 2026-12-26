@@ -180,7 +180,7 @@ class ResolveMediaProviderCapabilitiesUseCaseTest {
                 )
             apiModelCatalog.failure =
                 com.browntowndev.enclave.application.port.repository.ApiModelCatalogException(
-                    code = "upstream_error",
+                    errorCode = com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode.UPSTREAM_ERROR,
                     message = "fal model catalog failed (upstream_error): Upstream provider error.",
                 )
 

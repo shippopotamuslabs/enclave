@@ -34,10 +34,8 @@ class StudioRemoteCapabilitiesCoordinatorTest {
                 FakeApiModelCatalogPort().apply {
                     failure =
                         ApiModelCatalogException(
-                            code = "upstream_error",
+                            errorCode = ApiModelCatalogErrorCode.UNAUTHENTICATED,
                             message = "fal model catalog failed (upstream_error): Upstream provider error.",
-                            errorCode = ApiModelCatalogErrorCode.UPSTREAM_ERROR,
-                            httpStatus = 401,
                         )
                 }
             val errorHandler = FakeViewModelErrorHandler()
@@ -79,7 +77,13 @@ class StudioRemoteCapabilitiesCoordinatorTest {
                 assertNotNull(capabilities.value)
                 assertEquals(getProviderCapabilities("fal"), capabilities.value)
                 assertEquals(1, errorHandler.handledRequests.size)
-                assertEquals(listOf("studio.capabilities.load"), errorHandler.handledOperationNames)
+                val req = errorHandler.handledRequests.single()
+                assertEquals("studio.capabilities.load", req.operationName)
+                assertEquals(
+                    com.browntowndev.enclave.domain.model.telemetry.OperationErrorType.AUTH_UNAUTHENTICATED,
+                    req.errorType,
+                )
+                assertEquals("Couldn't load model options. Using defaults. Sign in and try again.", req.userMessage)
             } finally {
                 scope.cancel()
             }
@@ -92,10 +96,8 @@ class StudioRemoteCapabilitiesCoordinatorTest {
                 FakeApiModelCatalogPort().apply {
                     failure =
                         ApiModelCatalogException(
-                            code = "upstream_error",
+                            errorCode = ApiModelCatalogErrorCode.UPSTREAM_CLIENT_ERROR,
                             message = "401",
-                            errorCode = ApiModelCatalogErrorCode.UPSTREAM_ERROR,
-                            httpStatus = 401,
                         )
                 }
             val errorHandler = FakeViewModelErrorHandler()

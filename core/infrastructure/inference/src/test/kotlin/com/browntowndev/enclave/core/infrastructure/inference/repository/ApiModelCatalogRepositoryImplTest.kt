@@ -407,4 +407,43 @@ class ApiModelCatalogRepositoryImplTest {
             assertTrue(typed.cause is java.io.IOException)
             assertEquals("connection reset", typed.cause?.message)
         }
+
+    @Test
+    fun `fetchModels preserves server error codes and rejects malformed endpoint URLs`() =
+        runTest {
+            val unauthRepo =
+                repoWith(
+                    responseBody = """{"error":{"code":"unauthenticated","message":"Sign in required."}}""",
+                    statusCode = 401,
+                )
+            val unauthErr =
+                runCatching { unauthRepo.fetchModels(ApiProvider.FAL, credential = "") }.exceptionOrNull()
+                    as com.browntowndev.enclave.application.port.repository.ApiModelCatalogException
+            assertEquals(com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode.UNAUTHENTICATED, unauthErr.errorCode)
+
+            val notConfiguredRepo =
+                repoWith(
+                    responseBody = """{"error":{"code":"catalog_not_configured","message":"Not configured."}}""",
+                    statusCode = 503,
+                )
+            val cfgErr =
+                runCatching { notConfiguredRepo.fetchModels(ApiProvider.FAL, credential = "") }.exceptionOrNull()
+                    as com.browntowndev.enclave.application.port.repository.ApiModelCatalogException
+            assertEquals(com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode.CATALOG_NOT_CONFIGURED, cfgErr.errorCode)
+
+            val badUrlRepo =
+                ApiModelCatalogRepositoryImpl(
+                    tokenPort = com.browntowndev.enclave.core.testing.FakeProvidedInferenceTokenPort(token = "id-token"),
+                    endpointsPort =
+                        com.browntowndev.enclave.core.testing.FakeProvidedEndpointsPort(
+                            falModelCatalogUrl = "not-a-valid-url",
+                        ),
+                    loggingPort = com.browntowndev.enclave.core.testing.FakeLoggingPort(),
+                    okHttpClient = OkHttpClient(),
+                )
+            val urlErr =
+                runCatching { badUrlRepo.fetchModels(ApiProvider.FAL, credential = "") }.exceptionOrNull()
+                    as com.browntowndev.enclave.application.port.repository.ApiModelCatalogException
+            assertEquals(com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode.CATALOG_NOT_CONFIGURED, urlErr.errorCode)
+        }
 }

@@ -9,25 +9,28 @@ data class ApiModelCatalogResult(
     val isTruncated: Boolean = false,
 )
 
-/** Closed vocabulary for local/remote failures raised by [ApiModelCatalogPort]. */
+/** Closed transport-neutral vocabulary for failures raised by [ApiModelCatalogPort]. */
 enum class ApiModelCatalogErrorCode(
     val wireCode: String,
 ) {
     UNAUTHENTICATED("unauthenticated"),
+    NOT_ENTITLED("entitlement_required"),
+    RATE_LIMITED("rate_limited"),
     CATALOG_NOT_CONFIGURED("catalog_not_configured"),
     UNSUPPORTED_PROVIDER("unsupported_provider"),
     INVALID_CREDENTIAL("invalid_credential"),
     NETWORK_ERROR("network_error"),
     MALFORMED_RESPONSE("malformed_response"),
+    UPSTREAM_CLIENT_ERROR("upstream_error"),
+    UPSTREAM_SERVER_ERROR("upstream_error"),
     UPSTREAM_ERROR("upstream_error"),
 }
 
 /** Typed failure raised by [ApiModelCatalogPort] implementations across network, auth, upstream, and parse errors. */
 class ApiModelCatalogException(
-    val code: String,
+    val errorCode: ApiModelCatalogErrorCode,
     override val message: String,
-    val errorCode: ApiModelCatalogErrorCode = ApiModelCatalogErrorCode.UPSTREAM_ERROR,
-    val httpStatus: Int? = null,
+    val code: String = errorCode.wireCode,
     cause: Throwable? = null,
 ) : RuntimeException(message, cause)
 
@@ -59,13 +62,13 @@ fun resolveCatalogCredential(
     if (currentApiKey.isNotBlank()) return currentApiKey
     val trimmedAlias = credentialAlias?.trim().orEmpty()
     if (trimmedAlias.startsWith(ByokVaultCredentialMarker.ALIAS_PREFIX)) {
-        val vaultId = ByokVaultCredentialMarker.vaultCredentialIdFromAlias(trimmedAlias)
-            ?: throw ApiModelCatalogException(
-                code = ApiModelCatalogErrorCode.INVALID_CREDENTIAL.wireCode,
-                message = "Malformed vaulted credential alias.",
+        if (ByokVaultCredentialMarker.vaultCredentialIdFromAlias(trimmedAlias) == null) {
+            throw ApiModelCatalogException(
                 errorCode = ApiModelCatalogErrorCode.INVALID_CREDENTIAL,
+                message = "Malformed vaulted credential alias.",
             )
-        if (vaultId.isNotBlank()) return trimmedAlias
+        }
+        return trimmedAlias
     }
     return ""
 }

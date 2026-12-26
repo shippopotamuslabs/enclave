@@ -6,8 +6,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
-import com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode
-import com.browntowndev.enclave.application.port.repository.ApiModelCatalogException
 import com.browntowndev.enclave.domain.model.config.MediaTask
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.domain.model.media.ImageInputRequirement
@@ -23,20 +21,11 @@ import com.browntowndev.enclave.domain.model.media.ReferenceImageField
  * output media URL paths all come verbatim from the server's OpenAPI 3.0/3.1
  * derivation — never from model-id text heuristics.
  */
-internal fun parseFalCatalogModels(root: JsonObject): List<DiscoveredApiModel> {
-    val modelsElement = root["models"] ?: return emptyList()
-    val rows =
-        modelsElement as? JsonArray
-            ?: throw ApiModelCatalogException(
-                code = ApiModelCatalogErrorCode.MALFORMED_RESPONSE.wireCode,
-                message = "Malformed fal model catalog response.",
-                errorCode = ApiModelCatalogErrorCode.MALFORMED_RESPONSE,
-            )
-    return rows.mapNotNull { element ->
+internal fun parseFalCatalogModels(rows: JsonArray): List<DiscoveredApiModel> =
+    rows.mapNotNull { element ->
         val row = element as? JsonObject ?: return@mapNotNull null
         parseFalCatalogModel(row)
     }
-}
 
 private fun parseFalCatalogModel(row: JsonObject): DiscoveredApiModel? {
     val id = (row["id"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() } ?: return null
