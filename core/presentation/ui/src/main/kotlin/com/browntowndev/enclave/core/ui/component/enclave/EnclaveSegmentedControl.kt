@@ -39,12 +39,15 @@ fun EnclaveSegmentedControl(
         RoundedCornerShape(
             (trackCorner - trackPadding).coerceAtLeast(0.dp),
         )
+    // Track (ENC-1149): surfaceContainerHighest reads visibly lighter than
+    // the sheet/card surface in Dark (Surface3 on Surface1/sheet BgBase) and
+    // stays a visible step darker than the white card in Light.
     Row(
         modifier =
             modifier
                 .height(40.dp)
                 .enclaveSurface(
-                    backgroundColor = MaterialTheme.colorScheme.surfaceVariant,
+                    backgroundColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                     borderColor = borderColor,
                     withShadow = false,
                     shape = RoundedCornerShape(trackCorner),
