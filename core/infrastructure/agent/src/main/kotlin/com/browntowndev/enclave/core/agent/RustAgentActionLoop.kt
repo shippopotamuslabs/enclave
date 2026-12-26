@@ -28,22 +28,35 @@ internal class RustAgentActionLoop(
         private const val TAG = "RustAgentEngineAdapter"
     }
 
+    private class ActionLoopState(
+        val engine: FfiAgentEngine,
+        val session: FfiSession,
+        val host: AgentLoopHostCallbacks,
+        val config: AgentLoopConfig,
+        var lastModelTurnError: Throwable? = null,
+    )
+
     suspend fun kotlinx.coroutines.channels.ProducerScope<AgentLoopEvent>.runActionLoop(
         engine: FfiAgentEngine,
         session: FfiSession,
         host: AgentLoopHostCallbacks,
         config: AgentLoopConfig,
     ) {
-        // Uniform engine-failure policy (thermos): any AgentException
-        // from an engine call in this loop surfaces as a Failed event.
+        val state = ActionLoopState(engine, session, host, config)
         try {
             while (true) {
-                emitEngineEvents(engine, session)
-                val outcome = dispatchAction(engine, session, host, config, engine.nextAction(session))
+                emitEngineEvents(state.engine, state.session)
+                val outcome = dispatchAction(state, state.engine.nextAction(state.session))
                 if (outcome == LoopOutcome.RETURN) return
             }
         } catch (e: AgentException) {
-            send(AgentLoopEvent.Failed("Agent engine failed: ${e.message ?: e.toString()}"))
+            send(
+                e.toFailedEvent(
+                    message = "Agent engine failed: ${e.message ?: e.toString()}",
+                    modelTurnError = state.lastModelTurnError,
+                ),
+            )
+            state.lastModelTurnError = null
         }
     }
 
@@ -58,40 +71,40 @@ internal class RustAgentActionLoop(
     }
 
     private suspend fun kotlinx.coroutines.channels.ProducerScope<AgentLoopEvent>.dispatchAction(
-        engine: FfiAgentEngine,
-        session: FfiSession,
-        host: AgentLoopHostCallbacks,
-        config: AgentLoopConfig,
+        state: ActionLoopState,
         action: FfiAgentAction,
     ): LoopOutcome =
         when (action) {
-            is FfiAgentAction.CallModel -> handleCallModel(engine, session, host, config, action)
-            is FfiAgentAction.ExecuteTools -> handleExecuteTools(engine, session, host, action)
+            is FfiAgentAction.CallModel -> handleCallModel(state, action)
+            is FfiAgentAction.ExecuteTools -> handleExecuteTools(state.engine, state.session, state.host, action)
             is FfiAgentAction.RequestSummary -> {
-                handleSummaryRequest(engine, session, host, action)
+                handleSummaryRequest(state.engine, state.session, state.host, action)
                 LoopOutcome.CONTINUE
             }
             is FfiAgentAction.Finished -> {
-                drainEvents(engine, session)
+                drainEvents(state.engine, state.session)
                 send(AgentLoopEvent.Finished)
                 LoopOutcome.RETURN
             }
             is FfiAgentAction.Failed -> {
-                drainEvents(engine, session)
-                send(AgentLoopEvent.Failed(action.error.message ?: "agent failed"))
+                drainEvents(state.engine, state.session)
+                send(
+                    action.error.toFailedEvent(
+                        message = action.error.message ?: "agent failed",
+                        modelTurnError = state.lastModelTurnError,
+                    ),
+                )
+                state.lastModelTurnError = null
                 LoopOutcome.RETURN
             }
             is FfiAgentAction.ManualCompactCompleted -> {
-                drainEvents(engine, session)
+                drainEvents(state.engine, state.session)
                 LoopOutcome.CONTINUE
             }
         }
 
     private suspend fun kotlinx.coroutines.channels.ProducerScope<AgentLoopEvent>.handleCallModel(
-        engine: FfiAgentEngine,
-        session: FfiSession,
-        host: AgentLoopHostCallbacks,
-        config: AgentLoopConfig,
+        state: ActionLoopState,
         action: FfiAgentAction.CallModel,
     ): LoopOutcome {
         action.request.retryAfterMs?.takeIf { it > 0uL }?.let { backoffMs ->
@@ -106,31 +119,30 @@ internal class RustAgentActionLoop(
             ModelTurnStreamGate(
                 toolStreamGatePort,
                 action.request.allowToolCall,
-                config.agent.toolCallFormat,
+                state.config.agent.toolCallFormat,
             )
-        val resp = runModelTurn(engine, session, host, action, textGate) ?: return LoopOutcome.CONTINUE
+        val resp = runModelTurn(state, action, textGate) ?: return LoopOutcome.CONTINUE
+        state.lastModelTurnError = null
         val bufferedText = finishTextGate(textGate, resp)
         loggingPort.debug(TAG, "model turn raw text (${bufferedText.length} chars)")
         bufferedText.chunked(3000).forEachIndexed { i, part ->
             loggingPort.debug(TAG, "model turn raw[$i]: $part")
         }
-        engine.submitModelResponse(
-            session,
+        state.engine.submitModelResponse(
+            state.session,
             resp.copy(assistantText = bufferedText.takeIf { it.isNotBlank() }).toFfi(loggingPort),
         )
         return LoopOutcome.CONTINUE
     }
 
     private suspend fun kotlinx.coroutines.channels.ProducerScope<AgentLoopEvent>.runModelTurn(
-        engine: FfiAgentEngine,
-        session: FfiSession,
-        host: AgentLoopHostCallbacks,
+        state: ActionLoopState,
         action: FfiAgentAction.CallModel,
         textGate: ModelTurnStreamGate,
     ): AgentModelTurnResult? =
         try {
             withContext(Dispatchers.IO) {
-                host.completeModelTurn(
+                state.host.completeModelTurn(
                     sessionMessages = action.request.sessionMessages.map { it.toDomain() },
                     systemPrompt = action.request.systemPrompt,
                     activeToolNames = action.request.activeTools,
@@ -151,7 +163,8 @@ internal class RustAgentActionLoop(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
-            reportModelTurnFailure(engine, session, textGate, e)
+            state.lastModelTurnError = e
+            reportModelTurnFailure(state.engine, state.session, textGate, e)
             null
         }
 
@@ -212,7 +225,7 @@ internal class RustAgentActionLoop(
             engine.submitToolResults(session, results.map { it.toFfi() })
             LoopOutcome.CONTINUE
         } catch (e: AgentException) {
-            send(AgentLoopEvent.Failed("Failed to submit tool results: ${e.message ?: e.toString()}"))
+            send(e.toFailedEvent(message = "Failed to submit tool results: ${e.message ?: e.toString()}"))
             LoopOutcome.RETURN
         }
     }

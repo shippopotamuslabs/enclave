@@ -1,23 +1,26 @@
 package com.browntowndev.enclave.domain.model.chat
 
 /**
- * Branch-level classification of a chat inference failure: which failure path
- * produced the error. Finer-grained than [ChatInferenceErrorCategory] because a
- * category's default copy depends on the branch that produced it (for example
- * retry-exhausted provider failures versus a merely unavailable provider).
- * Pure kind identifiers only; presentation owns the copy for each kind.
+ * Typed classification of a chat inference failure emitted at the inference
+ * seam. Presentation maps each kind directly to user copy and an action;
+ * unrecognized failures collapse to [UNKNOWN] with a correlation reference.
  */
 enum class ChatInferenceFailureKind {
     GENERIC,
+    UNKNOWN,
     PROMPT_TOO_LARGE,
     BUSY,
     DECRYPT_FAILURE,
+    CREDENTIAL_VAULT_REQUIRED,
+    UNAUTHENTICATED,
+    ENTITLEMENT_REQUIRED,
     RATE_LIMITED,
     AUTH_FAILURE,
     ACCESS_DENIED,
     ENDPOINT_NOT_FOUND,
     PROVIDER_UNAVAILABLE,
     PROVIDER_UNAVAILABLE_RETRY_EXHAUSTED,
+    NETWORK_OFFLINE,
     TRANSPORT_FAILURE,
     INVALID_REQUEST,
     AGENT_LIMIT,
@@ -25,4 +28,5 @@ enum class ChatInferenceFailureKind {
     AGENT_INTERNAL,
     MODEL_STOPPED,
     ALLOWANCE_EXHAUSTED,
+    TOOL_BLOCKED,
 }

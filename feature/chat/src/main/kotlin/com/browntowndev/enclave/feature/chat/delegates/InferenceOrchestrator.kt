@@ -6,8 +6,8 @@ import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorRequest
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.chat.AccumulatedMessages
-import com.browntowndev.enclave.application.usecase.chat.ChatInferenceErrorClassifier
 import com.browntowndev.enclave.domain.model.chat.ChatInferenceErrorCategory
+import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatNavArgs
 import com.browntowndev.enclave.domain.model.chat.ChatResponseMode
@@ -485,9 +485,7 @@ private fun AccumulatedMessages.hasCompactionFailure(): Boolean =
     messages.values.any { snapshot ->
         snapshot.isComplete &&
             (
-                snapshot.failureErrorCategory == ChatInferenceErrorCategory.PROMPT_TOO_LARGE ||
-                    snapshot.content.contains(ChatInferenceErrorCopyMapper.PROMPT_TOO_LARGE_TITLE) ||
-                    ChatInferenceErrorClassifier.classifyMessage(snapshot.content).category ==
-                    ChatInferenceErrorCategory.PROMPT_TOO_LARGE
+                snapshot.failureKind == ChatInferenceFailureKind.PROMPT_TOO_LARGE ||
+                    snapshot.failureErrorCategory == ChatInferenceErrorCategory.PROMPT_TOO_LARGE
             )
     }

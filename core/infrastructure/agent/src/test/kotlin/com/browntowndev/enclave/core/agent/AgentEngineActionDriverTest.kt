@@ -1,6 +1,8 @@
 package com.browntowndev.enclave.core.agent
 
+import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
+import com.browntowndev.enclave.domain.model.error.AgentFailureException
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.AgentContextReference
 import com.browntowndev.enclave.domain.model.inference.AgentFinishReason
@@ -87,9 +89,50 @@ class AgentEngineActionDriverTest {
                         host = host,
                     ).toList()
 
-            assertEquals(AgentLoopEvent.Failed("Model stopped before completion: max_tokens"), events.last())
+            val failed = events.last() as AgentLoopEvent.Failed
+            assertEquals("Model stopped before completion: max_tokens", failed.message)
+            assertEquals(ChatInferenceFailureKind.AGENT_INTERNAL, failed.failureKind)
+            val domainCause = failed.cause as AgentFailureException
+            assertEquals(ChatInferenceFailureKind.AGENT_INTERNAL, domainCause.kind)
+            assertEquals(AgentException.Internal::class.java, domainCause.cause?.javaClass)
             assertEquals(0, events.count { it == AgentLoopEvent.Finished })
         }
+
+    @Test
+    fun `AgentException toFailureKind maps variants narrowly`() {
+        assertEquals(
+            ChatInferenceFailureKind.PROMPT_TOO_LARGE,
+            AgentException.CompactionFailed("pipeline", "ceiling").toFailureKind(),
+        )
+        assertEquals(
+            ChatInferenceFailureKind.AGENT_INTERNAL,
+            AgentException.CompactionFailed("summary", "io").toFailureKind(),
+        )
+        assertEquals(
+            ChatInferenceFailureKind.TOKEN_LIMIT,
+            AgentException.ModelStopped("max_tokens").toFailureKind(),
+        )
+        assertEquals(
+            ChatInferenceFailureKind.MODEL_STOPPED,
+            AgentException.ModelStopped("stop").toFailureKind(),
+        )
+        assertEquals(
+            ChatInferenceFailureKind.PROVIDER_UNAVAILABLE_RETRY_EXHAUSTED,
+            AgentException.GuardrailExceeded("model_api_retries_exhausted", null).toFailureKind(),
+        )
+        assertEquals(
+            ChatInferenceFailureKind.AGENT_LIMIT,
+            AgentException.GuardrailExceeded("max_tool_turns", null).toFailureKind(),
+        )
+        assertEquals(
+            ChatInferenceFailureKind.AGENT_INTERNAL,
+            AgentException.GuardrailExceeded("unexpected_guardrail", null).toFailureKind(),
+        )
+        assertEquals(
+            ChatInferenceFailureKind.PROVIDER_UNAVAILABLE,
+            AgentException.ModelApiUnavailable("502", 3u).toFailureKind(),
+        )
+    }
 
     @Test
     fun `FB-K-006 multi callback sequence completes model tool model finished`() =

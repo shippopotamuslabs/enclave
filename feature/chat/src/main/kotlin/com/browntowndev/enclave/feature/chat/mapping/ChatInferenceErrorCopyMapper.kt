@@ -61,6 +61,36 @@ object ChatInferenceErrorCopyMapper {
         mapOf(
             ChatInferenceFailureKind.GENERIC to
                 Copy(title = GENERIC_TITLE, hint = GENERIC_HINT, noticeAction = ChatNoticeAction.RETRY),
+            ChatInferenceFailureKind.UNKNOWN to
+                Copy(title = GENERIC_TITLE, hint = GENERIC_HINT, noticeAction = ChatNoticeAction.RETRY),
+            ChatInferenceFailureKind.CREDENTIAL_VAULT_REQUIRED to
+                Copy(
+                    title = "Model or key not configured.",
+                    hint = "Check your model assignment and vault key in Settings, then try again.",
+                ),
+            ChatInferenceFailureKind.UNAUTHENTICATED to
+                Copy(
+                    title = "Sign in to continue.",
+                    hint = "Check your account in Settings and try again.",
+                ),
+            ChatInferenceFailureKind.ENTITLEMENT_REQUIRED to
+                Copy(
+                    title = "Your plan doesn't include this model.",
+                    hint = "Check your Enclave Cloud plan in Settings to continue.",
+                    noticeAction = ChatNoticeAction.UPGRADE,
+                ),
+            ChatInferenceFailureKind.NETWORK_OFFLINE to
+                Copy(
+                    title = "Couldn't reach the model.",
+                    hint = "Check your connection, then retry.",
+                    noticeAction = ChatNoticeAction.RETRY,
+                ),
+            ChatInferenceFailureKind.TOOL_BLOCKED to
+                Copy(
+                    title = "Action blocked.",
+                    hint = "Retry or adjust your request.",
+                    noticeAction = ChatNoticeAction.RETRY,
+                ),
             ChatInferenceFailureKind.PROMPT_TOO_LARGE to
                 Copy(
                     title = PROMPT_TOO_LARGE_TITLE,

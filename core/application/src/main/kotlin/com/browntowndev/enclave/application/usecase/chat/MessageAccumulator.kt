@@ -123,6 +123,14 @@ internal class MessageAccumulator(
             }
         }
 
+    var failureCorrelationId: String? = null
+        set(value) {
+            if (field != value) {
+                field = value
+                markScalarDirty()
+            }
+        }
+
     var failureProviderDetail: String? = null
         set(value) {
             if (field != value) {
@@ -407,6 +415,7 @@ internal class MessageAccumulator(
             telemetryRows = telemetryRows.toList(),
             failureErrorCategory = failureErrorCategory,
             failureKind = failureKind,
+            failureCorrelationId = failureCorrelationId,
             failureProviderDetail = failureProviderDetail,
             completedButNotSaved = completedButNotSaved,
         ).also { snapshot ->

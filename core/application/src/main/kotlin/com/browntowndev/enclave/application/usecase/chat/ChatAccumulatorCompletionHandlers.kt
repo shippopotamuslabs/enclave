@@ -1,6 +1,8 @@
 package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.domain.model.artifact.mergeArtifactGenerationRequests
+import com.browntowndev.enclave.domain.model.chat.ChatInferenceErrorCategory
+import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageState
@@ -70,7 +72,11 @@ internal class ChatAccumulatorCompletionHandlers(
 
     internal suspend fun onBlocked(state: MessageGenerationState.Blocked) {
         getOrCreateAccumulator(state.modelType).apply {
-            replaceContent("[Blocked: ${state.reason}]")
+            // Never write blocked/error text into message content or storage.
+            failureErrorCategory = ChatInferenceErrorCategory.GENERIC
+            failureKind = ChatInferenceFailureKind.TOOL_BLOCKED
+            failureCorrelationId = null
+            failureProviderDetail = null
             isComplete = true
             currentState = MessageState.COMPLETE
         }
@@ -78,14 +84,11 @@ internal class ChatAccumulatorCompletionHandlers(
 
     internal suspend fun onFailed(state: MessageGenerationState.Failed) {
         getOrCreateAccumulator(state.modelType).apply {
-            // Record the typed classification only (ENC-275): rendered
-            // copy is presentation's job, derived from these fields at
-            // the display boundary. Accumulated content keeps whatever
-            // partial streamed text was generated before the failure.
             val failure = ChatInferenceErrorClassifier.classify(state.error)
             failureErrorCategory = failure.category
             failureKind = failure.kind
-            failureProviderDetail = failure.providerDetail
+            failureCorrelationId = failure.correlationId
+            failureProviderDetail = null
             isComplete = true
             currentState = MessageState.COMPLETE
         }

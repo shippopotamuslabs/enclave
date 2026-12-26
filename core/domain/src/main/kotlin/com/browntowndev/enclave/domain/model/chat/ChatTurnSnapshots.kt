@@ -30,6 +30,8 @@ data class MessageSnapshot(
     val telemetryRows: List<TurnTelemetry> = emptyList(),
     val failureErrorCategory: ChatInferenceErrorCategory? = null,
     val failureKind: ChatInferenceFailureKind? = null,
+    /** Short correlation reference logged with an UNKNOWN failure. */
+    val failureCorrelationId: String? = null,
     /** Sanitized provider detail behind a failed turn; never app-authored copy. */
     val failureProviderDetail: String? = null,
     /** True when generation completed but final persistence failed (messages not saved). */

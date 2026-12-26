@@ -2,7 +2,9 @@ package com.browntowndev.enclave.core.agent
 
 import com.browntowndev.enclave.application.port.inference.AgentLoopEvent
 import com.browntowndev.enclave.application.port.inference.AgentManualCompactResult
+import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 import com.browntowndev.enclave.domain.model.chat.Role
+import com.browntowndev.enclave.domain.model.error.AgentFailureException
 import com.browntowndev.enclave.domain.model.inference.AgentArtifactStateAnchor
 import com.browntowndev.enclave.domain.model.inference.AgentContextReference
 import com.browntowndev.enclave.domain.model.inference.AgentLoopCompactionTrigger
@@ -76,3 +78,64 @@ internal fun FfiStateLedger.toDomain(): AgentLoopStateLedger =
         retired = retired,
         retirementArtifacts = retirementArtifacts,
     )
+
+internal fun AgentException.toFailureKind(): ChatInferenceFailureKind =
+    when (this) {
+        is AgentException.CompactionFailed ->
+            if (tier == "pipeline") ChatInferenceFailureKind.PROMPT_TOO_LARGE else ChatInferenceFailureKind.AGENT_INTERNAL
+        is AgentException.ModelStopped ->
+            if (reason == "max_tokens") ChatInferenceFailureKind.TOKEN_LIMIT else ChatInferenceFailureKind.MODEL_STOPPED
+        is AgentException.GuardrailExceeded ->
+            when (kind) {
+                "model_api_retries_exhausted" -> ChatInferenceFailureKind.PROVIDER_UNAVAILABLE_RETRY_EXHAUSTED
+                "max_tool_turns", "max_turns", "max_model_requests_per_turn" -> ChatInferenceFailureKind.AGENT_LIMIT
+                else -> ChatInferenceFailureKind.AGENT_INTERNAL
+            }
+        is AgentException.ModelApiUnavailable -> ChatInferenceFailureKind.PROVIDER_UNAVAILABLE
+        is AgentException.Internal,
+        is AgentException.RepairFailed,
+        is AgentException.InvalidTransition,
+        is AgentException.ContextReferenceNotFound,
+        -> ChatInferenceFailureKind.AGENT_INTERNAL
+    }
+
+internal fun AgentException.toDomainMessage(): String =
+    when (this) {
+        is AgentException.Internal -> detail
+        is AgentException.GuardrailExceeded ->
+            if (detail.isNullOrBlank()) {
+                "Guardrail exceeded: $kind"
+            } else {
+                "Guardrail exceeded: $kind: $detail"
+            }
+        is AgentException.ModelStopped -> "Model stopped before completion: $reason"
+        is AgentException.RepairFailed -> "Tool repair failed for '$name': $reason"
+        is AgentException.CompactionFailed -> "Compaction failed (tier=$tier): $reason"
+        is AgentException.InvalidTransition -> "Invalid state transition from '$from' to '$to'"
+        is AgentException.ContextReferenceNotFound -> "Context reference not found: $referenceId"
+        is AgentException.ModelApiUnavailable -> "Model API unavailable: $detail (attempts=$attempts)"
+    }
+
+private val PROVIDER_RETRY_KINDS =
+    setOf(
+        ChatInferenceFailureKind.PROVIDER_UNAVAILABLE,
+        ChatInferenceFailureKind.PROVIDER_UNAVAILABLE_RETRY_EXHAUSTED,
+    )
+
+internal fun AgentException.toFailedEvent(
+    message: String = toDomainMessage(),
+    modelTurnError: Throwable? = null,
+): AgentLoopEvent.Failed {
+    val kind = toFailureKind()
+    val cause =
+        if (kind in PROVIDER_RETRY_KINDS && modelTurnError != null) {
+            AgentFailureException(kind = kind, message = message, cause = modelTurnError)
+        } else {
+            AgentFailureException(kind = kind, message = message, cause = this)
+        }
+    return AgentLoopEvent.Failed(
+        message = message,
+        cause = cause,
+        failureKind = kind,
+    )
+}

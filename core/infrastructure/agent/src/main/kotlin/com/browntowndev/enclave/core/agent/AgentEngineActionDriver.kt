@@ -73,7 +73,7 @@ class AgentEngineActionDriver {
                         return@flow
                     }
                     is FfiAgentAction.Failed -> {
-                        emit(AgentLoopEvent.Failed(action.error.toDomainMessage()))
+                        emit(action.error.toFailedEvent())
                         return@flow
                     }
                     is FfiAgentAction.ManualCompactCompleted,
@@ -91,20 +91,3 @@ private fun FfiAgentMessage.toDomainMessage() =
         content = content,
         metadataJson = metadataJson,
     )
-
-private fun AgentException.toDomainMessage(): String =
-    when (this) {
-        is AgentException.Internal -> detail
-        is AgentException.GuardrailExceeded ->
-            if (detail.isNullOrBlank()) {
-                "Guardrail exceeded: $kind"
-            } else {
-                "Guardrail exceeded: $kind: $detail"
-            }
-        is AgentException.ModelStopped -> "Model stopped before completion: $reason"
-        is AgentException.RepairFailed -> "Tool repair failed for '$name': $reason"
-        is AgentException.CompactionFailed -> "Compaction failed (tier=$tier): $reason"
-        is AgentException.InvalidTransition -> "Invalid state transition from '$from' to '$to'"
-        is AgentException.ContextReferenceNotFound -> "Context reference not found: $referenceId"
-        is AgentException.ModelApiUnavailable -> "Model API unavailable: $detail (attempts=$attempts)"
-    }

@@ -22,8 +22,10 @@ import com.browntowndev.enclave.core.infrastructure.inference.appendonly.clearAp
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.emitInferenceExecutionOutcome
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.chat.Role
+import com.browntowndev.enclave.domain.model.error.AgentFailureException
 import com.browntowndev.enclave.domain.model.inference.AgentLoopAgentConfig
 import com.browntowndev.enclave.domain.model.inference.AgentLoopConfig
 import com.browntowndev.enclave.domain.model.inference.AgentLoopContextPolicyTier
@@ -351,7 +353,12 @@ class RustLoopInferenceService(
                     baseUrl = baseUrl,
                     loggingPort = loggingPort,
                 )
-                scope.send(InferenceEvent.Error(Exception("Agent loop failed: ${event.message}"), modelType))
+                val errorToEmit =
+                    event.cause ?: AgentFailureException(
+                        kind = event.failureKind ?: ChatInferenceFailureKind.UNKNOWN,
+                        message = "Agent loop failed: ${event.message}",
+                    )
+                scope.send(InferenceEvent.Error(errorToEmit, modelType))
             }
             else -> Unit
         }

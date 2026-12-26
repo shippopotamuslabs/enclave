@@ -276,7 +276,7 @@ class InferenceService : Service() {
         logger.error(TAG, "Pipeline error for chat $chatId: ${e.message}", e)
         val failedState =
             MessageGenerationState.Failed(
-                IllegalStateException(e.message ?: "Unknown error"),
+                e,
                 ModelType.MAIN,
             )
         inferenceEventBus.emitPipelineState(chatId, failedState)
