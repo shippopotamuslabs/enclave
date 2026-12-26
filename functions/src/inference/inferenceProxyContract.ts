@@ -6,19 +6,24 @@
 export const INFERENCE_PROXY_SERVICE_ACCOUNT =
     'enclave-inference-proxy@enclave-497101.iam.gserviceaccount.com';
 
-// Frozen error vocabulary: every non-2xx body is exactly {error:{code,message}}.
-// allowance_exhausted (402) is emitted by the ENC-741 usage meter reserve.
+// Frozen error vocabulary (ENC-1145): every non-2xx body is exactly
+// {error:{code,message}}, naming key path + failure kind where paths differ.
+// allowance_exceeded (402) is emitted when the ENC-741 usage meter reserve fails.
 export const INFERENCE_PROXY_ERROR_CODES = [
     'unauthenticated',
     'entitlement_required',
-    'key_not_provisioned',
+    'provided_key_not_provisioned',
     'rate_limited',
     'invalid_request',
-    'model_not_in_catalog',
+    'provided_model_not_found',
+    'byok_model_not_found',
+    'byok_key_unreadable',
+    'byok_key_rejected',
     'method_not_allowed',
-    'upstream_error',
+    'provided_upstream_error',
+    'byok_upstream_error',
     'internal',
-    'allowance_exhausted',
+    'allowance_exceeded',
     // BYOK branch (ENC-1161): vaulted credential not found / provider mismatch.
     'credential_not_found',
 ] as const;

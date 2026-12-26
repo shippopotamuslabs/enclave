@@ -1,4 +1,5 @@
 import { expect } from 'chai';
+import { logger } from 'firebase-functions';
 import { EventEmitter } from 'node:events';
 import 'mocha';
 import { InMemoryCallableRateLimiter } from '../security/callableGuard';
@@ -401,7 +402,7 @@ describe('inferenceProxy (ENC-740)', () => {
             res.expectNoRawKey();
         });
 
-        it('rejects a non-catalog model with 400 model_not_in_catalog', async () => {
+        it('rejects a non-catalog model with 400 provided_model_not_found', async () => {
             const { deps, fetch } = makeDeps();
             const res = await run(
                 makeRequest({
@@ -413,12 +414,12 @@ describe('inferenceProxy (ENC-740)', () => {
                 deps,
             );
             expect(res.statusCode).to.equal(400);
-            expect(res.errorBody().error.code).to.equal('model_not_in_catalog');
+            expect(res.errorBody().error.code).to.equal('provided_model_not_found');
             expect(fetch.calls).to.have.lengthOf(0);
             res.expectNoRawKey();
         });
 
-        it('unavailable live catalog is a 502 upstream_error (ENC-1144)', async () => {
+        it('unavailable live catalog is a 502 provided_upstream_error (ENC-1144)', async () => {
             const { deps, fetch } = makeDeps({
                 providedLiveCatalog: {
                     resolveLiveCatalogModel: async () => ({ kind: 'unavailable' }),
@@ -426,16 +427,16 @@ describe('inferenceProxy (ENC-740)', () => {
             });
             const res = await run(makeRequest(), deps);
             expect(res.statusCode).to.equal(502);
-            expect(res.errorBody().error.code).to.equal('upstream_error');
+            expect(res.errorBody().error.code).to.equal('provided_upstream_error');
             expect(fetch.calls).to.have.lengthOf(0);
         });
 
-        it('absent live catalog resolver with a valid body is a 502 upstream_error (ENC-1144)', async () => {
+        it('absent live catalog resolver with a valid body is a 502 provided_upstream_error (ENC-1144)', async () => {
             const result = await validateCatalogRequest(
                 { model: VALID_MODEL, messages: [{ role: 'user', content: 'hi' }] },
                 undefined,
             );
-            expect(result).to.deep.include({ ok: false, status: 502, code: 'upstream_error' });
+            expect(result).to.deep.include({ ok: false, status: 502, code: 'provided_upstream_error' });
         });
 
         it('rewrites the upstream body model to the live catalog upstreamId', async () => {
@@ -454,7 +455,7 @@ describe('inferenceProxy (ENC-740)', () => {
             expect(sentBody.model).to.equal('openai/gpt-5:routed');
         });
 
-        it('rejects unprovisioned keys with 403 key_not_provisioned when lazy provisioner is not wired', async () => {
+        it('rejects unprovisioned keys with 403 provided_key_not_provisioned when lazy provisioner is not wired', async () => {
             const { deps, fetch } = makeDeps({
                 upstreamKey: async () => {
                     throw new KeyNotProvisionedError();
@@ -462,7 +463,7 @@ describe('inferenceProxy (ENC-740)', () => {
             });
             const res = await run(makeRequest(), deps);
             expect(res.statusCode).to.equal(403);
-            expect(res.errorBody().error.code).to.equal('key_not_provisioned');
+            expect(res.errorBody().error.code).to.equal('provided_key_not_provisioned');
             expect(fetch.calls).to.have.lengthOf(0);
             res.expectNoRawKey();
         });
@@ -524,7 +525,7 @@ describe('inferenceProxy (ENC-740)', () => {
             expect(provisionCalls).to.equal(0);
         });
 
-        it('releases hold and returns 403 key_not_provisioned when lazy provisioning contends (aborted)', async () => {
+        it('releases hold and returns 403 provided_key_not_provisioned when lazy provisioning contends (aborted)', async () => {
             const { deps, fetch, ledger } = makeDeps({
                 upstreamKey: async () => {
                     throw new KeyNotProvisionedError();
@@ -535,7 +536,7 @@ describe('inferenceProxy (ENC-740)', () => {
             });
             const res = await run(makeRequest(), deps);
             expect(res.statusCode).to.equal(403);
-            expect(res.errorBody().error.code).to.equal('key_not_provisioned');
+            expect(res.errorBody().error.code).to.equal('provided_key_not_provisioned');
             expect(fetch.calls).to.have.lengthOf(0);
             expect(await ledger.getHold('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
         });
@@ -558,7 +559,7 @@ describe('inferenceProxy (ENC-740)', () => {
     });
 
     describe('upstream forwarding', () => {
-        it('passes through upstream 402 with normalized body and fires no usage event', async () => {
+        it('passes through upstream 402 with provided_upstream_error and fires no usage event', async () => {
             const { deps, fetch, usageEvents } = makeDeps({}, [
                 jsonResponse(402, {
                     error: { message: 'Insufficient credits', type: 'insufficient_credits' },
@@ -567,11 +568,60 @@ describe('inferenceProxy (ENC-740)', () => {
             const res = await run(makeRequest(), deps);
             expect(res.statusCode).to.equal(402);
             expect(res.jsonBody).to.deep.equal({
-                error: { code: 'upstream_error', message: 'Insufficient credits' },
+                error: { code: 'provided_upstream_error', message: 'Insufficient credits' },
             });
             expect(fetch.calls).to.have.lengthOf(1);
             expect(usageEvents).to.have.lengthOf(0);
             res.expectNoRawKey();
+        });
+
+        it('maps upstream 404 to provided_model_not_found and logs bounded redacted body excerpt with providerRouting (ENC-1145)', async () => {
+            const logged: Array<{ msg: unknown; meta: Record<string, unknown> }> = [];
+            const origWarn = logger.warn;
+            (logger as { warn: typeof logger.warn }).warn = ((
+                msg: unknown,
+                meta: Record<string, unknown>,
+            ) => {
+                logged.push({ msg, meta });
+            }) as typeof logger.warn;
+            const longBody = JSON.stringify({
+                error: { message: `No endpoints found matching policy key=${RAW_KEY} ${'y'.repeat(700)}` },
+            });
+            const { deps, usageEvents } = makeDeps({}, [
+                new Response(longBody, {
+                    status: 404,
+                    headers: { 'Content-Type': 'application/json' },
+                }),
+            ]);
+            try {
+                const res = await run(
+                    makeRequest({
+                        body: {
+                            model: VALID_MODEL,
+                            messages: [{ role: 'user', content: 'hi' }],
+                            provider: { data_collection: 'deny' },
+                        },
+                    }),
+                    deps,
+                );
+                expect(res.statusCode).to.equal(404);
+                expect(res.errorBody().error.code).to.equal('provided_model_not_found');
+                expect(usageEvents).to.have.lengthOf(0);
+                const upstreamLog = logged.find((entry) => entry.msg === 'inference proxy: upstream error');
+                expect(upstreamLog).to.not.equal(undefined);
+                expect(upstreamLog?.meta.branch).to.equal('provided');
+                expect(upstreamLog?.meta.code).to.equal('provided_model_not_found');
+                expect(upstreamLog?.meta.status).to.equal(404);
+                expect(upstreamLog?.meta.upstreamModel).to.equal(VALID_MODEL);
+                expect(upstreamLog?.meta.providerRouting).to.deep.equal({ data_collection: 'deny' });
+                const excerpt = String(upstreamLog?.meta.upstreamBody ?? '');
+                expect(excerpt).to.not.include(RAW_KEY);
+                expect(excerpt).to.include('[redacted]');
+                expect(excerpt).to.include('…[truncated:');
+                res.expectNoRawKey();
+            } finally {
+                (logger as { warn: typeof logger.warn }).warn = origWarn;
+            }
         });
 
         it('normalizes a non-JSON upstream error body to the generic message', async () => {
@@ -581,7 +631,7 @@ describe('inferenceProxy (ENC-740)', () => {
             const res = await run(makeRequest(), deps);
             expect(res.statusCode).to.equal(502);
             expect(res.errorBody()).to.deep.equal({
-                error: { code: 'upstream_error', message: 'Upstream provider error.' },
+                error: { code: 'provided_upstream_error', message: 'Upstream provider error.' },
             });
             expect(usageEvents).to.have.lengthOf(0);
             res.expectNoRawKey();
@@ -1263,7 +1313,7 @@ describe('inferenceProxy (ENC-740)', () => {
             const res = await run(makeRequest(), deps);
             expect(res.statusCode).to.equal(402);
             expect(res.jsonBody).to.deep.equal({
-                error: { code: 'allowance_exhausted', message: 'Monthly inference allowance exhausted.' },
+                error: { code: 'allowance_exceeded', message: 'Monthly inference allowance exhausted.' },
             });
             expect(fetch.calls).to.have.lengthOf(0);
             res.expectNoRawKey();
@@ -1802,7 +1852,7 @@ describe('inferenceProxy (ENC-740)', () => {
             );
 
             expect(res.statusCode).to.equal(400);
-            expect(res.errorBody().error.code).to.equal('model_not_in_catalog');
+            expect(res.errorBody().error.code).to.equal('provided_model_not_found');
             expect(harness.fetch.calls).to.have.lengthOf(0);
             expect(calls()).to.equal(1);
             expect(await harness.ledger.getEntry('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
@@ -1818,7 +1868,7 @@ describe('inferenceProxy (ENC-740)', () => {
             );
 
             expect(res.statusCode).to.equal(400);
-            expect(res.errorBody().error.code).to.equal('model_not_in_catalog');
+            expect(res.errorBody().error.code).to.equal('provided_model_not_found');
             expect(harness.fetch.calls).to.have.lengthOf(0);
             expect(calls()).to.equal(1);
             expect(await harness.ledger.getEntry('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
@@ -1834,7 +1884,7 @@ describe('inferenceProxy (ENC-740)', () => {
             );
 
             expect(res.statusCode).to.equal(502);
-            expect(res.errorBody().error.code).to.equal('upstream_error');
+            expect(res.errorBody().error.code).to.equal('provided_upstream_error');
             expect(harness.fetch.calls).to.have.lengthOf(0);
             expect(calls()).to.equal(1);
             expect(await harness.ledger.getEntry('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
@@ -1849,7 +1899,7 @@ describe('inferenceProxy (ENC-740)', () => {
             const res = await run(makeRequest(), harness.deps);
 
             expect(res.statusCode).to.equal(502);
-            expect(res.errorBody().error.code).to.equal('upstream_error');
+            expect(res.errorBody().error.code).to.equal('provided_upstream_error');
             expect(calls()).to.equal(1);
             expect(harness.fetch.calls).to.have.lengthOf(0);
             expect(await harness.ledger.getEntry('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
@@ -1913,7 +1963,7 @@ describe('inferenceProxy (ENC-740)', () => {
                 resolver,
                 uid: undefined as unknown as string,
             });
-            expect(missingUid).to.deep.include({ ok: false, status: 502, code: 'upstream_error' });
+            expect(missingUid).to.deep.include({ ok: false, status: 502, code: 'provided_upstream_error' });
             const missingResolver = await validateCatalogRequest(body, {
                 resolver: undefined as unknown as ProvidedLiveModelResolver,
                 uid: 'alice',
@@ -1921,7 +1971,7 @@ describe('inferenceProxy (ENC-740)', () => {
             expect(missingResolver).to.deep.include({
                 ok: false,
                 status: 502,
-                code: 'upstream_error',
+                code: 'provided_upstream_error',
             });
         });
 
@@ -2000,7 +2050,7 @@ describe('inferenceProxy (ENC-740)', () => {
             );
 
             expect(res.statusCode).to.equal(400);
-            expect(res.errorBody().error.code).to.equal('model_not_in_catalog');
+            expect(res.errorBody().error.code).to.equal('provided_model_not_found');
             expect(harness.fetch.calls).to.have.lengthOf(0);
             expect(calls()).to.equal(1);
             expect(await harness.ledger.getEntry('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
@@ -2016,7 +2066,7 @@ describe('inferenceProxy (ENC-740)', () => {
             );
 
             expect(res.statusCode).to.equal(400);
-            expect(res.errorBody().error.code).to.equal('model_not_in_catalog');
+            expect(res.errorBody().error.code).to.equal('provided_model_not_found');
             expect(harness.fetch.calls).to.have.lengthOf(0);
             expect(calls()).to.equal(1);
             expect(await harness.ledger.getEntry('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
@@ -2032,7 +2082,7 @@ describe('inferenceProxy (ENC-740)', () => {
             );
 
             expect(res.statusCode).to.equal(400);
-            expect(res.errorBody().error.code).to.equal('model_not_in_catalog');
+            expect(res.errorBody().error.code).to.equal('provided_model_not_found');
             expect(harness.fetch.calls).to.have.lengthOf(0);
             expect(calls()).to.equal(1);
             expect(await harness.ledger.getEntry('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
@@ -2071,7 +2121,7 @@ describe('inferenceProxy (ENC-740)', () => {
             expect(entry?.costMicroUsd).to.equal(5800);
         });
 
-        it('keyless user on a live model still gets 403 key_not_provisioned from the inference proxy (ENC-1072)', async () => {
+        it('keyless user on a live model still gets 403 provided_key_not_provisioned from the inference proxy (ENC-1072)', async () => {
             const { resolver } = makeLiveResolver();
             const harness = makeDeps(
                 {
@@ -2093,7 +2143,7 @@ describe('inferenceProxy (ENC-740)', () => {
             );
 
             expect(res.statusCode).to.equal(403);
-            expect(res.errorBody().error.code).to.equal('key_not_provisioned');
+            expect(res.errorBody().error.code).to.equal('provided_key_not_provisioned');
             expect(harness.fetch.calls).to.have.lengthOf(0);
             expect(await harness.ledger.getEntry('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
             expect(await harness.ledger.getHold('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
