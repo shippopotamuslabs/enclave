@@ -3,6 +3,10 @@
 # harvest as "<tag_name> <cutoff>" on one line, or nothing when the repo
 # has no earlier published release.
 #
+# ENC-1147: .github/scripts/plane_release_sweep.py implements the same
+# predecessor rule (publish order, drafts excluded, new tag excluded)
+# for the Plane sweep; keep the two in step.
+#
 # Previous means most recently published before the excluded tag (publish
 # order from the GitHub Releases API, the same source of truth as
 # scripts/resolve-version-code.sh), NOT the highest version-sorted tag:

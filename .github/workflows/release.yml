@@ -9,6 +9,9 @@
 # (apkFileName inside latest.json is the stable contract.)
 #
 # Required repo secrets (Settings -> Secrets and variables -> Actions):
+#   PLANE_API_KEY           Plane API key for the plane-sweep job
+#                           below (ENC-1147); the release job itself
+#                           does not read it.
 #   KEYSTORE_BASE64         base64-encoded enclave_keystore.jks
 #   RELEASE_STORE_PASSWORD  \
 #   RELEASE_KEY_ALIAS        > read by app/build.gradle.kts via
@@ -436,3 +439,35 @@ jobs:
           path: mobsf-report/
           if-no-files-found: warn
           retention-days: 90
+
+  # ENC-1147: after the release job succeeds, sweep this release's
+  # Plane items from Merged to Released. The script walks the
+  # previous-tag..new-tag range, extracts ENC keys from the landed
+  # commit subjects/bodies (squash-merged PR titles and their
+  # "Fixes [ENC-X]" bodies), and moves only items currently in
+  # Merged. Idempotent; the daily cleanup cron remains the backstop.
+  # The script lives on main, so this job checks out main (the same
+  # ref the release job built) — it needs no git history itself:
+  # the range walk goes through the GitHub API.
+  plane-sweep:
+    name: plane-sweep
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Least privilege, overriding the workflow-level contents: write
+    # (which only the release job needs): the sweep checks out main
+    # and reads releases/compare data through the API. The Plane key
+    # comes from the repo secret below and is never printed.
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      # The secrets live on this step only: job-level env would also
+      # expose them to the checkout action's environment.
+      - name: Move Plane items to Released (ENC-1147)
+        env:
+          PLANE_API_KEY: ${{ secrets.PLANE_API_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/plane_release_sweep.py "v${{ inputs.versionName }}" --from-workflow

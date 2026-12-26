@@ -70,4 +70,9 @@ gate run.
 `release.yml` is a manual `workflow_dispatch` pipeline that builds
 `main` and produces the signed release APK. A merge is not a
 deploy: `Deployed`/`Released` in Plane are manual, parent-only
-states (see `AGENTS.md` §4).
+states (see `AGENTS.md` §4). One exception, at Sean's direction
+(ENC-1147): after the release job succeeds, the workflow's
+plane-sweep job moves the items in the release's merged range from
+Merged to Released (`.github/scripts/plane_release_sweep.py`).
+The dispatch of the release is the manual act that authorizes the
+move; `Deployed` stays manual.
