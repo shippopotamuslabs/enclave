@@ -746,8 +746,8 @@ class ChatViewModelActionsTest {
                 harness.chatInputCoordinator.selectedModelOverride.value,
             )
             assertEquals(
-                "openai/gpt-5",
-                harness.viewModel.uiState.value.modelOverrideSheetSelectedProvidedModelId,
+                com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection.Provided("openai/gpt-5"),
+                harness.viewModel.uiState.value.modelOverrideSheetSelectedSelection,
             )
             collectJob.cancel()
         }

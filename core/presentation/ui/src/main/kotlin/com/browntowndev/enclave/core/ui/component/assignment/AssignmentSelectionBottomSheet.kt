@@ -32,6 +32,7 @@ fun AssignmentSelectionBottomSheet(
     onSelect: (AssignmentSelection) -> Unit,
     providedAssets: List<ProvidedModelAssetUi> = emptyList(),
     selectedProvidedModelId: String? = null,
+    initialSelection: AssignmentSelection? = null,
     initialTab: AssignmentSelectionTab? = null,
     chrome: AssignmentPickerChrome? = null,
     modifier: Modifier = Modifier,
@@ -53,6 +54,7 @@ fun AssignmentSelectionBottomSheet(
             mediaAssets = mediaAssets,
             providedAssets = providedAssets,
             selectedProvidedModelId = selectedProvidedModelId,
+            initialSelection = initialSelection,
             initialTab = initialTab,
             chrome = chrome,
             onDismiss = onDismiss,
@@ -90,7 +92,7 @@ private sealed interface AssignmentSelectionView {
     ) : AssignmentSelectionView
 }
 
-// ENC-943 (LongParameterList, 14 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-943 (LongParameterList, 15 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -106,15 +108,11 @@ fun AssignmentSelectionContent(
     onSelect: (AssignmentSelection) -> Unit,
     providedAssets: List<ProvidedModelAssetUi> = emptyList(),
     selectedProvidedModelId: String? = null,
+    initialSelection: AssignmentSelection? = null,
     initialTab: AssignmentSelectionTab? = null,
     chrome: AssignmentPickerChrome? = null,
     modifier: Modifier = Modifier,
 ) {
-    // Single sealed selection (F5). Preselection is gated on visible
-    // membership (F2): a stale/signed-out Provided id never enables Confirm
-    // with an invisible selection.
-    val selectionState = rememberAssignmentSelectionState(providedAssets, selectedProvidedModelId)
-    var selection by selectionState
     val allLists =
         AssignmentAssetLists(
             localAssets = localAssets,
@@ -124,6 +122,13 @@ fun AssignmentSelectionContent(
             liveVoiceAssets = liveVoiceAssets,
             mediaAssets = mediaAssets,
         )
+    // Single sealed selection (F5). Preselection is gated on visible
+    // membership (F2) for every selection kind so stale/hidden ids never
+    // enable Confirm with an invisible selection.
+    val effectiveInitialSelection =
+        initialSelection ?: selectedProvidedModelId?.let(AssignmentSelection::Provided)
+    val selectionState = rememberAssignmentSelectionState(allLists, effectiveInitialSelection)
+    var selection by selectionState
     val availableTabs = rememberAssignmentTabs(assignmentTabAvailability(allLists), chrome = chrome)
     val selectedTabState = rememberSelectedAssignmentTab(availableTabs, initialTab)
     var viewState by remember { mutableStateOf<AssignmentSelectionView>(AssignmentSelectionView.AssetList) }
@@ -224,15 +229,19 @@ private fun rememberSelectedAssignmentTab(
 
 @Composable
 private fun rememberAssignmentSelectionState(
-    providedAssets: List<ProvidedModelAssetUi>,
-    selectedProvidedModelId: String?,
+    lists: AssignmentAssetLists,
+    initialSelection: AssignmentSelection?,
 ): androidx.compose.runtime.MutableState<AssignmentSelection?> =
-    remember(providedAssets, selectedProvidedModelId) {
-        mutableStateOf<AssignmentSelection?>(
-            selectedProvidedModelId
-                ?.takeIf { id -> providedAssets.any { it.modelId == id } }
-                ?.let { AssignmentSelection.Provided(it) },
-        )
+    remember(
+        lists.localAssets,
+        lists.apiAssets,
+        lists.providedAssets,
+        lists.ttsAssets,
+        lists.liveVoiceAssets,
+        lists.mediaAssets,
+        initialSelection,
+    ) {
+        mutableStateOf(initialSelection?.takeIf { it.isPresentIn(lists) })
     }
 
 private class AssignmentSelectionCallbacks(
@@ -376,9 +385,11 @@ private fun AssignmentAssetListContent(
 
 internal fun androidx.compose.foundation.lazy.LazyListScope.assignmentLocalItems(
     lists: AssignmentAssetLists,
+    selection: AssignmentSelection?,
     onOpenLocalConfig: (LocalModelAssetUi) -> Unit,
     showBadges: Boolean,
 ) {
+    val selectedLocalId = (selection as? AssignmentSelection.Local)?.id
     items(
         items = lists.localAssets,
         key = { "local_${it.metadataId}" },
@@ -390,6 +401,7 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.assignmentLocalItems
             footer = "${asset.configurations.size} Preset(s) available",
             isMultimodal = asset.isMultimodal,
             badges = if (showBadges) asset.localPickerBadges() else emptyList(),
+            isSelected = selectedLocalId != null && asset.configurations.any { it.id == selectedLocalId },
             onClick = { onOpenLocalConfig(asset) },
         )
     }
@@ -397,9 +409,11 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.assignmentLocalItems
 
 internal fun androidx.compose.foundation.lazy.LazyListScope.assignmentApiItems(
     lists: AssignmentAssetLists,
+    selection: AssignmentSelection?,
     onOpenApiConfig: (ApiModelAssetUi) -> Unit,
     showBadges: Boolean,
 ) {
+    val selectedApiId = (selection as? AssignmentSelection.Api)?.id
     items(
         items = lists.apiAssets,
         key = { "api_${it.credentialsId}" },
@@ -411,6 +425,7 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.assignmentApiItems(
             footer = "${asset.configurations.size} Preset(s) available",
             isMultimodal = asset.configurations.any { it.isMultimodal },
             badges = if (showBadges) asset.apiPickerBadges() else emptyList(),
+            isSelected = selectedApiId != null && asset.configurations.any { it.id == selectedApiId },
             onClick = { onOpenApiConfig(asset) },
         )
     }

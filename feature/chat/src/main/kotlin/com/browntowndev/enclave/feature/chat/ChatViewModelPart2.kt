@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.feature.chat
 
 import com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection
+import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import kotlinx.coroutines.launch
 
@@ -63,6 +64,30 @@ fun ChatViewModel.onModelOverrideSelected(selection: AssignmentSelection) {
     }
     mutableModelOverrideSheetVisibleFlow().value = false
 }
+
+/**
+ * Inverse of [selectionToOverride] for preseeding the model override picker
+ * (ENC-1142). Matches each override kind against the same visible asset
+ * identity the picker lists render by; stale/missing ids yield null.
+ */
+internal fun ChatModelOverride?.toAssignmentSelection(
+    sheetAssets: ModelOverrideSheetAssets,
+): AssignmentSelection? =
+    when (this) {
+        is ChatModelOverride.Local ->
+            configId.value
+                .takeIf { id -> sheetAssets.localAssets.any { asset -> asset.configurations.any { it.id == id } } }
+                ?.let(AssignmentSelection::Local)
+        is ChatModelOverride.Api ->
+            configId.value
+                .takeIf { id -> sheetAssets.apiAssets.any { asset -> asset.configurations.any { it.id == id } } }
+                ?.let(AssignmentSelection::Api)
+        is ChatModelOverride.Provided ->
+            configId.value
+                .takeIf { id -> sheetAssets.providedAssets.any { it.modelId == id } }
+                ?.let(AssignmentSelection::Provided)
+        null -> null
+    }
 
 fun ChatViewModel.onImagesSelected(uris: List<String>) {
     vmScope.launch(

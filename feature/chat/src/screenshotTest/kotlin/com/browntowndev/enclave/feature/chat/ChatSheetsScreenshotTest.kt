@@ -16,6 +16,7 @@ import com.browntowndev.enclave.core.ui.component.assignment.AssignmentPickerChr
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
+import com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection
 import com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelectionContent
 import com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelectionTab
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUi
@@ -205,6 +206,18 @@ private val ModelOverrideLocalSample =
         configurations = listOf(LocalModelConfigUi(id = "cfg-1", displayName = "Fast Preset")),
     )
 
+private val ModelOverrideLocalSecondSample =
+    LocalModelAssetUi(
+        metadataId = "local-2",
+        huggingFaceModelName = "huggingface/Llama-3.2-3B",
+        friendlyName = "Llama 3.2 3B",
+        providerName = "HuggingFace",
+        format = "GGUF",
+        remoteFileName = "llama-3.2-3b.gguf",
+        sizeInBytes = 24L,
+        configurations = listOf(LocalModelConfigUi(id = "cfg-2", displayName = "Balanced Preset")),
+    )
+
 private val ModelOverrideApiSample =
     ApiModelAssetUi(
         credentialsId = "cred-1",
@@ -222,6 +235,41 @@ private val ModelOverrideApiSample =
             ),
     )
 
+private val ModelOverrideApiSecondSample =
+    ApiModelAssetUi(
+        credentialsId = "cred-2",
+        displayName = "OpenAI Direct",
+        provider = ApiProviderUi.OPENAI,
+        baseUrl = null,
+        credentialAlias = "openai",
+        configurations =
+            listOf(
+                ApiModelConfigUi(
+                    id = "api-cfg-2",
+                    credentialsId = "cred-2",
+                    modelId = "gpt-4.1",
+                ),
+            ),
+    )
+
+private val ModelOverrideProvidedSamples =
+    listOf(
+        ProvidedModelAssetUi(
+            modelId = "openai/gpt-5",
+            displayName = "OpenAI: GPT-5",
+            isMultimodal = true,
+            contextLength = 400000,
+            promptUsdPerMillion = 1.25,
+            completionUsdPerMillion = 10.0,
+            supportsReasoning = true,
+        ),
+        ProvidedModelAssetUi(
+            modelId = "anthropic/claude-sonnet-4.5",
+            displayName = "Anthropic: Claude Sonnet 4.5",
+            isMultimodal = true,
+        ),
+    )
+
 @Composable
 private fun ModelOverrideSheetWithProvidedSample() {
     EnclaveStagedSheet {
@@ -232,27 +280,51 @@ private fun ModelOverrideSheetWithProvidedSample() {
             ttsAssets = emptyList(),
             liveVoiceAssets = emptyList(),
             mediaAssets = emptyList(),
-            providedAssets =
-                listOf(
-                    ProvidedModelAssetUi(
-                        modelId = "openai/gpt-5",
-                        displayName = "OpenAI: GPT-5",
-                        isMultimodal = true,
-                        contextLength = 400000,
-                        promptUsdPerMillion = 1.25,
-                        completionUsdPerMillion = 10.0,
-                        supportsReasoning = true,
-                    ),
-                    ProvidedModelAssetUi(
-                        modelId = "anthropic/claude-sonnet-4.5",
-                        displayName = "Anthropic: Claude Sonnet 4.5",
-                        isMultimodal = true,
-                    ),
-                ),
-            selectedProvidedModelId = "openai/gpt-5",
+            providedAssets = ModelOverrideProvidedSamples,
+            initialSelection = AssignmentSelection.Provided("openai/gpt-5"),
             // Show the Provided tab content (incl. the
             // partner-infrastructure line) in goldens.
             initialTab = AssignmentSelectionTab.Provided,
+            chrome = AssignmentPickerChrome.Chat,
+            onDismiss = {},
+            onSelect = {},
+        )
+    }
+}
+
+@Composable
+private fun ModelOverrideSheetWithApiSample() {
+    EnclaveStagedSheet {
+        AssignmentSelectionContent(
+            slotLabel = "Other",
+            localAssets = listOf(ModelOverrideLocalSample),
+            apiAssets = listOf(ModelOverrideApiSample, ModelOverrideApiSecondSample),
+            ttsAssets = emptyList(),
+            liveVoiceAssets = emptyList(),
+            mediaAssets = emptyList(),
+            providedAssets = ModelOverrideProvidedSamples,
+            initialSelection = AssignmentSelection.Api("api-cfg-1"),
+            initialTab = AssignmentSelectionTab.Api,
+            chrome = AssignmentPickerChrome.Chat,
+            onDismiss = {},
+            onSelect = {},
+        )
+    }
+}
+
+@Composable
+private fun ModelOverrideSheetWithLocalSample() {
+    EnclaveStagedSheet {
+        AssignmentSelectionContent(
+            slotLabel = "Other",
+            localAssets = listOf(ModelOverrideLocalSample, ModelOverrideLocalSecondSample),
+            apiAssets = listOf(ModelOverrideApiSample),
+            ttsAssets = emptyList(),
+            liveVoiceAssets = emptyList(),
+            mediaAssets = emptyList(),
+            providedAssets = ModelOverrideProvidedSamples,
+            initialSelection = AssignmentSelection.Local("cfg-1"),
+            initialTab = AssignmentSelectionTab.Local,
             chrome = AssignmentPickerChrome.Chat,
             onDismiss = {},
             onSelect = {},
@@ -416,5 +488,33 @@ fun ModelOverrideWithoutProvidedTonalLightPreview() {
 @Composable
 fun ModelOverrideWithoutProvidedTonalDarkPreview() {
     EnclaveTheme(darkTheme = true) { ModelOverrideSheetWithoutProvidedSample() }
+}
+
+@PreviewTest
+@Preview(name = "ModelOverrideWithApi Tonal Light", showBackground = true)
+@Composable
+fun ModelOverrideWithApiTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) { ModelOverrideSheetWithApiSample() }
+}
+
+@PreviewTest
+@Preview(name = "ModelOverrideWithApi Tonal Dark", showBackground = true)
+@Composable
+fun ModelOverrideWithApiTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) { ModelOverrideSheetWithApiSample() }
+}
+
+@PreviewTest
+@Preview(name = "ModelOverrideWithLocal Tonal Light", showBackground = true)
+@Composable
+fun ModelOverrideWithLocalTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) { ModelOverrideSheetWithLocalSample() }
+}
+
+@PreviewTest
+@Preview(name = "ModelOverrideWithLocal Tonal Dark", showBackground = true)
+@Composable
+fun ModelOverrideWithLocalTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) { ModelOverrideSheetWithLocalSample() }
 }
 

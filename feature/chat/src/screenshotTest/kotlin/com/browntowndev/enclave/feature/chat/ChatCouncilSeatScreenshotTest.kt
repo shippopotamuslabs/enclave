@@ -52,7 +52,7 @@ private fun CouncilSeatPickerSample() {
             liveVoiceAssets = emptyList(),
             mediaAssets = emptyList(),
             providedAssets = uiState.modelOverrideSheetProvidedAssets,
-            selectedProvidedModelId = uiState.modelOverrideSheetSelectedProvidedModelId,
+            initialSelection = uiState.modelOverrideSheetSelectedSelection,
             initialTab = AssignmentSelectionTab.Provided,
             chrome = AssignmentPickerChrome.Chat,
             onDismiss = {},

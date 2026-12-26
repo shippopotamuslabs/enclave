@@ -19,21 +19,25 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
 /**
- * Chevron navigation row on the Material 3 [Card] primitive (ENC-1068):
- * spec panel (medium) shape, borderless `surface` fill per UI_DESIGN_SPEC
- * §2 — the selected `primary` border never drew under the Tonal borderless
- * policy. The primitive's ripple/state layer replaces
- * the former press surface. A `Card(onClick)` row (not a ListItem) keeps
- * the existing title/subtitle/footer/badge column and 16dp padding
+ * Chevron navigation/selection row on the Material 3 [Card] primitive
+ * (ENC-1068, ENC-1142): spec panel (medium) shape, borderless fill per
+ * UI_DESIGN_SPEC §2. When [isSelected] is true, selection renders with
+ * the shared tonal fill ([enclaveSelectableCardContainerColor]) plus a
+ * trailing check indicator ([EnclaveSelectedCheckIcon]) before the
+ * chevron — no border. Carries `selected` semantics alongside the button
+ * role `Card(onClick)` provides. A `Card(onClick)` row (not a ListItem)
+ * keeps the existing title/subtitle/footer/badge column and 16dp padding
  * pixel-identical; ListItem slots cannot host the badge row. Always
  * clickable, as before.
  */
-// ENC-943 (LongParameterList, 7 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-943 (LongParameterList, 9 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @Composable
 fun EnclaveChevronCard(
@@ -44,15 +48,16 @@ fun EnclaveChevronCard(
     isMultimodal: Boolean = false,
     badges: List<String> = emptyList(),
     showProvidersDownChip: Boolean = false,
+    isSelected: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     Card(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().semantics { selected = isSelected },
         shape = EnclaveThemeAccessor.shapes.panel,
         colors =
             CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surface,
+                containerColor = enclaveSelectableCardContainerColor(isSelected),
                 contentColor = MaterialTheme.colorScheme.onSurface,
             ),
     ) {
@@ -68,7 +73,11 @@ fun EnclaveChevronCard(
                 isMultimodal = isMultimodal,
                 badges = badges,
                 showProvidersDownChip = showProvidersDownChip,
+                isSelected = isSelected,
             )
+            if (isSelected) {
+                EnclaveSelectedCheckIcon()
+            }
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = null,
@@ -78,7 +87,7 @@ fun EnclaveChevronCard(
     }
 }
 
-// ENC-943 (LongParameterList, 6 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-943 (LongParameterList, 7 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @Composable
 private fun androidx.compose.foundation.layout.RowScope.ChevronCardTextColumn(
@@ -88,6 +97,7 @@ private fun androidx.compose.foundation.layout.RowScope.ChevronCardTextColumn(
     isMultimodal: Boolean,
     badges: List<String> = emptyList(),
     showProvidersDownChip: Boolean = false,
+    isSelected: Boolean = false,
 ) {
     Column(modifier = Modifier.weight(1f)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -122,7 +132,12 @@ private fun androidx.compose.foundation.layout.RowScope.ChevronCardTextColumn(
             Text(
                 text = footer,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary,
+                color =
+                    if (isSelected) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    },
                 modifier = Modifier.padding(top = 4.dp),
             )
         }
