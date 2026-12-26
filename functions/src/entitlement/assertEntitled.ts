@@ -3,6 +3,14 @@ import * as functions from 'firebase-functions/v1';
 
 export const STRIPE_ENTITLEMENT_DOC_ID = 'stripe';
 export const OVERRIDE_ENTITLEMENT_DOC_ID = 'override';
+export const ENTITLEMENT_REQUIRED_CODE = 'entitlement_required';
+export const ENTITLEMENT_REQUIRED_MESSAGE = 'Enclave subscription required.';
+
+export function createEntitlementRequiredError(): functions.https.HttpsError {
+    return new functions.https.HttpsError('permission-denied', ENTITLEMENT_REQUIRED_MESSAGE, {
+        code: ENTITLEMENT_REQUIRED_CODE,
+    });
+}
 
 export function entitlementDocPath(uid: string, docId: string): string {
     return `users/${uid}/entitlement/${docId}`;
@@ -27,19 +35,50 @@ export interface EntitlementDocs {
     override?: OverrideEntitlementDoc | undefined;
 }
 
-export function isEntitledFromDocs(docs: EntitlementDocs, nowMs: number): boolean {
+export type EntitlementSource = 'override' | 'stripe' | 'none';
+
+export interface EntitlementVerdict {
+    entitled: boolean;
+    expiryTimeMillis: number | null;
+    planKey: string | null;
+    source: EntitlementSource;
+}
+
+const NOT_ENTITLED_VERDICT: EntitlementVerdict = Object.freeze({
+    entitled: false,
+    expiryTimeMillis: null,
+    planKey: null,
+    source: 'none',
+});
+
+/** Single server-side mapping shared by `checkEntitlement` and `isEntitledFromDocs`. */
+export function resolveEntitlementVerdict(docs: EntitlementDocs, nowMs: number): EntitlementVerdict {
     if (docs.override?.freeAccess === true) {
-        return true;
+        return {
+            entitled: true,
+            expiryTimeMillis: null,
+            planKey: 'freeAccess',
+            source: 'override',
+        };
     }
     const stripe = docs.stripe;
     if (!stripe || stripe.active !== true) {
-        return false;
+        return NOT_ENTITLED_VERDICT;
     }
+    const planKey =
+        typeof stripe.planKey === 'string' && stripe.planKey.length > 0 ? stripe.planKey : null;
     const expiry = stripe.expiryTimeMillis;
     if (expiry === undefined) {
-        return true;
+        return { entitled: true, expiryTimeMillis: null, planKey, source: 'stripe' };
     }
-    return typeof expiry === 'number' && expiry > nowMs;
+    if (typeof expiry === 'number' && Number.isFinite(expiry) && expiry > nowMs) {
+        return { entitled: true, expiryTimeMillis: expiry, planKey, source: 'stripe' };
+    }
+    return NOT_ENTITLED_VERDICT;
+}
+
+export function isEntitledFromDocs(docs: EntitlementDocs, nowMs: number): boolean {
+    return resolveEntitlementVerdict(docs, nowMs).entitled;
 }
 
 export type EntitlementDocGetter = (
@@ -85,7 +124,7 @@ export async function assertUserEntitled(
     nowMs: number = Date.now(),
 ): Promise<void> {
     if (!(await isUserEntitled(uid, nowMs))) {
-        throw new functions.https.HttpsError('permission-denied', 'Enclave subscription required.');
+        throw createEntitlementRequiredError();
     }
 }
 
@@ -108,6 +147,6 @@ export async function assertOverrideEntitled(
     nowMs: number = Date.now(),
 ): Promise<void> {
     if (!(await isOverrideEntitled(uid, nowMs))) {
-        throw new functions.https.HttpsError('permission-denied', 'Enclave subscription required.');
+        throw createEntitlementRequiredError();
     }
 }

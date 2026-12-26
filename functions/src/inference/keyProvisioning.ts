@@ -2,6 +2,7 @@ import * as admin from 'firebase-admin';
 import { logger } from 'firebase-functions';
 import * as functions from 'firebase-functions/v1';
 import {
+    createEntitlementRequiredError,
     EntitlementDocs,
     isEntitledFromDocs,
 } from '../entitlement/assertEntitled';
@@ -338,7 +339,7 @@ async function resolveEntitledAllowance(
     const nowMs = deps.nowMs();
     const docs = await deps.getEntitlementDocs(uid);
     if (!isEntitledFromDocs(docs, nowMs)) {
-        throw new HttpsError('permission-denied', 'Enclave subscription required.');
+        throw createEntitlementRequiredError();
     }
     const resolved = resolveAllowance(docs, nowMs);
     if (!resolved) {

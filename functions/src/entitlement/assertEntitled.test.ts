@@ -3,6 +3,7 @@ import 'mocha';
 import {
     assertOverrideEntitled,
     assertUserEntitled,
+    ENTITLEMENT_REQUIRED_CODE,
     entitlementDocPath,
     EntitlementDocGetter,
     isEntitledFromDocs,
@@ -10,6 +11,7 @@ import {
     isUserEntitled,
     OVERRIDE_ENTITLEMENT_DOC_ID,
     resetEntitlementFirestoreGetter,
+    resolveEntitlementVerdict,
     setEntitlementFirestoreGetter,
     STRIPE_ENTITLEMENT_DOC_ID,
 } from './assertEntitled';
@@ -83,6 +85,20 @@ describe('isEntitledFromDocs', () => {
     it('denies when override freeAccess is not exactly true', () => {
         expect(isEntitledFromDocs({ override: { freeAccess: 'yes' } }, NOW_MS)).to.equal(false);
     });
+
+    it('returns non-finite expiry as not entitled and exposes verdict details', () => {
+        expect(
+            resolveEntitlementVerdict(
+                { stripe: { active: true, expiryTimeMillis: Number.POSITIVE_INFINITY } },
+                NOW_MS,
+            ),
+        ).to.deep.equal({
+            entitled: false,
+            expiryTimeMillis: null,
+            planKey: null,
+            source: 'none',
+        });
+    });
 });
 
 describe('isUserEntitled / assertUserEntitled', () => {
@@ -131,9 +147,10 @@ describe('isUserEntitled / assertUserEntitled', () => {
             await assertUserEntitled('alice', NOW_MS);
             expect.fail('Should have thrown');
         } catch (e: unknown) {
-            const error = e as { code?: string; message?: string };
+            const error = e as { code?: string; message?: string; details?: { code?: string } };
             expect(error.code).to.equal('permission-denied');
             expect(error.message).to.include('Enclave subscription required.');
+            expect(error.details).to.deep.equal({ code: ENTITLEMENT_REQUIRED_CODE });
         }
     });
 });
@@ -183,9 +200,10 @@ describe('isOverrideEntitled / assertOverrideEntitled', () => {
             await assertOverrideEntitled('alice');
             expect.fail('Should have thrown');
         } catch (e: unknown) {
-            const error = e as { code?: string; message?: string };
+            const error = e as { code?: string; message?: string; details?: { code?: string } };
             expect(error.code).to.equal('permission-denied');
             expect(error.message).to.include('Enclave subscription required.');
+            expect(error.details).to.deep.equal({ code: ENTITLEMENT_REQUIRED_CODE });
         }
     });
 });

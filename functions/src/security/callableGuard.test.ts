@@ -1,6 +1,7 @@
 import { expect } from 'chai';
 import 'mocha';
 import * as admin from 'firebase-admin';
+import * as functions from 'firebase-functions/v1';
 import {
     assertAppCheckIfEnforced,
     CallableRateLimitPolicy,
@@ -261,6 +262,31 @@ describe('callableGuard (ENC-355)', () => {
                     }),
                 'resource-exhausted',
             );
+        });
+
+        it('preserves v1 HttpsError details when rethrowing as v2', async () => {
+            try {
+                await requireGuardedCallerV2(
+                    { auth: { uid: 'alice' } },
+                    {
+                        unauthenticatedMessage: 'Auth required.',
+                        env: {},
+                        beforeRateLimit: async () => {
+                            throw new functions.https.HttpsError(
+                                'permission-denied',
+                                'Enclave subscription required.',
+                                { code: 'entitlement_required' },
+                            );
+                        },
+                    },
+                );
+                expect.fail('Should have thrown');
+            } catch (error: unknown) {
+                const err = error as { code?: string; message?: string; details?: unknown };
+                expect(err.code).to.equal('permission-denied');
+                expect(err.message).to.equal('Enclave subscription required.');
+                expect(err.details).to.deep.equal({ code: 'entitlement_required' });
+            }
         });
     });
 });
