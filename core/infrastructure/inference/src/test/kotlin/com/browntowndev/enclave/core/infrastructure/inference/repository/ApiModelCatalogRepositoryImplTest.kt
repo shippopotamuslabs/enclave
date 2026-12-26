@@ -264,8 +264,12 @@ class ApiModelCatalogRepositoryImplTest {
                 }.exceptionOrNull()
 
             assertTrue(thrown is com.browntowndev.enclave.application.port.repository.ApiModelCatalogException)
-            assertEquals("upstream_error", (thrown as com.browntowndev.enclave.application.port.repository.ApiModelCatalogException).code)
-            assertTrue(thrown.message.contains("no usable OpenAPI schema"))
+            val error = thrown as com.browntowndev.enclave.application.port.repository.ApiModelCatalogException
+            assertEquals(
+                com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode.UPSTREAM_SERVER_ERROR,
+                error.errorCode,
+            )
+            assertTrue(error.message.contains("no usable OpenAPI schema"))
             val body = capturedBody.orEmpty()
             assertTrue(body.contains(""""apiKey":"fal-typed""""), body)
             assertTrue(!body.contains("credentialId"), body)
@@ -298,60 +302,162 @@ class ApiModelCatalogRepositoryImplTest {
         }
 
     @Test
-    fun `fetchModels throws ApiModelCatalogException for non-2xx fal and chat responses and malformed json`() =
+    fun `fetchModels classifies fal 401 upstream_error as UPSTREAM_CLIENT_ERROR`() =
         runTest {
-            val fal401 =
+            val repo =
                 repoWith(
                     responseBody = """{"error":{"code":"upstream_error","message":"Upstream provider error."}}""",
                     statusCode = 401,
                 )
-            val falError = runCatching { fal401.fetchModels(ApiProvider.FAL, credential = "") }.exceptionOrNull()
-            assertTrue(falError is com.browntowndev.enclave.application.port.repository.ApiModelCatalogException)
+            val err =
+                runCatching { repo.fetchModels(ApiProvider.FAL, credential = "") }.exceptionOrNull()
+                    as com.browntowndev.enclave.application.port.repository.ApiModelCatalogException
             assertEquals(
-                "upstream_error",
-                (falError as com.browntowndev.enclave.application.port.repository.ApiModelCatalogException).code,
+                com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode.UPSTREAM_CLIENT_ERROR,
+                err.errorCode,
             )
+            assertTrue(err.message.contains("upstream_error"))
+        }
 
-            val chat500 =
+    @Test
+    fun `fetchModels classifies chat 500 upstream_error as UPSTREAM_SERVER_ERROR`() =
+        runTest {
+            val repo =
                 repoWith(
                     responseBody = """{"error":{"code":"upstream_error","message":"boom"}}""",
                     statusCode = 500,
                 )
-            val chatError = runCatching { chat500.fetchModels(ApiProvider.OPENAI, credential = "sk") }.exceptionOrNull()
-            assertTrue(chatError is com.browntowndev.enclave.application.port.repository.ApiModelCatalogException)
-
-            val badFalJson = repoWith(responseBody = "not-json", statusCode = 200)
-            val falParseError = runCatching { badFalJson.fetchModels(ApiProvider.FAL, credential = "") }.exceptionOrNull()
+            val err =
+                runCatching { repo.fetchModels(ApiProvider.OPENAI, credential = "sk") }.exceptionOrNull()
+                    as com.browntowndev.enclave.application.port.repository.ApiModelCatalogException
             assertEquals(
-                "malformed_response",
-                (falParseError as com.browntowndev.enclave.application.port.repository.ApiModelCatalogException).code,
-            )
-
-            val badChatJson = repoWith(responseBody = "not-json", statusCode = 200)
-            val chatParseError = runCatching { badChatJson.fetchModels(ApiProvider.OPENAI, credential = "sk") }.exceptionOrNull()
-            assertEquals(
-                "malformed_response",
-                (chatParseError as com.browntowndev.enclave.application.port.repository.ApiModelCatalogException).code,
+                com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode.UPSTREAM_SERVER_ERROR,
+                err.errorCode,
             )
         }
 
     @Test
-    fun `fetchModels throws ApiModelCatalogException when token or endpoint is missing`() =
+    fun `fetchModels classifies blank error body 401 as UNAUTHENTICATED`() =
         runTest {
-            val noTokenRepo =
+            val repo = repoWith(responseBody = "", statusCode = 401)
+            val err =
+                runCatching { repo.fetchModels(ApiProvider.FAL, credential = "") }.exceptionOrNull()
+                    as com.browntowndev.enclave.application.port.repository.ApiModelCatalogException
+            assertEquals(
+                com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode.UNAUTHENTICATED,
+                err.errorCode,
+            )
+        }
+
+    @Test
+    fun `fetchModels classifies credential_not_found as INVALID_CREDENTIAL`() =
+        runTest {
+            val repo =
+                repoWith(
+                    responseBody = """{"error":{"code":"credential_not_found","message":"BYOK credential not found."}}""",
+                    statusCode = 404,
+                )
+            val err =
+                runCatching { repo.fetchModels(ApiProvider.FAL, credential = "vaulted:missing") }.exceptionOrNull()
+                    as com.browntowndev.enclave.application.port.repository.ApiModelCatalogException
+            assertEquals(
+                com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode.INVALID_CREDENTIAL,
+                err.errorCode,
+            )
+        }
+
+    @Test
+    fun `fetchModels classifies byok_key_rejected as INVALID_CREDENTIAL`() =
+        runTest {
+            val repo =
+                repoWith(
+                    responseBody = """{"error":{"code":"byok_key_rejected","message":"Key rejected."}}""",
+                    statusCode = 401,
+                )
+            val err =
+                runCatching { repo.fetchModels(ApiProvider.FAL, credential = "vaulted:bad") }.exceptionOrNull()
+                    as com.browntowndev.enclave.application.port.repository.ApiModelCatalogException
+            assertEquals(
+                com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode.INVALID_CREDENTIAL,
+                err.errorCode,
+            )
+        }
+
+    @Test
+    fun `fetchModels classifies malformed fal json as MALFORMED_RESPONSE`() =
+        runTest {
+            val repo = repoWith(responseBody = "not-json", statusCode = 200)
+            val err =
+                runCatching { repo.fetchModels(ApiProvider.FAL, credential = "") }.exceptionOrNull()
+                    as com.browntowndev.enclave.application.port.repository.ApiModelCatalogException
+            assertEquals(
+                com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode.MALFORMED_RESPONSE,
+                err.errorCode,
+            )
+        }
+
+    @Test
+    fun `fetchModels classifies malformed chat json as MALFORMED_RESPONSE`() =
+        runTest {
+            val repo = repoWith(responseBody = "not-json", statusCode = 200)
+            val err =
+                runCatching { repo.fetchModels(ApiProvider.OPENAI, credential = "sk") }.exceptionOrNull()
+                    as com.browntowndev.enclave.application.port.repository.ApiModelCatalogException
+            assertEquals(
+                com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode.MALFORMED_RESPONSE,
+                err.errorCode,
+            )
+        }
+
+    @Test
+    fun `fetchModels classifies missing token as UNAUTHENTICATED`() =
+        runTest {
+            val repo =
                 ApiModelCatalogRepositoryImpl(
                     tokenPort = com.browntowndev.enclave.core.testing.FakeProvidedInferenceTokenPort(token = null),
                     endpointsPort = com.browntowndev.enclave.core.testing.FakeProvidedEndpointsPort(),
                     loggingPort = com.browntowndev.enclave.core.testing.FakeLoggingPort(),
                     okHttpClient = OkHttpClient(),
                 )
-            val tokenError = runCatching { noTokenRepo.fetchModels(ApiProvider.FAL, credential = "") }.exceptionOrNull()
+            val err =
+                runCatching { repo.fetchModels(ApiProvider.FAL, credential = "") }.exceptionOrNull()
+                    as com.browntowndev.enclave.application.port.repository.ApiModelCatalogException
             assertEquals(
-                "unauthenticated",
-                (tokenError as com.browntowndev.enclave.application.port.repository.ApiModelCatalogException).code,
+                com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode.UNAUTHENTICATED,
+                err.errorCode,
             )
+        }
 
-            val noEndpointRepo =
+    @Test
+    fun `fetchModels wraps token acquisition failure as NETWORK_ERROR`() =
+        runTest {
+            val failure = IllegalStateException("token refresh failed")
+            val throwingTokenPort =
+                object : com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort {
+                    override suspend fun idToken(): String? = throw failure
+                }
+            val repo =
+                ApiModelCatalogRepositoryImpl(
+                    tokenPort = throwingTokenPort,
+                    endpointsPort = com.browntowndev.enclave.core.testing.FakeProvidedEndpointsPort(),
+                    loggingPort = com.browntowndev.enclave.core.testing.FakeLoggingPort(),
+                    okHttpClient = OkHttpClient(),
+                )
+            val err =
+                runCatching { repo.fetchModels(ApiProvider.FAL, credential = "") }.exceptionOrNull()
+                    as com.browntowndev.enclave.application.port.repository.ApiModelCatalogException
+            assertEquals(
+                com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode.NETWORK_ERROR,
+                err.errorCode,
+            )
+            assertTrue(err.cause is IllegalStateException)
+            assertEquals("token refresh failed", err.cause?.message)
+        }
+
+    @Test
+    fun `fetchModels classifies missing fal endpoint as CATALOG_NOT_CONFIGURED`() =
+        runTest {
+            val repo =
                 ApiModelCatalogRepositoryImpl(
                     tokenPort = com.browntowndev.enclave.core.testing.FakeProvidedInferenceTokenPort(token = "id-token"),
                     endpointsPort =
@@ -362,37 +468,67 @@ class ApiModelCatalogRepositoryImplTest {
                     loggingPort = com.browntowndev.enclave.core.testing.FakeLoggingPort(),
                     okHttpClient = OkHttpClient(),
                 )
-            val falEndpointError =
-                runCatching { noEndpointRepo.fetchModels(ApiProvider.FAL, credential = "") }.exceptionOrNull()
+            val err =
+                runCatching { repo.fetchModels(ApiProvider.FAL, credential = "") }.exceptionOrNull()
+                    as com.browntowndev.enclave.application.port.repository.ApiModelCatalogException
             assertEquals(
-                "catalog_not_configured",
-                (falEndpointError as com.browntowndev.enclave.application.port.repository.ApiModelCatalogException).code,
-            )
-            val chatEndpointError =
-                runCatching { noEndpointRepo.fetchModels(ApiProvider.OPENAI, credential = "sk") }.exceptionOrNull()
-            assertEquals(
-                "catalog_not_configured",
-                (chatEndpointError as com.browntowndev.enclave.application.port.repository.ApiModelCatalogException).code,
+                com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode.CATALOG_NOT_CONFIGURED,
+                err.errorCode,
             )
         }
 
     @Test
-    fun `fetchModels throws malformed_response for null models array and network_error for IOException`() =
+    fun `fetchModels classifies missing chat endpoint as CATALOG_NOT_CONFIGURED`() =
         runTest {
-            val nullModelsFal = repoWith(responseBody = """{"models":null}""", statusCode = 200)
-            val falNullError = runCatching { nullModelsFal.fetchModels(ApiProvider.FAL, credential = "") }.exceptionOrNull()
+            val repo =
+                ApiModelCatalogRepositoryImpl(
+                    tokenPort = com.browntowndev.enclave.core.testing.FakeProvidedInferenceTokenPort(token = "id-token"),
+                    endpointsPort =
+                        com.browntowndev.enclave.core.testing.FakeProvidedEndpointsPort(
+                            byokDiscoveryUrl = null,
+                            falModelCatalogUrl = null,
+                        ),
+                    loggingPort = com.browntowndev.enclave.core.testing.FakeLoggingPort(),
+                    okHttpClient = OkHttpClient(),
+                )
+            val err =
+                runCatching { repo.fetchModels(ApiProvider.OPENAI, credential = "sk") }.exceptionOrNull()
+                    as com.browntowndev.enclave.application.port.repository.ApiModelCatalogException
+            assertEquals(
+                com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode.CATALOG_NOT_CONFIGURED,
+                err.errorCode,
+            )
+        }
+
+    @Test
+    fun `fetchModels classifies null models array for fal as MALFORMED_RESPONSE`() =
+        runTest {
+            val repo = repoWith(responseBody = """{"models":null}""", statusCode = 200)
+            val err =
+                runCatching { repo.fetchModels(ApiProvider.FAL, credential = "") }.exceptionOrNull()
+                    as com.browntowndev.enclave.application.port.repository.ApiModelCatalogException
             assertEquals(
                 com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode.MALFORMED_RESPONSE,
-                (falNullError as com.browntowndev.enclave.application.port.repository.ApiModelCatalogException).errorCode,
+                err.errorCode,
             )
+        }
 
-            val nullModelsChat = repoWith(responseBody = """{"models":null}""", statusCode = 200)
-            val chatNullError = runCatching { nullModelsChat.fetchModels(ApiProvider.OPENAI, credential = "sk") }.exceptionOrNull()
+    @Test
+    fun `fetchModels classifies null models array for chat as MALFORMED_RESPONSE`() =
+        runTest {
+            val repo = repoWith(responseBody = """{"models":null}""", statusCode = 200)
+            val err =
+                runCatching { repo.fetchModels(ApiProvider.OPENAI, credential = "sk") }.exceptionOrNull()
+                    as com.browntowndev.enclave.application.port.repository.ApiModelCatalogException
             assertEquals(
                 com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode.MALFORMED_RESPONSE,
-                (chatNullError as com.browntowndev.enclave.application.port.repository.ApiModelCatalogException).errorCode,
+                err.errorCode,
             )
+        }
 
+    @Test
+    fun `fetchModels wraps IOException as NETWORK_ERROR with cause`() =
+        runTest {
             val ioCause = java.io.IOException("connection reset")
             val ioRepo =
                 ApiModelCatalogRepositoryImpl(
@@ -401,36 +537,54 @@ class ApiModelCatalogRepositoryImplTest {
                     loggingPort = com.browntowndev.enclave.core.testing.FakeLoggingPort(),
                     okHttpClient = OkHttpClient.Builder().addInterceptor { throw ioCause }.build(),
                 )
-            val networkError = runCatching { ioRepo.fetchModels(ApiProvider.FAL, credential = "") }.exceptionOrNull()
-            val typed = networkError as com.browntowndev.enclave.application.port.repository.ApiModelCatalogException
-            assertEquals(com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode.NETWORK_ERROR, typed.errorCode)
+            val typed =
+                runCatching { ioRepo.fetchModels(ApiProvider.FAL, credential = "") }.exceptionOrNull()
+                    as com.browntowndev.enclave.application.port.repository.ApiModelCatalogException
+            assertEquals(
+                com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode.NETWORK_ERROR,
+                typed.errorCode,
+            )
             assertTrue(typed.cause is java.io.IOException)
             assertEquals("connection reset", typed.cause?.message)
         }
 
     @Test
-    fun `fetchModels preserves server error codes and rejects malformed endpoint URLs`() =
+    fun `fetchModels preserves server unauthenticated error code`() =
         runTest {
-            val unauthRepo =
+            val repo =
                 repoWith(
                     responseBody = """{"error":{"code":"unauthenticated","message":"Sign in required."}}""",
                     statusCode = 401,
                 )
-            val unauthErr =
-                runCatching { unauthRepo.fetchModels(ApiProvider.FAL, credential = "") }.exceptionOrNull()
+            val err =
+                runCatching { repo.fetchModels(ApiProvider.FAL, credential = "") }.exceptionOrNull()
                     as com.browntowndev.enclave.application.port.repository.ApiModelCatalogException
-            assertEquals(com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode.UNAUTHENTICATED, unauthErr.errorCode)
+            assertEquals(
+                com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode.UNAUTHENTICATED,
+                err.errorCode,
+            )
+        }
 
-            val notConfiguredRepo =
+    @Test
+    fun `fetchModels preserves server catalog_not_configured error code`() =
+        runTest {
+            val repo =
                 repoWith(
                     responseBody = """{"error":{"code":"catalog_not_configured","message":"Not configured."}}""",
                     statusCode = 503,
                 )
-            val cfgErr =
-                runCatching { notConfiguredRepo.fetchModels(ApiProvider.FAL, credential = "") }.exceptionOrNull()
+            val err =
+                runCatching { repo.fetchModels(ApiProvider.FAL, credential = "") }.exceptionOrNull()
                     as com.browntowndev.enclave.application.port.repository.ApiModelCatalogException
-            assertEquals(com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode.CATALOG_NOT_CONFIGURED, cfgErr.errorCode)
+            assertEquals(
+                com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode.CATALOG_NOT_CONFIGURED,
+                err.errorCode,
+            )
+        }
 
+    @Test
+    fun `fetchModels rejects malformed endpoint URL as CATALOG_NOT_CONFIGURED`() =
+        runTest {
             val badUrlRepo =
                 ApiModelCatalogRepositoryImpl(
                     tokenPort = com.browntowndev.enclave.core.testing.FakeProvidedInferenceTokenPort(token = "id-token"),
@@ -444,6 +598,9 @@ class ApiModelCatalogRepositoryImplTest {
             val urlErr =
                 runCatching { badUrlRepo.fetchModels(ApiProvider.FAL, credential = "") }.exceptionOrNull()
                     as com.browntowndev.enclave.application.port.repository.ApiModelCatalogException
-            assertEquals(com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode.CATALOG_NOT_CONFIGURED, urlErr.errorCode)
+            assertEquals(
+                com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode.CATALOG_NOT_CONFIGURED,
+                urlErr.errorCode,
+            )
         }
 }

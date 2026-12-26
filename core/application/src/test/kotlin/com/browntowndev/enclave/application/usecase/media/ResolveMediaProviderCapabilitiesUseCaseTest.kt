@@ -186,7 +186,11 @@ class ResolveMediaProviderCapabilitiesUseCaseTest {
 
             val resolution = useCase.resolve(mediaProvider = provider, mediaCapability = MediaCapability.VIDEO)
 
-            assertEquals("upstream_error", resolution.catalogError?.code)
+            val diagnostic = resolution.catalogError as CapabilitiesDiagnostic.CatalogFailure
+            assertEquals(
+                com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode.UPSTREAM_ERROR,
+                diagnostic.errorCode,
+            )
             assertEquals(
                 getProviderCapabilitiesUseCase("fal"),
                 resolution.capabilities,
@@ -208,7 +212,11 @@ class ResolveMediaProviderCapabilitiesUseCaseTest {
 
             val resolution = useCase.resolve(mediaProvider = provider, mediaCapability = MediaCapability.VIDEO)
 
-            assertEquals("invalid_credential", resolution.catalogError?.code)
+            val diagnostic = resolution.catalogError as CapabilitiesDiagnostic.CatalogFailure
+            assertEquals(
+                com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode.INVALID_CREDENTIAL,
+                diagnostic.errorCode,
+            )
             assertEquals(getProviderCapabilitiesUseCase("fal"), resolution.capabilities)
         }
 }

@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode
-import com.browntowndev.enclave.application.port.repository.ApiModelCatalogException
+import com.browntowndev.enclave.application.usecase.media.CapabilitiesDiagnostic
 import com.browntowndev.enclave.application.usecase.media.ResolveMediaProviderCapabilitiesUseCase
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.config.MediaCapability
@@ -72,13 +72,10 @@ class StudioRemoteCapabilitiesCoordinator
             }.onEach { snapshot ->
                 isCapabilitiesLoading.value = snapshot.isLoading
                 capabilities.value = snapshot.capabilities
-                snapshot.catalogError?.let { error ->
-                    errorHandler.handleExpected(
-                        operationName = OPERATION_NAME,
-                        userMessage = error.toUserMessage(),
-                        cause = error,
-                        errorType = error.toOperationErrorType(),
-                    )
+                snapshot.catalogError?.let { diagnostic ->
+                    when (diagnostic) {
+                        is CapabilitiesDiagnostic.CatalogFailure -> reportCatalogFailure(diagnostic)
+                    }
                 }
             }.launchIn(scope)
         }
@@ -88,7 +85,7 @@ class StudioRemoteCapabilitiesCoordinator
         private data class CapabilitiesLoadSnapshot(
             val isLoading: Boolean,
             val capabilities: ProviderCapabilities?,
-            val catalogError: ApiModelCatalogException? = null,
+            val catalogError: CapabilitiesDiagnostic? = null,
         )
 
         private data class CapabilitiesRequestKey(
@@ -104,8 +101,47 @@ class StudioRemoteCapabilitiesCoordinator
             return !provider.modelName.isNullOrBlank()
         }
 
-        private fun ApiModelCatalogException.toOperationErrorType(): OperationErrorType =
-            when (errorCode) {
+        private fun reportCatalogFailure(failure: CapabilitiesDiagnostic.CatalogFailure) {
+            val errorType = failure.errorCode.toOperationErrorType()
+            val userMessage = failure.errorCode.toUserMessage()
+            if (failure.errorCode.isExpectedRejection()) {
+                errorHandler.handleExpected(
+                    operationName = OPERATION_NAME,
+                    userMessage = userMessage,
+                    cause = failure.cause,
+                    errorType = errorType,
+                    devMessage = failure.message,
+                )
+            } else {
+                errorHandler.handleExceptional(
+                    operationName = OPERATION_NAME,
+                    cause = failure.cause,
+                    errorType = errorType,
+                    devMessage = failure.message,
+                    userMessage = userMessage,
+                )
+            }
+        }
+
+        private fun ApiModelCatalogErrorCode.isExpectedRejection(): Boolean =
+            when (this) {
+                ApiModelCatalogErrorCode.UNAUTHENTICATED,
+                ApiModelCatalogErrorCode.NOT_ENTITLED,
+                ApiModelCatalogErrorCode.RATE_LIMITED,
+                ApiModelCatalogErrorCode.INVALID_CREDENTIAL,
+                ApiModelCatalogErrorCode.NETWORK_ERROR,
+                ApiModelCatalogErrorCode.UPSTREAM_CLIENT_ERROR,
+                -> true
+                ApiModelCatalogErrorCode.CATALOG_NOT_CONFIGURED,
+                ApiModelCatalogErrorCode.UNSUPPORTED_PROVIDER,
+                ApiModelCatalogErrorCode.MALFORMED_RESPONSE,
+                ApiModelCatalogErrorCode.UPSTREAM_SERVER_ERROR,
+                ApiModelCatalogErrorCode.UPSTREAM_ERROR,
+                -> false
+            }
+
+        private fun ApiModelCatalogErrorCode.toOperationErrorType(): OperationErrorType =
+            when (this) {
                 ApiModelCatalogErrorCode.UNAUTHENTICATED -> OperationErrorType.AUTH_UNAUTHENTICATED
                 ApiModelCatalogErrorCode.NOT_ENTITLED -> OperationErrorType.AUTH_NOT_ENTITLED
                 ApiModelCatalogErrorCode.RATE_LIMITED -> OperationErrorType.RATE_LIMITED
@@ -120,8 +156,8 @@ class StudioRemoteCapabilitiesCoordinator
                 -> OperationErrorType.UNKNOWN
             }
 
-        private fun ApiModelCatalogException.toUserMessage(): String =
-            when (errorCode) {
+        private fun ApiModelCatalogErrorCode.toUserMessage(): String =
+            when (this) {
                 ApiModelCatalogErrorCode.UNAUTHENTICATED ->
                     "Couldn't load model options. Using defaults. Sign in and try again."
                 ApiModelCatalogErrorCode.NETWORK_ERROR ->

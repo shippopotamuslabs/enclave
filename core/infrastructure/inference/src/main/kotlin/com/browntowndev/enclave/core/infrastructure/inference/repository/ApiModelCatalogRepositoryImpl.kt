@@ -27,6 +27,7 @@ import com.browntowndev.enclave.application.port.repository.ApiModelCatalogError
 import com.browntowndev.enclave.application.port.repository.ApiModelCatalogException
 import com.browntowndev.enclave.application.port.repository.ApiModelCatalogPort
 import com.browntowndev.enclave.application.port.repository.ApiModelCatalogResult
+import com.browntowndev.enclave.core.infrastructure.inference.ProvidedHttpErrorKind
 import com.browntowndev.enclave.core.infrastructure.inference.ProvidedHttpSupport
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
@@ -34,7 +35,6 @@ import com.browntowndev.enclave.domain.model.config.byokVaultProviderId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ApiProviderModelPolicy
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
-import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 
 /**
  * Live model discovery through Enclave functions:
@@ -128,7 +128,8 @@ class ApiModelCatalogRepositoryImpl
         }
 
         private suspend fun requiredToken(): String =
-            tokenPort.idToken()?.takeIf { it.isNotBlank() }
+            acquireToken(tokenPort)
+                ?.takeIf { it.isNotBlank() }
                 ?: throw ApiModelCatalogException(
                     errorCode = ApiModelCatalogErrorCode.UNAUTHENTICATED,
                     message = "Model discovery runs through Enclave functions and requires sign-in.",
@@ -203,11 +204,10 @@ class ApiModelCatalogRepositoryImpl
             val (statusCode, text) = executeTextOrThrow(request)
             if (statusCode !in SUCCESS_RANGE) {
                 val info = ProvidedHttpSupport.parseErrorInfo(statusCode, text, loggingPort, TAG)
-                val wireCode = info.code.ifBlank { "http_$statusCode" }
+                val displayCode = info.code.ifBlank { "http_$statusCode" }
                 throw ApiModelCatalogException(
-                    errorCode = classifyUpstreamError(wireCode, statusCode),
-                    code = wireCode,
-                    message = "$failureLabel ($wireCode): ${info.message.ifBlank { "request failed with HTTP $statusCode" }}",
+                    errorCode = classifyUpstreamError(serverCode = info.code, httpStatus = statusCode),
+                    message = "$failureLabel ($displayCode): ${info.message.ifBlank { "request failed with HTTP $statusCode" }}",
                 )
             }
             return text
@@ -220,7 +220,13 @@ class ApiModelCatalogRepositoryImpl
             failureLabel: String,
             malformedMessage: String,
         ): JsonArray? {
-            val text = postJsonOrThrow(endpoint, token, body, failureLabel)
+            val text =
+                postJsonOrThrow(
+                    endpoint = endpoint,
+                    token = token,
+                    body = body,
+                    failureLabel = failureLabel,
+                )
             val root = parseRootObjectOrThrow(text, malformedMessage)
             val modelsElement = root["models"] ?: return null
             return modelsElement as? JsonArray
@@ -250,6 +256,19 @@ class ApiModelCatalogRepositoryImpl
         }
     }
 
+private suspend fun acquireToken(tokenPort: ProvidedInferenceTokenPort): String? =
+    try {
+        tokenPort.idToken()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        throw ApiModelCatalogException(
+            errorCode = ApiModelCatalogErrorCode.NETWORK_ERROR,
+            message = "Failed to acquire auth token for model discovery: ${e.message}",
+            cause = e,
+        )
+    }
+
 private fun parseRootObjectOrThrow(
     text: String,
     malformedMessage: String,
@@ -275,23 +294,50 @@ private fun parseRootObjectOrThrow(
     }
 
 private fun classifyUpstreamError(
-    wireCode: String,
+    serverCode: String,
     httpStatus: Int,
-): ApiModelCatalogErrorCode =
-    when (wireCode) {
-        ApiModelCatalogErrorCode.UNAUTHENTICATED.wireCode -> ApiModelCatalogErrorCode.UNAUTHENTICATED
-        ApiModelCatalogErrorCode.NOT_ENTITLED.wireCode -> ApiModelCatalogErrorCode.NOT_ENTITLED
-        ApiModelCatalogErrorCode.RATE_LIMITED.wireCode -> ApiModelCatalogErrorCode.RATE_LIMITED
-        ApiModelCatalogErrorCode.CATALOG_NOT_CONFIGURED.wireCode -> ApiModelCatalogErrorCode.CATALOG_NOT_CONFIGURED
+): ApiModelCatalogErrorCode {
+    when (ProvidedHttpErrorKind.fromCode(serverCode)) {
+        ProvidedHttpErrorKind.UNAUTHENTICATED -> return ApiModelCatalogErrorCode.UNAUTHENTICATED
+        ProvidedHttpErrorKind.ENTITLEMENT_REQUIRED -> return ApiModelCatalogErrorCode.NOT_ENTITLED
+        ProvidedHttpErrorKind.RATE_LIMITED -> return ApiModelCatalogErrorCode.RATE_LIMITED
+        ProvidedHttpErrorKind.ALLOWANCE_EXHAUSTED,
+        ProvidedHttpErrorKind.KEY_NOT_PROVISIONED,
+        ProvidedHttpErrorKind.UPSTREAM,
+        null,
+        -> Unit
+    }
+    return when (serverCode) {
+        "catalog_not_configured" -> ApiModelCatalogErrorCode.CATALOG_NOT_CONFIGURED
+        "credential_not_found", "byok_key_rejected" -> ApiModelCatalogErrorCode.INVALID_CREDENTIAL
         else ->
-            when (OperationErrorType.fromHttpStatus(httpStatus)) {
-                OperationErrorType.AUTH_UNAUTHENTICATED -> ApiModelCatalogErrorCode.UNAUTHENTICATED
-                OperationErrorType.RATE_LIMITED -> ApiModelCatalogErrorCode.RATE_LIMITED
-                OperationErrorType.HTTP_4XX -> ApiModelCatalogErrorCode.UPSTREAM_CLIENT_ERROR
-                OperationErrorType.HTTP_5XX -> ApiModelCatalogErrorCode.UPSTREAM_SERVER_ERROR
-                else -> ApiModelCatalogErrorCode.UPSTREAM_ERROR
+            // Explicit non-gate codes (e.g. `upstream_error`) never promote 401/429 to auth or rate-limit.
+            if (serverCode.isNotBlank()) {
+                classifyByStatusClass(httpStatus)
+            } else {
+                classifyBlankCodeStatus(httpStatus)
             }
     }
+}
+
+private fun classifyByStatusClass(httpStatus: Int): ApiModelCatalogErrorCode =
+    when (httpStatus) {
+        in HTTP_CLIENT_ERROR_RANGE -> ApiModelCatalogErrorCode.UPSTREAM_CLIENT_ERROR
+        in HTTP_SERVER_ERROR_RANGE -> ApiModelCatalogErrorCode.UPSTREAM_SERVER_ERROR
+        else -> ApiModelCatalogErrorCode.UPSTREAM_ERROR
+    }
+
+private fun classifyBlankCodeStatus(httpStatus: Int): ApiModelCatalogErrorCode =
+    when (httpStatus) {
+        HTTP_UNAUTHORIZED -> ApiModelCatalogErrorCode.UNAUTHENTICATED
+        HTTP_TOO_MANY_REQUESTS -> ApiModelCatalogErrorCode.RATE_LIMITED
+        else -> classifyByStatusClass(httpStatus)
+    }
+
+private const val HTTP_UNAUTHORIZED = 401
+private const val HTTP_TOO_MANY_REQUESTS = 429
+private val HTTP_CLIENT_ERROR_RANGE = 400..499
+private val HTTP_SERVER_ERROR_RANGE = 500..599
 
 private fun parseModels(rows: JsonArray): List<DiscoveredApiModel> =
     rows.mapNotNull { element ->

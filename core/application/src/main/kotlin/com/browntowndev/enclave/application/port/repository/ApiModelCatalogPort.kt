@@ -10,27 +10,24 @@ data class ApiModelCatalogResult(
 )
 
 /** Closed transport-neutral vocabulary for failures raised by [ApiModelCatalogPort]. */
-enum class ApiModelCatalogErrorCode(
-    val wireCode: String,
-) {
-    UNAUTHENTICATED("unauthenticated"),
-    NOT_ENTITLED("entitlement_required"),
-    RATE_LIMITED("rate_limited"),
-    CATALOG_NOT_CONFIGURED("catalog_not_configured"),
-    UNSUPPORTED_PROVIDER("unsupported_provider"),
-    INVALID_CREDENTIAL("invalid_credential"),
-    NETWORK_ERROR("network_error"),
-    MALFORMED_RESPONSE("malformed_response"),
-    UPSTREAM_CLIENT_ERROR("upstream_error"),
-    UPSTREAM_SERVER_ERROR("upstream_error"),
-    UPSTREAM_ERROR("upstream_error"),
+enum class ApiModelCatalogErrorCode {
+    UNAUTHENTICATED,
+    NOT_ENTITLED,
+    RATE_LIMITED,
+    CATALOG_NOT_CONFIGURED,
+    UNSUPPORTED_PROVIDER,
+    INVALID_CREDENTIAL,
+    NETWORK_ERROR,
+    MALFORMED_RESPONSE,
+    UPSTREAM_CLIENT_ERROR,
+    UPSTREAM_SERVER_ERROR,
+    UPSTREAM_ERROR,
 }
 
 /** Typed failure raised by [ApiModelCatalogPort] implementations across network, auth, upstream, and parse errors. */
 class ApiModelCatalogException(
     val errorCode: ApiModelCatalogErrorCode,
     override val message: String,
-    val code: String = errorCode.wireCode,
     cause: Throwable? = null,
 ) : RuntimeException(message, cause)
 
