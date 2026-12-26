@@ -107,8 +107,8 @@ fun InputBar(
             micActions = micPermissionActions,
             focusRequester = focusRequester,
             attachmentAction = attachmentAction,
+            pendingSteer = pendingSteer,
         ),
-        pendingSteer = pendingSteer,
         modifier = modifier,
     )
 }
@@ -150,12 +150,12 @@ private data class InputBarUniversalArgs(
     val micActions: MicPermissionActions,
     val focusRequester: FocusRequester,
     val attachmentAction: (@Composable RowScope.() -> Unit)?,
+    val pendingSteer: (@Composable () -> Unit)? = null,
 )
 
 @Composable
 private fun InputBarUniversal(
     inputBarUniversalArgs: InputBarUniversalArgs,
-    pendingSteer: (@Composable () -> Unit)?,
     modifier: Modifier,
 ) {
     UniversalInputBar(
@@ -169,7 +169,7 @@ private fun InputBarUniversal(
                 onClick = { inputBarUniversalArgs.focusRequester.requestFocus() },
             ),
         attachmentContent = {
-            pendingSteer?.invoke()
+            inputBarUniversalArgs.pendingSteer?.invoke()
             InputBarAttachmentContent(
                 inputBarAttachmentContentArgs = InputBarAttachmentContentArgs(
                     isSpeechIdle = inputBarUniversalArgs.fieldState.isSpeechIdle,

@@ -11,6 +11,8 @@ import com.browntowndev.enclave.domain.model.inference.GenerationEvent
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 
 /** Optional telemetry plumbing for one buffered Llama turn (ENC-936 grouping). */
 internal data class LlamaTelemetryContext(
@@ -170,6 +172,26 @@ internal class BufferedGenerationCollector(
             else -> Unit
         }
     }
+}
+
+internal suspend fun streamBufferedGeneration(
+    events: Flow<GenerationEvent>,
+    collector: BufferedGenerationCollector,
+    onAfterToken: suspend () -> Unit,
+): BufferedGeneration {
+    events.catch { throw it }.collect { event ->
+        when (event) {
+            is GenerationEvent.Token -> {
+                collector.handleToken(event)
+                onAfterToken()
+            }
+            is GenerationEvent.Completed -> collector.handleCompleted(event)
+            is GenerationEvent.Error -> {
+                throw event.throwable
+            }
+        }
+    }
+    return collector.toBufferedGeneration()
 }
 
 internal suspend fun forwardBufferedLlamaEvent(

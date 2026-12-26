@@ -1,14 +1,9 @@
 package com.browntowndev.enclave.application.usecase.chat
 
-import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.application.port.repository.TurnSteerPort
-import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.core.testing.FakeChatPort
-import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
-import com.browntowndev.enclave.core.testing.FakeExtractedUrlTracker
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakeTurnSteerPort
-import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ConsumedSteer
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -27,7 +22,6 @@ import com.browntowndev.enclave.domain.model.chat.TurnOutcome
 import com.browntowndev.enclave.domain.model.chat.TurnPhase
 import com.browntowndev.enclave.domain.model.inference.AgentToolCall
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.util.SystemClock
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
@@ -41,9 +35,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 
 class TurnSessionSteeringTest {
-    private val chatId = ChatId("chat")
-    private val assistantMessageId = MessageId("assistant")
-    private val key = ActiveChatTurnKey(chatId, assistantMessageId)
+    private val assistantMessageId = defaultAssistantMessageId
 
     @Test
     fun `second submit while one steer is pending is rejected and the slot still holds the first steer`() =
@@ -450,31 +442,6 @@ class TurnSessionSteeringTest {
             assertTrue(session.degradedHandoffs().isEmpty())
             assertTrue(messagePort.messages().isEmpty())
         }
-
-    private fun started(
-        steerPort: TurnSteerPort,
-        chatPort: FakeChatPort = FakeChatPort(),
-        messagePort: FakeMessagePort = FakeMessagePort(),
-        mode: Mode = Mode.DEFAULT,
-        primaryModelType: ModelType = ModelType.DEFAULT,
-    ): TurnSession {
-        val factory =
-            TurnSessionFactory(
-                chatPort = chatPort,
-                snapshotPort = FakeActiveChatTurnSnapshotPort(),
-                clock = SystemClock(),
-                embeddingEngine = FakeEmbeddingEngine(),
-                messagePort = messagePort,
-                extractedUrlTracker = FakeExtractedUrlTracker(),
-            )
-        factory.steerPort = steerPort
-        return factory.start(
-            mode = mode,
-            key = key,
-            userMessageId = MessageId("user"),
-            primaryModelType = primaryModelType,
-        )
-    }
 
     private fun TurnSession.snapshot(): MessageSnapshot = currentSnapshot().messages.getValue(assistantMessageId)
 
