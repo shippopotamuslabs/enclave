@@ -208,6 +208,10 @@ function scanIdentity(
     return sanitized;
 }
 
+function logRefused(deps: CacGatewayDeps, method: string | null, status: number): void {
+    deps.onCallLog({ uid: null, tenant: null, method, outcome: 'refused', status });
+}
+
 /** Maps a gate rejection to its call-log line and error response. */
 function rejectGate(
     gate: Extract<HttpProxyGateOutcome, { ok: false }>,
@@ -216,13 +220,13 @@ function rejectGate(
     res: HttpProxyResponseLike,
 ): void {
     if (gate.code === 'unauthenticated') {
-        deps.onCallLog({ uid: null, tenant: null, method, outcome: 'refused', status: 401 });
+        logRefused(deps, method, 401);
         sendError(res, 401, 'unauthenticated', 'User must be logged in to use CAC.');
     } else if (gate.code === 'permission-denied') {
-        deps.onCallLog({ uid: null, tenant: null, method, outcome: 'refused', status: 403 });
+        logRefused(deps, method, 403);
         sendError(res, 403, 'entitlement_required', 'Enclave subscription required.');
     } else {
-        deps.onCallLog({ uid: null, tenant: null, method, outcome: 'refused', status: 429 });
+        logRefused(deps, method, 429);
         sendError(
             res,
             429,
@@ -259,16 +263,16 @@ function headerValue(
     return undefined;
 }
 
+function baseDaemonHeaders(daemonBearer: string, assertion: string): Record<string, string> {
+    return { Authorization: `Bearer ${daemonBearer}`, [CAC_ASSERTION_HEADER_NAME]: assertion };
+}
+
 function daemonRequestHeaders(
     reqHeaders: HttpProxyRequestLike['headers'],
     daemonBearer: string,
     assertion: string,
 ): Record<string, string> {
-    const headers: Record<string, string> = {
-        Authorization: `Bearer ${daemonBearer}`,
-        'Content-Type': 'application/json',
-        [CAC_ASSERTION_HEADER_NAME]: assertion,
-    };
+    const headers: Record<string, string> = { ...baseDaemonHeaders(daemonBearer, assertion), 'Content-Type': 'application/json' };
     for (const [lowerName, canonicalName] of MCP_REQUEST_HEADERS) {
         const value = headerValue(reqHeaders, lowerName);
         if (value !== undefined) {
@@ -306,7 +310,7 @@ const MANAGEMENT_ROUTES: ReadonlyArray<ManagementRoute> = [
     mgmtRoute('POST', '/api/account/github-installation/unregister'),
     mgmtRoute('GET', '/api/sessions/{seg}/pull-requests'),
     mgmtRoute('GET', '/api/sessions/{seg}/pull-requests/{seg}'),
-    mgmtRoute('POST', '/api/sessions/{seg}/pull-requests/{seg}'),
+    mgmtRoute('POST', '/api/sessions/{seg}/pull-requests/{seg}/merge'),
     mgmtRoute('GET', '/api/sessions/{seg}/working-diff'),
 ];
 
@@ -386,7 +390,7 @@ function managementQueryString(req: HttpProxyRequestLike): string {
             if (raw.length > 0) {
                 return raw
                     .split('&')
-                    .filter((pair) => !isIdentityKey(decodedQueryKey(pair.split('=')[0] ?? '')))
+                    .filter((pair) => !isIdentityKey(decodedQueryKey(pair.split('=')[0] ?? '').split('[')[0] ?? ''))
                     .join('&');
             }
         }
@@ -403,19 +407,9 @@ function managementQueryString(req: HttpProxyRequestLike): string {
     return params.toString();
 }
 
-function managementDaemonRequestHeaders(
-    daemonBearer: string,
-    assertion: string,
-    isPost: boolean,
-): Record<string, string> {
-    const headers: Record<string, string> = {
-        Authorization: `Bearer ${daemonBearer}`,
-        Accept: 'application/json',
-        [CAC_ASSERTION_HEADER_NAME]: assertion,
-    };
-    if (isPost) {
-        headers['Content-Type'] = 'application/json';
-    }
+function managementDaemonRequestHeaders(daemonBearer: string, assertion: string, isPost: boolean): Record<string, string> {
+    const headers: Record<string, string> = { ...baseDaemonHeaders(daemonBearer, assertion), Accept: 'application/json' };
+    if (isPost) headers['Content-Type'] = 'application/json';
     return headers;
 }
 
@@ -599,13 +593,7 @@ interface ManagementRequest {
     controller: AbortController; state: ForwardState; isDisconnected: () => boolean;
 }
 
-function logRefused(deps: CacGatewayDeps, method: string | null, status: number): void {
-    deps.onCallLog({ uid: null, tenant: null, method, outcome: 'refused', status });
-}
-
-// Management branch: route refusals, then the MCP gate stack —
-// verify → entitle → rate-limit → identity scan → mint → forward.
-// Empty/absent POST bodies forward as {}.
+// Empty/absent POST bodies forward as {} (the client sends bodyless posts).
 async function handleManagementRequest(request: ManagementRequest): Promise<void> {
     const { req, res, deps, pathname, httpMethod } = request;
     const classification = classifyManagement(pathname, httpMethod);
@@ -650,6 +638,12 @@ async function handleManagementRequest(request: ManagementRequest): Promise<void
     const assertion = mintAssertionFor(deps, uid);
     const isPost = route.httpMethod === 'POST';
     const query = managementQueryString(req);
+    let origin: string;
+    try { origin = new URL(deps.daemon.url).origin; } catch {
+        deps.onCallLog({ uid, tenant: uid, method: template, outcome: 'upstream_error', status: 502 });
+        sendError(res, 502, 'upstream_error', 'CAC daemon error.');
+        return;
+    }
     await forwardToDaemon({
         req,
         res,
@@ -657,7 +651,7 @@ async function handleManagementRequest(request: ManagementRequest): Promise<void
         uid,
         method: template,
         body: isPost ? body : undefined,
-        url: `${new URL(deps.daemon.url).origin}${pathname}${query ? `?${query}` : ''}`,
+        url: `${origin}${pathname}${query ? `?${query}` : ''}`,
         httpMethod: route.httpMethod,
         headers: managementDaemonRequestHeaders(deps.daemon.bearer, assertion, isPost),
         swallow202: false,
@@ -721,13 +715,7 @@ export async function handleCacGatewayRequest(
             parsed = undefined;
         }
         if (!isRecord(parsed)) {
-            deps.onCallLog({
-                uid: null,
-                tenant: null,
-                method: null,
-                outcome: 'refused',
-                status: 400,
-            });
+            logRefused(deps, null, 400);
             sendError(res, 400, 'invalid_request', 'Invalid request.');
             return;
         }
