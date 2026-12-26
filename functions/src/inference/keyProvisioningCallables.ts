@@ -4,7 +4,6 @@ import {
     requireGuardedCallerV2,
 } from '../security/callableGuard';
 import {
-    handleEnsureInferenceKey,
     handleRevokeInferenceKey,
     handleRotateInferenceKey,
     KeyProvisioningDeps,
@@ -31,10 +30,6 @@ async function runKeyProvisioningCall<T>(
     });
     return operation(uid, createDefaultKeyProvisioningDeps());
 }
-
-export const ensureInferenceKey = onCall(keyProvisioningCallOptions, (req) =>
-    runKeyProvisioningCall(req, (uid, deps) => handleEnsureInferenceKey(uid, deps)),
-);
 
 export const rotateInferenceKey = onCall(keyProvisioningCallOptions, (req) =>
     runKeyProvisioningCall(req, (uid, deps) => handleRotateInferenceKey(uid, deps)),

@@ -2,7 +2,11 @@ import { expect } from 'chai';
 import { EventEmitter } from 'node:events';
 import 'mocha';
 import { InMemoryCallableRateLimiter } from '../security/callableGuard';
-import { InMemoryKeyProvisioningRepository } from './keyProvisioning';
+import {
+    handleEnsureInferenceKey,
+    InMemoryKeyProvisioningRepository,
+    KeyProvisioningDeps,
+} from './keyProvisioning';
 import {
     cachedTokensFromUsage,
     handleInferenceProxyRequest,
@@ -20,7 +24,7 @@ import {
     UsageLedgerRepository,
 } from './usageLedger';
 import { createUsageMeter, UsageMeter } from './usageMeter';
-import { CatalogModel, ProvidedRosterSource } from './providedRoster';
+import { CatalogModel } from './providedRoster';
 import type { OpenRouterCatalogReader } from './openRouterCatalogBuilder';
 import {
     createProvidedLiveModelResolver,
@@ -177,16 +181,12 @@ const GPT5_MODEL: CatalogModel = {
     pricing: { promptUsdPerMillion: 1.25, completionUsdPerMillion: 10.0 },
 };
 
-/** Fake RC-backed roster source (ENC-1042): enabled entries resolve
- * found, disabled rows resolve disabled (ENC-1044 R1 MAJOR). */
-function fakeRosterSource(models: CatalogModel[] = [GPT5_MODEL]): ProvidedRosterSource {
+/** Fake merged live catalog resolver (ENC-1082 / ENC-1144). */
+function fakeLiveCatalog(models: CatalogModel[] = [GPT5_MODEL]): ProvidedLiveModelResolver {
     return {
-        resolveCatalogModel: async (modelId) => {
+        resolveLiveCatalogModel: async (_uid, modelId) => {
             const model = models.find((m) => m.modelId === modelId);
-            if (!model) {
-                return { kind: 'not_found' };
-            }
-            return model.enabled ? { kind: 'found', model } : { kind: 'disabled' };
+            return model ? { kind: 'found', model } : { kind: 'not_found' };
         },
     };
 }
@@ -220,7 +220,7 @@ function makeDeps(
             usageEvents.push(event);
         },
         usageMeter,
-        providedRoster: fakeRosterSource(),
+        providedLiveCatalog: fakeLiveCatalog(),
         nowMs: () => 1_700_000_000_000,
         ...overrides,
     };
@@ -418,20 +418,10 @@ describe('inferenceProxy (ENC-740)', () => {
             res.expectNoRawKey();
         });
 
-        it('rejects a roster-disabled model with 400 model_not_in_catalog (ENC-1042)', async () => {
+        it('unavailable live catalog is a 502 upstream_error (ENC-1144)', async () => {
             const { deps, fetch } = makeDeps({
-                providedRoster: fakeRosterSource([{ ...GPT5_MODEL, enabled: false }]),
-            });
-            const res = await run(makeRequest(), deps);
-            expect(res.statusCode).to.equal(400);
-            expect(res.errorBody().error.code).to.equal('model_not_in_catalog');
-            expect(fetch.calls).to.have.lengthOf(0);
-        });
-
-        it('unavailable roster is a 502 upstream_error with no fallback (ENC-1042)', async () => {
-            const { deps, fetch } = makeDeps({
-                providedRoster: {
-                    resolveCatalogModel: async () => ({ kind: 'unavailable' }),
+                providedLiveCatalog: {
+                    resolveLiveCatalogModel: async () => ({ kind: 'unavailable' }),
                 },
             });
             const res = await run(makeRequest(), deps);
@@ -440,7 +430,7 @@ describe('inferenceProxy (ENC-740)', () => {
             expect(fetch.calls).to.have.lengthOf(0);
         });
 
-        it('absent roster source with a valid body is a 502 upstream_error (ENC-1042)', async () => {
+        it('absent live catalog resolver with a valid body is a 502 upstream_error (ENC-1144)', async () => {
             const result = await validateCatalogRequest(
                 { model: VALID_MODEL, messages: [{ role: 'user', content: 'hi' }] },
                 undefined,
@@ -448,11 +438,11 @@ describe('inferenceProxy (ENC-740)', () => {
             expect(result).to.deep.include({ ok: false, status: 502, code: 'upstream_error' });
         });
 
-        it('rewrites the upstream body model to the roster upstreamId (ENC-1042)', async () => {
+        it('rewrites the upstream body model to the live catalog upstreamId', async () => {
             const upstreamBody = { id: 'x', choices: [], usage: { prompt_tokens: 1, completion_tokens: 1 } };
             const { deps, fetch } = makeDeps(
                 {
-                    providedRoster: fakeRosterSource([
+                    providedLiveCatalog: fakeLiveCatalog([
                         { ...GPT5_MODEL, upstreamId: 'openai/gpt-5:routed' },
                     ]),
                 },
@@ -464,7 +454,7 @@ describe('inferenceProxy (ENC-740)', () => {
             expect(sentBody.model).to.equal('openai/gpt-5:routed');
         });
 
-        it('rejects unprovisioned keys with 403 key_not_provisioned', async () => {
+        it('rejects unprovisioned keys with 403 key_not_provisioned when lazy provisioner is not wired', async () => {
             const { deps, fetch } = makeDeps({
                 upstreamKey: async () => {
                     throw new KeyNotProvisionedError();
@@ -475,6 +465,95 @@ describe('inferenceProxy (ENC-740)', () => {
             expect(res.errorBody().error.code).to.equal('key_not_provisioned');
             expect(fetch.calls).to.have.lengthOf(0);
             res.expectNoRawKey();
+        });
+
+        it('lazily provisions a missing key via ensureInferenceKey and completes the request (ENC-1144)', async () => {
+            const repo = new InMemoryKeyProvisioningRepository();
+            const secretStore = new InMemoryUserKeySecretStore();
+            const mintedNames: string[] = [];
+            const provisioningDeps: KeyProvisioningDeps = {
+                management: {
+                    createKey: async ({ name, limitUsd }) => {
+                        mintedNames.push(name);
+                        return { hash: 'hash-new', rawKey: RAW_KEY, name, limitUsd, disabled: false };
+                    },
+                    getKeyInfo: async () => {
+                        throw new Error('unused');
+                    },
+                    updateKey: async () => undefined,
+                    deleteKey: async () => undefined,
+                    listKeys: async () => [],
+                },
+                secretStore,
+                repo,
+                getEntitlementDocs: async () => ({ override: { freeAccess: true } }),
+                nowMs: () => 1_700_000_000_000,
+                newClaimToken: () => 'claim-1',
+            };
+            const { deps, fetch } = makeDeps(
+                {
+                    upstreamKey: createDefaultUpstreamKeyResolver({ repo, secretStore }),
+                    ensureInferenceKey: async (uid) => {
+                        await handleEnsureInferenceKey(uid, provisioningDeps);
+                    },
+                },
+                [jsonResponse(200, { id: 'ok', choices: [], usage: { prompt_tokens: 2, completion_tokens: 3 } })],
+            );
+            const res = await run(makeRequest(), deps);
+
+            expect(res.statusCode).to.equal(200);
+            expect(mintedNames).to.deep.equal(['enclave-alice']);
+            expect(await repo.get('alice')).to.deep.include({ status: 'active', keyHash: 'hash-new' });
+            expect(fetch.calls).to.have.lengthOf(1);
+            expect(fetch.calls[0].init.headers?.Authorization).to.equal(`Bearer ${RAW_KEY}`);
+            res.expectNoRawKey();
+        });
+
+        it('does not call ensureInferenceKey when a key is already provisioned (ENC-1144)', async () => {
+            let provisionCalls = 0;
+            const { deps } = makeDeps(
+                {
+                    ensureInferenceKey: async () => {
+                        provisionCalls += 1;
+                    },
+                },
+                [jsonResponse(200, { id: 'ok', choices: [], usage: { prompt_tokens: 1, completion_tokens: 1 } })],
+            );
+            const res = await run(makeRequest(), deps);
+            expect(res.statusCode).to.equal(200);
+            expect(provisionCalls).to.equal(0);
+        });
+
+        it('releases hold and returns 403 key_not_provisioned when lazy provisioning contends (aborted)', async () => {
+            const { deps, fetch, ledger } = makeDeps({
+                upstreamKey: async () => {
+                    throw new KeyNotProvisionedError();
+                },
+                ensureInferenceKey: async () => {
+                    throw codedError('aborted');
+                },
+            });
+            const res = await run(makeRequest(), deps);
+            expect(res.statusCode).to.equal(403);
+            expect(res.errorBody().error.code).to.equal('key_not_provisioned');
+            expect(fetch.calls).to.have.lengthOf(0);
+            expect(await ledger.getHold('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
+        });
+
+        it('releases hold and returns 500 internal when lazy provisioning fails', async () => {
+            const { deps, fetch, ledger } = makeDeps({
+                upstreamKey: async () => {
+                    throw new KeyNotProvisionedError();
+                },
+                ensureInferenceKey: async () => {
+                    throw codedError('internal');
+                },
+            });
+            const res = await run(makeRequest(), deps);
+            expect(res.statusCode).to.equal(500);
+            expect(res.errorBody().error.code).to.equal('internal');
+            expect(fetch.calls).to.have.lengthOf(0);
+            expect(await ledger.getHold('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
         });
     });
 
@@ -1097,16 +1176,15 @@ describe('inferenceProxy (ENC-740)', () => {
             expect(usageEvents).to.have.lengthOf(1);
             expect(usageEvents[0].outcome).to.equal('aborted');
             expect(usageEvents[0].usage).to.deep.equal(usage);
-            // No numeric cost in the captured usage, so settlement falls
-            // back to the reserved estimate (same 'hi' estimate as the
-            // happy streaming settle test: 204802).
+            // No numeric cost in the captured usage, so live catalog
+            // resolution token-prices it: floor(2*1.25 + 1*10 + 0.5) = 13.
             await expectLedgerSettlement(ledger, {
                 status: 'aborted',
                 inputTokens: 2,
                 outputTokens: 1,
-                costMicroUsd: 204802,
+                costMicroUsd: 13,
                 reservedMicroUsd: 204802,
-                settledMicroUsd: 204802,
+                settledMicroUsd: 13,
             });
         });
     });
@@ -1358,13 +1436,26 @@ describe('inferenceProxy (ENC-740)', () => {
             expect(await ledger.getEntry('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
         });
 
-        it('completed 200 without numeric cost settles at the estimate, never zero', async () => {
+        it('completed 200 without numeric cost token-prices from the live catalog, never zero', async () => {
             const { deps, ledger } = makeDeps({}, [
                 jsonResponse(200, {
                     id: 'chatcmpl-1',
                     choices: [],
                     usage: { prompt_tokens: 4, completion_tokens: 2, total_tokens: 6 },
                 }),
+            ]);
+            const res = await run(makeRequest(), deps);
+            expect(res.statusCode).to.equal(200);
+            const entry = await ledger.getEntry('alice', PERIOD_KEY, 'res-1');
+            expect(entry?.status).to.equal('completed');
+            // Live catalog pricing: 4 * 1.25 + 2 * 10 = 25 micro-USD.
+            expect(entry?.costMicroUsd).to.equal(25);
+            expect(entry?.costMicroUsd).to.be.greaterThan(0);
+        });
+
+        it('completed 200 without usage settles at the estimate, never zero', async () => {
+            const { deps, ledger } = makeDeps({}, [
+                jsonResponse(200, { id: 'chatcmpl-1', choices: [] }),
             ]);
             const res = await run(makeRequest(), deps);
             expect(res.statusCode).to.equal(200);
@@ -1750,25 +1841,22 @@ describe('inferenceProxy (ENC-740)', () => {
             expect(await harness.ledger.getHold('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
         });
 
-        it('roster model still resolves and meters when the live fetch would fail', async () => {
+        it('live fetch failure fails closed at 502 with no chat call (ENC-1144)', async () => {
             const { resolver, calls } = makeLiveResolver('throw');
             const harness = makeDeps({ providedLiveCatalog: resolver }, [
-                jsonResponse(200, {
-                    id: 'x',
-                    choices: [],
-                    usage: { prompt_tokens: 5, completion_tokens: 3, total_tokens: 8, cost: 0.0004 },
-                }),
+                jsonResponse(200, { id: 'x', choices: [], usage: {} }),
             ]);
             const res = await run(makeRequest(), harness.deps);
 
-            expect(res.statusCode).to.equal(200);
-            expect(calls()).to.equal(0);
-            const entry = await harness.ledger.getEntry('alice', PERIOD_KEY, 'res-1');
-            expect(entry?.costMicroUsd).to.equal(400);
-            expect(entry?.reservedMicroUsd).to.equal(204802);
+            expect(res.statusCode).to.equal(502);
+            expect(res.errorBody().error.code).to.equal('upstream_error');
+            expect(calls()).to.equal(1);
+            expect(harness.fetch.calls).to.have.lengthOf(0);
+            expect(await harness.ledger.getEntry('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
+            expect(await harness.ledger.getHold('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
         });
 
-        it('curated roster settle is unchanged by cached tokens when no cache rate exists', async () => {
+        it('live catalog model without cache rate falls back to prompt rate on cached tokens (ENC-1144)', async () => {
             const { resolver, calls } = makeLiveResolver();
             const harness = makeDeps({ providedLiveCatalog: resolver }, [
                 jsonResponse(200, {
@@ -1783,61 +1871,50 @@ describe('inferenceProxy (ENC-740)', () => {
                     },
                 }),
             ]);
-            const res = await run(makeRequest(), harness.deps);
+            const res = await run(
+                makeRequest({
+                    body: { model: NO_CACHE_MODEL_ID, messages: [{ role: 'user', content: 'hi' }] },
+                }),
+                harness.deps,
+            );
 
             expect(res.statusCode).to.equal(200);
-            expect(calls()).to.equal(0);
+            expect(calls()).to.equal(1);
+            // (1000-400)*3 + 400*3 + 500*15 = 10500.
             const entry = await harness.ledger.getEntry('alice', PERIOD_KEY, 'res-1');
-            expect(entry?.costMicroUsd).to.equal(1200);
+            expect(entry?.costMicroUsd).to.equal(10500);
         });
 
-        it('disabled roster model present in live catalog stays 400 and never consults live (ENC-1044 R1 MAJOR)', async () => {
-            let liveCalls = 0;
-            const countingResolver: ProvidedLiveModelResolver = {
-                resolveLiveCatalogModel: async () => {
-                    liveCalls += 1;
-                    return {
-                        kind: 'found',
-                        model: {
-                            ...GPT5_MODEL,
-                            pricing: {
-                                promptUsdPerMillion: 3,
-                                completionUsdPerMillion: 15,
-                                cacheReadUsdPerMillion: 0.3,
-                            },
-                        },
-                    };
-                },
+        it('roster plays no role in admission: disabled/missing roster never blocks a live catalog model (ENC-1144)', async () => {
+            const { resolver, calls } = makeLiveResolver();
+            const body = {
+                model: LIVE_MODEL_ID,
+                messages: [{ role: 'user', content: 'hi' }],
             };
-            const harness = makeDeps(
-                {
-                    providedRoster: fakeRosterSource([{ ...GPT5_MODEL, enabled: false }]),
-                    providedLiveCatalog: countingResolver,
-                },
-                [jsonResponse(200, { id: 'x', choices: [], usage: {} })],
-            );
-            const res = await run(makeRequest(), harness.deps);
-
-            expect(res.statusCode).to.equal(400);
-            expect(res.errorBody().error.code).to.equal('model_not_in_catalog');
-            expect(liveCalls).to.equal(0);
-            expect(harness.fetch.calls).to.have.lengthOf(0);
-            expect(await harness.ledger.getEntry('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
-            expect(await harness.ledger.getHold('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
+            const validated = await validateCatalogRequest(body, {
+                resolver,
+                uid: 'alice',
+            });
+            expect(validated.ok).to.equal(true);
+            if (validated.ok) {
+                expect(validated.catalogSource).to.equal('live');
+                expect(validated.catalogModel.modelId).to.equal(LIVE_MODEL_ID);
+            }
+            expect(calls()).to.equal(1);
         });
 
-        it('supplied-but-incomplete live fallback is 502, never a silent 400 (ENC-1044 R1 #6)', async () => {
+        it('supplied-but-incomplete live catalog composition is 502, never a silent 400 (ENC-1044 R1 #6)', async () => {
             const { resolver } = makeLiveResolver();
             const body = {
                 model: LIVE_MODEL_ID,
                 messages: [{ role: 'user', content: 'hi' }],
             };
-            const missingUid = await validateCatalogRequest(body, fakeRosterSource([]), {
+            const missingUid = await validateCatalogRequest(body, {
                 resolver,
                 uid: undefined as unknown as string,
             });
             expect(missingUid).to.deep.include({ ok: false, status: 502, code: 'upstream_error' });
-            const missingResolver = await validateCatalogRequest(body, fakeRosterSource([]), {
+            const missingResolver = await validateCatalogRequest(body, {
                 resolver: undefined as unknown as ProvidedLiveModelResolver,
                 uid: 'alice',
             });
@@ -1962,8 +2039,8 @@ describe('inferenceProxy (ENC-740)', () => {
             expect(await harness.ledger.getHold('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
         });
 
-        it('roster model publishing a cache rate token-prices cached tokens (ENC-1044 R1 #9)', async () => {
-            const rosterWithCache: CatalogModel = {
+        it('live catalog model publishing a cache rate token-prices cached tokens (ENC-1044 R1 #9)', async () => {
+            const liveWithCache: CatalogModel = {
                 ...GPT5_MODEL,
                 pricing: {
                     promptUsdPerMillion: 1.25,
@@ -1972,7 +2049,7 @@ describe('inferenceProxy (ENC-740)', () => {
                 },
             };
             const harness = makeDeps(
-                { providedRoster: fakeRosterSource([rosterWithCache]) },
+                { providedLiveCatalog: fakeLiveCatalog([liveWithCache]) },
                 [
                     jsonResponse(200, {
                         id: 'x',

@@ -7,12 +7,7 @@ import {
     INFERENCE_PROXY_RATE_LIMIT,
 } from '../security/callableGuard';
 import { httpErrorCode, rawBodyFromRequest, runHttpProxyGate, verifyIdTokenRevocationChecked } from '../security/httpProxyGuard';
-import {
-    CatalogModel,
-    CatalogSource,
-    getDefaultProvidedRosterSource,
-    ProvidedRosterSource,
-} from './providedRoster';
+import { CatalogModel, CatalogSource } from './providedRoster';
 import {
     getDefaultProvidedLiveModelResolver,
     ProvidedLiveModelResolver,
@@ -35,6 +30,11 @@ import {
 import { getDefaultByokKms, getDefaultByokStore, nonNegativeFiniteNumber } from './byokShared';
 import { ByokVaultStore } from './byokVaultStore';
 import { isValidCredentialId } from './credentialId';
+import { handleEnsureInferenceKey } from './keyProvisioning';
+import {
+    createDefaultKeyProvisioningDeps,
+    openRouterManagementKey,
+} from './keyProvisioningRuntime';
 import { SseUsageExtractor } from './sseUsage';
 import {
     getDefaultUpstreamKeyResolver,
@@ -59,15 +59,15 @@ import { defaultOnUsage } from './usageLogging';
  * - Provided branch (no `credentialId` field): the app POSTs an OpenAI-shaped
  *   chat completion request with its Firebase ID token. The function
  *   verifies the token, asserts entitlement, rate limits per user,
- *   resolves the model against the server catalog, reads the caller's
- *   own OpenRouter key from Secret Manager (never a shared key, and the
- *   Management key is never attached to this function), and forwards the
- *   request — streaming SSE chunks through incrementally. ENC-741
- *   metering: every validated request reserves an estimated hold before
- *   calling upstream, then settles exactly once from the same guarded
- *   fireUsage path (or releases the hold on pre-generation failure). The
- *   meter settle is authoritative for the ledger; `deps.onUsage` still
- *   runs on that path for log parity only.
+ *   resolves the model against the merged live catalog (ENC-1082 / ENC-1144),
+ *   reads the caller's own OpenRouter key from Secret Manager (lazily
+ *   provisioning it via `handleEnsureInferenceKey` when missing, never a
+ *   shared key), and forwards the request — streaming SSE chunks through
+ *   incrementally. ENC-741 metering: every validated request reserves an
+ *   estimated hold before calling upstream, then settles exactly once from
+ *   the same guarded fireUsage path (or releases the hold on pre-generation
+ *   failure). The meter settle is authoritative for the ledger;
+ *   `deps.onUsage` still runs on that path for log parity only.
  *
  * Both branches share the 401/403/429 gate (one rate-limit bucket) and
  * the disconnect plumbing; catalog/metering stays Provided-only and the
@@ -84,6 +84,12 @@ export interface InferenceProxyDeps {
     assertEntitled: (uid: string) => Promise<void>;
     rateLimiter: CallableRateLimiter;
     upstreamKey: UpstreamKeyResolver;
+    /**
+     * ENC-1144: lazy per-user OpenRouter key provisioning. Called only when
+     * `upstreamKey` reports `key_not_provisioned` (missing or non-active
+     * metadata) so the request provisions and proceeds in one path.
+     */
+    ensureInferenceKey?: (uid: string) => Promise<void>;
     upstreamFetch: typeof fetch;
     onUsage: (event: InferenceUsageEvent) => void | Promise<void>;
     usageMeter: UsageMeter;
@@ -99,18 +105,10 @@ export interface InferenceProxyDeps {
     byokStore?: ByokVaultStore;
     byokKms?: KmsEnvelopeClient;
     /**
-     * Provided roster source (ENC-1042): Remote-Config-backed. Optional
-     * so BYOK compositions/tests need not supply it; a Provided request
-     * arriving without one (or with an unavailable roster) is a 502
-     * upstream_error — there is no hard-coded fallback roster.
-     */
-    providedRoster?: ProvidedRosterSource;
-    /**
-     * ENC-1044 live-catalog fallback: consulted only when the roster
-     * returns not_found. Optional so BYOK compositions/tests need not
-     * supply it; without it a roster miss stays `model_not_in_catalog`
-     * exactly as before. Production wires the resolver over the same
-     * `LiveCatalogCache` the Provided live catalog endpoint uses.
+     * Merged live catalog resolver (ENC-1082 / ENC-1144). The Remote Config
+     * roster only seeds client default-enabled models; admission is
+     * entitlement + ledger cap, and pricing/resolution come from the live
+     * catalog. Optional so BYOK compositions/tests need not supply it.
      */
     providedLiveCatalog?: ProvidedLiveModelResolver;
 }
@@ -189,26 +187,22 @@ function modelNotInCatalog(): Extract<
 
 /**
  * Request validation and upstream-body construction: checks the
- * caller's model/messages shape, resolves the model against the
- * Remote Config roster (ENC-1042), and builds the upstream body
- * (`models` stripped, allowlisted `provider` routing validated, streaming usage requested). Never touches
- * the response; the handler sends failures.
+ * caller's model/messages shape, resolves the model and pricing directly
+ * against the merged live OpenRouter catalog (ENC-1082 / ENC-1144), and
+ * builds the upstream body (`models` stripped, allowlisted `provider`
+ * routing validated, streaming usage requested). Never touches the
+ * response; the handler sends failures.
  *
- * ENC-1044: only on a roster `not_found` does resolution fall back to
- * the live OpenRouter catalog through the bundled `liveFallback`
- * (the same cache seam the Provided live catalog endpoint uses). A
- * roster `disabled` row resolves `model_not_in_catalog` without
- * consulting the live resolver. A roster hit keeps the curated path
- * byte-identical, including its pricing source; a live fetch failure
- * is the existing 502 path, and a model in neither source — or a live
- * model without usable pricing — is the existing
- * `model_not_in_catalog` 400. `liveFallback.uid` tags the resolver's
- * structured logs.
+ * ENC-1144: the Remote Config roster is NOT an admission gate — it only
+ * seeds the client's default-enabled models on first load. Plan admission
+ * is entitlement + ledger reserve/cap only. A live fetch failure or
+ * missing resolver composition is 502 `upstream_error`; a model absent
+ * from the live catalog or without usable pricing is 400
+ * `model_not_in_catalog`.
  */
 export async function validateCatalogRequest(
     callerBody: Record<string, unknown> | undefined,
-    rosterSource: ProvidedRosterSource | undefined,
-    liveFallback?: LiveFallback,
+    liveCatalog?: LiveFallback,
 ): Promise<ValidateCatalogRequestResult> {
     if (
         !callerBody ||
@@ -220,49 +214,26 @@ export async function validateCatalogRequest(
         return { ok: false, status: 400, code: 'invalid_request', message: 'Invalid request.' };
     }
     const model = callerBody.model;
-    if (!rosterSource) {
+    if (
+        !liveCatalog ||
+        !liveCatalog.resolver ||
+        typeof liveCatalog.uid !== 'string' ||
+        liveCatalog.uid.length === 0
+    ) {
         return { ok: false, status: 502, code: 'upstream_error', message: UPSTREAM_ERROR_MESSAGE };
     }
-    const resolution = await rosterSource.resolveCatalogModel(model);
-    if (resolution.kind === 'unavailable') {
+    const live = await liveCatalog.resolver.resolveLiveCatalogModel(
+        liveCatalog.uid,
+        model,
+    );
+    if (live.kind === 'unavailable') {
         return { ok: false, status: 502, code: 'upstream_error', message: UPSTREAM_ERROR_MESSAGE };
     }
-    let catalogModel: CatalogModel;
-    let catalogSource: CatalogSource;
-    if (resolution.kind === 'disabled') {
-        // ENC-1044 R1 MAJOR: a disabled roster row is never resurrected
-        // through the live fallback.
+    if (live.kind === 'not_found' || live.kind === 'disabled') {
         return modelNotInCatalog();
     }
-    if (resolution.kind === 'not_found') {
-        if (liveFallback === undefined) {
-            return modelNotInCatalog();
-        }
-        if (
-            !liveFallback.resolver ||
-            typeof liveFallback.uid !== 'string' ||
-            liveFallback.uid.length === 0
-        ) {
-            // A supplied-but-incomplete composition is a server
-            // composition error (502), never a silent 400.
-            return { ok: false, status: 502, code: 'upstream_error', message: UPSTREAM_ERROR_MESSAGE };
-        }
-        const live = await liveFallback.resolver.resolveLiveCatalogModel(
-            liveFallback.uid,
-            model,
-        );
-        if (live.kind === 'unavailable') {
-            return { ok: false, status: 502, code: 'upstream_error', message: UPSTREAM_ERROR_MESSAGE };
-        }
-        if (live.kind === 'not_found' || live.kind === 'disabled') {
-            return modelNotInCatalog();
-        }
-        catalogModel = live.model;
-        catalogSource = 'live';
-    } else {
-        catalogModel = resolution.model;
-        catalogSource = 'roster';
-    }
+    const catalogModel: CatalogModel = live.model;
+    const catalogSource: CatalogSource = 'live';
 
     const stream = callerBody.stream === true;
     const upstreamBody: Record<string, unknown> = {
@@ -517,6 +488,7 @@ export type CallUpstreamOutcome =
 
 interface CallUpstreamWithRetryParams {
     upstreamKey: UpstreamKeyResolver;
+    ensureInferenceKey?: (uid: string) => Promise<void>;
     upstreamFetch: typeof fetch;
     uid: string;
     serializedUpstreamBody: string;
@@ -525,12 +497,14 @@ interface CallUpstreamWithRetryParams {
 }
 
 /**
- * Resolves the caller's key and calls upstream, retrying exactly once with
- * a force-refreshed key when a cached key is rejected with 401/403 (the
- * cached secret may be stale after rotation). A cached-key rejection's
- * body is cancelled best-effort before the retry. Never touches the
- * response: key-not-provisioned and disconnect-aware failures return as
- * discriminated outcomes for the handler to map; unexpected errors throw.
+ * Resolves the caller's key (lazily provisioning it on initial
+ * `key_not_provisioned` when `ensureInferenceKey` is wired, ENC-1144) and
+ * calls upstream, retrying exactly once with a force-refreshed key when a
+ * cached key is rejected with 401/403 (the cached secret may be stale
+ * after rotation). A cached-key rejection's body is cancelled best-effort
+ * before the retry. Never touches the response: key-not-provisioned and
+ * disconnect-aware failures return as discriminated outcomes for the
+ * handler to map; unexpected errors throw.
  */
 async function callUpstreamWithRetry(
     params: CallUpstreamWithRetryParams,
@@ -565,9 +539,23 @@ async function callUpstreamWithRetry(
             signal: params.signal,
         });
 
-    const initialKey = await resolveKey(false);
+    let initialKey = await resolveKey(false);
     if (!initialKey) {
-        return { kind: 'key_not_provisioned' };
+        if (!params.ensureInferenceKey) {
+            return { kind: 'key_not_provisioned' };
+        }
+        try {
+            await params.ensureInferenceKey(params.uid);
+        } catch (error) {
+            if (httpErrorCode(error) === 'aborted') {
+                return { kind: 'key_not_provisioned' };
+            }
+            throw error;
+        }
+        initialKey = await resolveKey(true);
+        if (!initialKey) {
+            return { kind: 'key_not_provisioned' };
+        }
     }
 
     let upstreamResponse: Response;
@@ -987,7 +975,6 @@ export async function handleInferenceProxyRequest(
         }
         const validated = await validateCatalogRequest(
             callerBody,
-            deps.providedRoster,
             deps.providedLiveCatalog
                 ? { resolver: deps.providedLiveCatalog, uid }
                 : undefined,
@@ -1037,6 +1024,7 @@ export async function handleInferenceProxyRequest(
 
         const upstreamOutcome = await callUpstreamWithRetry({
             upstreamKey: deps.upstreamKey,
+            ensureInferenceKey: deps.ensureInferenceKey,
             upstreamFetch: deps.upstreamFetch,
             uid,
             serializedUpstreamBody: JSON.stringify(validated.upstreamBody),
@@ -1218,7 +1206,9 @@ function defaultInferenceProxyDeps(): InferenceProxyDeps {
                 enforceCallableRateLimit(uid, policy, nowMs),
         },
         upstreamKey: getDefaultUpstreamKeyResolver(),
-        providedRoster: getDefaultProvidedRosterSource(),
+        ensureInferenceKey: async (uid) => {
+            await handleEnsureInferenceKey(uid, createDefaultKeyProvisioningDeps());
+        },
         providedLiveCatalog: getDefaultProvidedLiveModelResolver(),
         upstreamFetch: fetch,
         onUsage: defaultOnUsage,
@@ -1235,6 +1225,7 @@ export const inferenceProxy = onRequest(
         invoker: 'public',
         timeoutSeconds: 900,
         serviceAccount: PROXY_SERVICE_ACCOUNT,
+        secrets: [openRouterManagementKey],
     },
     async (req, res) => {
         await handleInferenceProxyRequest(
