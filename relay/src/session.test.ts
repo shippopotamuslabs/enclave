@@ -185,8 +185,11 @@ async function startRelay(opts: {
   verifyAuth?: SessionDeps["verifyAuth"];
   assertEntitled?: SessionDeps["assertEntitled"];
   rateLimiter?: SessionDeps["rateLimiter"];
+  loadVaultCredential?: SessionDeps["loadVaultCredential"];
   loadVaultKey?: SessionDeps["loadVaultKey"];
   xaiFactory?: SessionDeps["xaiFactory"];
+  openaiTtsFactory?: SessionDeps["openaiTtsFactory"];
+  googleTtsFactory?: SessionDeps["googleTtsFactory"];
   maxSessionMs?: number;
 }): Promise<RelayHarness> {
   const repo = opts.repo ?? createInMemoryUsageLedgerRepository();
@@ -201,6 +204,7 @@ async function startRelay(opts: {
       }),
     assertEntitled: opts.assertEntitled ?? (async () => {}),
     rateLimiter: opts.rateLimiter ?? { assertAndRecord: async () => {} },
+    loadVaultCredential: opts.loadVaultCredential,
     loadVaultKey: opts.loadVaultKey ?? (async () => undefined),
     meter: spyMeter(realMeter(repo), meterCalls),
     getProvidedApiKey: (kind) =>
@@ -211,6 +215,8 @@ async function startRelay(opts: {
       createXaiSessionAt((voice) =>
         buildXaiTtsUrl(voice).replace("wss://api.x.ai", opts.xaiUrl),
       ),
+    openaiTtsFactory: opts.openaiTtsFactory,
+    googleTtsFactory: opts.googleTtsFactory,
     maxSessionMs: opts.maxSessionMs,
     defaultTtsVoice: "eve",
     log: (event, fields) => logs.push(JSON.stringify({ event, ...fields })),
@@ -565,6 +571,7 @@ test("Provided TTS: default voice URL, text frames upstream, MP3 chunks + done, 
     client.sendJson({ type: "start", kind: "tts", idToken: "good-token" });
     await until(() => client.frameOfType("ready") !== undefined, "ready frame");
     assert.equal(client.frameOfType("ready")?.kind, "tts");
+    assert.equal(client.frameOfType("ready")?.format, "mp3");
     assert.match(xai.state.url ?? "", /voice=eve/);
     assert.match(xai.state.url ?? "", /codec=mp3/);
     assert.match(xai.state.url ?? "", /bit_rate=128000/);
@@ -845,5 +852,202 @@ test("xAI handshake that never completes errors within timeout and releases the 
     meta.close();
     hang.closeAllConnections?.();
     hang.close();
+  }
+});
+
+// ---- ENC-1112: provider-recognizing TTS proxy tests ---------------------
+
+test("BYOK TTS routes OpenAI and Google from vault credential with zero ledger writes", async () => {
+  const meta = await fakeMetaUpstream({ script: "happy" });
+  const xai = await fakeXaiUpstream("happy");
+  let openAiArgs: { apiKey: string; voice: string; model?: string } | null = null;
+  let googleArgs: { apiKey: string; voice: string; model?: string } | null = null;
+
+  const relay = await startRelay({
+    metaUrl: meta.url,
+    xaiUrl: xai.url,
+    loadVaultCredential: async (_uid, credentialId, _kind) => {
+      if (credentialId === "cred-openai") {
+        return { ok: true, provider: "openai", apiKey: "vault-openai-SECRET" };
+      }
+      if (credentialId === "cred-google") {
+        return { ok: true, provider: "google", apiKey: "vault-google-SECRET" };
+      }
+      if (credentialId === "cred-xai") {
+        return { ok: true, provider: "xai", apiKey: "vault-xai-SECRET" };
+      }
+      return { ok: false, reason: "credential_not_found" };
+    },
+    openaiTtsFactory: (args, events) => {
+      openAiArgs = args;
+      queueMicrotask(() => events.onReady("mp3"));
+      return {
+        sendText: () => {
+          events.onAudio(Buffer.from("openai-mp3-1"));
+          events.onAudio(Buffer.from("openai-mp3-2"));
+          events.onDone();
+        },
+        abort: () => {},
+      };
+    },
+    googleTtsFactory: (args, events) => {
+      googleArgs = args;
+      queueMicrotask(() => events.onReady("pcm16_24k"));
+      return {
+        sendText: () => {
+          events.onAudio(Buffer.from("google-pcm-1"));
+          events.onAudio(Buffer.from("google-pcm-2"));
+          events.onDone();
+        },
+        abort: () => {},
+      };
+    },
+  });
+
+  try {
+    // OpenAI BYOK
+    const oaClient = connectClient(relay.url);
+    await oaClient.opened;
+    oaClient.sendJson({
+      type: "start",
+      kind: "tts",
+      idToken: "good-token",
+      credentialId: "cred-openai",
+      voice: "nova",
+      model: "gpt-4o-mini-tts",
+    });
+    await until(() => oaClient.frameOfType("ready") !== undefined, "openai ready");
+    assert.equal(oaClient.frameOfType("ready")?.format, "mp3");
+    oaClient.sendJson({ type: "text", text: "speak openai" });
+    await oaClient.closed;
+    assert.deepEqual(oaClient.frameOfType("done"), { type: "done" });
+    assert.equal(Buffer.concat(oaClient.binary).toString("utf8"), "openai-mp3-1openai-mp3-2");
+    assert.deepEqual(openAiArgs, {
+      apiKey: "vault-openai-SECRET",
+      voice: "nova",
+      model: "gpt-4o-mini-tts",
+    });
+    assert.equal(xai.state.connections, 0);
+
+    // Google BYOK
+    const gClient = connectClient(relay.url);
+    await gClient.opened;
+    gClient.sendJson({
+      type: "start",
+      kind: "tts",
+      idToken: "good-token",
+      credentialId: "cred-google",
+      voice: "Kore",
+      model: "gemini-3.1-flash-tts-preview",
+    });
+    await until(() => gClient.frameOfType("ready") !== undefined, "google ready");
+    assert.equal(gClient.frameOfType("ready")?.format, "pcm16_24k");
+    gClient.sendJson({ type: "text", text: "speak google" });
+    await gClient.closed;
+    assert.deepEqual(gClient.frameOfType("done"), { type: "done" });
+    assert.equal(Buffer.concat(gClient.binary).toString("utf8"), "google-pcm-1google-pcm-2");
+    assert.deepEqual(googleArgs, {
+      apiKey: "vault-google-SECRET",
+      voice: "Kore",
+      model: "gemini-3.1-flash-tts-preview",
+    });
+
+    // xAI BYOK via loadVaultCredential
+    const xClient = connectClient(relay.url);
+    await xClient.opened;
+    xClient.sendJson({
+      type: "start",
+      kind: "tts",
+      idToken: "good-token",
+      credentialId: "cred-xai",
+      voice: "ara",
+    });
+    await until(() => xClient.frameOfType("ready") !== undefined, "xai ready");
+    assert.equal(xClient.frameOfType("ready")?.format, "mp3");
+    xClient.sendJson({ type: "text", text: "speak xai" });
+    await xClient.closed;
+    assert.deepEqual(xClient.frameOfType("done"), { type: "done" });
+    assert.equal(xai.state.authorization, "Bearer vault-xai-SECRET");
+
+    // All three BYOK branches are unmetered and leak no keys.
+    assert.deepEqual(relay.meterCalls, []);
+    assert.equal(await summaryOf(relay.repo), undefined);
+    const logs = relay.logs.join("\n");
+    assert.ok(!logs.includes("vault-openai-SECRET"));
+    assert.ok(!logs.includes("vault-google-SECRET"));
+    assert.ok(!logs.includes("vault-xai-SECRET"));
+  } finally {
+    relay.close();
+    meta.close();
+    xai.close();
+  }
+});
+
+test("Provided TTS refuses requests carrying model or non-default voice (no OpenAI/Google on Enclave keys)", async () => {
+  const meta = await fakeMetaUpstream({ script: "happy" });
+  const xai = await fakeXaiUpstream("happy");
+  const relay = await startRelay({ metaUrl: meta.url, xaiUrl: xai.url });
+  try {
+    for (const payload of [
+      { type: "start", kind: "tts", idToken: "good-token", voice: "alloy" },
+      { type: "start", kind: "tts", idToken: "good-token", voice: "Puck" },
+      { type: "start", kind: "tts", idToken: "good-token", model: "tts-1" },
+      { type: "start", kind: "tts", idToken: "good-token", model: "gemini-3.1-flash-tts-preview" },
+    ]) {
+      const client = connectClient(relay.url);
+      await client.opened;
+      client.sendJson(payload);
+      await client.closed;
+      assert.deepEqual(client.frameOfType("error"), {
+        type: "error",
+        reason: "provider-not-provided",
+      });
+      assert.equal(client.closeCode, 4403);
+    }
+    assert.equal(xai.state.connections, 0);
+    assert.deepEqual(relay.meterCalls, []);
+    assert.equal(await summaryOf(relay.repo), undefined);
+  } finally {
+    relay.close();
+    meta.close();
+    xai.close();
+  }
+});
+
+test("BYOK TTS fails closed with unsupported_provider on unservable credential", async () => {
+  const meta = await fakeMetaUpstream({ script: "happy" });
+  const xai = await fakeXaiUpstream("happy");
+  const relay = await startRelay({
+    metaUrl: meta.url,
+    xaiUrl: xai.url,
+    loadVaultCredential: async (_uid, id) =>
+      id === "cred-meta"
+        ? { ok: true, provider: "meta", apiKey: "meta-key" }
+        : { ok: false, reason: "unsupported_provider" },
+  });
+  try {
+    for (const credentialId of ["cred-anthropic", "cred-meta"]) {
+      const client = connectClient(relay.url);
+      await client.opened;
+      client.sendJson({
+        type: "start",
+        kind: "tts",
+        idToken: "good-token",
+        credentialId,
+      });
+      await client.closed;
+      assert.deepEqual(client.frameOfType("error"), {
+        type: "error",
+        reason: "unsupported_provider",
+      });
+      assert.equal(client.closeCode, 4400);
+    }
+    assert.equal(xai.state.connections, 0);
+    assert.deepEqual(relay.meterCalls, []);
+    assert.equal(await summaryOf(relay.repo), undefined);
+  } finally {
+    relay.close();
+    meta.close();
+    xai.close();
   }
 });

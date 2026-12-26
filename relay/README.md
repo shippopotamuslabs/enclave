@@ -18,14 +18,25 @@ The client just opens a relay session. The server decides:
 
 - `credentialId` present in the start frame → **BYOK vault branch**:
   the credential at `users/{uid}/byokCredentials/{id}` is loaded
-  (provider must match the kind: `meta` for STT, `xai` for TTS) and
-  its key unwrapped in-process via Cloud KMS. Unmetered — no ledger
-  writes at all. A missing credential and a provider mismatch answer
-  with the same indistinguishable `credential_not_found` frame.
+  and its key unwrapped in-process via Cloud KMS. For STT the
+  provider must be `meta` (mismatch answers `credential_not_found`,
+  indistinguishable from a missing credential). For TTS the relay
+  resolves the provider directly from the vault record (`xai`,
+  `openai`, or `google`); any other provider fails closed with
+  `unsupported_provider`. Unmetered — no ledger writes at all.
 - `credentialId` absent → **Provided branch**: the GCP-held key
   (`META_API_KEY` for STT, `SPACEXAI_API_KEY` for TTS, mounted from
   Secret Manager) is used and the session is metered against the
-  shared usage ledger (see Metering).
+  shared usage ledger (see Metering). For TTS, Provided stays
+  xAI-only on the server default voice with no client-supplied
+  `model`; requests carrying a `model` or non-default `voice` fail
+  closed with `provider-not-provided` (close `4403`) before any
+  upstream call or ledger reserve.
+
+The TTS `ready` frame carries `format`: `"mp3"` for xAI and OpenAI
+(streamed chunks), or `"pcm16_24k"` for Google Gemini (chunked
+24 kHz PCM16 absorbed server-side behind the same binary frame
+stream). The client never names a provider or holds a key.
 
 Every session is gated identically before any upstream socket opens:
 revocation-checked Firebase ID token (in the start frame) →

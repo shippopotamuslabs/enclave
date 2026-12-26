@@ -13,7 +13,11 @@ import {
   createFakeKmsEnvelopeClient,
   delegatingByokVaultStore,
 } from "../../functions/src/inference/byokTestFakes";
-import { createVaultKeyLoader, expectedVaultProvider } from "./vault";
+import {
+  createVaultCredentialLoader,
+  createVaultKeyLoader,
+  expectedVaultProvider,
+} from "./vault";
 
 /** Functions' own fake KMS: real AES-GCM roundtrip under a test master key. */
 const fakeKms = createFakeKmsEnvelopeClient(Buffer.alloc(32, 7));
@@ -78,6 +82,63 @@ test("a throwing store.get maps to undefined (credential_not_found path), not a 
   );
   const load = createVaultKeyLoader({ store: throwingStore, kms: fakeKms });
   assert.equal(await load("uid-1", "../../x", "stt"), undefined);
+});
+
+test("TTS credential loader resolves xai, openai, and google and fails closed on unservable providers", async () => {
+  const xaiRecord = await recordFor("xai", "xai-key");
+  const openaiRecord = { ...(await recordFor("openai", "openai-key")), id: "cred-openai" };
+  const googleRecord = { ...(await recordFor("google", "google-key")), id: "cred-google" };
+  const anthropicRecord = { ...(await recordFor("anthropic", "anth-key")), id: "cred-anth" };
+  const metaRecord = { ...(await recordFor("meta", "meta-key")), id: "cred-meta" };
+
+  const load = createVaultCredentialLoader({
+    store: await fakeStore("uid-1", [
+      xaiRecord,
+      openaiRecord,
+      googleRecord,
+      anthropicRecord,
+      metaRecord,
+    ]),
+    kms: fakeKms,
+  });
+
+  assert.deepEqual(await load("uid-1", xaiRecord.id, "tts"), {
+    ok: true,
+    provider: "xai",
+    apiKey: "xai-key",
+  });
+  assert.deepEqual(await load("uid-1", openaiRecord.id, "tts"), {
+    ok: true,
+    provider: "openai",
+    apiKey: "openai-key",
+  });
+  assert.deepEqual(await load("uid-1", googleRecord.id, "tts"), {
+    ok: true,
+    provider: "google",
+    apiKey: "google-key",
+  });
+  assert.deepEqual(await load("uid-1", anthropicRecord.id, "tts"), {
+    ok: false,
+    reason: "unsupported_provider",
+  });
+  assert.deepEqual(await load("uid-1", metaRecord.id, "tts"), {
+    ok: false,
+    reason: "unsupported_provider",
+  });
+  assert.deepEqual(await load("uid-1", "missing-id", "tts"), {
+    ok: false,
+    reason: "credential_not_found",
+  });
+  // STT keeps provider mismatch indistinguishable from missing.
+  assert.deepEqual(await load("uid-1", xaiRecord.id, "stt"), {
+    ok: false,
+    reason: "credential_not_found",
+  });
+  assert.deepEqual(await load("uid-1", metaRecord.id, "stt"), {
+    ok: true,
+    provider: "meta",
+    apiKey: "meta-key",
+  });
 });
 
 test("seal/open roundtrip matches functions' envelope (sanity)", async () => {

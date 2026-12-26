@@ -19,7 +19,7 @@ test("stt start frame trims and dedupes keywords", () => {
   });
 });
 
-test("tts start frame carries credentialId and voice, no keywords", () => {
+test("tts start frame carries credentialId, voice, and optional model, no keywords", () => {
   const frame = parseClientFrame(
     JSON.stringify({
       type: "start",
@@ -27,6 +27,7 @@ test("tts start frame carries credentialId and voice, no keywords", () => {
       idToken: "tok",
       credentialId: "cred-1",
       voice: "ara",
+      model: "tts-1",
     }),
   );
   assert.deepEqual(frame, {
@@ -35,11 +36,12 @@ test("tts start frame carries credentialId and voice, no keywords", () => {
     idToken: "tok",
     credentialId: "cred-1",
     voice: "ara",
+    model: "tts-1",
     keywords: [],
   });
 });
 
-test("start frame rejects bad kind, blank token, extra keys, stt voice, tts keywords", () => {
+test("start frame rejects bad kind, blank token, extra keys, stt voice, stt model, tts keywords, bad model", () => {
   assert.equal(
     parseClientFrame(JSON.stringify({ type: "start", kind: "both", idToken: "tok" })),
     null,
@@ -62,7 +64,31 @@ test("start frame rejects bad kind, blank token, extra keys, stt voice, tts keyw
   );
   assert.equal(
     parseClientFrame(
+      JSON.stringify({ type: "start", kind: "stt", idToken: "tok", model: "whisper-1" }),
+    ),
+    null,
+  );
+  assert.equal(
+    parseClientFrame(
+      JSON.stringify({ type: "start", kind: "tts", idToken: "tok", model: "  " }),
+    ),
+    null,
+  );
+  assert.equal(
+    parseClientFrame(
+      JSON.stringify({ type: "start", kind: "tts", idToken: "tok", model: "x".repeat(129) }),
+    ),
+    null,
+  );
+  assert.equal(
+    parseClientFrame(
       JSON.stringify({ type: "start", kind: "tts", idToken: "tok", keywords: ["x"] }),
+    ),
+    null,
+  );
+  assert.equal(
+    parseClientFrame(
+      JSON.stringify({ type: "start", kind: "tts", idToken: "tok", provider: "openai" }),
     ),
     null,
   );
@@ -148,6 +174,12 @@ test("duplicate allowlisted keys in the raw frame are rejected", () => {
   assert.equal(
     parseClientFrame(
       '{"type":"start","kind":"stt","idToken":"tok","credentialId":"a","credentialId":"b"}',
+    ),
+    null,
+  );
+  assert.equal(
+    parseClientFrame(
+      '{"type":"start","kind":"tts","idToken":"tok","model":"a","model":"b"}',
     ),
     null,
   );

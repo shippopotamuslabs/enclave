@@ -24,11 +24,32 @@ import {
 } from "../../functions/src/inference/byokKms";
 import type { ByokVaultStore } from "../../functions/src/inference/byokVaultStore";
 import type { SpeechKind } from "./protocol";
+import type { TtsProvider } from "./ttsTypes";
 
-/** Vault provider a speech kind must match. */
+const SERVABLE_TTS_PROVIDERS: ReadonlySet<string> = new Set<TtsProvider>([
+  "xai",
+  "openai",
+  "google",
+]);
+
+/** Vault provider a speech kind expects (for STT only `meta`; TTS resolves via [isServableTtsProvider]). */
 export function expectedVaultProvider(kind: SpeechKind): "meta" | "xai" {
   return kind === "stt" ? "meta" : "xai";
 }
+
+export function isServableTtsProvider(provider: string): provider is TtsProvider {
+  return SERVABLE_TTS_PROVIDERS.has(provider);
+}
+
+export type VaultCredentialResult =
+  | { ok: true; provider: "meta" | TtsProvider; apiKey: string }
+  | { ok: false; reason: "credential_not_found" | "unsupported_provider" };
+
+export type LoadVaultCredential = (
+  uid: string,
+  credentialId: string,
+  kind: SpeechKind,
+) => Promise<VaultCredentialResult>;
 
 export type LoadVaultKey = (
   uid: string,
@@ -36,21 +57,50 @@ export type LoadVaultKey = (
   kind: SpeechKind,
 ) => Promise<string | undefined>;
 
-export function createVaultKeyLoader(deps: {
+export function createVaultCredentialLoader(deps: {
   store: ByokVaultStore;
   kms: KmsEnvelopeClient;
-}): LoadVaultKey {
+}): LoadVaultCredential {
   return async (uid, credentialId, kind) => {
     let record;
     try {
       record = await deps.store.get(uid, credentialId);
     } catch {
       // e.g. an odd-segment doc id: indistinguishable from a miss.
-      return undefined;
+      return { ok: false, reason: "credential_not_found" };
     }
-    if (!record || record.provider !== expectedVaultProvider(kind)) {
-      return undefined;
+    if (!record) {
+      return { ok: false, reason: "credential_not_found" };
     }
-    return openByokApiKey(deps.kms, record);
+    if (kind === "stt") {
+      // STT keeps provider mismatch indistinguishable from a missing credential.
+      if (record.provider !== "meta") {
+        return { ok: false, reason: "credential_not_found" };
+      }
+      return {
+        ok: true,
+        provider: "meta",
+        apiKey: await openByokApiKey(deps.kms, record),
+      };
+    }
+    if (!isServableTtsProvider(record.provider)) {
+      return { ok: false, reason: "unsupported_provider" };
+    }
+    return {
+      ok: true,
+      provider: record.provider,
+      apiKey: await openByokApiKey(deps.kms, record),
+    };
+  };
+}
+
+export function createVaultKeyLoader(deps: {
+  store: ByokVaultStore;
+  kms: KmsEnvelopeClient;
+}): LoadVaultKey {
+  const load = createVaultCredentialLoader(deps);
+  return async (uid, credentialId, kind) => {
+    const result = await load(uid, credentialId, kind);
+    return result.ok ? result.apiKey : undefined;
   };
 }

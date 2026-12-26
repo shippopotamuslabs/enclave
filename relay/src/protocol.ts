@@ -40,6 +40,9 @@
  */
 
 import { normalizeKeywords } from "./keywords";
+import type { TtsAudioFormat } from "./ttsTypes";
+
+export type { TtsAudioFormat };
 
 export type SpeechKind = "stt" | "tts";
 
@@ -50,6 +53,7 @@ export type ClientFrame =
       idToken: string;
       credentialId?: string;
       voice?: string;
+      model?: string;
       keywords: string[];
     }
   | { type: "text"; text: string; voice?: string }
@@ -57,7 +61,7 @@ export type ClientFrame =
   | { type: "cancel" };
 
 export type RelayFrame =
-  | { type: "ready"; sessionId: string; kind: SpeechKind }
+  | { type: "ready"; sessionId: string; kind: SpeechKind; format?: TtsAudioFormat }
   | { type: "partial"; text: string }
   | { type: "final"; text: string }
   | { type: "done" }
@@ -71,8 +75,10 @@ export const MAX_AUDIO_SECONDS = 600;
 export const MAX_AUDIO_BYTES = MAX_AUDIO_SECONDS * PCM16_16KHZ_BYTES_PER_SECOND;
 /** TTS utterance cap (mirrors functions providedTts MAX_TEXT_CHARS). */
 export const MAX_TTS_TEXT_CHARS = 4096;
-/** Voice slug cap; xAI slugs are short lowercase words. */
+/** Voice slug cap; xAI/OpenAI/Google voice slugs are short identifiers. */
 export const MAX_VOICE_CHARS = 64;
+/** Catalog model id cap for optional TTS model selection. */
+export const MAX_MODEL_CHARS = 128;
 /** ID tokens are JWTs; this bounds a start frame without accepting junk. */
 export const MAX_ID_TOKEN_CHARS = 8192;
 /** Vault credential ids are Firestore doc ids minted by the vault. */
@@ -92,6 +98,7 @@ const DUPLICATE_SCAN_KEYS = new Set([
   "idToken",
   "credentialId",
   "voice",
+  "model",
   "keywords",
   "text",
 ]);
@@ -195,7 +202,7 @@ export function parseClientFrame(text: string): ClientFrame | null {
   const frame = raw as Record<string, unknown>;
   switch (frame.type) {
     case "start": {
-      const allowed = new Set(["type", "kind", "idToken", "credentialId", "voice", "keywords"]);
+      const allowed = new Set(["type", "kind", "idToken", "credentialId", "voice", "model", "keywords"]);
       if (Object.keys(frame).some((k) => !allowed.has(k))) {
         return null;
       }
@@ -219,6 +226,13 @@ export function parseClientFrame(text: string): ClientFrame | null {
         }
         voice = frame.voice;
       }
+      let model: string | undefined;
+      if (frame.model !== undefined) {
+        if (!isBoundedNonEmptyString(frame.model, MAX_MODEL_CHARS) || frame.model.trim() !== frame.model) {
+          return null;
+        }
+        model = frame.model;
+      }
       let keywords: string[] = [];
       if (frame.keywords !== undefined) {
         if (frame.kind !== "stt" || !Array.isArray(frame.keywords)) {
@@ -230,7 +244,7 @@ export function parseClientFrame(text: string): ClientFrame | null {
         }
         keywords = normalized.keywords;
       }
-      if (frame.kind === "stt" && voice !== undefined) {
+      if (frame.kind === "stt" && (voice !== undefined || model !== undefined)) {
         return null;
       }
       return {
@@ -239,6 +253,7 @@ export function parseClientFrame(text: string): ClientFrame | null {
         idToken: frame.idToken,
         ...(credentialId !== undefined ? { credentialId } : {}),
         ...(voice !== undefined ? { voice } : {}),
+        ...(model !== undefined ? { model } : {}),
         keywords,
       };
     }
