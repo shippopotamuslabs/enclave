@@ -13,9 +13,8 @@ import {
   createFakeKmsEnvelopeClient,
   delegatingByokVaultStore,
 } from "../../functions/src/inference/byokTestFakes";
-import { createVaultKeyLoader, expectedVaultProvider } from "./vault";
+import { createVaultCredentialLoader } from "./vault";
 
-/** Functions' own fake KMS: real AES-GCM roundtrip under a test master key. */
 const fakeKms = createFakeKmsEnvelopeClient(Buffer.alloc(32, 7));
 
 async function fakeStore(
@@ -40,44 +39,101 @@ async function recordFor(provider: ByokVaultCredentialRecord["provider"], apiKey
   } satisfies ByokVaultCredentialRecord;
 }
 
-test("expectedVaultProvider maps kinds to vault providers", () => {
-  assert.equal(expectedVaultProvider("stt"), "meta");
-  assert.equal(expectedVaultProvider("tts"), "xai");
-});
-
-test("matching provider unwraps the key in-process", async () => {
+test("STT loader unwraps matching meta credential", async () => {
   const record = await recordFor("meta", "meta-secret-key");
-  const load = createVaultKeyLoader({
+  const load = createVaultCredentialLoader({
     store: await fakeStore("uid-1", [record]),
     kms: fakeKms,
   });
-  assert.equal(await load("uid-1", "cred-1", "stt"), "meta-secret-key");
+  assert.deepEqual(await load("uid-1", "cred-1", "stt"), {
+    ok: true,
+    kind: "stt",
+    provider: "meta",
+    apiKey: "meta-secret-key",
+  });
 });
 
-test("provider mismatch and missing credential both return undefined", async () => {
+test("STT loader returns credential_not_found on provider mismatch and missing credential", async () => {
   const record = await recordFor("xai", "xai-secret-key");
-  const load = createVaultKeyLoader({
+  const load = createVaultCredentialLoader({
     store: await fakeStore("uid-1", [record]),
     kms: fakeKms,
   });
-  // xai credential presented for STT: indistinguishable from missing.
-  assert.equal(await load("uid-1", "cred-1", "stt"), undefined);
-  assert.equal(await load("uid-1", "no-such-id", "tts"), undefined);
-  assert.equal(await load("uid-1", "cred-1", "tts"), "xai-secret-key");
+  assert.deepEqual(await load("uid-1", "cred-1", "stt"), {
+    ok: false,
+    reason: "credential_not_found",
+  });
+  assert.deepEqual(await load("uid-1", "no-such-id", "stt"), {
+    ok: false,
+    reason: "credential_not_found",
+  });
 });
 
-test("a throwing store.get maps to undefined (credential_not_found path), not a throw", async () => {
+test("TTS loader resolves xai, openai, and google credentials", async () => {
+  const xaiRecord = await recordFor("xai", "xai-key");
+  const openaiRecord = { ...(await recordFor("openai", "openai-key")), id: "cred-openai" };
+  const googleRecord = { ...(await recordFor("google", "google-key")), id: "cred-google" };
+  const load = createVaultCredentialLoader({
+    store: await fakeStore("uid-1", [xaiRecord, openaiRecord, googleRecord]),
+    kms: fakeKms,
+  });
+
+  assert.deepEqual(await load("uid-1", xaiRecord.id, "tts"), {
+    ok: true,
+    kind: "tts",
+    provider: "xai",
+    apiKey: "xai-key",
+  });
+  assert.deepEqual(await load("uid-1", openaiRecord.id, "tts"), {
+    ok: true,
+    kind: "tts",
+    provider: "openai",
+    apiKey: "openai-key",
+  });
+  assert.deepEqual(await load("uid-1", googleRecord.id, "tts"), {
+    ok: true,
+    kind: "tts",
+    provider: "google",
+    apiKey: "google-key",
+  });
+});
+
+test("TTS loader returns unsupported_provider for unservable providers and credential_not_found when missing", async () => {
+  const anthropicRecord = { ...(await recordFor("anthropic", "anth-key")), id: "cred-anth" };
+  const metaRecord = { ...(await recordFor("meta", "meta-key")), id: "cred-meta" };
+  const load = createVaultCredentialLoader({
+    store: await fakeStore("uid-1", [anthropicRecord, metaRecord]),
+    kms: fakeKms,
+  });
+
+  assert.deepEqual(await load("uid-1", anthropicRecord.id, "tts"), {
+    ok: false,
+    reason: "unsupported_provider",
+  });
+  assert.deepEqual(await load("uid-1", metaRecord.id, "tts"), {
+    ok: false,
+    reason: "unsupported_provider",
+  });
+  assert.deepEqual(await load("uid-1", "missing-id", "tts"), {
+    ok: false,
+    reason: "credential_not_found",
+  });
+});
+
+test("a throwing store.get maps to credential_not_found instead of throwing", async () => {
   const throwingStore: ByokVaultStore = delegatingByokVaultStore(
     new InMemoryByokVaultStore(),
     {
       async get() {
-        // e.g. the Firestore SDK rejecting an odd-segment doc id.
         throw new Error("Invalid document reference. ...");
       },
     },
   );
-  const load = createVaultKeyLoader({ store: throwingStore, kms: fakeKms });
-  assert.equal(await load("uid-1", "../../x", "stt"), undefined);
+  const load = createVaultCredentialLoader({ store: throwingStore, kms: fakeKms });
+  assert.deepEqual(await load("uid-1", "../../x", "stt"), {
+    ok: false,
+    reason: "credential_not_found",
+  });
 });
 
 test("seal/open roundtrip matches functions' envelope (sanity)", async () => {

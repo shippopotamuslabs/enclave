@@ -45,9 +45,11 @@ import {
   INFERENCE_PROXY_RATE_LIMIT,
 } from "../../functions/src/security/callableGuard";
 import { createFirebaseAuthVerifier } from "./auth";
+import { createGoogleTtsSession } from "./googleTtsClient";
 import { createMetaSession } from "./metaClient";
+import { createOpenAiTtsSession } from "./openaiTtsClient";
 import { handleClientSocket, type SessionLog } from "./session";
-import { createVaultKeyLoader } from "./vault";
+import { createVaultCredentialLoader } from "./vault";
 import { createXaiSession, DEFAULT_XAI_VOICE } from "./xaiClient";
 
 const log: SessionLog = (event, fields) => {
@@ -78,7 +80,7 @@ function main() {
     // Sessions cap at 11 minutes; holds outlive them with margin.
     holdTtlMs: 30 * 60_000,
   });
-  const loadVaultKey = createVaultKeyLoader({
+  const loadVaultCredential = createVaultCredentialLoader({
     store: createFirestoreByokVaultStore(firestore),
     kms: createGcpKmsEnvelopeClient({
       projectId,
@@ -115,12 +117,16 @@ function main() {
           assertAndRecord: (uid, nowMs) =>
             rateLimiterCore.assertAndRecord(uid, INFERENCE_PROXY_RATE_LIMIT, nowMs),
         },
-        loadVaultKey,
+        loadVaultCredential,
         meter,
         getProvidedApiKey: (kind) =>
           kind === "stt" ? process.env.META_API_KEY : process.env.SPACEXAI_API_KEY,
         metaFactory: createMetaSession,
-        xaiFactory: createXaiSession,
+        ttsFactories: {
+          xai: createXaiSession,
+          openai: createOpenAiTtsSession,
+          google: createGoogleTtsSession,
+        },
         defaultTtsVoice,
         log,
       });
