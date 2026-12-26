@@ -22,7 +22,6 @@ class ChatInferenceErrorClassifierTest {
         val failure = ChatInferenceErrorClassifier.classify(InferenceBusyException("ignored"))
         assertEquals(ChatInferenceErrorCategory.BUSY, failure.category)
         assertEquals(ChatInferenceFailureKind.BUSY, failure.kind)
-        assertNull(failure.providerDetail)
         assertNull(failure.correlationId)
     }
 
@@ -40,7 +39,6 @@ class ChatInferenceErrorClassifierTest {
                 InferenceModelNotConfiguredException("OpenRouter credentials must be stored in your BYOK vault"),
             )
         assertEquals(ChatInferenceFailureKind.CREDENTIAL_VAULT_REQUIRED, failure.kind)
-        assertNull(failure.providerDetail)
     }
 
     @Test
@@ -200,6 +198,5 @@ class ChatInferenceErrorClassifierTest {
         val correlationId = requireNotNull(failure.correlationId) { "Expected correlationId for UNKNOWN failure" }
         val chars = Regex("^[${CorrelationIdGenerator.ALPHABET}]{4}-[${CorrelationIdGenerator.ALPHABET}]{4}$")
         assertTrue(chars.matches(correlationId), "Unexpected correlationId format: $correlationId")
-        assertNull(failure.providerDetail)
     }
 }

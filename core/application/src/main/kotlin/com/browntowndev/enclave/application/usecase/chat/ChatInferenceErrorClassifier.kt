@@ -25,7 +25,6 @@ object ChatInferenceErrorClassifier {
     data class Failure(
         val category: ChatInferenceErrorCategory,
         val kind: ChatInferenceFailureKind,
-        val providerDetail: String? = null,
         val correlationId: String? = null,
     )
 

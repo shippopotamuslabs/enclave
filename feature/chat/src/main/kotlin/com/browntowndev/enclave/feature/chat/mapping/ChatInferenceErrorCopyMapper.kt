@@ -2,179 +2,138 @@ package com.browntowndev.enclave.feature.chat.mapping
 
 import com.browntowndev.enclave.domain.model.chat.ChatInferenceErrorCategory
 import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
-import com.browntowndev.enclave.feature.chat.ChatNoticeAction
+import com.browntowndev.enclave.feature.chat.components.error.ChatTurnErrorAction
 
 /**
- * Presentation copy for typed chat inference failures (ENC-275).
- *
- * Every string is relocated verbatim from the former domain
- * `ChatInferenceUserErrorMapper` / `ChatInferenceUserError`: classification
- * (kind + sanitized provider detail) arrives from the application layer, and
- * this mapper owns how each kind reads to the user. When a sanitized provider
- * detail is present it becomes the title, exactly as the former
- * provider-first mapping behaved.
+ * Presentation copy and primary action for every typed chat inference failure.
+ * Raw exception text, internal kinds, and HTTP status codes never enter this mapper.
  */
 object ChatInferenceErrorCopyMapper {
     const val PROMPT_TOO_LARGE_TITLE = "Your prompt is too large for this model."
     const val MODEL_SETTINGS_DECRYPT_MESSAGE =
         "Could not read your model settings. Unlock your vault with your password and try again."
 
-    private const val GENERIC_TITLE = "Something went wrong."
-    private const val GENERIC_HINT =
-        "Please try again. If you use a cloud provider, check your API key and settings."
-    private const val BUSY_TITLE = "Another message is in progress. Please wait until it completes."
-    private const val RATE_LIMIT_HINT =
-        "If you are on a subscription plan, your usage limits may have been exceeded, " +
-            "or the provider is rejecting too many requests. Wait for your limit to reset or check your account."
-    private const val RETRY_EXHAUSTED_FALLBACK_TITLE = "The model provider failed after several retry attempts."
-    private const val RETRY_EXHAUSTED_FALLBACK_HINT =
-        "Check your API key, base URL, and account credits in Settings, then try again."
-    private const val ALLOWANCE_EXHAUSTED_TITLE = "Monthly inference allowance exhausted."
-    private const val ALLOWANCE_EXHAUSTED_HINT =
-        "Check your Enclave Cloud plan in Settings, or wait for your monthly allowance to reset, then try again."
-
-    private const val PROVIDER_DOWN_SNACKBAR_MESSAGE =
-        "This model's providers are unavailable right now."
-
-    /**
-     * Title and hint shown for one failure kind, plus the ENC-1073 snackbar
-     * override message (provider kinds only) and the notice action the
-     * snackbar offers beside Ok (null = Ok only).
-     */
     data class Copy(
         val title: String,
-        val hint: String? = null,
-        val snackbarMessage: String? = null,
-        val noticeAction: ChatNoticeAction? = null,
+        val body: String,
+        val action: ChatTurnErrorAction? = null,
     )
 
-    fun copyFor(
-        kind: ChatInferenceFailureKind,
-        providerDetail: String?,
-    ): Copy {
-        val default = copyFor(kind)
-        val title = providerDetail?.takeIf { it.isNotBlank() } ?: default.title
-        return default.copy(title = title)
-    }
+    private val GENERIC_COPY =
+        Copy(
+            title = "Something went wrong",
+            body = "Retry your message. If it keeps happening, share the reference below.",
+            action = ChatTurnErrorAction.RETRY,
+        )
+
+    private val PROVIDER_DOWN_COPY =
+        Copy(
+            title = "This model is unavailable",
+            body = "The provider couldn't respond right now. Pick another model to continue.",
+            action = ChatTurnErrorAction.PICK_ANOTHER_MODEL,
+        )
+
+    private val NETWORK_COPY =
+        Copy(
+            title = "Couldn't reach the model",
+            body = "Check your connection, then retry.",
+            action = ChatTurnErrorAction.RETRY,
+        )
+
+    private val CREDENTIAL_COPY =
+        Copy(
+            title = "Can't access this provider's key",
+            body = "Add or update this key in Settings to use cloud chat.",
+            action = ChatTurnErrorAction.OPEN_SETTINGS,
+        )
 
     private val COPY_BY_KIND: Map<ChatInferenceFailureKind, Copy> =
         mapOf(
-            ChatInferenceFailureKind.GENERIC to
-                Copy(title = GENERIC_TITLE, hint = GENERIC_HINT, noticeAction = ChatNoticeAction.RETRY),
-            ChatInferenceFailureKind.UNKNOWN to
-                Copy(title = GENERIC_TITLE, hint = GENERIC_HINT, noticeAction = ChatNoticeAction.RETRY),
-            ChatInferenceFailureKind.CREDENTIAL_VAULT_REQUIRED to
-                Copy(
-                    title = "Model or key not configured.",
-                    hint = "Check your model assignment and vault key in Settings, then try again.",
-                ),
+            ChatInferenceFailureKind.GENERIC to GENERIC_COPY,
+            ChatInferenceFailureKind.UNKNOWN to GENERIC_COPY,
+            ChatInferenceFailureKind.AGENT_INTERNAL to GENERIC_COPY,
+            ChatInferenceFailureKind.CREDENTIAL_VAULT_REQUIRED to CREDENTIAL_COPY,
+            ChatInferenceFailureKind.AUTH_FAILURE to CREDENTIAL_COPY,
+            ChatInferenceFailureKind.ACCESS_DENIED to CREDENTIAL_COPY,
+            ChatInferenceFailureKind.ENDPOINT_NOT_FOUND to CREDENTIAL_COPY,
             ChatInferenceFailureKind.UNAUTHENTICATED to
                 Copy(
-                    title = "Sign in to continue.",
-                    hint = "Check your account in Settings and try again.",
+                    title = "Sign in to continue",
+                    body = "Check your account in Settings, then retry.",
+                    action = ChatTurnErrorAction.OPEN_SETTINGS,
                 ),
             ChatInferenceFailureKind.ENTITLEMENT_REQUIRED to
                 Copy(
-                    title = "Your plan doesn't include this model.",
-                    hint = "Check your Enclave Cloud plan in Settings to continue.",
-                    noticeAction = ChatNoticeAction.UPGRADE,
+                    title = "This model isn't on your plan",
+                    body = "Check your Enclave Cloud plan in Settings to continue.",
+                    action = ChatTurnErrorAction.UPGRADE,
                 ),
-            ChatInferenceFailureKind.NETWORK_OFFLINE to
+            ChatInferenceFailureKind.ALLOWANCE_EXHAUSTED to
                 Copy(
-                    title = "Couldn't reach the model.",
-                    hint = "Check your connection, then retry.",
-                    noticeAction = ChatNoticeAction.RETRY,
+                    title = "Monthly cloud limit reached",
+                    body = "Upgrade your plan in Settings, or wait for your limit to reset.",
+                    action = ChatTurnErrorAction.UPGRADE,
                 ),
-            ChatInferenceFailureKind.TOOL_BLOCKED to
+            ChatInferenceFailureKind.RATE_LIMITED to
                 Copy(
-                    title = "Action blocked.",
-                    hint = "Retry or adjust your request.",
-                    noticeAction = ChatNoticeAction.RETRY,
+                    title = "Rate limit reached",
+                    body = "Wait a moment for your limit to reset, then retry.",
+                    action = ChatTurnErrorAction.RETRY,
+                ),
+            ChatInferenceFailureKind.PROVIDER_UNAVAILABLE to PROVIDER_DOWN_COPY,
+            ChatInferenceFailureKind.PROVIDER_UNAVAILABLE_RETRY_EXHAUSTED to PROVIDER_DOWN_COPY,
+            ChatInferenceFailureKind.NETWORK_OFFLINE to NETWORK_COPY,
+            ChatInferenceFailureKind.TRANSPORT_FAILURE to NETWORK_COPY,
+            ChatInferenceFailureKind.BUSY to
+                Copy(
+                    title = "Another message is running",
+                    body = "Wait for it to finish, then retry.",
+                    action = ChatTurnErrorAction.RETRY,
+                ),
+            ChatInferenceFailureKind.DECRYPT_FAILURE to
+                Copy(
+                    title = "Can't read your model settings",
+                    body = "Unlock your vault with your password, then retry.",
+                    action = ChatTurnErrorAction.RETRY,
                 ),
             ChatInferenceFailureKind.PROMPT_TOO_LARGE to
                 Copy(
                     title = PROMPT_TOO_LARGE_TITLE,
-                    hint = "Shorten your message or start a new chat, then try again.",
-                ),
-            ChatInferenceFailureKind.BUSY to
-                Copy(title = BUSY_TITLE),
-            ChatInferenceFailureKind.DECRYPT_FAILURE to
-                Copy(title = MODEL_SETTINGS_DECRYPT_MESSAGE),
-            ChatInferenceFailureKind.RATE_LIMITED to
-                Copy(
-                    title = "Rate limit exceeded.",
-                    hint = RATE_LIMIT_HINT,
-                    noticeAction = ChatNoticeAction.RETRY,
-                ),
-            ChatInferenceFailureKind.AUTH_FAILURE to
-                Copy(
-                    title = "Authentication failed with your model provider.",
-                    hint = "Check your API key in Settings and try again.",
-                ),
-            ChatInferenceFailureKind.ACCESS_DENIED to
-                Copy(
-                    title = "Access denied by your model provider.",
-                    hint = "Your API key may not have permission for this model.",
-                ),
-            ChatInferenceFailureKind.ENDPOINT_NOT_FOUND to
-                Copy(
-                    title = "The model endpoint was not found.",
-                    hint = "Check the Base URL in your provider settings.",
-                ),
-            ChatInferenceFailureKind.PROVIDER_UNAVAILABLE to
-                Copy(
-                    title = "The model provider is unavailable.",
-                    hint = RETRY_EXHAUSTED_FALLBACK_HINT,
-                    snackbarMessage = PROVIDER_DOWN_SNACKBAR_MESSAGE,
-                    noticeAction = ChatNoticeAction.RETRY,
-                ),
-            ChatInferenceFailureKind.PROVIDER_UNAVAILABLE_RETRY_EXHAUSTED to
-                Copy(
-                    title = RETRY_EXHAUSTED_FALLBACK_TITLE,
-                    hint = RETRY_EXHAUSTED_FALLBACK_HINT,
-                    snackbarMessage = PROVIDER_DOWN_SNACKBAR_MESSAGE,
-                    noticeAction = ChatNoticeAction.RETRY,
-                ),
-            ChatInferenceFailureKind.TRANSPORT_FAILURE to
-                Copy(
-                    title = "Your model provider is temporarily unavailable.",
-                    hint = "Try again in a few moments.",
-                    snackbarMessage = PROVIDER_DOWN_SNACKBAR_MESSAGE,
-                    noticeAction = ChatNoticeAction.RETRY,
+                    body = "Shorten your message or start a new chat, then retry.",
                 ),
             ChatInferenceFailureKind.INVALID_REQUEST to
                 Copy(
-                    title = "The model provider rejected this request.",
-                    hint = "Check the model name and your recent conversation, then try again.",
+                    title = "The model rejected this request",
+                    body = "Pick another model or shorten your conversation, then retry.",
+                    action = ChatTurnErrorAction.PICK_ANOTHER_MODEL,
                 ),
             ChatInferenceFailureKind.AGENT_LIMIT to
                 Copy(
-                    title = "This task ran longer than the agent can handle in one turn.",
-                    hint = "Try breaking the request into smaller steps.",
+                    title = "This task hit the step limit",
+                    body = "Split your request into smaller steps, then retry.",
+                    action = ChatTurnErrorAction.RETRY,
                 ),
             ChatInferenceFailureKind.TOKEN_LIMIT to
                 Copy(
-                    title = "The response hit the model token limit.",
-                    hint = "Shorten your prompt or start a new message and try again.",
+                    title = "This response hit the length limit",
+                    body = "Shorten your prompt or start a new message, then retry.",
                 ),
-            ChatInferenceFailureKind.AGENT_INTERNAL to
-                Copy(title = GENERIC_TITLE, hint = GENERIC_HINT),
             ChatInferenceFailureKind.MODEL_STOPPED to
                 Copy(
-                    title = "The model stopped before finishing its response.",
-                    hint = GENERIC_HINT,
+                    title = "The response didn't finish",
+                    body = "Retry to send your message again.",
+                    action = ChatTurnErrorAction.RETRY,
                 ),
-            ChatInferenceFailureKind.ALLOWANCE_EXHAUSTED to
+            ChatInferenceFailureKind.TOOL_BLOCKED to
                 Copy(
-                    title = ALLOWANCE_EXHAUSTED_TITLE,
-                    hint = ALLOWANCE_EXHAUSTED_HINT,
-                    noticeAction = ChatNoticeAction.UPGRADE,
+                    title = "That action was blocked",
+                    body = "Retry or adjust your request.",
+                    action = ChatTurnErrorAction.RETRY,
                 ),
         )
 
     fun copyFor(kind: ChatInferenceFailureKind): Copy = COPY_BY_KIND.getValue(kind)
 
-    /** Default kind for a bare category (snapshots recorded before kinds existed). */
     fun kindForCategory(category: ChatInferenceErrorCategory): ChatInferenceFailureKind =
         category.failureKind
 }

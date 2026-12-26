@@ -146,6 +146,19 @@ class ChatViewModelNoticeTest {
     }
 
     @Test
+    fun `dismissChatNoticeCard hides card while keeping retry text and target`() {
+        val first = retryNotice(1L).copy(targetMessageId = "user-1")
+        enqueue(first)
+
+        viewModel.dismissChatNoticeCard(first.id)
+
+        val remaining = viewModel.noticeQueue.single()
+        assertTrue(remaining.cardDismissed)
+        assertEquals("Please retry this", remaining.retryText)
+        assertEquals("user-1", remaining.targetMessageId)
+    }
+
+    @Test
     fun `retryChatNotice with blank draft resends through the send path`() =
         runTest {
             enqueue(retryNotice(1L))

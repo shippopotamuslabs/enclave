@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.feature.chat.components.messagelist
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -15,8 +16,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.feature.chat.ChatMessage
 import com.browntowndev.enclave.feature.chat.ChatModeUi
+import com.browntowndev.enclave.feature.chat.ChatNotice
 import com.browntowndev.enclave.feature.chat.IndicatorState
 import com.browntowndev.enclave.feature.chat.MessageRole
 import com.browntowndev.enclave.feature.chat.ToolCallBannerUi
@@ -24,6 +27,9 @@ import com.browntowndev.enclave.feature.chat.TranscriptSegmentUi
 import com.browntowndev.enclave.feature.chat.components.GeneratingIndicator
 import com.browntowndev.enclave.feature.chat.components.assistantresponse.AssistantResponse
 import com.browntowndev.enclave.feature.chat.components.detailbottomsheet.ThinkingDetailsBottomSheet
+import com.browntowndev.enclave.feature.chat.components.error.ChatTurnErrorAction
+import com.browntowndev.enclave.feature.chat.components.error.ChatTurnErrorSurface
+import com.browntowndev.enclave.feature.chat.components.error.FailedTurnMessageStatus
 import com.browntowndev.enclave.feature.chat.components.messagebubble.MessageBubble
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.seconds
@@ -60,6 +66,7 @@ internal data class MessageListItemArgs(
     val chatMode: ChatModeUi,
     val callbacks: MessageListCallbacks,
     val isPreview: Boolean,
+    val turnError: ChatNotice? = null,
 )
 
 // ENC-943 (LongMethod, 62 lines): Compose screen body: declarative layout in reading order.; grouping rejected: extracting would fragment the declarative reading order.
@@ -129,6 +136,29 @@ internal fun MessageListItem(
                 onStatsClick = messageListItemArgs.callbacks.onStatsClick,
                 onCouncilSeatClick = messageListItemArgs.callbacks.onCouncilSeatClick,
             )
+        }
+
+        val turnError = messageListItemArgs.turnError
+        if (turnError != null) {
+            FailedTurnMessageStatus(
+                label = if (turnError.isPartialStream) "Response stopped early" else "Not sent",
+                onRetry = {
+                    messageListItemArgs.callbacks.onTurnErrorAction(turnError.id, ChatTurnErrorAction.RETRY)
+                },
+                modifier = Modifier.padding(top = ShippopotamusSpacing.s4),
+            )
+            if (!turnError.cardDismissed) {
+                Spacer(modifier = Modifier.height(ShippopotamusSpacing.s8))
+                ChatTurnErrorSurface(
+                    error = turnError.toTurnErrorUi(),
+                    onAction = { action ->
+                        messageListItemArgs.callbacks.onTurnErrorAction(turnError.id, action)
+                    },
+                    onDismiss = {
+                        messageListItemArgs.callbacks.onTurnErrorDismiss(turnError.id)
+                    },
+                )
+            }
         }
     }
 }

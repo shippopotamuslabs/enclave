@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.Dp
 import com.browntowndev.enclave.feature.chat.ChatMessage
 import com.browntowndev.enclave.feature.chat.ChatModeUi
+import com.browntowndev.enclave.feature.chat.ChatNotice
 import com.browntowndev.enclave.feature.chat.ToolCallBannerUi
 
 /**
@@ -33,6 +34,7 @@ internal fun MessageListRow(
     activeTurnMessageHeightKeys: List<String>,
     verticalContentPadding: Dp,
     itemSpacing: Dp,
+    turnError: ChatNotice? = null,
 ) {
     val heightKey = message.messageListHeightKey()
     Column {
@@ -47,6 +49,7 @@ internal fun MessageListRow(
                 chatMode = chatMode,
                 callbacks = callbacks,
                 isPreview = isPreview,
+                turnError = turnError,
             ),
             modifier = rememberHeightTrackingModifier(heightKey = heightKey, heightTracker = heightTracker),
         )

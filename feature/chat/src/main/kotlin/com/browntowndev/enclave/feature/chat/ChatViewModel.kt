@@ -320,6 +320,17 @@ class ChatViewModel
                     // ENC-1073: enrol freshly detected failure notices into
                     // the FIFO queue the snackbar host drains.
                     if (reduceResult.newNotices.isNotEmpty()) {
+                        reduceResult.newNotices.forEach { notice ->
+                            val correlationId = notice.correlationId
+                            if (notice.kind == com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind.UNKNOWN &&
+                                correlationId != null
+                            ) {
+                                loggingPort.error(
+                                    "ChatTurnError",
+                                    "Unknown chat turn failure Reference: $correlationId",
+                                )
+                            }
+                        }
                         _noticeQueue.value = ChatNoticeQueue.enqueue(_noticeQueue.value, reduceResult.newNotices)
                     }
                     ReduceAccumulator(

@@ -152,18 +152,12 @@ internal class ChatMessageProjector {
         message: Message,
         activeMessagesMap: Map<MessageId, MessageSnapshot>,
     ): Boolean =
-        // Session set: blank failed rows seen live this session.
         (message.id in failedBlankMessageIds && message.content.text.isBlank()) ||
-            // Stateless blank rows: a persisted COMPLETE non-user row with no
-            // text and no transcript content, absent from the live snapshot
-            // map. PROCESSING/THINKING placeholders are blank too but stay.
             (message.role != Role.USER &&
                 message.messageState == MessageState.COMPLETE &&
                 message.id !in activeMessagesMap &&
                 message.content.text.isBlank() &&
-                message.transcriptSegments.all { it.isBlankText() }) ||
-            // Safety-blocked rows never render in the transcript.
-            (message.role != Role.USER && message.content.text.startsWith("[Blocked:"))
+                message.transcriptSegments.all { it.isBlankText() })
 
     private fun computeHandoffReady(
         dbMessages: List<Message>,
@@ -204,16 +198,11 @@ internal class ChatMessageProjector {
         val kind =
             snapshot.failureKind
                 ?: snapshot.failureErrorCategory?.let(ChatInferenceErrorCopyMapper::kindForCategory)
-                // Safety-blocked turns carry no failure kind; surface the
-                // plain GENERIC copy instead of the raw blocked text.
-                ?: ChatInferenceFailureKind.GENERIC.takeIf { snapshot.content.startsWith("[Blocked:") }
                 ?: return
-        if (snapshot.content.isBlank() && snapshot.thinkingRaw.isBlank()) {
+        val hasPartialOutput = snapshot.content.isNotBlank()
+        if (!hasPartialOutput && snapshot.thinkingRaw.isBlank()) {
             failedBlankMessageIds.add(messageId)
         }
-        // One notice per turn: council seats can fail several snapshots for
-        // the same user message. Fall back to per-message dedupe when no
-        // user row exists.
         val latestUserMessage =
             dbMessages
                 .filter { it.role == Role.USER }
@@ -230,6 +219,9 @@ internal class ChatMessageProjector {
                 id = nextNoticeId++,
                 kind = kind,
                 retryText = latestUserMessage?.content?.text,
+                targetMessageId = if (hasPartialOutput) messageId.value else latestUserMessage?.id?.value,
+                isPartialStream = hasPartialOutput,
+                correlationId = snapshot.failureCorrelationId,
             ),
         )
     }
