@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
+import com.browntowndev.enclave.feature.chat.mapping.ChatTurnErrorAction
 
 /**
  * Compact status row shown under a user bubble or partial response when its turn failed.
@@ -30,7 +31,7 @@ import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 @Composable
 fun FailedTurnMessageStatus(
     label: String,
-    onRetry: () -> Unit,
+    onRetry: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val colors = EnclaveThemeAccessor.colors
@@ -52,28 +53,30 @@ fun FailedTurnMessageStatus(
             color = colors.error,
             modifier = Modifier.weight(1f, fill = false),
         )
-        Row(
-            modifier =
-                Modifier
-                    .minimumInteractiveComponentSize()
-                    .clip(EnclaveThemeAccessor.shapes.pillShape)
-                    .clickable(role = Role.Button, onClick = onRetry)
-                    .padding(horizontal = ShippopotamusSpacing.s8, vertical = ShippopotamusSpacing.s4),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Refresh,
-                contentDescription = null,
-                tint = colors.accent,
-                modifier = Modifier.size(14.dp),
-            )
-            Text(
-                text = ChatTurnErrorAction.RETRY.label(),
-                style = typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = colors.accent,
-            )
+        if (onRetry != null) {
+            Row(
+                modifier =
+                    Modifier
+                        .minimumInteractiveComponentSize()
+                        .clip(EnclaveThemeAccessor.shapes.pillShape)
+                        .clickable(role = Role.Button, onClick = onRetry)
+                        .padding(horizontal = ShippopotamusSpacing.s8, vertical = ShippopotamusSpacing.s4),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Refresh,
+                    contentDescription = null,
+                    tint = colors.accent,
+                    modifier = Modifier.size(14.dp),
+                )
+                Text(
+                    text = ChatTurnErrorAction.RETRY.label(),
+                    style = typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.accent,
+                )
+            }
         }
     }
 }

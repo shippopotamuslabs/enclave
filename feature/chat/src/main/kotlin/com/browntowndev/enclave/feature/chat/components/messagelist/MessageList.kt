@@ -26,10 +26,10 @@ import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.feature.chat.ArtifactCardUiModel
 import com.browntowndev.enclave.feature.chat.ChatMessage
 import com.browntowndev.enclave.feature.chat.ChatModeUi
-import com.browntowndev.enclave.feature.chat.ChatNotice
 import com.browntowndev.enclave.feature.chat.MessageRole
 import com.browntowndev.enclave.feature.chat.ToolCallBannerUi
-import com.browntowndev.enclave.feature.chat.components.error.ChatTurnErrorAction
+import com.browntowndev.enclave.feature.chat.components.error.ChatTurnErrorRowUi
+import com.browntowndev.enclave.feature.chat.mapping.ChatTurnErrorAction
 import kotlinx.coroutines.launch
 
 // ~2–3 message rows ahead/behind at typical density; avoids retaining ~30 screens off-screen.
@@ -72,7 +72,7 @@ fun MessageList(
     onShareClick: (String) -> Unit = {},
     onStatsClick: (String) -> Unit = {},
     onCouncilSeatClick: ((com.browntowndev.enclave.feature.chat.PipelineStepUi) -> Unit)? = null,
-    turnErrors: List<ChatNotice> = emptyList(),
+    turnErrorsByMessageId: Map<String, ChatTurnErrorRowUi> = emptyMap(),
     onTurnErrorAction: (Long, ChatTurnErrorAction) -> Unit = { _, _ -> },
     onTurnErrorDismiss: (Long) -> Unit = {},
 ) {
@@ -148,7 +148,7 @@ fun MessageList(
             isPausedTts = isPausedTts,
             chatMode = chatMode,
             callbacks = callbacks,
-            turnErrors = turnErrors,
+            turnErrorsByMessageId = turnErrorsByMessageId,
             isPreview = isPreview,
         )
     }
@@ -205,11 +205,10 @@ private fun MessageListContent(
     isPausedTts: Boolean,
     chatMode: ChatModeUi,
     callbacks: MessageListCallbacks,
-    turnErrors: List<ChatNotice>,
+    turnErrorsByMessageId: Map<String, ChatTurnErrorRowUi>,
     isPreview: Boolean,
 ) {
     val heightTracker = remember(chatId) { MessageListHeightTracker() }
-    val turnErrorsByMessageId = remember(turnErrors) { turnErrors.mapNotNull { n -> n.targetMessageId?.let { it to n } }.toMap() }
     Box(
         modifier =
             modifier

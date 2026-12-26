@@ -251,15 +251,13 @@ class ChatViewModelSendHappyPathTest {
                             ),
                     ),
                 )
-            val snackbar = async { viewModel.chatErrorMessages.first() }
-
             viewModel.onInputChange("oversized prompt")
             viewModel.onSendMessage()
             advanceTimeBy(ChatTurnTiming.ASSISTANT_PLACEHOLDER_DELAY_MS)
-
-            assertEquals(R.string.chat_prompt_too_large, snackbar.await())
             advanceUntilIdle()
+
             assertEquals("oversized prompt", viewModel.uiState.value.inputText)
+            assertTrue(viewModel.chatErrorMessagesChannel().tryReceive().isFailure)
             collectJob.cancel()
         }
 

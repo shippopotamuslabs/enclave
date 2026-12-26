@@ -121,7 +121,10 @@ internal fun androidx.compose.foundation.layout.ColumnScope.ChatMessageArea(
             onNavigateToSettings = callbacks.onNavigateToSettings,
             onStatsClick = callbacks.onStatsClick,
             onCouncilSeatClick = callbacks.onCouncilSeatClick,
-            turnErrors = uiState.pendingNotices,
+            turnErrorsByMessageId =
+                uiState.pendingNotices
+                    .mapNotNull { notice -> notice.targetMessageId?.let { it to notice.toRowUi() } }
+                    .toMap(),
             onTurnErrorAction = callbacks.onTurnErrorAction,
             onTurnErrorDismiss = callbacks.onTurnErrorDismiss,
         )

@@ -2,7 +2,7 @@ package com.browntowndev.enclave.feature.chat.mapping
 
 import com.browntowndev.enclave.domain.model.chat.ChatInferenceErrorCategory
 import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
-import com.browntowndev.enclave.feature.chat.components.error.ChatTurnErrorAction
+import com.browntowndev.enclave.feature.chat.mapping.ChatTurnErrorAction
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -23,6 +23,15 @@ class ChatInferenceErrorCopyMapperTest {
             assertFalse(copy.title.contains("upstream_error"), kind.name)
             assertFalse(copy.title.contains("Agent loop failed"), kind.name)
         }
+    }
+
+    @Test
+    fun `only UNKNOWN promises a correlation reference below`() {
+        assertTrue(ChatInferenceErrorCopyMapper.copyFor(ChatInferenceFailureKind.UNKNOWN).body.contains("reference below"))
+        assertFalse(ChatInferenceErrorCopyMapper.copyFor(ChatInferenceFailureKind.GENERIC).body.contains("reference below"))
+        assertFalse(
+            ChatInferenceErrorCopyMapper.copyFor(ChatInferenceFailureKind.AGENT_INTERNAL).body.contains("reference below"),
+        )
     }
 
     @Test

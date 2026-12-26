@@ -19,7 +19,6 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.feature.chat.ChatMessage
 import com.browntowndev.enclave.feature.chat.ChatModeUi
-import com.browntowndev.enclave.feature.chat.ChatNotice
 import com.browntowndev.enclave.feature.chat.IndicatorState
 import com.browntowndev.enclave.feature.chat.MessageRole
 import com.browntowndev.enclave.feature.chat.ToolCallBannerUi
@@ -27,10 +26,11 @@ import com.browntowndev.enclave.feature.chat.TranscriptSegmentUi
 import com.browntowndev.enclave.feature.chat.components.GeneratingIndicator
 import com.browntowndev.enclave.feature.chat.components.assistantresponse.AssistantResponse
 import com.browntowndev.enclave.feature.chat.components.detailbottomsheet.ThinkingDetailsBottomSheet
-import com.browntowndev.enclave.feature.chat.components.error.ChatTurnErrorAction
+import com.browntowndev.enclave.feature.chat.components.error.ChatTurnErrorRowUi
 import com.browntowndev.enclave.feature.chat.components.error.ChatTurnErrorSurface
 import com.browntowndev.enclave.feature.chat.components.error.FailedTurnMessageStatus
 import com.browntowndev.enclave.feature.chat.components.messagebubble.MessageBubble
+import com.browntowndev.enclave.feature.chat.mapping.ChatTurnErrorAction
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.seconds
 
@@ -66,7 +66,7 @@ internal data class MessageListItemArgs(
     val chatMode: ChatModeUi,
     val callbacks: MessageListCallbacks,
     val isPreview: Boolean,
-    val turnError: ChatNotice? = null,
+    val turnError: ChatTurnErrorRowUi? = null,
 )
 
 // ENC-943 (LongMethod, 62 lines): Compose screen body: declarative layout in reading order.; grouping rejected: extracting would fragment the declarative reading order.
@@ -138,28 +138,48 @@ internal fun MessageListItem(
             )
         }
 
-        val turnError = messageListItemArgs.turnError
-        if (turnError != null) {
-            FailedTurnMessageStatus(
-                label = if (turnError.isPartialStream) "Response stopped early" else "Not sent",
-                onRetry = {
-                    messageListItemArgs.callbacks.onTurnErrorAction(turnError.id, ChatTurnErrorAction.RETRY)
-                },
-                modifier = Modifier.padding(top = ShippopotamusSpacing.s4),
+        messageListItemArgs.turnError?.let { turnError ->
+            MessageListTurnErrorBlock(
+                turnError = turnError,
+                callbacks = messageListItemArgs.callbacks,
             )
-            if (!turnError.cardDismissed) {
-                Spacer(modifier = Modifier.height(ShippopotamusSpacing.s8))
-                ChatTurnErrorSurface(
-                    error = turnError.toTurnErrorUi(),
-                    onAction = { action ->
-                        messageListItemArgs.callbacks.onTurnErrorAction(turnError.id, action)
-                    },
-                    onDismiss = {
-                        messageListItemArgs.callbacks.onTurnErrorDismiss(turnError.id)
-                    },
-                )
+        }
+    }
+}
+
+@Composable
+private fun MessageListTurnErrorBlock(
+    turnError: ChatTurnErrorRowUi,
+    callbacks: MessageListCallbacks,
+) {
+    val onRetry =
+        remember(turnError.noticeId, turnError.canRetry, callbacks) {
+            if (turnError.canRetry) {
+                { callbacks.onTurnErrorAction(turnError.noticeId, ChatTurnErrorAction.RETRY) }
+            } else {
+                null
             }
         }
+    val onAction =
+        remember(turnError.noticeId, callbacks) {
+            { action: ChatTurnErrorAction -> callbacks.onTurnErrorAction(turnError.noticeId, action) }
+        }
+    val onDismiss =
+        remember(turnError.noticeId, callbacks) {
+            { callbacks.onTurnErrorDismiss(turnError.noticeId) }
+        }
+    FailedTurnMessageStatus(
+        label = turnError.statusLabel,
+        onRetry = onRetry,
+        modifier = Modifier.padding(top = ShippopotamusSpacing.s4),
+    )
+    if (turnError.cardVisible) {
+        Spacer(modifier = Modifier.height(ShippopotamusSpacing.s8))
+        ChatTurnErrorSurface(
+            error = turnError.error,
+            onAction = onAction,
+            onDismiss = onDismiss,
+        )
     }
 }
 

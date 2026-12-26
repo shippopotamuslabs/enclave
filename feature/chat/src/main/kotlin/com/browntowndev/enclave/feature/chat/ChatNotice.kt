@@ -1,12 +1,13 @@
 package com.browntowndev.enclave.feature.chat
 
 import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
-import com.browntowndev.enclave.feature.chat.components.error.ChatTurnErrorAction
+import com.browntowndev.enclave.feature.chat.components.error.ChatTurnErrorRowUi
 import com.browntowndev.enclave.feature.chat.components.error.ChatTurnErrorUi
 import com.browntowndev.enclave.feature.chat.mapping.ChatInferenceErrorCopyMapper
+import com.browntowndev.enclave.feature.chat.mapping.ChatTurnErrorAction
 
 /**
- * Transient turn-level failure notice rendered inline on the failed turn.
+ * Transient turn-level failure notice queued by the ViewModel and projected into [ChatTurnErrorRowUi].
  * Never persisted to message storage and never appended as a chat message.
  */
 data class ChatNotice(
@@ -19,7 +20,6 @@ data class ChatNotice(
     val isPartialStream: Boolean = false,
     val correlationId: String? = null,
     val cardDismissed: Boolean = false,
-    val kind: ChatInferenceFailureKind = ChatInferenceFailureKind.UNKNOWN,
 ) {
     fun toTurnErrorUi(): ChatTurnErrorUi =
         ChatTurnErrorUi(
@@ -28,6 +28,15 @@ data class ChatNotice(
             body = body,
             primaryAction = action,
             correlationId = correlationId,
+        )
+
+    fun toRowUi(): ChatTurnErrorRowUi =
+        ChatTurnErrorRowUi(
+            noticeId = id,
+            statusLabel = if (isPartialStream) "Response stopped early" else "Not sent",
+            canRetry = retryText != null && action != null,
+            cardVisible = !cardDismissed,
+            error = toTurnErrorUi(),
         )
 }
 
@@ -41,6 +50,7 @@ object ChatNoticeMapper {
     fun actionFor(kind: ChatInferenceFailureKind): ChatTurnErrorAction? =
         ChatInferenceErrorCopyMapper.copyFor(kind).action
 
+    // ENC-1113 (LongParameterList, 6 params): flat factory preserves named-arg call sites across projector and tests.
     @Suppress("LongParameterList")
     fun noticeFor(
         id: Long,
@@ -51,31 +61,22 @@ object ChatNoticeMapper {
         correlationId: String? = null,
     ): ChatNotice {
         val normalizedRetryText = retryText?.takeIf { it.isNotBlank() }
-        val mappedAction = actionFor(kind)
+        val copy = ChatInferenceErrorCopyMapper.copyFor(kind, isPartialStream = isPartialStream)
         val effectiveAction =
-            if (mappedAction == ChatTurnErrorAction.RETRY && normalizedRetryText == null) {
+            if (copy.action == ChatTurnErrorAction.RETRY && normalizedRetryText == null) {
                 null
             } else {
-                mappedAction
-            }
-        val title =
-            if (isPartialStream) "The response didn't finish" else titleFor(kind)
-        val body =
-            if (isPartialStream) {
-                "Retry to send your message again. Your partial text stays above."
-            } else {
-                bodyFor(kind)
+                copy.action
             }
         return ChatNotice(
             id = id,
-            title = title,
-            body = body,
+            title = copy.title,
+            body = copy.body,
             action = effectiveAction,
             retryText = normalizedRetryText,
             targetMessageId = targetMessageId,
             isPartialStream = isPartialStream,
             correlationId = correlationId,
-            kind = kind,
         )
     }
 }

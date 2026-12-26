@@ -21,6 +21,7 @@ import com.browntowndev.enclave.domain.util.telemetry.CorrelationIdGenerator
  */
 object ChatInferenceErrorClassifier {
     private const val MAX_CAUSE_CHAIN_DEPTH = 32
+    private const val HTTP_INTERNAL_SERVER_ERROR = 500
 
     data class Failure(
         val category: ChatInferenceErrorCategory,
@@ -57,7 +58,7 @@ object ChatInferenceErrorClassifier {
                         return failureForAgentKind(current.kind, current.correlationId, correlationIdFactory)
                     }
                 }
-                else -> classifySingle(current, correlationIdFactory)?.let { return it }
+                else -> classifySingle(current)?.let { return it }
             }
             current = current.cause
             depth++
@@ -82,10 +83,7 @@ object ChatInferenceErrorClassifier {
         }
     }
 
-    private fun classifySingle(
-        error: Throwable,
-        correlationIdFactory: () -> String,
-    ): Failure? =
+    private fun classifySingle(error: Throwable): Failure? =
         when (error) {
             is InferenceBusyException ->
                 Failure(ChatInferenceErrorCategory.BUSY, ChatInferenceFailureKind.BUSY)
@@ -93,7 +91,7 @@ object ChatInferenceErrorClassifier {
                 Failure(ChatInferenceErrorCategory.DECRYPT_FAILURE, ChatInferenceFailureKind.DECRYPT_FAILURE)
             is InferenceModelNotConfiguredException ->
                 Failure(ChatInferenceErrorCategory.AUTH_FAILURE, ChatInferenceFailureKind.CREDENTIAL_VAULT_REQUIRED)
-            is ProvidedInferenceException -> classifyProvidedError(error, correlationIdFactory)
+            is ProvidedInferenceException -> classifyProvidedError(error)
             is InferenceIOException ->
                 Failure(ChatInferenceErrorCategory.TRANSPORT_FAILURE, ChatInferenceFailureKind.NETWORK_OFFLINE)
             else -> null
@@ -101,8 +99,7 @@ object ChatInferenceErrorClassifier {
 
     private fun classifyProvidedError(
         error: ProvidedInferenceException,
-        correlationIdFactory: () -> String,
-    ): Failure =
+    ): Failure? =
         when (error) {
             is ProvidedInferenceException.Unauthenticated ->
                 Failure(ChatInferenceErrorCategory.AUTH_FAILURE, ChatInferenceFailureKind.UNAUTHENTICATED)
@@ -114,13 +111,10 @@ object ChatInferenceErrorClassifier {
                 Failure(ChatInferenceErrorCategory.RATE_LIMITED, ChatInferenceFailureKind.RATE_LIMITED)
             is ProvidedInferenceException.StreamEndedUnexpectedly ->
                 Failure(ChatInferenceErrorCategory.TRANSPORT_FAILURE, ChatInferenceFailureKind.TRANSPORT_FAILURE)
-            is ProvidedInferenceException.Upstream -> classifyUpstreamStatus(error.status, correlationIdFactory)
+            is ProvidedInferenceException.Upstream -> classifyUpstreamStatus(error.status)
         }
 
-    private fun classifyUpstreamStatus(
-        status: Int,
-        correlationIdFactory: () -> String,
-    ): Failure =
+    private fun classifyUpstreamStatus(status: Int): Failure? =
         when (status) {
             ModelApiTransportHeuristics.HTTP_UNAUTHORIZED ->
                 Failure(ChatInferenceErrorCategory.AUTH_FAILURE, ChatInferenceFailureKind.AUTH_FAILURE)
@@ -133,17 +127,13 @@ object ChatInferenceErrorClassifier {
             ModelApiTransportHeuristics.HTTP_BAD_REQUEST ->
                 Failure(ChatInferenceErrorCategory.INVALID_REQUEST, ChatInferenceFailureKind.INVALID_REQUEST)
             ModelApiTransportHeuristics.HTTP_REQUEST_TIMEOUT,
+            HTTP_INTERNAL_SERVER_ERROR,
             ModelApiTransportHeuristics.HTTP_BAD_GATEWAY,
             ModelApiTransportHeuristics.HTTP_SERVICE_UNAVAILABLE,
             ModelApiTransportHeuristics.HTTP_GATEWAY_TIMEOUT,
             ->
                 Failure(ChatInferenceErrorCategory.PROVIDER_UNAVAILABLE, ChatInferenceFailureKind.PROVIDER_UNAVAILABLE)
-            else ->
-                Failure(
-                    category = ChatInferenceErrorCategory.GENERIC,
-                    kind = ChatInferenceFailureKind.UNKNOWN,
-                    correlationId = correlationIdFactory(),
-                )
+            else -> null
         }
 
     private fun failureForAgentKind(

@@ -575,7 +575,47 @@ class ChatMessageProjectorTest {
         assertEquals(listOf(userId), result.messages.map { it.id })
         val notice = localProjector.drainNotices().single()
         assertEquals("That action was blocked", notice.title)
-        assertEquals(com.browntowndev.enclave.feature.chat.components.error.ChatTurnErrorAction.RETRY, notice.action)
+        assertEquals(com.browntowndev.enclave.feature.chat.mapping.ChatTurnErrorAction.RETRY, notice.action)
+        assertEquals(userId.value, notice.targetMessageId)
+    }
+
+    @Test
+    fun `blank failure with no user row defers notice until user row arrives`() {
+        val localProjector = ChatMessageProjector()
+        val chatId = ChatId("chat-defer")
+        val userId = MessageId("user-defer")
+        val assistantId = MessageId("assistant-defer")
+        val snapshot =
+            AccumulatedMessages(
+                messages =
+                    mapOf(
+                        assistantId to
+                            MessageSnapshot(
+                                messageId = assistantId,
+                                modelType = ModelType.DEFAULT,
+                                content = "",
+                                thinkingRaw = "",
+                                messageState = MessageState.COMPLETE,
+                                failureErrorCategory = ChatInferenceErrorCategory.PROVIDER_UNAVAILABLE,
+                                failureKind = ChatInferenceFailureKind.PROVIDER_UNAVAILABLE,
+                            ),
+                    ),
+            )
+
+        localProjector.project(emptyList(), snapshot, ActiveChatTurnKey(chatId, assistantId))
+        assertTrue(localProjector.drainNotices().isEmpty())
+
+        val userRow =
+            Message(
+                id = userId,
+                chatId = chatId,
+                role = Role.USER,
+                content = Content("Hello"),
+                messageState = MessageState.COMPLETE,
+                createdAt = 1L,
+            )
+        localProjector.project(listOf(userRow), snapshot, ActiveChatTurnKey(chatId, assistantId))
+        val notice = localProjector.drainNotices().single()
         assertEquals(userId.value, notice.targetMessageId)
     }
 }

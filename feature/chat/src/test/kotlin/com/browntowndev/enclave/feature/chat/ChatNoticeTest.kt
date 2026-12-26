@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.feature.chat
 
 import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
-import com.browntowndev.enclave.feature.chat.components.error.ChatTurnErrorAction
+import com.browntowndev.enclave.feature.chat.mapping.ChatTurnErrorAction
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -76,5 +76,32 @@ class ChatNoticeTest {
             ChatTurnErrorAction.RETRY,
             ChatNoticeMapper.noticeFor(3L, ChatInferenceFailureKind.GENERIC, "try again").action,
         )
+    }
+
+    @Test
+    fun `partial stream preserves non-retry action copy and unknown reference copy`() {
+        val allowance =
+            ChatNoticeMapper.noticeFor(
+                id = 10L,
+                kind = ChatInferenceFailureKind.ALLOWANCE_EXHAUSTED,
+                retryText = "hi",
+                isPartialStream = true,
+            )
+        assertEquals("Monthly cloud limit reached", allowance.title)
+        assertEquals(ChatTurnErrorAction.UPGRADE, allowance.action)
+        assertTrue(allowance.body.contains("Upgrade your plan"))
+        assertTrue(allowance.body.contains("partial text stays above"))
+
+        val unknown =
+            ChatNoticeMapper.noticeFor(
+                id = 11L,
+                kind = ChatInferenceFailureKind.UNKNOWN,
+                retryText = "hi",
+                isPartialStream = true,
+                correlationId = "ABCD-2345",
+            )
+        assertTrue(unknown.body.contains("share the reference below"))
+        assertTrue(unknown.body.contains("partial text stays above"))
+        assertEquals("ABCD-2345", unknown.correlationId)
     }
 }

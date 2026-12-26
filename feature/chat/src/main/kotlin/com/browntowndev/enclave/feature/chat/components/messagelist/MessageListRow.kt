@@ -5,8 +5,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.Dp
 import com.browntowndev.enclave.feature.chat.ChatMessage
 import com.browntowndev.enclave.feature.chat.ChatModeUi
-import com.browntowndev.enclave.feature.chat.ChatNotice
 import com.browntowndev.enclave.feature.chat.ToolCallBannerUi
+import com.browntowndev.enclave.feature.chat.components.error.ChatTurnErrorRowUi
 
 /**
  * One message-list row: the message item plus, on the last row of a chat with
@@ -34,7 +34,7 @@ internal fun MessageListRow(
     activeTurnMessageHeightKeys: List<String>,
     verticalContentPadding: Dp,
     itemSpacing: Dp,
-    turnError: ChatNotice? = null,
+    turnError: ChatTurnErrorRowUi? = null,
 ) {
     val heightKey = message.messageListHeightKey()
     Column {

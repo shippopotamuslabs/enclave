@@ -145,7 +145,8 @@ ratifies it.
 
 ## 4. Locked specs (preserve exactly)
 
-**Chat.** `ChatScreen` owns its `Scaffold` (`ChatTopBar`, local `SnackbarHost`,
+**Chat.** `ChatScreen` owns its `Scaffold` (`ChatTopBar`, inline turn error surface
+replacing the former local `SnackbarHost` per ENC-1113,
 `contentWindowInsets = WindowInsets(0)`; IME pattern in `ARCHITECTURE_RULES.md`).
 Top bar: left menu → History (callback), center "Enclave" + `ModeBadge` only in
 Crew/Think mode, right new-chat → `viewModel.createNewChat()`. `MessageList` is

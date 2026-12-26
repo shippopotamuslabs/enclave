@@ -15,15 +15,18 @@ import com.browntowndev.enclave.application.services.chat.DirectChatInferenceExe
 import com.browntowndev.enclave.application.usecase.chat.CancelChatInferenceUseCase
 import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressPersister
 import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressSession
+import com.browntowndev.enclave.application.usecase.chat.ChatInferenceErrorClassifier
 import com.browntowndev.enclave.application.usecase.chat.PublishActiveChatTurnSnapshotUseCase
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.notifications.ForegroundNotificationChannels
 import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.Mode
 import com.browntowndev.enclave.domain.model.error.ActiveModelConfigurationDecryptException
+import com.browntowndev.enclave.domain.model.error.AgentFailureException
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CancellationException
@@ -268,17 +271,30 @@ class ChatInferenceService : Service() {
         error: Throwable,
         systemError: Boolean,
     ) {
-        if (systemError) {
-            loggingPort.error(TAG, "Inference failed in service due to system error", error)
-        } else {
-            loggingPort.error(TAG, "Inference failed in service", error)
-        }
-        val failure =
-            if (systemError) {
-                MessageGenerationState.Failed(RuntimeException(error), effectiveModelType)
+        val rawError = if (systemError) RuntimeException(error) else error
+        val classified = ChatInferenceErrorClassifier.classify(rawError)
+        val failureError =
+            if (classified.kind == ChatInferenceFailureKind.UNKNOWN && classified.correlationId != null) {
+                loggingPort.error(
+                    TAG,
+                    "Unknown chat turn failure Reference: ${classified.correlationId}",
+                    error,
+                )
+                AgentFailureException(
+                    kind = ChatInferenceFailureKind.UNKNOWN,
+                    message = rawError.message ?: "Unknown failure",
+                    correlationId = classified.correlationId,
+                    cause = rawError,
+                )
             } else {
-                MessageGenerationState.Failed(error, effectiveModelType)
+                if (systemError) {
+                    loggingPort.error(TAG, "Inference failed in service due to system error", error)
+                } else {
+                    loggingPort.error(TAG, "Inference failed in service", error)
+                }
+                rawError
             }
+        val failure = MessageGenerationState.Failed(failureError, effectiveModelType)
         publishFailureState(
             chatId = startInferenceArgs.chatId,
             assistantMessageId = startInferenceArgs.assistantMessageId,

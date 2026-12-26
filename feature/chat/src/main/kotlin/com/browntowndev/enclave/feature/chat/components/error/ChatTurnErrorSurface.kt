@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,13 +38,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusComponentMetrics
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.feature.chat.CHAT_UNCONFIGURED_CTA
-
-enum class ChatTurnErrorAction {
-    OPEN_SETTINGS,
-    PICK_ANOTHER_MODEL,
-    RETRY,
-    UPGRADE,
-}
+import com.browntowndev.enclave.feature.chat.mapping.ChatTurnErrorAction
 
 fun ChatTurnErrorAction.label(): String =
     when (this) {
@@ -59,6 +54,16 @@ data class ChatTurnErrorUi(
     val body: String,
     val primaryAction: ChatTurnErrorAction? = null,
     val correlationId: String? = null,
+)
+
+/** Row-level UI model passed to the message list so ViewModel queue state stays out of composables. */
+@Immutable
+data class ChatTurnErrorRowUi(
+    val noticeId: Long,
+    val statusLabel: String,
+    val canRetry: Boolean,
+    val cardVisible: Boolean,
+    val error: ChatTurnErrorUi,
 )
 
 /**

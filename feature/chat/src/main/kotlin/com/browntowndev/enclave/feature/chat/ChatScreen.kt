@@ -11,7 +11,7 @@ import androidx.compose.ui.Modifier
 import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackActions
 import com.browntowndev.enclave.feature.chat.components.StreamingResponseHapticEffect
 import com.browntowndev.enclave.feature.chat.components.detailbottomsheet.ProvideDetailBottomSheet
-import com.browntowndev.enclave.feature.chat.components.error.ChatTurnErrorAction
+import com.browntowndev.enclave.feature.chat.mapping.ChatTurnErrorAction
 
 // ENC-943 (LongMethod, 64 lines): Compose screen body: declarative layout in reading order.; grouping rejected: extracting would fragment the declarative reading order.
 @Suppress("LongParameterList", "LongMethod")

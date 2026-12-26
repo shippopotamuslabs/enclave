@@ -2,7 +2,7 @@ package com.browntowndev.enclave.feature.chat.components.messagelist
 
 import androidx.compose.runtime.Immutable
 import com.browntowndev.enclave.feature.chat.ArtifactCardUiModel
-import com.browntowndev.enclave.feature.chat.components.error.ChatTurnErrorAction
+import com.browntowndev.enclave.feature.chat.mapping.ChatTurnErrorAction
 
 @Immutable
 internal data class MessageListCallbacks(

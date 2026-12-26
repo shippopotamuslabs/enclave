@@ -2,7 +2,6 @@ package com.browntowndev.enclave.feature.chat.mapping
 
 import com.browntowndev.enclave.domain.model.chat.ChatInferenceErrorCategory
 import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
-import com.browntowndev.enclave.feature.chat.components.error.ChatTurnErrorAction
 
 /**
  * Presentation copy and primary action for every typed chat inference failure.
@@ -19,7 +18,17 @@ object ChatInferenceErrorCopyMapper {
         val action: ChatTurnErrorAction? = null,
     )
 
+    private const val MODEL_STOPPED_TITLE = "The response didn't finish"
+    private const val PARTIAL_TEXT_NOTE = " Your partial text stays above."
+
     private val GENERIC_COPY =
+        Copy(
+            title = "Something went wrong",
+            body = "Retry your message to try again.",
+            action = ChatTurnErrorAction.RETRY,
+        )
+
+    private val UNKNOWN_COPY =
         Copy(
             title = "Something went wrong",
             body = "Retry your message. If it keeps happening, share the reference below.",
@@ -50,7 +59,7 @@ object ChatInferenceErrorCopyMapper {
     private val COPY_BY_KIND: Map<ChatInferenceFailureKind, Copy> =
         mapOf(
             ChatInferenceFailureKind.GENERIC to GENERIC_COPY,
-            ChatInferenceFailureKind.UNKNOWN to GENERIC_COPY,
+            ChatInferenceFailureKind.UNKNOWN to UNKNOWN_COPY,
             ChatInferenceFailureKind.AGENT_INTERNAL to GENERIC_COPY,
             ChatInferenceFailureKind.CREDENTIAL_VAULT_REQUIRED to CREDENTIAL_COPY,
             ChatInferenceFailureKind.AUTH_FAILURE to CREDENTIAL_COPY,
@@ -120,7 +129,7 @@ object ChatInferenceErrorCopyMapper {
                 ),
             ChatInferenceFailureKind.MODEL_STOPPED to
                 Copy(
-                    title = "The response didn't finish",
+                    title = MODEL_STOPPED_TITLE,
                     body = "Retry to send your message again.",
                     action = ChatTurnErrorAction.RETRY,
                 ),
@@ -132,7 +141,25 @@ object ChatInferenceErrorCopyMapper {
                 ),
         )
 
-    fun copyFor(kind: ChatInferenceFailureKind): Copy = COPY_BY_KIND.getValue(kind)
+    fun copyFor(
+        kind: ChatInferenceFailureKind,
+        isPartialStream: Boolean = false,
+    ): Copy {
+        val base = COPY_BY_KIND.getValue(kind)
+        if (!isPartialStream) return base
+        return when (kind) {
+            ChatInferenceFailureKind.MODEL_STOPPED,
+            ChatInferenceFailureKind.TRANSPORT_FAILURE,
+            ChatInferenceFailureKind.NETWORK_OFFLINE,
+            ->
+                Copy(
+                    title = MODEL_STOPPED_TITLE,
+                    body = "Retry to send your message again.$PARTIAL_TEXT_NOTE",
+                    action = ChatTurnErrorAction.RETRY,
+                )
+            else -> base.copy(body = base.body + PARTIAL_TEXT_NOTE)
+        }
+    }
 
     fun kindForCategory(category: ChatInferenceErrorCategory): ChatInferenceFailureKind =
         category.failureKind

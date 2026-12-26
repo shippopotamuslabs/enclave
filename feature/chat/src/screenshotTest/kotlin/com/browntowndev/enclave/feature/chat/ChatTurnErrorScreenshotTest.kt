@@ -14,7 +14,7 @@ import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.feature.chat.components.error.ChatTurnErrorAction
+import com.browntowndev.enclave.feature.chat.mapping.ChatTurnErrorAction
 import com.browntowndev.enclave.feature.chat.components.error.ChatTurnErrorSurface
 import com.browntowndev.enclave.feature.chat.components.error.ChatTurnErrorUi
 import com.browntowndev.enclave.feature.chat.components.error.FailedTurnMessageStatus

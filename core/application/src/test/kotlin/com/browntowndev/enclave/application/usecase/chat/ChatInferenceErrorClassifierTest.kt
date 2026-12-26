@@ -199,4 +199,19 @@ class ChatInferenceErrorClassifierTest {
         val chars = Regex("^[${CorrelationIdGenerator.ALPHABET}]{4}-[${CorrelationIdGenerator.ALPHABET}]{4}$")
         assertTrue(chars.matches(correlationId), "Unexpected correlationId format: $correlationId")
     }
+
+    @Test
+    fun `http 500 maps to provider unavailable and unmapped inner status preserves outer fallback`() {
+        val fiveHundred = ChatInferenceErrorClassifier.classify(ProvidedInferenceException.Upstream(500, "boom"))
+        assertEquals(ChatInferenceFailureKind.PROVIDER_UNAVAILABLE, fiveHundred.kind)
+
+        val wrapped =
+            UpstreamProviderException(
+                message = "openrouter",
+                cause = ProvidedInferenceException.Upstream(418, "teapot"),
+            )
+        val fallback = ChatInferenceErrorClassifier.classify(wrapped)
+        assertEquals(ChatInferenceFailureKind.PROVIDER_UNAVAILABLE, fallback.kind)
+        assertNull(fallback.correlationId)
+    }
 }

@@ -207,6 +207,8 @@ internal class ChatMessageProjector {
             dbMessages
                 .filter { it.role == Role.USER }
                 .maxByOrNull { it.createdAt ?: Long.MIN_VALUE }
+        // Defer blank failures until the user row arrives so the inline error has a real anchor.
+        if (!hasPartialOutput && latestUserMessage == null) return
         val alreadyNotified =
             if (latestUserMessage != null) {
                 !notifiedTurnKeys.add(latestUserMessage.id)
