@@ -41,8 +41,7 @@ internal class DefaultModelSyncHandler(
             "deleted" to local.deleted,
         )
 
-    override fun isExpectedSkip(doc: DocumentSnapshot): Boolean =
-        resolveDefaultModelType(doc.id, doc.getBoolean("deleted") ?: false) == null
+    override fun isExpectedSkip(doc: DocumentSnapshot): Boolean = resolveDefaultModelType(doc.id) == null
 
     override fun fromFirestore(doc: DocumentSnapshot): DefaultModelEntity? {
         val ids = delegate.decodeIds(doc)

@@ -118,7 +118,7 @@ internal class ApiKeySyncHandler(
             )
         val decrypted =
             decryptResult.getOrElse { failure ->
-                if (failure is SensitivePersistenceLockedException || !ctx.cryptoManager.hasCachedKey()) {
+                if (failure is IllegalStateException || !ctx.cryptoManager.hasCachedKey()) {
                     throw SensitivePersistenceLockedException("Vault locked while decoding api_keys/$alias")
                         .also { it.initCause(failure) }
                 }

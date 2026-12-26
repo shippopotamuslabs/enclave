@@ -158,6 +158,17 @@ class UtilityModelSyncHandlerTest {
         every { doc.getString("utility_type") } returns "image_safety_classifier"
 
         assertNull(handler.fromFirestore(doc))
+        assertEquals(true, handler.isExpectedSkip(doc))
+
+        val missingTypeDoc = mockk<DocumentSnapshot>(relaxed = true)
+        every { missingTypeDoc.id } returns "missing-type-id"
+        every { missingTypeDoc.getString("utility_type") } returns null
+        assertEquals(false, handler.isExpectedSkip(missingTypeDoc))
+
+        val blankTypeDoc = mockk<DocumentSnapshot>(relaxed = true)
+        every { blankTypeDoc.id } returns "blank-type-id"
+        every { blankTypeDoc.getString("utility_type") } returns "  "
+        assertEquals(false, handler.isExpectedSkip(blankTypeDoc))
     }
 
     private fun createContext(utilityModelsDao: UtilityModelsDao): FirestoreSyncContext =

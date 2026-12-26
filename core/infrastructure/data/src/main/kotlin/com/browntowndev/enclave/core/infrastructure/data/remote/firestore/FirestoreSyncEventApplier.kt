@@ -135,24 +135,19 @@ internal class FirestoreSyncEventApplier(
                     data = doc.data,
                     eventDeviceId = originDeviceId,
                 )
-            reportOutcome(doc, outcome)
+            loggingPort.reportUpsertOutcome(
+                collectionPath = doc.collectionPath,
+                entityId = doc.entityId,
+                phase = "event apply",
+                outcome = outcome,
+            )
+            // Advances the sequence past a poison parent; reconciliation recovers
+            // dependent children if the parent failure was transient.
             if (outcome !is UpsertLocalOutcome.Applied) {
                 return false
             }
         }
         return true
-    }
-
-    private fun reportOutcome(
-        doc: ResolvedDocument,
-        outcome: UpsertLocalOutcome,
-    ) {
-        loggingPort.reportUpsertOutcome(
-            collectionPath = doc.collectionPath,
-            entityId = doc.entityId,
-            phase = "event apply",
-            outcome = outcome,
-        )
     }
 
     private suspend fun applyDelete(event: FirestoreSyncEvent) {
