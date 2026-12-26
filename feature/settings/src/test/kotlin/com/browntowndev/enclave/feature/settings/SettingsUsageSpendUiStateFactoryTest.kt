@@ -7,6 +7,7 @@ import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapp
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUiMapper
 import com.browntowndev.enclave.domain.model.inference.ProvidedMonthlyUsage
 import com.browntowndev.enclave.domain.model.inference.ProvidedMonthlyUsageResult
+import com.browntowndev.enclave.domain.model.telemetry.TelemetrySourceKind
 import com.browntowndev.enclave.domain.model.telemetry.UsagePeriod
 import com.browntowndev.enclave.domain.model.telemetry.UsageSpendSummary
 import com.browntowndev.enclave.feature.settings.usage.UsageSpendUiMapper
@@ -119,11 +120,15 @@ class SettingsUsageSpendUiStateFactoryTest {
     fun `ENC-578 meter fill counts settled plus reserved and clamps`() {
         val section = providedSuccess()
 
-        // ($12.5 + $3.25 settled + $0.75 reserved) / $50 = 0.33. The
-        // settled-only rows stay unchanged.
         val meter = requireNotNull(section.meter)
-        assertEquals(0.33f, meter.fillFraction, 0.0001f)
-        assertEquals("$16.5 of $50 this period", meter.headlineLabel)
+        assertEquals(0.33f, meter.totalFraction, 0.0001f)
+        assertEquals(0.315f, meter.settledFraction, 0.0001f)
+        assertEquals("$15.75 used of $50", meter.headlineLabel)
+        assertEquals("32%", meter.percentLabel)
+        assertEquals("Includes $0.75 held by a running session", meter.legendLabel)
+        assertEquals("FreeAccess · $50", meter.chipLabel)
+        assertEquals("$12.50", meter.tokensLabel)
+        assertEquals("$3.25", meter.computeLabel)
         assertEquals("$15.75", section.usedLabel)
         assertEquals("$0.75", section.reservedLabel)
         assertEquals(ProvidedUsageMeterStateUi.NORMAL, meter.state)
@@ -136,21 +141,24 @@ class SettingsUsageSpendUiStateFactoryTest {
                 reservedComputeMicroUsd = 0,
             )
         val overMeter = requireNotNull(overAllowance.meter)
-        assertEquals(1f, overMeter.fillFraction, 0.0001f)
-        assertEquals("$55 of $50 this period", overMeter.headlineLabel)
+        assertEquals(1f, overMeter.totalFraction, 0.0001f)
+        assertEquals(1f, overMeter.settledFraction, 0.0001f)
+        assertEquals("$55.00 used of $50", overMeter.headlineLabel)
+        assertEquals("100%", overMeter.percentLabel)
+        assertNull(overMeter.legendLabel)
     }
 
     @Test
-    fun `ENC-578 freeAccess labels calendar reset and Stripe labels renewal`() {
-        assertEquals("Resets Jan 1, 2027", requireNotNull(providedSuccess().meter).periodLabel)
+    fun `ENC-578 freeAccess and standard plans label the short reset date`() {
+        assertEquals("Resets Jan 1", requireNotNull(providedSuccess().meter).resetLabel)
         assertEquals(
-            "Renews Jan 15, 2027",
+            "Resets Jan 15",
             requireNotNull(
                 providedSuccess(
                     planKey = "standard",
                     periodEndMillis = stripePeriodEndMillis,
                 ).meter,
-            ).periodLabel,
+            ).resetLabel,
         )
     }
 
@@ -165,9 +173,11 @@ class SettingsUsageSpendUiStateFactoryTest {
             )
 
         val meter = requireNotNull(section.meter)
-        assertEquals(0.85f, meter.fillFraction, 0.0001f)
+        assertEquals(0.85f, meter.totalFraction, 0.0001f)
+        assertEquals(0.825f, meter.settledFraction, 0.0001f)
+        assertEquals("82%", meter.percentLabel)
         assertEquals(ProvidedUsageMeterStateUi.NEAR_CAP, meter.state)
-        assertEquals("You're near this period's limit.", meter.statusLabel)
+        assertEquals("Near your limit for this period.", meter.statusLabel)
     }
 
     @Test
@@ -180,11 +190,12 @@ class SettingsUsageSpendUiStateFactoryTest {
             )
 
         val meter = requireNotNull(section.meter)
-        assertEquals(1f, meter.fillFraction, 0.0001f)
+        assertEquals(1f, meter.totalFraction, 0.0001f)
+        assertEquals("98%", meter.percentLabel)
         assertEquals(ProvidedUsageMeterStateUi.EXHAUSTED, meter.state)
         assertEquals(
-            "Monthly inference allowance exhausted. " +
-                "Provided models and new cloud sessions pause until Jan 1, 2027.",
+            "Included usage is used up. New cloud chats and coding sessions " +
+                "pause until Jan 1. Your own keys still work.",
             meter.statusLabel,
         )
     }
@@ -200,9 +211,11 @@ class SettingsUsageSpendUiStateFactoryTest {
             )
 
         val meter = requireNotNull(section.meter)
-        assertEquals(0f, meter.fillFraction, 0.0001f)
+        assertEquals(0f, meter.totalFraction, 0.0001f)
+        assertEquals(0f, meter.settledFraction, 0.0001f)
+        assertEquals("0%", meter.percentLabel)
         assertEquals(ProvidedUsageMeterStateUi.NORMAL, meter.state)
-        assertEquals("$0 of $0 this period", meter.headlineLabel)
+        assertEquals("$0.00 used of $0", meter.headlineLabel)
     }
 
     @Test
@@ -216,9 +229,10 @@ class SettingsUsageSpendUiStateFactoryTest {
                     reservedComputeMicroUsd = 0,
                 ).meter,
             )
-        assertEquals(1f, withSpend.fillFraction, 0.0001f)
+        assertEquals(1f, withSpend.totalFraction, 0.0001f)
+        assertEquals("100%", withSpend.percentLabel)
         assertEquals(ProvidedUsageMeterStateUi.EXHAUSTED, withSpend.state)
-        assertEquals("$1 of $0 this period", withSpend.headlineLabel)
+        assertEquals("$1.00 used of $0", withSpend.headlineLabel)
 
         val negativeAllowance =
             requireNotNull(
@@ -229,7 +243,7 @@ class SettingsUsageSpendUiStateFactoryTest {
                     reservedComputeMicroUsd = 0,
                 ).meter,
             )
-        assertEquals(1f, negativeAllowance.fillFraction, 0.0001f)
+        assertEquals(1f, negativeAllowance.totalFraction, 0.0001f)
         assertEquals(ProvidedUsageMeterStateUi.EXHAUSTED, negativeAllowance.state)
 
         // The zero-spend sub-case stays empty and normal.
@@ -242,14 +256,103 @@ class SettingsUsageSpendUiStateFactoryTest {
                     reservedComputeMicroUsd = 0,
                 ).meter,
             )
-        assertEquals(0f, zeroSpend.fillFraction, 0.0001f)
+        assertEquals(0f, zeroSpend.totalFraction, 0.0001f)
         assertEquals(ProvidedUsageMeterStateUi.NORMAL, zeroSpend.state)
         assertNull(zeroSpend.statusLabel)
+    }
+
+    @Test
+    fun `ENC-512 percent fixtures and activity label format`() {
+        fun pct(tokens: Long, compute: Long) =
+            requireNotNull(providedSuccess(settledTokensMicroUsd = tokens, settledComputeMicroUsd = compute, reservedComputeMicroUsd = 0).meter).percentLabel
+        assertEquals("25%", pct(9_100_000, 3_300_000))
+        assertEquals("82%", pct(33_900_000, 7_300_000))
+        assertEquals("100%", pct(41_600_000, 8_400_000))
+        val normal = requireNotNull(providedSuccess(settledTokensMicroUsd = 9_100_000, settledComputeMicroUsd = 3_300_000, reservedComputeMicroUsd = 3_000_000).meter)
+        assertEquals("$12.40 used of $50", normal.headlineLabel)
+        assertEquals("Includes $3.00 held by a running session", normal.legendLabel)
+        assertEquals("$9.10", normal.tokensLabel)
+        assertEquals("$3.30", normal.computeLabel)
+        val row = com.browntowndev.enclave.domain.model.telemetry.ProviderUsageSpendRow("OpenAI", BigDecimal("0.01"), 1, 1284, 2_100_000, TelemetrySourceKind.REMOTE)
+        val state = mapper.mapUsageSpend(UsageSpendSummary(UsagePeriod.CURRENT_MONTH, null, null, BigDecimal.ZERO, 1, 0, listOf(row)), isVisible = true)
+        assertEquals("1,284 req · 2.1M tok", state.providerRows.single().activityLabel)
     }
 
     @Test
     fun `ENC-578 lifetime mapping carries no meter`() {
         assertNull(providedSuccess(period = UsagePeriod.LIFETIME).meter)
         assertTrue(providedSuccess(period = UsagePeriod.CURRENT_MONTH).meter != null)
+    }
+
+    @Test
+    fun `ENC-512 activity label promotes rounded K values and falls back at zero tokens`() {
+        fun activityLabel(totalTokens: Int, requestCount: Int = 1284, turnCount: Int = 3) =
+            mapper
+                .mapUsageSpend(
+                    UsageSpendSummary(
+                        UsagePeriod.CURRENT_MONTH,
+                        null,
+                        null,
+                        BigDecimal.ZERO,
+                        turnCount,
+                        0,
+                        listOf(
+                            com.browntowndev.enclave.domain.model.telemetry.ProviderUsageSpendRow(
+                                "OpenAI",
+                                BigDecimal("0.01"),
+                                turnCount,
+                                requestCount,
+                                totalTokens,
+                                TelemetrySourceKind.REMOTE,
+                            ),
+                        ),
+                    ),
+                    isVisible = true,
+                ).providerRows
+                .single()
+                .activityLabel
+
+        assertEquals("1,284 req · 1M tok", activityLabel(999_950))
+        assertEquals("1,284 req · 1M tok", activityLabel(999_999))
+        assertEquals("1,284 req · 2.2M tok", activityLabel(2_150_000))
+        assertEquals("1,284 req · 2.1M tok", activityLabel(2_100_000))
+        assertEquals("$0.010000 · 3 turns", activityLabel(0))
+    }
+
+    @Test
+    fun `ENC-512 local rows stay out of your keys`() {
+        val local =
+            com.browntowndev.enclave.domain.model.telemetry.ProviderUsageSpendRow(
+                "LiteRT",
+                null,
+                2,
+                2,
+                60,
+                TelemetrySourceKind.LOCAL,
+            )
+        val remote =
+            com.browntowndev.enclave.domain.model.telemetry.ProviderUsageSpendRow(
+                "OpenAI",
+                BigDecimal("0.01"),
+                1,
+                1,
+                1200,
+                TelemetrySourceKind.REMOTE,
+            )
+        val state =
+            mapper.mapUsageSpend(
+                UsageSpendSummary(UsagePeriod.CURRENT_MONTH, null, null, BigDecimal("0.01"), 3, 0, listOf(local, remote)),
+                isVisible = true,
+            )
+        assertEquals(listOf("LiteRT", "OpenAI"), state.providerRows.map { it.providerLabel })
+        assertEquals(listOf("OpenAI"), state.yourKeysRows.map { it.providerLabel })
+
+        val onlyLocal =
+            mapper.mapUsageSpend(
+                UsageSpendSummary(UsagePeriod.CURRENT_MONTH, null, null, BigDecimal.ZERO, 2, 0, listOf(local)),
+                isVisible = true,
+            )
+        assertTrue(onlyLocal.yourKeysRows.isEmpty())
+        assertEquals(listOf("LiteRT"), onlyLocal.providerRows.map { it.providerLabel })
     }
 }

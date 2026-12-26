@@ -74,7 +74,7 @@ data class SettingsUiState(
     val dataControls: DataControlsUiState = DataControlsUiState(),
     val memories: MemoriesUiState = MemoriesUiState(),
     val feedback: FeedbackUiState = FeedbackUiState(),
-    val usageSpend: UsageSpendSheetUiState = UsageSpendSheetUiState(),
+    val usageSpend: UsageSpendSheetUiState = UsageSpendSheetUiState(yourKeysRows = emptyList()),
     val localModelsSheet: LocalModelsSheetUiState = LocalModelsSheetUiState(),
     val localModelEditor: LocalModelEditorUiState = LocalModelEditorUiState(),
     val apiProvidersSheet: ApiProvidersSheetUiState = ApiProvidersSheetUiState(),
@@ -897,6 +897,8 @@ data class UsageSpendProviderRowUi(
     val providerLabel: String,
     val costLabel: String,
     val turnCount: Int,
+    val activityLabel: String,
+    val secondaryLabel: String,
 )
 
 @Immutable
@@ -905,6 +907,7 @@ data class UsageSpendSheetUiState(
     val selectedPeriod: UsagePeriodUi = UsagePeriodUi.LIFETIME,
     val totalCostLabel: String = "",
     val providerRows: List<UsageSpendProviderRowUi> = emptyList(),
+    val yourKeysRows: List<UsageSpendProviderRowUi>,
     val emptyMessage: String? = null,
     val missingCostTurnsLabel: String? = null,
     val providedUsage: ProvidedUsageSectionUi = ProvidedUsageSectionUi.Hidden,
@@ -930,19 +933,18 @@ sealed interface ProvidedUsageSectionUi {
 
     data object Loading : ProvidedUsageSectionUi
 
-    /**
-     * Current-month allowance meter (ENC-578). [fillFraction] is
-     * (settled + reserved) / allowance, clamped to 0..1 by the mapper
-     * (a zero-or-negative allowance with any spend reads full); the
-     * [headlineLabel] carries that same settled-plus-reserved
-     * numerator. The Success rows stay settled only, so the held
-     * amount never reads as spent.
-     */
+    /** Current-month included-usage card (ENC-512): fractions clamped 0..1; headline/percent settled only. */
     data class ProvidedUsageMeterUi(
-        val fillFraction: Float,
+        val settledFraction: Float,
+        val totalFraction: Float,
         val headlineLabel: String,
-        val periodLabel: String,
+        val percentLabel: String,
+        val chipLabel: String,
+        val legendLabel: String?,
+        val resetLabel: String,
         val statusLabel: String?,
+        val tokensLabel: String,
+        val computeLabel: String,
         val state: ProvidedUsageMeterStateUi,
     )
 

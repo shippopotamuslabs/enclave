@@ -116,6 +116,7 @@ object TelemetrySummaryBuilder {
             messageIds.count { messageId ->
                 filtered.filter { it.messageId == messageId }.none { it.costUsd != null }
             }
+        val kindByLabel = filtered.groupBy({ it.providerLabel }, { it.sourceKind })
         return UsageSpendSummary(
             period = period,
             periodStartUtcMs = periodStartMs(period, now, zoneId),
@@ -125,10 +126,20 @@ object TelemetrySummaryBuilder {
             missingCostTurnCount = missingCostTurnCount,
             providerBreakdown =
                 providerBreakdown(filtered).map { row ->
+                    // Provider labels are kind-disjoint, so a group is LOCAL only when every row is LOCAL.
+                    val sourceKind =
+                        if (kindByLabel[row.providerLabel].orEmpty().all { it == TelemetrySourceKind.LOCAL }) {
+                            TelemetrySourceKind.LOCAL
+                        } else {
+                            TelemetrySourceKind.REMOTE
+                        }
                     ProviderUsageSpendRow(
                         providerLabel = row.providerLabel,
                         totalCostUsd = row.totalCostUsd,
                         turnCount = row.turnCount,
+                        requestCount = row.requestCount,
+                        totalTokens = row.totalTokens,
+                        sourceKind = sourceKind,
                     )
                 },
         )

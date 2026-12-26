@@ -455,9 +455,9 @@ class SettingsViewModelTest {
             assertEquals("$3.25", section.computeLabel)
             assertEquals("$0.75", section.reservedLabel)
             val meter = requireNotNull(section.meter)
-            assertEquals(0.33f, meter.fillFraction, 0.0001f)
-            assertEquals("$16.5 of $50 this period", meter.headlineLabel)
-            assertEquals("Resets Jan 1, 2027", meter.periodLabel)
+            assertEquals(0.33f, meter.totalFraction, 0.0001f)
+            assertEquals("$15.75 used of $50", meter.headlineLabel)
+            assertEquals("Resets Jan 1", meter.resetLabel)
             assertEquals(ProvidedUsageMeterStateUi.NORMAL, meter.state)
         }
 
