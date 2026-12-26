@@ -99,7 +99,6 @@ class TtsPlaybackService : MediaSessionService() {
             MediaItem
                 .Builder()
                 .setUri(Uri.parse(request.toUriString()))
-                .setMimeType(request.audioMimeType)
                 .setMediaMetadata(
                     MediaMetadata
                         .Builder()

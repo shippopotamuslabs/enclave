@@ -6,36 +6,40 @@ import com.browntowndev.enclave.domain.model.config.TtsCredential
 import com.browntowndev.enclave.domain.model.error.InferenceException
 import com.browntowndev.enclave.domain.model.error.SpeechRelayException
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
-import com.browntowndev.enclave.domain.model.inference.TtsVoices
 
-/** Validated relay session inputs: vault branch and wire voice (null = relay default). */
+/** Inputs validated before opening a speech-relay TTS session. */
+internal data class RelayTtsInput(
+    val provider: ApiProvider,
+    val credential: TtsCredential,
+    val text: String,
+    val voice: String,
+    val modelId: String? = null,
+)
+
+/** Validated relay session inputs: vault branch, voice, and optional catalog model id. */
 internal data class RelayTtsRequest(
     val credentialId: String?,
     val voice: String?,
+    val model: String? = null,
 )
 
-private val XAI_VOICE_IDS: Set<String> = TtsVoices.xAiVoices.mapTo(mutableSetOf()) { it.id }
-
 /**
- * Pre-socket validation shared by every relay TTS entry point: resolves
- * the credential branch fail-closed, admits only xAI voice slugs
- * (blank omits the voice so the relay default applies; OpenAI slugs
- * are rejected typed, never forwarded), and enforces the relay's
- * text bounds (`relay/src/protocol.ts`). Throws
- * [InferenceException] subtypes; no socket opens on failure.
+ * Pre-socket validation shared by relay TTS entry points: resolves the
+ * credential branch fail-closed and mirrors `relay/src/protocol.ts` bounds
+ * without branching on provider or filtering provider-specific voices.
  */
 internal fun validateRelayTtsRequest(
     resolver: RelayTtsCredentialResolver,
-    provider: ApiProvider,
-    credential: TtsCredential,
-    text: String,
-    voice: String,
+    input: RelayTtsInput,
 ): RelayTtsRequest {
-    val resolved = resolveCredentialOrThrow(resolver, provider, credential)
-    validateTextOrThrow(text)
+    val resolved = resolveCredentialOrThrow(resolver, input.provider, input.credential)
+    validateTextOrThrow(input.text)
+    val resolvedVoice = validateVoiceOrThrow(input.voice)
+    val resolvedModel = validateModelOrThrow(input.modelId)
     return RelayTtsRequest(
         credentialId = (resolved as? RelayCredential.Vaulted)?.credentialId,
-        voice = resolveVoiceOrThrow(voice),
+        voice = resolvedVoice,
+        model = resolvedModel,
     )
 }
 
@@ -49,19 +53,8 @@ private fun resolveCredentialOrThrow(
     } catch (e: InferenceException) {
         throw e
     } catch (e: Exception) {
-        // Fail-closed: an unresolvable credential never falls back
-        // to the metered Provided branch.
         throw SpeechRelayException.VaultCredentialRequired(e)
     }
-
-private fun resolveVoiceOrThrow(voice: String): String? {
-    val trimmedVoice = voice.trim()
-    return when {
-        trimmedVoice.isEmpty() -> null
-        trimmedVoice in XAI_VOICE_IDS -> trimmedVoice
-        else -> throw SpeechRelayException.UnsupportedVoice(trimmedVoice)
-    }
-}
 
 private fun validateTextOrThrow(text: String) {
     val reason =
@@ -71,4 +64,23 @@ private fun validateTextOrThrow(text: String) {
             else -> null
         }
     reason?.let { throw SpeechRelayException.ProtocolFailure(it) }
+}
+
+private fun validateVoiceOrThrow(voice: String): String? {
+    val trimmed = voice.trim().takeIf { it.isNotEmpty() } ?: return null
+    if (trimmed.length > RelayTtsProtocol.MAX_VOICE_CHARS) {
+        throw SpeechRelayException.ProtocolFailure("voice_too_long")
+    }
+    return trimmed
+}
+
+private fun validateModelOrThrow(modelId: String?): String? {
+    val trimmed = modelId?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    if (trimmed.length > RelayTtsProtocol.MAX_MODEL_CHARS) {
+        throw SpeechRelayException.ProtocolFailure("model_too_long")
+    }
+    if (!RelayTtsProtocol.MODEL_ID_PATTERN.matches(trimmed) || trimmed.contains("..")) {
+        throw SpeechRelayException.ProtocolFailure("model_invalid")
+    }
+    return trimmed
 }

@@ -21,10 +21,10 @@ class RelayTtsProtocolTest {
     }
 
     @Test
-    fun `start frame with credential and voice is exact`() {
+    fun `start frame with credential, voice, and model is exact`() {
         assertEquals(
-            """{"type":"start","kind":"tts","idToken":"tok","credentialId":"cred-9","voice":"ara"}""",
-            RelayTtsProtocol.startFrameJson(idToken = "tok", credentialId = "cred-9", voice = "ara"),
+            """{"type":"start","kind":"tts","idToken":"tok","credentialId":"cred-9","voice":"ara","model":"tts-1"}""",
+            RelayTtsProtocol.startFrameJson(idToken = "tok", credentialId = "cred-9", voice = "ara", model = "tts-1"),
         )
     }
 
@@ -40,8 +40,16 @@ class RelayTtsProtocolTest {
     @Test
     fun `server frames parse to the sealed set`() {
         assertEquals(
-            RelayServerFrame.Ready,
+            RelayServerFrame.Ready(TtsAudioFormat.MP3),
             RelayTtsProtocol.parseServerFrame("""{"type":"ready","sessionId":"s-1","kind":"tts"}"""),
+        )
+        assertEquals(
+            RelayServerFrame.Ready(TtsAudioFormat.PCM16_24K),
+            RelayTtsProtocol.parseServerFrame("""{"type":"ready","sessionId":"s-1","kind":"tts","format":"pcm16_24k"}"""),
+        )
+        assertEquals(
+            RelayServerFrame.Malformed,
+            RelayTtsProtocol.parseServerFrame("""{"type":"ready","sessionId":"s-1","kind":"tts","format":"ogg"}"""),
         )
         assertEquals(
             RelayServerFrame.Done,
@@ -92,6 +100,12 @@ class RelayTtsProtocolTest {
         assertTrue(RelayTtsProtocol.mapErrorReason("rate_limited") is ProvidedInferenceException.RateLimited)
         assertTrue(
             RelayTtsProtocol.mapErrorReason("credential_not_found") is SpeechRelayException.CredentialNotFound,
+        )
+        assertTrue(
+            RelayTtsProtocol.mapErrorReason("unsupported_provider") is SpeechRelayException.UnsupportedProvider,
+        )
+        assertTrue(
+            RelayTtsProtocol.mapErrorReason("provider-not-provided") is SpeechRelayException.ProviderNotProvided,
         )
         val unconfigured = RelayTtsProtocol.mapErrorReason("cloud-unconfigured")
         assertEquals(503, (unconfigured as ProvidedInferenceException.Upstream).status)

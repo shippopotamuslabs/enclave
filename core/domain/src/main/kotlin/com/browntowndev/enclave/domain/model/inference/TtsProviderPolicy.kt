@@ -32,11 +32,12 @@ object TtsProviderPolicy {
             // FAL intentionally has no row (ENC-1168): direct fal TTS was
             // deleted with no replacement lane, so fal TTS assignments are
             // unsupported at every surface (form, save, playback).
+            // Relay hardcodes api.openai.com/v1/audio/speech, so custom base URLs are unsupported.
             ApiProvider.OPENAI ->
                 ProviderPolicy(
                     defaultModelId = null,
                     supportsModelDiscovery = false,
-                    supportsCustomBaseUrl = true,
+                    supportsCustomBaseUrl = false,
                 )
             else -> noTtsPolicy
         }

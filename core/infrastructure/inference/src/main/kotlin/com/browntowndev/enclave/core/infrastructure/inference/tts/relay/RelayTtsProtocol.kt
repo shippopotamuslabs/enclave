@@ -32,6 +32,18 @@ internal object RelayTtsProtocol {
     /** Mirrors `MAX_TTS_TEXT_CHARS` in `relay/src/protocol.ts`. */
     const val MAX_TTS_TEXT_CHARS = 4096
 
+    /** Mirrors `MAX_VOICE_CHARS` in `relay/src/protocol.ts`. */
+    const val MAX_VOICE_CHARS = 64
+
+    /** Mirrors `MAX_MODEL_CHARS` in `relay/src/protocol.ts`. */
+    const val MAX_MODEL_CHARS = 128
+
+    /** Mirrors `MODEL_ID_PATTERN` in `relay/src/protocol.ts`. */
+    val MODEL_ID_PATTERN = Regex("^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$")
+
+    /** Mirrors `MAX_TTS_AUDIO_BYTES` in `relay/src/ttsHttp.ts`. */
+    const val MAX_AUDIO_BYTES = 25 * 1024 * 1024
+
     /** Normal WebSocket close code the relay uses after `done`/cancel. */
     const val NORMAL_CLOSE_CODE = 1000
 
@@ -46,10 +58,11 @@ internal object RelayTtsProtocol {
         idToken: String,
         credentialId: String?,
         voice: String?,
+        model: String? = null,
     ): String =
         json.encodeToString(
             RelayStartFrame.serializer(),
-            RelayStartFrame(idToken = idToken, credentialId = credentialId, voice = voice),
+            RelayStartFrame(idToken = idToken, credentialId = credentialId, voice = voice, model = model),
         )
 
     fun textFrameJson(text: String): String =
@@ -81,7 +94,7 @@ internal object RelayTtsProtocol {
         val typeElement = element["type"] ?: return RelayServerFrame.Unknown
         val type = (typeElement as? JsonPrimitive)?.content ?: return RelayServerFrame.Malformed
         return when (type) {
-            "ready" -> RelayServerFrame.Ready
+            "ready" -> parseReadyFrame(element)
             "done" -> RelayServerFrame.Done
             "error" -> {
                 val reason =
@@ -90,6 +103,20 @@ internal object RelayTtsProtocol {
             }
             else -> RelayServerFrame.Unknown
         }
+    }
+
+    private fun parseReadyFrame(element: JsonObject): RelayServerFrame {
+        val formatElement = element["format"] ?: return RelayServerFrame.Ready(TtsAudioFormat.MP3)
+        val rawFormat =
+            (formatElement as? JsonPrimitive)?.takeIf { it.isString }?.content
+                ?: return RelayServerFrame.Malformed
+        val format =
+            when (rawFormat) {
+                "mp3" -> TtsAudioFormat.MP3
+                "pcm16_24k" -> TtsAudioFormat.PCM16_24K
+                else -> return RelayServerFrame.Malformed
+            }
+        return RelayServerFrame.Ready(format)
     }
 
     /**
@@ -107,6 +134,8 @@ internal object RelayTtsProtocol {
             "allowance_exhausted" -> ProvidedInferenceException.AllowanceExhausted()
             "rate_limited" -> ProvidedInferenceException.RateLimited()
             "credential_not_found" -> SpeechRelayException.CredentialNotFound()
+            "unsupported_provider" -> SpeechRelayException.UnsupportedProvider()
+            "provider-not-provided" -> SpeechRelayException.ProviderNotProvided()
             "cloud-unconfigured" -> ProvidedInferenceException.Upstream(HTTP_UNCONFIGURED, reason)
             "protocol", "protocol-timeout" -> SpeechRelayException.ProtocolFailure(reason)
             else -> ProvidedInferenceException.Upstream(HTTP_INTERNAL, reason)
@@ -123,6 +152,7 @@ internal data class RelayStartFrame(
     val idToken: String,
     val credentialId: String? = null,
     val voice: String? = null,
+    val model: String? = null,
 )
 
 @Serializable
@@ -136,10 +166,16 @@ internal data class RelayCancelFrame(
     val type: String = "cancel",
 )
 
+/** Wire encoding of binary TTS audio chunks signaled by the relay `ready` frame. */
+internal enum class TtsAudioFormat {
+    MP3,
+    PCM16_24K,
+}
+
 /** Parsed relay-to-client text frame; binary frames bypass this type. */
 internal sealed interface RelayServerFrame {
-    /** Upstream session live; the client may send its text frame now. */
-    data object Ready : RelayServerFrame
+    /** Upstream session live; carries the stream encoding for this session. */
+    data class Ready(val format: TtsAudioFormat = TtsAudioFormat.MP3) : RelayServerFrame
 
     /** Utterance complete; the relay closes 1000 right after. */
     data object Done : RelayServerFrame

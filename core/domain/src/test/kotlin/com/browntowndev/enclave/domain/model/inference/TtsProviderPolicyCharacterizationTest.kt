@@ -62,17 +62,8 @@ class TtsProviderPolicyCharacterizationTest {
     }
 
     @Test
-    fun `only openai supports a custom base url`() {
-        assertTrue(TtsProviderPolicy.supportsCustomBaseUrl(ApiProvider.OPENAI))
-        assertFalse(TtsProviderPolicy.supportsCustomBaseUrl(ApiProvider.FAL))
-        listOf(
-            ApiProvider.ANTHROPIC,
-            ApiProvider.OPENROUTER,
-            ApiProvider.XAI,
-            ApiProvider.GOOGLE,
-            ApiProvider.ZAI,
-            ApiProvider.DEEPSEEK,
-        ).forEach { provider ->
+    fun `no tts provider supports a custom base url after relay migration`() {
+        ApiProvider.entries.forEach { provider ->
             assertFalse(TtsProviderPolicy.supportsCustomBaseUrl(provider), "provider=$provider")
         }
     }
@@ -82,7 +73,7 @@ class TtsProviderPolicyCharacterizationTest {
         val expected =
             mapOf(
                 ApiProvider.ANTHROPIC to Triple<String?, Boolean, Boolean>(null, false, false),
-                ApiProvider.OPENAI to Triple<String?, Boolean, Boolean>(null, false, true),
+                ApiProvider.OPENAI to Triple<String?, Boolean, Boolean>(null, false, false),
                 ApiProvider.OPENROUTER to Triple<String?, Boolean, Boolean>(null, false, false),
                 ApiProvider.XAI to Triple<String?, Boolean, Boolean>(null, false, false),
                 ApiProvider.GOOGLE to
