@@ -285,9 +285,19 @@ internal class RoomFirestoreSyncLocalStore(
         val pendingSync = pendingSyncLookup.pendingSync(collectionPath, entityId)
         val entity =
             adapter.fromFirestore(snapshot)
-                ?: throw IllegalStateException(
-                    "failed to decode $collectionPath/$entityId from Firestore",
-                )
+                ?: run {
+                    // A handler returns null for an intentionally skipped or undecodable
+                    // document (e.g. a retired utility_type like image_safety_classifier).
+                    // Record the exceptional failure once here and return Skipped so one
+                    // poison doc never aborts reconciliation or stalls the event feed.
+                    val reason = "failed to decode $collectionPath/$entityId from Firestore"
+                    loggingPort.recordExceptionalFailure(
+                        FirestoreSyncContext.TAG,
+                        reason,
+                        IllegalStateException(reason),
+                    )
+                    return UpsertLocalOutcome.Skipped(reason)
+                }
         val overwrite =
             FirestoreSyncRemoteApplyPolicy.overwriteForSameDeviceEcho(
                 pendingSync = pendingSync,

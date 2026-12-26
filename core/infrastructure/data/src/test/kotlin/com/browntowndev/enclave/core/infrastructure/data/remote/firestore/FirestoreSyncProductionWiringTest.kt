@@ -9,20 +9,27 @@ import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.local.StudioMediaEntity
 import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handlers.ApiKeySyncHandler
+import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handlers.UtilityModelSyncHandler
+import com.browntowndev.enclave.core.infrastructure.data.remote.testFirestoreSyncDaos
 import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.firestore.Blob
+import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.QuerySnapshot
+import com.google.firebase.firestore.SnapshotMetadata
+import com.google.firebase.firestore.Source
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
-import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
@@ -40,9 +47,10 @@ class FirestoreSyncProductionWiringTest {
     }
 
     @Test
-    fun `decode failure does not advance lastAppliedSequence`() =
+    fun `null handler decode returns Skipped logs exceptional failure and advances lastAppliedSequence`() =
         runTest {
             val stateStore = TrackingSyncStateStore(initialSequence = 4)
+            val loggingPort = FakeLoggingPort()
             val adapter = FakeSyncAdapter<ChatEntity>(collectionPath = "chats", fromFirestoreResult = null)
             val snapshot = mockk<DocumentSnapshot>()
             every { snapshot.exists() } returns true
@@ -63,7 +71,7 @@ class FirestoreSyncProductionWiringTest {
                     adapterLookup = mapOf("chats" to adapter),
                     repairer = FakeFirestoreSensitiveFieldRepairer(),
                     embeddingCoordinator = testEmbeddingRegenerationCoordinator(),
-                    loggingPort = FakeLoggingPort(),
+                    loggingPort = loggingPort,
                     syncStateStore = stateStore,
                     pendingSyncLookup = FirestoreSyncPendingSyncLookup(database),
                 )
@@ -77,32 +85,128 @@ class FirestoreSyncProductionWiringTest {
                     stateStore = stateStore,
                 )
 
-            assertThrows(IllegalStateException::class.java) {
-                runTest {
-                    applier.apply(
-                        userId = "alice",
-                        event =
-                            FirestoreSyncEvent(
-                                sequence = 5,
-                                schemaVersion = 1,
-                                operation = "upsert",
-                                collectionPath = "chats",
-                                entityType = "chats",
-                                entityId = "chat-bad",
-                                entityPath = "users/alice/chats/chat-bad",
-                                sourceExists = true,
-                                sourceUpdatedAt = 1700000001000L,
-                                sourceDeleted = false,
-                                deviceId = null,
-                                clientMutationId = null,
-                                triggerEventId = "event-5",
-                                emittedAtMillis = 1700000001001L,
-                            ),
-                    )
-                }
+            val result =
+                applier.apply(
+                    userId = "alice",
+                    event =
+                        FirestoreSyncEvent(
+                            sequence = 5,
+                            schemaVersion = 1,
+                            operation = "upsert",
+                            collectionPath = "chats",
+                            entityType = "chats",
+                            entityId = "chat-bad",
+                            entityPath = "users/alice/chats/chat-bad",
+                            sourceExists = true,
+                            sourceUpdatedAt = 1700000001000L,
+                            sourceDeleted = false,
+                            deviceId = null,
+                            clientMutationId = null,
+                            triggerEventId = "event-5",
+                            emittedAtMillis = 1700000001001L,
+                        ),
+                )
+
+            assertEquals(5L, result.lastAppliedSequence)
+            assertEquals(5L, stateStore.sequence)
+            assertEquals(1, loggingPort.exceptionalCalls.size)
+            val logged = loggingPort.exceptionalCalls.single()
+            assertTrue(logged.message.contains("chats/chat-bad"), "was ${logged.message}")
+            assertTrue(logged.throwable is IllegalStateException, "was ${logged.throwable}")
+        }
+
+    @Test
+    fun `retired utility_model doc skips during reconciliation and completes later collections`() =
+        runTest {
+            val loggingPort = FakeLoggingPort()
+            val utilityHandler = UtilityModelSyncHandler(testSyncContext(daos = testFirestoreSyncDaos()))
+            val mediaEntity = StudioMediaEntity(id = "m-1", prompt = "p", mediaUri = "u", mediaType = "IMAGE")
+            val mediaAdapter = FakeSyncAdapter<StudioMediaEntity>(collectionPath = "studio_gallery", fromFirestoreResult = mediaEntity)
+
+            val deadDoc = mockk<DocumentSnapshot>(relaxed = true)
+            every { deadDoc.id } returns "dead-classifier"
+            every { deadDoc.exists() } returns true
+            every { deadDoc.data } returns mapOf("utility_type" to "image_safety_classifier")
+            every { deadDoc.getString("utility_type") } returns "image_safety_classifier"
+            every { deadDoc.getString("_sync_device_id") } returns null
+
+            val liveDoc = mockk<DocumentSnapshot>(relaxed = true)
+            every { liveDoc.id } returns "m-1"
+            every { liveDoc.exists() } returns true
+            every { liveDoc.data } returns mapOf("media_type" to "IMAGE")
+            every { liveDoc.getString("_sync_device_id") } returns null
+
+            fun querySnapshotOf(docs: List<DocumentSnapshot>): QuerySnapshot {
+                val metadata = mockk<SnapshotMetadata>(relaxed = true)
+                every { metadata.isFromCache } returns false
+                val querySnapshot = mockk<QuerySnapshot>(relaxed = true)
+                every { querySnapshot.metadata } returns metadata
+                every { querySnapshot.documents } returns docs
+                every { querySnapshot.size() } returns docs.size
+                return querySnapshot
             }
 
-            assertEquals(4, stateStore.sequence)
+            fun collectionOf(docs: List<DocumentSnapshot>): CollectionReference {
+                val query = mockk<Query>(relaxed = true)
+                every { query.get(Source.SERVER) } returns Tasks.forResult(querySnapshotOf(docs))
+                val collection = mockk<CollectionReference>(relaxed = true)
+                every { collection.limit(any()) } returns query
+                return collection
+            }
+
+            val deadDocRef = mockk<DocumentReference>()
+            every { deadDocRef.get() } returns Tasks.forResult(deadDoc)
+            val liveDocRef = mockk<DocumentReference>()
+            every { liveDocRef.get() } returns Tasks.forResult(liveDoc)
+
+            val firestore = mockk<FirebaseFirestore>(relaxed = true)
+            every { firestore.collection("users/alice/utility_models") } returns collectionOf(listOf(deadDoc))
+            every { firestore.collection("users/alice/studio_gallery") } returns collectionOf(listOf(liveDoc))
+            every { firestore.document("users/alice/utility_models/dead-classifier") } returns deadDocRef
+            every { firestore.document("users/alice/studio_gallery/m-1") } returns liveDocRef
+
+            val adapters =
+                mapOf(
+                    "utility_models" to utilityHandler,
+                    "studio_gallery" to mediaAdapter,
+                )
+            val localStore =
+                RoomFirestoreSyncLocalStore(
+                    database = database,
+                    firestore = firestore,
+                    userIdProvider = { "alice" },
+                    adapterLookup = adapters,
+                    repairer = FakeFirestoreSensitiveFieldRepairer(),
+                    embeddingCoordinator = testEmbeddingRegenerationCoordinator(),
+                    loggingPort = loggingPort,
+                    syncStateStore = TrackingSyncStateStore(initialSequence = 0),
+                    pendingSyncLookup = FirestoreSyncPendingSyncLookup(database),
+                )
+            val reconciler =
+                FirestoreSyncEntityReconciler(
+                    firestore = firestore,
+                    ctx = testSyncContext(daos = testFirestoreSyncDaos()),
+                    adapterLookup = adapters,
+                    localStore = localStore,
+                    pendingSyncLookup = FirestoreSyncPendingSyncLookup(database),
+                    loggingPort = loggingPort,
+                )
+
+            val result = reconciler.reconcileFromCloudEntitySources("alice")
+
+            assertEquals(1, result.upsertsSkipped)
+            assertEquals(1, result.upsertsApplied)
+            assertEquals(1, loggingPort.exceptionalCalls.size)
+            assertTrue(
+                loggingPort.exceptionalCalls.single().message.contains("utility_models/dead-classifier"),
+                "was ${loggingPort.exceptionalCalls}",
+            )
+            assertTrue(
+                loggingPort.warningCalls.any { (_, msg) ->
+                    msg.contains("utility_models") && msg.contains("dead-classifier")
+                },
+                "was ${loggingPort.warningCalls}",
+            )
         }
 
     @Test
