@@ -20,7 +20,6 @@ import com.browntowndev.enclave.feature.chat.components.error.ChatTurnErrorUi
 import com.browntowndev.enclave.feature.chat.components.error.FailedTurnMessageStatus
 import com.browntowndev.enclave.feature.chat.components.messagebubble.MessageBubble
 
-/** ENC-1113 light and dark goldens for the single inline turn error surface. */
 @Composable
 private fun ErrorSurfaceStatesGallery() {
     val colors = EnclaveThemeAccessor.colors
@@ -124,7 +123,6 @@ private fun ErrorSurfaceStatesGallery() {
                         title = "The response didn't finish",
                         body = "Retry to send your message again. Your partial text stays above.",
                         primaryAction = ChatTurnErrorAction.RETRY,
-                        isPartialStream = true,
                     ),
                 onAction = {},
                 onDismiss = {},
@@ -134,7 +132,7 @@ private fun ErrorSurfaceStatesGallery() {
 }
 
 @PreviewTest
-@Preview(name = "ChatTurnErrorSurface States Light", showBackground = true, heightDp = 1120)
+@Preview(name = "ChatTurnErrorSurface States Light", showBackground = true, heightDp = 1280)
 @Composable
 fun ChatTurnErrorSurfaceStatesLightScreenshot() {
     EnclaveTheme(darkTheme = false) {
@@ -143,7 +141,7 @@ fun ChatTurnErrorSurfaceStatesLightScreenshot() {
 }
 
 @PreviewTest
-@Preview(name = "ChatTurnErrorSurface States Dark", showBackground = true, heightDp = 1120)
+@Preview(name = "ChatTurnErrorSurface States Dark", showBackground = true, heightDp = 1280)
 @Composable
 fun ChatTurnErrorSurfaceStatesDarkScreenshot() {
     EnclaveTheme(darkTheme = true) {

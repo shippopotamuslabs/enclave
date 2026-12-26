@@ -24,10 +24,9 @@ import org.robolectric.junit.jupiter.RobolectricExtension
 class ChatTurnErrorSurfaceUiTest {
     @OptIn(ExperimentalTestApi::class)
     @Test
-    fun actionAndDismissCallbacksFire(): TestResult =
+    fun actionClickInvokesCallback(): TestResult =
         runComposeUiTest {
             var clickedAction: ChatTurnErrorAction? = null
-            var dismissed = false
             setContent {
                 EnclaveTheme {
                     ChatTurnErrorSurface(
@@ -39,13 +38,35 @@ class ChatTurnErrorSurfaceUiTest {
                                 primaryAction = ChatTurnErrorAction.OPEN_SETTINGS,
                             ),
                         onAction = { clickedAction = it },
-                        onDismiss = { dismissed = true },
+                        onDismiss = {},
                     )
                 }
             }
 
             onNodeWithText("Open Settings").assertIsDisplayed().performClick()
             assertEquals(ChatTurnErrorAction.OPEN_SETTINGS, clickedAction)
+        }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun dismissClickInvokesCallback(): TestResult =
+        runComposeUiTest {
+            var dismissed = false
+            setContent {
+                EnclaveTheme {
+                    ChatTurnErrorSurface(
+                        error =
+                            ChatTurnErrorUi(
+                                id = "e-1",
+                                title = "Can't access this provider's key",
+                                body = "Add or update this key in Settings to use cloud chat.",
+                                primaryAction = ChatTurnErrorAction.OPEN_SETTINGS,
+                            ),
+                        onAction = {},
+                        onDismiss = { dismissed = true },
+                    )
+                }
+            }
 
             onNodeWithContentDescription("Dismiss error").assertIsDisplayed().performClick()
             assertTrue(dismissed)
@@ -53,7 +74,31 @@ class ChatTurnErrorSurfaceUiTest {
 
     @OptIn(ExperimentalTestApi::class)
     @Test
-    fun correlationRefRendersOnlyWhenPresent(): TestResult =
+    fun nullPrimaryActionHidesActionButton(): TestResult =
+        runComposeUiTest {
+            setContent {
+                EnclaveTheme {
+                    ChatTurnErrorSurface(
+                        error =
+                            ChatTurnErrorUi(
+                                id = "e-no-action",
+                                title = "This model is unavailable",
+                                body = "Try again later.",
+                                primaryAction = null,
+                            ),
+                        onAction = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+
+            onAllNodesWithText("Retry").assertCountEquals(0)
+            onAllNodesWithText("Open Settings").assertCountEquals(0)
+        }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun correlationReferenceRendersWhenNonBlank(): TestResult =
         runComposeUiTest {
             setContent {
                 EnclaveTheme {
@@ -72,7 +117,43 @@ class ChatTurnErrorSurfaceUiTest {
                 }
             }
 
-            onNodeWithText("Ref: A7F3-92C1").assertIsDisplayed()
+            onNodeWithText("Reference: A7F3-92C1").assertIsDisplayed()
+        }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun correlationReferenceOmittedWhenNullOrBlank(): TestResult =
+        runComposeUiTest {
+            setContent {
+                EnclaveTheme {
+                    ChatTurnErrorSurface(
+                        error =
+                            ChatTurnErrorUi(
+                                id = "e-null",
+                                title = "Something went wrong",
+                                body = "Retry your message.",
+                                primaryAction = ChatTurnErrorAction.RETRY,
+                                correlationId = null,
+                            ),
+                        onAction = {},
+                        onDismiss = {},
+                    )
+                    ChatTurnErrorSurface(
+                        error =
+                            ChatTurnErrorUi(
+                                id = "e-blank",
+                                title = "Something went wrong",
+                                body = "Retry your message.",
+                                primaryAction = ChatTurnErrorAction.RETRY,
+                                correlationId = "   ",
+                            ),
+                        onAction = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+
+            onAllNodesWithText("Reference:", substring = true).assertCountEquals(0)
         }
 
     @OptIn(ExperimentalTestApi::class)
@@ -90,7 +171,6 @@ class ChatTurnErrorSurfaceUiTest {
             }
 
             onNodeWithText("Response stopped early").assertIsDisplayed()
-            onAllNodesWithText("Ref:", substring = true).assertCountEquals(0)
             onNodeWithText("Retry").assertIsDisplayed().performClick()
             assertTrue(retried)
         }
