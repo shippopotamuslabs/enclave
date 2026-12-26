@@ -67,7 +67,10 @@ fun AssistantResponse(
     Column(modifier = modifier.fillMaxWidth()) {
         val isCompletedStep = pipelineStep != null && pipelineStep != PipelineStepUi.FINAL
 
-        FinalSeatRowIfPresent(pipelineStep, contentText, message.indicatorState, onCouncilSeatClick)
+        FinalSeatRowIfPresent(pipelineStep, contentText, message.indicatorState) { stepName ->
+            selectedStepName = stepName
+            showStepDetails = true
+        }
         CompletedStepRowIfPresent(pipelineStep, contentText, message.indicatorState, onCouncilSeatClick) { stepName ->
             selectedStepName = stepName
             showStepDetails = true
@@ -97,23 +100,29 @@ fun AssistantResponse(
     }
 }
 
-// FINAL seat tap (ENC-623 R1): in production (seat callback present) the
-// Final Review seat gets the same tappable CompletedStepRow as the other
-// seats, above the final message so the answer stays visible. When the
-// callback is absent (previews) rendering is unchanged.
+/**
+ * Renders the Final Review results row only when a completed council review
+ * produced output; tapping it always opens the review results sheet, never
+ * the role-assignment model picker.
+ */
 @Composable
 private fun FinalSeatRowIfPresent(
     pipelineStep: PipelineStepUi?,
     contentText: String,
     indicatorState: IndicatorState?,
-    onCouncilSeatClick: ((PipelineStepUi) -> Unit)?,
+    onShowDetails: (String) -> Unit,
 ) {
-    if (pipelineStep == PipelineStepUi.FINAL && onCouncilSeatClick != null) {
+    if (
+        pipelineStep == PipelineStepUi.FINAL &&
+        indicatorState is IndicatorState.Complete &&
+        contentText.isNotBlank()
+    ) {
+        val stepName = PipelineStepUi.FINAL.displayName()
         CompletedStepRow(
-            stepName = PipelineStepUi.FINAL.displayName(),
+            stepName = stepName,
             stepOutput = contentText,
             indicatorState = indicatorState,
-            onClick = { onCouncilSeatClick.invoke(PipelineStepUi.FINAL) },
+            onClick = { onShowDetails(stepName) },
         )
     }
 }

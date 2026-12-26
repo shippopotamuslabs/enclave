@@ -49,8 +49,31 @@ class ChatGenerationAccumulatorManagerTest {
             assertEquals(MessageState.GENERATING, snapshot.messageState)
             assertEquals("thinking", snapshot.thinkingRaw)
             assertEquals("answer", snapshot.content)
-            assertEquals(PipelineStep.FINAL, snapshot.pipelineStep)
+            assertEquals(null, snapshot.pipelineStep)
             assertTrue(manager.messages.getValue(MessageId("assistant")).isComplete)
+        }
+
+    @Test
+    fun `failed fast send leaves pipelineStep null`() =
+        runTest {
+            val manager =
+                ChatGenerationAccumulatorManager(
+                    mode = Mode.DEFAULT,
+                    chatId = ChatId("chat"),
+                    userMessageId = MessageId("user"),
+                    defaultAssistantMessageId = MessageId("assistant"),
+                    chatRepository = FakeChatPort(),
+                    clock = SystemClock(),
+                )
+
+            manager.reduce(MessageGenerationState.Processing(ModelType.FAST))
+            val failed =
+                manager.reduce(
+                    MessageGenerationState.Failed(IllegalStateException("boom"), ModelType.FAST),
+                )
+
+            val snapshot = failed.messages.getValue(MessageId("assistant"))
+            assertEquals(null, snapshot.pipelineStep)
         }
 
     @Test

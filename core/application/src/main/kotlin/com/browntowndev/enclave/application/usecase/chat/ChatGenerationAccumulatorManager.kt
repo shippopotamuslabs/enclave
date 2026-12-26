@@ -220,11 +220,11 @@ internal fun applyProcessing(accumulator: MessageAccumulator) {
     }
 }
 
-internal fun getPipelineStepForModelType(modelType: ModelType): PipelineStep =
+internal fun getPipelineStepForModelType(modelType: ModelType): PipelineStep? =
     when (modelType) {
         ModelType.DRAFT_ONE -> PipelineStep.DRAFT_ONE
         ModelType.DRAFT_TWO -> PipelineStep.DRAFT_TWO
         ModelType.MAIN -> PipelineStep.SYNTHESIS
         ModelType.FINAL_SYNTHESIS -> PipelineStep.FINAL
-        else -> PipelineStep.FINAL
+        else -> null
     }
