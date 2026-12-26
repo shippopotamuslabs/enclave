@@ -4,7 +4,6 @@ import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.application.port.repository.ApiModelCatalogPort
 import com.browntowndev.enclave.application.port.repository.ApiModelCatalogResult
-import com.browntowndev.enclave.application.port.security.ApiKeyProviderPort
 import javax.inject.Inject
 
 interface FetchApiProviderModelsUseCase {
@@ -17,34 +16,30 @@ interface FetchApiProviderModelsUseCase {
 }
 
 /**
- * Resolves the discovery credential for [ApiModelCatalogPort] (ENC-1035):
- * a just-typed key wins verbatim; a vaulted alias resolves to the
- * marker itself (the server unwraps the vaulted key — vaulted rows
- * hold no device key to look up); any other alias falls back to the
- * device-stored key. Blank result means no credential is available.
+ * Single owner for model-catalog credential resolution (ENC-1160):
+ * a just-typed key wins verbatim for pre-enrollment (mirroring
+ * `byokModelDiscovery`); a vaulted alias resolves to the marker itself
+ * (the server unwraps the vaulted key). Legacy non-vault aliases never
+ * read the on-device key store and resolve to blank so media catalogs
+ * fall through to the server secret and BYOK discovery requires a
+ * vaulted or just-typed key.
  */
-internal suspend fun resolveCatalogCredential(
+fun resolveCatalogCredential(
     currentApiKey: String,
     credentialAlias: String?,
-    apiKeyProvider: ApiKeyProviderPort,
 ): String =
     when {
         currentApiKey.isNotBlank() -> currentApiKey
         credentialAlias != null &&
             ByokVaultCredentialMarker.vaultCredentialIdFromAlias(credentialAlias) != null ->
             credentialAlias
-        else ->
-            credentialAlias
-                ?.takeIf { it.isNotBlank() }
-                ?.let { apiKeyProvider.getApiKey(it) }
-                .orEmpty()
+        else -> ""
     }
 
 class FetchApiProviderModelsUseCaseImpl
     @Inject
     constructor(
         private val apiModelCatalog: ApiModelCatalogPort,
-        private val apiKeyProvider: ApiKeyProviderPort,
     ) : FetchApiProviderModelsUseCase {
         override suspend fun invoke(
             provider: ApiProvider,
@@ -56,7 +51,6 @@ class FetchApiProviderModelsUseCaseImpl
                 resolveCatalogCredential(
                     currentApiKey = currentApiKey,
                     credentialAlias = credentialAlias,
-                    apiKeyProvider = apiKeyProvider,
                 )
             require(credential.isNotBlank()) {
                 "An API key is required to fetch provider models."

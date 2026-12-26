@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.feature.studio
 
 import com.browntowndev.enclave.core.testing.FakeApiModelCatalogPort
-import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
 import com.browntowndev.enclave.core.testing.FakeAudioCapture
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
@@ -48,7 +47,6 @@ class FakeResolveMediaProviderCapabilitiesUseCase(
 ) : ResolveMediaProviderCapabilitiesUseCase(
         GetProviderCapabilitiesUseCase(),
         FakeApiModelCatalogPort(),
-        FakeApiKeyProvider(),
     ) {
     val calls = mutableListOf<Pair<MediaProviderAsset?, MediaCapability>>()
 

@@ -46,7 +46,6 @@ class ImageGenerationPortImplTest {
     private lateinit var localStableDiffusionImageGenerator: FakeLocalStableDiffusionImageGenerator
     private val falAdapter = FakeFalImageGenerationAdapter()
     private val apiModelCatalog = RecordingApiModelCatalogPort()
-    private val apiKeyProvider = FakeApiKeyProvider()
     private val loggingPort = FakeLoggingPort()
     private lateinit var port: ImageGenerationPortImpl
 
@@ -67,7 +66,6 @@ class ImageGenerationPortImplTest {
             localStableDiffusionImageGenerator = localStableDiffusionImageGenerator,
             falAdapter = falAdapter,
             apiModelCatalog = apiModelCatalog,
-            apiKeyProvider = apiKeyProvider,
             loggingPort = loggingPort,
         )
 
@@ -223,7 +221,6 @@ class ImageGenerationPortImplTest {
                 provider(ApiProvider.FAL, modelName = "vendor/custom")
                     .copy(tasks = setOf(MediaTask.EDIT_IMAGE))
             mediaProviderRepository.emitProviders(listOf(falProvider))
-            apiKeyProvider.saveApiKey("alias", "secret-key-value")
             falAdapter.result = Result.success(listOf("fal".toByteArray()))
 
             val settings = ImageGenerationSettings(referenceImageUri = "cache://reference.png")
@@ -238,7 +235,7 @@ class ImageGenerationPortImplTest {
             assertTrue(warning.second.contains("descriptor unavailable"))
             assertTrue(warning.second.contains("vendor/custom"))
             assertTrue(warning.second.contains("flat image_url default"))
-            assertTrue(!warning.second.contains("secret-key-value"))
+            assertEquals("", apiModelCatalog.fetchModelCalls.single().credential)
         }
 
     @Test
@@ -252,7 +249,6 @@ class ImageGenerationPortImplTest {
                 provider(ApiProvider.FAL, modelName = "vendor/custom")
                     .copy(tasks = setOf(MediaTask.EDIT_IMAGE))
             mediaProviderRepository.emitProviders(listOf(falProvider))
-            apiKeyProvider.saveApiKey("alias", "secret-key-value")
             apiModelCatalog.failure = IllegalStateException("boom")
             falAdapter.result = Result.success(listOf("fal".toByteArray()))
 

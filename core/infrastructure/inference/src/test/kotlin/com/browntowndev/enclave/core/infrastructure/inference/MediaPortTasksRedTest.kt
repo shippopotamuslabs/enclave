@@ -51,7 +51,6 @@ class MediaPortTasksRedTest {
                 localStableDiffusionImageGenerator = FakeLocalStableDiffusionImageGenerator(context, runtime),
                 falAdapter = falImageAdapter,
                 apiModelCatalog = RecordingApiModelCatalogPort(),
-                apiKeyProvider = FakeApiKeyProvider(),
                 loggingPort = FakeLoggingPort(),
             )
         videoPort =

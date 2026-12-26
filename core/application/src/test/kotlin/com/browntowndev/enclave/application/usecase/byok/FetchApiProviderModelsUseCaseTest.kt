@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.application.usecase.byok
 
-import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
 import com.browntowndev.enclave.core.testing.FakeApiModelCatalogPort
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
@@ -12,11 +11,9 @@ import kotlin.test.assertFailsWith
 
 class FetchApiProviderModelsUseCaseTest {
     private val apiModelCatalog = FakeApiModelCatalogPort()
-    private val apiKeyProvider = FakeApiKeyProvider()
     private val useCase =
         FetchApiProviderModelsUseCaseImpl(
             apiModelCatalog = apiModelCatalog,
-            apiKeyProvider = apiKeyProvider,
         )
 
     @Test
@@ -41,31 +38,23 @@ class FetchApiProviderModelsUseCaseTest {
         }
 
     @Test
-    fun `falls back to stored api key when current key is blank`() =
+    fun `legacy non-vault alias resolves to blank instead of reading device key store`() =
         runTest {
-            apiKeyProvider.saveApiKey("saved-alias", "stored-key")
-            apiModelCatalog.modelsResult =
-                ApiModelCatalogResult(listOf(DiscoveredApiModel(id = "grok-4.20-multi-agent")))
-
-            val catalog =
+            assertEquals(
+                "",
+                resolveCatalogCredential(
+                    currentApiKey = "",
+                    credentialAlias = "media-1234",
+                ),
+            )
+            assertFailsWith<IllegalArgumentException> {
                 useCase(
                     provider = ApiProvider.XAI,
                     currentApiKey = "",
                     credentialAlias = "saved-alias",
                     baseUrl = "https://api.x.ai/v1",
                 )
-
-            assertEquals(listOf(DiscoveredApiModel(id = "grok-4.20-multi-agent")), catalog.models)
-            assertEquals(
-                listOf(
-                    FakeApiModelCatalogPort.FetchModelsCall(
-                        ApiProvider.XAI,
-                        "stored-key",
-                        "https://api.x.ai/v1",
-                    ),
-                ),
-                apiModelCatalog.fetchModelsCalls,
-            )
+            }
         }
 
     @Test

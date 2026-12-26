@@ -6,7 +6,7 @@ import com.browntowndev.enclave.application.port.media.LOCAL_IMAGE_GENERATION_UN
 import com.browntowndev.enclave.application.port.repository.ApiModelCatalogPort
 import com.browntowndev.enclave.application.port.repository.MediaProviderPort
 import com.browntowndev.enclave.application.port.repository.StudioPort
-import com.browntowndev.enclave.application.port.security.ApiKeyProviderPort
+import com.browntowndev.enclave.application.usecase.byok.resolveCatalogCredential
 import com.browntowndev.enclave.application.usecase.media.fetchFalInputSchema
 import com.browntowndev.enclave.core.infrastructure.inference.media.local.LocalStableDiffusionImageGenerator
 import com.browntowndev.enclave.core.logging.LoggingPort
@@ -35,7 +35,6 @@ class ImageGenerationPortImpl
         private val localStableDiffusionImageGenerator: LocalStableDiffusionImageGenerator,
         private val falAdapter: FalImageGenerationAdapter,
         private val apiModelCatalog: ApiModelCatalogPort,
-        private val apiKeyProvider: ApiKeyProviderPort,
         private val loggingPort: LoggingPort,
     ) : ImageGenerationPort {
         override suspend fun generateImage(
@@ -215,11 +214,10 @@ class ImageGenerationPortImpl
             val descriptor =
                 try {
                     val credential =
-                        if (ByokVaultCredentialMarker.vaultCredentialIdFromAlias(provider.credentialAlias) != null) {
-                            provider.credentialAlias
-                        } else {
-                            apiKeyProvider.getApiKey(provider.credentialAlias).orEmpty()
-                        }
+                        resolveCatalogCredential(
+                            currentApiKey = "",
+                            credentialAlias = provider.credentialAlias,
+                        )
                     apiModelCatalog.fetchFalInputSchema(provider, credential)?.referenceImageField
                 } catch (cancellation: CancellationException) {
                     throw cancellation

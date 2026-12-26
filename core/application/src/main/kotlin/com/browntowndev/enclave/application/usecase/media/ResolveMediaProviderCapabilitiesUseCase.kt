@@ -7,7 +7,6 @@ import com.browntowndev.enclave.domain.model.media.ModelGenerationInputSchema
 import com.browntowndev.enclave.domain.model.media.ProviderCapabilities
 import com.browntowndev.enclave.domain.model.media.toProviderCapabilities
 import com.browntowndev.enclave.application.port.repository.ApiModelCatalogPort
-import com.browntowndev.enclave.application.port.security.ApiKeyProviderPort
 import com.browntowndev.enclave.application.usecase.byok.resolveCatalogCredential
 import javax.inject.Inject
 
@@ -16,7 +15,6 @@ open class ResolveMediaProviderCapabilitiesUseCase
     constructor(
         private val getProviderCapabilitiesUseCase: GetProviderCapabilitiesUseCase,
         private val apiModelCatalog: ApiModelCatalogPort,
-        private val apiKeyProvider: ApiKeyProviderPort,
     ) {
         open suspend operator fun invoke(
             mediaProvider: MediaProviderAsset?,
@@ -37,7 +35,6 @@ open class ResolveMediaProviderCapabilitiesUseCase
                 resolveCatalogCredential(
                     currentApiKey = "",
                     credentialAlias = providerAsset.credentialAlias,
-                    apiKeyProvider = apiKeyProvider,
                 ).trim()
             return apiModelCatalog.fetchFalInputSchema(providerAsset, credential)
         }
