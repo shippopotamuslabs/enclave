@@ -254,16 +254,10 @@ private fun SearchSkillTabContent(
     }
 }
 
-internal fun shouldShowProviderSwitchAlert(state: SearchSkillEditorUiState): Boolean {
-    val currentHasKey =
-        when (state.selectedProvider) {
-            SearchProviderUi.TAVILY -> state.tavilyKeyPresent
-            SearchProviderUi.EXA -> state.exaKeyPresent
-        }
-    return currentHasKey
-}
+internal fun shouldShowProviderSwitchAlert(state: SearchSkillEditorUiState): Boolean =
+    webSearchOverrideActive(state)
 
-private data class WebSearchTabContentArgs(
+internal data class WebSearchTabContentArgs(
     val searchState: SearchSkillEditorUiState,
     val onSearchEnabledChange: (Boolean) -> Unit,
     val onSearchProviderChange: (SearchProviderUi) -> Unit,
@@ -276,7 +270,7 @@ private data class WebSearchTabContentArgs(
 )
 
 @Composable
-private fun WebSearchTabContent(webSearchTabContentArgs: WebSearchTabContentArgs) {
+internal fun WebSearchTabContent(webSearchTabContentArgs: WebSearchTabContentArgs) {
     Column(verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16)) {
         EnclaveToggleRow(
             title = "Enable Web Search",
@@ -339,6 +333,15 @@ private fun SearchProviderSection(searchProviderSectionArgs: SearchProviderSecti
         onClearTavilyApiKey = searchProviderSectionArgs.onClearTavilyApiKey,
         onExaApiKeyChange = searchProviderSectionArgs.onExaApiKeyChange,
         onClearExaApiKey = searchProviderSectionArgs.onClearExaApiKey,
+    )
+
+    Spacer(modifier = Modifier.height(ShippopotamusSpacing.s8))
+
+    SearchKeyOverrideNote(
+        overrideActive = webSearchOverrideActive(searchProviderSectionArgs.searchState),
+        overrideCopy =
+            "Save your own ${searchProviderSectionArgs.searchState.selectedProvider.displayName} key " +
+                "to override the provided one.",
     )
 }
 
