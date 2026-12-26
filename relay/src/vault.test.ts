@@ -8,22 +8,25 @@ import type {
   ByokVaultCredentialRecord,
   ByokVaultStore,
 } from "../../functions/src/inference/byokVaultStore";
-import { createFakeKmsEnvelopeClient } from "../../functions/src/inference/byokTestFakes";
+import {
+  InMemoryByokVaultStore,
+  createFakeKmsEnvelopeClient,
+  delegatingByokVaultStore,
+} from "../../functions/src/inference/byokTestFakes";
 import { createVaultKeyLoader, expectedVaultProvider } from "./vault";
 
 /** Functions' own fake KMS: real AES-GCM roundtrip under a test master key. */
 const fakeKms = createFakeKmsEnvelopeClient(Buffer.alloc(32, 7));
 
-function fakeStore(records: Map<string, ByokVaultCredentialRecord>): ByokVaultStore {
-  return {
-    async put() {},
-    async get(_uid, id) {
-      return records.get(id);
-    },
-    async delete() {
-      return false;
-    },
-  };
+async function fakeStore(
+  uid: string,
+  records: ByokVaultCredentialRecord[],
+): Promise<ByokVaultStore> {
+  const store = new InMemoryByokVaultStore();
+  for (const record of records) {
+    await store.put(uid, record);
+  }
+  return store;
 }
 
 async function recordFor(provider: ByokVaultCredentialRecord["provider"], apiKey: string) {
@@ -45,7 +48,7 @@ test("expectedVaultProvider maps kinds to vault providers", () => {
 test("matching provider unwraps the key in-process", async () => {
   const record = await recordFor("meta", "meta-secret-key");
   const load = createVaultKeyLoader({
-    store: fakeStore(new Map([[record.id, record]])),
+    store: await fakeStore("uid-1", [record]),
     kms: fakeKms,
   });
   assert.equal(await load("uid-1", "cred-1", "stt"), "meta-secret-key");
@@ -54,7 +57,7 @@ test("matching provider unwraps the key in-process", async () => {
 test("provider mismatch and missing credential both return undefined", async () => {
   const record = await recordFor("xai", "xai-secret-key");
   const load = createVaultKeyLoader({
-    store: fakeStore(new Map([[record.id, record]])),
+    store: await fakeStore("uid-1", [record]),
     kms: fakeKms,
   });
   // xai credential presented for STT: indistinguishable from missing.
@@ -64,16 +67,15 @@ test("provider mismatch and missing credential both return undefined", async () 
 });
 
 test("a throwing store.get maps to undefined (credential_not_found path), not a throw", async () => {
-  const throwingStore: ByokVaultStore = {
-    async put() {},
-    async get() {
-      // e.g. the Firestore SDK rejecting an odd-segment doc id.
-      throw new Error("Invalid document reference. ...");
+  const throwingStore: ByokVaultStore = delegatingByokVaultStore(
+    new InMemoryByokVaultStore(),
+    {
+      async get() {
+        // e.g. the Firestore SDK rejecting an odd-segment doc id.
+        throw new Error("Invalid document reference. ...");
+      },
     },
-    async delete() {
-      return false;
-    },
-  };
+  );
   const load = createVaultKeyLoader({ store: throwingStore, kms: fakeKms });
   assert.equal(await load("uid-1", "../../x", "stt"), undefined);
 });
