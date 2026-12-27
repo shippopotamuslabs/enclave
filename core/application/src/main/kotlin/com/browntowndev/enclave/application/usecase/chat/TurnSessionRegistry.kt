@@ -40,6 +40,25 @@ class TurnSessionRegistry
 
     fun keysSnapshot(): Set<ActiveChatTurnKey> = sessions.keys.toSet()
 
+    /**
+     * Runs [block] as the registered owner of [session]: register, start,
+     * execute, then remove in `finally` (only when still the registered
+     * session). Driver failures and cancellation propagate unchanged after
+     * the [TurnSession.execute] settle and the removal.
+     */
+    suspend fun runRegistered(
+        session: TurnSession,
+        block: suspend TurnSession.() -> Unit,
+    ) {
+        register(session)
+        try {
+            session.start()
+            session.execute(block)
+        } finally {
+            remove(session.key, session)
+        }
+    }
+
     /** Cancels only [key]'s session. Unknown keys are a no-op. */
     suspend fun cancel(key: ActiveChatTurnKey) {
         sessions[key]?.cancel()

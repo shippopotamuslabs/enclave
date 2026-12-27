@@ -14,6 +14,7 @@ import com.browntowndev.enclave.domain.model.telemetry.TelemetryProviderKey
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySourceKind
 import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry
 import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetryId
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 
 /** Marks the accumulator's web sources extracted for every URL extracted so far. */
 internal fun syncExtractedUrls(
@@ -23,6 +24,12 @@ internal fun syncExtractedUrls(
     if (urls.isNotEmpty()) {
         accumulatorManager.markWebSearchSourcesExtracted(urls.toList())
     }
+}
+
+/** Runs [block], degrading ordinary failures; Error (and cancellation) propagate unchanged. */
+internal suspend fun reconcileDegraded(block: suspend () -> Unit) {
+    val error = suspendRunCatching(block).exceptionOrNull() ?: return
+    if (error is Error) throw error
 }
 
 internal fun responseModeToMode(responseMode: ChatResponseMode): Mode =

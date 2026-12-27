@@ -6,6 +6,7 @@ import com.browntowndev.enclave.domain.util.SystemClock
 
 import com.browntowndev.enclave.application.usecase.FakeInferenceLockManager
 import com.browntowndev.enclave.application.usecase.FakePipelineExecutor
+import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.core.testing.FakeChatInferenceExecutorPort
 import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
@@ -64,27 +65,43 @@ class GenerateChatResponseOverrideBehaviorTest {
 
                 val executor = FakeChatInferenceExecutorPort()
 
+                val chatRepository = FakeChatPort()
+                val messageRepository =
+                    fakeMessageRepository(
+                        initialMessages =
+                            listOf(
+                                Message(
+                                    id = MessageId("1"),
+                                    chatId = ChatId("3"),
+                                    content = Content(text = "Hello"),
+                                ),
+                            ),
+                    )
+                val embeddingEngine = FakeEmbeddingEngine()
+                val clock = SystemClock()
+                val snapshotPort = FakeActiveChatTurnSnapshotPort()
                 val useCase =
                     GenerateChatResponseUseCase(
                         pipelineExecutor = FakePipelineExecutor(),
-                        chatRepository = FakeChatPort(),
-                        messageRepository =
-                            fakeMessageRepository(
-                                initialMessages =
-                                    listOf(
-                                        Message(
-                                            id = MessageId("1"),
-                                            chatId = ChatId("3"),
-                                            content = Content(text = "Hello"),
-                                        ),
-                                    ),
-                            ),
+                        chatRepository = chatRepository,
+                        messageRepository = messageRepository,
                         activeModelProvider = activeModelProvider,
                         extractedUrlTracker = noOpTracker,
                         chatInferenceExecutor = executor,
-                        embeddingEngine = FakeEmbeddingEngine(),
+                        embeddingEngine = embeddingEngine,
+                        activeChatTurnSnapshotPort = snapshotPort,
                         inferenceLockManager = FakeInferenceLockManager(),
-                        clock = SystemClock(), ioDispatcher = Dispatchers.IO, defaultDispatcher = Dispatchers.Default,)
+                        clock = clock, ioDispatcher = Dispatchers.IO, defaultDispatcher = Dispatchers.Default,
+                        turnSessionFactory =
+                            TurnSessionFactory(
+                                chatPort = chatRepository,
+                                snapshotPort = snapshotPort,
+                                clock = clock,
+                                embeddingEngine = embeddingEngine,
+                                messagePort = messageRepository,
+                                extractedUrlTracker = noOpTracker,
+                            ),
+                        turnSessionRegistry = TurnSessionRegistry(),)
 
                 val override =
                     ChatModelOverride.Api(
@@ -135,27 +152,43 @@ class GenerateChatResponseOverrideBehaviorTest {
 
                 val executor = FakeChatInferenceExecutorPort()
 
+                val chatRepository = FakeChatPort()
+                val messageRepository =
+                    fakeMessageRepository(
+                        initialMessages =
+                            listOf(
+                                Message(
+                                    id = MessageId("1"),
+                                    chatId = ChatId("3"),
+                                    content = Content(text = "Hello"),
+                                ),
+                            ),
+                    )
+                val embeddingEngine = FakeEmbeddingEngine()
+                val clock = SystemClock()
+                val snapshotPort = FakeActiveChatTurnSnapshotPort()
                 val useCase =
                     GenerateChatResponseUseCase(
                         pipelineExecutor = FakePipelineExecutor(),
-                        chatRepository = FakeChatPort(),
-                        messageRepository =
-                            fakeMessageRepository(
-                                initialMessages =
-                                    listOf(
-                                        Message(
-                                            id = MessageId("1"),
-                                            chatId = ChatId("3"),
-                                            content = Content(text = "Hello"),
-                                        ),
-                                    ),
-                            ),
+                        chatRepository = chatRepository,
+                        messageRepository = messageRepository,
                         activeModelProvider = activeModelProvider,
                         extractedUrlTracker = noOpTracker,
                         chatInferenceExecutor = executor,
-                        embeddingEngine = FakeEmbeddingEngine(),
+                        embeddingEngine = embeddingEngine,
+                        activeChatTurnSnapshotPort = snapshotPort,
                         inferenceLockManager = FakeInferenceLockManager(),
-                        clock = SystemClock(), ioDispatcher = Dispatchers.IO, defaultDispatcher = Dispatchers.Default,)
+                        clock = clock, ioDispatcher = Dispatchers.IO, defaultDispatcher = Dispatchers.Default,
+                        turnSessionFactory =
+                            TurnSessionFactory(
+                                chatPort = chatRepository,
+                                snapshotPort = snapshotPort,
+                                clock = clock,
+                                embeddingEngine = embeddingEngine,
+                                messagePort = messageRepository,
+                                extractedUrlTracker = noOpTracker,
+                            ),
+                        turnSessionRegistry = TurnSessionRegistry(),)
 
                 val override =
                     ChatModelOverride.Local(

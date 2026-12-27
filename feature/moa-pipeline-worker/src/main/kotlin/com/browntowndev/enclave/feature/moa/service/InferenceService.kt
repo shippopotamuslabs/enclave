@@ -217,9 +217,6 @@ class InferenceService : Service() {
         currentChatId = chatId
 
         val turnSession = startPipelineSession(chatId, userMessageId, assistantMessageId, initialStep)
-        if (turnSession != null) {
-            turnSessionRegistry.register(turnSession)
-        }
 
         val pipelineJob =
             serviceScope.launch {
@@ -229,8 +226,7 @@ class InferenceService : Service() {
                     // cancellation settles Cancelled with persist inside
                     // the execute settle, so no cleanup flush runs here.
                     if (turnSession != null) {
-                        turnSession.start()
-                        turnSession.execute { block(turnSession) }
+                        turnSessionRegistry.runRegistered(turnSession) { block(turnSession) }
                     } else {
                         block(null)
                     }
@@ -240,9 +236,6 @@ class InferenceService : Service() {
                 } catch (e: Exception) {
                     handlePipelineFailure(chatId, e)
                 } finally {
-                    if (turnSession != null) {
-                        turnSessionRegistry.remove(turnSession.key, turnSession)
-                    }
                     if (currentJob === this@launch) {
                         currentJob = null
                         inferenceEventBus.clearPipelineRequest(chatId)

@@ -20,6 +20,7 @@ import com.browntowndev.enclave.core.testing.fakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.fakeMessageRepository
 import com.browntowndev.enclave.core.testing.fakeSettingsRepository
 import com.browntowndev.enclave.core.testing.FatalTestError
+import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
@@ -544,23 +545,38 @@ class GenerateChatResponseUseCaseImageToolTest {
                 toolExecutor = FakeToolExecutor(),
                 ioDispatcher = kotlinx.coroutines.Dispatchers.Unconfined,
                 clock = SystemClock(),)
+        val extractedUrlTracker =
+            object : ExtractedUrlTrackerPort {
+                override val urls: Set<String> get() = emptySet()
+
+                override fun add(url: String) {}
+
+                override fun clear() {}
+            }
+        val embeddingEngine = FakeEmbeddingEngine()
+        val clock = SystemClock()
+        val snapshotPort = FakeActiveChatTurnSnapshotPort()
         return GenerateChatResponseUseCase(
             pipelineExecutor = pipelineExecutor,
             chatRepository = chatRepository,
             messageRepository = messageRepository,
             activeModelProvider = activeModelProvider,
-            extractedUrlTracker =
-                object : ExtractedUrlTrackerPort {
-                    override val urls: Set<String> get() = emptySet()
-
-                    override fun add(url: String) {}
-
-                    override fun clear() {}
-                },
+            extractedUrlTracker = extractedUrlTracker,
             chatInferenceExecutor = directExecutor,
-            embeddingEngine = FakeEmbeddingEngine(),
+            embeddingEngine = embeddingEngine,
+            activeChatTurnSnapshotPort = snapshotPort,
             inferenceLockManager = FakeInferenceLockManager(),
-            clock = SystemClock(), ioDispatcher = Dispatchers.IO, defaultDispatcher = Dispatchers.Default,)
+            clock = clock, ioDispatcher = Dispatchers.IO, defaultDispatcher = Dispatchers.Default,
+            turnSessionFactory =
+                TurnSessionFactory(
+                    chatPort = chatRepository,
+                    snapshotPort = snapshotPort,
+                    clock = clock,
+                    embeddingEngine = embeddingEngine,
+                    messagePort = messageRepository,
+                    extractedUrlTracker = extractedUrlTracker,
+                ),
+            turnSessionRegistry = TurnSessionRegistry(),)
     }
 
     private fun fastTextConfig(): ActiveModelConfiguration =

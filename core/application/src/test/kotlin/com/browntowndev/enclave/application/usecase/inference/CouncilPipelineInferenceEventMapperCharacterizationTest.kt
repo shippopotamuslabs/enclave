@@ -18,15 +18,15 @@ import org.junit.jupiter.api.Test
 
 /**
  * Pins the current event-mapping behavior of [CouncilPipelineInferenceEventMapper]
- * (which pipeline events surface downstream, the partial-chunk callback, and the
+ * (which pipeline events surface downstream, the forwarded-state callback, and the
  * safety/error throws) ahead of its complexity refactor.
  */
 @Tag("characterization")
 class CouncilPipelineInferenceEventMapperCharacterizationTest {
     private val inferenceEventBus = InferenceEventBus()
-    private val partialChunks = mutableListOf<String>()
+    private val forwardedStates = mutableListOf<MessageGenerationState>()
 
-    private fun handle(
+    private suspend fun handle(
         event: InferenceEvent,
         step: PipelineStep,
     ) {
@@ -35,12 +35,12 @@ class CouncilPipelineInferenceEventMapperCharacterizationTest {
             chatId = "chat-1",
             step = step,
             inferenceEventBus = inferenceEventBus,
-            onPartialChunk = { chunk -> partialChunks.add(chunk) },
+            onState = { state -> forwardedStates.add(state) },
         )
     }
 
     @Test
-    fun `thinking emits ThinkingLive with the step model type and no partial callback`() =
+    fun `thinking emits ThinkingLive with the step model type and forwards it`() =
         runTest {
             val states = mutableListOf<MessageGenerationState>()
             val collectJob = launch { inferenceEventBus.openPipelineRequest("chat-1").toList(states) }
@@ -57,11 +57,11 @@ class CouncilPipelineInferenceEventMapperCharacterizationTest {
                 listOf(MessageGenerationState.ThinkingLive("hmm", ModelType.MAIN)),
                 states,
             )
-            assertTrue(partialChunks.isEmpty())
+            assertEquals(states, forwardedStates)
         }
 
     @Test
-    fun `partial response fires the partial callback and emits GeneratingText`() =
+    fun `partial response emits and forwards GeneratingText`() =
         runTest {
             val states = mutableListOf<MessageGenerationState>()
             val collectJob = launch { inferenceEventBus.openPipelineRequest("chat-1").toList(states) }
@@ -74,11 +74,11 @@ class CouncilPipelineInferenceEventMapperCharacterizationTest {
             advanceUntilIdle()
             collectJob.cancel()
 
-            assertEquals(listOf("hello"), partialChunks)
             assertEquals(
                 listOf(MessageGenerationState.GeneratingText("hello", ModelType.DRAFT_ONE)),
                 states,
             )
+            assertEquals(states, forwardedStates)
         }
 
     @Test
@@ -100,7 +100,7 @@ class CouncilPipelineInferenceEventMapperCharacterizationTest {
             collectJob.cancel()
 
             assertTrue(states.isEmpty(), "expected no states but was $states")
-            assertTrue(partialChunks.isEmpty())
+            assertTrue(forwardedStates.isEmpty())
         }
 
     @Test
@@ -127,6 +127,7 @@ class CouncilPipelineInferenceEventMapperCharacterizationTest {
                 listOf(MessageGenerationState.Blocked("policy", ModelType.FINAL_SYNTHESIS)),
                 states,
             )
+            assertEquals(states, forwardedStates)
         }
 
     @Test

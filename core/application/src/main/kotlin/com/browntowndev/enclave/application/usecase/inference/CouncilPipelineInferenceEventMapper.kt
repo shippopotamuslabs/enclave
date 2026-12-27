@@ -7,19 +7,22 @@ import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.application.usecase.inference.InferenceEventBus
 
 object CouncilPipelineInferenceEventMapper {
-    fun handlePipelineInferenceEvent(
+    suspend fun handlePipelineInferenceEvent(
         event: InferenceEvent,
         chatId: String,
         step: PipelineStep,
         inferenceEventBus: InferenceEventBus,
-        onPartialChunk: (String) -> Unit,
+        onState: suspend (MessageGenerationState) -> Unit = {},
     ) {
+        suspend fun emit(state: MessageGenerationState) {
+            inferenceEventBus.tryEmitPipelineState(chatId, state)
+            onState(state)
+        }
         // Only streamed-text lifecycle events are surfaced; engine/compaction/
         // tool-attachment/result events are intentionally ignored here.
         when (event) {
             is InferenceEvent.Thinking -> {
-                inferenceEventBus.tryEmitPipelineState(
-                    chatId,
+                emit(
                     MessageGenerationState.ThinkingLive(
                         event.chunk,
                         CouncilPipelineStepSupport.getModelTypeForStep(step),
@@ -27,9 +30,7 @@ object CouncilPipelineInferenceEventMapper {
                 )
             }
             is InferenceEvent.PartialResponse -> {
-                onPartialChunk(event.chunk)
-                inferenceEventBus.tryEmitPipelineState(
-                    chatId,
+                emit(
                     MessageGenerationState.GeneratingText(
                         event.chunk,
                         CouncilPipelineStepSupport.getModelTypeForStep(step),
@@ -37,15 +38,13 @@ object CouncilPipelineInferenceEventMapper {
                 )
             }
             is InferenceEvent.AnswerStreamBoundary ->
-                inferenceEventBus.tryEmitPipelineState(
-                    chatId,
+                emit(
                     MessageGenerationState.AnswerStreamBoundary(
                         CouncilPipelineStepSupport.getModelTypeForStep(step),
                     ),
                 )
             is InferenceEvent.ModelApiRetryScheduled ->
-                inferenceEventBus.tryEmitPipelineState(
-                    chatId,
+                emit(
                     MessageGenerationState.ModelApiRetryScheduled(
                         attempt = event.attempt,
                         maxAttempts = event.maxAttempts,
@@ -54,8 +53,7 @@ object CouncilPipelineInferenceEventMapper {
                     ),
                 )
             is InferenceEvent.SafetyBlocked -> {
-                inferenceEventBus.tryEmitPipelineState(
-                    chatId,
+                emit(
                     MessageGenerationState.Blocked(
                         event.reason,
                         CouncilPipelineStepSupport.getModelTypeForStep(step),

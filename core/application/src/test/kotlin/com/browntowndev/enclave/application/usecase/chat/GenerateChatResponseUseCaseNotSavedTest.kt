@@ -256,18 +256,30 @@ class GenerateChatResponseUseCaseNotSavedTest {
             FakeChatInferenceExecutorPort().apply {
                 flow = executorFlow
             }
+        val extractedUrlTracker = FakeExtractedUrlTracker()
+        val clock = SystemClock()
         return GenerateChatResponseUseCase(
             pipelineExecutor = FakePipelineExecutor(),
             chatRepository = chatRepository,
             messageRepository = messageRepository,
             activeModelProvider = FakeActiveModelProvider(),
-            extractedUrlTracker = FakeExtractedUrlTracker(),
+            extractedUrlTracker = extractedUrlTracker,
             chatInferenceExecutor = chatInferenceExecutor,
             embeddingEngine = embeddingEngine,
             activeChatTurnSnapshotPort = snapshotPort,
             inferenceLockManager = FakeInferenceLockManager(),
-            clock = SystemClock(),
+            clock = clock,
         ioDispatcher = Dispatchers.IO, defaultDispatcher = Dispatchers.Default,
+            turnSessionFactory =
+                TurnSessionFactory(
+                    chatPort = chatRepository,
+                    snapshotPort = snapshotPort,
+                    clock = clock,
+                    embeddingEngine = embeddingEngine,
+                    messagePort = messageRepository,
+                    extractedUrlTracker = extractedUrlTracker,
+                ),
+            turnSessionRegistry = TurnSessionRegistry(),
         )
     }
 

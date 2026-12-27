@@ -36,6 +36,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -203,6 +204,36 @@ class TurnSessionTest {
 
             assertEquals(TurnPhase.Terminal(TurnOutcome.Finished), session.phaseFor(assistantMessageId))
             assertEquals(listOf(TurnPhaseDropReason.STAGE_REGRESSION), droppedSeen.map { it.reason })
+        }
+
+    @Test
+    fun `runRegistered registers during the block and removes after success and failure`() =
+        runTest {
+            val registry = TurnSessionRegistry()
+            val okSession = session(chatPort = FakeChatPort(), snapshotPort = FakeActiveChatTurnSnapshotPort())
+            var registeredDuringBlock = false
+            registry.runRegistered(okSession) {
+                registeredDuringBlock = registry.sessionFor(key) === okSession
+                applyGenerationState(MessageGenerationState.Finished(ModelType.DEFAULT))
+            }
+            assertTrue(registeredDuringBlock)
+            assertNull(registry.sessionFor(key))
+
+            val failingSession =
+                session(chatPort = FakeChatPort(), snapshotPort = FakeActiveChatTurnSnapshotPort())
+            var thrown: Throwable? = null
+            try {
+                registry.runRegistered(failingSession) {
+                    throw IllegalStateException("driver boom")
+                }
+            } catch (e: IllegalStateException) {
+                thrown = e
+            }
+            assertEquals("driver boom", thrown?.message)
+            assertNull(registry.sessionFor(key))
+            assertTrue(
+                (failingSession.phaseFor(assistantMessageId) as? TurnPhase.Terminal)?.outcome is TurnOutcome.Failed,
+            )
         }
 
     @Test

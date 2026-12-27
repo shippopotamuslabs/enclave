@@ -507,6 +507,8 @@ private fun MessageGenerationState.toPhaseEvent(): TurnPhaseEvent =
         // A completed council step is final for its own message: settle it
         // Finished while siblings stay Active. A trailing Finished for the
         // same message then drops observably as TERMINAL_PHASE.
+        // Scope differs from domain `isPipelineTerminal`, which is FINAL-only
+        // for bus consumers; this mapping is per-message terminal for every step.
         is MessageGenerationState.StepCompleted -> TurnPhaseEvent.Finish
         is MessageGenerationState.Failed -> {
             val failure = ChatInferenceErrorClassifier.classify(state.error)

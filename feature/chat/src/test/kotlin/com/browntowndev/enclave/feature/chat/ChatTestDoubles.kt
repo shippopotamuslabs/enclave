@@ -89,6 +89,8 @@ import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
 import com.browntowndev.enclave.application.usecase.chat.CreateAssistantPlaceholderUseCase
 import com.browntowndev.enclave.application.usecase.chat.CreateUserMessageUseCase
 import com.browntowndev.enclave.application.usecase.chat.GenerateChatResponseUseCase
+import com.browntowndev.enclave.application.usecase.chat.TurnSessionFactory
+import com.browntowndev.enclave.application.usecase.chat.TurnSessionRegistry
 import com.browntowndev.enclave.application.usecase.chat.GenerateChatTitleUseCase
 import com.browntowndev.enclave.application.usecase.chat.GetChatCapablePresetsUseCase
 import com.browntowndev.enclave.application.usecase.chat.GetChatUseCase
@@ -386,19 +388,39 @@ class FakeCreateAssistantPlaceholderUseCase :
     }
 }
 
+/** Shared fakes for [FakeGenerateChatResponseUseCase] so its supertype wiring uses one set. */
+class FakeGenerateDeps {
+    val chatPort = FakeChatPort()
+    val messagePort = FakeMessagePort()
+    val extractedUrlTracker = FakeExtractedUrlTracker()
+    val embeddingEngine = FakeEmbeddingEngine()
+    val snapshotPort = FakeActiveChatTurnSnapshotPort()
+    val clock = SystemClock()
+}
+
 /** Recording [GenerateChatResponseUseCase] fake (ENC-28). */
-class FakeGenerateChatResponseUseCase :
+class FakeGenerateChatResponseUseCase(deps: FakeGenerateDeps = FakeGenerateDeps()) :
     GenerateChatResponseUseCase(
         pipelineExecutor = FakePipelineExecutorPort(),
-        chatRepository = FakeChatPort(),
-        messageRepository = FakeMessagePort(),
+        chatRepository = deps.chatPort,
+        messageRepository = deps.messagePort,
         activeModelProvider = FakeActiveModelProvider(),
-        extractedUrlTracker = FakeExtractedUrlTracker(),
+        extractedUrlTracker = deps.extractedUrlTracker,
         chatInferenceExecutor = FakeChatInferenceExecutorPort(),
-        embeddingEngine = FakeEmbeddingEngine(),
-        activeChatTurnSnapshotPort = FakeActiveChatTurnSnapshotPort(),
+        embeddingEngine = deps.embeddingEngine,
+        activeChatTurnSnapshotPort = deps.snapshotPort,
         inferenceLockManager = FakeInferenceLockManager(),
-        clock = SystemClock(), ioDispatcher = Dispatchers.IO, defaultDispatcher = Dispatchers.Default,) {
+        clock = deps.clock, ioDispatcher = Dispatchers.IO, defaultDispatcher = Dispatchers.Default,
+        turnSessionFactory =
+            TurnSessionFactory(
+                chatPort = deps.chatPort,
+                snapshotPort = deps.snapshotPort,
+                clock = deps.clock,
+                embeddingEngine = deps.embeddingEngine,
+                messagePort = deps.messagePort,
+                extractedUrlTracker = deps.extractedUrlTracker,
+            ),
+        turnSessionRegistry = TurnSessionRegistry(),) {
     data class Args(
         val prompt: String,
         val userMessageId: MessageId,

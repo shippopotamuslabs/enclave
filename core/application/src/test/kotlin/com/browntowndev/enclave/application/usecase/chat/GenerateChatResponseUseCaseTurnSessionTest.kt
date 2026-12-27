@@ -149,7 +149,6 @@ class GenerateChatResponseUseCaseTurnSessionTest {
         val chatPort = FakeChatPort()
         val snapshotPort = CapturingSnapshotPort()
         private val registry = TurnSessionRegistry()
-        private var session: TurnSession? = null
 
         val useCase: GenerateChatResponseUseCase
 
@@ -197,29 +196,15 @@ class GenerateChatResponseUseCaseTurnSessionTest {
                 )
         }
 
-        fun capturedSession(): TurnSession {
-            snapshotPort.capturedSession?.let { return it }
-            session?.let { return it }
-            return registry.sessionFor(key)
+        fun capturedSession(): TurnSession =
+            snapshotPort.capturedSession
                 ?: error("session was never registered; publishes=${snapshotPort.delegate.publishes}")
-        }
-
-        init {
-            // Record the session the first time the port sees a publish for
-            // this key; the registry entry is removed when the turn ends.
-            snapshotPort.onPublish = { publishedKey ->
-                if (session == null && publishedKey == key) {
-                    session = registry.sessionFor(publishedKey)
-                }
-            }
-        }
     }
 
-    /** Delegates to [FakeActiveChatTurnSnapshotPort] while capturing the live session. */
+    /** Delegates to [FakeActiveChatTurnSnapshotPort] while capturing the live session at first publish. */
     private class CapturingSnapshotPort : ActiveChatTurnSnapshotPort {
         val delegate = FakeActiveChatTurnSnapshotPort()
         var registry: TurnSessionRegistry? = null
-        var onPublish: ((ActiveChatTurnKey) -> Unit)? = null
         var capturedSession: TurnSession? = null
 
         val publishes: List<Pair<ActiveChatTurnKey, AccumulatedMessages>>
@@ -234,7 +219,6 @@ class GenerateChatResponseUseCaseTurnSessionTest {
             if (capturedSession == null) {
                 capturedSession = registry?.sessionFor(key)
             }
-            onPublish?.invoke(key)
             delegate.publish(key, snapshot)
         }
 

@@ -61,19 +61,8 @@ open class GenerateChatResponseUseCase
         private val clock: Clock,
         private val ioDispatcher: CoroutineDispatcher,
         @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
-        // Defaults build the session machinery from this use case's own
-        // ports, so hand-constructed instances (tests) stay wired to the
-        // same fakes; Hilt always supplies the shared singleton registry.
-        private val turnSessionFactory: TurnSessionFactory =
-            TurnSessionFactory(
-                chatPort = chatRepository,
-                snapshotPort = activeChatTurnSnapshotPort,
-                clock = clock,
-                embeddingEngine = embeddingEngine,
-                messagePort = messageRepository,
-                extractedUrlTracker = extractedUrlTracker,
-            ),
-        private val turnSessionRegistry: TurnSessionRegistry = TurnSessionRegistry(),
+        private val turnSessionFactory: TurnSessionFactory,
+        private val turnSessionRegistry: TurnSessionRegistry,
     ) {
         private val persistAccumulatedMessages =
             PersistAccumulatedChatMessagesUseCase(
@@ -131,14 +120,6 @@ open class GenerateChatResponseUseCase
             backgroundInferenceEnabled: Boolean,
         ): Boolean = !backgroundInferenceEnabled && mode != Mode.COUNCIL
 
-        /**
-         * Runs the turn through a registered [TurnSession]: it owns phase
-         * writes, the terminal persist, and snapshot publishes. Each state
-         * is applied, then the session snapshot is emitted to the collector.
-         * After [TurnSession.execute] settles (including the stream-end and
-         * not-saved settles that happen after the last state), a changed
-         * final snapshot is emitted once more.
-         */
         // ENC-943 (LongParameterList, 5 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
         @Suppress("LongParameterList")
         private suspend fun FlowCollector<AccumulatedMessages>.collectSessionTurn(
@@ -156,11 +137,12 @@ open class GenerateChatResponseUseCase
                     userMessageId = userMessageId,
                     primaryModelType = ModelType.DEFAULT,
                 )
-            turnSessionRegistry.register(session)
+            // Invariant: after execute settles, a changed final snapshot is
+            // emitted once more (stream-end and not-saved settles land after
+            // the last collected state).
             try {
-                session.start()
                 var lastEmitted: AccumulatedMessages? = null
-                session.execute {
+                turnSessionRegistry.runRegistered(session) {
                     baseFlow.collect { state ->
                         applyGenerationState(state)
                         currentSnapshot().also { snapshot ->
@@ -174,18 +156,14 @@ open class GenerateChatResponseUseCase
                     emit(settled)
                 }
             } finally {
-                turnSessionRegistry.remove(key, session)
                 inferenceLockManager.forceReleaseOnDeviceLock()
             }
         }
 
-        /**
-         * Forwards a service-owned turn into a local accumulator for flow
-         * emissions only. The service session is the sole persister and
-         * publisher; here a terminal state means the handoff itself failed
-         * (for example a rejected service start), so that terminal row is
-         * persisted directly. Council turns never persist here.
-         */
+        // Invariant: the service session is the sole persister/publisher; a
+        // terminal state here means the handoff itself failed (e.g. rejected
+        // service start), so that terminal row persists below. Council turns
+        // never persist here.
         // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
         @Suppress("LongParameterList")
         private suspend fun FlowCollector<AccumulatedMessages>.collectHandoffTurn(
@@ -220,7 +198,13 @@ open class GenerateChatResponseUseCase
                     if (mode == Mode.COUNCIL) {
                         null
                     } else {
-                        persistHandoffTerminal(accumulatorManager, flags, userMessageId)
+                        persistHandoffTerminal(
+                            accumulatorManager = accumulatorManager,
+                            flags = flags,
+                            userMessageId = userMessageId,
+                            chatId = chatId,
+                            assistantMessageId = assistantMessageId,
+                        )
                     }
                 if (!backgroundInferenceEnabled) {
                     inferenceLockManager.forceReleaseOnDeviceLock()
@@ -229,29 +213,82 @@ open class GenerateChatResponseUseCase
             }
         }
 
-        /**
-         * Persists the handoff accumulator when a terminal state was seen.
-         * Returns the completed-but-not-saved snapshot when a Finished turn
-         * failed to persist, else null. A persistence [Error] propagates
-         * unchanged; user-message embedding failure degrades.
-         */
+        // ENC-943 (LongParameterList, 5 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+        @Suppress("LongParameterList")
         private suspend fun persistHandoffTerminal(
             accumulatorManager: ChatGenerationAccumulatorManager,
             flags: TurnProgressFlags,
             userMessageId: MessageId,
+            chatId: ChatId,
+            assistantMessageId: MessageId,
         ): AccumulatedMessages? {
             if (!flags.terminalSeen) return null
-            val persistenceError =
-                withContext(NonCancellable + ioDispatcher) {
+            // The whole finalize runs NonCancellable: collector cancellation
+            // must not skip the reconcile, persist, embedding, or tracker clear.
+            return withContext(NonCancellable + ioDispatcher) {
+                val activeTurnKey = ActiveChatTurnKey(chatId, assistantMessageId)
+                // Artifacts/media attach out-of-band via the snapshot port, so
+                // the local accumulator may not have them; reconcile degrades
+                // on ordinary failure (Error propagates).
+                reconcileDegraded {
+                    reconcileArtifactAndMedia(accumulatorManager, activeTurnKey)
+                }
+                reconcileDegraded {
+                    reconcileSnapshot(accumulatorManager, activeTurnKey)
+                }
+                val persistenceError =
                     suspendRunCatching { persistAccumulatedMessages(accumulatorManager) }
                         .exceptionOrNull()
-                } ?: run {
-                    saveUserEmbeddingIfPresent(userMessageId)
-                    extractedUrlTracker.clear()
-                    return null
+                when {
+                    persistenceError == null -> {
+                        saveUserEmbeddingIfPresent(userMessageId)
+                        extractedUrlTracker.clear()
+                        null
+                    }
+
+                    persistenceError is Error -> throw persistenceError
+                    flags.finishedSeen -> accumulatorManager.markCompletedButNotSaved()
+                    else -> null
                 }
-            if (persistenceError is Error) throw persistenceError
-            return if (flags.finishedSeen) accumulatorManager.markCompletedButNotSaved() else null
+            }
+        }
+
+        private suspend fun reconcileArtifactAndMedia(
+            accumulatorManager: ChatGenerationAccumulatorManager,
+            activeTurnKey: ActiveChatTurnKey,
+        ) {
+            val finalSnapshot = activeChatTurnSnapshotPort.getSnapshot(activeTurnKey)
+            finalSnapshot?.messages?.forEach { (_, snapshot) ->
+                if (snapshot.artifacts.isNotEmpty()) {
+                    accumulatorManager.reduce(
+                        MessageGenerationState.ArtifactsAttached(
+                            artifacts = snapshot.artifacts,
+                            modelType = snapshot.modelType,
+                        ),
+                    )
+                }
+                if (snapshot.generatedMediaUris.isNotEmpty()) {
+                    accumulatorManager.reduce(
+                        MessageGenerationState.MediaAttached(
+                            mediaUris = snapshot.generatedMediaUris,
+                            mediaIds = snapshot.generatedMediaAssetIds,
+                            mediaTypes = snapshot.generatedMediaTypes,
+                            prompts = snapshot.generatedMediaPrompts,
+                            modelType = snapshot.modelType,
+                        ),
+                    )
+                }
+            }
+        }
+
+        private suspend fun reconcileSnapshot(
+            accumulatorManager: ChatGenerationAccumulatorManager,
+            activeTurnKey: ActiveChatTurnKey,
+        ) {
+            val snapshot = activeChatTurnSnapshotPort.getSnapshot(activeTurnKey)
+            if (snapshot != null) {
+                accumulatorManager.reconcileWithSnapshot(snapshot)
+            }
         }
 
         /** Embeds the user message when present with text; failure is degraded (tolerated). */

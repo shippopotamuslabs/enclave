@@ -182,6 +182,7 @@ class ExecuteCouncilPipelineUseCase
                 executeStepForPipeline(
                     call = call,
                     runtime = runtime,
+                    turnSession = turnSession,
                     seatOverride = seatOverride,
                 )
             } catch (e: CancellationException) {
@@ -213,6 +214,7 @@ class ExecuteCouncilPipelineUseCase
         private suspend fun executeStepForPipeline(
             call: PipelineStepCall,
             runtime: PipelineStepRuntime,
+            turnSession: TurnSession?,
             seatOverride: ChatModelOverride?,
         ): String {
             val output = StringBuilder()
@@ -266,8 +268,11 @@ class ExecuteCouncilPipelineUseCase
                         chatId = call.chatId,
                         step = call.step,
                         inferenceEventBus = inferenceEventBus,
-                        onPartialChunk = { chunk ->
-                            output.append(chunk)
+                        onState = { state ->
+                            if (state is MessageGenerationState.GeneratingText) {
+                                output.append(state.textDelta)
+                            }
+                            turnSession?.applyGenerationState(state)
                         },
                     )
                 }

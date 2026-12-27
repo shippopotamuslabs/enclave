@@ -3,6 +3,7 @@ package com.browntowndev.enclave.application.usecase.inference
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeInferenceFactory
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
+import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.application.usecase.chat.TurnSessionFactory
 import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.core.testing.FakeChatPort
@@ -169,6 +170,13 @@ class ExecuteCouncilPipelineUseCaseTest {
                     userMessageId = MessageId("user-1"),
                     primaryModelType = ModelType.DRAFT_ONE,
                 )
+            inferenceFactory.llm.eventsToEmit =
+                listOf(
+                    InferenceEvent.Thinking(chunk = "step-thinking", modelType = ModelType.DEFAULT),
+                    InferenceEvent.PartialResponse(chunk = "step-out-", modelType = ModelType.DEFAULT),
+                    InferenceEvent.PartialResponse(chunk = "text", modelType = ModelType.DEFAULT),
+                    InferenceEvent.Finished(modelType = ModelType.DEFAULT),
+                )
             val phasesAtStepEntry = mutableMapOf<ModelType, Map<MessageId, TurnPhase>>()
             inferenceFactory.onEntered = {
                 phasesAtStepEntry[inferenceFactory.invokedModelTypes.last()] = session.phasesSnapshot()
@@ -197,5 +205,15 @@ class ExecuteCouncilPipelineUseCaseTest {
                 messageIds.values.toSet(),
                 chatPort.persistTurnMessagesCalls.flatten().map { it.messageId }.toSet(),
             )
+            // Persisted content per step equals the fake streamed output:
+            // chunks reach the session accumulator, not only the bus.
+            val persistedByMessageId =
+                chatPort.persistTurnMessagesCalls.flatten().associateBy { it.messageId }
+            messageIds.values.forEach { messageId ->
+                val persisted = persistedByMessageId.getValue(messageId)
+                assertEquals("step-out-text", persisted.content, "content for $messageId")
+                assertEquals("step-thinking", persisted.thinkingRaw, "thinking for $messageId")
+                assertTrue(persisted.isComplete)
+            }
         }
 }
