@@ -272,8 +272,15 @@ internal class ChatRepositoryImplPersistDelegate(
     }
 
     private suspend fun replaceSegmentsAndTelemetry(params: PersistAllMessageDataParams) {
+        // ENC-1210: a consumed UserSteer segment is already persisted by the
+        // steer store at consume time (same table, codec-encoded text) and
+        // segment replace never deletes USER_STEER rows. Writing a second
+        // transcript row here would duplicate the ordinal, so skip it; the
+        // mapper still round-trips the kind for read-back and tests.
         val segmentEntities =
-            params.transcriptSegments.map { segment ->
+            params.transcriptSegments
+                .filterNot { it is MessageTranscriptSegment.UserSteer }
+                .map { segment ->
                 SensitiveEntityFieldEncryptors.encrypt(
                     segment.toEntity(params.messageId, UUID.randomUUID().toString()),
                     healer,

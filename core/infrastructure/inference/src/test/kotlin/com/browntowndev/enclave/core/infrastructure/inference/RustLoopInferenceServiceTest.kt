@@ -43,6 +43,7 @@ import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.Role
+import com.browntowndev.enclave.domain.model.chat.SteeringEnvelope
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
@@ -2045,6 +2046,66 @@ class RustLoopInferenceServiceTest {
             assertEquals(2, committed!!.size)
             assertEquals("regular user prompt", committed[0].content)
             assertEquals("final answer", committed[1].content)
+        }
+
+    @Test
+    fun `buildProviderTranscript inserts provider-folded steer exchange and splits the final reply`() =
+        runTest {
+            val transcriptStore = InMemoryCommittedInferenceTranscriptStore()
+            val envelope = SteeringEnvelope.modelFacing("use rust")
+            val innerService =
+                RecordingRustCompatibleService(
+                    responses =
+                        listOf(
+                            AgentModelTurnResult(
+                                assistantText = "HiGo",
+                                toolCalls = emptyList(),
+                                finishReason = AgentFinishReason.Stop,
+                                midTurnMessages =
+                                    listOf(
+                                        AgentLoopMessage(id = "partial-steer-1", role = Role.ASSISTANT, content = "Hi"),
+                                        AgentLoopMessage(id = "steer-1", role = Role.USER, content = envelope),
+                                    ),
+                            ),
+                        ),
+                )
+            val port =
+                CapturingAgentLoopPort { host ->
+                    host.completeModelTurn(
+                        sessionMessages =
+                            listOf(
+                                AgentLoopMessage(id = "u1", role = Role.USER, content = "next prompt"),
+                            ),
+                        systemPrompt = "",
+                        activeToolNames = emptyList(),
+                        allowToolCall = false,
+                    )
+                    send(AgentLoopEvent.Finished)
+                }
+            val service =
+                createService(
+                    agentLoopPort = port,
+                    inner = innerService,
+                    committedInferenceTranscripts = transcriptStore,
+                )
+
+            service
+                .sendPrompt(
+                    prompt = "start",
+                    options = GenerationOptions(reasoningBudget = 0, chatId = ChatId("chat-1")),
+                ).toList()
+
+            val committed = transcriptStore.get(ChatId("chat-1"))
+            assertNotNull(committed)
+            assertEquals(
+                listOf("next prompt", "Hi", envelope, "Go"),
+                committed!!.map { it.content },
+            )
+            assertEquals(
+                listOf(Role.USER, Role.ASSISTANT, Role.USER, Role.ASSISTANT),
+                committed.map { it.role },
+            )
+            assertEquals(1, committed.count { it.content == envelope })
         }
 
     @Test

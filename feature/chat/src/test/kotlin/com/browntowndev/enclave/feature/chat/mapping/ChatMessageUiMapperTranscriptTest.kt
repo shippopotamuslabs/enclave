@@ -120,6 +120,28 @@ class ChatMessageUiMapperTranscriptTest {
         assertEquals(2, (ui.transcriptSegments[2] as TranscriptSegmentUi.AnswerBlock).ordinal)
     }
 
+    @Test
+    fun `user steer segment maps to verbatim UserSteer ui in place`() {
+        val message =
+            assistantMessage(
+                state = MessageState.COMPLETE,
+                transcript =
+                    listOf(
+                        MessageTranscriptSegment.AssistantText(ordinal = 0, text = "first part"),
+                        MessageTranscriptSegment.UserSteer(ordinal = 1, verbatim = "use rust instead"),
+                        MessageTranscriptSegment.AssistantText(ordinal = 2, text = "second part"),
+                    ),
+            )
+
+        val ui = mapper.map(message, displayNames)
+
+        assertEquals(3, ui.transcriptSegments.size)
+        assertEquals(
+            TranscriptSegmentUi.UserSteer(ordinal = 1, verbatim = "use rust instead"),
+            ui.transcriptSegments[1],
+        )
+    }
+
     private fun assistantMessage(
         state: MessageState,
         transcript: List<MessageTranscriptSegment>,

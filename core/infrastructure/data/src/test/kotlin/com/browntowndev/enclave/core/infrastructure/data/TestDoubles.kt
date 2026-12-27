@@ -756,7 +756,7 @@ class FakeMessageTranscriptSegmentDao : MessageTranscriptSegmentDao() {
             segments
                 .filter {
                     !it.deleted &&
-                        it.kind != MessageTranscriptKindEntity.USER_STEER &&
+                        (it.kind != MessageTranscriptKindEntity.USER_STEER || it.ordinal >= 0) &&
                         chatIdsByMessageId[it.messageId] == chatId
                 }
                 .sortedWith(compareBy<MessageTranscriptSegmentEntity> { it.messageId.value }.thenBy { it.ordinal })

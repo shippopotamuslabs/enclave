@@ -4,6 +4,7 @@ import com.browntowndev.enclave.core.infrastructure.data.local.MessageTranscript
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageTranscriptSegmentEntity
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
+import com.browntowndev.enclave.domain.model.chat.SteerPhase
 import com.browntowndev.enclave.domain.model.chat.ToolCallRecord
 import com.browntowndev.enclave.domain.model.chat.ToolCallStatus
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -49,6 +50,71 @@ class MessageTranscriptMappersTest {
 
         assertEquals(MessageTranscriptKindEntity.TOOL_CALLS, entity.kind)
         assertEquals(segment, entity.toDomain())
+    }
+
+    @Test
+    fun `user steer segment round trips through entity`() {
+        val segment = MessageTranscriptSegment.UserSteer(ordinal = 3, verbatim = "use the rust engine")
+
+        val entity = segment.toEntity(messageId = MessageId("msg-1"), id = "seg-3")
+
+        assertEquals(MessageTranscriptKindEntity.USER_STEER, entity.kind)
+        assertEquals(segment, entity.toDomain())
+    }
+
+    @Test
+    fun `undecodable user steer text is skipped never verbatim`() {
+        val entity =
+            MessageTranscriptSegmentEntity(
+                id = "seg-z",
+                messageId = MessageId("msg-1"),
+                ordinal = 1,
+                kind = MessageTranscriptKindEntity.USER_STEER,
+                text = "PCENC:v1:aes-gcm:not-decrypted",
+            )
+
+        assertNull(entity.toDomain())
+    }
+
+    @Test
+    fun `consumed steer store row decodes to verbatim user steer`() {
+        val entity =
+            MessageTranscriptSegmentEntity(
+                id = "steer-1",
+                messageId = MessageId("msg-1"),
+                ordinal = 2,
+                kind = MessageTranscriptKindEntity.USER_STEER,
+                text =
+                    SteerRowCodec.encode(
+                        phase = com.browntowndev.enclave.domain.model.chat.SteerPhase.CONSUMED,
+                        chatId = "chat-1",
+                        verbatim = "actually use rust",
+                    ),
+            )
+
+        assertEquals(
+            MessageTranscriptSegment.UserSteer(ordinal = 2, verbatim = "actually use rust"),
+            entity.toDomain(),
+        )
+    }
+
+    @Test
+    fun `pending steer store row is not transcript`() {
+        val entity =
+            MessageTranscriptSegmentEntity(
+                id = "steer-2",
+                messageId = MessageId("msg-1"),
+                ordinal = -1,
+                kind = MessageTranscriptKindEntity.USER_STEER,
+                text =
+                    SteerRowCodec.encode(
+                        phase = com.browntowndev.enclave.domain.model.chat.SteerPhase.PENDING,
+                        chatId = "chat-1",
+                        verbatim = "waiting",
+                    ),
+            )
+
+        assertNull(entity.toDomain())
     }
 
     @Test

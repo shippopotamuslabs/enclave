@@ -4,6 +4,7 @@ import com.browntowndev.enclave.core.infrastructure.data.local.MessageTranscript
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageTranscriptSegmentEntity
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
+import com.browntowndev.enclave.domain.model.chat.SteerPhase
 import com.browntowndev.enclave.domain.model.chat.ToolCallRecord
 import com.browntowndev.enclave.domain.model.chat.ToolCallStatus
 import kotlinx.serialization.json.Json
@@ -46,8 +47,29 @@ fun MessageTranscriptSegmentEntity.toDomain(): MessageTranscriptSegment? =
             decodeToolCalls(text)?.let { calls ->
                 MessageTranscriptSegment.ToolCalls(ordinal = ordinal, calls = calls)
             }
+        MessageTranscriptKindEntity.USER_STEER -> decodeUserSteer(ordinal, text)
         else -> null
     }
+
+/**
+ * A consumed steer row is the canonical persisted [MessageTranscriptSegment.UserSteer]
+ * (ENC-1210): the steer store writes it at consume time with
+ * [SteerRowCodec]-encoded text, and [toEntity] below writes the same form, so
+ * decode is the single path. Anything that does not decode as a CONSUMED
+ * codec payload — pending/degraded rows, or still-encrypted text — is not
+ * transcript and maps to null, never to raw payload text.
+ */
+private fun decodeUserSteer(
+    ordinal: Int,
+    text: String,
+): MessageTranscriptSegment.UserSteer? {
+    val decoded = SteerRowCodec.decode(text) ?: return null
+    return if (decoded.first == SteerPhase.CONSUMED) {
+        MessageTranscriptSegment.UserSteer(ordinal = ordinal, verbatim = decoded.third)
+    } else {
+        null
+    }
+}
 
 fun MessageTranscriptSegment.toEntity(
     messageId: MessageId,
@@ -96,7 +118,37 @@ fun MessageTranscriptSegment.toEntity(
                 updatedAt = 0L,
                 deleted = false,
             )
+        is MessageTranscriptSegment.UserSteer -> userSteerEntity(messageId, id, this)
     }
+
+/**
+ * Same codec form the steer store persists, so both writers produce rows the
+ * single decode path reads back. The codec chatId slot carries no segment
+ * meaning here (the entity's messageId owns linkage), so it stays empty.
+ */
+private fun userSteerEntity(
+    messageId: MessageId,
+    id: String,
+    segment: MessageTranscriptSegment.UserSteer,
+): MessageTranscriptSegmentEntity =
+    MessageTranscriptSegmentEntity(
+        id = id,
+        messageId = messageId,
+        ordinal = segment.ordinal,
+        kind = MessageTranscriptKindEntity.USER_STEER,
+        text =
+            SteerRowCodec.encode(
+                phase = SteerPhase.CONSUMED,
+                chatId = "",
+                verbatim = segment.verbatim,
+            ),
+        thinkingStartTime = null,
+        thinkingEndTime = null,
+        thinkingDurationSeconds = null,
+        pendingSync = 0,
+        updatedAt = 0L,
+        deleted = false,
+    )
 
 private fun encodeToolCalls(calls: List<ToolCallRecord>): String =
     buildJsonObject {

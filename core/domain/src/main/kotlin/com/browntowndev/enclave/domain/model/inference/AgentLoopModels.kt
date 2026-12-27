@@ -323,6 +323,18 @@ data class AgentModelTurnResult(
     val finishReason: AgentFinishReason,
     val providerReasoningContent: String? = null,
     val telemetry: com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry? = null,
+    /**
+     * Messages this provider folded into the session mid-turn itself (ENC-1236:
+     * the llama steer fold — partial assistant slice, then the steer envelope
+     * as a user message), in order, between the session prefix and the final
+     * assistant reply. The committed provider transcript inserts them there;
+     * when the first entry is an ASSISTANT partial that prefixes
+     * [assistantText], the transcript's final assistant message carries only
+     * the remainder after that partial. Empty for providers whose engine
+     * folds steers into the session messages (cloud), which must not also
+     * report them here.
+     */
+    val midTurnMessages: List<AgentLoopMessage> = emptyList(),
 )
 
 data class AgentRawToolCall(

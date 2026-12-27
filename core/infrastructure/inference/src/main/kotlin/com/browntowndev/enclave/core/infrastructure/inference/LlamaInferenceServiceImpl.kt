@@ -329,24 +329,18 @@ class LlamaInferenceServiceImpl
             var current = plan
             var steered = false
             var carriedText = ""
+            val midTurnMessages = mutableListOf<AgentLoopMessage>()
             lateinit var slice: LlamaSliceOutput
             while (true) {
-                var stopRequested = false
-                slice =
-                    streamOneSlice(
+                val (sliceOut, stopRequested) =
+                    streamSliceWithSteerStop(
                         plan = current,
+                        steered = steered,
                         onTextToken = onTextToken,
                         onThinkingToken = onThinkingToken,
                         onLifecycleEvent = onLifecycleEvent,
-                        onAfterToken = {
-                            stopRequested =
-                                steerStopRequested(
-                                    steered = steered,
-                                    stopRequested = stopRequested,
-                                    options = current.sourceOptions,
-                                )
-                        },
                     )
+                slice = sliceOut
                 val pending = if (stopRequested) peekPendingSteer(current.sourceOptions) else null
                 val resumed =
                     if (pending == null) {
@@ -367,7 +361,15 @@ class LlamaInferenceServiceImpl
                         )
                     }
                 if (resumed == null) break
+                val steer = checkNotNull(pending) { "a resumed slice always folded a pending steer" }
                 carriedText += slice.buffered.fullText
+                recordFoldedSteer(
+                    slice = slice,
+                    steer = steer,
+                    targetModelType = current.targetModelType,
+                    onLifecycleEvent = onLifecycleEvent,
+                    midTurnMessages = midTurnMessages,
+                )
                 current = resumed
                 steered = true
             }
@@ -377,7 +379,71 @@ class LlamaInferenceServiceImpl
                 toolCalls = emptyList(),
                 finishReason = AgentFinishReason.Stop,
                 telemetry = slice.telemetry,
+                midTurnMessages = midTurnMessages.toList(),
             )
+        }
+
+        /** Streams one slice, stopping early when a steer lands mid-slice (first steer only). */
+        private suspend fun streamSliceWithSteerStop(
+            plan: SingleTurnPlan,
+            steered: Boolean,
+            onTextToken: suspend (String) -> Unit,
+            onThinkingToken: suspend (String) -> Unit,
+            onLifecycleEvent: suspend (InferenceEvent) -> Unit,
+        ): Pair<LlamaSliceOutput, Boolean> {
+            var stopRequested = false
+            val slice =
+                streamOneSlice(
+                    plan = plan,
+                    onTextToken = onTextToken,
+                    onThinkingToken = onThinkingToken,
+                    onLifecycleEvent = onLifecycleEvent,
+                    onAfterToken = {
+                        stopRequested =
+                            steerStopRequested(
+                                steered = steered,
+                                stopRequested = stopRequested,
+                                options = plan.sourceOptions,
+                            )
+                    },
+                )
+            return slice to stopRequested
+        }
+
+        /**
+         * ENC-1236 bookkeeping for one slice stopped by a folded steer: the
+         * stopped slice's telemetry rides its own lifecycle event (the final
+         * slice's telemetry rides the result, which the host emits), and the
+         * folded exchange — partial slice, then envelope — is reported in
+         * [midTurnMessages] so the committed provider transcript (and the
+         * next turn's engine session rebuilt from it) carries the envelope
+         * exactly once. assistantText stays the concatenation the engine
+         * session receives via submitModelResponse.
+         */
+        private suspend fun recordFoldedSteer(
+            slice: LlamaSliceOutput,
+            steer: CloudSteerSubmit,
+            targetModelType: ModelType,
+            onLifecycleEvent: suspend (InferenceEvent) -> Unit,
+            midTurnMessages: MutableList<AgentLoopMessage>,
+        ) {
+            slice.telemetry?.let { telemetry ->
+                onLifecycleEvent(InferenceEvent.TelemetryCaptured(telemetry, targetModelType))
+            }
+            if (slice.buffered.fullText.isNotBlank()) {
+                midTurnMessages +=
+                    AgentLoopMessage(
+                        id = "partial-${steer.id}",
+                        role = Role.ASSISTANT,
+                        content = slice.buffered.fullText,
+                    )
+            }
+            midTurnMessages +=
+                AgentLoopMessage(
+                    id = steer.id,
+                    role = Role.USER,
+                    content = SteeringEnvelope.modelFacing(steer.verbatim),
+                )
         }
 
         private suspend fun streamOneSlice(
@@ -546,29 +612,48 @@ class LlamaInferenceServiceImpl
             prior: SingleTurnPlan,
             sessionMessages: List<AgentLoopMessage>,
             systemPrompt: String,
-        ): SingleTurnPlan =
-            planCompleteSingleTurn(
-                sessionMessages = sessionMessages,
-                systemPrompt = systemPrompt,
-                contextSidecars = null,
-                availableTools = prior.availableTools,
-                allowToolCall = prior.allowToolCall,
-                options = prior.sourceOptions,
-                modelType = modelType,
-                loggingPort = loggingPort,
-                tag = TAG,
-                kvState =
-                    KvContinuationState(
-                        rawTranscript = kvRawTranscript,
-                        transcriptAsSent = kvTranscriptAsSent,
-                        systemPrompt = kvSystemPrompt,
-                        revision = kvTranscriptRevision,
-                        continuationValid = kvContinuationValid,
+        ): SingleTurnPlan {
+            val planned =
+                planCompleteSingleTurn(
+                    sessionMessages = sessionMessages,
+                    systemPrompt = systemPrompt,
+                    contextSidecars = null,
+                    availableTools = prior.availableTools,
+                    allowToolCall = prior.allowToolCall,
+                    options = prior.sourceOptions,
+                    modelType = modelType,
+                    loggingPort = loggingPort,
+                    tag = TAG,
+                    kvState =
+                        KvContinuationState(
+                            rawTranscript = kvRawTranscript,
+                            transcriptAsSent = kvTranscriptAsSent,
+                            systemPrompt = kvSystemPrompt,
+                            revision = kvTranscriptRevision,
+                            continuationValid = kvContinuationValid,
+                        ),
+                    toDomainMessage = ::toLlamaDomainMessage,
+                    injectSidecar = ::injectSidecarIntoLastUserMessage,
+                    logDecision = ::logKvContinuationDecision,
+                )
+            // ENC-1236: a full-prefill follow-up re-renders the whole history,
+            // so the context sidecars the first slice carried must come back —
+            // on the ORIGINAL user message (injectSidecarIntoLastUserMessage
+            // never targets the steer envelope), not dropped with the prefix.
+            // The warm continuation path keeps the sidecar in its KV prefix
+            // and its delta stays sidecar-free, exactly as planned above.
+            if (planned.continuation || prior.contextSidecars.isNullOrBlank()) {
+                return planned
+            }
+            return planned.copy(
+                contextSidecars = prior.contextSidecars,
+                domainHistory =
+                    injectSidecarIntoLastUserMessage(
+                        planned.domainHistory,
+                        prior.contextSidecars,
                     ),
-                toDomainMessage = ::toLlamaDomainMessage,
-                injectSidecar = ::injectSidecarIntoLastUserMessage,
-                logDecision = ::logKvContinuationDecision,
             )
+        }
 
         private fun logKvContinuationDecision(
             revision: Long?,
@@ -891,13 +976,22 @@ class LlamaInferenceServiceImpl
         }
     }
 
+        /**
+         * Sidecars belong to the turn's originating user prompt. In a steer
+         * follow-up history the last user message is the steer envelope
+         * (ENC-1236), which must never receive them while a real user prompt
+         * exists earlier in the list.
+         */
         private fun injectSidecarIntoLastUserMessage(
             messages: List<DomainChatMessage>,
             contextSidecars: String?,
         ): List<DomainChatMessage> {
             if (contextSidecars.isNullOrBlank()) return messages
-            val lastUserIndex = messages.indexOfLast { it.role == Role.USER }
-            if (lastUserIndex < 0) return messages
+            val userIndices = messages.indices.filter { messages[it].role == Role.USER }
+            val lastUserIndex =
+                userIndices.lastOrNull { !messages[it].content.startsWith(SteeringEnvelope.MARKER) }
+                    ?: userIndices.lastOrNull()
+                    ?: return messages
 
             return messages.mapIndexed { index, message ->
                 if (index == lastUserIndex) {
