@@ -85,12 +85,12 @@ class PortToFakeKonsistTest {
         )
         val portFqs = ports.map { iface -> ArchitectureTestSupport.fqNameOf(iface) }.toSet()
 
-        val parentAliasTargets =
-            ArchitectureTestSupport.parentTypeAliasTargets(applicationScope) +
-                ArchitectureTestSupport.parentTypeAliasTargets(testingScope)
+        val aliasTargets =
+            ArchitectureTestSupport.typeAliasTargets(applicationScope) +
+                ArchitectureTestSupport.typeAliasTargets(testingScope)
         val declaredFqNames =
             portFqs +
-                parentAliasTargets.keys +
+                aliasTargets.keys +
                 testingScope
                     .classesAndObjects(includeNested = false, includeLocal = false)
                     .mapNotNull { decl -> decl.fullyQualifiedName }
@@ -103,7 +103,7 @@ class PortToFakeKonsistTest {
                     ArchitectureTestSupport.parentFqNamesOf(
                         decl = decl,
                         declaredFqNames = declaredFqNames,
-                        aliasTargets = parentAliasTargets,
+                        aliasTargets = aliasTargets,
                         includeDelegatedParents = false,
                     )
                 }
@@ -151,7 +151,7 @@ class PortToFakeKonsistTest {
         val declared = setOf(portFq, aliasFq, chainedFq)
         val noImports = ArchitectureTestSupport.FileImports(emptyMap(), emptySet())
         fun alias(fqName: String, targetText: String) =
-            ArchitectureTestSupport.ParentTypeAliasTarget(
+            ArchitectureTestSupport.TypeAliasTarget(
                 targetText = targetText,
                 packageName = fqName.substringBeforeLast('.'),
                 imports = noImports,

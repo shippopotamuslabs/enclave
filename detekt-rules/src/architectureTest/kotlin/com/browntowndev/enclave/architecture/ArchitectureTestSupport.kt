@@ -337,8 +337,6 @@ internal object ArchitectureTestSupport {
 
     private val WHITESPACE_REGEX = Regex("""\s+""")
 
-    private val TYPE_ALIAS_TARGET_REGEX = Regex("""=\s*(.+)$""", setOf(RegexOption.DOT_MATCHES_ALL))
-
     /**
      * Type text with annotations removed and whitespace squashed away:
      * the canonical normalization shared by the architecture gates that
@@ -470,14 +468,7 @@ internal object ArchitectureTestSupport {
         scope.typeAliases.associate { alias ->
             val pkg = alias.containingFile.packagee?.name.orEmpty()
             val fqName = alias.fullyQualifiedName ?: if (pkg.isEmpty()) alias.name else "$pkg.${alias.name}"
-            val targetText =
-                TYPE_ALIAS_TARGET_REGEX
-                    .find(alias.text)
-                    ?.groupValues
-                    ?.get(1)
-                    ?.trim()
-                    ?.trimEnd(';')
-                    .orEmpty()
+            val targetText = extractTypeAliasTargetText(alias.text).orEmpty()
             fqName to TypeAliasTarget(targetText, pkg, cachedFileImports(alias.containingFile))
         }
 
@@ -778,13 +769,6 @@ internal object ArchitectureTestSupport {
         return false
     }
 
-    /** Resolution inputs of one in-scope type alias, for parent alias expansion. */
-    internal data class ParentTypeAliasTarget(
-        val targetText: String,
-        val packageName: String,
-        val imports: FileImports,
-    )
-
     /**
      * Target type text of a `typealias Name = Target` declaration:
      * everything after the first `=`, trimmed. Pure for synthetic tests.
@@ -797,19 +781,6 @@ internal object ArchitectureTestSupport {
             ?.trim()
             ?.trimEnd(';')
 
-    /** Every type alias declared in [scope], by fully-qualified name. */
-    fun parentTypeAliasTargets(scope: KoScope): Map<String, ParentTypeAliasTarget> =
-        scope.typeAliases.associate { alias ->
-            val pkg = alias.containingFile.packagee?.name.orEmpty()
-            val fqName = alias.fullyQualifiedName ?: if (pkg.isEmpty()) alias.name else "$pkg.${alias.name}"
-            fqName to
-                ParentTypeAliasTarget(
-                    targetText = extractTypeAliasTargetText(alias.text).orEmpty(),
-                    packageName = pkg,
-                    imports = cachedFileImports(alias.containingFile),
-                )
-        }
-
     /**
      * Expands a resolved typealias fully-qualified name transitively
      * to its ultimate target (e.g. a port behind
@@ -820,7 +791,7 @@ internal object ArchitectureTestSupport {
      */
     fun expandParentTypeAlias(
         resolvedFqName: String?,
-        aliasTargets: Map<String, ParentTypeAliasTarget>,
+        aliasTargets: Map<String, TypeAliasTarget>,
         declaredFqNames: Set<String>,
     ): String? {
         var resolved = resolvedFqName ?: return null
@@ -839,6 +810,86 @@ internal object ArchitectureTestSupport {
     private const val MAX_PARENT_ALIAS_HOPS = 16
 
     /**
+     * True when [token] resolves to any fully-qualified name in
+     * [targetFqNames], expanding a typealias by token-inspecting its
+     * whole target text (generic arguments included, nullability
+     * stripped by the token regex) in the alias file's own
+     * package/import context, transitively. The cycle guard lives in
+     * the private helper and never appears on this public signature.
+     * This is the shared any-token alias expansion every architecture
+     * gate keys on ("does this token resolve, through aliases, to a
+     * target?"); the head-only [expandParentTypeAlias] chain above
+     * stays the parent-resolution owner. Pure for synthetic tests
+     * (plain values only).
+     */
+    fun tokenResolvesToAnyTarget(
+        token: String,
+        packageName: String,
+        imports: FileImports,
+        declaredFqNames: Set<String>,
+        aliasTargets: Map<String, TypeAliasTarget>,
+        targetFqNames: Set<String>,
+    ): Boolean =
+        tokenResolvesToAnyTargetInternal(
+            token,
+            packageName,
+            imports,
+            declaredFqNames,
+            aliasTargets,
+            targetFqNames,
+            visited = emptySet(),
+        )
+
+    /** [visited] guards alias cycles: a name already on the expansion path never resolves through the repeat. */
+    private fun tokenResolvesToAnyTargetInternal(
+        token: String,
+        packageName: String,
+        imports: FileImports,
+        declaredFqNames: Set<String>,
+        aliasTargets: Map<String, TypeAliasTarget>,
+        targetFqNames: Set<String>,
+        visited: Set<String>,
+    ): Boolean {
+        val resolved = resolveTypeToken(token, packageName, imports, declaredFqNames) ?: return false
+        if (resolved in targetFqNames) return true
+        if (resolved in visited) return false
+        val target = aliasTargets[resolved] ?: return false
+        val nextVisited = visited + resolved
+        val normalizedTarget = normalizeTypeText(stripCommentsAndStrings(target.targetText))
+        return typeTokens(normalizedTarget).any { targetToken ->
+            tokenResolvesToAnyTargetInternal(
+                targetToken,
+                target.packageName,
+                target.imports,
+                declaredFqNames,
+                aliasTargets,
+                targetFqNames,
+                nextVisited,
+            )
+        }
+    }
+
+    /**
+     * True when any token of [typeText] (comments/strings stripped,
+     * annotations removed, whitespace squashed) resolves to a target
+     * in [targetFqNames] via [tokenResolvesToAnyTarget]. Pure for
+     * synthetic tests (plain values only).
+     */
+    fun typeTextResolvesToAnyTarget(
+        typeText: String,
+        packageName: String,
+        imports: FileImports,
+        declaredFqNames: Set<String>,
+        aliasTargets: Map<String, TypeAliasTarget>,
+        targetFqNames: Set<String>,
+    ): Boolean {
+        val normalized = normalizeTypeText(stripCommentsAndStrings(typeText))
+        return typeTokens(normalized).any { token ->
+            tokenResolvesToAnyTarget(token, packageName, imports, declaredFqNames, aliasTargets, targetFqNames)
+        }
+    }
+
+    /**
      * Fully-qualified names of [decl]'s direct supertypes, resolved
      * through its file's imports (see [resolveTypeToken]) and expanded
      * through [aliasTargets]. This is the single parent-resolution
@@ -853,7 +904,7 @@ internal object ArchitectureTestSupport {
     fun parentFqNamesOf(
         decl: KoClassAndInterfaceAndObjectDeclaration,
         declaredFqNames: Set<String>,
-        aliasTargets: Map<String, ParentTypeAliasTarget> = emptyMap(),
+        aliasTargets: Map<String, TypeAliasTarget> = emptyMap(),
         includeDelegatedParents: Boolean = true,
     ): List<String> {
         val packageName = decl.containingFile.packagee?.name.orEmpty()
