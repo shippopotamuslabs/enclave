@@ -196,19 +196,27 @@ async function readBoundedResponseText(response: Response, maxBytes: number): Pr
     return Buffer.concat(chunks, total).toString('utf8');
 }
 
-function upstreamErrorMessage(rawBodyText: string, redact: (text: string) => string): string {
-    let extracted: string | undefined;
+/** Parse the upstream error body once; non-JSON or non-object bodies yield undefined. */
+function parseUpstreamErrorBody(rawBodyText: string): Record<string, unknown> | undefined {
     try {
         const parsed: unknown = JSON.parse(rawBodyText);
-        if (isRecord(parsed)) {
-            if (isRecord(parsed.error) && typeof parsed.error.message === 'string') {
-                extracted = parsed.error.message;
-            } else if (typeof parsed.message === 'string') {
-                extracted = parsed.message;
-            }
-        }
+        return isRecord(parsed) ? parsed : undefined;
     } catch {
-        // Non-JSON or truncated upstream body: fall through to generic message.
+        return undefined;
+    }
+}
+
+function upstreamErrorMessage(
+    parsed: Record<string, unknown> | undefined,
+    redact: (text: string) => string,
+): string {
+    let extracted: string | undefined;
+    if (parsed) {
+        if (isRecord(parsed.error) && typeof parsed.error.message === 'string') {
+            extracted = parsed.error.message;
+        } else if (typeof parsed.message === 'string') {
+            extracted = parsed.message;
+        }
     }
     const trimmed = extracted?.trim();
     if (!trimmed) {
@@ -228,6 +236,37 @@ function classifyProvidedUpstreamErrorCode(status: number): InferenceProxyErrorC
     return status === 404 ? 'provided_model_not_found' : 'provided_upstream_error';
 }
 
+/**
+ * ENC-1190: OpenRouter carries the upstream provider's own error code at
+ * `error.metadata.provider_error_code` (e.g. `rate_limited` on a free-model
+ * 429). Accept the flatter placements too, so a provider that surfaces the
+ * field on the error or the body still maps.
+ */
+function upstreamProviderErrorCode(
+    parsed: Record<string, unknown> | undefined,
+): string | undefined {
+    if (!parsed) {
+        return undefined;
+    }
+    const error = isRecord(parsed.error) ? parsed.error : undefined;
+    const metadata = error && isRecord(error.metadata) ? error.metadata : undefined;
+    for (const candidate of [metadata?.provider_error_code, error?.provider_error_code, parsed.provider_error_code]) {
+        if (typeof candidate === 'string' && candidate.trim().length > 0) {
+            return candidate.trim();
+        }
+    }
+    return undefined;
+}
+
+function isUpstreamRateLimited(
+    status: number,
+    parsed: Record<string, unknown> | undefined,
+): boolean {
+    return status === 429 && upstreamProviderErrorCode(parsed) === 'rate_limited';
+}
+
+const RETRY_AFTER_PATTERN = /^[\x20-\x7E]{1,128}$/;
+
 function classifyByokUpstreamErrorCode(status: number): InferenceProxyErrorCode {
     if (status === 401 || status === 403) {
         return 'byok_key_rejected';
@@ -243,7 +282,8 @@ async function respondWithUpstreamError(params: {
     upstream: Response;
     uid: string;
     branch: 'provided' | 'byok';
-    code: InferenceProxyErrorCode;
+    // A rate_limited provider code replaces this fallback when present.
+    fallbackCode: InferenceProxyErrorCode;
     redact: (text: string) => string;
     logMeta: Record<string, unknown>;
     isDisconnected: () => boolean;
@@ -254,16 +294,27 @@ async function respondWithUpstreamError(params: {
         return;
     }
     const responseStatus = normalizeUpstreamErrorStatus(params.upstream.status);
+    // ENC-1190: a 429 whose provider error code is rate_limited maps to the
+    // shared rate_limited contract code on both key paths (the provided /
+    // byok_* split applies only where the paths' codes differ, ENC-1145).
+    const parsedBody = parseUpstreamErrorBody(rawBody);
+    const code = isUpstreamRateLimited(params.upstream.status, parsedBody)
+        ? 'rate_limited'
+        : params.fallbackCode;
     logger.warn('inference proxy: upstream error', {
         uid: params.uid,
         branch: params.branch,
         status: responseStatus,
         ...(responseStatus !== params.upstream.status ? { upstreamStatus: params.upstream.status } : {}),
-        code: params.code,
+        code,
         ...params.logMeta,
         upstreamBody: boundedUpstreamBodyExcerpt(params.redact(rawBody)),
     });
-    sendError(params.res, responseStatus, params.code, upstreamErrorMessage(rawBody, params.redact));
+    const retryAfter = params.upstream.headers.get('retry-after')?.trim();
+    if (retryAfter && RETRY_AFTER_PATTERN.test(retryAfter)) {
+        params.res.setHeader?.('Retry-After', retryAfter);
+    }
+    sendError(params.res, responseStatus, code, upstreamErrorMessage(parsedBody, params.redact));
 }
 
 export type ValidateCatalogRequestResult =
@@ -909,7 +960,7 @@ async function handleByokBranch(params: {
                 upstream,
                 uid: params.uid,
                 branch: 'byok',
-                code: classifyByokUpstreamErrorCode(upstream.status),
+                fallbackCode: classifyByokUpstreamErrorCode(upstream.status),
                 redact: (text) => redactUpstreamText(text, [apiKey]),
                 logMeta: { provider: validated.provider },
                 isDisconnected: params.isDisconnected,
@@ -1215,7 +1266,7 @@ export async function handleInferenceProxyRequest(
                 upstream,
                 uid,
                 branch: 'provided',
-                code,
+                fallbackCode: code,
                 redact: upstreamOutcome.redactKey,
                 logMeta: {
                     model,

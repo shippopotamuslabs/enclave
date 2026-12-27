@@ -11,6 +11,8 @@ export const INFERENCE_PROXY_SERVICE_ACCOUNT =
 // paths differ. Sibling endpoints (usageLedger, providedMedia/Search, relay)
 // retain their existing contracts until separately migrated.
 // allowance_exceeded (402) is emitted when the ENC-741 usage meter reserve fails.
+// rate_limited (429) is shared by both key paths: the proxy's own limiter
+// and an upstream 429 whose provider error code is rate_limited (ENC-1190).
 export const INFERENCE_PROXY_ERROR_CODES = [
     'unauthenticated',
     'entitlement_required',
@@ -49,6 +51,7 @@ export interface InferenceProxyRequestLike {
 export interface InferenceProxyResponseLike {
     status(code: number): InferenceProxyResponseLike;
     json(body: unknown): void;
+    setHeader?(name: string, value: string): void;
     writeHead(status: number, headers: Record<string, string>): void;
     write(chunk: Uint8Array | string): boolean;
     end(): void;

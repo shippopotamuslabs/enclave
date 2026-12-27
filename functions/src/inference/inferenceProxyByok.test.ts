@@ -73,6 +73,7 @@ class FakeResponse extends EventEmitter {
     statusCode = 0;
     headersSent = false;
     jsonBody: unknown;
+    headers: Record<string, string> = {};
     writeHeadStatus = 0;
     writeHeadHeaders: Record<string, string> = {};
     chunks: Buffer[] = [];
@@ -86,6 +87,10 @@ class FakeResponse extends EventEmitter {
     json(body: unknown): void {
         this.jsonBody = body;
         this.headersSent = true;
+    }
+
+    setHeader(name: string, value: string): void {
+        this.headers[name] = value;
     }
 
     writeHead(status: number, headers: Record<string, string> = {}): void {
@@ -386,6 +391,50 @@ describe('inferenceProxy BYOK branch execution', () => {
             expect(excerpt).to.not.include(API_KEY);
             expect(excerpt).to.include('[redacted]');
             expect(excerpt).to.include('…[truncated:');
+            await expectLedgerUntouched(harness);
+        });
+    });
+
+    it('maps BYOK upstream 429 with provider_error_code rate_limited to rate_limited, forwards Retry-After, and logs rate_limited (ENC-1190)', async () => {
+        await captureWarnLogs(async (logged) => {
+            const harness = await makeHarness();
+            harness.fetch.responseFactory = () =>
+                new Response(
+                    JSON.stringify({
+                        error: {
+                            message: 'Provider returned error',
+                            code: 429,
+                            metadata: {
+                                raw: 'gpt-5 is temporarily rate-limited upstream. Please retry shortly.',
+                                provider_name: 'OpenAI',
+                                is_byok: true,
+                                provider_error_code: 'rate_limited',
+                                limit_source: 'upstream_provider_shared_pool',
+                            },
+                        },
+                    }),
+                    {
+                        status: 429,
+                        headers: { 'Content-Type': 'application/json', 'Retry-After': '23' },
+                    },
+                );
+            const res = await run(
+                byokRequest({
+                    credentialId: harness.credentialId,
+                    provider: 'openai',
+                    path: '/chat/completions',
+                    body: { model: 'gpt-5' },
+                }),
+                harness.deps,
+            );
+            expect(res.statusCode).to.equal(429);
+            expect(res.errorBody().error.code).to.equal('rate_limited');
+            expect(res.headers['Retry-After']).to.equal('23');
+            const upstreamLog = logged.find((entry) => entry.msg === 'inference proxy: upstream error');
+            expect(upstreamLog).to.not.equal(undefined);
+            expect(upstreamLog?.meta.branch).to.equal('byok');
+            expect(upstreamLog?.meta.code).to.equal('rate_limited');
+            expect(upstreamLog?.meta.status).to.equal(429);
             await expectLedgerUntouched(harness);
         });
     });
