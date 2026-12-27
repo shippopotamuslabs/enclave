@@ -21,7 +21,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 @Composable
 fun StudioRoute(
     onNavigateToHistory: () -> Unit,
-    onNavigateToGallery: () -> Unit,
+    onNavigateToLibrary: () -> Unit,
     onMediaClick: (String) -> Unit,
     onShowSnackbar: (String, String?, (() -> Unit)?) -> Unit,
     onNavigateToSettings: () -> Unit,
@@ -48,7 +48,7 @@ fun StudioRoute(
     StudioScreen(
         uiState = uiState,
         onNavigateToHistory = onNavigateToHistory,
-        onNavigateToGallery = onNavigateToGallery,
+        onNavigateToLibrary = onNavigateToLibrary,
         onMediaClick = onMediaClick,
         onShowSnackbar = onShowSnackbar,
         onNavigateToSettings = onNavigateToSettings,

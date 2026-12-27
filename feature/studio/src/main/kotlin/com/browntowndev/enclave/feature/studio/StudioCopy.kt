@@ -14,7 +14,7 @@ internal const val MODERATION_REJECTED_MESSAGE = "Media failed moderation."
 internal const val STUDIO_IMAGE_UNCONFIGURED_TITLE = "Image generation isn't configured"
 
 internal const val STUDIO_IMAGE_UNCONFIGURED_BODY =
-    "Add a local image pack or cloud media provider in Settings to generate images. Your gallery and history stay available."
+    "Add a local image pack or cloud media provider in Settings to generate images. Your library and history stay available."
 
 internal const val STUDIO_IMAGE_UNCONFIGURED_CTA = "Open Settings"
 

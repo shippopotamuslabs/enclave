@@ -2,9 +2,6 @@ package com.browntowndev.enclave.feature.studio
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.core.ui.model.AlbumMediaTypeUi
-import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.repository.DEFAULT_GALLERY_ALBUM_ID
 import com.browntowndev.enclave.application.usecase.studio.CreateStudioAlbumUseCase
 import com.browntowndev.enclave.application.usecase.studio.DeleteStudioAlbumUseCase
@@ -15,6 +12,9 @@ import com.browntowndev.enclave.application.usecase.studio.ObserveStudioAlbumsUs
 import com.browntowndev.enclave.application.usecase.studio.ObserveStudioMediaUseCase
 import com.browntowndev.enclave.application.usecase.studio.RenameStudioAlbumUseCase
 import com.browntowndev.enclave.application.usecase.studio.ShareStudioMediaUseCase
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.core.ui.model.AlbumMediaTypeUi
+import com.browntowndev.enclave.domain.model.inference.ModelType
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,11 +29,11 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
-class GalleryViewModel
+class LibraryViewModel
     @Inject
     constructor(
-        private val albumDeps: GalleryAlbumDeps,
-        private val mediaDeps: GalleryMediaDeps,
+        private val albumDeps: LibraryAlbumDeps,
+        private val mediaDeps: LibraryMediaDeps,
         private val errorHandler: ViewModelErrorHandler,
     ) : ViewModel() {
         private val observeStudioAlbums: ObserveStudioAlbumsUseCase
@@ -56,6 +56,7 @@ class GalleryViewModel
             get() = mediaDeps.moveStudioMediaToAlbum
         private val userAlbums = observeStudioAlbums()
         private val itemAspectRatios = MutableStateFlow<Map<String, Float>>(emptyMap())
+        private val selectedSegmentFlow = MutableStateFlow(LibrarySegmentUi.MEDIA)
 
         private val mediaItems =
             observeStudioMedia().map { assets ->
@@ -70,13 +71,14 @@ class GalleryViewModel
                     }
                 }.distinctUntilChanged()
 
-        val uiState: StateFlow<GalleryUiState> =
+        val uiState: StateFlow<LibraryUiState> =
             combine(
+                selectedSegmentFlow,
                 mediaItems,
                 userAlbums,
                 itemAspectRatios,
                 hasImageToVideoModelFlow,
-            ) { media, albums, ratios, hasImageToVideoModel ->
+            ) { selectedSegment, media, albums, ratios, hasImageToVideoModel ->
                 val albumItems = mutableMapOf<String, MutableList<StudioMediaUi>>()
                 albumItems[DEFAULT_GALLERY_ALBUM_ID] = mutableListOf()
                 albums.forEach { albumItems[it.id] = mutableListOf() }
@@ -87,17 +89,18 @@ class GalleryViewModel
                     albumItems[albumId]?.add(mappedItem)
                 }
 
-                GalleryUiState(
+                LibraryUiState(
+                    selectedSegment = selectedSegment,
                     albums =
                         listOf(
-                            GalleryAlbumUi(
+                            LibraryAlbumUi(
                                 id = DEFAULT_GALLERY_ALBUM_ID,
                                 name = "Default Album",
                                 items = albumItems[DEFAULT_GALLERY_ALBUM_ID] ?: emptyList(),
                             ),
                         ) +
                             albums.map { album ->
-                                GalleryAlbumUi(
+                                LibraryAlbumUi(
                                     id = album.id,
                                     name = album.name,
                                     items = albumItems[album.id] ?: emptyList(),
@@ -110,10 +113,11 @@ class GalleryViewModel
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(5_000),
                 initialValue =
-                    GalleryUiState(
+                    LibraryUiState(
+                        selectedSegment = LibrarySegmentUi.MEDIA,
                         albums =
                             listOf(
-                                GalleryAlbumUi(
+                                LibraryAlbumUi(
                                     id = DEFAULT_GALLERY_ALBUM_ID,
                                     name = "Default Album",
                                     items = emptyList(),
@@ -123,13 +127,17 @@ class GalleryViewModel
                     ),
             )
 
+        fun selectSegment(segment: LibrarySegmentUi) {
+            selectedSegmentFlow.value = segment
+        }
+
         fun addAlbum(name: String) {
             val trimmedName = name.trim()
             if (trimmedName.isEmpty()) {
                 return
             }
 
-            launchHandled("studio.gallery.album.create", "studio_gallery_album_create_failed") {
+            launchHandled("studio.library.album.create", "studio_library_album_create_failed") {
                 createStudioAlbum(trimmedName)
             }
         }
@@ -142,13 +150,13 @@ class GalleryViewModel
             if (trimmedName.isEmpty()) {
                 return
             }
-            launchHandled("studio.gallery.album.rename", "studio_gallery_album_rename_failed") {
+            launchHandled("studio.library.album.rename", "studio_library_album_rename_failed") {
                 renameStudioAlbum(albumId, trimmedName)
             }
         }
 
         fun deleteMedia(mediaIds: Set<String>) {
-            launchHandled("studio.gallery.media.delete", "studio_gallery_media_delete_failed") {
+            launchHandled("studio.library.media.delete", "studio_library_media_delete_failed") {
                 mediaIds.forEach { id ->
                     deleteStudioMedia(id)
                 }
@@ -156,7 +164,7 @@ class GalleryViewModel
         }
 
         fun deleteAlbums(albumIds: Set<String>) {
-            launchHandled("studio.gallery.album.delete", "studio_gallery_album_delete_failed") {
+            launchHandled("studio.library.album.delete", "studio_library_album_delete_failed") {
                 albumIds.forEach { id ->
                     deleteStudioAlbum(id)
                 }
@@ -164,7 +172,7 @@ class GalleryViewModel
         }
 
         fun shareMedia(mediaIds: Set<String>) {
-            launchHandled("studio.gallery.media.share", "studio_gallery_media_share_failed") {
+            launchHandled("studio.library.media.share", "studio_library_media_share_failed") {
                 val uris = mutableListOf<String>()
                 val mediaList = uiState.value.albums.flatMap { it.items }
 
@@ -182,7 +190,7 @@ class GalleryViewModel
         }
 
         fun shareSingleMedia(mediaId: String) {
-            launchHandled("studio.gallery.media.shareSingle", "studio_gallery_media_share_single_failed") {
+            launchHandled("studio.library.media.shareSingle", "studio_library_media_share_single_failed") {
                 val asset =
                     uiState.value.albums
                         .flatMap { it.items }
@@ -203,7 +211,7 @@ class GalleryViewModel
             mediaIds: Set<String>,
             targetAlbumId: String,
         ) {
-            launchHandled("studio.gallery.media.move", "studio_gallery_media_move_failed") {
+            launchHandled("studio.library.media.move", "studio_library_media_move_failed") {
                 moveStudioMediaToAlbum(mediaIds.toList(), targetAlbumId)
             }
         }

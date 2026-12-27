@@ -55,7 +55,7 @@ internal const val ALBUM_GRID_COLUMNS = 2
 private const val ALBUM_COVER_GRID_COLUMNS = 2
 
 internal data class AlbumGridArgs(
-    val albums: List<GalleryAlbumUi>,
+    val albums: List<LibraryAlbumUi>,
     val selectedAlbumIds: Set<String>,
     val videoThumbnails: Map<String, Bitmap?>,
     val onAlbumClick: (String) -> Unit,
@@ -101,7 +101,7 @@ internal fun AlbumGrid(
 }
 
 private data class AlbumCardArgs(
-    val album: GalleryAlbumUi,
+    val album: LibraryAlbumUi,
     val isSelected: Boolean,
     val selectionModeActive: Boolean,
     val videoThumbnails: Map<String, Bitmap?>,
@@ -288,7 +288,7 @@ private fun AlbumCoverItem(
 }
 
 internal data class AlbumItemGridArgs(
-    val album: GalleryAlbumUi,
+    val album: LibraryAlbumUi,
     val selectedMediaItemIds: Set<String>,
     val videoThumbnails: Map<String, Bitmap?>,
     val onMediaItemMeasured: (String, Float) -> Unit,

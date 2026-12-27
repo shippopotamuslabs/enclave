@@ -3,12 +3,16 @@ package com.browntowndev.enclave.core.ui.component.enclave
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -16,14 +20,33 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 
 @Composable
 fun EnclaveSegmentedControl(
     options: List<String>,
+    selectedIndex: Int,
+    onOptionSelected: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    EnclaveSegmentedControl(
+        options = options.map { EnclaveSegmentOption(label = it) },
+        selectedIndex = selectedIndex,
+        onOptionSelected = onOptionSelected,
+        modifier = modifier,
+    )
+}
+
+@JvmName("EnclaveSegmentedControlWithOptions")
+@Composable
+fun EnclaveSegmentedControl(
+    options: List<EnclaveSegmentOption>,
     selectedIndex: Int,
     onOptionSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
@@ -35,10 +58,7 @@ fun EnclaveSegmentedControl(
     // Nested radius (UI_DESIGN_SPEC §2): segment radius = track radius
     // minus track padding, so selected corners follow the track.
     val trackCorner = EnclaveThemeAccessor.shapes.segmentedCorner
-    val segmentShape =
-        RoundedCornerShape(
-            (trackCorner - trackPadding).coerceAtLeast(0.dp),
-        )
+    val segmentShape = RoundedCornerShape((trackCorner - trackPadding).coerceAtLeast(0.dp))
     // Track (ENC-1149): surfaceContainerHighest reads visibly lighter than
     // the sheet/card surface in Dark (Surface3 on Surface1/sheet BgBase) and
     // stays a visible step darker than the white card in Light.
@@ -54,40 +74,82 @@ fun EnclaveSegmentedControl(
                 ).padding(trackPadding),
     ) {
         options.forEachIndexed { index, option ->
-            val selected = index == selectedIndex
-            Box(
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clip(segmentShape)
-                        .then(
-                            if (selected) {
-                                Modifier.background(MaterialTheme.colorScheme.primary, segmentShape)
-                            } else {
-                                Modifier
-                            },
-                        ).clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = { onOptionSelected(index) },
-                        ).padding(horizontal = 8.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = option,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                    color =
-                        if (selected) {
-                            MaterialTheme.colorScheme.onPrimary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            SegmentedControlItem(
+                option = option,
+                selected = index == selectedIndex,
+                shape = segmentShape,
+                onClick = { onOptionSelected(index) },
+            )
         }
     }
+}
+
+@Composable
+private fun RowScope.SegmentedControlItem(
+    option: EnclaveSegmentOption,
+    selected: Boolean,
+    shape: Shape,
+    onClick: () -> Unit,
+) {
+    val contentColor =
+        if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+    val backgroundModifier =
+        if (selected) Modifier.background(MaterialTheme.colorScheme.primary, shape) else Modifier
+    Box(
+        modifier =
+            Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .clip(shape)
+                .then(backgroundModifier)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onClick,
+                ).padding(horizontal = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        SegmentContent(option = option, selected = selected, contentColor = contentColor)
+    }
+}
+
+@Composable
+private fun SegmentContent(
+    option: EnclaveSegmentOption,
+    selected: Boolean,
+    contentColor: Color,
+) {
+    val icon = option.icon
+    if (icon != null) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s8),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+                tint = contentColor,
+            )
+            SegmentLabel(label = option.label, selected = selected, contentColor = contentColor)
+        }
+    } else {
+        SegmentLabel(label = option.label, selected = selected, contentColor = contentColor)
+    }
+}
+
+@Composable
+private fun SegmentLabel(
+    label: String,
+    selected: Boolean,
+    contentColor: Color,
+) {
+    Text(
+        text = label,
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+        color = contentColor,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
 }

@@ -6,7 +6,7 @@ import com.browntowndev.enclave.application.usecase.studio.ObserveEphemeralStudi
 import com.browntowndev.enclave.application.usecase.studio.ObserveStudioAlbumsUseCase
 import com.browntowndev.enclave.application.usecase.studio.ObserveStudioMediaUseCase
 import com.browntowndev.enclave.application.usecase.studio.PromoteEphemeralMediaUseCase
-import com.browntowndev.enclave.feature.studio.GalleryAlbumUi
+import com.browntowndev.enclave.feature.studio.LibraryAlbumUi
 import com.browntowndev.enclave.feature.studio.StudioMediaUi
 import com.browntowndev.enclave.feature.studio.toUi
 import kotlinx.coroutines.CoroutineScope
@@ -50,7 +50,7 @@ class StudioAlbumSelectionCoordinator
                     initialValue = emptyList(),
                 )
 
-        val albumsFlow: Flow<List<GalleryAlbumUi>> =
+        val albumsFlow: Flow<List<LibraryAlbumUi>> =
             combine(
                 observeStudioAlbumsUseCase(),
                 observeStudioMediaUseCase(),
@@ -69,14 +69,14 @@ class StudioAlbumSelectionCoordinator
                 }
 
                 listOf(
-                    GalleryAlbumUi(
+                    LibraryAlbumUi(
                         id = DEFAULT_GALLERY_ALBUM_ID,
                         name = DEFAULT_ALBUM_NAME,
                         items = albumItems[DEFAULT_GALLERY_ALBUM_ID] ?: emptyList(),
                     ),
                 ) +
                     albums.map { album ->
-                        GalleryAlbumUi(
+                        LibraryAlbumUi(
                             id = album.id,
                             name = album.name,
                             items = albumItems[album.id] ?: emptyList(),

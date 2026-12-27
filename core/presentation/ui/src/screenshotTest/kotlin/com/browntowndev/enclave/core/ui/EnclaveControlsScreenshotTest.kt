@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,6 +23,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSearchField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryIconButton
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSegmentOption
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSegmentedControl
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSwitch
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
@@ -287,6 +290,38 @@ private fun SegmentedControlSample() {
         selectedIndex = 1,
         onOptionSelected = {},
         modifier = Modifier.width(280.dp).padding(16.dp),
+    )
+}
+
+@PreviewTest
+@Preview(name = "SegmentedControlIcons Tonal Light", showBackground = true)
+@Composable
+fun SegmentedControlIconsTonalLightPreview() {
+    ThemedSample(darkTheme = false) {
+        SegmentedControlIconsSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "SegmentedControlIcons Tonal Dark", showBackground = true)
+@Composable
+fun SegmentedControlIconsTonalDarkPreview() {
+    ThemedSample(darkTheme = true) {
+        SegmentedControlIconsSample()
+    }
+}
+
+@Composable
+private fun SegmentedControlIconsSample() {
+    EnclaveSegmentedControl(
+        options =
+            listOf(
+                EnclaveSegmentOption(label = "Media", icon = Icons.Default.PhotoLibrary),
+                EnclaveSegmentOption(label = "Documents", icon = Icons.Default.Description),
+            ),
+        selectedIndex = 0,
+        onOptionSelected = {},
+        modifier = Modifier.width(320.dp).padding(16.dp),
     )
 }
 

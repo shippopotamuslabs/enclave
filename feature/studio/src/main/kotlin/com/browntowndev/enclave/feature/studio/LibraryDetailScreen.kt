@@ -28,10 +28,10 @@ import com.browntowndev.enclave.core.ui.component.sheet.MoveToAlbumBottomSheet
 // ENC-943 (LongParameterList, 12 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @Composable
-fun GalleryDetailScreen(
+fun LibraryDetailScreen(
     albumId: String,
     assetId: String,
-    albums: List<GalleryAlbumUi>,
+    albums: List<LibraryAlbumUi>,
     onNavigateBack: () -> Unit,
     onShareMedia: (String) -> Unit,
     onSendToStudio: (String, String, String?) -> Unit,
@@ -42,13 +42,13 @@ fun GalleryDetailScreen(
     hasImageToVideoModel: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    val album = rememberGalleryAlbum(albums = albums, albumId = albumId)
+    val album = rememberLibraryAlbum(albums = albums, albumId = albumId)
     val assets = album?.items ?: emptyList()
-    val initialIndex = rememberGalleryInitialIndex(assets = assets, assetId = assetId)
+    val initialIndex = rememberLibraryInitialIndex(assets = assets, assetId = assetId)
     var showCustomPromptInput by remember { mutableStateOf(false) }
     var pendingMoveAssetId by remember { mutableStateOf<String?>(null) }
     val detailCallbacks =
-        GalleryDetailCallbacks(
+        LibraryDetailCallbacks(
             onSendToStudio = onSendToStudio,
             onSaveMedia = onSaveMedia,
             onShareMedia = onShareMedia,
@@ -60,7 +60,7 @@ fun GalleryDetailScreen(
         onClose = onNavigateBack,
         hasContent = assets.isNotEmpty(),
     ) { padding ->
-        val pagerState = rememberGalleryDetailPagerState(initialIndex = initialIndex, assets = assets)
+        val pagerState = rememberLibraryDetailPagerState(initialIndex = initialIndex, assets = assets)
 
         BackHandler(enabled = showCustomPromptInput) {
             showCustomPromptInput = false
@@ -69,12 +69,10 @@ fun GalleryDetailScreen(
         FullscreenMediaPagerContent(
             pagerState = pagerState,
             modifier = Modifier.padding(padding),
-            pageContent = { page ->
-                GalleryDetailPageContent(asset = assets[page])
-            },
+            pageContent = { page -> LibraryDetailPageContent(asset = assets[page]) },
             pageActionsOverlay = { page, overlayModifier ->
-                GalleryDetailActionsOverlay(
-                    galleryDetailActionsOverlayArgs = GalleryDetailActionsOverlayArgs(
+                LibraryDetailActionsOverlay(
+                    LibraryDetailActionsOverlayArgs(
                         asset = assets[page],
                         overlayModifier = overlayModifier,
                         hasImageToVideoModel = hasImageToVideoModel,
@@ -85,7 +83,7 @@ fun GalleryDetailScreen(
                 )
             },
             floatingBottomContent = {
-                GalleryDetailFloatingContent(
+                LibraryDetailFloatingContent(
                     visible = showCustomPromptInput,
                     pagerState = pagerState,
                     assets = assets,
@@ -95,7 +93,7 @@ fun GalleryDetailScreen(
             },
         )
 
-        GalleryDetailMoveSheet(
+        LibraryDetailMoveSheet(
             moveAssetId = pendingMoveAssetId,
             albums = albums,
             onDismiss = { pendingMoveAssetId = null },
@@ -105,7 +103,7 @@ fun GalleryDetailScreen(
     }
 }
 
-private class GalleryDetailCallbacks(
+private class LibraryDetailCallbacks(
     val onSendToStudio: (String, String, String?) -> Unit,
     val onSaveMedia: (StudioMediaUi) -> Unit,
     val onShareMedia: (String) -> Unit,
@@ -113,16 +111,16 @@ private class GalleryDetailCallbacks(
 )
 
 @Composable
-private fun rememberGalleryAlbum(
-    albums: List<GalleryAlbumUi>,
+private fun rememberLibraryAlbum(
+    albums: List<LibraryAlbumUi>,
     albumId: String,
-): GalleryAlbumUi? =
+): LibraryAlbumUi? =
     remember(albums, albumId) {
         albums.find { it.id == albumId }
     }
 
 @Composable
-private fun rememberGalleryInitialIndex(
+private fun rememberLibraryInitialIndex(
     assets: List<StudioMediaUi>,
     assetId: String,
 ): Int =
@@ -131,7 +129,7 @@ private fun rememberGalleryInitialIndex(
     }
 
 @Composable
-private fun rememberGalleryDetailPagerState(
+private fun rememberLibraryDetailPagerState(
     initialIndex: Int,
     assets: List<StudioMediaUi>,
 ): androidx.compose.foundation.pager.PagerState =
@@ -141,7 +139,7 @@ private fun rememberGalleryDetailPagerState(
     )
 
 @Composable
-private fun GalleryDetailPageContent(asset: StudioMediaUi) {
+private fun LibraryDetailPageContent(asset: StudioMediaUi) {
     FullscreenMediaViewer(
         localUri = asset.bestUri?.toString() ?: "",
         mediaType = asset.mediaType,
@@ -150,49 +148,51 @@ private fun GalleryDetailPageContent(asset: StudioMediaUi) {
     )
 }
 
-private data class GalleryDetailActionsOverlayArgs(
+private data class LibraryDetailActionsOverlayArgs(
     val asset: StudioMediaUi,
     val overlayModifier: Modifier,
     val hasImageToVideoModel: Boolean,
-    val callbacks: GalleryDetailCallbacks,
+    val callbacks: LibraryDetailCallbacks,
     val onAnimate: () -> Unit,
     val onMove: (String) -> Unit,
 )
 
 @Composable
-private fun GalleryDetailActionsOverlay(
-    galleryDetailActionsOverlayArgs: GalleryDetailActionsOverlayArgs,
+private fun LibraryDetailActionsOverlay(
+    libraryDetailActionsOverlayArgs: LibraryDetailActionsOverlayArgs,
 ) {
     FullscreenMediaActionsOverlay(
-        prompt = galleryDetailActionsOverlayArgs.asset.prompt,
+        prompt = libraryDetailActionsOverlayArgs.asset.prompt,
         actions =
-            galleryDetailActions(
-                asset = galleryDetailActionsOverlayArgs.asset,
-                hasImageToVideoModel = galleryDetailActionsOverlayArgs.hasImageToVideoModel,
-                onEdit =
-                    { galleryDetailActionsOverlayArgs.callbacks.onSendToStudio(galleryDetailActionsOverlayArgs.asset.id, "edit", null) },
-                onAnimate = galleryDetailActionsOverlayArgs.onAnimate,
-                onQuickAnimate =
-                    { galleryDetailActionsOverlayArgs
-                        .callbacks
-                        
-                        
-                        
-                        .onSendToStudio(galleryDetailActionsOverlayArgs
-                        
-                        .asset
-                        .id, "quick_animate", null) },
-                onSave = { galleryDetailActionsOverlayArgs.callbacks.onSaveMedia(galleryDetailActionsOverlayArgs.asset) },
-                onShare = { galleryDetailActionsOverlayArgs.callbacks.onShareMedia(galleryDetailActionsOverlayArgs.asset.id) },
-                onMove = { galleryDetailActionsOverlayArgs.onMove(galleryDetailActionsOverlayArgs.asset.id) },
-                onDelete = { galleryDetailActionsOverlayArgs.callbacks.onDeleteMedia(galleryDetailActionsOverlayArgs.asset.id) },
+            libraryDetailActions(
+                asset = libraryDetailActionsOverlayArgs.asset,
+                hasImageToVideoModel = libraryDetailActionsOverlayArgs.hasImageToVideoModel,
+                onEdit = {
+                    libraryDetailActionsOverlayArgs.callbacks.onSendToStudio(
+                        libraryDetailActionsOverlayArgs.asset.id,
+                        "edit",
+                        null,
+                    )
+                },
+                onAnimate = libraryDetailActionsOverlayArgs.onAnimate,
+                onQuickAnimate = {
+                    libraryDetailActionsOverlayArgs.callbacks.onSendToStudio(
+                        libraryDetailActionsOverlayArgs.asset.id,
+                        "quick_animate",
+                        null,
+                    )
+                },
+                onSave = { libraryDetailActionsOverlayArgs.callbacks.onSaveMedia(libraryDetailActionsOverlayArgs.asset) },
+                onShare = { libraryDetailActionsOverlayArgs.callbacks.onShareMedia(libraryDetailActionsOverlayArgs.asset.id) },
+                onMove = { libraryDetailActionsOverlayArgs.onMove(libraryDetailActionsOverlayArgs.asset.id) },
+                onDelete = { libraryDetailActionsOverlayArgs.callbacks.onDeleteMedia(libraryDetailActionsOverlayArgs.asset.id) },
             ),
-        modifier = galleryDetailActionsOverlayArgs.overlayModifier,
+        modifier = libraryDetailActionsOverlayArgs.overlayModifier,
     )
 }
 
 @Composable
-private fun androidx.compose.foundation.layout.BoxScope.GalleryDetailFloatingContent(
+private fun androidx.compose.foundation.layout.BoxScope.LibraryDetailFloatingContent(
     visible: Boolean,
     pagerState: androidx.compose.foundation.pager.PagerState,
     assets: List<StudioMediaUi>,
@@ -216,9 +216,9 @@ private fun androidx.compose.foundation.layout.BoxScope.GalleryDetailFloatingCon
 }
 
 @Composable
-private fun GalleryDetailMoveSheet(
+private fun LibraryDetailMoveSheet(
     moveAssetId: String?,
-    albums: List<GalleryAlbumUi>,
+    albums: List<LibraryAlbumUi>,
     onDismiss: () -> Unit,
     onMoveMedia: (assetId: String, targetAlbumId: String) -> Unit,
     onAddAlbum: (String) -> Unit,
@@ -239,7 +239,7 @@ private fun GalleryDetailMoveSheet(
 
 // ENC-943 (LongParameterList, 9 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
-internal fun galleryDetailActions(
+internal fun libraryDetailActions(
     asset: StudioMediaUi,
     hasImageToVideoModel: Boolean,
     onEdit: () -> Unit,

@@ -76,7 +76,7 @@ fun InFeatureOptionalPackPrompt.toUi(): InFeatureOptionalPackPromptUi =
  * Single screen-level slot for in-feature optional-pack cards (ENC-862).
  *
  * Renders whichever prompt kind is active (download offer or repair) with the shared overlay
- * padding used above the message list and studio gallery.
+ * padding used above the message list and library.
  */
 @Composable
 fun InFeatureOptionalPackSlot(

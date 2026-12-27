@@ -94,17 +94,17 @@ class StudioFailureErrorTypeTest {
     }
 
     @Test
-    fun `direct wrapper routes every gallery operation as EXPECTED with mapped type`() {
+    fun `direct wrapper routes every library operation as EXPECTED with mapped type`() {
         val handler = FakeViewModelErrorHandler()
         val operations =
             listOf(
-                "studio.gallery.album.create" to "studio_gallery_album_create_failed",
-                "studio.gallery.album.rename" to "studio_gallery_album_rename_failed",
-                "studio.gallery.media.delete" to "studio_gallery_media_delete_failed",
-                "studio.gallery.album.delete" to "studio_gallery_album_delete_failed",
-                "studio.gallery.media.share" to "studio_gallery_media_share_failed",
-                "studio.gallery.media.shareSingle" to "studio_gallery_media_share_single_failed",
-                "studio.gallery.media.move" to "studio_gallery_media_move_failed",
+                "studio.library.album.create" to "studio_library_album_create_failed",
+                "studio.library.album.rename" to "studio_library_album_rename_failed",
+                "studio.library.media.delete" to "studio_library_media_delete_failed",
+                "studio.library.album.delete" to "studio_library_album_delete_failed",
+                "studio.library.media.share" to "studio_library_media_share_failed",
+                "studio.library.media.shareSingle" to "studio_library_media_share_single_failed",
+                "studio.library.media.move" to "studio_library_media_move_failed",
             )
 
         operations.forEach { (operationName, devMessage) ->

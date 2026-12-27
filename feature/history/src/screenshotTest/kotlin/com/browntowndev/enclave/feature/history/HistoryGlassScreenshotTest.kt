@@ -116,7 +116,7 @@ private fun HistoryScreenHostedSample() {
                 onChatClick = {},
                 onNewChatClick = {},
                 onStudioClick = {},
-                onGalleryClick = {},
+                onLibraryClick = {},
                 onDeleteChat = {},
                 onRenameChat = { _, _ -> },
                 onPinChat = {},

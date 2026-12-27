@@ -131,7 +131,7 @@ class StudioUiStateReducerTest {
     @Test
     fun `ST3 reduce exposes selected items and custom albums in state`() {
         val customAlbum =
-            GalleryAlbumUi(
+            LibraryAlbumUi(
                 id = "custom-album",
                 name = "Moodboards",
                 items = emptyList(),
@@ -156,7 +156,7 @@ class StudioUiStateReducerTest {
                 albumId = "custom-album",
             )
         val defaultAlbum =
-            GalleryAlbumUi(
+            LibraryAlbumUi(
                 id = DEFAULT_GALLERY_ALBUM_ID,
                 name = "Default Album",
                 items = listOf(savedInAlbum),
@@ -226,7 +226,7 @@ class StudioUiStateReducerTest {
         sessionMedia: List<StudioMediaUi> = emptyList(),
         sessionSavedAssetIds: Set<String> = emptySet(),
         selectedMediaItemIds: Set<String> = emptySet(),
-        albums: List<GalleryAlbumUi> = emptyList(),
+        albums: List<LibraryAlbumUi> = emptyList(),
         generationProgressLabel: String? = null,
         activeModelDisplayName: String? = null,
         isImageGenerationConfigured: Boolean = false,

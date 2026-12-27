@@ -29,27 +29,28 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class GalleryViewModelTest {
+class LibraryViewModelTest {
 
-            fun galleryViewModel() =
-                GalleryViewModel(
-                    albumDeps =
-                        GalleryAlbumDeps(
-                            observeStudioAlbums = com.browntowndev.enclave.application.usecase.studio.ObserveStudioAlbumsUseCase(repository),
-                            observeStudioMedia = com.browntowndev.enclave.application.usecase.studio.ObserveStudioMediaUseCase(repository),
-                            shareStudioMedia = com.browntowndev.enclave.application.usecase.studio.ShareStudioMediaUseCase(shareMediaPort),
-                            observeDefaultModelAssignments = com.browntowndev.enclave.application.usecase.studio.ObserveDefaultModelAssignmentsUseCase(defaultModelRepository),
-                            createStudioAlbum = com.browntowndev.enclave.application.usecase.studio.CreateStudioAlbumUseCase(repository),
-                        ),
-                    mediaDeps =
-                        GalleryMediaDeps(
-                            renameStudioAlbum = com.browntowndev.enclave.application.usecase.studio.RenameStudioAlbumUseCase(repository),
-                            deleteStudioMedia = com.browntowndev.enclave.application.usecase.studio.DeleteStudioMediaUseCase(repository),
-                            deleteStudioAlbum = com.browntowndev.enclave.application.usecase.studio.DeleteStudioAlbumUseCase(repository),
-                            moveStudioMediaToAlbum = com.browntowndev.enclave.application.usecase.studio.MoveStudioMediaToAlbumUseCase(repository),
-                        ),
-                    errorHandler = errorHandler,
-                )
+    fun libraryViewModel() =
+        LibraryViewModel(
+            albumDeps =
+                LibraryAlbumDeps(
+                    observeStudioAlbums = com.browntowndev.enclave.application.usecase.studio.ObserveStudioAlbumsUseCase(repository),
+                    observeStudioMedia = com.browntowndev.enclave.application.usecase.studio.ObserveStudioMediaUseCase(repository),
+                    shareStudioMedia = com.browntowndev.enclave.application.usecase.studio.ShareStudioMediaUseCase(shareMediaPort),
+                    observeDefaultModelAssignments =
+                        com.browntowndev.enclave.application.usecase.studio.ObserveDefaultModelAssignmentsUseCase(defaultModelRepository),
+                    createStudioAlbum = com.browntowndev.enclave.application.usecase.studio.CreateStudioAlbumUseCase(repository),
+                ),
+            mediaDeps =
+                LibraryMediaDeps(
+                    renameStudioAlbum = com.browntowndev.enclave.application.usecase.studio.RenameStudioAlbumUseCase(repository),
+                    deleteStudioMedia = com.browntowndev.enclave.application.usecase.studio.DeleteStudioMediaUseCase(repository),
+                    deleteStudioAlbum = com.browntowndev.enclave.application.usecase.studio.DeleteStudioAlbumUseCase(repository),
+                    moveStudioMediaToAlbum = com.browntowndev.enclave.application.usecase.studio.MoveStudioMediaToAlbumUseCase(repository),
+                ),
+            errorHandler = errorHandler,
+        )
     private val repository = FakeStudioPort()
     private val errorHandler = FakeViewModelErrorHandler()
     private val sharedMedia = mutableListOf<Pair<List<String>, String>>()
@@ -82,7 +83,7 @@ class GalleryViewModelTest {
                     studioMediaAsset(id = "asset-2"),
                 ),
             )
-            val viewModel = galleryViewModel()
+            val viewModel = libraryViewModel()
 
             viewModel.uiState.test {
                 val state = awaitItem()
@@ -98,7 +99,7 @@ class GalleryViewModelTest {
     @Test
     fun `add album trims name and appends empty album`() =
         runTest {
-            val viewModel = galleryViewModel()
+            val viewModel = libraryViewModel()
 
             viewModel.uiState.test {
                 assertEquals(listOf("Default Album"), awaitItem().albums.map { it.name })
@@ -114,7 +115,7 @@ class GalleryViewModelTest {
     @Test
     fun `add album ignores blank names`() =
         runTest {
-            val viewModel = galleryViewModel()
+            val viewModel = libraryViewModel()
 
             viewModel.uiState.test {
                 val initialState = awaitItem()
@@ -129,7 +130,7 @@ class GalleryViewModelTest {
     @Test
     fun `rename album updates album name`() =
         runTest {
-            val viewModel = galleryViewModel()
+            val viewModel = libraryViewModel()
             viewModel.addAlbum("Old Name")
 
             viewModel.uiState.test {
@@ -146,7 +147,7 @@ class GalleryViewModelTest {
     @Test
     fun `rename album ignores blank names`() =
         runTest {
-            val viewModel = galleryViewModel()
+            val viewModel = libraryViewModel()
             viewModel.addAlbum("Old Name")
 
             viewModel.uiState.test {
@@ -170,7 +171,7 @@ class GalleryViewModelTest {
                     studioMediaAsset(id = "asset-3"),
                 ),
             )
-            val viewModel = galleryViewModel()
+            val viewModel = libraryViewModel()
 
             viewModel.uiState.test {
                 assertEquals(3, awaitItem().albums.single().itemCount)
@@ -193,7 +194,7 @@ class GalleryViewModelTest {
     @Test
     fun `deleteAlbums removes specified albums`() =
         runTest {
-            val viewModel = galleryViewModel()
+            val viewModel = libraryViewModel()
             viewModel.addAlbum("Album 1")
             viewModel.addAlbum("Album 2")
             viewModel.addAlbum("Album 3")
@@ -215,7 +216,7 @@ class GalleryViewModelTest {
     fun `shareMedia passes correct URIs to ShareMediaPort`() =
         runTest {
             repository.emitMedia(listOf(studioMediaAsset(id = "asset-1")))
-            val viewModel = galleryViewModel()
+            val viewModel = libraryViewModel()
 
             viewModel.uiState.test {
                 awaitItem() // Initial
@@ -229,7 +230,7 @@ class GalleryViewModelTest {
     fun `shareSingleMedia passes correct URI and MIME type`() =
         runTest {
             repository.emitMedia(listOf(studioMediaAsset(id = "asset-1")))
-            val viewModel = galleryViewModel()
+            val viewModel = libraryViewModel()
 
             viewModel.uiState.test {
                 awaitItem() // Initial
@@ -248,7 +249,7 @@ class GalleryViewModelTest {
                     studioMediaAsset(id = "asset-2"),
                 ),
             )
-            val viewModel = galleryViewModel()
+            val viewModel = libraryViewModel()
             viewModel.addAlbum("Custom Album")
 
             viewModel.uiState.test {
@@ -277,7 +278,7 @@ class GalleryViewModelTest {
                     studioMediaAsset(id = "asset-1"),
                 ),
             )
-            val viewModel = galleryViewModel()
+            val viewModel = libraryViewModel()
 
             viewModel.uiState.test {
                 val initialState = awaitItem()
@@ -310,7 +311,7 @@ class GalleryViewModelTest {
     fun `add album failure records handler error and leaves albums unchanged`() =
         runTest {
             repository.createAlbumFailure = IllegalStateException("album boom")
-            val viewModel = galleryViewModel()
+            val viewModel = libraryViewModel()
 
             viewModel.uiState.test {
                 assertEquals(listOf("Default Album"), awaitItem().albums.map { it.name })
@@ -318,9 +319,9 @@ class GalleryViewModelTest {
                 viewModel.addAlbum("Moodboards")
 
                 expectNoEvents()
-                assertEquals(listOf("studio.gallery.album.create"), errorHandler.handledOperationNames)
+                assertEquals(listOf("studio.library.album.create"), errorHandler.handledOperationNames)
                 assertEquals(listOf(FailureClassification.EXPECTED), errorHandler.handledClassifications)
-                assertEquals(listOf("studio_gallery_album_create_failed"), errorHandler.handledMessages)
+                assertEquals(listOf("studio_library_album_create_failed"), errorHandler.handledMessages)
                 assertEquals(listOf(OperationErrorType.HTTP_5XX), errorHandler.handledRequests.map { it.errorType })
             }
         }
@@ -329,12 +330,28 @@ class GalleryViewModelTest {
     fun `add album cancellation emits no handler record`() =
         runTest {
             repository.createAlbumFailure = CancellationException("cancelled")
-            val viewModel = galleryViewModel()
+            val viewModel = libraryViewModel()
 
             viewModel.addAlbum("Moodboards")
             advanceUntilIdle()
 
             assertTrue(errorHandler.handledRequests.isEmpty())
+        }
+
+    @Test
+    fun `selectSegment switches between MEDIA and DOCUMENTS`() =
+        runTest {
+            val viewModel = libraryViewModel()
+
+            viewModel.uiState.test {
+                assertEquals(LibrarySegmentUi.MEDIA, awaitItem().selectedSegment)
+
+                viewModel.selectSegment(LibrarySegmentUi.DOCUMENTS)
+                assertEquals(LibrarySegmentUi.DOCUMENTS, awaitItem().selectedSegment)
+
+                viewModel.selectSegment(LibrarySegmentUi.MEDIA)
+                assertEquals(LibrarySegmentUi.MEDIA, awaitItem().selectedSegment)
+            }
         }
 
     private fun studioMediaAsset(id: String): StudioMediaAsset =

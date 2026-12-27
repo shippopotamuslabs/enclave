@@ -30,7 +30,7 @@ import kotlin.ExperimentalStdlibApi
 fun StudioScreen(
     uiState: StudioUiState,
     onNavigateToHistory: () -> Unit,
-    onNavigateToGallery: () -> Unit,
+    onNavigateToLibrary: () -> Unit,
     onMediaClick: (String) -> Unit,
     onShowSnackbar: (String, String?, (() -> Unit)?) -> Unit,
     onNavigateToSettings: () -> Unit,
@@ -69,7 +69,7 @@ fun StudioScreen(
                 uiState = uiState,
                 actions = actions,
                 onNavigateToHistory = onNavigateToHistory,
-                onNavigateToGallery = onNavigateToGallery,
+                onNavigateToLibrary = onNavigateToLibrary,
             )
         },
         overlayTopBar = true,
@@ -169,7 +169,7 @@ private fun StudioTopBarHost(
     uiState: StudioUiState,
     actions: StudioActions,
     onNavigateToHistory: () -> Unit,
-    onNavigateToGallery: () -> Unit,
+    onNavigateToLibrary: () -> Unit,
 ) {
     StudioTopBar(
         selectedCount = uiState.selectedMediaItemIds.size,
@@ -181,7 +181,7 @@ private fun StudioTopBarHost(
         onSaveClick = actions.onToggleSaveBottomSheet,
         onShareClick = { actions.onShareMedia(uiState.selectedMediaItemIds) },
         onNavigateToHistory = onNavigateToHistory,
-        onNavigateToGallery = onNavigateToGallery,
+        onNavigateToLibrary = onNavigateToLibrary,
     )
 }
 

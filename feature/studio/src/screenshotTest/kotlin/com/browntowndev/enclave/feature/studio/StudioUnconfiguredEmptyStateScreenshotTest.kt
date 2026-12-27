@@ -47,7 +47,7 @@ private fun StudioUnconfiguredEmptyStateScene() {
                         onSaveClick = {},
                         onShareClick = {},
                         onNavigateToHistory = {},
-                        onNavigateToGallery = {},
+                        onNavigateToLibrary = {},
                     )
                 },
                 overlayTopBar = true,

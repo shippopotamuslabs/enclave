@@ -15,8 +15,8 @@ internal fun getRouteLevel(route: String?): Int {
     if (route == null) return -1
     return when {
         route.startsWith(Routes.SETTINGS_GRAPH) || route.startsWith(Routes.SETTINGS_MAIN) -> 6
-        route.startsWith(Routes.GALLERY_DETAIL.substringBefore("?")) -> 5
-        route.startsWith(Routes.GALLERY) -> 4
+        route.startsWith(Routes.LIBRARY_DETAIL.substringBefore("?")) -> 5
+        route.startsWith(Routes.LIBRARY) -> 4
         route.startsWith(Routes.STUDIO_DETAIL.substringBefore("?")) -> 3
         route.startsWith(Routes.STUDIO) -> 2
         route.startsWith(Routes.CHAT) -> 1

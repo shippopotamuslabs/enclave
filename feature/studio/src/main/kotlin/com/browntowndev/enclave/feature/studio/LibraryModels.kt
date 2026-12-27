@@ -4,14 +4,21 @@ import androidx.compose.runtime.Immutable
 import com.browntowndev.enclave.core.ui.model.AlbumSelectionItem
 
 @Immutable
-data class GalleryUiState(
-    val albums: List<GalleryAlbumUi> = emptyList(),
+enum class LibrarySegmentUi {
+    MEDIA,
+    DOCUMENTS,
+}
+
+@Immutable
+data class LibraryUiState(
+    val selectedSegment: LibrarySegmentUi = LibrarySegmentUi.MEDIA,
+    val albums: List<LibraryAlbumUi> = emptyList(),
     val isLoading: Boolean = false,
     val hasImageToVideoModel: Boolean = false,
 )
 
 @Immutable
-data class GalleryAlbumUi(
+data class LibraryAlbumUi(
     val id: String,
     val name: String,
     val items: List<StudioMediaUi>,
@@ -29,7 +36,7 @@ data class GalleryAlbumUi(
         )
 }
 
-internal data class GalleryAlbumDraft(
+internal data class LibraryAlbumDraft(
     val id: String,
     val name: String,
 )
