@@ -43,6 +43,7 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.google.ai.edge.litertlm.Content as LiteRtContent
+import com.google.ai.edge.litertlm.Role as LiteRtRole
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -255,6 +256,12 @@ class LiteRtSteerTest {
         val modelMessage = initial.single { it.toolCalls.isNotEmpty() }
         assertEquals(TOOL_NAME, modelMessage.toolCalls.single().name)
         assertEquals(mapOf("query" to "play"), modelMessage.toolCalls.single().arguments)
+        assertEquals("", (modelMessage.contents.contents.single() as LiteRtContent.Text).text)
+        // Post-tool slice prose trails after the tool result in the recreated history.
+        val trailing = initial.last()
+        assertEquals(LiteRtRole.MODEL, trailing.role)
+        assertEquals("Working", (trailing.contents.contents.single() as LiteRtContent.Text).text)
+        assertTrue(trailing.toolCalls.isEmpty())
         val toolMessage = initial.single {
             (it.contents.contents.singleOrNull() as? LiteRtContent.ToolResponse)?.name == TOOL_NAME
         }
@@ -303,10 +310,81 @@ class LiteRtSteerTest {
         assertNull(harness.session.pendingSteer())
     }
 
+    @Test
+    fun `steer after a retry does not replay turns already committed in the history`() = runTest {
+        val harness = harness()
+        val committedTurn = CompletedNativeToolTurn(TOOL_NAME, TOOL_ARGS, TOOL_RESULT)
+        harness.manager.telemetryContextResult =
+            ConversationTelemetryContext(
+                history =
+                    listOf(
+                        ChatMessage(role = Role.USER, content = "earlier"),
+                        ChatMessage(
+                            role = Role.ASSISTANT, content = "earlier partial",
+                            metadataJson =
+                                ConversationHistoryHandler.nativeToolTurnsMetadataJson(listOf(committedTurn)),
+                        ),
+                    ),
+                systemPrompt = "sys",
+            )
+        harness.conversation.responseFlows += flow {
+            // The recorder still holds the pre-failure committed turn; the retry adds a new one.
+            harness.manager.recordCompletedNativeToolTurn(TOOL_NAME, TOOL_ARGS, TOOL_RESULT)
+            harness.manager.recordCompletedNativeToolTurn(TOOL_NAME_B, TOOL_ARGS_B, TOOL_RESULT_B)
+            emit(ConversationResponse(text = "Again"))
+            while (harness.conversation.cancelProcessCount == 0) yield()
+        }
+        harness.conversation.responseFlows += flowOf(ConversationResponse(text = "Go"))
+        harness.session.submitSteer(STEER_A)
+        val events = harness.collect("Hello")
+        val preface = harness.manager.historyCalls.last()
+        assertEquals(
+            listOf(CompletedNativeToolTurn(TOOL_NAME_B, TOOL_ARGS_B, TOOL_RESULT_B)),
+            ConversationHistoryHandler.nativeToolTurnsFromMetadataJson(preface.last().metadataJson),
+        )
+        // The expanded recreated history holds each completed turn exactly once.
+        val initial = ConversationHistoryHandler.toInitialMessages(preface) { error("no image expected") }
+        assertEquals(1, initial.count { message -> message.toolCalls.any { it.name == TOOL_NAME } })
+        assertEquals(1, initial.count { message -> message.toolCalls.any { it.name == TOOL_NAME_B } })
+        assertTrue(events.none { it is InferenceEvent.Error })
+        assertNull(harness.session.pendingSteer())
+    }
+
+    @Test
+    fun `steer folds in a tool turn that completes during recreate`() = runTest {
+        val harness = harness(recordDuringRecreate = true)
+        harness.conversation.responseFlows += flow {
+            harness.manager.recordCompletedNativeToolTurn(TOOL_NAME, TOOL_ARGS, TOOL_RESULT)
+            emit(ConversationResponse(text = "Working"))
+            while (harness.conversation.cancelProcessCount == 0) yield()
+        }
+        harness.conversation.responseFlows += flowOf(ConversationResponse(text = "Go"))
+        harness.session.submitSteer(STEER_A)
+        val events = harness.collect("Hello")
+        val envelope = SteeringEnvelope.modelFacing(STEER_A)
+        assertEquals(listOf("Hello", envelope), harness.conversation.sentMessages)
+        // The first recreate snapshot missed the late turn, so the preface rebuilt once.
+        assertEquals(2, harness.manager.historyCalls.size)
+        val preface = harness.manager.historyCalls.last()
+        assertEquals(
+            listOf(
+                CompletedNativeToolTurn(TOOL_NAME, TOOL_ARGS, TOOL_RESULT),
+                CompletedNativeToolTurn(TOOL_NAME_B, TOOL_ARGS_B, TOOL_RESULT_B),
+            ),
+            ConversationHistoryHandler.nativeToolTurnsFromMetadataJson(preface.last().metadataJson),
+        )
+        assertTrue(events.none { it is InferenceEvent.Error })
+        assertNull(harness.session.pendingSteer())
+    }
+
     private fun ChatMessage.carriedImageUris(): List<String> =
         ConversationHistoryHandler.imageUrisFromMetadataJson(metadataJson)
 
-    private suspend fun harness(failRecreate: Boolean = false, imageUris: List<String> = emptyList()): Harness {
+    private suspend fun harness(
+        failRecreate: Boolean = false,
+        imageUris: List<String> = emptyList(),
+        recordDuringRecreate: Boolean = false,
+    ): Harness {
         val chatId = ChatId("chat")
         val assistantId = MessageId("assistant")
         val chatPort = FakeChatPort()
@@ -334,7 +412,12 @@ class LiteRtSteerTest {
         )
         val telemetry = FakeTelemetryEventPort()
         val service = LiteRtInferenceServiceImpl(
-            conversationManager = if (failRecreate) RecreateFailingManager(manager) else manager,
+            conversationManager =
+                when {
+                    failRecreate -> RecreateFailingManager(manager)
+                    recordDuringRecreate -> RecordingOnRecreateManager(manager)
+                    else -> manager
+                },
             nativeToolTurnsProvider = manager,
             processThinkingTokens = ProcessThinkingTokensUseCase(),
             toolExecutionEventPort = FakeToolExecutionEventPort(),
@@ -380,6 +463,20 @@ class LiteRtSteerTest {
     private fun MessageSnapshot.assistantTexts(): List<String> =
         transcriptSegments.filterIsInstance<MessageTranscriptSegment.AssistantText>().map { it.text }
 
+    /** Records an extra completed turn while the first recreate resolves its conversation. */
+    private class RecordingOnRecreateManager(private val delegate: FakeConversationManager) :
+        ConversationManagerPort by delegate {
+        private var gets = 0
+
+        override suspend fun getConversation(
+            modelType: ModelType, options: GenerationOptions?, onLoadingStarted: suspend () -> Unit,
+        ): OnDeviceConversationPort {
+            gets += 1
+            if (gets == 2) delegate.recordCompletedNativeToolTurn(TOOL_NAME_B, TOOL_ARGS_B, TOOL_RESULT_B)
+            return delegate.getConversation(modelType, options, onLoadingStarted)
+        }
+    }
+
     private class RecreateFailingManager(private val delegate: FakeConversationManager) : ConversationManagerPort by delegate {
         private var gets = 0
 
@@ -409,7 +506,7 @@ class LiteRtSteerTest {
         const val STEER_B: String = "second steer"
         const val THOUGHT_ONLY: String = "thinking it over"
         const val IMAGE_URI: String = "content://media/original-photo"
-        const val TOOL_NAME: String = "web_search"
+        const val TOOL_NAME: String = "tavily_web_search"
         const val TOOL_ARGS: String = """{"query":"play"}"""
         const val TOOL_RESULT: String = """{"hits":["played"]}"""
         const val TOOL_NAME_B: String = "tavily_extract"

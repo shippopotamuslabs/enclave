@@ -96,7 +96,7 @@ class ConversationHistoryHandlerTest {
     @Test
     fun `assistant row with native tool turns expands to model tool calls and tool results`() = runTest {
         val turns = listOf(
-            CompletedNativeToolTurn("web_search", """{"query":"play"}""", """{"hits":1}"""),
+            CompletedNativeToolTurn("tavily_web_search", """{"query":"play"}""", """{"hits":1}"""),
             CompletedNativeToolTurn("tavily_extract", """{"urls":"[]"}""", """{"pages":1}"""),
         )
         val row = ChatMessage(
@@ -104,14 +104,14 @@ class ConversationHistoryHandlerTest {
             metadataJson = ConversationHistoryHandler.nativeToolTurnsMetadataJson(turns),
         )
         val messages = ConversationHistoryHandler.toInitialMessages(listOf(row)) { error("no image expected") }
-        assertEquals(4, messages.size)
+        assertEquals(5, messages.size)
         assertEquals(LiteRtRole.MODEL, messages[0].role)
-        assertEquals("Working", (messages[0].contents.contents.single() as Content.Text).text)
-        assertEquals("web_search", messages[0].toolCalls.single().name)
+        assertEquals("", (messages[0].contents.contents.single() as Content.Text).text)
+        assertEquals("tavily_web_search", messages[0].toolCalls.single().name)
         assertEquals(mapOf("query" to "play"), messages[0].toolCalls.single().arguments)
         assertEquals(LiteRtRole.TOOL, messages[1].role)
         val firstResult = messages[1].contents.contents.single() as Content.ToolResponse
-        assertEquals("web_search", firstResult.name)
+        assertEquals("tavily_web_search", firstResult.name)
         assertEquals("""{"hits":1}""", firstResult.response)
         assertEquals(LiteRtRole.MODEL, messages[2].role)
         assertEquals("", (messages[2].contents.contents.single() as Content.Text).text)
@@ -120,6 +120,24 @@ class ConversationHistoryHandlerTest {
         val secondResult = messages[3].contents.contents.single() as Content.ToolResponse
         assertEquals("tavily_extract", secondResult.name)
         assertEquals("""{"pages":1}""", secondResult.response)
+        // Post-tool slice prose trails after the last tool result.
+        assertEquals(LiteRtRole.MODEL, messages[4].role)
+        assertEquals("Working", (messages[4].contents.contents.single() as Content.Text).text)
+        assertTrue(messages[4].toolCalls.isEmpty())
+    }
+
+    @Test
+    fun `assistant row with tool turns and blank content omits the trailing model message`() = runTest {
+        val turns = listOf(CompletedNativeToolTurn("tavily_web_search", """{"query":"play"}""", """{"hits":1}"""))
+        val row = ChatMessage(
+            role = Role.ASSISTANT, content = "",
+            metadataJson = ConversationHistoryHandler.nativeToolTurnsMetadataJson(turns),
+        )
+        val messages = ConversationHistoryHandler.toInitialMessages(listOf(row)) { error("no image expected") }
+        assertEquals(2, messages.size)
+        assertEquals(LiteRtRole.MODEL, messages[0].role)
+        assertEquals("tavily_web_search", messages[0].toolCalls.single().name)
+        assertEquals(LiteRtRole.TOOL, messages[1].role)
     }
 
     @Test

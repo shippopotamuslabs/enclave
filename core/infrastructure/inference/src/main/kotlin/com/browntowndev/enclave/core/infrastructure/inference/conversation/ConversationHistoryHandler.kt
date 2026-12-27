@@ -166,16 +166,28 @@ internal object ConversationHistoryHandler {
         if (turns.isEmpty()) return listOf(LiteRtMessage.model(domainMsg.content))
         // ENC-1242: replay each completed turn as a native tool call + result pair,
         // in order, so the recreated conversation shows the play already happened.
-        return turns.flatMapIndexed { index, turn ->
-            listOf(
-                LiteRtMessage.model(
-                    Contents.of(if (index == 0) domainMsg.content else ""),
-                    listOf(ToolCall(turn.toolName, toolArgumentsMap(turn.argumentsJson))),
-                    emptyMap(),
-                ),
-                LiteRtMessage.tool(Contents.of(Content.ToolResponse(turn.toolName, turn.resultJson))),
-            )
-        }
+        // Residual limit: a preface row stores one aggregate slice text, so the exact
+        // prose/tool interleave is not reconstructable. Slice prose trails after the
+        // last tool result, matching the dominant post-tool steer case; prose that
+        // preceded a call live therefore also appears after the results here.
+        val pairs =
+            turns.flatMap { turn ->
+                listOf(
+                    LiteRtMessage.model(
+                        Contents.of(""),
+                        listOf(ToolCall(turn.toolName, toolArgumentsMap(turn.argumentsJson))),
+                        emptyMap(),
+                    ),
+                    LiteRtMessage.tool(Contents.of(Content.ToolResponse(turn.toolName, turn.resultJson))),
+                )
+            }
+        val trailing =
+            if (domainMsg.content.isNotBlank()) {
+                listOf(LiteRtMessage.model(domainMsg.content))
+            } else {
+                emptyList()
+            }
+        return pairs + trailing
     }
 
     private suspend fun userInitialMessage(
