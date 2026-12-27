@@ -115,14 +115,18 @@ class RustAgentActionLoopTest {
                 recordingHost(onTools = { throw IllegalStateException("executor exploded") })
 
             val events = mutableListOf<AgentLoopEvent>()
-            runCatching {
-                kotlinx.coroutines.flow.channelFlow {
-                    with(actionLoop) { runActionLoop(engine, session, host, config()) }
-                }.collect { events += it }
-            }
+            val result =
+                runCatching {
+                    kotlinx.coroutines.flow.channelFlow {
+                        with(actionLoop) { runActionLoop(engine, session, host, config()) }
+                    }.collect { events += it }
+                }
 
             assertEquals(1, events.filterIsInstance<AgentLoopEvent.ToolCallsStarted>().size)
             assertEquals(0, events.filterIsInstance<AgentLoopEvent.ToolCallFinished>().size)
+            val error = result.exceptionOrNull()
+            assertTrue(error is IllegalStateException, "expected IllegalStateException, got $error")
+            assertTrue(error?.message.orEmpty().contains("executor exploded"), error?.message.orEmpty())
         }
 
     private suspend fun collectLoop(host: AgentLoopHostCallbacks): List<AgentLoopEvent> =
