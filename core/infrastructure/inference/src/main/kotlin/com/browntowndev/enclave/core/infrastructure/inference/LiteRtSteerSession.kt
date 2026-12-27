@@ -29,7 +29,16 @@ internal const val LITERT_STEER_FULL_PREFILL: String = "full re-prefill"
 internal class LiteRtSteerRecreateException(cause: Throwable) :
     Exception(cause.message ?: "litert conversation recreate failed", cause)
 
-internal data class SteeredSend(val envelope: String, val conversation: OnDeviceConversationPort)
+/**
+ * Resume outcome for the turn loop. [envelope] is null only with [doNotSend]:
+ * the recreate already closed the old conversation, so the loop must adopt
+ * [conversation] and stop without sending (ENC-1247 consume miss).
+ */
+internal data class SteeredSend(
+    val envelope: String?,
+    val conversation: OnDeviceConversationPort,
+    val doNotSend: Boolean = false,
+)
 
 internal data class LiteRtOpenTurn(
     val scope: ProducerScope<InferenceEvent>,
@@ -117,12 +126,20 @@ internal class LiteRtSteerSession(
             settledTurns = nowTurns
             preface = base + closingRow(closingContent, sliceTurnsOf(settledTurns))
         }
-        if (!consume(turn.options, pending.id)) return null
         val envelope = SteeringEnvelope.modelFacing(pending.verbatim)
-        committed = preface + ChatMessage(role = Role.USER, content = envelope)
+        // ENC-1242/1247: setHistory above already committed the preface to the engine
+        // cache, so committed and the marks advance exactly as on a consume hit,
+        // minus the envelope row a miss never sends. A later resume then slices
+        // from the committed preface instead of re-appending the partial.
+        val consumed = consume(turn.options, pending.id)
+        committed =
+            if (consumed) preface + ChatMessage(role = Role.USER, content = envelope) else preface
         textMark = turn.state.accumulatedText.length
         thoughtMark = turn.state.accumulatedThought.length
         toolMark = settledTurns.size
+        if (!consumed) {
+            return SteeredSend(envelope = null, conversation = recreated, doNotSend = true)
+        }
         emitFullPrefill()
         return SteeredSend(envelope = envelope, conversation = recreated)
     }
