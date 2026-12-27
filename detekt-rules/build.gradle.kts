@@ -74,6 +74,10 @@ tasks.register<Test>("architectureTest") {
                 "core/infrastructure/inference/src/test/**/*.kt",
                 "core/infrastructure/inference/src/test/**/*.java",
                 "core/infrastructure/inference/build.gradle.kts",
+                // ENC-1173 slice 3: TelemetryGateKonsistTest also censuses
+                // this shipped module's main sources.
+                "local-image-gen-android/src/main/**/*.kt",
+                "local-image-gen-android/src/main/**/*.java",
             )
         },
     )
