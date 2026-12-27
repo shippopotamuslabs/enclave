@@ -1,10 +1,17 @@
 package com.browntowndev.enclave.feature.onboarding
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.testing.EnclaveStagedSheet
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.onboarding.steps.ApiProviderConfigureStep
 import com.browntowndev.enclave.feature.onboarding.steps.MediaConfigureStep
 import com.browntowndev.enclave.feature.onboarding.steps.TtsConfigureStep
@@ -37,7 +44,7 @@ import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
 @Composable
 fun OnboardingApiConfigureTonalLightPreview() {
     EnclaveTheme(darkTheme = false) {
-        OnboardingApiConfigureSample()
+        OnboardingSheetsSample { OnboardingApiConfigureSample() }
     }
 }
 
@@ -46,7 +53,29 @@ fun OnboardingApiConfigureTonalLightPreview() {
 @Composable
 fun OnboardingApiConfigureTonalDarkPreview() {
     EnclaveTheme(darkTheme = true) {
-        OnboardingApiConfigureSample()
+        OnboardingSheetsSample { OnboardingApiConfigureSample() }
+    }
+}
+
+// The configure steps paint no background; production hosts them under
+// OnboardingScreen's EnclaveScaffold (surfaceBase). Mirror that here, as
+// the sibling onboarding harnesses do, or dark goldens render light text
+// on the preview's white showBackground.
+@Composable
+private fun OnboardingSheetsSample(content: @Composable () -> Unit) {
+    // LocalContentColor mirrors the app-root EnclaveScaffold; previews
+    // have no enclosing content color.
+    CompositionLocalProvider(
+        LocalContentColor provides EnclaveThemeAccessor.colors.textPrimary,
+    ) {
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .background(EnclaveThemeAccessor.colors.surfaceBase),
+        ) {
+            content()
+        }
     }
 }
 
@@ -109,7 +138,7 @@ private fun OnboardingApiConfigureSample() {
 @Composable
 fun OnboardingTtsConfigureTonalLightPreview() {
     EnclaveTheme(darkTheme = false) {
-        OnboardingTtsConfigureSample()
+        OnboardingSheetsSample { OnboardingTtsConfigureSample() }
     }
 }
 
@@ -118,7 +147,7 @@ fun OnboardingTtsConfigureTonalLightPreview() {
 @Composable
 fun OnboardingTtsConfigureTonalDarkPreview() {
     EnclaveTheme(darkTheme = true) {
-        OnboardingTtsConfigureSample()
+        OnboardingSheetsSample { OnboardingTtsConfigureSample() }
     }
 }
 
@@ -158,7 +187,7 @@ private fun OnboardingTtsConfigureSample() {
 @Composable
 fun OnboardingMediaConfigureTonalLightPreview() {
     EnclaveTheme(darkTheme = false) {
-        OnboardingMediaConfigureSample()
+        OnboardingSheetsSample { OnboardingMediaConfigureSample() }
     }
 }
 
@@ -167,7 +196,7 @@ fun OnboardingMediaConfigureTonalLightPreview() {
 @Composable
 fun OnboardingMediaConfigureTonalDarkPreview() {
     EnclaveTheme(darkTheme = true) {
-        OnboardingMediaConfigureSample()
+        OnboardingSheetsSample { OnboardingMediaConfigureSample() }
     }
 }
 
