@@ -99,7 +99,6 @@ import com.browntowndev.enclave.application.usecase.settings.UpdateShowSearchPro
 import com.browntowndev.enclave.application.usecase.settings.UpdateThemeUseCase
 import com.browntowndev.enclave.application.usecase.settings.UpdateTranscriptionModeUseCase
 import com.browntowndev.enclave.application.usecase.settings.UpdateXSearchEnabledUseCase
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.application.usecase.telemetry.ObserveUsageSpendSummaryUseCase
 import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
 import com.browntowndev.enclave.core.testing.FakeApiModelPort
@@ -119,7 +118,6 @@ import com.browntowndev.enclave.core.testing.FakeDownloadWorkSchedulerPort
 import com.browntowndev.enclave.core.testing.FakeFetchApiProviderModelDetailUseCase
 import com.browntowndev.enclave.core.testing.FakeFetchApiProviderModelsUseCase
 import com.browntowndev.enclave.core.testing.FakeInferenceTelemetryPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
@@ -132,11 +130,9 @@ import com.browntowndev.enclave.core.testing.FakeSetDefaultModelUseCase
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.core.testing.FakeTransactionProvider
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.core.testing.FakeTtsProviderPort
 import com.browntowndev.enclave.core.testing.FakeUtilityModelPort
 import com.browntowndev.enclave.core.testing.FakeVaultMetadataPort
-import com.browntowndev.enclave.core.ui.error.OperationOutcomeEmitter
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelAsset
@@ -166,7 +162,6 @@ import com.browntowndev.enclave.domain.model.settings.SystemPromptOption
 import com.browntowndev.enclave.domain.model.settings.TranscriptionMode
 import com.browntowndev.enclave.domain.model.telemetry.UsagePeriod
 import com.browntowndev.enclave.domain.model.telemetry.UsageSpendSummary
-import com.browntowndev.enclave.domain.util.Clock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
@@ -177,17 +172,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
  * canonical :core:support:testing fake.
  */
 typealias FakeViewModelErrorHandler = com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
-
-/** Shared [OperationOutcomeEmitter] factory over a fake telemetry port. */
-internal fun fakeOperationOutcomeEmitter(
-    telemetryPort: FakeTelemetryEventPort,
-    clock: Clock,
-): OperationOutcomeEmitter =
-    OperationOutcomeEmitter(
-        EmitOperationOutcomeUseCase(telemetryPort),
-        clock,
-        FakeLoggingPort(),
-    )
 
 /** Flow-backed [GetSettingsUseCase] fake (ENC-28). */
 class FakeGetSettingsUseCase : GetSettingsUseCase(FakeSettingsPort()) {

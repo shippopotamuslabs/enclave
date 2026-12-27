@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.testing
 
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelId
+import com.browntowndev.enclave.domain.model.config.artifactLocalFileNames
 import com.browntowndev.enclave.domain.model.download.ParsedModelCatalog
 import com.browntowndev.enclave.domain.model.config.RemoteModelAsset
 import com.browntowndev.enclave.domain.model.download.DownloadedModelPath
@@ -109,6 +110,8 @@ class FakeModelFileScanner : ModelFileScannerPort {
             missingModels = missing,
             partialDownloads = emptyMap(),
             allValid = missing.isEmpty(),
+            missingOrInvalidFileNames =
+                missing.artifactLocalFileNames().filter { it !in present },
         )
     }
 

@@ -5,6 +5,7 @@ import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import com.browntowndev.enclave.domain.model.chat.ChatModelConfigurationPolicy
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
+import com.browntowndev.enclave.domain.model.config.localFileNames
 import com.browntowndev.enclave.domain.model.config.requiredArtifacts
 import com.browntowndev.enclave.domain.model.download.AssignedLocalPackHealth
 import com.browntowndev.enclave.domain.model.download.InFeatureOptionalPackPrompt
@@ -108,13 +109,21 @@ internal class ObserveChatPackPromptEvaluator(
         val fileSpecs = candidateAssets.map { it.metadata.toDownloadFileSpec() }
         val decision = decisions[packId] ?: OptionalPackDecision.NOT_CHOSEN
         val artifacts = candidateAssets.flatMap { it.metadata.requiredArtifacts() }
-        val hasHashFail = artifacts.any { it.sha256.lowercase() in failedShas }
         val scan =
             scanCandidateCompleteness(
                 decision = decision,
-                hasHashFail = hasHashFail,
                 candidateAssets = candidateAssets,
             )
+
+        // No missing flag: a scan-invalid-only-via-zip case has empty lists and
+        // must stay reason-less (offer kind).
+        val evidence =
+            chatRepairEvidence(
+                artifacts = artifacts,
+                scan = scan,
+                failedShas = failedShas,
+            )
+        val hasHashFail = evidence.hashFailedArtifactFileNames.isNotEmpty()
         if (isChosenAndComplete(decision = decision, scan = scan, hasHashFail = hasHashFail)) {
             return null
         }
@@ -124,24 +133,18 @@ internal class ObserveChatPackPromptEvaluator(
             displayName = pack?.displayName ?: candidateAsset.metadata.displayName.ifBlank { candidateAsset.metadata.localFileName },
             totalBytes = fileSpecs.sumOf { it.totalArtifactSizeInBytes() },
             fileSpecs = fileSpecs,
-            localFileNamesToClean = artifacts.map { it.localFileName }.distinct(),
-            hasPartialOrHashFailure =
-                hasPartialCandidate(
-                    decision = decision,
-                    hasHashFail = hasHashFail,
-                    scan = scan,
-                ),
-            failureMessage = errorMessage.takeIf { hasHashFail },
+            localFileNamesToClean = artifacts.localFileNames(),
+            failureMessage = errorMessage,
+            evidence = evidence,
         )
     }
 
-    /** Disk-scan completeness for a CHOSEN candidate without hash failures; null otherwise. */
+    /** Disk-scan completeness for a CHOSEN candidate; null otherwise. Hash failure does not skip the scan. */
     internal suspend fun scanCandidateCompleteness(
         decision: OptionalPackDecision,
-        hasHashFail: Boolean,
         candidateAssets: List<LocalModelAsset>,
     ): com.browntowndev.enclave.domain.model.download.ModelScanResult? {
-        if (decision != OptionalPackDecision.CHOSEN || hasHashFail) {
+        if (decision != OptionalPackDecision.CHOSEN) {
             return null
         }
         val expectedModels =

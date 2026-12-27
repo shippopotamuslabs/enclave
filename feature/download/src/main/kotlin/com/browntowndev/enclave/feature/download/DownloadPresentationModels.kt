@@ -154,6 +154,7 @@ data class ModelScanResultUi(
     val directoryError: Boolean = false,
     val invalidModels: List<DownloadLocalModelAssetUi> = emptyList(),
     val localZipInstallModels: List<DownloadLocalModelAssetUi> = emptyList(),
+    val missingOrInvalidFileNames: List<String> = emptyList(),
 )
 
 @Immutable

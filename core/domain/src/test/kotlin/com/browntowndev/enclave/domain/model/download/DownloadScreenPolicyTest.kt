@@ -313,6 +313,10 @@ class DownloadScreenPolicyTest {
         assertEquals(listOf(sdxlQnnUtility), slice.modelsToDownload)
         assertEquals(listOf(sdxlQnnUtility), slice.utilityAssets)
         assertEquals(listOf(sdxlQnnUtility), slice.scanResult.missingModels)
+        assertEquals(
+            listOf(ModelPackTestFixtures.SDXL_QNN_PACK_FILE),
+            slice.scanResult.missingOrInvalidFileNames,
+        )
         assertFalse(slice.scanResult.allValid)
         assertTrue(slice.optionalModelsToDownload.isEmpty())
     }
@@ -343,6 +347,35 @@ class DownloadScreenPolicyTest {
         assertEquals(listOf(sdxlQnnUtility), slice.scanResult.invalidModels)
         assertTrue(slice.scanResult.missingModels.isEmpty())
         assertFalse(slice.scanResult.allValid)
+    }
+
+    @Test
+    fun `sliceForAssets keeps only target missingOrInvalidFileNames`() {
+        val whisper = ModelPackTestFixtures.whisperAsset()
+        val chat = chatAsset()
+        val result =
+            DownloadModelsResult(
+                allModels = emptyMap(),
+                utilityAssets = emptyList(),
+                modelsToDownload = listOf(whisper, chat),
+                scanResult =
+                    ModelScanResult(
+                        missingModels = listOf(whisper, chat),
+                        partialDownloads = emptyMap(),
+                        allValid = false,
+                        missingOrInvalidFileNames =
+                            listOf(
+                                whisper.metadata.localFileName,
+                                chat.metadata.localFileName,
+                                "unrelated.bin",
+                            ),
+                    ),
+            )
+
+        val slice = DownloadScreenPlanner.sliceForAssets(result, listOf(whisper))
+
+        assertEquals(listOf(whisper), slice.scanResult.missingModels)
+        assertEquals(listOf(whisper.metadata.localFileName), slice.scanResult.missingOrInvalidFileNames)
     }
 
     private fun chatAsset(): LocalModelAsset =

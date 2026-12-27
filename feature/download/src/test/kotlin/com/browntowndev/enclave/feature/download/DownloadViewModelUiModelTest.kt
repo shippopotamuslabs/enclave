@@ -284,6 +284,27 @@ class DownloadViewModelUiModelTest {
     }
 
     @Test
+    fun `ModelScanResult missingOrInvalidFileNames survive the ui roundtrip`() {
+        val names = listOf("model.gguf", "mmproj.gguf")
+        val domain =
+            emptyResult.copy(
+                scanResult =
+                    ModelScanResult(
+                        missingModels = emptyList(),
+                        partialDownloads = emptyMap(),
+                        allValid = false,
+                        missingOrInvalidFileNames = names,
+                    ),
+            )
+
+        val ui = domain.toUi()
+        val roundTripped = ui.toDomain()
+
+        assertEquals(names, ui.scanResult.missingOrInvalidFileNames)
+        assertEquals(names, roundTripped.scanResult.missingOrInvalidFileNames)
+    }
+
+    @Test
     fun `viewModelKey is stable for equal results and changes when carried optionals change`() {
         val carriedAsset =
             LocalModelAsset(

@@ -5,6 +5,7 @@ import com.browntowndev.enclave.application.usecase.settings.ApiProviderDraft
 import com.browntowndev.enclave.application.usecase.settings.ApplyApiModelMetadataDefaultsUseCase
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
+import com.browntowndev.enclave.core.testing.fakeOperationOutcomeEmitter
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
@@ -51,7 +52,7 @@ class ByokModelOnPresetSettingsRedTest {
                 loggingPort =
                     com.browntowndev.enclave.core.testing
                         .FakeLoggingPort(),
-                operationOutcomeEmitter = fakeOperationOutcomeEmitter(FakeTelemetryEventPort(), SystemClock()),
+                operationOutcomeEmitter = fakeOperationOutcomeEmitter(telemetryPort = FakeTelemetryEventPort(), clock = SystemClock()),
                 clock =
                     com.browntowndev.enclave.domain.util
                         .SystemClock(),

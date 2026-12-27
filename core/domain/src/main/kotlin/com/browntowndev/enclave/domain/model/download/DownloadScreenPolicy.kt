@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.domain.model.download
 
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
+import com.browntowndev.enclave.domain.model.config.artifactLocalFileNames
 import com.browntowndev.enclave.domain.model.config.requiredArtifacts
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelRegistry
 
@@ -109,10 +110,7 @@ object DownloadScreenPlanner {
         if (allAssetsMatch) {
             return modelsResult
         }
-        val targetFileNames =
-            targetAssets
-                .flatMap { asset -> asset.metadata.requiredArtifacts().map { it.localFileName } }
-                .toSet()
+        val targetFileNames = targetAssets.artifactLocalFileNames().toSet()
         val scan = modelsResult.scanResult
         // Normalize the carried-optional restoration once, before generic slicing:
         // startup results strip optionals from the scan (ENC-910), so offered targets the
@@ -123,12 +121,6 @@ object DownloadScreenPlanner {
                 optionalAssetsToOffer = modelsResult.optionalAssetsToOffer,
                 scan = scan,
             )
-        val slicedMissing =
-            (scan.missingModels.filter { it.metadata.sha256.lowercase() in targetShas } + carriedMissing)
-                .distinctBy { it.metadata.sha256.lowercase() }
-        val slicedInvalid = scan.invalidModels.filter { it.metadata.sha256.lowercase() in targetShas }
-        val slicedLocalZips = scan.localZipInstallModels.filter { it.metadata.sha256.lowercase() in targetShas }
-        val slicedPartials = scan.partialDownloads.filterKeys { it in targetFileNames }
         val slicedAllModels = modelsResult.allModels.filterValues { it.metadata.sha256.lowercase() in targetShas }
         val slicedUtilityAssets =
             slicedUtilityAssets(
@@ -144,18 +136,10 @@ object DownloadScreenPlanner {
             modelsToDownload = targetAssets.distinctBy { it.metadata.sha256.lowercase() },
             optionalModelsToDownload = emptyList(),
             scanResult =
-                ModelScanResult(
-                    missingModels = slicedMissing,
-                    partialDownloads = slicedPartials,
-                    allValid =
-                        !scan.directoryError &&
-                            slicedMissing.isEmpty() &&
-                            slicedInvalid.isEmpty() &&
-                            slicedPartials.isEmpty() &&
-                            slicedLocalZips.isEmpty(),
-                    directoryError = scan.directoryError,
-                    invalidModels = slicedInvalid,
-                    localZipInstallModels = slicedLocalZips,
+                scan.rescopedTo(
+                    keepAsset = { it.metadata.sha256.lowercase() in targetShas },
+                    partialFileNames = targetFileNames,
+                    extraMissingModels = carriedMissing,
                 ),
         )
     }
@@ -180,7 +164,7 @@ object DownloadScreenPlanner {
      * [DownloadModelsResult.optionalAssetsToOffer]) that the scan has not already judged.
      * A target already present in a scan verdict list (missing, invalid, or local-zip)
      * keeps that verdict untouched; the caller merges these after the scan-filtered
-     * missing models and dedupes by SHA-256.
+     * missing models (their SHAs are disjoint from the scan verdicts above).
      */
     private fun carriedMissingAssets(
         targetAssets: List<LocalModelAsset>,

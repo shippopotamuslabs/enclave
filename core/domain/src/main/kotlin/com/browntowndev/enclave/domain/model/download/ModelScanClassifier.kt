@@ -8,6 +8,8 @@ data class AssetScanOutcome(
     val invalid: Boolean,
     val partialBytes: Map<String, Long> = emptyMap(),
     val localZipReady: Boolean = false,
+    /** Per-artifact names whose scan was missing or invalid-size. */
+    val missingOrInvalidArtifactFileNames: List<String> = emptyList(),
 ) {
     val isCompleteArtifact: Boolean
         get() = !missing && !invalid && partialBytes.isEmpty()
@@ -27,13 +29,20 @@ object ModelScanClassifier {
     fun classifyQnnZipOutcome(
         artifactsPresent: Boolean,
         zipArtifactOutcome: AssetScanOutcome,
+        zipArtifactLocalFileName: String,
         zipHashMatches: () -> Boolean,
     ): AssetScanOutcome =
         when {
             artifactsPresent -> AssetScanOutcome(missing = false, invalid = false)
             !zipArtifactOutcome.isCompleteArtifact -> zipArtifactOutcome
             zipHashMatches() -> AssetScanOutcome(missing = false, invalid = false, localZipReady = true)
-            else -> AssetScanOutcome(missing = false, invalid = true)
+            else ->
+                AssetScanOutcome(
+                    missing = false,
+                    invalid = true,
+                    missingOrInvalidArtifactFileNames =
+                        (zipArtifactOutcome.missingOrInvalidArtifactFileNames + zipArtifactLocalFileName).distinct(),
+                )
         }
 
     fun aggregate(outcomes: List<Pair<LocalModelAsset, AssetScanOutcome>>): ModelScanResult {
@@ -41,9 +50,11 @@ object ModelScanClassifier {
         val partialDownloads = mutableMapOf<String, Long>()
         val invalidModels = mutableListOf<LocalModelAsset>()
         val localZipInstallModels = mutableListOf<LocalModelAsset>()
+        val missingOrInvalidFileNames = mutableListOf<String>()
 
         for ((asset, outcome) in outcomes) {
             partialDownloads.putAll(outcome.partialBytes)
+            missingOrInvalidFileNames.addAll(outcome.missingOrInvalidArtifactFileNames)
             when {
                 outcome.invalid -> invalidModels.add(asset)
                 outcome.localZipReady -> localZipInstallModels.add(asset)
@@ -51,16 +62,23 @@ object ModelScanClassifier {
             }
         }
 
+        val distinctMissing = missingModels.distinct()
+        val distinctInvalid = invalidModels.distinct()
+        val distinctLocalZips = localZipInstallModels.distinct()
         return ModelScanResult(
-            missingModels = missingModels.distinct(),
+            missingModels = distinctMissing,
             partialDownloads = partialDownloads,
             allValid =
-                missingModels.isEmpty() &&
-                    invalidModels.isEmpty() &&
-                    partialDownloads.isEmpty() &&
-                    localZipInstallModels.isEmpty(),
-            invalidModels = invalidModels.distinct(),
-            localZipInstallModels = localZipInstallModels.distinct(),
+                ModelScanResult.computeAllValid(
+                    directoryError = false,
+                    missingModels = distinctMissing,
+                    invalidModels = distinctInvalid,
+                    partialDownloads = partialDownloads,
+                    localZipInstallModels = distinctLocalZips,
+                ),
+            invalidModels = distinctInvalid,
+            localZipInstallModels = distinctLocalZips,
+            missingOrInvalidFileNames = missingOrInvalidFileNames.distinct(),
         )
     }
 }

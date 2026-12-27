@@ -252,6 +252,64 @@ class DownloadModelsResultTest {
         assertFalse(filtered.scanResult.allValid)
     }
 
+    @Test
+    fun `retainEssentialsOnly drops optional missingOrInvalidFileNames and keeps essential partial names`() {
+        val whisper = ModelPackTestFixtures.whisperAsset()
+        val juggernaut = ModelPackTestFixtures.juggernautDiffusionAsset()
+        val chat = optionalChat()
+        val result =
+            DownloadModelsResult(
+                allModels = emptyMap(),
+                utilityAssets = listOf(whisper),
+                modelsToDownload = listOf(whisper, juggernaut, chat),
+                scanResult =
+                    ModelScanResult(
+                        missingModels = listOf(juggernaut),
+                        partialDownloads =
+                            mapOf(
+                                whisper.metadata.localFileName to 100L,
+                                juggernaut.metadata.localFileName to 50L,
+                            ),
+                        allValid = false,
+                        invalidModels = listOf(chat),
+                        missingOrInvalidFileNames =
+                            listOf(
+                                whisper.metadata.localFileName,
+                                juggernaut.metadata.localFileName,
+                                chat.metadata.localFileName,
+                                "stray.bin",
+                            ),
+                    ),
+            )
+
+        val filtered = DownloadModelsResultFilter.retainEssentialsOnly(result)
+
+        assertEquals(listOf(whisper.metadata.localFileName), filtered.scanResult.missingOrInvalidFileNames)
+        assertFalse(filtered.scanResult.allValid)
+    }
+
+    @Test
+    fun `retainEssentialsOnly empties missingOrInvalidFileNames when only optionals were missing`() {
+        val juggernaut = ModelPackTestFixtures.juggernautDiffusionAsset()
+        val result =
+            DownloadModelsResult(
+                allModels = emptyMap(),
+                modelsToDownload = listOf(juggernaut),
+                scanResult =
+                    ModelScanResult(
+                        missingModels = listOf(juggernaut),
+                        partialDownloads = emptyMap(),
+                        allValid = false,
+                        missingOrInvalidFileNames = listOf(juggernaut.metadata.localFileName),
+                    ),
+            )
+
+        val filtered = DownloadModelsResultFilter.retainEssentialsOnly(result)
+
+        assertTrue(filtered.scanResult.missingOrInvalidFileNames.isEmpty())
+        assertTrue(filtered.scanResult.allValid)
+    }
+
     private fun optionalChat(): LocalModelAsset =
         ModelPackTestFixtures.optionalChatAsset(
             displayName = "Optional Chat",

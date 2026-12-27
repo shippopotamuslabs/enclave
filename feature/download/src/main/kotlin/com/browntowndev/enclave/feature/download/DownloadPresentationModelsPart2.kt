@@ -20,6 +20,7 @@ internal fun ModelScanResult.toUi(): ModelScanResultUi =
         directoryError = directoryError,
         invalidModels = invalidModels.map { it.toUi() },
         localZipInstallModels = localZipInstallModels.map { it.toUi() },
+        missingOrInvalidFileNames = missingOrInvalidFileNames,
     )
 
 internal fun ModelScanResultUi.toDomain(): ModelScanResult =
@@ -30,6 +31,7 @@ internal fun ModelScanResultUi.toDomain(): ModelScanResult =
         directoryError = directoryError,
         invalidModels = invalidModels.mapNotNull { it.toDomainOrNull() },
         localZipInstallModels = localZipInstallModels.mapNotNull { it.toDomainOrNull() },
+        missingOrInvalidFileNames = missingOrInvalidFileNames,
     )
 
 internal fun LocalModelAsset.toUi(): DownloadLocalModelAssetUi =

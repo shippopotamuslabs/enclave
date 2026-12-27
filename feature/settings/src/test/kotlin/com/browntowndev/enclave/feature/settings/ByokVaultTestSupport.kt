@@ -7,6 +7,7 @@ import com.browntowndev.enclave.core.testing.FakeApiModelPort
 import com.browntowndev.enclave.core.testing.FakeByokVaultPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.core.testing.fakeOperationOutcomeEmitter
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
@@ -32,7 +33,7 @@ internal class RecordedVaultSave {
 
 /**
  * Shared coordinator/draft factories for the vault settings tests
- * (ENC-1159/ENC-1168), split across [ByokVaultSettingsTest] and
+ * (ENC-1159), split across [ByokVaultSettingsTest] and
  * [ByokVaultOutcomeTelemetryTest].
  */
 internal interface ByokVaultTestSupport {
@@ -71,7 +72,7 @@ internal interface ByokVaultTestSupport {
             apiModelAssetUiMapper = ApiModelAssetUiMapper(),
             errorHandler = FakeViewModelErrorHandler(),
             loggingPort = FakeLoggingPort(),
-            operationOutcomeEmitter = fakeOperationOutcomeEmitter(telemetryEventPort, SystemClock()),
+            operationOutcomeEmitter = fakeOperationOutcomeEmitter(telemetryPort = telemetryEventPort, clock = SystemClock()),
             clock = SystemClock(),
             enrollByokVaultCredentialUseCase = EnrollByokVaultCredentialUseCaseImpl(vaultPort, repository, FakeApiKeyProvider()),
             deleteByokVaultCredentialUseCase = DeleteByokVaultCredentialUseCaseImpl(vaultPort),
@@ -90,7 +91,7 @@ internal interface ByokVaultTestSupport {
             deleteByokVaultCredentialUseCase = deleteUseCase,
             outcomeEmitter =
                 ByokVaultOutcomeEmitter(
-                    operationOutcomeEmitter = fakeOperationOutcomeEmitter(telemetryEventPort, SystemClock()),
+                    operationOutcomeEmitter = fakeOperationOutcomeEmitter(telemetryPort = telemetryEventPort, clock = SystemClock()),
                 ),
         )
 

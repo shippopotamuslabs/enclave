@@ -5,6 +5,7 @@ import com.browntowndev.enclave.application.port.media.LocalImageGenerationCapab
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
+import com.browntowndev.enclave.domain.model.config.localFileNames
 import com.browntowndev.enclave.domain.model.config.requiredArtifacts
 import com.browntowndev.enclave.domain.model.download.AssignedLocalPackHealth
 import com.browntowndev.enclave.domain.model.download.InFeatureOptionalPackPrompt
@@ -105,32 +106,26 @@ internal class ObserveStudioPackPromptEvaluator(
         val memberAssets =
             pack?.members?.map { it.asset }?.distinctBy { it.metadata.sha256.lowercase() }
                 ?: listOf(asset)
-        val memberShas =
-            memberAssets
-                .flatMap { it.metadata.requiredArtifacts() }
-                .mapTo(mutableSetOf()) { it.sha256.lowercase() }
-        val hasFailedSha = memberShas.any { it in context.failedShas }
-        val isMissing = completeness?.let { !it.isComplete } ?: false
-        if (!isMissing && !hasFailedSha) return null
+        val artifacts = memberAssets.flatMap { it.metadata.requiredArtifacts() }
+        val evidence =
+            studioRepairEvidence(
+                completeness = completeness,
+                artifacts = artifacts,
+                failedShas = context.failedShas,
+            )
+        if (evidence.repairReason == null) return null
 
         val fileSpecs = memberAssets.map { it.metadata.toDownloadFileSpec() }
-        val failedFileNames =
-            memberAssets
-                .flatMap { it.metadata.requiredArtifacts() }
-                .filter { it.sha256.lowercase() in context.failedShas }
-                .map { it.localFileName }
+        // Unknown completeness cannot name the bad files; clean every artifact.
+        // completeness.missingFileNames already includes unverified present member files
+        // because ModelPackCompleteness derives it from unverifiedMembers.
         val cleanNames =
             if (completeness != null) {
-                val unverifiedNames =
-                    completeness.members
-                        .filter { !it.isVerifiedOnDisk }
-                        .map { it.fileName }
-                (completeness.missingFileNames + unverifiedNames + failedFileNames).distinct()
+                (completeness.missingFileNames + evidence.hashFailedArtifactFileNames).distinct()
             } else {
-                memberAssets
-                    .flatMap { it.metadata.requiredArtifacts().map { a -> a.localFileName } }
-                    .distinct()
+                artifacts.localFileNames()
             }
+
         return AssignedLocalPackHealth(
             packId = packId,
             displayName = pack?.displayName ?: asset.metadata.displayName.ifBlank { packId },
@@ -138,9 +133,8 @@ internal class ObserveStudioPackPromptEvaluator(
             affectedSlots = affectedSlots,
             fileSpecs = fileSpecs,
             localFileNamesToClean = cleanNames,
-            isMissingOrCorrupt = isMissing,
-            hasHashOrDownloadFailure = hasFailedSha,
-            failureMessage = context.errorMessage.takeIf { hasFailedSha },
+            failureMessage = context.errorMessage,
+            evidence = evidence,
         )
     }
 
@@ -163,7 +157,7 @@ internal class ObserveStudioPackPromptEvaluator(
         val candidatePack: ModelPack = eligiblePacks.firstOrNull() ?: return null
         val assets = candidatePack.members.map { it.asset }.distinctBy { it.metadata.sha256.lowercase() }
         val fileSpecs = assets.map { it.metadata.toDownloadFileSpec() }
-        val shas = assets.flatMap { it.metadata.requiredArtifacts() }.mapTo(mutableSetOf()) { it.sha256.lowercase() }
+        val artifacts = assets.flatMap { it.metadata.requiredArtifacts() }
         val decision = decisions[candidatePack.packId] ?: OptionalPackDecision.NOT_CHOSEN
         val completeness =
             if (decision == OptionalPackDecision.CHOSEN) {
@@ -171,21 +165,24 @@ internal class ObserveStudioPackPromptEvaluator(
             } else {
                 null
             }
-        val hasHashFail = shas.any { it in failedShas }
+        val evidence =
+            studioRepairEvidence(
+                completeness = completeness,
+                artifacts = artifacts,
+                failedShas = failedShas,
+            )
+        val hasHashFail = evidence.hashFailedArtifactFileNames.isNotEmpty()
         if (decision == OptionalPackDecision.CHOSEN && completeness?.isComplete == true && !hasHashFail) {
             return null
         }
-        val hasPartial =
-            decision == OptionalPackDecision.CHOSEN &&
-                ((completeness != null && !completeness.isComplete) || hasHashFail)
         return OfferCandidatePack(
             packId = candidatePack.packId,
             displayName = candidatePack.displayName,
             totalBytes = fileSpecs.sumOf { it.totalArtifactSizeInBytes() },
             fileSpecs = fileSpecs,
-            localFileNamesToClean = assets.flatMap { it.metadata.requiredArtifacts().map { a -> a.localFileName } }.distinct(),
-            hasPartialOrHashFailure = hasPartial,
-            failureMessage = errorMessage.takeIf { hasHashFail },
+            localFileNamesToClean = artifacts.localFileNames(),
+            failureMessage = errorMessage,
+            evidence = evidence,
         )
     }
 }

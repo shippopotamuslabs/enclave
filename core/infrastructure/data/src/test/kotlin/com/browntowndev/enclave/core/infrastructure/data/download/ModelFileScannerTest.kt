@@ -8,6 +8,7 @@ import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
+import com.browntowndev.enclave.domain.model.config.requiredArtifacts
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.DownloadSource
 import com.browntowndev.enclave.domain.model.download.ExternalFilesDir
@@ -77,6 +78,29 @@ class ModelFileScannerTest {
             val result = scanner.scanAndCreateDirIfNotExist(mapOf(ModelType.MAIN to asset), utilityAssets = emptyList())
 
             assertEquals(listOf(asset), result.invalidModels)
+            assertFalse(result.allValid)
+        }
+
+    @Test
+    fun `scan names only the missing mmproj artifact when main file is present`() =
+        kotlinx.coroutines.test.runTest {
+            val baseAsset = createAsset(filename = "model.gguf", sizeBytes = 4L)
+            val asset =
+                baseAsset.copy(
+                    metadata =
+                        baseAsset.metadata.copy(
+                            mmprojRemoteFileName = "mmproj.gguf",
+                            mmprojLocalFileName = "mmproj.gguf",
+                            mmprojSha256 = "mmproj-sha",
+                            mmprojSizeInBytes = 2L,
+                        ),
+                )
+            File(modelsDir, asset.metadata.localFileName).writeBytes(byteArrayOf(1, 2, 3, 4))
+
+            val result = scanner.scanAndCreateDirIfNotExist(mapOf(ModelType.MAIN to asset), utilityAssets = emptyList())
+
+            assertEquals(listOf(asset), result.missingModels)
+            assertEquals(listOf("mmproj.gguf"), result.missingOrInvalidFileNames)
             assertFalse(result.allValid)
         }
 
@@ -214,6 +238,45 @@ class ModelFileScannerTest {
                 )
 
             assertEquals(listOf(asset), result.missingModels)
+            assertFalse(result.allValid)
+        }
+
+    @Test
+    fun `scan reports directoryError and all artifact names when models directory cannot be created`() =
+        kotlinx.coroutines.test.runTest {
+            val blocker = File(tempDir, "blocker.bin").apply { writeBytes(byteArrayOf(1)) }
+            val blockedScanner =
+                ModelFileScanner(
+                    externalFilesDirectory = ExternalFilesDirectoryPort { ExternalFilesDir(blocker.absolutePath) },
+                    localModelRepository = FakeLocalModelPort(),
+                    activeModelProvider = FakeActiveModelProvider(),
+                    logger = FakeLoggingPort(),
+                )
+            val first = createAsset(filename = "model.gguf", sizeBytes = 4L)
+            val secondBase = createAsset(filename = "model2.gguf", sizeBytes = 4L)
+            val second =
+                secondBase.copy(
+                    metadata =
+                        secondBase.metadata.copy(
+                            mmprojRemoteFileName = "mmproj.gguf",
+                            mmprojLocalFileName = "mmproj.gguf",
+                            mmprojSha256 = "mmproj-sha",
+                            mmprojSizeInBytes = 2L,
+                        ),
+                )
+            val expectedAssets = listOf(first, second)
+            val expectedNames =
+                expectedAssets.flatMap { it.metadata.requiredArtifacts().map { artifact -> artifact.localFileName } }
+                    .distinct()
+
+            val result =
+                blockedScanner.scanAndCreateDirIfNotExist(
+                    expectedModels = mapOf(ModelType.MAIN to first, ModelType.FAST to second),
+                    utilityAssets = emptyList(),
+                )
+
+            assertTrue(result.directoryError)
+            assertEquals(expectedNames, result.missingOrInvalidFileNames)
             assertFalse(result.allValid)
         }
 

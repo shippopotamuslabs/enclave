@@ -8,6 +8,7 @@ import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
+import com.browntowndev.enclave.domain.model.config.artifactLocalFileNames
 import com.browntowndev.enclave.domain.model.config.requiredArtifacts
 import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.browntowndev.enclave.domain.model.download.ModelFileName
@@ -55,6 +56,7 @@ class ModelFileScanner
                             partialDownloads = emptyMap(),
                             allValid = false,
                             directoryError = true,
+                            missingOrInvalidFileNames = expectedAssets.artifactLocalFileNames(),
                         )
                     }
                 }
@@ -124,11 +126,7 @@ class ModelFileScanner
                     }
 
                 // Check for model files - use localFileName from config
-                val requiredFiles =
-                    assetsByType.values
-                        .filterNotNull()
-                        .flatMap { asset -> asset.metadata.requiredArtifacts().map { artifact -> artifact.localFileName } }
-                        .distinct()
+                val requiredFiles = assetsByType.values.filterNotNull().artifactLocalFileNames()
 
                 if (requiredFiles.isEmpty()) {
                     throw IllegalStateException(
