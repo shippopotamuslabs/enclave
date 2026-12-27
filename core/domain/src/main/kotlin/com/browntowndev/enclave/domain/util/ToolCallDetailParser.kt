@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.domain.util
 
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -30,14 +29,16 @@ data class ToolCallDetail(
  * Parses a captured tool call's structured detail (ENC-1197) beside
  * [ToolResultSummarizer], which owns the detailJson shapes: search payloads
  * carry a results list, extract payloads carry url/host/size fields plus a
- * content field on the result, and everything else falls back to primitive
+ * content field on the result, tabular result payloads (arrays of objects)
+ * become bounded result rows, and everything else falls back to primitive
  * argument fields. Presentation maps this to Ui models; raw JSON never
- * reaches the structured rendering.
+ * reaches the structured rendering. Field values are bounded so a large
+ * string argument renders truncated outside the Raw toggle, not in full.
  */
 object ToolCallDetailParser {
-    private val json = Json { ignoreUnknownKeys = true }
     private const val MAX_RESULT_ROWS = 8
     private const val EXTRACT_PREVIEW_CHARS = 600
+    private const val MAX_FIELD_VALUE_CHARS = 600
 
     fun parse(
         toolName: String,
@@ -45,14 +46,15 @@ object ToolCallDetailParser {
         resultJson: String?,
         detailJson: String?,
     ): ToolCallDetail {
-        val detail = detailJson?.let { parseObjectOrNull(it) }
+        val detail = detailJson?.let { ToolJsonHelpers.parseObjectOrNull(it) }
         val fields =
             detail?.let { fieldsFrom(it, skipKeys = RESULT_ROW_KEYS) }
                 ?.takeIf { it.isNotEmpty() }
-                ?: fieldsFrom(parseObjectOrNull(argumentsJson), skipKeys = emptySet())
+                ?: fieldsFrom(ToolJsonHelpers.parseObjectOrNull(argumentsJson), skipKeys = emptySet())
+        val detailRows = detailRows(detail)
         return ToolCallDetail(
             fields = fields,
-            rows = detailRows(detail),
+            rows = detailRows.ifEmpty { tabularRows(resultJson) },
             previewText = extractPreviewText(toolName, resultJson),
         )
     }
@@ -65,7 +67,47 @@ object ToolCallDetailParser {
                 (row["title"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
                     ?: return@mapNotNull null
             val url = (row["url"] as? JsonPrimitive)?.content
-            ToolCallDetailRow(title = title, subtitle = url?.let { domainOf(it) })
+            ToolCallDetailRow(title = title.bounded(), subtitle = url?.let { ToolJsonHelpers.hostOf(it) })
+        }
+    }
+
+    /**
+     * Tabular result payloads: a top-level array of objects, or the first
+     * array-of-objects field of a result object. Each row shows the first
+     * primitive fields (bounded); the rest stays behind the Raw toggle.
+     */
+    private fun tabularRows(resultJson: String?): List<ToolCallDetailRow> {
+        if (resultJson.isNullOrBlank()) return emptyList()
+        val root =
+            try {
+                ToolJsonHelpers.json.parseToJsonElement(resultJson)
+            } catch (_: Exception) {
+                return emptyList()
+            }
+        val array =
+            when (root) {
+                is JsonArray -> root
+                is JsonObject -> root.values.firstOrNull { value ->
+                    value is JsonArray && value.firstOrNull() is JsonObject
+                } as? JsonArray ?: return emptyList()
+                else -> return emptyList()
+            }
+        return array.take(MAX_RESULT_ROWS).mapNotNull { element ->
+            val row = element as? JsonObject ?: return@mapNotNull null
+            val primitives =
+                row.entries.mapNotNull { (key, value) ->
+                    fieldValueText(value)?.let { key to it }
+                }
+            if (primitives.isEmpty()) {
+                null
+            } else {
+                val title = primitives.first().let { (_, value) -> value.bounded() }
+                val subtitle =
+                    primitives.getOrNull(1)?.let { (key, value) ->
+                        if (key == "url") ToolJsonHelpers.hostOf(value) else value.bounded()
+                    }
+                ToolCallDetailRow(title = title, subtitle = subtitle)
+            }
         }
     }
 
@@ -74,7 +116,7 @@ object ToolCallDetailParser {
         resultJson: String?,
     ): String? {
         if (toolName != ToolDefinition.WEB_EXTRACT.name) return null
-        val resultObject = resultJson?.let { parseObjectOrNull(it) }
+        val resultObject = resultJson?.let { ToolJsonHelpers.parseObjectOrNull(it) }
         val content =
             listOf("content", "text")
                 .firstNotNullOfOrNull { key ->
@@ -95,7 +137,7 @@ object ToolCallDetailParser {
                 null
             } else {
                 fieldValueText(element)?.let { value ->
-                    ToolCallDetailField(key = key, value = value)
+                    ToolCallDetailField(key = key, value = value.bounded())
                 }
             }
         } ?: emptyList()
@@ -115,16 +157,8 @@ object ToolCallDetailParser {
             is JsonObject -> null
         }
 
-    private fun domainOf(url: String): String =
-        url.removePrefix("https://").removePrefix("http://").removePrefix("www.")
-            .split('/', '?', '#').firstOrNull()?.ifBlank { null } ?: url
-
-    private fun parseObjectOrNull(text: String): JsonObject? =
-        try {
-            json.parseToJsonElement(text) as? JsonObject
-        } catch (_: Exception) {
-            null
-        }
+    private fun String.bounded(): String =
+        if (length <= MAX_FIELD_VALUE_CHARS) this else take(MAX_FIELD_VALUE_CHARS) + "…"
 
     private val RESULT_ROW_KEYS: Set<String> = setOf("results")
 }

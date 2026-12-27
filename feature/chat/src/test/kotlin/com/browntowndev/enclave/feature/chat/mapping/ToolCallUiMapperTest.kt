@@ -102,6 +102,8 @@ class ToolCallUiMapperTest {
         assertEquals("1.2s", ToolCallUiMapper.formatToolDuration(1200L))
         assertEquals("1m 05s", ToolCallUiMapper.formatToolDuration(65_000L))
         assertEquals("1h 02m", ToolCallUiMapper.formatToolDuration(3_720_000L))
+        assertEquals("1m 00s", ToolCallUiMapper.formatToolDuration(59_999L))
+        assertEquals("1m 00s", ToolCallUiMapper.formatToolDuration(59_950L))
         assertNull(ToolCallUiMapper.formatToolDuration(null))
         val running =
             ToolCallUiMapper.toCardUi(record(status = ToolCallStatus.RUNNING, durationMs = 900L))
@@ -229,9 +231,22 @@ class ToolCallUiMapperTest {
     }
 
     @Test
+    fun `error field survives when detail fields already fill the cap`() {
+        val manyArgs = (1..10).joinToString(",") { "\"k$it\":\"v$it\"" }
+        val card =
+            ToolCallUiMapper.toCardUi(
+                record(status = ToolCallStatus.FAILED, failureMessage = "boom", argumentsJson = "{$manyArgs}"),
+            )
+        assertTrue(card.fields.any { it.label == "Error" && it.value == "boom" })
+        assertEquals(8, card.fields.size)
+    }
+
+    @Test
     fun `livevoice banner derives from tool visuals`() {
         val banner = toolBannerUiFor("web_search")
         assertEquals("Web search", banner.label)
+        val vision = toolBannerUiFor("attached_image_inspect")
+        assertEquals(com.browntowndev.enclave.feature.chat.ToolCallBannerKind.IMAGE, vision.kind)
         val unknown = toolBannerUiFor("not_a_real_tool")
         assertEquals("Not A Real Tool", unknown.label)
     }

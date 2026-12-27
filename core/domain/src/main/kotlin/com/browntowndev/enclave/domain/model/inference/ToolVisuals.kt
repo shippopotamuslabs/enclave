@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.domain.model.inference
 
+import com.browntowndev.enclave.domain.util.ToolJsonHelpers
+
 /**
  * Icon glyph slot for a tool card (ENC-1197). Presentation maps each token
  * to a platform icon; domain stays icon-free so a future tool with a known
@@ -65,6 +67,7 @@ object ToolVisuals {
     }
 
     fun forDefinition(definition: ToolDefinition): ToolVisual {
+        // Declaration order is the category priority for multi-category tools.
         val category = definition.categories.firstOrNull()
         val (icon, tint) = iconAndTintFor(definition, category)
         return ToolVisual(
@@ -77,13 +80,10 @@ object ToolVisuals {
 
     fun titleFor(definition: ToolDefinition): String =
         titleOverrides[definition.name]
-            ?: definition.displayName
-                ?.removeSuffix("...")
-                ?.trim()
-                ?.ifBlank { null }
+            ?: ToolJsonHelpers.strippedDisplayName(definition)
             ?: humanizedTitle(definition.name)
 
-    /** "web_search" -> "Web search"; blank names keep the raw value. */
+    /** "web_search" -> "Web Search" (title case); blank names keep the raw value. */
     fun humanizedTitle(toolName: String): String {
         val words = toolName.split('_', '-').filter { it.isNotBlank() }
         if (words.isEmpty()) return toolName
@@ -95,11 +95,13 @@ object ToolVisuals {
         category: ToolCategory?,
     ): Pair<ToolIconToken, ToolTintToken> =
         when (category) {
+            // WEB splits by explicit tool name only: an unlisted future WEB
+            // tool falls back to BUILD rather than guessing SEARCH/GLOBE.
             ToolCategory.WEB ->
-                if (definition.name == ToolDefinition.WEB_EXTRACT.name) {
-                    ToolIconToken.GLOBE to ToolTintToken.TEAL
-                } else {
-                    ToolIconToken.SEARCH to ToolTintToken.SKY
+                when (definition.name) {
+                    ToolDefinition.WEB_EXTRACT.name -> ToolIconToken.GLOBE to ToolTintToken.TEAL
+                    ToolDefinition.WEB_SEARCH.name -> ToolIconToken.SEARCH to ToolTintToken.SKY
+                    else -> ToolIconToken.BUILD to ToolTintToken.SLATE
                 }
             ToolCategory.X, ToolCategory.X_COMPANION ->
                 ToolIconToken.ALTERNATE_EMAIL to ToolTintToken.SLATE
@@ -113,11 +115,14 @@ object ToolVisuals {
             null -> ToolIconToken.BUILD to ToolTintToken.SLATE
         }
 
+    // MEDIA splits by explicit tool name only: an unlisted future MEDIA
+    // tool falls back to BUILD rather than guessing IMAGE.
     private fun mediaIconAndTint(definition: ToolDefinition): Pair<ToolIconToken, ToolTintToken> =
         when (definition.name) {
             ToolDefinition.GENERATE_VIDEO.name -> ToolIconToken.MOVIE to ToolTintToken.VIOLET
             ToolDefinition.GENERATE_MUSIC.name -> ToolIconToken.MUSIC_NOTE to ToolTintToken.TEAL
-            else -> ToolIconToken.IMAGE to ToolTintToken.ROSE
+            ToolDefinition.GENERATE_IMAGE.name -> ToolIconToken.IMAGE to ToolTintToken.ROSE
+            else -> ToolIconToken.BUILD to ToolTintToken.SLATE
         }
 
     /**

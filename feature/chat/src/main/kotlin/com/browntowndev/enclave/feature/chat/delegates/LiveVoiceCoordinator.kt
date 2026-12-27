@@ -603,6 +603,7 @@ class LiveVoiceCoordinator
             private suspend fun finishToolJob(callId: String) {
                 toolJobs.remove(callId, currentCoroutineContext()[Job])
                 if (toolJobs.isEmpty()) {
+                    toolExecutionBannerCoordinator.clearBanner()
                     activeToolCallBanner = null
                     refreshLiveVoiceUiState()
                 }

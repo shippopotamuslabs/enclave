@@ -74,6 +74,14 @@ class ToolVisualsTest {
     }
 
     @Test
+    fun `future web and media tools fall back to build instead of guessing`() {
+        val futureWeb = ToolVisuals.forDefinition(ToolDefinition.WEB_SEARCH.copy(name = "future_web_tool"))
+        assertEquals(ToolIconToken.BUILD, futureWeb.icon)
+        val futureMedia = ToolVisuals.forDefinition(ToolDefinition.GENERATE_IMAGE.copy(name = "future_media_tool"))
+        assertEquals(ToolIconToken.BUILD, futureMedia.icon)
+    }
+
+    @Test
     fun `unknown tool falls back to build wrench with humanized title`() {
         val visual = ToolVisuals.forToolName("some_future_tool")
         assertEquals(ToolIconToken.BUILD, visual.icon)

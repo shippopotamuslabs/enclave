@@ -31,10 +31,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.chat.ToolCallCardUi
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.graphics.Color
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
-import com.browntowndev.enclave.feature.chat.ToolCallStatusUi
 
 @Composable
 internal fun ToolCallRawSection(
@@ -66,20 +62,12 @@ internal fun ToolCallRawSection(
         )
     }
     if (isOpen) {
-        Text(
-            text = "ARGUMENTS",
-            style = typography.toolCallFieldLabel,
-            color = colors.textMuted,
-        )
+        ToolCallSectionLabel(text = "ARGUMENTS")
         Spacer(modifier = Modifier.height(4.dp))
         ToolCallRawBlock(text = card.argumentsJson, truncated = card.argumentsTruncated)
         card.resultJson?.let { result ->
             Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = "RESULT",
-                style = typography.toolCallFieldLabel,
-                color = colors.textMuted,
-            )
+            ToolCallSectionLabel(text = "RESULT")
             Spacer(modifier = Modifier.height(4.dp))
             ToolCallRawBlock(text = result, truncated = card.resultTruncated)
         }
@@ -95,16 +83,7 @@ internal fun ToolCallRawBlock(
     val shapes = EnclaveThemeAccessor.shapes
     val typography = EnclaveThemeAccessor.spec.typography
     Column(modifier = Modifier.fillMaxWidth()) {
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 160.dp)
-                    .clip(RoundedCornerShape(shapes.smallCorner))
-                    .background(colors.surfaceSunken, RoundedCornerShape(shapes.smallCorner))
-                    .verticalScroll(rememberScrollState())
-                    .padding(10.dp),
-        ) {
+        ToolCallSunkenBlock(boundedScroll = true) {
             Text(
                 text = text,
                 style = typography.toolCallRawText,
@@ -122,61 +101,37 @@ internal fun ToolCallRawBlock(
     }
 }
 
-
+/** Muted uppercase section label shared by the sheet cards (ENC-1197 chomp fix). */
 @Composable
-internal fun ToolCallStatusChip(status: ToolCallStatusUi) {
+internal fun ToolCallSectionLabel(text: String) {
+    Text(
+        text = text,
+        style = EnclaveThemeAccessor.spec.typography.toolCallFieldLabel,
+        color = EnclaveThemeAccessor.colors.textMuted,
+    )
+}
+
+/**
+ * Shared sunken rounded block for preview and raw payloads (ENC-1197 chomp
+ * fix). Raw blocks scroll internally capped at 160dp; preview blocks size
+ * to content. Same clip/background/padding in both cases.
+ */
+@Composable
+internal fun ToolCallSunkenBlock(
+    boundedScroll: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
     val colors = EnclaveThemeAccessor.colors
     val shapes = EnclaveThemeAccessor.shapes
-    val background: Color
-    val foreground: Color
-    val label: String
-    when (status) {
-        ToolCallStatusUi.RUNNING -> {
-            background = colors.accent
-            foreground = colors.onAccent
-            label = "Running"
-        }
-        ToolCallStatusUi.COMPLETED -> {
-            background = colors.surfaceSunken
-            foreground = colors.textPrimary
-            label = "Completed"
-        }
-        ToolCallStatusUi.FAILED -> {
-            background = MaterialTheme.colorScheme.errorContainer
-            foreground = MaterialTheme.colorScheme.onErrorContainer
-            label = "Failed"
-        }
-        ToolCallStatusUi.CANCELLED -> {
-            background = colors.surfaceSunken
-            foreground = colors.textMuted
-            label = "Cancelled"
-        }
-        ToolCallStatusUi.INTERRUPTED -> {
-            background = colors.surfaceSunken
-            foreground = colors.textMuted
-            label = "Interrupted"
-        }
+    val shape = RoundedCornerShape(shapes.smallCorner)
+    var blockModifier =
+        modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(colors.surfaceSunken, shape)
+    if (boundedScroll) {
+        blockModifier = blockModifier.heightIn(max = 160.dp).verticalScroll(rememberScrollState())
     }
-    Row(
-        modifier =
-            Modifier
-                .clip(shapes.pillShape)
-                .background(background, shapes.pillShape)
-                .padding(horizontal = 6.dp, vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (status == ToolCallStatusUi.RUNNING) {
-            EnclaveCircularProgressIndicator(
-                modifier = Modifier.size(10.dp),
-                color = foreground,
-                strokeWidth = 1.5.dp,
-            )
-            Spacer(modifier = Modifier.width(4.dp))
-        }
-        Text(
-            text = label,
-            style = EnclaveThemeAccessor.spec.typography.toolCallChipLabel,
-            color = foreground,
-        )
-    }
+    Box(modifier = blockModifier.padding(10.dp)) { content() }
 }

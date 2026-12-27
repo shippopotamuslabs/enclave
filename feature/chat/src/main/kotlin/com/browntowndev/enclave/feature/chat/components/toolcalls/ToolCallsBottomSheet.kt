@@ -244,11 +244,7 @@ private fun ToolCallCardExpandedDetail(
     Column(modifier = Modifier.fillMaxWidth()) {
         Spacer(modifier = Modifier.height(12.dp))
         card.fields.forEach { field ->
-            Text(
-                text = field.label.uppercase(),
-                style = typography.toolCallFieldLabel,
-                color = colors.textMuted,
-            )
+            ToolCallSectionLabel(text = field.label.uppercase())
             Text(
                 text = field.value,
                 style = typography.toolCallFieldValue,
@@ -267,11 +263,7 @@ private fun ToolCallCardRows(card: ToolCallCardUi) {
     if (card.rows.isEmpty()) return
     val colors = EnclaveThemeAccessor.colors
     val typography = EnclaveThemeAccessor.spec.typography
-    Text(
-        text = "RESULTS",
-        style = typography.toolCallFieldLabel,
-        color = colors.textMuted,
-    )
+    ToolCallSectionLabel(text = "RESULTS")
     Spacer(modifier = Modifier.height(4.dp))
     card.rows.forEach { row ->
         Text(
@@ -300,20 +292,9 @@ private fun ToolCallCardPreview(card: ToolCallCardUi) {
     val colors = EnclaveThemeAccessor.colors
     val shapes = EnclaveThemeAccessor.shapes
     val typography = EnclaveThemeAccessor.spec.typography
-    Text(
-        text = "PREVIEW",
-        style = typography.toolCallFieldLabel,
-        color = colors.textMuted,
-    )
+    ToolCallSectionLabel(text = "PREVIEW")
     Spacer(modifier = Modifier.height(4.dp))
-    Box(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(shapes.smallCorner))
-                .background(colors.surfaceSunken, RoundedCornerShape(shapes.smallCorner))
-                .padding(10.dp),
-    ) {
+    ToolCallSunkenBlock(boundedScroll = false) {
         Text(
             text = preview,
             style = typography.bodySmall,

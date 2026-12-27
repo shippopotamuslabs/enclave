@@ -5,6 +5,7 @@ import com.browntowndev.enclave.domain.model.chat.ToolCallStatus
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolIconToken
 import com.browntowndev.enclave.domain.model.inference.ToolTintToken
+import com.browntowndev.enclave.domain.model.inference.ToolCategory
 import com.browntowndev.enclave.domain.model.inference.ToolVisuals
 import com.browntowndev.enclave.domain.util.ToolCallDetailParser
 import com.browntowndev.enclave.feature.chat.ToolCallCardUi
@@ -24,6 +25,7 @@ import com.browntowndev.enclave.feature.chat.ToolTintUi
  */
 object ToolCallUiMapper {
     private const val MAX_DETAIL_FIELDS = 8
+    private const val MAX_FIELD_VALUE_CHARS = 600
 
     /** Row label grammar (ENC-1197): running beats terminal; all-failed wins over performed. */
     fun waveLabel(calls: List<ToolCallRecord>): String {
@@ -47,9 +49,14 @@ object ToolCallUiMapper {
                 detailJson = record.detailJson,
             )
         val rows = detail.rows.map { ToolCallDetailRowUi(title = it.title, subtitle = it.subtitle) }
-        val fields = detail.fields.map { ToolCallDetailFieldUi(label = fieldLabel(it.key), value = it.value) }.toMutableList()
-        record.failureMessage?.takeIf { it.isNotBlank() }?.let { message ->
-            fields += ToolCallDetailFieldUi(label = "Error", value = message)
+        val failureText = record.failureMessage?.takeIf { it.isNotBlank() }
+        val fieldCap = if (failureText != null) MAX_DETAIL_FIELDS - 1 else MAX_DETAIL_FIELDS
+        val fields =
+            detail.fields.take(fieldCap)
+                .map { ToolCallDetailFieldUi(label = fieldLabel(it.key), value = it.value) }
+                .toMutableList()
+        failureText?.let { message ->
+            fields += ToolCallDetailFieldUi(label = "Error", value = message.boundedFieldValue())
         }
         val status = record.status.toUi()
         return ToolCallCardUi(
@@ -61,10 +68,9 @@ object ToolCallUiMapper {
             status = status,
             summary = record.summary?.takeIf { it.isNotBlank() } ?: visual.title,
             durationText = if (status == ToolCallStatusUi.RUNNING) null else formatToolDuration(record.durationMs),
-            fields = fields.take(MAX_DETAIL_FIELDS),
+            fields = fields,
             rows = rows,
             previewText = detail.previewText,
-            failureMessage = record.failureMessage,
             argumentsJson = record.argumentsJson,
             argumentsTruncated = record.argumentsTruncated,
             resultJson = record.resultJson,
@@ -79,20 +85,26 @@ object ToolCallUiMapper {
     fun formatToolDuration(durationMs: Long?): String? {
         if (durationMs == null || durationMs < 0L) return null
         val totalSeconds = durationMs / 1000.0
+        // Round to tenths first so 59_950ms promotes to "1m 00s", never "60.0s".
+        val tenths = kotlin.math.round(totalSeconds * 10).toLong()
+        val roundedMs = tenths * 100L
         return when {
-            durationMs < MS_PER_MINUTE -> formatSeconds(totalSeconds)
-            durationMs < MS_PER_HOUR -> {
-                val minutes = durationMs / MS_PER_MINUTE
-                val seconds = (durationMs % MS_PER_MINUTE) / 1000L
+            tenths < MS_PER_MINUTE / 100 -> formatSeconds(totalSeconds)
+            roundedMs < MS_PER_HOUR -> {
+                val minutes = roundedMs / MS_PER_MINUTE
+                val seconds = (roundedMs % MS_PER_MINUTE) / 1000L
                 "${minutes}m ${seconds.toString().padStart(2, '0')}s"
             }
             else -> {
-                val hours = durationMs / MS_PER_HOUR
-                val minutes = (durationMs % MS_PER_HOUR) / MS_PER_MINUTE
+                val hours = roundedMs / MS_PER_HOUR
+                val minutes = (roundedMs % MS_PER_HOUR) / MS_PER_MINUTE
                 "${hours}h ${minutes.toString().padStart(2, '0')}m"
             }
         }
     }
+
+    private fun String.boundedFieldValue(): String =
+        if (length <= MAX_FIELD_VALUE_CHARS) this else take(MAX_FIELD_VALUE_CHARS) + "…"
 
     private fun formatSeconds(totalSeconds: Double): String {
         val tenths = kotlin.math.round(totalSeconds * 10).toLong()
@@ -156,14 +168,20 @@ object ToolCallUiMapper {
 fun toolBannerUiFor(toolName: String): com.browntowndev.enclave.feature.chat.ToolCallBannerUi {
     val visual = ToolVisuals.forToolName(toolName)
     val kind =
-        when (visual.icon) {
-            ToolIconToken.SEARCH, ToolIconToken.IMAGE_SEARCH -> com.browntowndev.enclave.feature.chat.ToolCallBannerKind.SEARCH
-            ToolIconToken.GLOBE -> com.browntowndev.enclave.feature.chat.ToolCallBannerKind.EXTRACT
-            ToolIconToken.IMAGE, ToolIconToken.MOVIE, ToolIconToken.MUSIC_NOTE ->
-                com.browntowndev.enclave.feature.chat.ToolCallBannerKind.MEDIA
-            ToolIconToken.HISTORY -> com.browntowndev.enclave.feature.chat.ToolCallBannerKind.MEMORY
-            ToolIconToken.DESCRIPTION -> com.browntowndev.enclave.feature.chat.ToolCallBannerKind.ARTIFACT
-            ToolIconToken.ALTERNATE_EMAIL -> com.browntowndev.enclave.feature.chat.ToolCallBannerKind.X_SEARCH
+        when (visual.category) {
+            // WEB splits on the icon token (search vs extract); every other
+            // category keys directly off the category ToolVisuals computed.
+            ToolCategory.WEB ->
+                if (visual.icon == ToolIconToken.GLOBE) {
+                    com.browntowndev.enclave.feature.chat.ToolCallBannerKind.EXTRACT
+                } else {
+                    com.browntowndev.enclave.feature.chat.ToolCallBannerKind.SEARCH
+                }
+            ToolCategory.X, ToolCategory.X_COMPANION -> com.browntowndev.enclave.feature.chat.ToolCallBannerKind.X_SEARCH
+            ToolCategory.ARTIFACT -> com.browntowndev.enclave.feature.chat.ToolCallBannerKind.ARTIFACT
+            ToolCategory.MEMORY -> com.browntowndev.enclave.feature.chat.ToolCallBannerKind.MEMORY
+            ToolCategory.MEDIA -> com.browntowndev.enclave.feature.chat.ToolCallBannerKind.MEDIA
+            ToolCategory.VISION -> com.browntowndev.enclave.feature.chat.ToolCallBannerKind.IMAGE
             else -> com.browntowndev.enclave.feature.chat.ToolCallBannerKind.GENERIC
         }
     return com.browntowndev.enclave.feature.chat.ToolCallBannerUi(kind = kind, label = visual.title)

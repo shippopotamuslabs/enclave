@@ -212,6 +212,7 @@ class ForbiddenJsonEncodingInApplication(config: Config) : Rule(config) {
                 "/ToolResultSummarizer.kt",
                 // Structured detail parsing for captured tool-call cards, beside the summarizer (ENC-1197).
                 "/ToolCallDetailParser.kt",
+                "/ToolJsonHelpers.kt",
             )
 
         // ENC-781a census: the designated tool-envelope facade in application.

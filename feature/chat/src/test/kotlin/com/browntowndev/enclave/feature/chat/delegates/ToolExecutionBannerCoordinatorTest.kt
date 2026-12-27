@@ -34,11 +34,9 @@ class ToolExecutionBannerCoordinatorTest {
         }
 
     @Test
-    fun showExtracting_showsReadingUrlAndClearRemoves() =
+    fun clearBanner_removesShownBanner() =
         runTest {
-            coordinator.showExtracting("https://example.com/page")
-            assertEquals(ToolCallBannerKind.EXTRACT, coordinator.activeToolCallBanner.value?.kind)
-            assertEquals("Reading https://example.com/page", coordinator.activeToolCallBanner.value?.label)
+            coordinator.showStarted(ToolDefinition.WEB_SEARCH.name)
             coordinator.clearBanner()
             assertNull(coordinator.activeToolCallBanner.value)
         }

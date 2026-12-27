@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.Role
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.chat.TranscriptSegmentUi
@@ -43,7 +44,7 @@ internal fun ToolCallSummaryRow(
                 .padding(bottom = 8.dp)
                 .clip(shapes.toolCallRowShape)
                 .background(colors.surfaceSunken.copy(alpha = 0.5f), shapes.toolCallRowShape)
-                .clickable { onOpenSheet(row) }
+                .clickable(role = Role.Button) { onOpenSheet(row) }
                 .heightIn(min = 36.dp)
                 .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

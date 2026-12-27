@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
-import com.browntowndev.enclave.feature.chat.ToolCallBannerKind
 import com.browntowndev.enclave.feature.chat.ToolCallBannerUi
 import com.browntowndev.enclave.feature.chat.mapping.toolBannerUiFor
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,14 +23,6 @@ class ToolExecutionBannerCoordinator
 
         fun showStarted(toolName: String) {
             _activeToolCallBanner.value = toolBannerUiFor(toolName)
-        }
-
-        fun showExtracting(url: String) {
-            _activeToolCallBanner.value =
-                ToolCallBannerUi(
-                    kind = ToolCallBannerKind.EXTRACT,
-                    label = "Reading $url",
-                )
         }
 
         fun clearBanner() {

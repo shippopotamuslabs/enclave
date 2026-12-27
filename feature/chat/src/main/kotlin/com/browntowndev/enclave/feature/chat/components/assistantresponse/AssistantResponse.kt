@@ -42,7 +42,7 @@ fun AssistantResponse(
     val pipelineStep = message.content.pipelineStep
     val isStreaming = assistantResponseIsStreaming(message = message, isPreview = isPreview)
 
-    var selectedToolWave by remember(message.id) { mutableStateOf<TranscriptSegmentUi.ToolCallsRow?>(null) }
+    var selectedToolWaveOrdinal by remember(message.id) { mutableStateOf<Int?>(null) }
     var showStepDetails by remember { mutableStateOf(false) }
     var selectedStepName by remember { mutableStateOf("") }
     var showSources by remember { mutableStateOf(false) }
@@ -91,11 +91,11 @@ fun AssistantResponse(
                 onNavigateToStudio = onNavigateToStudio,
                 onShareClick = onShareClick,
                 onStatsClick = onStatsClick,
-                onOpenToolCallsSheet = { wave -> selectedToolWave = wave },
+                onOpenToolCallsSheet = { wave -> selectedToolWaveOrdinal = wave.ordinal },
                 onShowSources = { showSources = true },
             )
         }
-        ToolCallsSheetHost(wave = selectedToolWave, onDismiss = { selectedToolWave = null })
+        ToolCallsSheetHost(message.transcriptSegments, selectedToolWaveOrdinal) { selectedToolWaveOrdinal = null }
     }
 }
 
@@ -200,12 +200,24 @@ private fun AssistantResponseSourcesEffect(
     }
 }
 
+/** Live wave lookup by ordinal (ENC-1197 chomp fix): the open sheet tracks
+ * the current segment, so RUNNING -> terminal transitions update in place
+ * instead of freezing the snapshot captured at tap time. */
+internal fun resolveLiveToolWave(
+    segments: List<TranscriptSegmentUi>,
+    waveOrdinal: Int?,
+): TranscriptSegmentUi.ToolCallsRow? =
+    waveOrdinal?.let { ordinal ->
+        segments.filterIsInstance<TranscriptSegmentUi.ToolCallsRow>().firstOrNull { it.ordinal == ordinal }
+    }
+
 @Composable
 private fun ToolCallsSheetHost(
-    wave: TranscriptSegmentUi.ToolCallsRow?,
+    segments: List<TranscriptSegmentUi>,
+    waveOrdinal: Int?,
     onDismiss: () -> Unit,
 ) {
-    wave?.let { ToolCallsBottomSheet(wave = it, onDismiss = onDismiss) }
+    resolveLiveToolWave(segments, waveOrdinal)?.let { ToolCallsBottomSheet(wave = it, onDismiss = onDismiss) }
 }
 
 @Suppress("LongParameterList")

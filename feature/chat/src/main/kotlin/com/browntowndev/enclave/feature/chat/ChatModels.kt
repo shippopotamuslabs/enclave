@@ -169,7 +169,6 @@ data class ToolCallCardUi(
     val fields: List<ToolCallDetailFieldUi> = emptyList(),
     val rows: List<ToolCallDetailRowUi> = emptyList(),
     val previewText: String? = null,
-    val failureMessage: String? = null,
     val argumentsJson: String = "",
     val argumentsTruncated: Boolean = false,
     val resultJson: String? = null,

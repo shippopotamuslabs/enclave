@@ -2,13 +2,11 @@ package com.browntowndev.enclave.domain.util
 
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 
@@ -28,7 +26,6 @@ data class ToolResultSummary(
  * summary failure can never fail the tool call itself.
  */
 object ToolResultSummarizer {
-    private val json = Json { ignoreUnknownKeys = true }
 
     private val webSearchTools = setOf(ToolDefinition.WEB_SEARCH.name, ToolDefinition.X_SEARCH.name)
     private val artifactTools =
@@ -170,9 +167,7 @@ object ToolResultSummarizer {
                             ?.takeIf { it.isNotBlank() }
                     }
                 ?: return null
-        val host =
-            url.removePrefix("https://").removePrefix("http://")
-                .split('/', '?', '#').firstOrNull()?.ifBlank { null } ?: url
+        val host = ToolJsonHelpers.hostOf(url)
         val content = firstFieldContent(resultObj, stringOnly = true, "content", "text")
         val size = content?.length ?: resultJson.length
         val detail =
@@ -247,16 +242,9 @@ object ToolResultSummarizer {
         return ToolResultSummary(summary = summary, detailJson = detail)
     }
 
-    internal fun displayName(toolName: String): String =
-        ToolDefinition.fromName(toolName)?.displayName?.removeSuffix("...")?.trim()?.ifBlank { toolName }
-            ?: toolName
+    internal fun displayName(toolName: String): String = ToolJsonHelpers.displayName(toolName)
 
-    private fun parseObject(text: String): JsonObject? =
-        try {
-            json.parseToJsonElement(text).jsonObject
-        } catch (_: Exception) {
-            null
-        }
+    private fun parseObject(text: String): JsonObject? = ToolJsonHelpers.parseObjectOrNull(text)
 
     /**
      * Field reader over primitive values. With [stringOnly] the value must be
