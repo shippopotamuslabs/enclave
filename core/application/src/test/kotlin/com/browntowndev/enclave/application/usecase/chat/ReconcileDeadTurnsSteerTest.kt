@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
+import com.browntowndev.enclave.application.port.repository.SteerHandoffPort
 import com.browntowndev.enclave.application.port.repository.TurnSteerPort
 import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.core.testing.FakeChatPort
@@ -297,11 +298,13 @@ class ReconcileDeadTurnsSteerTest {
             )
         }
 
-    // Same interleaving, claim wins: the session adopted the row into its
-    // slot before the claim landed but has not consumed yet. Its consume
-    // must lose the CAS, so only the plain message delivers.
+    // Same interleaving, claim wins: the plain save is held open after the
+    // claim lands and the session consumes inside that window. Claim-first
+    // makes the consume lose, so only the plain message delivers. The old
+    // save-then-claim ordering lets the consume win while the save is held
+    // and still lands the plain message, failing the assertions below.
     @Test
-    fun `a session that adopts between the liveness check and the claim cannot also consume the envelope`() =
+    fun `a consume inside the claim-to-save window cannot add the envelope on top of the plain message`() =
         runTest {
             val steerId = SteerId("steer-race-claim")
             val verbatim = "degrade instead"
@@ -310,22 +313,29 @@ class ReconcileDeadTurnsSteerTest {
             val messages = FakeMessagePort()
             val chatPort = FakeChatPort()
             val registry = TurnSessionRegistry()
-            gated.gateNextClaim = true
+            val handoff =
+                ReconcileGatedSteerHandoffPort(MessagePortSteerHandoffWriter(messages, TestClock()))
+            handoff.gateNextSave = true
             val useCase =
                 ReconcileDeadTurnsUseCase(
                     chatPort = chatPort,
                     turnSessionRegistry = registry,
                     steerPort = gated,
-                    steerHandoff = MessagePortSteerHandoffWriter(messages, TestClock()),
+                    steerHandoff = handoff,
                 )
             val reconciling = async { useCase(chatId) }
-            gated.claimEntered.await()
+            handoff.saveEntered.await()
 
             val session = started(gated, chatPort, messages)
             registry.register(session)
             session.start()
 
-            gated.releaseClaim.complete(Unit)
+            // Consume inside the claim-to-save window, before the release.
+            assertNull(session.consumePendingAtBoundary())
+            assertTrue(session.consumedSteers().isEmpty())
+            assertTrue(session.sessionSteerMessages().isEmpty())
+
+            handoff.releaseSave.complete(Unit)
 
             assertEquals(1, reconciling.await())
             assertEquals(verbatim, messages.messages().single().content.text)
@@ -449,4 +459,32 @@ private class ReconcileGatedSteerPort(
     override suspend fun pending(): List<SteerRow> = inner.pending()
 
     override suspend fun degraded(): List<SteerRow> = inner.degraded()
+}
+
+/**
+ * [SteerHandoffPort] gate for the ENC-1252 claim-wins pin: one-shot holds
+ * the plain save open so the test can consume inside the claim-to-save
+ * window. Delegates everything else to the production writer.
+ */
+private class ReconcileGatedSteerHandoffPort(
+    private val inner: SteerHandoffPort,
+) : SteerHandoffPort {
+    var gateNextSave: Boolean = false
+    val saveEntered = CompletableDeferred<Unit>()
+    val releaseSave = CompletableDeferred<Unit>()
+
+    override suspend fun savePlainUserMessage(
+        chatId: ChatId,
+        steerId: SteerId,
+        verbatim: String,
+    ) {
+        if (gateNextSave) {
+            gateNextSave = false
+            saveEntered.complete(Unit)
+            releaseSave.await()
+        }
+        inner.savePlainUserMessage(chatId, steerId, verbatim)
+    }
+
+    override suspend fun plainMessageExists(steerId: SteerId): Boolean = inner.plainMessageExists(steerId)
 }
