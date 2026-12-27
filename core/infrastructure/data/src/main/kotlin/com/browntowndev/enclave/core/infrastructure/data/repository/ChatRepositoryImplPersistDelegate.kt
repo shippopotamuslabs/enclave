@@ -16,7 +16,6 @@ import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveField
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageState
-import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
 import com.browntowndev.enclave.domain.model.chat.ThinkingData
 import com.browntowndev.enclave.domain.model.chat.WebSearchSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -272,19 +271,15 @@ internal class ChatRepositoryImplPersistDelegate(
     }
 
     private suspend fun replaceSegmentsAndTelemetry(params: PersistAllMessageDataParams) {
-        // ENC-1210: a consumed UserSteer segment is already persisted by the
-        // steer store at consume time (same table, codec-encoded text) and
-        // segment replace never deletes USER_STEER rows. Writing a second
-        // transcript row here would duplicate the ordinal, so skip it; the
-        // mapper still round-trips the kind for read-back and tests.
+        // ENC-1210 (F2): the mapper returns null for UserSteer segments — the
+        // steer store already persisted the consumed row at consume time and
+        // segment replace never deletes USER_STEER rows. mapNotNull therefore
+        // writes no second row for a steer, so the ordinal cannot duplicate.
         val segmentEntities =
-            params.transcriptSegments
-                .filterNot { it is MessageTranscriptSegment.UserSteer }
-                .map { segment ->
-                SensitiveEntityFieldEncryptors.encrypt(
-                    segment.toEntity(params.messageId, UUID.randomUUID().toString()),
-                    healer,
-                )
+            params.transcriptSegments.mapNotNull { segment ->
+                segment
+                    .toEntity(params.messageId, UUID.randomUUID().toString())
+                    ?.let { entity -> SensitiveEntityFieldEncryptors.encrypt(entity, healer) }
             }
         messageTranscriptSegmentDao.replaceSegmentsForMessage(params.messageId, segmentEntities)
         messageInferenceTelemetryDao.replaceTelemetryForMessage(

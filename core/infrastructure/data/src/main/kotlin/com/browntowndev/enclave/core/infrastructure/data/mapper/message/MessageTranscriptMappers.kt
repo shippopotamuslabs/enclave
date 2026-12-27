@@ -53,10 +53,10 @@ fun MessageTranscriptSegmentEntity.toDomain(): MessageTranscriptSegment? =
 
 /**
  * A consumed steer row is the canonical persisted [MessageTranscriptSegment.UserSteer]
- * (ENC-1210): the steer store writes it at consume time with
- * [SteerRowCodec]-encoded text, and [toEntity] below writes the same form, so
- * decode is the single path. Anything that does not decode as a CONSUMED
- * codec payload — pending/degraded rows, or still-encrypted text — is not
+ * (ENC-1210): the steer store is its only writer (see [toEntity] below) and
+ * writes [SteerRowCodec]-encoded text at consume time, so decode is the
+ * single read path. Anything that does not decode as a CONSUMED codec
+ * payload — pending/degraded rows, or still-encrypted text — is not
  * transcript and maps to null, never to raw payload text.
  */
 private fun decodeUserSteer(
@@ -74,7 +74,7 @@ private fun decodeUserSteer(
 fun MessageTranscriptSegment.toEntity(
     messageId: MessageId,
     id: String,
-): MessageTranscriptSegmentEntity =
+): MessageTranscriptSegmentEntity? =
     when (this) {
         is MessageTranscriptSegment.Thinking ->
             MessageTranscriptSegmentEntity(
@@ -118,37 +118,13 @@ fun MessageTranscriptSegment.toEntity(
                 updatedAt = 0L,
                 deleted = false,
             )
-        is MessageTranscriptSegment.UserSteer -> userSteerEntity(messageId, id, this)
+        // ENC-1210 (F2): the steer store is the single writer of USER_STEER
+        // rows (steer id, real chatId, codec text, encrypted at consume time).
+        // This mapper never writes them, so no caller can duplicate the
+        // ordinal by following the transcript persist path. Read-back still
+        // decodes consumed rows via decodeUserSteer above.
+        is MessageTranscriptSegment.UserSteer -> null
     }
-
-/**
- * Same codec form the steer store persists, so both writers produce rows the
- * single decode path reads back. The codec chatId slot carries no segment
- * meaning here (the entity's messageId owns linkage), so it stays empty.
- */
-private fun userSteerEntity(
-    messageId: MessageId,
-    id: String,
-    segment: MessageTranscriptSegment.UserSteer,
-): MessageTranscriptSegmentEntity =
-    MessageTranscriptSegmentEntity(
-        id = id,
-        messageId = messageId,
-        ordinal = segment.ordinal,
-        kind = MessageTranscriptKindEntity.USER_STEER,
-        text =
-            SteerRowCodec.encode(
-                phase = SteerPhase.CONSUMED,
-                chatId = "",
-                verbatim = segment.verbatim,
-            ),
-        thinkingStartTime = null,
-        thinkingEndTime = null,
-        thinkingDurationSeconds = null,
-        pendingSync = 0,
-        updatedAt = 0L,
-        deleted = false,
-    )
 
 private fun encodeToolCalls(calls: List<ToolCallRecord>): String =
     buildJsonObject {

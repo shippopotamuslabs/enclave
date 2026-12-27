@@ -122,7 +122,7 @@ class MessageTranscriptSegmentFirestoreCodecTest {
                         ),
                     ),
             )
-        val entity = segment.toEntity(messageId = MessageId("msg-1"), id = "seg-tc")
+        val entity = requireNotNull(segment.toEntity(messageId = MessageId("msg-1"), id = "seg-tc"))
         val encrypted = SensitiveEntityFieldEncryptors.encrypt(entity, healer)
         val map = messageTranscriptSegmentToFirestoreMap(encrypted, "chat-z", encrypted.text)
 

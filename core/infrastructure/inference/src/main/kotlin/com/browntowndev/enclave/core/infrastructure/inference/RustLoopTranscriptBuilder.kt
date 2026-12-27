@@ -69,19 +69,16 @@ internal class RustLoopTranscriptBuilder(
 
     /**
      * Final-reply text for the transcript. When the provider folded a partial
-     * assistant slice mid-turn ([AgentModelTurnResult.midTurnMessages] starts
-     * with that ASSISTANT partial) and [AgentModelTurnResult.assistantText]
-     * is the concatenation partial+remainder, the transcript final message
-     * carries only the remainder — the partial already sits in its own slot.
+     * assistant slice mid-turn, it states that exact prefix in
+     * [AgentModelTurnResult.foldedPartialText] and [AgentModelTurnResult.assistantText]
+     * is the concatenation partial+remainder; the transcript final message
+     * carries only the remainder — the partial already sits in its own slot
+     * via midTurnMessages. The startsWith guard keeps a mismatched producer
+     * claim from corrupting the text; there is no shape inference fallback.
      */
     private fun AgentModelTurnResult.transcriptAssistantContent(): String {
         val fullText = assistantText.orEmpty()
-        val partial =
-            midTurnMessages
-                .firstOrNull()
-                ?.takeIf { it.role == Role.ASSISTANT }
-                ?.content
-                .orEmpty()
+        val partial = foldedPartialText.orEmpty()
         return if (partial.isNotEmpty() && fullText.startsWith(partial)) {
             fullText.removePrefix(partial)
         } else {

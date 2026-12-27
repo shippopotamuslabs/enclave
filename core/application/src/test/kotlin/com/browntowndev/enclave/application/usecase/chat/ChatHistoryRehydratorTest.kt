@@ -298,4 +298,64 @@ class ChatHistoryRehydratorTest {
                 history.count { it.content == SteeringEnvelope.modelFacing("use rust") },
             )
         }
+
+    @Test
+    fun `blank-content assistant turn with a UserSteer segment still emits the envelope once`() =
+        runTest {
+            val priorUser =
+                Message(
+                    id = MessageId("prior-user"),
+                    chatId = ChatId("chat"),
+                    content = Content(text = "write the plan"),
+                    role = Role.USER,
+                )
+            val priorAssistant =
+                Message(
+                    id = MessageId("prior-assistant"),
+                    chatId = ChatId("chat"),
+                    content = Content(text = ""),
+                    role = Role.ASSISTANT,
+                    transcriptSegments =
+                        listOf(
+                            MessageTranscriptSegment.Thinking(ordinal = 0, text = "pondering"),
+                            MessageTranscriptSegment.UserSteer(ordinal = 1, verbatim = "use rust"),
+                        ),
+                )
+            val currentUser =
+                Message(
+                    id = MessageId("current-user"),
+                    chatId = ChatId("chat"),
+                    content = Content(text = "follow up"),
+                    role = Role.USER,
+                )
+            val activeAssistant =
+                Message(
+                    id = MessageId("active-assistant"),
+                    chatId = ChatId("chat"),
+                    content = Content(text = ""),
+                    role = Role.ASSISTANT,
+                )
+            val repository =
+                FakeMessagePort(
+                    initial = listOf(priorUser, priorAssistant, currentUser, activeAssistant),
+                )
+            val service = FakeInferenceService()
+
+            ChatHistoryRehydrator(messageRepository = repository)(
+                chatId = ChatId("chat"),
+                userMessageId = currentUser.id,
+                assistantMessageId = activeAssistant.id,
+                service = service,
+            )
+
+            val history = service.getHistory()
+            assertEquals(
+                listOf("write the plan", SteeringEnvelope.modelFacing("use rust")),
+                history.map { it.content },
+            )
+            assertEquals(
+                1,
+                history.count { it.content == SteeringEnvelope.modelFacing("use rust") },
+            )
+        }
 }

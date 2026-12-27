@@ -2066,6 +2066,7 @@ class RustLoopInferenceServiceTest {
                                         AgentLoopMessage(id = "partial-steer-1", role = Role.ASSISTANT, content = "Hi"),
                                         AgentLoopMessage(id = "steer-1", role = Role.USER, content = envelope),
                                     ),
+                                foldedPartialText = "Hi",
                             ),
                         ),
                 )

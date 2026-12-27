@@ -52,7 +52,16 @@ class ChatHistoryRehydrator(
 
         val filteredMessages =
             relevantMessages
-                .filter { it.content.text.isNotBlank() || it.content.imageUris.isNotEmpty() || it.content.fileAttachments.isNotEmpty() }
+                .filter {
+                    // ENC-1210 (F1): a steer consumed before the first answer
+                    // token leaves blank content but a UserSteer segment. Keep
+                    // such turns so segment expansion can emit the envelope;
+                    // the UI already keeps them visible the same way.
+                    it.content.text.isNotBlank() ||
+                        it.content.imageUris.isNotEmpty() ||
+                        it.content.fileAttachments.isNotEmpty() ||
+                        it.transcriptSegments.any { segment -> segment is MessageTranscriptSegment.UserSteer }
+                }
                 .filter { it.id != userMessageId }
                 .filter { it.id != assistantMessageId }
 

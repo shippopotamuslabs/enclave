@@ -329,6 +329,7 @@ class LlamaInferenceServiceImpl
             var current = plan
             var steered = false
             var carriedText = ""
+            var foldedPartialText: String? = null
             val midTurnMessages = mutableListOf<AgentLoopMessage>()
             lateinit var slice: LlamaSliceOutput
             while (true) {
@@ -341,46 +342,70 @@ class LlamaInferenceServiceImpl
                         onLifecycleEvent = onLifecycleEvent,
                     )
                 slice = sliceOut
-                val pending = if (stopRequested) peekPendingSteer(current.sourceOptions) else null
-                val resumed =
-                    if (pending == null) {
-                        commitKvContinuation(
-                            messages = current.sessionMessages,
-                            domainHistory = current.domainHistory,
-                            systemPrompt = systemPrompt,
-                            revision = current.revision,
-                        )
-                        null
-                    } else {
-                        resumeAfterStoppedSlice(
-                            plan = current,
-                            buffered = slice.buffered,
-                            pending = pending,
-                            systemPrompt = systemPrompt,
-                            onLifecycleEvent = onLifecycleEvent,
-                        )
-                    }
+                val (resumed, pending) =
+                    resumeStoppedSliceOrCommit(
+                        plan = current,
+                        slice = slice,
+                        stopRequested = stopRequested,
+                        systemPrompt = systemPrompt,
+                        onLifecycleEvent = onLifecycleEvent,
+                    )
                 if (resumed == null) break
                 val steer = checkNotNull(pending) { "a resumed slice always folded a pending steer" }
                 carriedText += slice.buffered.fullText
-                recordFoldedSteer(
-                    slice = slice,
-                    steer = steer,
-                    targetModelType = current.targetModelType,
-                    onLifecycleEvent = onLifecycleEvent,
-                    midTurnMessages = midTurnMessages,
-                )
+                val folded =
+                    recordFoldedSteer(
+                        slice = slice,
+                        steer = steer,
+                        targetModelType = current.targetModelType,
+                        onLifecycleEvent = onLifecycleEvent,
+                        midTurnMessages = midTurnMessages,
+                    )
+                if (foldedPartialText == null) foldedPartialText = folded
                 current = resumed
                 steered = true
             }
-            val rawText = carriedText + slice.buffered.fullText
             return AgentModelTurnResult(
-                assistantText = rawText.takeIf { it.isNotBlank() },
+                assistantText = (carriedText + slice.buffered.fullText).takeIf { it.isNotBlank() },
                 toolCalls = emptyList(),
                 finishReason = AgentFinishReason.Stop,
                 telemetry = slice.telemetry,
                 midTurnMessages = midTurnMessages.toList(),
+                foldedPartialText = foldedPartialText,
             )
+        }
+
+        /**
+         * After one slice: commits KV continuation when no steer is pending,
+         * else folds the pending steer and returns the follow-up plan with
+         * the steer that was folded.
+         */
+        private suspend fun resumeStoppedSliceOrCommit(
+            plan: SingleTurnPlan,
+            slice: LlamaSliceOutput,
+            stopRequested: Boolean,
+            systemPrompt: String,
+            onLifecycleEvent: suspend (InferenceEvent) -> Unit,
+        ): Pair<SingleTurnPlan?, CloudSteerSubmit?> {
+            val pending = if (stopRequested) peekPendingSteer(plan.sourceOptions) else null
+            if (pending == null) {
+                commitKvContinuation(
+                    messages = plan.sessionMessages,
+                    domainHistory = plan.domainHistory,
+                    systemPrompt = systemPrompt,
+                    revision = plan.revision,
+                )
+                return null to null
+            }
+            val resumed =
+                resumeAfterStoppedSlice(
+                    plan = plan,
+                    buffered = slice.buffered,
+                    pending = pending,
+                    systemPrompt = systemPrompt,
+                    onLifecycleEvent = onLifecycleEvent,
+                )
+            return resumed to pending
         }
 
         /** Streams one slice, stopping early when a steer lands mid-slice (first steer only). */
@@ -418,7 +443,8 @@ class LlamaInferenceServiceImpl
          * [midTurnMessages] so the committed provider transcript (and the
          * next turn's engine session rebuilt from it) carries the envelope
          * exactly once. assistantText stays the concatenation the engine
-         * session receives via submitModelResponse.
+         * session receives via submitModelResponse. Returns the folded
+         * partial text (F3 producer-stated prefix) or null when blank.
          */
         private suspend fun recordFoldedSteer(
             slice: LlamaSliceOutput,
@@ -426,7 +452,7 @@ class LlamaInferenceServiceImpl
             targetModelType: ModelType,
             onLifecycleEvent: suspend (InferenceEvent) -> Unit,
             midTurnMessages: MutableList<AgentLoopMessage>,
-        ) {
+        ): String? {
             slice.telemetry?.let { telemetry ->
                 onLifecycleEvent(InferenceEvent.TelemetryCaptured(telemetry, targetModelType))
             }
@@ -444,6 +470,7 @@ class LlamaInferenceServiceImpl
                     role = Role.USER,
                     content = SteeringEnvelope.modelFacing(steer.verbatim),
                 )
+            return slice.buffered.fullText.takeIf { it.isNotBlank() }
         }
 
         private suspend fun streamOneSlice(

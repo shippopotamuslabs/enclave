@@ -573,6 +573,7 @@ class LlamaInferenceServiceImplTest {
                 listOf("Hi", SteeringEnvelope.modelFacing(STEER_VERBATIM)),
                 result.midTurnMessages.map { it.content },
             )
+            assertEquals("Hi", result.foldedPartialText)
             val tail = engineFake.setHistoryCalls.last()
             assertEquals("earlier", tail.first().content)
             assertEquals("Hi", tail[tail.lastIndex - 1].content)

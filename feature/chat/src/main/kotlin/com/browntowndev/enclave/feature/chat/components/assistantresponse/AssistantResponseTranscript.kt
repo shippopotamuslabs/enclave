@@ -6,8 +6,6 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import com.browntowndev.enclave.core.ui.component.markdown.StreamableMarkdownText
 import com.browntowndev.enclave.feature.chat.ChatMessage
-import com.browntowndev.enclave.feature.chat.ContentUi
-import com.browntowndev.enclave.feature.chat.MessageRole
 import com.browntowndev.enclave.feature.chat.TranscriptSegmentUi
 import com.browntowndev.enclave.feature.chat.components.messagebubble.UserBubble
 import com.browntowndev.enclave.feature.chat.components.messagelist.ThoughtForHeader
@@ -46,29 +44,13 @@ internal fun AssistantResponseTranscript(
 
     segments.forEach { segment ->
         key(segment.ordinal) {
-            if (segment is TranscriptSegmentUi.UserSteer) {
-                // ENC-1210: the consumed steer renders in place as the
-                // production user bubble, showing the user's verbatim text
-                // (never the model-facing envelope marker).
-                UserBubble(
-                    message =
-                        ChatMessage(
-                            id = "steer-${segment.ordinal}",
-                            chatId = message.chatId,
-                            role = MessageRole.User,
-                            content = ContentUi(text = segment.verbatim),
-                            formattedTimestamp = "",
-                        ),
-                )
-            } else {
-                TranscriptSegmentRow(
-                    segment = segment,
-                    isStreaming = isStreaming,
-                    isPreview = isPreview,
-                    onOpenToolCallsSheet = onOpenToolCallsSheet,
-                    onOpenThinkingSheet = onOpenThinkingSheet,
-                )
-            }
+            TranscriptSegmentRow(
+                segment = segment,
+                isStreaming = isStreaming,
+                isPreview = isPreview,
+                onOpenToolCallsSheet = onOpenToolCallsSheet,
+                onOpenThinkingSheet = onOpenThinkingSheet,
+            )
         }
     }
 
@@ -132,7 +114,11 @@ private fun TranscriptSegmentRow(
                 bodyStyle = AssistantResponseBodyTextStyle,
             )
         }
-        // UserSteer renders in the caller, which owns the parent message.
-        is TranscriptSegmentUi.UserSteer -> Unit
+        is TranscriptSegmentUi.UserSteer -> {
+            // ENC-1210 (F5): the row owns this variant. The consumed steer
+            // renders in place as the production user bubble, showing the
+            // user's verbatim text (never the envelope marker).
+            UserBubble(text = segment.verbatim)
+        }
     }
 }

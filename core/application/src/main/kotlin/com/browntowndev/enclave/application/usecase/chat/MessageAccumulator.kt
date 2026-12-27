@@ -303,23 +303,9 @@ internal class MessageAccumulator(
                     ),
                 )
             }
-            transcriptSegmentsMutable.last().kind == TranscriptSegmentKind.TOOL_CALLS -> {
-                transcriptSegmentsMutable.add(
-                    MutableTranscriptSegment(
-                        kind = TranscriptSegmentKind.ASSISTANT_TEXT,
-                        text = StringBuilder(chunk),
-                    ),
-                )
-            }
-            transcriptSegmentsMutable.last().kind == TranscriptSegmentKind.USER_STEER -> {
-                transcriptSegmentsMutable.add(
-                    MutableTranscriptSegment(
-                        kind = TranscriptSegmentKind.ASSISTANT_TEXT,
-                        text = StringBuilder(chunk),
-                    ),
-                )
-            }
-            shouldStartNewAnswerSegment -> {
+            transcriptSegmentsMutable.last().kind == TranscriptSegmentKind.TOOL_CALLS ||
+                transcriptSegmentsMutable.last().kind == TranscriptSegmentKind.USER_STEER ||
+                shouldStartNewAnswerSegment -> {
                 transcriptSegmentsMutable.add(
                     MutableTranscriptSegment(
                         kind = TranscriptSegmentKind.ASSISTANT_TEXT,

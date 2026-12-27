@@ -327,14 +327,20 @@ data class AgentModelTurnResult(
      * Messages this provider folded into the session mid-turn itself (ENC-1236:
      * the llama steer fold — partial assistant slice, then the steer envelope
      * as a user message), in order, between the session prefix and the final
-     * assistant reply. The committed provider transcript inserts them there;
-     * when the first entry is an ASSISTANT partial that prefixes
-     * [assistantText], the transcript's final assistant message carries only
-     * the remainder after that partial. Empty for providers whose engine
-     * folds steers into the session messages (cloud), which must not also
-     * report them here.
+     * assistant reply. The committed provider transcript inserts them there.
+     * Empty for providers whose engine folds steers into the session messages
+     * (cloud), which must not also report them here.
      */
     val midTurnMessages: List<AgentLoopMessage> = emptyList(),
+    /**
+     * Producer-stated folded partial (ENC-1210 F3): when a provider folded a
+     * partial assistant slice mid-turn, [assistantText] is the concatenation
+     * partial+remainder and this field names that exact partial prefix. The
+     * committed transcript subtracts precisely this prefix for its final
+     * assistant message (the partial already sits in its own slot via
+     * [midTurnMessages]). Null when nothing was folded.
+     */
+    val foldedPartialText: String? = null,
 )
 
 data class AgentRawToolCall(

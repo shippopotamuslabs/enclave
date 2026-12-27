@@ -46,20 +46,33 @@ class MessageTranscriptMappersTest {
                     ),
             )
 
-        val entity = segment.toEntity(messageId = MessageId("msg-1"), id = "seg-1")
+        val entity = requireNotNull(segment.toEntity(messageId = MessageId("msg-1"), id = "seg-1"))
 
         assertEquals(MessageTranscriptKindEntity.TOOL_CALLS, entity.kind)
         assertEquals(segment, entity.toDomain())
     }
 
     @Test
-    fun `user steer segment round trips through entity`() {
+    fun `user steer has no entity writer and consumed rows decode from codec form`() {
         val segment = MessageTranscriptSegment.UserSteer(ordinal = 3, verbatim = "use the rust engine")
 
-        val entity = segment.toEntity(messageId = MessageId("msg-1"), id = "seg-3")
+        // F2: the steer store is the single writer; the mapper never writes.
+        assertNull(segment.toEntity(messageId = MessageId("msg-1"), id = "seg-3"))
 
-        assertEquals(MessageTranscriptKindEntity.USER_STEER, entity.kind)
-        assertEquals(segment, entity.toDomain())
+        val consumedRow =
+            MessageTranscriptSegmentEntity(
+                id = "steer-1",
+                messageId = MessageId("msg-1"),
+                ordinal = 3,
+                kind = MessageTranscriptKindEntity.USER_STEER,
+                text =
+                    SteerRowCodec.encode(
+                        phase = SteerPhase.CONSUMED,
+                        chatId = "chat-1",
+                        verbatim = "use the rust engine",
+                    ),
+            )
+        assertEquals(segment, consumedRow.toDomain())
     }
 
     @Test
