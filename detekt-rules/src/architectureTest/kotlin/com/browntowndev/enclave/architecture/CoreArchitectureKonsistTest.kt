@@ -9,12 +9,14 @@ import org.junit.jupiter.api.Test
 /**
  * Cross-module real-AST core checks for Enclave (ENC-784 slice 1).
  *
- * The `:core:domain` and `:core:application` production sources are loaded
+ * The `:core:domain` and application-class (`:core:application` plus
+ * `:core:telemetry-gate`, ENC-1173) production sources are loaded
  * once with Konsist and every check below runs over that scope:
  * 1. Outbound port interfaces end with `*Port`.
  * 2. Single-operation `@Inject` use cases end with `*UseCase`.
  * 3. `:core:domain` stays free of `javax.inject` and `java.io.File`.
- * 4. `:core:application` stays free of `java.io.File` and `javax.crypto`.
+ * 4. Application-class modules (`:core:application` plus
+ *    `:core:telemetry-gate`) stay free of `java.io.File` and `javax.crypto`.
  *
  * Scope definitions are deliberate and census-backed (pre-change counts):
  * - Ports: top-level non-sealed interfaces under `application/port/`
@@ -48,8 +50,14 @@ class CoreArchitectureKonsistTest {
     private val domainScope: KoScope by lazy {
         ArchitectureTestSupport.loadScope("core/domain/src/main/kotlin")
     }
+    // ENC-1173: the application-like scope covers both application-class
+    // modules' main sources (see ArchitectureTestSupport.APPLICATION_CLASS_MODULES).
+    // The port/usecase slices below still key on the unchanged package paths.
     private val applicationScope: KoScope by lazy {
-        ArchitectureTestSupport.loadScope("core/application/src/main/kotlin")
+        ArchitectureTestSupport.loadModuleScopes(
+            ArchitectureTestSupport.APPLICATION_CLASS_MODULES,
+            includeTestSources = false,
+        )
     }
     private val portScope: KoScope by lazy {
         applicationScope.slice { file ->
@@ -63,14 +71,33 @@ class CoreArchitectureKonsistTest {
     }
 
     @Test
-    fun `core AST scopes load domain and application sources`() {
+    fun `core AST scopes load domain and application-class module sources`() {
         assertTrue(domainScope.files.isNotEmpty(), "Expected domain Kotlin files to be loaded")
-        assertTrue(applicationScope.files.isNotEmpty(), "Expected application Kotlin files to be loaded")
-        assertTrue(portScope.files.isNotEmpty(), "Expected application port files to be loaded")
-        assertTrue(useCaseScope.files.isNotEmpty(), "Expected application usecase files to be loaded")
+        assertTrue(
+            applicationScope.files.isNotEmpty(),
+            "Expected application-class module Kotlin files to be loaded",
+        )
+        assertTrue(portScope.files.isNotEmpty(), "Expected application-class port files to be loaded")
+        assertTrue(useCaseScope.files.isNotEmpty(), "Expected application-class usecase files to be loaded")
         assertTrue(
             applicationScope.files.any { file -> file.path.endsWith("ChatPort.kt") },
-            "Expected ChatPort.kt in application scope",
+            "Expected ChatPort.kt in application-class scope",
+        )
+        assertTrue(
+            applicationScope.files.any { file -> file.path.endsWith("TelemetryEventPort.kt") },
+            "Expected TelemetryEventPort.kt in application-class scope",
+        )
+        assertTrue(
+            applicationScope.files.any { file -> file.path.endsWith("EmitOperationOutcomeUseCase.kt") },
+            "Expected EmitOperationOutcomeUseCase.kt in application-class scope",
+        )
+        assertTrue(
+            portScope.files.any { file -> file.path.endsWith("TelemetryEventPort.kt") },
+            "Expected TelemetryEventPort.kt in application-class port slice",
+        )
+        assertTrue(
+            useCaseScope.files.any { file -> file.path.endsWith("EmitOperationOutcomeUseCase.kt") },
+            "Expected EmitOperationOutcomeUseCase.kt in application-class usecase slice",
         )
     }
 
@@ -164,21 +191,23 @@ class CoreArchitectureKonsistTest {
     }
 
     @Test
-    fun `application contains no java io File outside parked domain probing`() {
+    fun `application-class modules contain no java io File outside parked domain probing`() {
         val violations = forbiddenViolations(applicationScope, EXEMPT_APPLICATION_FILE_PATHS, ForbiddenKind.FILE)
         assertTrue(
             violations.isEmpty(),
-            "`:core:application` must not use `java.io.File` outside the parked exemptions:\n" +
+            "Application-class modules (${ArchitectureTestSupport.APPLICATION_CLASS_MODULE_LABEL}) " +
+                "must not use `java.io.File` outside the parked exemptions:\n" +
                 violations.joinToString("\n"),
         )
     }
 
     @Test
-    fun `application contains no javax crypto`() {
+    fun `application-class modules contain no javax crypto`() {
         val violations = forbiddenViolations(applicationScope, EXEMPT_APPLICATION_CRYPTO_PATHS, ForbiddenKind.CRYPTO)
         assertTrue(
             violations.isEmpty(),
-            "`:core:application` must not use `javax.crypto` outside the biometric cipher boundary:\n" +
+            "Application-class modules (${ArchitectureTestSupport.APPLICATION_CLASS_MODULE_LABEL}) " +
+                "must not use `javax.crypto` outside the biometric cipher boundary:\n" +
                 violations.joinToString("\n"),
         )
     }
@@ -299,7 +328,7 @@ class CoreArchitectureKonsistTest {
         // ENC-1025: zero exemptions. The biometric cipher crosses the
         // application boundary only as an opaque BiometricCipherHandle, and
         // HMAC-SHA256 is a CryptoManagerPort method implemented in
-        // infrastructure, so `:core:application` main uses no javax.crypto.
+        // infrastructure, so application-class main uses no javax.crypto.
         private val EXEMPT_APPLICATION_CRYPTO_PATHS: Set<String> = emptySet()
     }
 }

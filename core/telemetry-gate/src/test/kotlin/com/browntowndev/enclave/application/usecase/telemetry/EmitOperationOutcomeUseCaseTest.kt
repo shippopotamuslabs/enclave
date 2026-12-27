@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.application.usecase.telemetry
 
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import kotlinx.coroutines.test.runTest
@@ -11,7 +10,7 @@ class EmitOperationOutcomeUseCaseTest {
     @Test
     fun `invoke forwards the outcome to the telemetry port unchanged`() =
         runTest {
-            val port = FakeTelemetryEventPort()
+            val port = RecordingTelemetryEventPort()
             val useCase = EmitOperationOutcomeUseCase(port)
             val outcome =
                 OperationOutcome(

@@ -16,7 +16,11 @@ graph and local decisions. Telemetry also enforces `TELEMETRY_POLICY.md`.
 :feature:*                        -> core:domain, core:application, core:presentation:ui
                                      (+ core:infrastructure:logging and
                                      core:support:notifications where declared) — nothing else
-:core:application                 -> core:domain
+:core:application                 -> core:domain, core:telemetry-gate
+                                     (api re-export: TelemetryEventPort and
+                                     EmitOperationOutcomeUseCase moved there
+                                     in ENC-1173 slice 1, packages unchanged)
+:core:telemetry-gate              -> core:domain
 :core:infrastructure:data         -> core:application, core:domain,
                                      core:infrastructure:docgen, core:infrastructure:logging,
                                      core:support:notifications, core:infrastructure:toolsearch
@@ -55,9 +59,17 @@ Root `./gradlew verifyModuleGraph` (run in CI's detekt job) fails on legacy
   or ports here; no Android/Compose/Hilt/Room/native types in public APIs. It
   is an Android library module, not a pure JVM module (plugin applied in
   `core/domain/build.gradle.kts`).
-- `:core:application` — every use case and outbound `*Port`. Depends on domain
-  only; no Android/storage/network types in APIs. It is likewise an Android
-  library module (plugin applied in `core/application/build.gradle.kts`).
+- `:core:application` — every use case and outbound `*Port` except
+  `TelemetryEventPort` and `EmitOperationOutcomeUseCase`, which
+  `:core:telemetry-gate` owns. Depends on `:core:domain` and
+  `:core:telemetry-gate` (re-exported via `api`); no Android/storage/network
+  types in APIs — the same ban applies to `:core:telemetry-gate`. It is
+  likewise an Android library module (plugin applied in
+  `core/application/build.gradle.kts`).
+- `:core:telemetry-gate` — `TelemetryEventPort` + `EmitOperationOutcomeUseCase`
+  only (carved out of `:core:application`, ENC-1173 slice 1; packages
+  unchanged). Depends on domain only; likewise an Android library module.
+  `:core:application` re-exports it via `api`.
 - `:core:infrastructure:*` — port implementations (class names may keep
   `*Repository`), persistence, network, WorkManager, entity↔domain mapping.
   No Compose UI (`logging` is cross-cutting infrastructure, not a layer).

@@ -650,6 +650,18 @@ class EnclaveRulesTest {
     }
 
     @Test
+    fun systemClock_flagsCurrentTimeMillisInTelemetryGateMain() {
+        val findings =
+            systemClockFindings(
+                "core/telemetry-gate/src/main/kotlin/Probe.kt",
+                """
+                fun now(): Long = System.currentTimeMillis()
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
     fun systemClock_flagsInstantNowInApplicationMain() {
         val findings =
             systemClockFindings(
@@ -1484,6 +1496,25 @@ class EnclaveRulesTest {
         assertEquals(2, findings)
     }
 
+    @Test
+    fun domainLogging_flagsLoggingPortInTelemetryGateMain() {
+        val findings =
+            run {
+                val ktFile =
+                    compileSnippet(
+                        "core/telemetry-gate/src/main/kotlin/SecretLogger.kt",
+                        """
+                        import com.browntowndev.enclave.core.logging.LoggingPort
+                        class SecretLogger(private val loggingPort: LoggingPort)
+                        """.trimIndent(),
+                    )
+                val rule = ForbiddenDomainLogging(Config.empty)
+                rule.visitFile(ktFile)
+                rule.findings.size
+            }
+        assertEquals(2, findings)
+    }
+
     // ---- ENC-781 ForbiddenDomainTypeInComposable: component scope + bodies ----
 
     private fun domainTypeInComposableFindings(
@@ -1611,6 +1642,20 @@ class EnclaveRulesTest {
                 """.trimIndent(),
             )
         assertEquals(1, findings)
+    }
+
+    @Test
+    fun jsonWire_flagsBuildJsonObjectInTelemetryGateMain() {
+        val findings =
+            jsonWireFindings(
+                "core/telemetry-gate/src/main/kotlin/Probe.kt",
+                """
+                import kotlinx.serialization.json.buildJsonObject
+                import kotlinx.serialization.json.put
+                fun encode(): Any = buildJsonObject { put("key", "value") }
+                """.trimIndent(),
+            )
+        assertEquals(2, findings)
     }
 
     @Test
