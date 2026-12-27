@@ -96,6 +96,46 @@ sealed interface TurnPhase {
     ) : TurnPhase
 }
 
+/** Persisted [MessageState] for an active [stage]. */
+fun TurnStage.toMessageState(): MessageState =
+    when (this) {
+        TurnStage.LOADING -> MessageState.ENGINE_LOADING
+        TurnStage.PROCESSING -> MessageState.PROCESSING
+        TurnStage.THINKING -> MessageState.THINKING
+        TurnStage.GENERATING -> MessageState.GENERATING
+    }
+
+/** Persisted [MessageState] for a [phase]; terminal phases read COMPLETE. */
+fun TurnPhase.toMessageState(): MessageState =
+    when (this) {
+        is TurnPhase.Active -> stage.toMessageState()
+        is TurnPhase.Terminal -> MessageState.COMPLETE
+    }
+
+/** Turn phase read from a persisted [MessageState]; COMPLETE is terminal. */
+fun MessageState.toTurnPhase(): TurnPhase =
+    when (this) {
+        MessageState.ENGINE_LOADING -> TurnPhase.Active(TurnStage.LOADING)
+        MessageState.PROCESSING -> TurnPhase.Active(TurnStage.PROCESSING)
+        MessageState.THINKING -> TurnPhase.Active(TurnStage.THINKING)
+        MessageState.GENERATING -> TurnPhase.Active(TurnStage.GENERATING)
+        MessageState.COMPLETE -> TurnPhase.Terminal(TurnOutcome.Finished)
+    }
+
+/**
+ * Effective phase for a row: the stamped [stamped] phase wins, except a
+ * COMPLETE row is terminal and never renders as generating.
+ */
+fun resolvedTurnPhase(
+    stamped: TurnPhase?,
+    state: MessageState,
+): TurnPhase =
+    if (state == MessageState.COMPLETE && stamped !is TurnPhase.Terminal) {
+        TurnPhase.Terminal(TurnOutcome.Finished)
+    } else {
+        stamped ?: state.toTurnPhase()
+    }
+
 /**
  * Events a driver can offer to the turn phase. Exactly one terminal event
  * (from [Finish] through [CompleteButNotSaved]) settles a turn; every

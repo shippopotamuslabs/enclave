@@ -13,19 +13,25 @@ import com.browntowndev.enclave.feature.chat.MessageRole
 import com.browntowndev.enclave.feature.chat.ResponseHapticPhase
 import com.browntowndev.enclave.feature.chat.TranscriptSegmentUi
 import com.browntowndev.enclave.feature.chat.mapping.ChatInferenceErrorCopyMapper
+import com.browntowndev.enclave.feature.chat.mapping.TurnPhaseIndicatorMapper
 import com.browntowndev.enclave.feature.chat.toChatSpeechStateUi
 
-internal data class IndicatorTracking(
-    var isGenerating: Boolean = false,
-    var canStop: Boolean = true,
-    var hasActiveIndicator: Boolean = false,
-    var activeIndicatorMessageId: String? = null,
-    var hasThinkingIndicator: Boolean = false,
+/**
+ * Indicator presence scan over mapped messages (ENC-1194 slice F):
+ * empty-state and haptic inputs only. Generating/stop activity no
+ * longer derives here; it comes from the one active message's phase
+ * through [TurnPhaseIndicatorMapper.screenActivityFor].
+ */
+internal data class IndicatorScan(
+    val hasActiveIndicator: Boolean = false,
+    val activeIndicatorMessageId: String? = null,
+    val hasThinkingIndicator: Boolean = false,
 )
 
 internal data class TrackedMessages(
     val chatMessages: List<ChatMessage>,
-    val tracking: IndicatorTracking,
+    val scan: IndicatorScan,
+    val screenActivity: TurnPhaseIndicatorMapper.ScreenActivity,
 )
 
 internal fun reconcileGeneratedMediaUris(
@@ -48,35 +54,31 @@ internal fun reconcileGeneratedMediaUris(
         }
     }
 
-internal fun observeIndicator(
-    chatMessage: ChatMessage,
-    tracking: IndicatorTracking,
-) {
-    val state = chatMessage.indicatorState
-    if (state == null || state is IndicatorState.None) return
-    tracking.hasActiveIndicator = true
-    tracking.activeIndicatorMessageId = chatMessage.id
-    if (!tracking.isGenerating && state.isActiveGenerationState()) {
-        tracking.isGenerating = true
-        if (state is IndicatorState.EngineLoading) {
-            tracking.canStop = false
+internal fun scanIndicators(chatMessages: List<ChatMessage>): IndicatorScan {
+    var hasActiveIndicator = false
+    var activeIndicatorMessageId: String? = null
+    var hasThinkingIndicator = false
+    chatMessages.forEach { chatMessage ->
+        val state = chatMessage.indicatorState
+        if (state == null || state is IndicatorState.None) return@forEach
+        hasActiveIndicator = true
+        activeIndicatorMessageId = chatMessage.id
+        if (state is IndicatorState.Thinking && chatMessage.visibleAnswerTextLength() == 0) {
+            hasThinkingIndicator = true
         }
     }
-    if (state is IndicatorState.Thinking && chatMessage.visibleAnswerTextLength() == 0) {
-        tracking.hasThinkingIndicator = true
-    }
+    return IndicatorScan(
+        hasActiveIndicator = hasActiveIndicator,
+        activeIndicatorMessageId = activeIndicatorMessageId,
+        hasThinkingIndicator = hasThinkingIndicator,
+    )
 }
-
-internal fun IndicatorState.isActiveGenerationState(): Boolean =
-    this is IndicatorState.Generating ||
-        this is IndicatorState.Thinking ||
-        this is IndicatorState.Processing ||
-        this is IndicatorState.EngineLoading
 
 internal fun buildChatUiState(
     params: ChatUiStateReducer.ReduceParams,
     chatMessages: List<ChatMessage>,
-    tracking: IndicatorTracking,
+    scan: IndicatorScan,
+    screenActivity: TurnPhaseIndicatorMapper.ScreenActivity,
     hapticResolution: HapticResolution,
 ): ChatUiState =
     ChatUiState(
@@ -118,10 +120,10 @@ internal fun buildChatUiState(
         responseHapticPhase = hapticResolution.phase,
         responseHapticPulseKey = hapticResolution.updatedState.responseHapticPulseKey,
         chatId = params.chatId?.value,
-        isGenerating = tracking.isGenerating,
-        canStop = tracking.canStop,
-        hasActiveIndicator = tracking.hasActiveIndicator,
-        activeIndicatorMessageId = tracking.activeIndicatorMessageId,
+        isGenerating = screenActivity.isGenerating,
+        canStop = screenActivity.canStop,
+        hasActiveIndicator = scan.hasActiveIndicator,
+        activeIndicatorMessageId = scan.activeIndicatorMessageId,
         backgroundInferenceEnabled = params.settings.backgroundInferenceEnabled,
         hasTtsProviderAssigned = params.hasTtsProviderAssigned,
         liveVoiceState = params.liveVoiceState,

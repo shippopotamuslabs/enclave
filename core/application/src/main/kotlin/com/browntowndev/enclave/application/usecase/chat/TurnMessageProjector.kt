@@ -7,7 +7,7 @@ import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.TurnFailureKind
 import com.browntowndev.enclave.domain.model.chat.TurnOutcome
 import com.browntowndev.enclave.domain.model.chat.TurnPhase
-import com.browntowndev.enclave.domain.model.chat.TurnStage
+import com.browntowndev.enclave.domain.model.chat.toMessageState
 import java.util.concurrent.ConcurrentHashMap
 
 /** Projects accumulator snapshots through their turn phases for publish and persist. */
@@ -37,6 +37,7 @@ internal class TurnMessageProjector(
                     messageState = phase.stage.toMessageState(),
                     isComplete = false,
                     completedButNotSaved = false,
+                    turnPhase = phase,
                 )
 
             is TurnPhase.Terminal -> projectTerminal(base, phase.outcome)
@@ -53,6 +54,7 @@ internal class TurnMessageProjector(
         return snapshot.copy(
             messageState = MessageState.COMPLETE,
             isComplete = true,
+            turnPhase = TurnPhase.Terminal(outcome),
             completedButNotSaved = outcome is TurnOutcome.NotSaved,
             failureKind = classifiedKind ?: snapshot.failureKind.takeIf { failed == null },
             failureErrorCategory =
@@ -63,10 +65,3 @@ internal class TurnMessageProjector(
     }
 }
 
-private fun TurnStage.toMessageState(): MessageState =
-    when (this) {
-        TurnStage.LOADING -> MessageState.ENGINE_LOADING
-        TurnStage.PROCESSING -> MessageState.PROCESSING
-        TurnStage.THINKING -> MessageState.THINKING
-        TurnStage.GENERATING -> MessageState.GENERATING
-    }

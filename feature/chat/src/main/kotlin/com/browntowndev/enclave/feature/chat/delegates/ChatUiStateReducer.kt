@@ -9,15 +9,19 @@ import com.browntowndev.enclave.domain.model.chat.AccumulatedMessages
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.chat.Message
+import com.browntowndev.enclave.domain.model.chat.Role
+import com.browntowndev.enclave.domain.model.chat.TurnPhase
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.feature.chat.ArtifactExportSheetState
 import com.browntowndev.enclave.feature.chat.ChatMessageProjector
+import com.browntowndev.enclave.feature.chat.ProjectedMessage
 import com.browntowndev.enclave.feature.chat.ChatModeUi
 import com.browntowndev.enclave.feature.chat.ChatUiState
 import com.browntowndev.enclave.feature.chat.LiveVoiceUiState
 import com.browntowndev.enclave.feature.chat.ShareState
 import com.browntowndev.enclave.feature.chat.mapping.ChatMessageUiMapper
 import com.browntowndev.enclave.feature.chat.mapping.PhotoAttachmentPolicy
+import com.browntowndev.enclave.feature.chat.mapping.TurnPhaseIndicatorMapper
 import javax.inject.Inject
 
 /** Pure presentation reducer (ENC-525 classification): maps session/input flows to UiState with no port access. */
@@ -84,34 +88,50 @@ class ChatUiStateReducer
                 )
             val reconciledMessages =
                 reconcileGeneratedMediaUris(projectedMessages.messages, params.studioMediaMap)
-            val tracked = trackIndicators(reconciledMessages, params.modelDisplayNames)
+            val rows =
+                projectedMessages.rows.zip(reconciledMessages) { row, message ->
+                    ProjectedMessage(message, row.turnPhase)
+                }
+            val tracked =
+                trackIndicators(
+                    rows = rows,
+                    modelDisplayNames = params.modelDisplayNames,
+                )
             val chatMessages = tracked.chatMessages
-            val tracking = tracked.tracking
+            val scan = tracked.scan
             val hapticResolution =
                 resolveResponseHapticPhase(
                     hapticState = params.hapticState,
                     visibleTextHapticSignature = chatMessages.latestVisibleTextHapticSignature(),
-                    hasThinkingIndicator = tracking.hasThinkingIndicator,
+                    hasThinkingIndicator = scan.hasThinkingIndicator,
                 )
             return ReduceResult(
-                uiState = buildChatUiState(params, chatMessages, tracking, hapticResolution),
+                uiState = buildChatUiState(params, chatMessages, scan, tracked.screenActivity, hapticResolution),
                 hapticState = hapticResolution.updatedState,
                 newNotices = chatMessageProjector.drainNotices(),
             )
         }
 
         private fun trackIndicators(
-            messages: List<Message>,
+            rows: List<ProjectedMessage>,
             modelDisplayNames: Map<ModelType, ModelDisplayNameResult>,
         ): TrackedMessages {
-            val tracking = IndicatorTracking()
+            // Resolve each row's phase once. The latest Active assistant
+            // row drives screen activity; terminal rows never count.
+            var activePhase: TurnPhase? = null
             val chatMessages =
-                messages.map { message ->
-                    val chatMessage = chatMessageUiMapper.map(message, modelDisplayNames)
-                    observeIndicator(chatMessage, tracking)
-                    chatMessage
+                rows.map { row ->
+                    val effective = TurnPhaseIndicatorMapper.effectivePhase(row.turnPhase, row.message)
+                    if (row.message.role == Role.ASSISTANT && effective is TurnPhase.Active) {
+                        activePhase = effective
+                    }
+                    chatMessageUiMapper.mapResolved(row.message, modelDisplayNames, effective)
                 }
-            return TrackedMessages(chatMessages = chatMessages, tracking = tracking)
+            return TrackedMessages(
+                chatMessages = chatMessages,
+                scan = scanIndicators(chatMessages),
+                screenActivity = TurnPhaseIndicatorMapper.screenActivityFor(activePhase),
+            )
         }
 
     }

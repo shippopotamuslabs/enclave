@@ -34,6 +34,8 @@ data class MessageSnapshot(
     val failureCorrelationId: String? = null,
     /** True when generation completed but final persistence failed (messages not saved). */
     val completedButNotSaved: Boolean = false,
+    /** Stamped turn phase; null falls back to [messageState] in presentation. */
+    val turnPhase: TurnPhase? = null,
 )
 
 /** True while the turn is still streaming for this message. */

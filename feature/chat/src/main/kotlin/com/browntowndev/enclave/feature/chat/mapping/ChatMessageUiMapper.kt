@@ -6,6 +6,7 @@ import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.Role
+import com.browntowndev.enclave.domain.model.chat.TurnPhase
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.PipelineStep
 import com.browntowndev.enclave.feature.chat.ChatMessage
@@ -26,6 +27,7 @@ class ChatMessageUiMapper
         private data class CachedChatMessage(
             val sourceMessage: Message,
             val modelDisplayNames: Map<ModelType, ModelDisplayNameResult>,
+            val effectivePhase: TurnPhase,
             val chatMessage: ChatMessage,
         )
 
@@ -41,12 +43,16 @@ class ChatMessageUiMapper
         fun map(
             message: Message,
             modelDisplayNames: Map<ModelType, ModelDisplayNameResult>,
+            turnPhase: TurnPhase? = null,
+        ): ChatMessage =
+            mapResolved(message, modelDisplayNames, TurnPhaseIndicatorMapper.effectivePhase(turnPhase, message))
+
+        fun mapResolved(
+            message: Message,
+            modelDisplayNames: Map<ModelType, ModelDisplayNameResult>,
+            effectivePhase: TurnPhase,
         ): ChatMessage {
-            cache[message.id]?.let { entry ->
-                if (entry.sourceMessage == message && entry.modelDisplayNames === modelDisplayNames) {
-                    return entry.chatMessage
-                }
-            }
+            cachedChatMessage(message, modelDisplayNames, effectivePhase)?.let { return it }
 
             val role =
                 when (message.role) {
@@ -86,7 +92,7 @@ class ChatMessageUiMapper
                             generatedMediaPrompts = message.content.generatedMediaPrompts,
                         ),
                     formattedTimestamp = formatTimestamp(message.createdAt),
-                    indicatorState = computeIndicatorState(message),
+                    indicatorState = TurnPhaseIndicatorMapper.indicatorStateForPhase(effectivePhase, message),
                     modelDisplayName = modelDisplayName,
                     webSearchSources = message.webSearchSources.toUiList(),
                     transcriptSegments = mapTranscriptSegmentsToUi(message),
@@ -95,9 +101,23 @@ class ChatMessageUiMapper
                 CachedChatMessage(
                     sourceMessage = message,
                     modelDisplayNames = modelDisplayNames,
+                    effectivePhase = effectivePhase,
                     chatMessage = chatMessage,
                 )
             return chatMessage
+        }
+
+        private fun cachedChatMessage(
+            message: Message,
+            modelDisplayNames: Map<ModelType, ModelDisplayNameResult>,
+            effectivePhase: TurnPhase,
+        ): ChatMessage? {
+            val entry = cache[message.id] ?: return null
+            val hit =
+                entry.sourceMessage == message &&
+                    entry.modelDisplayNames === modelDisplayNames &&
+                    entry.effectivePhase == effectivePhase
+            return entry.chatMessage.takeIf { hit }
         }
 
         // Guard legacy Room/Firestore rows stamped FINAL on non-council models.

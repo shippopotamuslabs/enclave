@@ -3,8 +3,7 @@ package com.browntowndev.enclave.feature.chat.mapping
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
-import com.browntowndev.enclave.domain.model.chat.Role
-import com.browntowndev.enclave.feature.chat.IndicatorState
+import com.browntowndev.enclave.domain.util.formatTimeOfDay
 import com.browntowndev.enclave.feature.chat.TranscriptSegmentUi
 
 internal fun mapTranscriptSegmentsToUi(message: Message): List<TranscriptSegmentUi> {
@@ -55,6 +54,11 @@ internal fun mapTranscriptSegmentsToUi(message: Message): List<TranscriptSegment
                 }
         }
     }
+}
+
+internal fun formatTimestamp(timestamp: Long?): String {
+    if (timestamp == null || timestamp == 0L) return ""
+    return formatTimeOfDay(timestamp)
 }
 
 internal fun effectiveSegmentDurationSeconds(seg: MessageTranscriptSegment.Thinking): Long? {
@@ -113,23 +117,3 @@ internal fun aggregateThinkingDurationSeconds(message: Message): Long? {
         else -> stored
     }
 }
-
-internal fun computeIndicatorState(message: Message): IndicatorState? {
-    if (message.role == Role.USER) return IndicatorState.None
-
-    return when (message.messageState) {
-        MessageState.ENGINE_LOADING -> IndicatorState.EngineLoading
-        MessageState.PROCESSING -> processingIndicatorState(message)
-        MessageState.THINKING -> thinkingIndicatorState(message)
-        MessageState.GENERATING -> generatingIndicatorState(message)
-        MessageState.COMPLETE ->
-            IndicatorState.Complete(thinkingData = thinkingDataOrNull(message))
-    }
-}
-
-internal fun processingIndicatorState(message: Message): IndicatorState =
-    if (message.hasOpenThinkingTranscriptSegment()) {
-        thinkingIndicatorState(message)
-    } else {
-        IndicatorState.Processing
-    }
