@@ -443,7 +443,7 @@ internal class MessageAccumulator(
      * are finalized there instead, keyed to the settled outcome.
      */
     private fun finalizeRunningToolCallsIfTerminal() {
-        if (currentState == MessageState.COMPLETE || isComplete) {
+        if (currentState.isTerminal || isComplete) {
             val status =
                 if (failureKind == ChatInferenceFailureKind.TOOL_BLOCKED) {
                     ToolCallStatus.CANCELLED

@@ -4,14 +4,13 @@ package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Message
-import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 
 /**
  * The observe key derives from the DB alone (ENC-1194 slice D): the chat's
- * latest non-terminal assistant row. Room stores PROCESSING and COMPLETE;
- * COMPLETE is the only terminal row state today. A terminal latest row
+ * latest non-terminal assistant row. Durable terminal row states are
+ * COMPLETE, FAILED, and CANCELLED (slice G). A terminal latest row
  * yields null, so the snapshot is dropped and the DB row renders.
  */
 fun incompleteAssistantTurnKey(
@@ -24,6 +23,6 @@ fun incompleteAssistantTurnKey(
             ?.let { message -> ActiveChatTurnKey(id, message.id) }
     }
 
-/** Non-terminal assistant row: the only terminal Room state today is COMPLETE. */
+/** Non-terminal assistant row: COMPLETE, FAILED, and CANCELLED are terminal. */
 internal val Message.isNonTerminalAssistant: Boolean
-    get() = role == Role.ASSISTANT && messageState != MessageState.COMPLETE
+    get() = role == Role.ASSISTANT && !messageState.isTerminal

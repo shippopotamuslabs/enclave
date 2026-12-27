@@ -44,6 +44,7 @@ internal class MessageSyncHandler(
                 "content" to entity.content.encryptedForFirestore(ctx, collectionPath, entity.id.value, "content"),
                 "role" to entity.role.apiValue,
                 "message_state" to entity.messageState.apiValue,
+                "failure_kind" to entity.failureKind,
                 "updated_at" to entity.updatedAt,
                 "deleted" to entity.deleted,
             )

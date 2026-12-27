@@ -96,12 +96,12 @@ class MessageFirestoreMapperTest {
     }
 
     @Test
-    @DisplayName("Unknown message_state string defaults to COMPLETE")
+    @DisplayName("Unknown message_state string reads as PROCESSING for reconciliation (E20)")
     fun fromDocument_defaultsToComplete_forUnknownStateString() {
         val doc = mockDoc(id = "msg-5", chatId = "chat-1", messageState = "completely_made_up_state")
         val entity = MessageFirestoreMapper.fromDocument(ctx, doc)
         assertNotNull(entity)
-        assertEquals(MessageState.COMPLETE, entity!!.messageState)
+        assertEquals(MessageState.PROCESSING, entity!!.messageState)
     }
 
     // -----------------------------------------------------------------------

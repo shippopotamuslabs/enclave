@@ -34,6 +34,13 @@ interface MessageCommandDao {
         timestamp: Long = System.currentTimeMillis(),
     )
 
+    @Query("UPDATE message SET failure_kind = :failureKind, pending_sync = 1, updated_at = :timestamp WHERE id = :id")
+    suspend fun updateFailureKind(
+        id: MessageId,
+        failureKind: String?,
+        timestamp: Long = System.currentTimeMillis(),
+    )
+
     @Query("UPDATE message SET message_state = :messageState, pending_sync = 1, updated_at = :timestamp WHERE id = :id")
     suspend fun updateMessageState(
         id: MessageId,

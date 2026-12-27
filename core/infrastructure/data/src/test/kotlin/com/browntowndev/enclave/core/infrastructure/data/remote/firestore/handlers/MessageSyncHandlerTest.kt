@@ -18,7 +18,11 @@ import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.Role
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.google.firebase.firestore.CollectionReference
+import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
+import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -347,8 +351,132 @@ class MessageSyncHandlerTest {
         }
 
     // -----------------------------------------------------------------------
+    // ENC-1194 slice G: durable FAILED/CANCELLED codec + unknown state (E20)
+    // -----------------------------------------------------------------------
+
+    @Test
+    fun `fromFirestore reads FAILED state with failure kind round-trip`() {
+        val doc =
+            mockMessageDocument(
+                "msg-failed",
+                mapOf(
+                    "chat_id" to "chat-1",
+                    "content" to "partial",
+                    "role" to "assistant",
+                    "message_state" to "failed",
+                    "failure_kind" to "BUSY",
+                    "created_at" to 1L,
+                    "updated_at" to 2L,
+                ),
+            )
+
+        val entity = handler.fromFirestore(doc)?.message
+
+        assertEquals(MessageState.FAILED, entity?.messageState)
+        assertEquals("BUSY", entity?.failureKind)
+    }
+
+    @Test
+    fun `fromFirestore reads CANCELLED state`() {
+        val doc =
+            mockMessageDocument(
+                "msg-cancelled",
+                mapOf(
+                    "chat_id" to "chat-1",
+                    "content" to "kept",
+                    "role" to "assistant",
+                    "message_state" to "cancelled",
+                    "created_at" to 1L,
+                    "updated_at" to 2L,
+                ),
+            )
+
+        val entity = handler.fromFirestore(doc)?.message
+
+        assertEquals(MessageState.CANCELLED, entity?.messageState)
+        assertEquals(null, entity?.failureKind)
+    }
+
+    @Test
+    fun `E20 unknown message_state logs and reads as PROCESSING for the reconciler`() {
+        val logging = FakeLoggingPort()
+        val localHandler =
+            MessageSyncHandler(
+                testSyncContext(
+                    daos = testFirestoreSyncDaos(chatDao = chatDao, messageDao = messageDao),
+                    loggingPort = logging,
+                ),
+            )
+        val doc =
+            mockMessageDocument(
+                "msg-future",
+                mapOf(
+                    "chat_id" to "chat-1",
+                    "content" to "partial",
+                    "role" to "assistant",
+                    "message_state" to "future_state",
+                    "created_at" to 1L,
+                    "updated_at" to 2L,
+                ),
+            )
+
+        val entity = localHandler.fromFirestore(doc)?.message
+
+        assertEquals(MessageState.PROCESSING, entity?.messageState)
+        assertTrue(logging.debugCalls.any { it.second.contains("future_state") })
+    }
+
+    @Test
+    fun `toFirestore writes failed api value and failure kind`() =
+        runTest {
+            val local =
+                MessageWithFiles(
+                    message =
+                        MessageEntity(
+                            id = MSG_ID,
+                            chatId = CHAT_ID,
+                            content = "partial",
+                            role = Role.ASSISTANT,
+                            messageState = MessageState.FAILED,
+                            failureKind = "RATE_LIMITED",
+                            updatedAt = T2,
+                        ),
+                    files = emptyList(),
+                )
+
+            val data = handler.toFirestore(local)
+
+            assertEquals("failed", data["message_state"])
+            assertEquals("RATE_LIMITED", data["failure_kind"])
+        }
+
+    // -----------------------------------------------------------------------
     // Helpers
     // -----------------------------------------------------------------------
+
+
+    private fun mockMessageDocument(
+        entityId: String,
+        data: Map<String, Any?>,
+    ): DocumentSnapshot {
+        val parent = mockk<CollectionReference>(relaxed = true)
+        every { parent.id } returns "messages"
+        val reference = mockk<DocumentReference>(relaxed = true)
+        every { reference.parent } returns parent
+        val doc = mockk<DocumentSnapshot>(relaxed = true)
+        every { doc.id } returns entityId
+        every { doc.reference } returns reference
+        data.forEach { (field, value) ->
+            when (value) {
+                is String -> every { doc.getString(field) } returns value
+                is Long -> every { doc.getLong(field) } returns value
+                is Boolean -> every { doc.getBoolean(field) } returns value
+                null -> every { doc.getString(field) } returns null
+            }
+        }
+        every { doc.getBlob(any<String>()) } returns null
+        return doc
+    }
 
     private fun createContext(messageDao: MessageDao): FirestoreSyncContext =
         testSyncContext(daos = testFirestoreSyncDaos(chatDao = chatDao, messageDao = messageDao))

@@ -37,6 +37,7 @@ class MessageDaoPersist
             commands.updateMessageContentText(messageId, payload.content, timestamp)
             commands.updateMessagePipelineStep(messageId, payload.pipelineStep, timestamp)
             commands.updateMessageState(messageId, payload.messageState, timestamp)
+            commands.updateFailureKind(messageId, payload.failureKind, timestamp)
             commands.updateMessageMedia(
                 id = messageId,
                 mediaUrisJson = payload.mediaUrisJson,
@@ -48,7 +49,7 @@ class MessageDaoPersist
             if (payload.webSearchSources.isNotEmpty()) {
                 syncCommands.insertWebSearchSources(payload.webSearchSources)
             }
-            if (payload.messageState == MessageState.COMPLETE) {
+            if (payload.messageState.isTerminal) {
                 commands.updateMessageCreatedAt(messageId, System.currentTimeMillis())
             }
         }

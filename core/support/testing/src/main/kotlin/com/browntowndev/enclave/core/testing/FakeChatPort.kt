@@ -9,6 +9,7 @@ import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageSnapshot
 import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
+import com.browntowndev.enclave.domain.model.chat.persistedMessageState
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.chat.ThinkingData
 import com.browntowndev.enclave.domain.model.chat.WebSearchSource
@@ -110,9 +111,17 @@ class FakeChatPort(
     /** Optional suspend hook run inside [updateMessageState] after the write lands. */
     var updateMessageStateHook: (suspend (MessageId, MessageState) -> Unit)? = null
 
-    override suspend fun updateMessageState(messageId: MessageId, messageState: MessageState) {
+    /** Recorded failure-kind codes parallel to [updateMessageStateCalls] (slice G). */
+    val updateMessageStateFailureKinds = mutableListOf<String?>()
+
+    override suspend fun updateMessageState(
+        messageId: MessageId,
+        messageState: MessageState,
+        failureKind: String?,
+    ) {
         updateMessageStateCalls += messageId to messageState
-        updateMessage(messageId) { it.copy(messageState = messageState) }
+        updateMessageStateFailureKinds += failureKind
+        updateMessage(messageId) { it.copy(messageState = messageState, failureKind = failureKind) }
         updateMessageStateHook?.invoke(messageId, messageState)
     }
 
@@ -266,6 +275,7 @@ class FakeChatPort(
         generatedMediaPrompts: List<String>,
         transcriptSegments: List<MessageTranscriptSegment>,
         telemetry: List<TurnTelemetry>,
+        failureKind: String?,
     ) {
         persistAllMessageDataCalls += PersistedMessageData(messageId, content, messageState)
         persistAllMessageDataSources += webSearchSources
@@ -294,6 +304,7 @@ class FakeChatPort(
                 thinkingDurationSeconds = thinkingDuration?.toLong(),
                 thinkingRaw = thinkingRaw,
                 messageState = messageState,
+                failureKind = failureKind,
                 webSearchSources = webSearchSources,
             )
         }
@@ -330,7 +341,8 @@ class FakeChatPort(
                     chatId = null,
                     content = snapshot.contentValue(),
                     role = Role.ASSISTANT,
-                    messageState = snapshot.messageState,
+                    messageState = snapshot.persistedStateForFake(),
+                    failureKind = snapshot.failureKindCode ?: snapshot.failureKind?.name,
                     modelType = snapshot.modelType,
                     thinkingStartTime = snapshot.thinkingStartTime,
                     thinkingEndTime = snapshot.thinkingEndTime,
@@ -351,10 +363,22 @@ class FakeChatPort(
             thinkingEndTime = snapshot.thinkingEndTime,
             thinkingDurationSeconds = snapshot.thinkingDurationSeconds,
             thinkingRaw = snapshot.thinkingRaw.ifBlank { null },
-            messageState = snapshot.messageState,
+            messageState = snapshot.persistedStateForFake(),
+            failureKind = snapshot.failureKindCode ?: snapshot.failureKind?.name,
             webSearchSources = snapshot.webSearchSources,
             transcriptSegments = snapshot.transcriptSegments,
         )
+
+    // Mirrors the production persist-point derivation (MessagePersistenceMapper):
+    // a stamped terminal outcome owns the durable state; NotSaved stays PROCESSING.
+    private fun MessageSnapshot.persistedStateForFake(): MessageState {
+        val phase = turnPhase
+        return if (phase is com.browntowndev.enclave.domain.model.chat.TurnPhase.Terminal) {
+            phase.outcome.persistedMessageState()
+        } else {
+            messageState
+        }
+    }
 
     // Mirrors the production delegate: persistTurnMessages stores content
     // sanitized through MessagePersistenceMapper.fromSnapshot.

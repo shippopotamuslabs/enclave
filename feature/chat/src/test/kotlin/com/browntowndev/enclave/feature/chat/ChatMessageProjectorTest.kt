@@ -254,6 +254,53 @@ class ChatMessageProjectorTest {
 
     // ---------------------------------------------------------------------------
 
+    @Test
+    fun `FAILED db row plus stale generating snapshot renders failed terminal never generating`() {
+        val localProjector = ChatMessageProjector()
+        val assistantId = MessageId("assistant")
+        val failedRow =
+            dbMessage(assistantId, state = MessageState.FAILED)
+                .copy(content = Content("partial answer"), failureKind = "BUSY")
+        val staleSnapshot = makeSnapshot(assistantId, "stale live text")
+
+        val result = localProjector.project(listOf(failedRow), staleSnapshot, ActiveChatTurnKey(chatId, assistantId))
+
+        val projected = result.messages.single()
+        assertEquals(MessageState.FAILED, projected.messageState)
+        assertEquals("BUSY", projected.failureKind)
+        assertEquals("partial answer", projected.content.text)
+        assertEquals(
+            com.browntowndev.enclave.domain.model.chat.TurnPhase.Terminal(
+                com.browntowndev.enclave.domain.model.chat.TurnOutcome.Failed(
+                    com.browntowndev.enclave.domain.model.chat.TurnFailureKind.Classified(
+                        ChatInferenceFailureKind.BUSY,
+                    ),
+                ),
+            ),
+            com.browntowndev.enclave.domain.model.chat.resolvedTurnPhase(
+                null,
+                projected.messageState,
+                projected.failureKind,
+            ),
+        )
+    }
+
+    @Test
+    fun `CANCELLED db row wins over stale snapshot and keeps its state`() {
+        val localProjector = ChatMessageProjector()
+        val assistantId = MessageId("assistant")
+        val cancelledRow =
+            dbMessage(assistantId, state = MessageState.CANCELLED).copy(content = Content("kept text"))
+        val staleSnapshot = makeSnapshot(assistantId, "stale live text")
+
+        val result =
+            localProjector.project(listOf(cancelledRow), staleSnapshot, ActiveChatTurnKey(chatId, assistantId))
+
+        val projected = result.messages.single()
+        assertEquals(MessageState.CANCELLED, projected.messageState)
+        assertEquals("kept text", projected.content.text)
+    }
+
     private fun dbMessage(
         id: MessageId,
         createdAt: Long = 1L,
@@ -378,7 +425,8 @@ class ChatMessageProjectorTest {
                             modelType = ModelType.DEFAULT,
                             content = content,
                             thinkingRaw = "",
-                            messageState = MessageState.COMPLETE,
+                            messageState = MessageState.FAILED,
+                            failureKindCode = kind.name,
                             failureErrorCategory =
                                 ChatInferenceErrorCategory.TRANSPORT_FAILURE,
                             failureKind = kind,

@@ -415,7 +415,7 @@ class EnclaveDatabaseMigrationTest {
                 .build()
 
         try {
-            assertEquals(12, db.openHelper.writableDatabase.version)
+            assertEquals(13, db.openHelper.writableDatabase.version)
         } finally {
             db.close()
         }
@@ -893,6 +893,61 @@ class EnclaveDatabaseMigrationTest {
             }
         }
         assertEquals(1, configCount)
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("SCN-MIGRATION-12-13-001")
+    fun scnMigration12To13001_databaseMigration12To13AddsFailureKindAndPreservesRows() {
+        val migratedDb =
+            runMigrationPath(
+                "migration-test-db-12-13",
+                12,
+                listOf(EnclaveDatabaseMigrations.MIGRATION_12_13),
+                targetVersion = 13,
+                seed = { db ->
+                    db.execSQL(
+                        "INSERT INTO chat (id, name, created, last_modified, pinned, pending_sync, updated_at, deleted) " +
+                            "VALUES ('chat-1', 'preserved', 1, 1, 0, 0, 1, 0)",
+                    )
+                    db.execSQL(
+                        "INSERT INTO message (id, chat_id, content, role, message_state, pending_sync, updated_at, deleted) " +
+                            "VALUES ('msg-complete', 'chat-1', 'done', 'ASSISTANT', 'COMPLETE', 0, 7, 0)",
+                    )
+                    db.execSQL(
+                        "INSERT INTO message (id, chat_id, content, role, message_state, pending_sync, updated_at, deleted) " +
+                            "VALUES ('msg-processing', 'chat-1', 'partial', 'ASSISTANT', 'PROCESSING', 0, 8, 0)",
+                    )
+                },
+            )
+
+        assertEquals(13, migratedDb.version)
+        assertTrue(columnNames(migratedDb, "message").contains("failure_kind"))
+
+        var keptState = ""
+        var keptContent = ""
+        var failureKindIsNull = false
+        val cursor =
+            migratedDb.query(
+                "SELECT message_state, content, failure_kind FROM message WHERE id='msg-complete'",
+            )
+        cursor.use {
+            assertTrue(it.moveToFirst())
+            keptState = it.getString(0)
+            keptContent = it.getString(1)
+            failureKindIsNull = it.isNull(2)
+        }
+        assertEquals("COMPLETE", keptState)
+        assertEquals("done", keptContent)
+        assertTrue(failureKindIsNull)
+
+        var processingState = ""
+        val processingCursor =
+            migratedDb.query("SELECT message_state FROM message WHERE id='msg-processing'")
+        processingCursor.use {
+            assertTrue(it.moveToFirst())
+            processingState = it.getString(0)
+        }
+        assertEquals("PROCESSING", processingState)
     }
 
     @Test

@@ -17,11 +17,11 @@ internal object TurnPhaseIndicatorMapper {
         val canStop: Boolean,
     )
 
-    /** Effective phase: stamped phase wins, except a COMPLETE row is terminal. */
+    /** Effective phase: stamped phase wins, except a durable terminal row is terminal. */
     fun effectivePhase(
         phase: TurnPhase?,
         message: Message,
-    ): TurnPhase = resolvedTurnPhase(phase, message.messageState)
+    ): TurnPhase = resolvedTurnPhase(phase, message.messageState, message.failureKind)
 
     fun indicatorStateFor(
         phase: TurnPhase?,

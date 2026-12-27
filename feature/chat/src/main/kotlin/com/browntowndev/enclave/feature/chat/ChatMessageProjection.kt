@@ -163,7 +163,7 @@ internal class ChatMessageProjector {
     ): Boolean =
         (message.id in failedBlankMessageIds && message.content.text.isBlank()) ||
             (message.role != Role.USER &&
-                message.messageState == MessageState.COMPLETE &&
+                message.messageState.isTerminal &&
                 message.id !in activeMessagesMap &&
                 message.content.text.isBlank() &&
                 message.transcriptSegments.all { it.isBlankText() })
@@ -176,7 +176,7 @@ internal class ChatMessageProjector {
         snapshot: MessageSnapshot?,
     ): Message =
         when {
-            dbMessage.messageState == MessageState.COMPLETE ->
+            dbMessage.messageState.isTerminal ->
                 dbMessage.mergeWebSearchSourcesFrom(snapshot)
             snapshot != null ->
                 snapshot.toMessage(chatId = chatId, createdAt = dbMessage.createdAt)
@@ -196,8 +196,8 @@ internal class ChatMessageProjector {
         // A stale non-terminal snapshot for a terminal DB row is ignored
         // entirely (ENC-1194 slice D), notices included.
         val dbRow = dbMessages.firstOrNull { message -> message.id == messageId }
-        if (dbRow?.messageState == MessageState.COMPLETE &&
-            snapshot.messageState != MessageState.COMPLETE
+        if (dbRow?.messageState?.isTerminal == true &&
+            !snapshot.messageState.isTerminal
         ) {
             return
         }
@@ -273,7 +273,7 @@ internal fun projectChatMessages(
  * GENERATING read as PROCESSING until the durable DB row exists.
  */
 private fun MessageSnapshot.toOrphanProjected(chatId: ChatId?): ProjectedMessage {
-    val source = turnPhase ?: messageState.toTurnPhase()
+    val source = turnPhase ?: messageState.toTurnPhase(failureKindCode)
     val display =
         when (source) {
             is TurnPhase.Active ->
@@ -318,7 +318,7 @@ private fun MessageSnapshot.toMessage(
             Content(
                 text = content,
                 pipelineStep = pipelineStep,
-                artifacts = if (messageState == MessageState.COMPLETE) artifacts else emptyList(),
+                artifacts = if (messageState.isTerminal) artifacts else emptyList(),
             ),
         thinkingRaw = thinkingRaw.ifBlank { null },
         thinkingDurationSeconds = thinkingDurationSeconds,
@@ -326,6 +326,7 @@ private fun MessageSnapshot.toMessage(
         thinkingEndTime = thinkingEndTime.takeIf { endTime -> endTime != 0L },
         createdAt = createdAt,
         messageState = messageState,
+        failureKind = failureKindCode ?: failureKind?.name,
         modelType = modelType,
         webSearchSources = webSearchSources,
         transcriptSegments = transcriptSegments,

@@ -1,14 +1,13 @@
 package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.domain.model.chat.Message
-import com.browntowndev.enclave.domain.model.chat.MessageState
 import javax.inject.Inject
 
 /**
  * Merges a database message with an in-flight message.
  *
  * Merge rules:
- * - If dbMessage is COMPLETE → use dbMessage (persisted final state)
+ * - If dbMessage is terminal (COMPLETE/FAILED/CANCELLED) → use dbMessage
  * - Otherwise → use inFlightMessage (has real-time content/state)
  *
  * This is business logic that should live in a use case, not ViewModel.
@@ -43,7 +42,7 @@ class MergeMessagesUseCase
             }
 
             // Both exist - apply merge rules
-            return if (dbMessage.messageState == MessageState.COMPLETE) {
+            return if (dbMessage.messageState.isTerminal) {
                 // DB has the final persisted state, use it
                 dbMessage
             } else {

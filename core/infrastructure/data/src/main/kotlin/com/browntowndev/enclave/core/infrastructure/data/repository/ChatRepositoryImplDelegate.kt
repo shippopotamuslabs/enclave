@@ -29,9 +29,11 @@ internal class ChatRepositoryImplDelegate(
     suspend fun updateMessageState(
         messageId: MessageId,
         messageState: MessageState,
+        failureKind: String? = null,
     ) {
         messageDao.updateMessageState(messageId, messageState)
-        if (messageState == MessageState.COMPLETE) {
+        messageDao.updateFailureKind(messageId, failureKind)
+        if (messageState.isTerminal) {
             messageDao.updateMessageCreatedAt(messageId, System.currentTimeMillis())
         }
         triggerSync()

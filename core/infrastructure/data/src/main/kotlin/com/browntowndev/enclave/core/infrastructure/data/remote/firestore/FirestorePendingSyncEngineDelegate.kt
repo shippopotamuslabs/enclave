@@ -89,6 +89,7 @@ internal class FirestorePendingSyncEngineDelegate(
                     ),
                 "role" to msg.role.name,
                 "message_state" to msg.messageState.name,
+                "failure_kind" to msg.failureKind,
                 "created_at" to msg.createdAt,
                 "model_type" to msg.modelType?.name,
                 "updated_at" to System.currentTimeMillis(),
