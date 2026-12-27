@@ -3,7 +3,7 @@ package com.browntowndev.enclave.core.infrastructure.data.sync
 import android.content.Context
 import androidx.hilt.work.HiltWorker
 import androidx.work.WorkerParameters
-import com.browntowndev.enclave.application.usecase.sync.DownloadStudioMediaFromCloudUseCase
+import com.browntowndev.enclave.application.usecase.sync.DownloadLibraryBlobsFromCloudUseCase
 import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetryCoroutineWorker
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureRecorder
@@ -15,8 +15,8 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 
 /**
- * Thin driving adapter (ENC-522): verifies origin UID, delegates to
- * [DownloadStudioMediaFromCloudUseCase], maps outcome to WorkManager.
+ * Thin driving adapter (ENC-522, generalized ENC-1087): verifies origin UID,
+ * delegates to [DownloadLibraryBlobsFromCloudUseCase], maps outcome to WorkManager.
  * Operation-outcome emission (ENC-842) follows the ENC-834 wrapper
  * pattern: exactly one outcome per invocation.
  */
@@ -28,7 +28,7 @@ class MediaCloudDownloadWorker
     constructor(
         @Assisted context: Context,
         @Assisted params: WorkerParameters,
-        private val downloadStudioMediaFromCloudUseCase: DownloadStudioMediaFromCloudUseCase,
+        private val downloadLibraryBlobsFromCloudUseCase: DownloadLibraryBlobsFromCloudUseCase,
         private val loggingPort: LoggingPort,
         private val userIdProvider: () -> String?,
         private val emitOperationOutcomeUseCase: EmitOperationOutcomeUseCase,
@@ -59,19 +59,19 @@ class MediaCloudDownloadWorker
                 return WorkerRunResult.failure()
             }
 
-            return when (val outcome = downloadStudioMediaFromCloudUseCase(userId)) {
-                DownloadStudioMediaFromCloudUseCase.Outcome.Locked -> {
-                    loggingPort.debug(TAG, "Vault locked; deferring media download")
+            return when (val outcome = downloadLibraryBlobsFromCloudUseCase(userId)) {
+                DownloadLibraryBlobsFromCloudUseCase.Outcome.Locked -> {
+                    loggingPort.debug(TAG, "Vault locked; deferring library download")
                     recorder.recordFailure(OperationErrorType.AUTH_UNAUTHENTICATED, "vault_locked")
                     WorkerRunResult.retry()
                 }
-                DownloadStudioMediaFromCloudUseCase.Outcome.NoWork -> WorkerRunResult.success()
-                DownloadStudioMediaFromCloudUseCase.Outcome.Aborted -> {
-                    loggingPort.warning(TAG, "Aborting media download: auth or vault state changed")
+                DownloadLibraryBlobsFromCloudUseCase.Outcome.NoWork -> WorkerRunResult.success()
+                DownloadLibraryBlobsFromCloudUseCase.Outcome.Aborted -> {
+                    loggingPort.warning(TAG, "Aborting library download: auth or vault state changed")
                     recorder.recordFailure(OperationErrorType.AUTH_UNAUTHENTICATED, "session_aborted")
                     WorkerRunResult.failure()
                 }
-                is DownloadStudioMediaFromCloudUseCase.Outcome.Completed -> {
+                is DownloadLibraryBlobsFromCloudUseCase.Outcome.Completed -> {
                     if (outcome.failures.isNotEmpty()) {
                         outcome.failures.primaryFailureContext()?.let { recorder.recordFailure(it) }
                     }

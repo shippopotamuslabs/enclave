@@ -90,6 +90,17 @@ internal object FirestoreSyncDependencyGraph {
         buildList { if (!albumId.isNullOrBlank()) add(ParentRef("studio_albums", albumId)) }
     }
 
+    private val DOCUMENT_PARENTS: (Map<String, Any?>) -> List<ParentRef> = { source ->
+        val messageId = source["message_id"] as? String
+        val chatId = source["chat_id"] as? String
+        val folderId = source["folder_id"] as? String
+        buildList {
+            if (!chatId.isNullOrBlank()) add(ParentRef("chats", chatId))
+            if (!messageId.isNullOrBlank()) add(ParentRef("messages", messageId))
+            if (!folderId.isNullOrBlank()) add(ParentRef("studio_albums", folderId))
+        }
+    }
+
     private val GRAPH: Map<String, (Map<String, Any?>) -> List<ParentRef>> =
         mapOf(
             "chats" to NO_PARENTS,
@@ -101,7 +112,7 @@ internal object FirestoreSyncDependencyGraph {
             "web_search_sources" to MESSAGE_CHILD_PARENTS,
             "message_transcript_segments" to MESSAGE_CHILD_PARENTS,
             "message_inference_telemetry" to MESSAGE_CHILD_PARENTS,
-            "documents" to MESSAGE_CHILD_PARENTS,
+            "documents" to DOCUMENT_PARENTS,
             "api_credentials" to NO_PARENTS,
             "api_keys" to NO_PARENTS,
             "api_model_configs" to API_MODEL_CONFIG_PARENTS,

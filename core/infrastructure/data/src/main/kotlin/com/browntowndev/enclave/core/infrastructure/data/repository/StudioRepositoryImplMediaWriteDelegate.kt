@@ -130,20 +130,4 @@ internal class StudioRepositoryImplMediaWriteDelegate(
         libraryItemMutationDao.softDeleteByIds(listOf(id))
         triggerSync()
     }
-
-    suspend fun materializeDownloadedMedia(
-        id: String,
-        bytes: ByteArray,
-    ) {
-        val raw = libraryItemDao.getItemById(id) ?: return
-        val plain = SensitiveEntityFieldEncryptors.decrypt(raw, healer, null)
-        val extension = StudioMediaExtensionResolver.extensionFor(plain.mediaType ?: "IMAGE")
-        val file = File(context.filesDir, "studio_synced_$id.$extension")
-        withContext(Dispatchers.IO) {
-            mediaStore.writeEncryptedOrThrow(file, bytes)
-        }
-
-        val updated = plain.copy(localUri = "file://${file.absolutePath}")
-        libraryItemDao.insertItem(SensitiveEntityFieldEncryptors.encrypt(updated, healer))
-    }
 }

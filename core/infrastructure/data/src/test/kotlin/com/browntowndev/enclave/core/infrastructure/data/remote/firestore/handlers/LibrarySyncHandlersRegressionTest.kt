@@ -265,6 +265,36 @@ class LibrarySyncHandlersRegressionTest {
         }
     }
 
+    @Test
+    fun `studio album handler round trips DOCUMENTS folder segment`() =
+        runTest {
+            val encryption = RandomIvAadEncryption()
+            val folderDao = FakeLibraryFolderDao()
+            val ctx = testSyncContext(daos = testFirestoreSyncDaos(libraryFolderDao = folderDao), localEncryption = encryption)
+            val handler = StudioAlbumSyncHandler(ctx)
+            val encryptedName = encryption.encryptString("Reports", AadContext("LibraryFolderEntity", "name", "f-doc").toBytes())
+            val localFolder =
+                com.browntowndev.enclave.core.infrastructure.data.local.LibraryFolderEntity(
+                    id = "f-doc",
+                    name = encryptedName,
+                    segment = "DOCUMENTS",
+                    createdAt = 10L,
+                    updatedAt = 20L,
+                    pendingSync = 1,
+                )
+            val payload = handler.toFirestore(localFolder)
+            assertEquals("DOCUMENTS", payload["segment"])
+
+            val snap =
+                snapshotWith(
+                    collection = "studio_albums",
+                    id = "f-doc",
+                    strings = mapOf("name" to payload["name"] as String, "segment" to "DOCUMENTS"),
+                )
+            val decoded = handler.fromFirestore(snap)!!
+            assertEquals("DOCUMENTS", decoded.segment)
+        }
+
     private fun snapshotWith(
         collection: String,
         id: String,
@@ -311,7 +341,8 @@ class LibrarySyncHandlersRegressionTest {
             aad: ByteArray,
         ): String {
             counter++
-            return "$PREFIX$counter|${aad.decodeToString()}|$plaintext"
+            val aadB64 = java.util.Base64.getEncoder().encodeToString(aad)
+            return "$PREFIX$counter:$aadB64:$plaintext"
         }
 
         override fun decryptString(
@@ -319,10 +350,10 @@ class LibrarySyncHandlersRegressionTest {
             aad: ByteArray,
         ): String {
             require(stored.startsWith(PREFIX)) { "Not encrypted" }
-            val parts = stored.removePrefix(PREFIX).split("|", limit = 3)
+            val parts = stored.removePrefix(PREFIX).split(":", limit = 3)
             require(parts.size == 3) { "Malformed envelope" }
-            val storedAad = parts[1]
-            require(storedAad == aad.decodeToString()) { "AAD mismatch" }
+            val storedAad = java.util.Base64.getDecoder().decode(parts[1])
+            require(storedAad.contentEquals(aad)) { "AAD mismatch" }
             return parts[2]
         }
 

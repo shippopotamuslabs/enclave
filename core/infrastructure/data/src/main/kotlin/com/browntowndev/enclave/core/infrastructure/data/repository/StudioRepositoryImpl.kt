@@ -12,7 +12,6 @@ import com.browntowndev.enclave.core.infrastructure.data.local.LibraryFolderEnti
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemDao
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemMutationDao
-import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemSyncDao
 import com.browntowndev.enclave.core.infrastructure.data.security.EncryptedMediaFileStore
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
@@ -43,7 +42,6 @@ class StudioRepositoryImpl
     constructor(
         private val libraryItemDao: LibraryItemDao,
         private val libraryItemMutationDao: LibraryItemMutationDao,
-        private val libraryItemSyncDao: LibraryItemSyncDao,
         private val libraryFolderDao: LibraryFolderDao,
         private val transactionProvider: TransactionProviderPort,
         private val cleanupDao: CleanupDao,
@@ -284,35 +282,6 @@ class StudioRepositoryImpl
                     ?.toStudioMediaDomain(repairs)
             readRepairApplier.apply(repairs)
             return out
-        }
-
-        override suspend fun getMediaPendingDownload(): List<StudioMediaAsset> {
-            val repairs = mutableListOf<SensitiveRoomReadRepair>()
-            val out =
-                libraryItemSyncDao
-                    .getBySyncStatus(syncStatus = "UPLOADED", segment = "MEDIA", sourceKind = "STUDIO_MEDIA")
-                    .map { it.toStudioMediaDomain(repairs) }
-                    .filter { asset -> !asset.remoteUrl.isNullOrBlank() && !localFileExists(asset.localUri) }
-            readRepairApplier.apply(repairs)
-            return out
-        }
-
-        override suspend fun materializeDownloadedMedia(
-            id: String,
-            bytes: ByteArray,
-        ) {
-            mediaWriteDelegate.materializeDownloadedMedia(id, bytes)
-        }
-
-        private fun localFileExists(localUri: String): Boolean {
-            if (localUri.startsWith("content://")) {
-                return runCatching {
-                    context.contentResolver.openInputStream(android.net.Uri.parse(localUri))?.use { true } ?: false
-                }.getOrDefault(false)
-            }
-            val path = localPath(localUri)
-            if (path.isBlank() || path.startsWith("http")) return false
-            return File(path).exists()
         }
 
         private fun localPath(localUri: String): String = localUri.replace("file://", "")

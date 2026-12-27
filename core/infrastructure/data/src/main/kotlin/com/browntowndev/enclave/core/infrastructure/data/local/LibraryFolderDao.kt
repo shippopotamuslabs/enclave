@@ -65,11 +65,11 @@ interface LibraryFolderDao {
     @Query("DELETE FROM library_folders WHERE id IN (:ids) AND deleted = 1")
     suspend fun purgeDeleted(ids: List<String>)
 
-    @Query("UPDATE library_folders SET pending_sync = 2 WHERE pending_sync = 1 AND segment = :segment")
-    suspend fun claimPendingBySegment(segment: String)
+    @Query("UPDATE library_folders SET pending_sync = 2 WHERE pending_sync = 1")
+    suspend fun claimPendingAll()
 
-    @Query("SELECT * FROM library_folders WHERE pending_sync = 2 AND segment = :segment")
-    suspend fun getClaimedForSyncBySegment(segment: String): List<LibraryFolderEntity>
+    @Query("SELECT * FROM library_folders WHERE pending_sync = 2")
+    suspend fun getClaimedForSyncAll(): List<LibraryFolderEntity>
 
     @Query("UPDATE library_folders SET pending_sync = 0 WHERE id IN (:ids) AND pending_sync = 2")
     suspend fun markSynced(ids: List<String>)

@@ -14,7 +14,7 @@ import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import androidx.work.workDataOf
-import com.browntowndev.enclave.application.usecase.sync.SyncStudioMediaToCloudUseCase
+import com.browntowndev.enclave.application.usecase.sync.SyncLibraryBlobsToCloudUseCase
 import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.local.InMemoryEnclaveDatabaseExtension
@@ -427,9 +427,10 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
             MediaCloudSyncWorker(
                 appContext,
                 workerParameters,
-                SyncStudioMediaToCloudUseCase(
-                    StudioMediaCloudSyncAdapter(
+                SyncLibraryBlobsToCloudUseCase(
+                    LibraryCloudSyncAdapter(
                         appContext,
+                        database.libraryItemDao(),
                         database.libraryItemSyncDao(),
                         EncryptedMediaFileStore(cryptoManager),
                         testSensitiveSelfHealer(localEncryption, loggingPort),

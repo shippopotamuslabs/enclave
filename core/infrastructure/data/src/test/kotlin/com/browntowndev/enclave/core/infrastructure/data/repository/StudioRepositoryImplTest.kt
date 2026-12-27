@@ -84,7 +84,6 @@ class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
             StudioRepositoryImpl(
                 libraryItemDao = libraryItemDao,
                 libraryItemMutationDao = libraryItemMutationDao,
-                libraryItemSyncDao = libraryItemSyncDao,
                 libraryFolderDao = libraryFolderDao,
                 transactionProvider = transactionProvider,
                 cleanupDao = database.cleanupDao(),
@@ -334,93 +333,6 @@ class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
         }
 
     @Test
-    fun `getMediaPendingDownload returns only uploaded rows missing a local file`() =
-        runTest {
-            val localFile = File(filesDir, "present.jpg")
-            localFile.writeText("bytes")
-
-            libraryItemSyncDao.uploadedEntities =
-                listOf(
-                    // Synced down on a fresh device: localUri points at the remote URL, no local file.
-                    LibraryItemEntity(
-                        id = "remote-only",
-                        title = "PCENC:v1:aes-gcm:p",
-                        mimeType = "image/png",
-                        segment = "MEDIA",
-                        sourceKind = "STUDIO_MEDIA",
-                        localUri = "PCENC:v1:aes-gcm:https://storage/users/u/media/remote-only",
-                        prompt = "PCENC:v1:aes-gcm:p",
-                        mediaType = "IMAGE",
-                        remoteUrl = "PCENC:v1:aes-gcm:https://storage/users/u/media/remote-only",
-                        syncStatus = "UPLOADED",
-                    ),
-                    // Source device: bytes already present locally, must be skipped.
-                    LibraryItemEntity(
-                        id = "has-local",
-                        title = "PCENC:v1:aes-gcm:p",
-                        mimeType = "image/png",
-                        segment = "MEDIA",
-                        sourceKind = "STUDIO_MEDIA",
-                        localUri = "PCENC:v1:aes-gcm:file://${localFile.absolutePath}",
-                        prompt = "PCENC:v1:aes-gcm:p",
-                        mediaType = "IMAGE",
-                        remoteUrl = "PCENC:v1:aes-gcm:https://storage/users/u/media/has-local",
-                        syncStatus = "UPLOADED",
-                    ),
-                    // Never uploaded (no remote URL): nothing to download.
-                    LibraryItemEntity(
-                        id = "no-remote",
-                        title = "PCENC:v1:aes-gcm:p",
-                        mimeType = "image/png",
-                        segment = "MEDIA",
-                        sourceKind = "STUDIO_MEDIA",
-                        localUri = "PCENC:v1:aes-gcm:https://storage/users/u/media/no-remote",
-                        prompt = "PCENC:v1:aes-gcm:p",
-                        mediaType = "IMAGE",
-                        remoteUrl = null,
-                        syncStatus = "UPLOADED",
-                    ),
-                )
-
-            val pending = repository.getMediaPendingDownload()
-
-            assertEquals(listOf("remote-only"), pending.map { it.id })
-        }
-
-    @Test
-    fun `materializeDownloadedMedia writes bytes locally and repoints the row without re-uploading`() =
-        runTest {
-            val bytes = "decrypted image".toByteArray()
-            libraryItemDao.getItemByIdOverride =
-                LibraryItemEntity(
-                    id = "media-1",
-                    title = "PCENC:v1:aes-gcm:p",
-                    mimeType = "image/png",
-                    segment = "MEDIA",
-                    sourceKind = "STUDIO_MEDIA",
-                    localUri = "PCENC:v1:aes-gcm:https://storage/users/u/media/media-1",
-                    prompt = "PCENC:v1:aes-gcm:p",
-                    mediaType = "IMAGE",
-                    remoteUrl = "PCENC:v1:aes-gcm:https://storage/users/u/media/media-1",
-                    syncStatus = "UPLOADED",
-                    pendingSync = 0,
-                )
-
-            repository.materializeDownloadedMedia("media-1", bytes)
-
-            val written = File(filesDir, "studio_synced_media-1.png")
-            assertTrue(written.exists())
-            assertTrue(EncryptedMediaFileFormat.isEncrypted(written.readBytes()))
-            assertEquals("decrypted image", repository.readMediaBytes("file://${written.absolutePath}")?.decodeToString())
-
-            val inserted = libraryItemDao.insertCalls.single()
-            assertEquals("media-1", inserted.id)
-            assertEquals("PCENC:v1:aes-gcm:file://${written.absolutePath}", inserted.localUri)
-            assertEquals("UPLOADED", inserted.syncStatus)
-            assertEquals(0, inserted.pendingSync)
-        }
-
-    @Test
     fun `renameAlbum trims name and updates album row`() =
         runTest {
             libraryFolderDao.entities["42"] =
@@ -539,7 +451,6 @@ class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
         StudioRepositoryImpl(
             libraryItemDao = libraryItemDao,
             libraryItemMutationDao = libraryItemMutationDao,
-            libraryItemSyncDao = libraryItemSyncDao,
             libraryFolderDao = libraryFolderDao,
             transactionProvider = transactionProvider,
             cleanupDao = database.cleanupDao(),

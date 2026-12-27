@@ -52,7 +52,6 @@ class FakeStudioPort : StudioPort {
     /** Byte payloads passed to cacheEphemeralMedia, in call order (ENC-28). */
     val cacheEphemeralMediaBytesCalls = mutableListOf<ByteArray>()
 
-    var pendingDownload: List<StudioMediaAsset> = emptyList()
     val mediaBytes = mutableMapOf<String, ByteArray>()
 
     private var nextId = 1
@@ -235,19 +234,6 @@ class FakeStudioPort : StudioPort {
         getMediaByIdCalls += id
         return mediaState.value.firstOrNull { it.id == id }
             ?: ephemeralState.value.firstOrNull { it.id == id }
-    }
-
-    /** Number of [getMediaPendingDownload] calls so far (ENC-28). */
-    var getMediaPendingDownloadCallCount = 0
-        private set
-
-    override suspend fun getMediaPendingDownload(): List<StudioMediaAsset> {
-        getMediaPendingDownloadCallCount++
-        return pendingDownload
-    }
-
-    override suspend fun materializeDownloadedMedia(id: String, bytes: ByteArray) {
-        mediaBytes[id] = bytes
     }
 
     override suspend fun createAlbum(name: String): String {

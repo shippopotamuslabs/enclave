@@ -87,6 +87,12 @@ internal object FirestoreSensitiveFieldRefMapping {
                     "staging_remote_url" to "stagingRemoteUrl",
                     "media_uri" to "mediaUri",
                 ),
+            "documents" to
+                mapOf(
+                    "remote_url" to "remoteUrl",
+                    "remote_preview_url" to "remotePreviewUrl",
+                    "extracted_text" to "extractedText",
+                ),
         )
 
     fun sensitiveFieldRef(

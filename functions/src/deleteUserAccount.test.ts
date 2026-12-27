@@ -213,3 +213,29 @@ describe('deleteUserAccount delegated revocation (ENC-1036 slice 9B)', () => {
         expect(result.inferenceKeyCleanup).to.equal('failed'); expect(authDeleted).to.equal(true); expect(await tombstones.list()).to.deep.equal(['uid-prov']);
     });
 });
+
+describe('deleteUserAccount Library blob purge (ENC-1087)', () => {
+    it('deletes the users/{uid}/ prefix covering library files, previews, and media blobs', async () => {
+        const storedKeys = [
+            'users/uid-lib/library/doc-1',
+            'users/uid-lib/library/doc-1/preview',
+            'users/uid-lib/media/media-1',
+            'users/other/library/doc-2',
+        ];
+        const remaining = [...storedKeys];
+        const prefixes: string[] = [];
+        const deps = baseDeps({
+            deleteStoragePrefix: async (prefix) => {
+                prefixes.push(prefix);
+                for (let i = remaining.length - 1; i >= 0; i -= 1) {
+                    if (remaining[i].startsWith(prefix)) remaining.splice(i, 1);
+                }
+            },
+        });
+
+        await handleDeleteUserAccount('uid-lib', deps);
+
+        expect(prefixes).to.include('users/uid-lib/');
+        expect(remaining).to.deep.equal(['users/other/library/doc-2']);
+    });
+});

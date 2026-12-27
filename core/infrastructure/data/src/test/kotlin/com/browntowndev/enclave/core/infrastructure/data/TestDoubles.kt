@@ -1029,6 +1029,19 @@ class FakeLibraryItemMutationDao(
 class FakeLibraryItemSyncDao(
     val store: FakeLibraryItemStore = FakeLibraryItemStore(),
 ) : LibraryItemSyncDao {
+    override suspend fun claimPendingBySegment(segment: String) {
+        store.itemsById.values
+            .filter { it.pendingSync == 1 && it.segment == segment }
+            .forEach { store.put(it.copy(pendingSync = 2)) }
+    }
+
+    override suspend fun getClaimedForSyncBySegment(segment: String): List<LibraryItemEntity> =
+        if (store.itemsById.isEmpty()) {
+            store.claimedForSyncResult.filter { it.segment == segment }
+        } else {
+            store.itemsById.values.filter { it.pendingSync == 2 && it.segment == segment }
+        }
+
     override suspend fun claimPendingBySegmentAndSource(
         segment: String,
         sourceKind: String,
@@ -1058,6 +1071,14 @@ class FakeLibraryItemSyncDao(
         }
     }
 
+    override suspend fun getAllBySyncStatus(syncStatus: String): List<LibraryItemEntity> =
+        store.itemsById.values.filter { it.syncStatus == syncStatus && !it.deleted }
+
+    override suspend fun getUploadedWithPreviewMissingRemote(): List<LibraryItemEntity> =
+        store.itemsById.values.filter {
+            it.syncStatus == "UPLOADED" && !it.deleted && it.previewUri != null && it.remotePreviewUrl == null
+        }
+
     override suspend fun getBySyncStatus(
         syncStatus: String,
         segment: String,
@@ -1068,6 +1089,11 @@ class FakeLibraryItemSyncDao(
                 it.segment == segment &&
                 it.sourceKind == sourceKind &&
                 !it.deleted
+        }
+
+    override suspend fun getAllPendingDeletions(): List<LibraryItemEntity> =
+        store.itemsById.values.filter {
+            it.deleted && it.syncStatus != "DELETED" && it.syncStatus != "LOCAL_ONLY"
         }
 
     override suspend fun getPendingDeletions(
@@ -1097,11 +1123,13 @@ class FakeLibraryItemSyncDao(
         id: String,
         remoteUrl: String,
         updatedAt: Long,
+        remotePreviewUrl: String?,
     ) {
         store.itemsById[id]?.let {
             store.put(
                 it.copy(
                     remoteUrl = remoteUrl,
+                    remotePreviewUrl = remotePreviewUrl ?: it.remotePreviewUrl,
                     stagingRemoteUrl = null,
                     syncStatus = "UPLOADED",
                     pendingSync = 1,
@@ -1109,6 +1137,30 @@ class FakeLibraryItemSyncDao(
                 ),
             )
         }
+    }
+
+    override suspend fun markPreviewUploaded(
+        id: String,
+        remotePreviewUrl: String,
+        updatedAt: Long,
+    ) {
+        store.itemsById[id]?.let {
+            store.put(it.copy(remotePreviewUrl = remotePreviewUrl, pendingSync = 1, updatedAt = updatedAt))
+        }
+    }
+
+    override suspend fun updateLocalUri(
+        id: String,
+        localUri: String,
+    ) {
+        store.itemsById[id]?.let { store.put(it.copy(localUri = localUri)) }
+    }
+
+    override suspend fun updatePreviewUri(
+        id: String,
+        previewUri: String,
+    ) {
+        store.itemsById[id]?.let { store.put(it.copy(previewUri = previewUri)) }
     }
 
     override suspend fun markUploadFailed(
@@ -1668,17 +1720,17 @@ class FakeLibraryFolderDao : LibraryFolderDao {
         publish()
     }
 
-    override suspend fun claimPendingBySegment(segment: String) {
+    override suspend fun claimPendingAll() {
         foldersById.values
-            .filter { it.pendingSync == 1 && it.segment == segment }
+            .filter { it.pendingSync == 1 }
             .forEach { put(it.copy(pendingSync = 2)) }
     }
 
-    override suspend fun getClaimedForSyncBySegment(segment: String): List<LibraryFolderEntity> =
+    override suspend fun getClaimedForSyncAll(): List<LibraryFolderEntity> =
         if (foldersById.isEmpty()) {
-            claimedForSyncResult.filter { it.segment == segment }
+            claimedForSyncResult
         } else {
-            foldersById.values.filter { it.pendingSync == 2 && it.segment == segment }
+            foldersById.values.filter { it.pendingSync == 2 }
         }
 
     override suspend fun markSynced(ids: List<String>) {

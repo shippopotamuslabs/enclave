@@ -4,13 +4,13 @@ import com.browntowndev.enclave.application.port.cloud.CloudStoragePort
 import com.browntowndev.enclave.application.port.inference.EmbeddingRegenerationEnqueuePort
 import com.browntowndev.enclave.application.port.inference.EmbeddingRegenerationStorePort
 import com.browntowndev.enclave.application.port.profile.ProfileAnalysisRunnerPort
+import com.browntowndev.enclave.application.port.repository.LibraryCloudSyncPort
 import com.browntowndev.enclave.application.port.repository.MessageFileCloudSyncPort
-import com.browntowndev.enclave.application.port.repository.StudioMediaCloudSyncPort
 import com.browntowndev.enclave.core.infrastructure.data.sync.EmbeddingRegenerationEnqueueAdapter
 import com.browntowndev.enclave.core.infrastructure.data.sync.EmbeddingRegenerationStoreAdapter
 import com.browntowndev.enclave.core.infrastructure.data.sync.FirebaseCloudStorageAdapter
+import com.browntowndev.enclave.core.infrastructure.data.sync.LibraryCloudSyncAdapter
 import com.browntowndev.enclave.core.infrastructure.data.sync.MessageFileCloudSyncAdapter
-import com.browntowndev.enclave.core.infrastructure.data.sync.StudioMediaCloudSyncAdapter
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -29,7 +29,7 @@ object DataSyncProvidesModule {
 
     @Provides
     @Singleton
-    fun provideStudioMediaCloudSyncPort(adapter: StudioMediaCloudSyncAdapter): StudioMediaCloudSyncPort = adapter
+    fun provideLibraryCloudSyncPort(adapter: LibraryCloudSyncAdapter): LibraryCloudSyncPort = adapter
 
     @Provides
     @Singleton

@@ -247,7 +247,6 @@ class PortToFakeKonsistTest {
                 "com.browntowndev.enclave.application.port.media.VoiceChatAudioRoutePort",
                 "com.browntowndev.enclave.application.port.profile.ProfileExportStoragePort",
                 "com.browntowndev.enclave.application.port.repository.MessageFileCloudSyncPort",
-                "com.browntowndev.enclave.application.port.repository.StudioMediaCloudSyncPort",
                 "com.browntowndev.enclave.application.port.telemetry.TelemetryUploadPort",
             )
     }

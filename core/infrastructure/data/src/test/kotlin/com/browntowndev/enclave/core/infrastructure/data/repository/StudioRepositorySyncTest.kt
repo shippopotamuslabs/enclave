@@ -58,7 +58,6 @@ class StudioRepositorySyncTest {
             StudioRepositoryImpl(
                 libraryItemDao = libraryItemDao,
                 libraryItemMutationDao = libraryItemMutationDao,
-                libraryItemSyncDao = libraryItemSyncDao,
                 libraryFolderDao = libraryFolderDao,
                 transactionProvider = transactionProvider,
                 cleanupDao = FakeCleanupDao(),

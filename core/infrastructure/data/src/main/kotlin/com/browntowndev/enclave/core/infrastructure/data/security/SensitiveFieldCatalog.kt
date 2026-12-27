@@ -72,7 +72,7 @@ class StaticSensitiveFieldCatalog : SensitiveFieldCatalog {
                 // Legacy Firestore wire AAD owners retained until ENC-1087 migrates sync collections.
                 "StudioAlbumEntity" to listOf("name"),
                 "StudioMediaEntity" to listOf("prompt", "mediaUri", "remoteUrl", "remoteThumbnailUrl", "stagingRemoteUrl"),
-                "DocumentEntity" to listOf("json", "title", "author"),
+                "DocumentEntity" to listOf("json", "title", "author", "remoteUrl", "remotePreviewUrl", "extractedText"),
                 "ProfileCorpusConversationEntity" to listOf("title", "embeddingSeedText"),
                 "ProfileCorpusMessageEntity" to listOf("content"),
                 "ProfileFindingsEntity" to listOf("content"),
@@ -136,7 +136,7 @@ class StaticSensitiveFieldCatalog : SensitiveFieldCatalog {
                 "api_credentials" to setOf("display_name", "base_url"),
                 "studio_albums" to setOf("name"),
                 "studio_gallery" to setOf("prompt", "media_uri", "remote_url", "remote_thumbnail_url", "staging_remote_url"),
-                "documents" to setOf("json", "title", "author"),
+                "documents" to setOf("json", "title", "author", "remote_url", "remote_preview_url", "extracted_text"),
             )
     }
 }

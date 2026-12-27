@@ -11,6 +11,8 @@ import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.Firest
 import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
 import com.browntowndev.enclave.core.infrastructure.data.sync.CloudSyncTrigger
 import com.browntowndev.enclave.core.infrastructure.data.sync.EmbeddingRegenerationCoordinator
+import com.browntowndev.enclave.core.infrastructure.data.sync.LIBRARY_FILES_DIR
+import com.browntowndev.enclave.core.infrastructure.data.sync.LIBRARY_PREVIEWS_DIR
 import com.browntowndev.enclave.core.infrastructure.data.sync.SearchToolSettingsSyncQueue
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -59,6 +61,8 @@ class CleanupRepositoryImpl
 
         private fun deleteLocalMediaFiles() {
             File(context.filesDir, "chat-images").deleteRecursively()
+            File(context.filesDir, LIBRARY_FILES_DIR).deleteRecursively()
+            File(context.filesDir, LIBRARY_PREVIEWS_DIR).deleteRecursively()
             context.filesDir
                 .listFiles()
                 ?.filter { it.name.startsWith("studio_") }
