@@ -21,6 +21,8 @@ import kotlinx.coroutines.channels.ProducerScope
 
 private const val TAG = "LiteRtInferenceService"
 
+private class LiteRtSteerInterrupt : RuntimeException()
+
 internal class LiteRtTurnState {
     var isThinking = false
     val accumulatedThought = StringBuilder()
@@ -106,16 +108,75 @@ internal class LiteRtTurnRunner(
         captureContext: InferenceTelemetrySupport.CaptureContext?,
     ) {
         val timing = telemetrySupport?.let { InferenceTurnTiming() }
-        LiteRtSteerSession(
+        val session = LiteRtSteerSession(
             feed = steerFeed, emitOperationOutcome = emitOperationOutcome,
-            conversationManager = conversationManager, loggingPort = loggingPort,
-        ).run(
-            runner = this, prompt = prompt,
-            turn = LiteRtOpenTurn(
-                scope = scope, options = options, targetModelType = targetModelType,
-                state = state, captureContext = captureContext, timing = timing,
-            ),
+            conversationManager = conversationManager,
         )
+        val turn = LiteRtOpenTurn(
+            scope = scope, options = options, targetModelType = targetModelType,
+            state = state, captureContext = captureContext, timing = timing,
+        )
+        var nextPrompt = prompt
+        var conversation = conversationManager.getConversation(targetModelType, options) {
+            scope.send(InferenceEvent.EngineLoading(targetModelType))
+        }
+        scope.send(InferenceEvent.Processing(targetModelType))
+        if (BuildConfig.DEBUG) {
+            loggingPort.debug(TAG, "Sending prompt promptChars=${prompt.length} modelType=$targetModelType")
+        }
+        var stripImages = false
+        var steering = true
+        while (steering) {
+            val resumed = if (!collectUntilSteer(session, conversation, nextPrompt, turn, stripImages)) {
+                null
+            } else {
+                session.resume(turn, prompt)
+            }
+            nextPrompt = resumed?.envelope ?: nextPrompt
+            conversation = resumed?.conversation ?: conversation
+            if (resumed != null) stripImages = true
+            steering = resumed != null
+        }
+        emitLiteRtTurnTelemetry(
+            scope = scope, conversation = conversation, state = state, prompt = prompt,
+            options = options, timing = timing, captureContext = captureContext,
+            targetModelType = targetModelType,
+        )
+        scope.send(InferenceEvent.Finished(targetModelType))
+    }
+
+    private suspend fun collectUntilSteer(
+        session: LiteRtSteerSession,
+        conversation: OnDeviceConversationPort,
+        prompt: String,
+        turn: LiteRtOpenTurn,
+        stripImages: Boolean,
+    ): Boolean {
+        var steerStop = false
+        val options = if (!stripImages) turn.options else turn.options.copy(imageUris = emptyList())
+        return try {
+            conversation.sendMessageAsync(prompt, options).collect { response ->
+                handleConversationResponse(
+                    scope = turn.scope, response = response, state = turn.state,
+                    timing = turn.timing, targetModelType = turn.targetModelType,
+                )
+                if (!session.cancel(conversation, turn.options)) return@collect
+                steerStop = true
+                throw LiteRtSteerInterrupt()
+            }
+            flushed(turn, resume = false)
+        } catch (_: LiteRtSteerInterrupt) {
+            flushed(turn, resume = true)
+        } catch (cancelled: CancellationException) {
+            if (!steerStop) throw cancelled
+            flushed(turn, resume = true)
+        }
+    }
+
+    private suspend fun flushed(turn: LiteRtOpenTurn, resume: Boolean): Boolean {
+        flushRemainingBuffer(turn.scope, turn.state, turn.targetModelType)
+        if (resume) turn.state.isThinking = false
+        return resume
     }
 
     internal suspend fun resetLiteRtEngineForRetry() {
