@@ -75,26 +75,261 @@ export function extractShareIdFromRequest(req: ShareHttpRequest): string | null 
     return last && last !== 'share' ? last.split('?')[0] : null;
 }
 
-export function renderShareNotFoundPage(nonce: string): string {
+// Design roles come from the Gospels semantic color table
+// (contracts/gospel/design/colors.md). Values are named per mode in that
+// table; do not derive one mode from the other.
+const SHARE_PAGE_CSS = `
+:root {
+    color-scheme: light;
+    --bg-base: #F4F4F8;
+    --bg-subtle: #ECECF1;
+    --surface-1: #FFFFFF;
+    --surface-2: #EFEFF4;
+    --border-default: #C6C7D1;
+    --border-subtle: #E2E2EA;
+    --text-primary: #1B1C22;
+    --text-secondary: #494B5C;
+    --text-tertiary: #63667A;
+    --accent-base: #5457E8;
+    --accent-hover: #4849D6;
+    --accent-active: #3739B8;
+    --accent-border-subtle: #7A7CFF;
+    --accent-deep: #2F31A0;
+    --accent-muted-bg: rgba(84, 87, 232, 0.12);
+    --on-accent: #FFFFFF;
+    --on-accent-active: #FFFFFF;
+    --code-text: #2F31A0;
+    --danger: #C02E3A;
+    --card-shadow: 0 1px 2px rgba(27, 28, 34, 0.05), 0 8px 24px rgba(27, 28, 34, 0.07);
+}
+@media (prefers-color-scheme: dark) {
+    :root {
+        color-scheme: dark;
+        --bg-base: #0D0E11;
+        --bg-subtle: #111216;
+        --surface-1: #181A20;
+        --surface-2: #1F222A;
+        --border-default: #2A2E39;
+        --border-subtle: #20222E;
+        --text-primary: #EDEEF0;
+        --text-secondary: #A1A5B0;
+        --text-tertiary: #858994;
+        --accent-base: #7A7CFF;
+        --accent-hover: #8D8FFF;
+        --accent-active: #5F62B9;
+        --accent-border-subtle: #4B4EBF;
+        --accent-deep: #3B3BAA;
+        --accent-muted-bg: rgba(122, 124, 255, 0.15);
+        --on-accent: #0D0E11;
+        --on-accent-active: #FFFFFF;
+        --code-text: #C5C7DD;
+        --danger: #E07A7A;
+        --card-shadow: none;
+    }
+}
+* { box-sizing: border-box; }
+body {
+    background-color: var(--bg-base);
+    color: var(--text-primary);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    margin: 0;
+    padding: 0 20px 64px;
+    -webkit-font-smoothing: antialiased;
+}
+.page { max-width: 720px; margin: 0 auto; }
+.site-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 24px 0 16px;
+    border-bottom: 1px solid var(--border-subtle);
+}
+.brand { display: flex; align-items: center; gap: 12px; }
+.brand-mark {
+    width: 36px; height: 36px;
+    border-radius: 10px;
+    background-color: var(--accent-base);
+    color: var(--on-accent);
+    font-size: 1.15rem; font-weight: 600;
+    display: flex; align-items: center; justify-content: center;
+    flex: none;
+}
+.wordmark { font-size: 1.3rem; font-weight: 600; letter-spacing: -0.01em; }
+.page-label {
+    font-size: 0.8rem; font-weight: 600;
+    letter-spacing: 0.06em;
+    color: var(--text-tertiary);
+    white-space: nowrap;
+}
+.privacy-note { color: var(--text-secondary); font-size: 0.95rem; line-height: 1.6; margin: 20px 0 8px; }
+main { padding-top: 24px; }
+.status { color: var(--text-tertiary); text-align: center; padding: 48px 0; }
+.message { margin-bottom: 40px; }
+.role-label {
+    font-size: 0.78rem; font-weight: 600;
+    letter-spacing: 0.06em;
+    color: var(--text-tertiary);
+    margin-bottom: 8px;
+}
+.user-message { width: 88%; margin-left: auto; }
+.user-message .role-label { text-align: right; }
+.user-message .content {
+    background-color: var(--surface-1);
+    border: 1px solid var(--border-default);
+    border-radius: 18px;
+    padding: 20px 24px;
+    box-shadow: var(--card-shadow);
+}
+.assistant-message .content { padding: 0 4px; }
+.content { line-height: 1.7; font-size: 1.05rem; font-weight: 400; overflow-wrap: break-word; }
+.content p { margin: 0 0 16px; }
+.content p:last-child { margin-bottom: 0; }
+.content h1, .content h2, .content h3, .content h4, .content h5, .content h6 { line-height: 1.3; font-weight: 600; margin: 28px 0 12px; }
+.content h1 { font-size: 1.55rem; }
+.content h2 { font-size: 1.35rem; }
+.content h3 { font-size: 1.18rem; }
+.content h4, .content h5, .content h6 { font-size: 1.05rem; }
+.content ul, .content ol { margin: 0 0 16px; padding-left: 24px; }
+.content li { margin-bottom: 6px; }
+.content li > ul, .content li > ol { margin: 6px 0 0; }
+.content li.task { list-style: none; margin-left: -24px; }
+.content li.task input { margin-right: 8px; accent-color: var(--accent-base); }
+.content strong { font-weight: 600; }
+.content a { color: var(--accent-base); text-underline-offset: 3px; }
+.content a:hover { color: var(--accent-hover); }
+.content hr { border: none; border-top: 1px solid var(--border-default); margin: 28px 0; }
+.content blockquote {
+    border-left: 3px solid var(--accent-border-subtle);
+    padding-left: 16px;
+    margin: 0 0 16px;
+    color: var(--text-secondary);
+}
+.content code {
+    font-family: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    font-size: 0.88em;
+    color: var(--code-text);
+    background-color: var(--surface-2);
+    padding: 2px 6px;
+    border-radius: 6px;
+}
+.code-block { margin: 0 0 16px; }
+.code-head {
+    font-family: ui-monospace, "SFMono-Regular", Consolas, Menlo, monospace;
+    font-size: 0.75rem;
+    letter-spacing: 0.04em;
+    color: var(--text-tertiary);
+    background-color: var(--surface-2);
+    border: 1px solid var(--border-subtle);
+    border-bottom: none;
+    border-radius: 12px 12px 0 0;
+    padding: 8px 16px;
+}
+.content pre {
+    background-color: var(--bg-subtle);
+    border: 1px solid var(--border-subtle);
+    border-radius: 12px;
+    padding: 16px;
+    overflow-x: auto;
+    margin: 0;
+}
+.code-block pre { border-radius: 0 0 12px 12px; }
+.content > pre { margin-bottom: 16px; }
+.content pre code { color: var(--text-primary); background-color: transparent; padding: 0; font-size: 0.88rem; line-height: 1.6; }
+.table-wrap { overflow-x: auto; margin: 0 0 16px; }
+.content table { border-collapse: collapse; width: 100%; font-size: 0.95rem; }
+.content th, .content td { border: 1px solid var(--border-subtle); padding: 8px 12px; text-align: left; vertical-align: top; }
+.content th { background-color: var(--surface-2); font-weight: 600; }
+.shared-image { width: 100%; border-radius: 12px; margin-bottom: 16px; border: 1px solid var(--border-subtle); display: block; }
+.file-attachments { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.file-pill {
+    background-color: var(--surface-2);
+    color: var(--text-secondary);
+    padding: 6px 14px;
+    border-radius: 999px;
+    font-size: 0.88rem;
+    border: 1px solid var(--border-subtle);
+}
+.error-box {
+    background-color: var(--surface-1);
+    border: 1px solid var(--border-default);
+    border-radius: 16px;
+    box-shadow: var(--card-shadow);
+    padding: 32px;
+    text-align: left;
+    margin-top: 24px;
+}
+.error-title { color: var(--danger); font-weight: 600; font-size: 1.15rem; margin: 0 0 8px; }
+.error-box p { color: var(--text-secondary); line-height: 1.6; margin: 0; }
+.site-footer { margin-top: 56px; padding-top: 32px; border-top: 1px solid var(--border-subtle); text-align: center; }
+.button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 48px;
+    min-width: 220px;
+    padding: 12px 32px;
+    background-color: var(--accent-base);
+    color: var(--on-accent);
+    text-align: center;
+    text-decoration: none;
+    border-radius: 999px;
+    font-weight: 600;
+    font-size: 1rem;
+    transition: background-color 0.15s ease;
+}
+.button:hover { background-color: var(--accent-hover); }
+.button:active { background-color: var(--accent-active); color: var(--on-accent-active); }
+.button:focus-visible, .content a:focus-visible { outline: 3px solid var(--accent-base); outline-offset: 2px; }
+.footer-note { color: var(--text-tertiary); font-size: 0.88rem; margin: 20px 0 0; }
+.notfound { padding-top: 64px; }
+@media (max-width: 600px) {
+    body { padding: 0 16px 48px; }
+    .user-message { width: 94%; }
+    .user-message .content { padding: 16px 20px; }
+    .button { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .button { transition: none; }
+}
+`;
+
+function renderPageShell(title: string, nonce: string, bodyHtml: string): string {
     return `<!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Link Expired - Enclave</title>
-    <style nonce="${escapeHtmlAttr(nonce)}">
-        body { background-color: #18181B; color: #E4E4E7; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; text-align: center; padding-top: 100px; }
-        h1 { color: #F4A361; font-weight: 900; text-shadow: 3px 3px 0px #000000; font-size: 2.5em; letter-spacing: -1px; }
-        a { display: inline-block; margin-top: 30px; padding: 16px 32px; background-color: #F4A361; color: #18181B; text-decoration: none; border-radius: 8px; font-weight: 900; font-size: 1.1em; text-transform: uppercase; border: 2px solid #18181B; box-shadow: 6px 6px 0px #000000; transition: transform 0.1s, box-shadow 0.1s; }
-        a:active { transform: translate(4px, 4px); box-shadow: 2px 2px 0px #000000; }
-    </style>
+    <meta name="color-scheme" content="light dark">
+    <title>${escapeHtmlAttr(title)}</title>
+    <style nonce="${escapeHtmlAttr(nonce)}">${SHARE_PAGE_CSS}</style>
 </head>
 <body>
-    <h1>Shared chat not found</h1>
-    <p>It may have expired (7-day limit).</p>
-    <a href="https://${APP_DOMAIN}">Download Enclave</a>
+    <div class="page">
+        <header class="site-header">
+            <div class="brand"><div class="brand-mark" aria-hidden="true">E</div><div class="wordmark">Enclave</div></div>
+            <div class="page-label">Shared chat</div>
+        </header>
+${bodyHtml}
+    </div>
 </body>
 </html>`;
+}
+
+export function renderShareNotFoundPage(nonce: string): string {
+    return renderPageShell(
+        'Shared chat not found - Enclave',
+        nonce,
+        `        <main class="notfound">
+            <div class="error-box">
+                <p class="error-title">Shared chat not found</p>
+                <p>This link points to a shared chat that has expired or never existed. Shared chats expire 7 days after they are created. Ask the sender for a new link, or open the chat in the app.</p>
+            </div>
+        </main>
+        <footer class="site-footer">
+            <a class="button" href="https://${APP_DOMAIN}">Download Enclave</a>
+        </footer>`,
+    );
 }
 
 const CLIENT_SHARE_SCRIPT = `(() => {
@@ -159,12 +394,124 @@ const CLIENT_SHARE_SCRIPT = `(() => {
         if (lastIndex < text.length) parent.appendChild(document.createTextNode(text.slice(lastIndex)));
     }
 
+    function splitTableRow(line) {
+        let text = line.trim();
+        if (text.startsWith('|')) text = text.slice(1);
+        if (text.endsWith('|') && !text.endsWith('\\\\|')) text = text.slice(0, -1);
+        const cells = [];
+        let current = '';
+        let inCode = false;
+        for (let c = 0; c < text.length; c += 1) {
+            const ch = text[c];
+            if (ch === '\\\\' && text[c + 1] === '|') { current += '|'; c += 1; continue; }
+            if (ch === '\`') { inCode = !inCode; current += ch; continue; }
+            if (ch === '|' && !inCode) { cells.push(current.trim()); current = ''; continue; }
+            current += ch;
+        }
+        cells.push(current.trim());
+        return cells;
+    }
+
+    function isTableSeparator(line) {
+        if (!line || !line.includes('-')) return false;
+        const cells = splitTableRow(line);
+        return cells.length > 0 && cells.every((cell) => /^:?-+:?$/.test(cell));
+    }
+
+    function renderListInto(container, lines, start) {
+        const itemRe = /^(\\s*)([-*+]|\\d+\\.)\\s+(.*)$/;
+        const stack = [];
+        let i = start;
+        let match;
+        while (i < lines.length && (match = itemRe.exec(lines[i])) !== null) {
+            const indent = match[1].length;
+            const ordered = /^\\d/.test(match[2]);
+            let itemText = match[3];
+            while (stack.length > 0 && stack[stack.length - 1].indent > indent) stack.pop();
+            if (stack.length > 0 && stack[stack.length - 1].indent === indent && stack[stack.length - 1].ordered !== ordered) stack.pop();
+            if (stack.length === 0 || stack[stack.length - 1].indent < indent) {
+                const listEl = document.createElement(ordered ? 'ol' : 'ul');
+                if (stack.length > 0 && stack[stack.length - 1].lastLi) {
+                    stack[stack.length - 1].lastLi.appendChild(listEl);
+                } else {
+                    container.appendChild(listEl);
+                }
+                stack.push({ indent: indent, ordered: ordered, listEl: listEl, lastLi: null });
+            }
+            const top = stack[stack.length - 1];
+            const li = document.createElement('li');
+            const taskMatch = itemText.match(/^\\[([ xX])\\]\\s+(.*)$/);
+            if (taskMatch) {
+                li.className = 'task';
+                const checkbox = document.createElement('input');
+                checkbox.setAttribute('type', 'checkbox');
+                checkbox.setAttribute('disabled', '');
+                if (taskMatch[1].toLowerCase() === 'x') checkbox.setAttribute('checked', '');
+                li.appendChild(checkbox);
+                itemText = taskMatch[2];
+            }
+            appendInlineNodes(li, itemText);
+            top.listEl.appendChild(li);
+            top.lastLi = li;
+            i += 1;
+        }
+        return i;
+    }
+
+    function blockStartsAt(lines, idx) {
+        const line = lines[idx];
+        if (/^\\s*\`\`\`/.test(line)) return 'fence';
+        if (/^(#{1,6})\\s+/.test(line)) return 'heading';
+        if (/^(\\s*[-*_]){3,}\\s*$/.test(line)) return 'hr';
+        if (/^>\\s?/.test(line)) return 'quote';
+        if (line.trim().startsWith('|') && idx + 1 < lines.length && isTableSeparator(lines[idx + 1])) return 'table';
+        if (/^\\s*([-*+]|\\d+\\.)\\s+/.test(line)) return 'list';
+        return null;
+    }
+
+    function renderTableInto(container, lines, start) {
+        const headerCells = splitTableRow(lines[start]);
+        let i = start + 2;
+        const rows = [];
+        while (i < lines.length && lines[i].trim().startsWith('|')) { rows.push(splitTableRow(lines[i])); i += 1; }
+        const wrap = document.createElement('div');
+        wrap.className = 'table-wrap';
+        const table = document.createElement('table');
+        const thead = document.createElement('thead');
+        const headRow = document.createElement('tr');
+        for (const cell of headerCells) {
+            const th = document.createElement('th');
+            appendInlineNodes(th, cell);
+            headRow.appendChild(th);
+        }
+        thead.appendChild(headRow);
+        table.appendChild(thead);
+        const tbody = document.createElement('tbody');
+        for (const row of rows) {
+            const tr = document.createElement('tr');
+            for (const cell of row) {
+                const td = document.createElement('td');
+                appendInlineNodes(td, cell);
+                tr.appendChild(td);
+            }
+            tbody.appendChild(tr);
+        }
+        table.appendChild(tbody);
+        wrap.appendChild(table);
+        container.appendChild(wrap);
+        return i;
+    }
+
     function renderMarkdownInto(container, markdownText) {
         const lines = String(markdownText || '').replace(/\\r\\n?/g, '\\n').split('\\n');
         let i = 0;
         while (i < lines.length) {
             const line = lines[i];
-            if (/^\\s*\`\`\`/.test(line)) {
+            if (!line.trim()) { i += 1; continue; }
+            const kind = blockStartsAt(lines, i);
+            if (kind === 'fence') {
+                const rawLang = (line.match(/^\\s*\`\`\`\\s*(.+?)\\s*$/) || [])[1] || '';
+                const lang = /^[A-Za-z0-9#+.-]+$/.test(rawLang) ? rawLang : '';
                 i += 1;
                 const codeLines = [];
                 while (i < lines.length && !/^\\s*\`\`\`/.test(lines[i])) { codeLines.push(lines[i]); i += 1; }
@@ -173,51 +520,57 @@ const CLIENT_SHARE_SCRIPT = `(() => {
                 const code = document.createElement('code');
                 code.textContent = codeLines.join('\\n');
                 pre.appendChild(code);
-                container.appendChild(pre);
+                if (lang) {
+                    const wrap = document.createElement('div');
+                    wrap.className = 'code-block';
+                    const head = document.createElement('div');
+                    head.className = 'code-head';
+                    head.textContent = lang;
+                    wrap.appendChild(head);
+                    wrap.appendChild(pre);
+                    container.appendChild(wrap);
+                } else {
+                    container.appendChild(pre);
+                }
                 continue;
             }
-            if (!line.trim()) { i += 1; continue; }
-            const headingMatch = line.match(/^(#{1,6})\\s+(.*)$/);
-            if (headingMatch) {
+            if (kind === 'heading') {
+                const headingMatch = line.match(/^(#{1,6})\\s+(.*)$/);
                 const heading = document.createElement('h' + headingMatch[1].length);
                 appendInlineNodes(heading, headingMatch[2]);
                 container.appendChild(heading);
                 i += 1;
                 continue;
             }
-            if (/^(\\s*[-*_]){3,}\\s*$/.test(line)) { container.appendChild(document.createElement('hr')); i += 1; continue; }
-            if (/^>\\s?/.test(line)) {
+            if (kind === 'hr') { container.appendChild(document.createElement('hr')); i += 1; continue; }
+            if (kind === 'quote') {
                 const bq = document.createElement('blockquote');
-                const qLines = [];
-                while (i < lines.length && /^>\\s?/.test(lines[i])) { qLines.push(lines[i].replace(/^>\\s?/, '')); i += 1; }
-                const p = document.createElement('p');
-                appendInlineNodes(p, qLines.join('\\n'));
-                bq.appendChild(p);
+                const groups = [[]];
+                while (i < lines.length && /^>\\s?/.test(lines[i])) {
+                    const qText = lines[i].replace(/^>\\s?/, '');
+                    if (qText.trim()) groups[groups.length - 1].push(qText);
+                    else groups.push([]);
+                    i += 1;
+                }
+                for (const group of groups) {
+                    if (!group.length) continue;
+                    const p = document.createElement('p');
+                    appendInlineNodes(p, group.join(' '));
+                    bq.appendChild(p);
+                }
                 container.appendChild(bq);
                 continue;
             }
-            if (/^\\s*[-*+]\\s+/.test(line) || /^\\s*\\d+\\.\\s+/.test(line)) {
-                const isOrdered = /^\\s*\\d+\\.\\s+/.test(line);
-                const listEl = document.createElement(isOrdered ? 'ol' : 'ul');
-                const itemRe = isOrdered ? /^\\s*\\d+\\.\\s+/ : /^\\s*[-*+]\\s+/;
-                while (i < lines.length && itemRe.test(lines[i])) {
-                    const li = document.createElement('li');
-                    appendInlineNodes(li, lines[i].replace(itemRe, ''));
-                    listEl.appendChild(li);
-                    i += 1;
-                }
-                container.appendChild(listEl);
-                continue;
-            }
+            if (kind === 'table') { i = renderTableInto(container, lines, i); continue; }
+            if (kind === 'list') { i = renderListInto(container, lines, i); continue; }
             const paraLines = [];
-            while (i < lines.length && lines[i].trim() && !/^\\s*\`\`\`/.test(lines[i]) &&
-                !/^(#{1,6})\\s+/.test(lines[i]) && !/^>\\s?/.test(lines[i]) &&
-                !/^\\s*[-*+]\\s+/.test(lines[i]) && !/^\\s*\\d+\\.\\s+/.test(lines[i])) {
+            while (i < lines.length && lines[i].trim() && !blockStartsAt(lines, i)) {
                 paraLines.push(lines[i]);
                 i += 1;
             }
+            if (!paraLines.length) { paraLines.push(lines[i]); i += 1; }
             const p = document.createElement('p');
-            appendInlineNodes(p, paraLines.join('\\n'));
+            appendInlineNodes(p, paraLines.join(' '));
             container.appendChild(p);
         }
     }
@@ -259,7 +612,7 @@ const CLIENT_SHARE_SCRIPT = `(() => {
             if (btn) btn.href = bootstrap.deepLinkScheme + '://shared/' + encodeURIComponent(bootstrap.shareId) + '#key=' + encodeURIComponent(keyBase64);
         }
         if (!keyBase64) {
-            showErrorBox('Decryption Key Missing', 'This chat is end-to-end encrypted. You need the full link including the key to view it.');
+            showErrorBox('Decryption key missing', 'This chat is end-to-end encrypted, and the key sits in the link itself. Ask the sender for the full link, including the part after the # sign.');
             return;
         }
 
@@ -286,6 +639,7 @@ const CLIENT_SHARE_SCRIPT = `(() => {
                     const img = document.createElement('img');
                     img.src = blobUrl;
                     img.className = 'shared-image';
+                    img.alt = 'Shared image';
                     contentDiv.appendChild(img);
                 }
             }
@@ -301,11 +655,17 @@ const CLIENT_SHARE_SCRIPT = `(() => {
             const mediaMap = Object.create(null);
             for (const item of media) if (item && typeof item.id === 'string') mediaMap[item.id] = item;
 
+            while (messagesContainer.firstChild) messagesContainer.removeChild(messagesContainer.firstChild);
             for (const m of messages) {
                 if (!m || typeof m !== 'object') continue;
                 const roleLower = typeof m.role === 'string' ? m.role.toLowerCase() : '';
+                const isUser = roleLower === 'user';
                 const messageDiv = document.createElement('div');
-                messageDiv.className = roleLower === 'user' ? 'message user-message' : 'message assistant-message';
+                messageDiv.className = isUser ? 'message user-message' : 'message assistant-message';
+                const label = document.createElement('div');
+                label.className = 'role-label';
+                label.textContent = isUser ? 'You' : 'Enclave';
+                messageDiv.appendChild(label);
                 const contentDiv = document.createElement('div');
                 contentDiv.className = 'content';
                 const attachedIds = Array.isArray(m.attachedImageMediaIds) ? m.attachedImageMediaIds : (m.attachedImageMediaId ? [m.attachedImageMediaId] : []);
@@ -329,7 +689,7 @@ const CLIENT_SHARE_SCRIPT = `(() => {
                 messagesContainer.appendChild(messageDiv);
             }
         } catch (_err) {
-            showErrorBox('Decryption Failed', 'The key provided in the URL is incorrect or the data is corrupted.');
+            showErrorBox('Decryption failed', 'The key in this link does not match this chat, or the chat data is damaged. Ask the sender for a fresh link.');
         }
     }
     run();
@@ -340,46 +700,20 @@ export function renderSharePageHtml(bootstrap: ShareBootstrapData, nonce: string
     const deepLinkHref = escapeHtmlAttr(`${bootstrap.deepLinkScheme}://shared/${bootstrap.shareId}`);
     const serializedBootstrap = serializeJsonForHtml(bootstrap);
 
-    return `<!DOCTYPE html>
-<html>
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Shared Chat - Enclave</title>
-    <style nonce="${escapedNonce}">
-        body { background-color: #18181B; color: #E4E4E7; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; padding: 20px; max-width: 800px; margin: 0 auto; }
-        .message { margin-bottom: 32px; position: relative; }
-        .user-message { width: 85%; max-width: 85%; margin-left: auto; margin-right: 0; background-color: #27272A; border: 2px solid #52525B; padding: 20px; border-radius: 20px 20px 4px 20px; box-shadow: 6px 6px 0px #000000; }
-        .assistant-message { padding: 0 20px; }
-        .content { line-height: 1.6; font-size: 1.05em; }
-        .content p { margin: 0 0 16px 0; }
-        .content p:last-child { margin-bottom: 0; }
-        .content pre { background-color: #000; padding: 16px; border-radius: 8px; overflow-x: auto; border: 2px solid #52525B; box-shadow: 4px 4px 0px #000000; }
-        .content code { font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace; font-size: 0.9em; color: #F4A361; }
-        .content pre code { color: #E4E4E7; padding: 0; background-color: transparent; }
-        .content blockquote { border-left: 4px solid #F4A361; padding-left: 16px; margin: 0; font-style: italic; color: #A1A1AA; }
-        .content a { color: #F4A361; }
-        .button { display: block; width: fit-content; min-width: 220px; margin: 60px auto; padding: 16px 32px; background-color: #F4A361; color: #18181B; text-align: center; text-decoration: none; border-radius: 8px; font-weight: 900; font-size: 1.1em; text-transform: uppercase; border: 2px solid #18181B; box-shadow: 6px 6px 0px #000000; transition: transform 0.1s, box-shadow 0.1s; }
-        .button:active { transform: translate(4px, 4px); box-shadow: 2px 2px 0px #000000; }
-        .shared-image { width: 100%; border-radius: 8px; margin-bottom: 16px; border: 2px solid #52525B; box-shadow: 4px 4px 0px #000000; }
-        .file-attachments { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
-        .file-pill { background: #3F3F46; padding: 6px 12px; border-radius: 20px; font-size: 0.9em; border: 1px solid #52525B; display: flex; align-items: center; gap: 6px; }
-        .file-pill::before { content: "\\1F4C4"; }
-        .error-box { text-align: center; padding: 40px; background: #27272A; border-radius: 12px; border: 2px solid #52525B; box-shadow: 6px 6px 0px #000000; }
-        .error-title { color: #DC2626; font-weight: 900; font-size: 1.2em; text-transform: uppercase; margin-bottom: 10px; }
-        .header { text-align: center; margin-bottom: 60px; padding-bottom: 30px; border-bottom: 4px solid #000000; }
-        .logo { color: #F4A361; font-size: 2.5em; font-weight: 900; letter-spacing: -1px; text-shadow: 3px 3px 0px #000000; }
-        @media (max-width: 600px) { body { padding: 16px; } .user-message { padding: 16px; } .assistant-message { padding: 0; } }
-    </style>
-</head>
-<body>
-    <div class="header"><div class="logo">Enclave</div></div>
-    <div id="messages"></div>
-    <a href="${deepLinkHref}" id="open-enclave-btn" class="button">Open in Enclave</a>
+    return renderPageShell(
+        'Shared Chat - Enclave',
+        nonce,
+        `        <p class="privacy-note">End-to-end encrypted. The key sits in this link and never leaves your browser, and the chat decrypts here on your device.</p>
+        <main>
+            <div id="messages"><p class="status">Decrypting in your browser…</p></div>
+        </main>
+        <footer class="site-footer">
+            <a href="${deepLinkHref}" id="open-enclave-btn" class="button">Open in Enclave</a>
+            <p class="footer-note">Shared chats expire 7 days after they are created.</p>
+        </footer>
     <script id="share-bootstrap" type="application/json">${serializedBootstrap}</script>
-    <script nonce="${escapedNonce}">${CLIENT_SHARE_SCRIPT}</script>
-</body>
-</html>`;
+    <script nonce="${escapedNonce}">${CLIENT_SHARE_SCRIPT}</script>`,
+    );
 }
 
 export async function handleShareHttpRequest(
