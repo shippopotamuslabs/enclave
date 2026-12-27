@@ -24,20 +24,31 @@ internal fun llamaSteerPrefillWhy(
     sessionMessages: List<AgentLoopMessage>,
     storedTranscript: List<AgentLoopMessage>,
 ): String {
+    // A stopped slice cleared the KV flag, so the steer-only arm must win over the shared decision.
+    if (facts.stoppedWithoutPrefix) return "stopped generation reused no kv prefix"
     val prefixMismatchIndex =
         findPrefixMismatchIndex(
             sessionMessages = sessionMessages,
             storedTranscript = storedTranscript,
         )
-    return when {
-        facts.stoppedWithoutPrefix -> "stopped generation reused no kv prefix"
-        !facts.continuationValid -> "kv continuation flag is false"
-        facts.revision != facts.storedRevision -> "transcript revision changed"
-        facts.systemPrompt != facts.storedSystemPrompt -> "system prompt changed"
-        sessionMessages.size <= storedTranscript.size -> "follow-up transcript did not grow"
-        prefixMismatchIndex >= 0 -> "prefix mismatch at $prefixMismatchIndex"
-        else -> "kv continuation check failed"
-    }
+    val decision =
+        decideKvContinuation(
+            inputs =
+                KvContinuationInputs(
+                    revision = facts.revision,
+                    systemPrompt = facts.systemPrompt,
+                    sessionMessages = sessionMessages,
+                ),
+            stored =
+                StoredKvContinuation(
+                    revision = facts.storedRevision,
+                    systemPrompt = facts.storedSystemPrompt,
+                    transcriptSize = storedTranscript.size,
+                ),
+            prefixMismatchIndex = prefixMismatchIndex,
+            continuationValid = facts.continuationValid,
+        )
+    return decision.failureWhy ?: "kv continuation check failed"
 }
 
 internal suspend fun emitLlamaSteerPrefillFallback(

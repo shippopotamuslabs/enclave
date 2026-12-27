@@ -98,16 +98,13 @@ internal fun isKvContinuationValid(
     stored: StoredKvContinuation,
     prefixMismatchIndex: Int,
     continuationValid: Boolean,
-): Boolean {
-    val revisionMatches = inputs.revision == stored.revision
-    val systemPromptMatches = inputs.systemPrompt == stored.systemPrompt
-    val grewTranscript = inputs.sessionMessages.size > stored.transcriptSize
-    return continuationValid &&
-        revisionMatches &&
-        systemPromptMatches &&
-        grewTranscript &&
-        prefixMismatchIndex < 0
-}
+): Boolean =
+    decideKvContinuation(
+        inputs = inputs,
+        stored = stored,
+        prefixMismatchIndex = prefixMismatchIndex,
+        continuationValid = continuationValid,
+    ).valid
 
 internal fun describePrefixMismatch(
     sessionMessages: List<AgentLoopMessage>,
