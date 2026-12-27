@@ -31,7 +31,7 @@ private const val ASSIGNMENT_STATE_SHARING_TIMEOUT_MS = 5_000L
  * design). Repository-backed slices are collected from the same use
  * cases and assembled through the same [SettingsUiStateFactory]
  * pipeline, so the screen renders the identical [SettingsUiState] as
- * before. The Enabled Models tab owns its handlers here (ENC-644);
+ * before. The Enabled Models page owns its handlers here (ENC-644);
  * its transient flow lives in [AssignmentStateHolder], shared with
  * [SettingsViewModel] for the assembled enabled-models slice.
  */
@@ -92,7 +92,7 @@ internal class ModelConfigurationViewModel
             // Kick the live Fal catalog fetch for the Media tab (ENC-1158);
             // failures surface as a Failed load state for the tab retry.
             viewModelScope.launch {
-                settingsUseCases.assignments.observeProvidedMediaCatalog.refresh()
+                settingsUseCases.assignments.observeProvidedMediaCatalog.refreshIfNotLoaded()
             }
         }
 
@@ -122,7 +122,7 @@ internal class ModelConfigurationViewModel
     }
 
 /**
- * Enabled Models tab handlers (ENC-644, ENC-1075): thin forwards to
+ * Enabled Models page handlers (ENC-644, ENC-1075): thin forwards to
  * [SettingsAssignmentsDelegate] over the shared transient flow, kept
  * off [ModelConfigurationViewModel] so the ViewModel stays under the
  * TooManyFunctions threshold with plain functions only.
@@ -134,8 +134,8 @@ internal class EnabledModelsHandlers(
     private val enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
     private val assignmentsDelegate: SettingsAssignmentsDelegate,
 ) {
-    fun onModelConfigurationTabChange(tab: ModelConfigurationTabUi) =
-        assignmentsDelegate.onModelConfigurationTabChange(enabledModelsTransient, tab)
+    fun onEnabledModelsEntered() =
+        assignmentsDelegate.onEnabledModelsEntered(enabledModelsTransient)
 
     fun onEnabledModelsSourceTabChange(sourceTab: EnabledModelsSourceTabUi) =
         assignmentsDelegate.onEnabledModelsSourceTabChange(enabledModelsTransient, sourceTab)

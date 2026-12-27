@@ -92,9 +92,28 @@ class ObserveProvidedMediaCatalogUseCase
          * failure sets [ProvidedMediaCatalogLoadState.Failed] instead of
          * throwing, except cancellation which always propagates.
          */
-        suspend fun refresh(): Boolean = refreshMutex.withLock {
+        suspend fun refresh(): Boolean = refreshMutex.withLock { fetchCatalog() }
+
+        /**
+         * Fetches only when the catalog is not already loaded, so a new
+         * observer of this shared singleton never discards a loaded
+         * catalog by re-entering a screen. The check runs under the same
+         * lock as the fetch, so a call made while a fetch is in flight
+         * waits for it and reuses its result instead of refetching.
+         */
+        suspend fun refreshIfNotLoaded(): Boolean =
+            refreshMutex.withLock {
+                if (state.value is ProvidedMediaCatalogLoadState.Loaded) {
+                    true
+                } else {
+                    fetchCatalog()
+                }
+            }
+
+        /** Lock-held fetch body; callers must hold [refreshMutex]. */
+        private suspend fun fetchCatalog(): Boolean {
             state.value = ProvidedMediaCatalogLoadState.Loading
-            return@withLock try {
+            return try {
                 val result =
                     apiModelCatalogPort.fetchModels(provider = ApiProvider.FAL, credential = "")
                 state.value = ProvidedMediaCatalogLoadState.Loaded(models = result.models)

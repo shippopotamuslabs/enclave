@@ -263,14 +263,7 @@ internal fun NavGraphBuilder.settingsModelConfigureRoute(
         EnclaveGlassHost {
             ModelConfigurationRoute(
                 onNavigateBack = { onPopBackStack() },
-                onOpenProvidedModel = { modelId ->
-                    onNavigate(
-                        SettingsDestination.PROVIDED_MODEL_CONFIGURE.replace(
-                            "{modelId}",
-                            android.net.Uri.encode(modelId),
-                        ),
-                    )
-                },
+                onOpenEnabledModels = { onNavigate(SettingsDestination.ENABLED_MODELS) },
                 // ENC-525: destination binds its own destination-scoped
                 // ModelConfigurationViewModel instance (plain
                 // hiltViewModel on this entry) over the shared

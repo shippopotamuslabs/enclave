@@ -173,7 +173,6 @@ private fun sortedPreviewModels(option: EnabledModelsSortOptionUi): List<Enabled
 internal val previewEnabledModelsState =
     EnabledModelsUiState(
         accountPresence = AccountPresenceUi.SIGNED_IN,
-        tab = ModelConfigurationTabUi.ENABLED_MODELS,
         catalogStatus = EnabledModelsCatalogStatusUi.LOADED,
         builtAtMillis = 1_700_000_000_000L,
         labs = previewEnabledModelRows.map { it.lab }.distinct().sorted(),
@@ -235,19 +234,16 @@ internal val previewSortContextDescendingState = previewSortState(EnabledModelsS
 
 internal val previewFailedModelsState =
     EnabledModelsUiState(
-        tab = ModelConfigurationTabUi.ENABLED_MODELS,
         catalogStatus = EnabledModelsCatalogStatusUi.FAILED,
     )
 
 internal val previewLoadingModelsState =
     EnabledModelsUiState(
-        tab = ModelConfigurationTabUi.ENABLED_MODELS,
         catalogStatus = EnabledModelsCatalogStatusUi.LOADING,
     )
 
 internal val previewSignedOutModelsState =
     EnabledModelsUiState(
-        tab = ModelConfigurationTabUi.ENABLED_MODELS,
         catalogStatus = EnabledModelsCatalogStatusUi.SIGNED_OUT,
     )
 

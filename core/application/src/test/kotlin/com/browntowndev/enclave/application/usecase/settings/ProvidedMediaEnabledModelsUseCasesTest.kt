@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.application.usecase.settings
 
+import com.browntowndev.enclave.application.port.repository.ApiModelCatalogPort
 import com.browntowndev.enclave.application.port.repository.ApiModelCatalogResult
 import com.browntowndev.enclave.core.testing.FakeApiModelCatalogPort
 import com.browntowndev.enclave.core.testing.FakeProvidedMediaEnabledModelsPort
@@ -8,6 +9,8 @@ import com.browntowndev.enclave.domain.model.config.ProvidedMediaCatalogLoadStat
 import com.browntowndev.enclave.domain.model.config.SetProvidedMediaModelEnabledOutcome
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -70,6 +73,82 @@ class ProvidedMediaEnabledModelsUseCasesTest {
                 useCase.loadState.value,
             )
             assertEquals(2, catalog.fetchModelsCalls.size)
+        }
+
+    @Test
+    fun `refreshIfNotLoaded keeps a loaded catalog without refetching`() =
+        runTest {
+            val catalog = FakeApiModelCatalogPort()
+            catalog.modelsResult = ApiModelCatalogResult(models = listOf(fluxSchnell))
+            val useCase = ObserveProvidedMediaCatalogUseCase(catalog)
+            assertTrue(useCase.refresh())
+
+            catalog.fetchModelsFailure = IllegalStateException("offline")
+            assertTrue(useCase.refreshIfNotLoaded())
+
+            assertEquals(
+                ProvidedMediaCatalogLoadState.Loaded(models = listOf(fluxSchnell)),
+                useCase.loadState.value,
+            )
+            assertEquals(1, catalog.fetchModelsCalls.size)
+        }
+
+    @Test
+    fun `refreshIfNotLoaded fetches while the catalog is not loaded`() =
+        runTest {
+            val catalog = FakeApiModelCatalogPort()
+            catalog.modelsResult = ApiModelCatalogResult(models = listOf(fluxSchnell))
+            val useCase = ObserveProvidedMediaCatalogUseCase(catalog)
+
+            assertTrue(useCase.refreshIfNotLoaded())
+
+            assertEquals(
+                ProvidedMediaCatalogLoadState.Loaded(models = listOf(fluxSchnell)),
+                useCase.loadState.value,
+            )
+            assertEquals(1, catalog.fetchModelsCalls.size)
+        }
+
+    @Test
+    fun `refreshIfNotLoaded during an in-flight fetch reuses it instead of refetching`() =
+        runTest {
+            val fetchStarted = CompletableDeferred<Unit>()
+            val releaseFetch = CompletableDeferred<Unit>()
+            var fetchCount = 0
+            val gatedCatalog =
+                object : ApiModelCatalogPort {
+                    override suspend fun fetchModels(
+                        provider: ApiProvider,
+                        credential: String,
+                        baseUrl: String?,
+                    ): ApiModelCatalogResult {
+                        fetchCount++
+                        fetchStarted.complete(Unit)
+                        releaseFetch.await()
+                        return ApiModelCatalogResult(models = listOf(fluxSchnell))
+                    }
+
+                    override suspend fun fetchModel(
+                        provider: ApiProvider,
+                        credential: String,
+                        modelId: String,
+                        baseUrl: String?,
+                    ): DiscoveredApiModel? = null
+                }
+            val useCase = ObserveProvidedMediaCatalogUseCase(gatedCatalog)
+
+            val first = async { useCase.refresh() }
+            fetchStarted.await()
+            val second = async { useCase.refreshIfNotLoaded() }
+            releaseFetch.complete(Unit)
+
+            assertTrue(first.await())
+            assertTrue(second.await())
+            assertEquals(1, fetchCount)
+            assertEquals(
+                ProvidedMediaCatalogLoadState.Loaded(models = listOf(fluxSchnell)),
+                useCase.loadState.value,
+            )
         }
 
     @Test

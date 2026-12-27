@@ -469,11 +469,11 @@ class ModelConfigurationViewModelTest {
     }
 
     @Test
-    fun `blocked message clears on tab switch`() =
+    fun `blocked message clears when the enabled models page is entered`() =
         runTest {
             seedBlockedGpt5Assignment()
 
-            viewModel.enabledModelsHandlers.onModelConfigurationTabChange(ModelConfigurationTabUi.MODEL_ROLES)
+            viewModel.enabledModelsHandlers.onEnabledModelsEntered()
             advanceUntilIdle()
 
             assertEquals(null, viewModel.uiState.value.enabledModels.blockedMessage)

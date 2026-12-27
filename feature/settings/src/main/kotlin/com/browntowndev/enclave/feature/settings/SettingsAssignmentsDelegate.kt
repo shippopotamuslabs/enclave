@@ -64,10 +64,10 @@ internal class SettingsAssignmentsDelegate
             enabledModelsTransient.update { transform(it).copy(blockedMessage = null) }
         }
 
-        fun onModelConfigurationTabChange(
+        /** Clears a stale blocked message on Enabled Models page entry (ENC-1162). */
+        fun onEnabledModelsEntered(
             enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
-            tab: ModelConfigurationTabUi,
-        ) = updateEnabledModelsTransient(enabledModelsTransient) { it.copy(tab = tab) }
+        ) = updateEnabledModelsTransient(enabledModelsTransient) { it }
 
         fun onEnabledModelsSourceTabChange(
             enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
