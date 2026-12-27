@@ -10,6 +10,7 @@ import com.browntowndev.enclave.application.usecase.chat.submitSteer
 import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeChatPort
+import com.browntowndev.enclave.core.testing.FakeCommittedInferenceTranscriptPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeExtractedUrlTracker
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
@@ -753,6 +754,105 @@ class LlamaInferenceServiceImplTest {
             val tail = engineFake.setHistoryCalls.last()
             assertEquals(1, tail.count { it.content == SteeringEnvelope.modelFacing(STEER_VERBATIM) })
             assertEquals(1, tail.count { it.content == SteeringEnvelope.modelFacing(SECOND_STEER_VERBATIM) })
+        }
+
+    @Test
+    fun `whitespace-only first slice keeps the folded prefix exact in the transcript`() =
+        runTest {
+            val steer = steerHarness()
+            val secondSlice = flow {
+                steer.session.submitSteer(SECOND_STEER_VERBATIM)
+                val stopsAtEntry = engineFake.stopGenerationCount
+                emit(GenerationEvent.Token("Mid"))
+                var spins = 0
+                while (engineFake.stopGenerationCount == stopsAtEntry && spins < 1_000) {
+                    yield()
+                    spins++
+                }
+                emit(GenerationEvent.Completed(fullText = "Mid"))
+            }
+            engineFake.generateWithOptionsResults.addAll(
+                listOf(
+                    tokensUntilStop(token = "  ", fullText = "  "),
+                    secondSlice,
+                    flowOf(GenerationEvent.Token("End"), GenerationEvent.Completed("End")),
+                ),
+            )
+            steer.session.submitSteer(STEER_VERBATIM)
+            val sessionMessages =
+                listOf(AgentLoopMessage(id = "u1", role = Role.USER, content = "question"))
+            val result = steer.turn(messages = sessionMessages)
+            assertEquals("  MidEnd", result.assistantText)
+            assertEquals("  Mid", result.foldedPartialText)
+            val transcript =
+                RustLoopTranscriptBuilder(FakeCommittedInferenceTranscriptPort())
+                    .buildProviderTranscript(sessionMessages, result)
+            assertEquals(
+                listOf(
+                    "question",
+                    SteeringEnvelope.modelFacing(STEER_VERBATIM),
+                    "Mid",
+                    SteeringEnvelope.modelFacing(SECOND_STEER_VERBATIM),
+                    "End",
+                ),
+                transcript.map { it.content },
+            )
+        }
+
+    @Test
+    fun `second steer full-prefill follow-up restores sidecars and keeps folded telemetry`() =
+        runTest {
+            val steer = steerHarness(withTelemetry = true)
+            val earlier = AgentLoopMessage(id = "u0", role = Role.USER, content = "earlier")
+            val secondSlice = flow {
+                steer.session.submitSteer(SECOND_STEER_VERBATIM)
+                val stopsAtEntry = engineFake.stopGenerationCount
+                emit(GenerationEvent.Token("Mid"))
+                var spins = 0
+                while (engineFake.stopGenerationCount == stopsAtEntry && spins < 1_000) {
+                    yield()
+                    spins++
+                }
+                emit(GenerationEvent.Completed(fullText = "Mid", prefixReusedTokens = 0))
+            }
+            engineFake.generateWithOptionsResults.addAll(
+                listOf(
+                    flowOf(GenerationEvent.Completed("warm")),
+                    tokensUntilStop(token = "Hi", fullText = "Hi", prefixReusedTokens = 8),
+                    secondSlice,
+                    flowOf(GenerationEvent.Token("End"), GenerationEvent.Completed("End")),
+                ),
+            )
+            steer.turn(listOf(earlier))
+            steer.session.submitSteer(STEER_VERBATIM)
+            val captured = mutableListOf<InferenceEvent.TelemetryCaptured>()
+            val result =
+                steer.turn(
+                    messages =
+                        listOf(earlier, AgentLoopMessage(id = "u1", role = Role.USER, content = "next")),
+                    contextSidecars = "sidecar-body",
+                    onEvent = { event ->
+                        if (event is InferenceEvent.TelemetryCaptured) captured += event
+                    },
+                )
+            val calls = engineFake.generateWithOptionsCalls
+            assertEquals(listOf(false, true, true, false), calls.map { it.continuation })
+            assertEquals(listOf(0, 2, 3, 0), calls.map { it.prevMessageCount })
+            assertEquals("HiMidEnd", result.assistantText)
+            assertEquals(2, captured.size)
+            assertNotNull(result.telemetry)
+            assertTrue(captured.none { it.telemetry.id == result.telemetry?.id })
+            val tail = engineFake.setHistoryCalls.last()
+            val originalUser = tail.first { it.content.contains("next") }
+            assertEquals("[context]\nsidecar-body\n[/context]\n\nnext", originalUser.content)
+            assertEquals(1, tail.count { it.content == SteeringEnvelope.modelFacing(STEER_VERBATIM) })
+            assertEquals(1, tail.count { it.content == SteeringEnvelope.modelFacing(SECOND_STEER_VERBATIM) })
+            assertFalse(
+                tail
+                    .filter { it.content.startsWith(SteeringEnvelope.MARKER) }
+                    .any { it.content.contains("sidecar-body") },
+            )
+            assertNull(steer.session.pendingSteer())
         }
 
     private suspend fun LlamaInferenceServiceImpl.completeTurnForTest(
