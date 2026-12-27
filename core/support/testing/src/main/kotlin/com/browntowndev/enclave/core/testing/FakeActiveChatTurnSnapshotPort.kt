@@ -22,10 +22,14 @@ class FakeActiveChatTurnSnapshotPort : ActiveChatTurnSnapshotPort {
     /** When set, [getSnapshot] throws this instead of returning the last publish. */
     var getSnapshotFailure: Throwable? = null
 
+    /** When set, [publish] throws this instead of recording the publish. */
+    var publishFailure: Throwable? = null
+
     override fun observe(key: ActiveChatTurnKey): Flow<AccumulatedMessages?> =
         observeFlowOverride ?: snapshots.map { it[key] }
 
     override suspend fun publish(key: ActiveChatTurnKey, snapshot: AccumulatedMessages) {
+        publishFailure?.let { throw it }
         publishes += key to snapshot
         snapshots.value = snapshots.value + (key to snapshot)
     }

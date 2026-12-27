@@ -28,26 +28,9 @@ internal class PersistAccumulatedChatMessagesUseCase(
         var deferredError: Error? = null
 
         accumulatorManager.messages.values.forEach { accumulator ->
-            val content = sanitizePersistedContent(accumulator.content.toString())
-            chatRepository.persistAllMessageData(
-                messageId = accumulator.messageId,
-                modelType = accumulator.modelType,
-                thinkingStartTime = accumulator.thinkingStartTime ?: 0L,
-                thinkingEndTime = accumulator.thinkingEndTime ?: 0L,
-                thinkingDuration = accumulator.thinkingDurationSeconds.toInt(),
-                thinkingRaw = accumulator.thinkingRaw.toString().ifBlank { null },
-                content = content,
-                messageState = accumulator.currentState,
-                pipelineStep = getPipelineStepForModelType(accumulator.modelType),
-                webSearchSources = accumulator.webSearchSources.toList(),
-                artifacts = accumulator.artifacts.toList(),
-                generatedMediaUris = accumulator.generatedMediaUris.toList(),
-                generatedMediaAssetIds = accumulator.generatedMediaAssetIds.toList(),
-                generatedMediaTypes = accumulator.generatedMediaTypes.toList(),
-                generatedMediaPrompts = accumulator.generatedMediaPrompts.toList(),
-                transcriptSegments = accumulator.toTranscriptSegments(),
-                telemetry = accumulator.telemetryRows.toList(),
-            )
+            val request = MessagePersistenceMapper.fromAccumulator(accumulator)
+            chatRepository.persistMessageData(request)
+            val content = request.content
 
             // Generate and save embedding for the assistant message. Embedding
             // failure is degraded (message stays saved without an embedding) and
@@ -85,19 +68,4 @@ internal class PersistAccumulatedChatMessagesUseCase(
         deferredError?.let { throw it }
     }
 
-    private fun sanitizePersistedContent(content: String): String {
-        val withoutToolCalls = TOOL_CALL_TRACE_REGEX.replace(content, "")
-        return TOOL_RESULT_TRACE_REGEX.replace(withoutToolCalls, "").trim().take(MAX_PERSIST_CONTENT_CHARS)
-    }
-
-    private companion object {
-        private const val MAX_PERSIST_CONTENT_CHARS = 100_000
-
-        @Suppress("MaxLineLength")
-        private val TOOL_CALL_TRACE_REGEX =
-            Regex(
-                """(?s)<tool_call\b[^>]*>.*?</tool_call>|<!\[CDATA\[<tool>\s*\{.*?\}\s*</tool>\]\]>|autocomplete\s*\{.*?\}\s*autocomplete|,?\{"name"\s*:\s*"[^"]+"\s*,\s*"arguments"\s*:\s*\{[^}]*\}\s*\}\s*,?""",
-            )
-        private val TOOL_RESULT_TRACE_REGEX = Regex("(?s)<tool_result>.*?</tool_result>")
-    }
 }

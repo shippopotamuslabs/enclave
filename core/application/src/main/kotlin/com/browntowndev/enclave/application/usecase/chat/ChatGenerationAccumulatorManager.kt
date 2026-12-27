@@ -130,7 +130,7 @@ internal class ChatGenerationAccumulatorManager(
      */
     suspend fun markCompletedButNotSaved(): AccumulatedMessages {
         if (_messages.isEmpty()) {
-            getOrCreateAccumulator(defaultModelTypeForMode())
+            getOrCreateAccumulator(if (mode == Mode.COUNCIL) ModelType.DRAFT_ONE else ModelType.DEFAULT)
         }
         flagCompletedButNotSaved()
         return toMessagesState()
@@ -146,16 +146,9 @@ internal class ChatGenerationAccumulatorManager(
         }
     }
 
-    private fun defaultModelTypeForMode(): ModelType =
-        when (mode) {
-            Mode.DEFAULT -> ModelType.DEFAULT
-            Mode.COUNCIL -> ModelType.DRAFT_ONE
-            Mode.OTHER -> ModelType.DEFAULT
-        }
-
     suspend fun markIncompleteAsCancelled() {
         if (_messages.isEmpty()) {
-            getOrCreateAccumulator(defaultModelTypeForMode())
+            getOrCreateAccumulator(if (mode == Mode.COUNCIL) ModelType.DRAFT_ONE else ModelType.DEFAULT)
         }
 
         _messages.values.filter { !it.isComplete }.forEach { accumulator ->
@@ -179,22 +172,32 @@ internal class ChatGenerationAccumulatorManager(
         }
     }
 
+    /**
+     * Canonical modelType -> messageId lookup, without creating anything.
+     * Non-council modes route every model type to the one default assistant
+     * message. Council mode returns the mapped id for [modelType], or null
+     * when no message exists for it yet (the first state for that model type
+     * creates it through [getOrCreateAccumulator] during reduce).
+     */
+    fun messageIdForModelType(modelType: ModelType): MessageId? =
+        if (mode != Mode.COUNCIL) {
+            defaultAssistantMessageId
+        } else {
+            assistantMessageIds[modelType]
+        }
+
     private suspend fun getOrCreateAccumulator(modelType: ModelType): MessageAccumulator {
         val messageId =
-            if (mode != Mode.COUNCIL) {
-                defaultAssistantMessageId
-            } else {
-                assistantMessageIds[modelType]
-                    ?: chatRepository
-                        .createAssistantMessage(
-                            chatId = chatId,
-                            userMessageId = userMessageId,
-                            modelType = modelType,
-                            pipelineStep = getPipelineStepForModelType(modelType),
-                        ).also { newId ->
-                            assistantMessageIds[modelType] = newId
-                        }
-            }
+            messageIdForModelType(modelType)
+                ?: chatRepository
+                    .createAssistantMessage(
+                        chatId = chatId,
+                        userMessageId = userMessageId,
+                        modelType = modelType,
+                        pipelineStep = getPipelineStepForModelType(modelType),
+                    ).also { newId ->
+                        assistantMessageIds[modelType] = newId
+                    }
 
         return _messages.getOrPut(messageId) {
             MessageAccumulator(

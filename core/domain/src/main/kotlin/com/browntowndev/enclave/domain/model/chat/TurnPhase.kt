@@ -132,6 +132,9 @@ enum class TurnPhaseDropReason {
 
     /** `AdvanceTo` named a stage before the current stage; stages never regress. */
     STAGE_REGRESSION,
+
+    /** The event named a message with no accumulator; nothing was settled for it. */
+    UNKNOWN_MESSAGE,
 }
 
 /**

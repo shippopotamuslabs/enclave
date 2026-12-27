@@ -286,10 +286,10 @@ class FakeChatPort(
         }
     }
 
-    /** Every [persistTurnMessages] call (whole-turn terminal writes), in call order (ENC-1194). */
+    /** Every [persistTurnMessages] call (whole-turn terminal writes), in call order. */
     val persistTurnMessagesCalls = mutableListOf<List<MessageSnapshot>>()
 
-    /** When set, [persistTurnMessages] records the call then throws this (ENC-1194). */
+    /** When set, [persistTurnMessages] records the call then throws this. */
     var persistTurnMessagesFailure: Throwable? = null
 
     override suspend fun persistTurnMessages(
@@ -297,6 +297,29 @@ class FakeChatPort(
     ) {
         persistTurnMessagesCalls += messages
         persistTurnMessagesFailure?.let { throw it }
+        messages.forEach { snapshot ->
+            updateMessage(snapshot.messageId) {
+                it.copy(
+                    content = Content(
+                        text = snapshot.content,
+                        pipelineStep = snapshot.pipelineStep,
+                        webSearchSources = snapshot.webSearchSources,
+                        artifacts = snapshot.artifacts,
+                        generatedMediaUris = snapshot.generatedMediaUris,
+                        generatedMediaAssetIds = snapshot.generatedMediaAssetIds,
+                        generatedMediaTypes = snapshot.generatedMediaTypes,
+                        generatedMediaPrompts = snapshot.generatedMediaPrompts,
+                    ),
+                    modelType = snapshot.modelType,
+                    thinkingStartTime = snapshot.thinkingStartTime,
+                    thinkingEndTime = snapshot.thinkingEndTime,
+                    thinkingDurationSeconds = snapshot.thinkingDurationSeconds,
+                    thinkingRaw = snapshot.thinkingRaw.ifBlank { null },
+                    messageState = snapshot.messageState,
+                    webSearchSources = snapshot.webSearchSources,
+                )
+            }
+        }
     }
 
     override suspend fun updateArtifactExportPreference(artifactId: String, format: MimeType) = Unit

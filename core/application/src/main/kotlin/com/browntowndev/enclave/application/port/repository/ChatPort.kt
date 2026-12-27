@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.application.port.repository
 
+import com.browntowndev.enclave.application.usecase.chat.MessagePersistenceMapper
+import com.browntowndev.enclave.application.usecase.chat.persistMessageData
 import com.browntowndev.enclave.domain.model.artifact.MimeType
 import com.browntowndev.enclave.domain.model.chat.Chat
 import com.browntowndev.enclave.domain.model.chat.ChatId
@@ -217,35 +219,14 @@ interface ChatPort {
     )
 
     /**
-     * Persists every message of one turn's terminal write in a single port call
-     * (ENC-1194 slice B): the turn session is the only writer, so the terminal
-     * transition writes all of the turn's messages at once instead of one call
-     * per message. The default implementation delegates to
-     * [persistAllMessageData] per message (one transaction per message, as
-     * today); content is sanitized exactly as the legacy accumulator persist
-     * path sanitizes it.
+     * Persists every message of one turn's terminal write in a single port call.
+     * The default delegates to [persistAllMessageData] per message through
+     * [MessagePersistenceMapper], the one owner of the field mapping and of
+     * persisted-content sanitization.
      */
     suspend fun persistTurnMessages(messages: List<MessageSnapshot>) {
         messages.forEach { snapshot ->
-            persistAllMessageData(
-                messageId = snapshot.messageId,
-                modelType = snapshot.modelType,
-                thinkingStartTime = snapshot.thinkingStartTime,
-                thinkingEndTime = snapshot.thinkingEndTime,
-                thinkingDuration = snapshot.thinkingDurationSeconds.toInt(),
-                thinkingRaw = snapshot.thinkingRaw.ifBlank { null },
-                content = sanitizePersistedTurnContent(snapshot.content),
-                messageState = snapshot.messageState,
-                pipelineStep = snapshot.pipelineStep,
-                webSearchSources = snapshot.webSearchSources,
-                artifacts = snapshot.artifacts,
-                generatedMediaUris = snapshot.generatedMediaUris,
-                generatedMediaAssetIds = snapshot.generatedMediaAssetIds,
-                generatedMediaTypes = snapshot.generatedMediaTypes,
-                generatedMediaPrompts = snapshot.generatedMediaPrompts,
-                transcriptSegments = snapshot.transcriptSegments,
-                telemetry = snapshot.telemetryRows,
-            )
+            persistMessageData(MessagePersistenceMapper.fromSnapshot(snapshot))
         }
     }
 
@@ -328,17 +309,3 @@ interface ChatPort {
     suspend fun markWebSearchSourceExtracted(url: String)
 }
 
-private const val MAX_PERSIST_TURN_CONTENT_CHARS = 100_000
-
-@Suppress("MaxLineLength")
-private val TOOL_CALL_TRACE_REGEX =
-    Regex(
-        """(?s)<tool_call\b[^>]*>.*?</tool_call>|<!\[CDATA\[<tool>\s*\{.*?\}\s*</tool>\]\]>|autocomplete\s*\{.*?\}\s*autocomplete|,?\{"name"\s*:\s*"[^"]+"\s*,\s*"arguments"\s*:\s*\{[^}]*\}\s*\}\s*,?""",
-    )
-private val TOOL_RESULT_TRACE_REGEX = Regex("(?s)<tool_result>.*?</tool_result>")
-
-/** Same sanitization as the legacy accumulator persist path: strip tool traces, cap length. */
-private fun sanitizePersistedTurnContent(content: String): String {
-    val withoutToolCalls = TOOL_CALL_TRACE_REGEX.replace(content, "")
-    return TOOL_RESULT_TRACE_REGEX.replace(withoutToolCalls, "").trim().take(MAX_PERSIST_TURN_CONTENT_CHARS)
-}

@@ -4,28 +4,38 @@ import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Holds live [TurnSession]s by their `ActiveChatTurnKey` (ENC-1194 slice B).
+ * Holds live [TurnSession]s by their [ActiveChatTurnKey].
  *
- * Isolation is by key: cancelling or removing one key's session can never
- * touch another key's session. Drivers register their session at submit and
- * remove it once the turn settles; slice C moves drivers onto the registry.
- * This slice builds the registry core only — no driver uses it yet.
+ * A key has at most one live session, and only that session publishes for
+ * the key: [register] fences any evicted session for the same key, so the
+ * evicted session settles cancelled and never publishes again. Isolation
+ * is by key: cancelling or removing one key's session never touches
+ * another key's session.
  */
 class TurnSessionRegistry {
     private val sessions = ConcurrentHashMap<ActiveChatTurnKey, TurnSession>()
 
-    /** Files [session] under its key, replacing any previous session for that key. */
+    /** Files [session] under its key, fencing any previous session for that key. */
     fun register(session: TurnSession) {
-        sessions[session.key] = session
+        val evicted = sessions.put(session.key, session)
+        if (evicted != null && evicted !== session) {
+            evicted.fence()
+        }
     }
 
     fun sessionFor(key: ActiveChatTurnKey): TurnSession? = sessions[key]
 
     fun remove(key: ActiveChatTurnKey): TurnSession? = sessions.remove(key)
 
+    /** Removes the session for [key] only when it is still [expectedSession]. */
+    fun remove(
+        key: ActiveChatTurnKey,
+        expectedSession: TurnSession,
+    ): Boolean = sessions.remove(key, expectedSession)
+
     fun keysSnapshot(): Set<ActiveChatTurnKey> = sessions.keys.toSet()
 
-    /** Cancels only [key]'s session (settles its active messages as cancelled). Unknown keys are a no-op. */
+    /** Cancels only [key]'s session. Unknown keys are a no-op. */
     suspend fun cancel(key: ActiveChatTurnKey) {
         sessions[key]?.cancel()
     }
