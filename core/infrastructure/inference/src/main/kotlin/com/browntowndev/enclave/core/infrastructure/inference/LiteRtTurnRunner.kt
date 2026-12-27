@@ -140,9 +140,9 @@ internal class LiteRtTurnRunner(
             nextPrompt = resumed?.envelope ?: nextPrompt
             conversation = resumed?.conversation ?: conversation
             if (resumed != null) stripImages = true
-            // ENC-1247: a do-not-send resume adopted the recreated conversation
-            // above; stop here instead of sending on the conversation it replaced.
-            steering = resumed != null && !resumed.doNotSend
+            // ENC-1247: a null envelope means the resume adopted the recreated
+            // conversation above and stopped; do not send on the one it replaced.
+            steering = resumed?.envelope != null
         }
         emitLiteRtTurnTelemetry(
             scope = scope, conversation = conversation, state = state, prompt = prompt,

@@ -30,14 +30,14 @@ internal class LiteRtSteerRecreateException(cause: Throwable) :
     Exception(cause.message ?: "litert conversation recreate failed", cause)
 
 /**
- * Resume outcome for the turn loop. [envelope] is null only with [doNotSend]:
- * the recreate already closed the old conversation, so the loop must adopt
- * [conversation] and stop without sending (ENC-1247 consume miss).
+ * Resume outcome for the turn loop. A null [envelope] means adopt [conversation]
+ * and stop without sending: the recreate already closed the old conversation, so
+ * sending on it is unsafe (ENC-1247 consume miss). A non-null [envelope] means
+ * send it on the adopted [conversation].
  */
 internal data class SteeredSend(
     val envelope: String?,
     val conversation: OnDeviceConversationPort,
-    val doNotSend: Boolean = false,
 )
 
 internal data class LiteRtOpenTurn(
@@ -138,7 +138,7 @@ internal class LiteRtSteerSession(
         thoughtMark = turn.state.accumulatedThought.length
         toolMark = settledTurns.size
         if (!consumed) {
-            return SteeredSend(envelope = null, conversation = recreated, doNotSend = true)
+            return SteeredSend(envelope = null, conversation = recreated)
         }
         emitFullPrefill()
         return SteeredSend(envelope = envelope, conversation = recreated)
