@@ -27,6 +27,7 @@ class TurnSessionRegistry
     constructor() {
     private val sessions = ConcurrentHashMap<ActiveChatTurnKey, TurnSession>()
     internal val settledDegradedHandoffs = ConcurrentHashMap<ChatId, CopyOnWriteArrayList<DegradedSteerHandoff>>()
+    internal val settledDegradedHandoffsLock = Any()
     private val publishLock = Any()
     private val membershipState = MutableStateFlow<Map<ActiveChatTurnKey, TurnSession>>(emptyMap())
     internal val membership: StateFlow<Map<ActiveChatTurnKey, TurnSession>> = membershipState.asStateFlow()
@@ -84,12 +85,8 @@ class TurnSessionRegistry
             session.start()
             session.execute(block)
         } finally {
-            session.degradedHandoffs().forEach { handoff ->
-                val stashed =
-                    settledDegradedHandoffs.computeIfAbsent(session.key.chatId) { CopyOnWriteArrayList() }
-                if (stashed.none { stashedHandoff -> stashedHandoff.id == handoff.id }) {
-                    stashed.add(handoff)
-                }
+            if (!session.fenced) {
+                stashDegradedHandoffs(session.key.chatId, session.degradedHandoffs())
             }
             remove(session.key, session)
         }

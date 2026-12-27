@@ -22,7 +22,13 @@ internal suspend fun TurnSession.handoffAfter(payload: List<MessageSnapshot>): L
 internal suspend fun TurnSession.handoffPendingSteerOnTurnEnd() {
     if (fenced) return
     try {
-        hooks.steering.degradeIfPending()
+        val handoff = hooks.steering.degradeIfPending()
+        // Fence recheck before commit (mirrors settleTerminalLocked): a fence
+        // that landed during the degrade suspends drops the handoff. The
+        // persisted plain message stays for manual send.
+        if (handoff != null && fenced) {
+            hooks.steering.dropHandoff(handoff.id)
+        }
     } catch (error: CancellationException) {
         throw error
     } catch (_: Exception) {

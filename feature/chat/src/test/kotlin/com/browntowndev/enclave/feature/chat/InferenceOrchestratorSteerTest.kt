@@ -45,7 +45,6 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -129,7 +128,6 @@ class InferenceOrchestratorSteerTest {
         }
         val handoff = harness.session.degradedHandoffs().single()
         harness.prepareSendForChat()
-        harness.chatUseCases.getChatUseCase.flow = flowOf(listOf(degradedUserMessage(handoff)))
         send(harness, "hello", emptyList()) { }
         advanceUntilIdle()
         val calls = harness.chatUseCases.generateChatResponseUseCase.calls
@@ -170,12 +168,35 @@ class InferenceOrchestratorSteerTest {
         }
         val handoff = harness.session.degradedHandoffs().single()
         harness.prepareSendForChat()
-        harness.chatUseCases.getChatUseCase.flow = flowOf(listOf(degradedUserMessage(handoff)))
         harness.chatUseCases.createAssistantPlaceholderUseCase.failure = RuntimeException("db gone")
         send(harness, "hello", emptyList()) { }
         advanceUntilIdle()
         assertEquals(1, harness.chatUseCases.generateChatResponseUseCase.calls.size)
         assertEquals(listOf(handoff.id), harness.registry.pendingDegradedHandoffs(ChatId("chat")).map { it.id })
+    }
+
+    @Test
+    fun `a superseded deferred handoff is acknowledged without starting a turn`() = runTest(dispatcher) {
+        val harness = idleOrchestrator()
+        harness.registry.runRegistered(harness.session) {
+            applyGenerationState(MessageGenerationState.GeneratingText("partial answer", ModelType.DEFAULT))
+            submitSteer("steer this")
+        }
+        val handoff = harness.session.degradedHandoffs().single()
+        val degradedCreatedAt = harness.messagePort.messages().single().createdAt ?: 0L
+        val laterUser =
+            degradedUserMessage(handoff).copy(
+                id = MessageId("later-user"),
+                createdAt = degradedCreatedAt + 1_000L,
+                updatedAt = degradedCreatedAt + 1_000L,
+            )
+        harness.messagePort.seed(harness.messagePort.messages() + laterUser)
+        harness.prepareSendForChat()
+        send(harness, "hello", emptyList()) { }
+        advanceUntilIdle()
+        assertEquals(1, harness.chatUseCases.generateChatResponseUseCase.calls.size)
+        assertTrue(harness.chatUseCases.createAssistantPlaceholderUseCase.calls.isEmpty())
+        assertTrue(harness.registry.pendingDegradedHandoffs(ChatId("chat")).isEmpty())
     }
 
     private suspend fun liveTurn(): LiveTurn = idleOrchestrator(startSession = true, activate = true)
@@ -187,12 +208,13 @@ class InferenceOrchestratorSteerTest {
         val chatId = ChatId("chat")
         val port = MemoryTurnSteerPort()
         val registry = TurnSessionRegistry()
+        val messagePort = FakeMessagePort()
         val factory = TurnSessionFactory(
             chatPort = FakeChatPort(),
             snapshotPort = FakeActiveChatTurnSnapshotPort(),
             clock = SystemClock(),
             embeddingEngine = FakeEmbeddingEngine(),
-            messagePort = FakeMessagePort(),
+            messagePort = messagePort,
             extractedUrlTracker = FakeExtractedUrlTracker(),
         )
         factory.steerPort = port
@@ -221,10 +243,10 @@ class InferenceOrchestratorSteerTest {
             loggingPort = NoOpLoggingPort,
             stopPipelineUseCase = StopPipelineUseCase(FakePipelineExecutorPort()),
             applicationScope = CoroutineScope(SupervisorJob() + dispatcher),
-            steerComposer = SteerComposerUseCase(registry),
+            steerComposer = SteerComposerUseCase(registry, messagePort),
         )
         orchestrator.adoptChatId(chatId)
-        return LiveTurn(orchestrator, chatUseCases, cancel, port, registry, session, settings)
+        return LiveTurn(orchestrator, chatUseCases, cancel, port, registry, session, settings, messagePort)
     }
 
     private fun degradedUserMessage(handoff: DegradedSteerHandoff): Message =
@@ -273,4 +295,5 @@ private data class LiveTurn(
     val registry: TurnSessionRegistry,
     val session: TurnSession,
     val settings: FakeChatSettingsUseCases,
+    val messagePort: FakeMessagePort,
 )

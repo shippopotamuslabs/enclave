@@ -40,13 +40,10 @@ internal class TurnSteering(
 
     fun degradedHandoffs(): List<DegradedSteerHandoff> = synchronized(handoffsLock) { handoffs.toList() }
 
-    /** Atomically takes every pending handoff. A later call returns empty until the next degrade. */
-    fun drainDegradedHandoffs(): List<DegradedSteerHandoff> =
-        synchronized(handoffsLock) {
-            val drained = handoffs.toList()
-            handoffs.clear()
-            drained
-        }
+    /** Drops one handoff (a fence landed during degrade). The persisted plain message stays. */
+    fun dropHandoff(id: SteerId) {
+        synchronized(handoffsLock) { handoffs.removeAll { handoff -> handoff.id == id } }
+    }
 
     fun pendingRow(): SteerRow? = slot?.takeIf { it.phase == SteerPhase.PENDING }
 
@@ -134,9 +131,6 @@ fun TurnSession.sessionSteerMessages(): List<ChatMessage> =
     hooks.steering.consumedSteers().map { steer ->
         ChatMessage(role = Role.USER, content = steer.modelFacingText)
     }
-
-/** Atomically takes every degraded handoff. A second call returns empty. */
-fun TurnSession.drainDegradedHandoffs(): List<DegradedSteerHandoff> = hooks.steering.drainDegradedHandoffs()
 
 internal suspend fun degradeStoredSteer(
     steerPort: TurnSteerPort,
