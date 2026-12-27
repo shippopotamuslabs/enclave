@@ -228,6 +228,7 @@ class FakeChatPort(
         val messageId: MessageId,
         val content: String,
         val messageState: MessageState,
+        val failureKind: String? = null,
     )
 
     val persistAllMessageDataCalls = mutableListOf<PersistedMessageData>()
@@ -277,7 +278,7 @@ class FakeChatPort(
         telemetry: List<TurnTelemetry>,
         failureKind: String?,
     ) {
-        persistAllMessageDataCalls += PersistedMessageData(messageId, content, messageState)
+        persistAllMessageDataCalls += PersistedMessageData(messageId, content, messageState, failureKind)
         persistAllMessageDataSources += webSearchSources
         persistAllMessageDataSegments += transcriptSegments
         persistAllMessageDataTelemetryCalls += telemetry

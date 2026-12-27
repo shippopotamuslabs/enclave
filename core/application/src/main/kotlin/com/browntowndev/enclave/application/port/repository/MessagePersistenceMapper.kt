@@ -73,8 +73,18 @@ object MessagePersistenceMapper {
             failureKind = snapshot.persistedFailureKind(),
         )
 
-    internal fun fromAccumulator(accumulator: MessageAccumulator): PersistMessageDataRequest =
-        request(
+    internal fun fromAccumulator(accumulator: MessageAccumulator): PersistMessageDataRequest {
+        // Same persist-point derivation as the snapshot path (slice G): a
+        // failed/blocked accumulator carries isComplete + failureKind with
+        // currentState COMPLETE; it must persist FAILED + kind, never a
+        // success masquerade (handoff-terminal path).
+        val persistedState =
+            if (accumulator.isComplete && accumulator.failureKind != null) {
+                MessageState.FAILED
+            } else {
+                accumulator.currentState
+            }
+        return request(
             messageId = accumulator.messageId,
             modelType = accumulator.modelType,
             thinkingStartTime = accumulator.thinkingStartTime ?: 0L,
@@ -82,7 +92,7 @@ object MessagePersistenceMapper {
             thinkingDuration = accumulator.thinkingDurationSeconds.toInt(),
             thinkingRaw = accumulator.thinkingRaw.toString().ifBlank { null },
             content = sanitizePersistedContent(accumulator.content.toString()),
-            messageState = accumulator.currentState,
+            messageState = persistedState,
             pipelineStep = getPipelineStepForModelType(accumulator.modelType),
             webSearchSources = accumulator.webSearchSources.toList(),
             artifacts = accumulator.artifacts.toList(),
@@ -92,7 +102,10 @@ object MessagePersistenceMapper {
             generatedMediaPrompts = accumulator.generatedMediaPrompts.toList(),
             transcriptSegments = accumulator.toTranscriptSegments(),
             telemetry = accumulator.telemetryRows.toList(),
+            failureKind =
+                if (persistedState == MessageState.FAILED) accumulator.failureKind?.name else null,
         )
+    }
 
     /**
      * The one persist-point derivation (slice G): a terminal snapshot's

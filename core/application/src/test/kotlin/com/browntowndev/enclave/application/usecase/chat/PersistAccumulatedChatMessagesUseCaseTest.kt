@@ -70,6 +70,7 @@ class PersistAccumulatedChatMessagesUseCaseTest {
             val persisted = chatRepository.persistAllMessageDataCalls.single()
             assertEquals("Hello world", persisted.content)
             assertEquals(MessageState.COMPLETE, persisted.messageState)
+            assertEquals(null, persisted.failureKind)
         }
 
     @Test
@@ -369,6 +370,11 @@ class PersistAccumulatedChatMessagesUseCaseTest {
             )
             persistUseCase(failedRepo)(failedManager)
             assertEquals("", failedRepo.persistAllMessageDataCalls.single().content)
+            // Slice G chomp: the accumulator path persists the durable
+            // outcome, never COMPLETE + null kind for a failed turn.
+            val failedPersisted = failedRepo.persistAllMessageDataCalls.single()
+            assertEquals(MessageState.FAILED, failedPersisted.messageState)
+            assertEquals("PROVIDED_UPSTREAM_ERROR", failedPersisted.failureKind)
 
             val unknownRepo = FakeChatPort()
             val unknownManager = manager(unknownRepo)
@@ -390,7 +396,10 @@ class PersistAccumulatedChatMessagesUseCaseTest {
                 ),
             )
             persistUseCase(blockedRepo)(blockedManager)
-            val blockedContent = blockedRepo.persistAllMessageDataCalls.single().content
+            val blockedPersisted = blockedRepo.persistAllMessageDataCalls.single()
+            assertEquals(MessageState.FAILED, blockedPersisted.messageState)
+            assertEquals("TOOL_BLOCKED", blockedPersisted.failureKind)
+            val blockedContent = blockedPersisted.content
             assertEquals("", blockedContent)
             assertFalse(blockedContent.contains("[Blocked:"))
 

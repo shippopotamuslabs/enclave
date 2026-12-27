@@ -89,7 +89,7 @@ class TurnMessageProjectorTest {
         }
 
     @Test
-    fun `terminal interrupted stamps FAILED with transport code - never complete`() =
+    fun `terminal interrupted stamps FAILED with interrupted code - never complete`() =
         runTest {
             val projector = projectorWithLiveSnapshot()
 
@@ -97,7 +97,7 @@ class TurnMessageProjectorTest {
                 projector.projectMessage(assistantId, TurnPhase.Terminal(TurnOutcome.Interrupted))
 
             assertEquals(MessageState.FAILED, projected?.messageState)
-            assertEquals("TRANSPORT_FAILURE", projected?.failureKindCode)
+            assertEquals("INTERRUPTED", projected?.failureKindCode)
         }
 
     @Test

@@ -22,15 +22,18 @@ internal object MessageFirestoreMapper {
         ctx: FirestoreSyncContext,
         doc: DocumentSnapshot,
     ): MessageState {
+        // Absent field (legacy/imported doc) stays COMPLETE: pre-slice-G
+        // writers only persisted finished rows, so absence means finished,
+        // not unknown. A present-but-unknown value is the E20 case below.
         val raw = doc.getString("message_state") ?: return MessageState.COMPLETE
-        if (!MessageState.isKnownApiValue(raw)) {
+        val parsed = MessageState.parseOrNull(raw)
+        if (parsed == null) {
             ctx.loggingPort.debug(
                 FirestoreSyncContext.TAG,
                 "Message ${doc.id} unknown message_state '$raw', reading as PROCESSING for reconciliation",
             )
             return MessageState.PROCESSING
         }
-        val parsed = MessageState.fromApiValue(raw)
         return if (parsed.isTerminal) parsed else MessageState.COMPLETE
     }
 

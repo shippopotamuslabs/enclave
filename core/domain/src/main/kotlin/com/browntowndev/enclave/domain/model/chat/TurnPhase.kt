@@ -134,14 +134,14 @@ fun TurnOutcome.persistedMessageState(): MessageState =
 
 /**
  * Stable persisted failure-kind code for a [TurnOutcome] (slice G), or null
- * when the outcome carries no failure. Interrupted has no dedicated kind in
- * the `ChatInferenceFailureKind` vocabulary, so it persists as
- * TRANSPORT_FAILURE — the classifier's code for stream/process loss.
+ * when the outcome carries no failure. Interrupted persists as INTERRUPTED
+ * so a dead turn stays distinguishable from a transport failure durably
+ * (chomp fix; stored as a string, older readers parse it as UNKNOWN).
  */
 fun TurnOutcome.persistedFailureKindCode(): String? =
     when (this) {
         is TurnOutcome.Failed -> failureKind.stableCode()
-        TurnOutcome.Interrupted -> ChatInferenceFailureKind.TRANSPORT_FAILURE.name
+        TurnOutcome.Interrupted -> ChatInferenceFailureKind.INTERRUPTED.name
         else -> null
     }
 

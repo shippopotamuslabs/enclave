@@ -76,7 +76,7 @@ class ReconcileDeadTurnsUseCaseTest {
             assertEquals(1, reconciled)
             val row = chatPort.messages().single { it.id == primaryId }
             assertEquals(MessageState.FAILED, row.messageState)
-            assertEquals("TRANSPORT_FAILURE", row.failureKind)
+            assertEquals("INTERRUPTED", row.failureKind)
             assertEquals("kept text", row.content.text)
         }
 

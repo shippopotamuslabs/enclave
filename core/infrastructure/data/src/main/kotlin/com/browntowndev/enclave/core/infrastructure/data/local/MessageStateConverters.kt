@@ -12,6 +12,5 @@ class MessageStateConverters {
 
     @TypeConverter
     fun toMessageState(value: String): MessageState =
-        MessageState.entries.firstOrNull { it.name.equals(value, ignoreCase = true) }
-            ?: MessageState.PROCESSING
+        MessageState.parseOrNull(value) ?: MessageState.PROCESSING
 }

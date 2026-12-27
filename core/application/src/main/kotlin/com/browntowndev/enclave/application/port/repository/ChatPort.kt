@@ -58,7 +58,7 @@ interface ChatPort {
     suspend fun updateMessageState(
         messageId: MessageId,
         messageState: MessageState,
-        failureKind: String? = null,
+        failureKind: String?,
     )
 
     /**

@@ -4,7 +4,6 @@ import com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest
 import com.browntowndev.enclave.domain.model.artifact.mergeArtifactGenerationRequests
 import com.browntowndev.enclave.domain.model.chat.AccumulatedMessages
 import com.browntowndev.enclave.domain.model.chat.MessageSnapshot
-import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.isLive
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnSnapshotPort
@@ -83,11 +82,11 @@ class ActiveChatTurnStore
                         mergedMessages[id] =
                             when {
                                 existingSnapshot == null -> newSnapshot
-                                // A completed message never regresses to a live
+                                // A terminal message never regresses to a live
                                 // snapshot from a late publish (council siblings
                                 // keep publishing whole-value snapshots).
-                                existingSnapshot.messageState == MessageState.COMPLETE &&
-                                    newSnapshot.messageState != MessageState.COMPLETE ->
+                                existingSnapshot.messageState.isTerminal &&
+                                    !newSnapshot.messageState.isTerminal ->
                                     existingSnapshot
                                 else -> existingSnapshot.mergeWith(newSnapshot)
                             }
@@ -256,13 +255,13 @@ class ActiveChatTurnStore
 
         // E18: out-of-band attaches after a terminal publish are dropped
         // and logged; the closed transition table in TurnSession drops
-        // driver events the same way. A completed target message counts
+        // driver events the same way. A terminal target message counts
         // as terminal even while council siblings are still active.
         private fun isTerminalFor(
             snapshot: AccumulatedMessages?,
             assistantMessageId: com.browntowndev.enclave.domain.model.chat.MessageId,
         ): Boolean =
-            snapshot?.messages?.get(assistantMessageId)?.messageState == MessageState.COMPLETE
+            snapshot?.messages?.get(assistantMessageId)?.messageState?.isTerminal == true
 
         private fun logDrop(
             op: String,
@@ -293,7 +292,7 @@ internal fun AccumulatedMessages?.isTerminalSnapshot(): Boolean =
     this != null &&
         messages.isNotEmpty() &&
         messages.values.all { snapshot ->
-            snapshot.messageState == MessageState.COMPLETE
+            snapshot.messageState.isTerminal
         }
 
 private fun MessageSnapshot.mergeWith(incoming: MessageSnapshot): MessageSnapshot {

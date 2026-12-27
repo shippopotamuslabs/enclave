@@ -46,15 +46,14 @@ enum class MessageState(
          * a PROCESSING row with no live session. Callers that read unknown
          * values from sync must log the value (ENC-1194 slice G, E20).
          */
-        fun fromApiValue(value: String): MessageState =
-            entries.firstOrNull {
-                it.apiValue.equals(value, ignoreCase = true) ||
-                    it.name.equals(value, ignoreCase = true)
-            } ?: PROCESSING
+        fun fromApiValue(value: String): MessageState = parseOrNull(value) ?: PROCESSING
 
         /** True when [value] names a known [MessageState]. */
-        fun isKnownApiValue(value: String): Boolean =
-            entries.any {
+        fun isKnownApiValue(value: String): Boolean = parseOrNull(value) != null
+
+        /** The one unknown-value matcher: apiValue or enum name, case-insensitive. */
+        fun parseOrNull(value: String): MessageState? =
+            entries.firstOrNull {
                 it.apiValue.equals(value, ignoreCase = true) ||
                     it.name.equals(value, ignoreCase = true)
             }

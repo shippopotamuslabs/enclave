@@ -97,7 +97,7 @@ class MessageStateTest {
         assertEquals(MessageState.CANCELLED, TurnOutcome.Cancelled.persistedMessageState())
         assertEquals(null, TurnOutcome.Cancelled.persistedFailureKindCode())
         assertEquals(MessageState.FAILED, TurnOutcome.Interrupted.persistedMessageState())
-        assertEquals("TRANSPORT_FAILURE", TurnOutcome.Interrupted.persistedFailureKindCode())
+        assertEquals("INTERRUPTED", TurnOutcome.Interrupted.persistedFailureKindCode())
         assertEquals(MessageState.PROCESSING, TurnOutcome.NotSaved.persistedMessageState())
         assertEquals(null, TurnOutcome.Finished.persistedFailureKindCode())
     }

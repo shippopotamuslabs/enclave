@@ -41,6 +41,19 @@ interface MessageCommandDao {
         timestamp: Long = System.currentTimeMillis(),
     )
 
+    // One statement for state+kind (slice G chomp): two UPDATEs can strand a
+    // FAILED row with a stale or null kind if the process dies between them.
+    @Query(
+        "UPDATE message SET message_state = :messageState, failure_kind = :failureKind, " +
+            "pending_sync = 1, updated_at = :timestamp WHERE id = :id",
+    )
+    suspend fun updateMessageStateAndFailureKind(
+        id: MessageId,
+        messageState: MessageState,
+        failureKind: String?,
+        timestamp: Long = System.currentTimeMillis(),
+    )
+
     @Query("UPDATE message SET message_state = :messageState, pending_sync = 1, updated_at = :timestamp WHERE id = :id")
     suspend fun updateMessageState(
         id: MessageId,

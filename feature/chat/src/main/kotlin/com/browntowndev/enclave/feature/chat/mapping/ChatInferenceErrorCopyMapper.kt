@@ -100,6 +100,12 @@ object ChatInferenceErrorCopyMapper {
             ChatInferenceFailureKind.PROVIDER_UNAVAILABLE_RETRY_EXHAUSTED to PROVIDER_DOWN_COPY,
             ChatInferenceFailureKind.NETWORK_OFFLINE to NETWORK_COPY,
             ChatInferenceFailureKind.TRANSPORT_FAILURE to NETWORK_COPY,
+            ChatInferenceFailureKind.INTERRUPTED to
+                Copy(
+                    title = MODEL_STOPPED_TITLE,
+                    body = "Retry to send your message again.",
+                    action = ChatTurnErrorAction.RETRY,
+                ),
             ChatInferenceFailureKind.BUSY to
                 Copy(
                     title = "Another message is running",

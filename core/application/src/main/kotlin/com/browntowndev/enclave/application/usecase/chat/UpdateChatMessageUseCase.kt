@@ -19,6 +19,6 @@ open class UpdateChatMessageUseCase
         open suspend fun updateMessageState(
             messageId: MessageId,
             messageState: MessageState,
-            failureKind: String? = null,
+            failureKind: String?,
         ) = chatPort.updateMessageState(messageId, messageState, failureKind)
     }
