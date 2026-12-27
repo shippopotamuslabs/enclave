@@ -10,12 +10,23 @@ import com.browntowndev.enclave.domain.model.chat.MessageSnapshot
 import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
 import com.browntowndev.enclave.domain.model.chat.Role
+import com.browntowndev.enclave.domain.model.chat.TurnOutcome
+import com.browntowndev.enclave.domain.model.chat.TurnPhase
+import com.browntowndev.enclave.domain.model.chat.TurnStage
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.feature.chat.mapping.ChatInferenceErrorCopyMapper
 import java.util.LinkedHashMap
 
 internal data class ChatMessageProjectionResult(
     val messages: List<Message>,
+    /**
+     * Per-message turn phase on the projection path (ENC-1194 slice F):
+     * the snapshot stamp for live rows, always Terminal for a COMPLETE
+     * DB row (slice D: the DB row wins), the clamped orphan phase for
+     * snapshot-only rows, and null for unstamped DB rows (the mapper
+     * falls back to the row state).
+     */
+    val phasesByMessage: Map<MessageId, TurnPhase?> = emptyMap(),
 )
 
 /**
@@ -112,6 +123,7 @@ internal class ChatMessageProjector {
         }
         val chatId: ChatId? = activeKey?.chatId ?: dbMessages.firstOrNull()?.chatId
         val projectedMap = LinkedHashMap<MessageId, Message>(dbMessages.size + activeMessagesMap.size)
+        val phasesMap = LinkedHashMap<MessageId, TurnPhase?>()
 
         dbMessages.forEach { dbMessage ->
             val snapshot = activeMessagesMap[dbMessage.id]
@@ -125,11 +137,13 @@ internal class ChatMessageProjector {
                     messageCache[dbMessage.id] = inputKey to projected
                     projected
                 }
+            phasesMap[dbMessage.id] = dbBackedPhase(dbMessage, snapshot)
         }
 
         activeMessagesMap.forEach { (messageId, snapshot) ->
             if (messageId !in projectedMap) {
                 projectedMap[messageId] = snapshot.toOrphanLiveMessage(chatId = chatId)
+                phasesMap[messageId] = snapshot.orphanDisplayPhase()
             }
         }
 
@@ -138,7 +152,10 @@ internal class ChatMessageProjector {
                 .filterNot { message -> isDroppedFromTranscript(message, activeMessagesMap) }
                 .sortedBy { it.createdAt ?: Long.MAX_VALUE }
 
-        return ChatMessageProjectionResult(messages = sorted)
+        return ChatMessageProjectionResult(
+            messages = sorted,
+            phasesByMessage = sorted.associate { message -> message.id to phasesMap[message.id] },
+        )
     }
 
     private fun isDroppedFromTranscript(
@@ -168,6 +185,19 @@ internal class ChatMessageProjector {
             snapshot != null ->
                 snapshot.toMessage(chatId = chatId, createdAt = dbMessage.createdAt)
             else -> dbMessage
+        }
+
+    // Slice F phase for a DB-backed row: a COMPLETE row is terminal even
+    // when a stale snapshot still claims Active (slice D); otherwise the
+    // snapshot stamp passes through (null when unstamped).
+    private fun dbBackedPhase(
+        dbMessage: Message,
+        snapshot: MessageSnapshot?,
+    ): TurnPhase? =
+        if (dbMessage.messageState == MessageState.COMPLETE) {
+            TurnPhase.Terminal(TurnOutcome.Finished)
+        } else {
+            snapshot?.turnPhase
         }
 
     /**
@@ -253,6 +283,24 @@ internal fun projectChatMessages(
     activeSnapshot: AccumulatedMessages?,
     activeKey: ActiveChatTurnKey?,
 ): ChatMessageProjectionResult = ChatMessageProjector().project(dbMessages, activeSnapshot, activeKey)
+
+/**
+ * Display phase for a snapshot-only row (ENC-1194 slice F): mirrors the
+ * [toOrphanLiveMessage] clamp. THINKING/GENERATING stamps read as
+ * PROCESSING until the durable DB row exists; the real phase in
+ * `TurnSession` is untouched.
+ */
+private fun MessageSnapshot.orphanDisplayPhase(): TurnPhase? =
+    when (val phase = turnPhase) {
+        is TurnPhase.Active ->
+            if (phase.stage == TurnStage.THINKING || phase.stage == TurnStage.GENERATING) {
+                TurnPhase.Active(TurnStage.PROCESSING)
+            } else {
+                phase
+            }
+
+        else -> phase
+    }
 
 /**
  * Snapshot-only rows (Room has not caught up yet) should not jump straight to THINKING/GENERATING.

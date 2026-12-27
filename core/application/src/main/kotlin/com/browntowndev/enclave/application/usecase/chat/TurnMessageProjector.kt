@@ -37,6 +37,7 @@ internal class TurnMessageProjector(
                     messageState = phase.stage.toMessageState(),
                     isComplete = false,
                     completedButNotSaved = false,
+                    turnPhase = phase,
                 )
 
             is TurnPhase.Terminal -> projectTerminal(base, phase.outcome)
@@ -53,6 +54,7 @@ internal class TurnMessageProjector(
         return snapshot.copy(
             messageState = MessageState.COMPLETE,
             isComplete = true,
+            turnPhase = TurnPhase.Terminal(outcome),
             completedButNotSaved = outcome is TurnOutcome.NotSaved,
             failureKind = classifiedKind ?: snapshot.failureKind.takeIf { failed == null },
             failureErrorCategory =
