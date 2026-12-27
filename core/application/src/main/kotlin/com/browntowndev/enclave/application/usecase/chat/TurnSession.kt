@@ -2,7 +2,11 @@ package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnSnapshotPort
+import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.application.port.repository.ChatPort
+import com.browntowndev.enclave.application.port.repository.ExtractedUrlTrackerPort
+import com.browntowndev.enclave.application.port.repository.MessagePersistenceMapper
+import com.browntowndev.enclave.application.port.repository.MessagePort
 import com.browntowndev.enclave.domain.model.chat.AccumulatedMessages
 import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
@@ -37,6 +41,9 @@ class TurnSessionFactory
         private val chatPort: ChatPort,
         private val snapshotPort: ActiveChatTurnSnapshotPort,
         private val clock: Clock,
+        private val embeddingEngine: EmbeddingEnginePort? = null,
+        private val messagePort: MessagePort? = null,
+        private val extractedUrlTracker: ExtractedUrlTrackerPort? = null,
     ) {
         fun start(
             mode: Mode,
@@ -59,7 +66,17 @@ class TurnSessionFactory
                 chatPort = chatPort,
                 snapshotPort = snapshotPort,
                 primaryModelType = primaryModelType,
-                onDropped = onDropped,
+                hooks =
+                    TurnSessionHooks(
+                        onDropped = onDropped,
+                        persistParity =
+                            TurnPersistParity(
+                                chatPort = chatPort,
+                                embeddingEngine = embeddingEngine,
+                                messagePort = messagePort,
+                                extractedUrlTracker = extractedUrlTracker,
+                            ),
+                    ),
             )
 }
 
@@ -95,12 +112,13 @@ class TurnSession internal constructor(
     private val chatPort: ChatPort,
     private val snapshotPort: ActiveChatTurnSnapshotPort,
     private val primaryModelType: ModelType,
-    private val onDropped: (TurnPhaseTransition.Dropped) -> Unit = {},
+    private val hooks: TurnSessionHooks = TurnSessionHooks(),
 ) {
     private val mutex = Mutex()
     // Phases and drops use concurrent collections only: composite writes stay
     // under mutex, reads need no lock. One discipline for both maps/lists.
     private val phasesByMessage = ConcurrentHashMap<MessageId, TurnPhase>()
+    private val projector = TurnMessageProjector(accumulatorManager, phasesByMessage)
     private val dropped = CopyOnWriteArrayList<TurnPhaseTransition.Dropped>()
 
     @Volatile private var fenced = false
@@ -154,17 +172,29 @@ class TurnSession internal constructor(
             val event = state.toPhaseEvent()
             val knownId = accumulatorManager.messageIdForModelType(state.modelType)
             if (dropIfTerminalLocked(knownId, event)) return@withLock
-            accumulatorManager.reduce(state)
-            if (fenced) return@withLock
-            val messageId = accumulatorManager.messageIdForModelType(state.modelType)
-            if (messageId == null) {
-                recordDropLocked(unroutableDrop(event))
-                publishLocked()
-                return@withLock
-            }
+            val messageId = reduceStateLocked(state, event) ?: return@withLock
             phasesByMessage.putIfAbsent(messageId, TurnPhase.Active(TurnStage.LOADING))
             offerLocked(messageId, event)
         }
+    }
+
+    /** Syncs extracted flags, reduces [state], and persists sources early. Null means stop. */
+    private suspend fun reduceStateLocked(
+        state: MessageGenerationState,
+        event: TurnPhaseEvent,
+    ): MessageId? {
+        syncExtractedSourcesLocked()
+        accumulatorManager.reduce(state)
+        if (fenced) return null
+        hooks.persistParity?.persistSourcesEarly(state)
+        if (fenced) return null
+        val messageId = accumulatorManager.messageIdForModelType(state.modelType)
+        if (messageId == null) {
+            recordDropLocked(unroutableDrop(event))
+            publishLocked()
+            return null
+        }
+        return messageId
     }
 
     // Invariant: a terminal accumulator never changes again. Drop before reduce mutates it.
@@ -311,8 +341,15 @@ class TurnSession internal constructor(
         settleTerminalLocked(activeIds.associateWith { event })
     }
 
+    private fun syncExtractedSourcesLocked() {
+        hooks.persistParity?.syncExtracted(accumulatorManager)
+    }
+
     private suspend fun settleTerminalLocked(events: Map<MessageId, TurnPhaseEvent>) {
         if (fenced) return
+        // Extracted flags land on the persisted snapshots even when extraction
+        // happened after the accumulator snapshot was taken (legacy parity).
+        syncExtractedSourcesLocked()
         val accumulated = accumulatorManager.toMessagesState().messages
         val candidateOutcomes = mutableMapOf<MessageId, TurnOutcome>()
         val candidateCurrents = mutableMapOf<MessageId, TurnPhase>()
@@ -333,7 +370,7 @@ class TurnSession internal constructor(
         val persistIds = candidateOutcomes.filterValues { outcome -> outcome !is TurnOutcome.NotSaved }.keys
         val payload =
             persistIds.mapNotNull { messageId ->
-                projectMessageLocked(
+                projector.projectMessage(
                     messageId,
                     TurnPhase.Terminal(candidateOutcomes.getValue(messageId)),
                     accumulated[messageId],
@@ -352,6 +389,20 @@ class TurnSession internal constructor(
         // persist suspend already settled these phases as cancelled, and this
         // settle must not overwrite them or publish after eviction.
         if (fenced) return
+        commitOutcomesLocked(candidateOutcomes, candidateCurrents, persistError)
+        publishLocked()
+        // Post-persist parity runs after phases commit and the terminal
+        // publish lands (see TurnPersistParity).
+        if (persistError == null && payload.isNotEmpty() && !fenced) {
+            hooks.persistParity?.run(payload)
+        }
+    }
+
+    private fun commitOutcomesLocked(
+        candidateOutcomes: Map<MessageId, TurnOutcome>,
+        candidateCurrents: Map<MessageId, TurnPhase>,
+        persistError: Throwable?,
+    ) {
         candidateOutcomes.forEach { (messageId, outcome) ->
             val finalOutcome =
                 when {
@@ -368,7 +419,6 @@ class TurnSession internal constructor(
                 phasesByMessage.replace(messageId, current, terminal)
             }
         }
-        publishLocked()
     }
 
     private fun candidateOutcomeLocked(
@@ -404,25 +454,37 @@ class TurnSession internal constructor(
 
     private fun recordDropLocked(droppedEvent: TurnPhaseTransition.Dropped) {
         dropped += droppedEvent
-        onDropped(droppedEvent)
+        hooks.onDropped(droppedEvent)
     }
 
     private suspend fun publishLocked() {
         if (fenced) return
-        snapshotPort.publish(key, projectLocked())
+        snapshotPort.publish(key, projector.projectAll())
     }
+}
 
-    private fun projectLocked(): AccumulatedMessages {
+/** Optional session hooks: drop reporting plus post-persist parity steps. */
+internal class TurnSessionHooks(
+    val onDropped: (TurnPhaseTransition.Dropped) -> Unit = {},
+    val persistParity: TurnPersistParity? = null,
+)
+
+/** Projects accumulator snapshots through their turn phases for publish and persist. */
+internal class TurnMessageProjector(
+    private val accumulatorManager: ChatGenerationAccumulatorManager,
+    private val phasesByMessage: ConcurrentHashMap<MessageId, TurnPhase>,
+) {
+    fun projectAll(): AccumulatedMessages {
         val accumulated = accumulatorManager.toMessagesState()
         return AccumulatedMessages(
             messages =
                 accumulated.messages.mapValues { (messageId, snapshot) ->
-                    projectMessageLocked(messageId, phasesByMessage[messageId], snapshot) ?: snapshot
+                    projectMessage(messageId, phasesByMessage[messageId], snapshot) ?: snapshot
                 },
         )
     }
 
-    private fun projectMessageLocked(
+    fun projectMessage(
         messageId: MessageId,
         phase: TurnPhase?,
         snapshot: MessageSnapshot? = null,
@@ -457,6 +519,87 @@ class TurnSession internal constructor(
                     ?: snapshot.failureErrorCategory.takeIf { failed == null },
             failureCorrelationId = failed?.correlationId ?: snapshot.failureCorrelationId.takeIf { failed == null },
         )
+    }
+}
+
+/**
+ * Post-persist parity with the legacy
+ * `PersistAccumulatedChatMessagesUseCase`: extracted-flag sync before the
+ * terminal write, early web-source persistence, per-message embeddings after
+ * a successful persist, extracted-flag re-application now that source rows
+ * exist, and the tracker clear. Ordinary failures degrade; an Error is
+ * recorded, the remaining steps finish, then it rethrows. The session calls
+ * [run] only after phases commit and the terminal publish lands, so a
+ * deferred Error never blocks the settle outcome.
+ */
+internal class TurnPersistParity(
+    private val chatPort: ChatPort,
+    private val embeddingEngine: EmbeddingEnginePort?,
+    private val messagePort: MessagePort?,
+    private val extractedUrlTracker: ExtractedUrlTrackerPort?,
+) {
+    fun syncExtracted(accumulatorManager: ChatGenerationAccumulatorManager) {
+        val urls = extractedUrlTracker?.urls.orEmpty()
+        if (urls.isNotEmpty()) {
+            accumulatorManager.markWebSearchSourcesExtracted(urls.toList())
+        }
+    }
+
+    /** Sources persist as soon as they are known, without waiting for the terminal write. */
+    suspend fun persistSourcesEarly(state: MessageGenerationState) {
+        if (state is MessageGenerationState.WebSearchSourcesAttached && state.sources.isNotEmpty()) {
+            chatPort.persistWebSearchSources(
+                messageId = state.sources.first().messageId,
+                sources = state.sources,
+            )
+        }
+    }
+
+    suspend fun run(payload: List<MessageSnapshot>) {
+        val embedError = embedAll(payload)
+        val flagError = reapplyExtractedFlags()
+        val deferredError = embedError ?: flagError
+        if (deferredError == null) {
+            extractedUrlTracker?.clear()
+        } else {
+            throw deferredError
+        }
+    }
+
+    private suspend fun embedAll(payload: List<MessageSnapshot>): Error? {
+        val engine = embeddingEngine ?: return null
+        val messages = messagePort ?: return null
+        var deferredError: Error? = null
+        payload.forEach { snapshot ->
+            val error = embedOne(engine, messages, snapshot)
+            if (error is Error && deferredError == null) {
+                deferredError = error
+            }
+        }
+        return deferredError
+    }
+
+    private suspend fun embedOne(
+        engine: EmbeddingEnginePort,
+        messages: MessagePort,
+        snapshot: MessageSnapshot,
+    ): Throwable? {
+        val content = MessagePersistenceMapper.sanitizePersistedContent(snapshot.content)
+        if (content.isBlank()) return null
+        return suspendRunCatching {
+            val embedding = engine.getEmbedding(content)
+            messages.saveEmbedding(snapshot.messageId, embedding)
+        }.exceptionOrNull()
+    }
+
+    private suspend fun reapplyExtractedFlags(): Error? {
+        val urls = extractedUrlTracker?.urls.orEmpty()
+        if (urls.isEmpty()) return null
+        val error =
+            suspendRunCatching {
+                chatPort.markWebSearchSourcesExtracted(urls.toList())
+            }.exceptionOrNull()
+        return error as? Error
     }
 }
 

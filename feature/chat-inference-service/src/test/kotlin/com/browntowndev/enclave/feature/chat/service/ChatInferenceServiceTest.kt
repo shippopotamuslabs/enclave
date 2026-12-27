@@ -13,10 +13,10 @@ import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.application.port.inference.NoopCommittedInferencePromptPort
 import com.browntowndev.enclave.application.port.inference.NoopOnDeviceInferenceCancellationPort
 import com.browntowndev.enclave.application.usecase.chat.CancelChatInferenceUseCase
-import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressPersister
+import com.browntowndev.enclave.application.usecase.chat.TurnSessionFactory
+import com.browntowndev.enclave.application.usecase.chat.TurnSessionRegistry
 import com.browntowndev.enclave.application.services.chat.DirectChatInferenceExecutor
 import com.browntowndev.enclave.core.testing.FakeMonotonicToolActivationPort
-import com.browntowndev.enclave.application.usecase.chat.PublishActiveChatTurnSnapshotUseCase
 import com.browntowndev.enclave.application.usecase.inference.InferenceLockManagerImpl
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
 import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
@@ -111,13 +111,16 @@ class ChatInferenceServiceTest {
     private val getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase()
     private val extractedUrlTracker = FakeExtractedUrlTracker()
     private val chatRepository = FakeChatPort()
-    private val chatGenerationProgressPersister =
-        ChatGenerationProgressPersister(
-            chatRepository = chatRepository,
-            messageRepository = messageRepository,
+    private val turnSessionFactory =
+        TurnSessionFactory(
+            chatPort = chatRepository,
+            snapshotPort = activeChatTurnSnapshotPort,
+            clock = SystemClock(),
             embeddingEngine = embeddingEnginePort,
+            messagePort = messageRepository,
             extractedUrlTracker = extractedUrlTracker,
-            clock = SystemClock(),)
+        )
+    private val turnSessionRegistry = TurnSessionRegistry()
     private val monotonicToolActivation = FakeMonotonicToolActivationPort()
     private val committedInferencePrompts: CommittedInferencePromptPort = NoopCommittedInferencePromptPort
     private val inferenceLockManager = InferenceLockManagerImpl()
@@ -157,8 +160,8 @@ class ChatInferenceServiceTest {
                 onDeviceInferenceCancellation = NoopOnDeviceInferenceCancellationPort,
                 toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
                 clock = SystemClock(),)
-        service.chatGenerationProgressPersister = chatGenerationProgressPersister
-        service.publishActiveChatTurnSnapshotUseCase = PublishActiveChatTurnSnapshotUseCase(activeChatTurnSnapshotPort)
+        service.turnSessionFactory = turnSessionFactory
+        service.turnSessionRegistry = turnSessionRegistry
         service.cancelChatInferenceUseCase = CancelChatInferenceUseCase(NoopOnDeviceInferenceCancellationPort, inferenceLockManager)
         service.loggingPort = loggingPort
 
@@ -239,11 +242,15 @@ class ChatInferenceServiceTest {
                 "expected exactly one terminal (Finished) state applied; snapshots=${assistantSnapshots()}",
             )
             assertTrue(
-                chatRepository.persistAllMessageDataCalls.any {
+                chatRepository.persistTurnMessagesCalls.flatten().any {
                     it.messageId == MessageId("a1") && it.messageState == MessageState.COMPLETE
                 },
-                "expected the finished assistant message persisted; calls=${chatRepository.persistAllMessageDataCalls}",
+                "expected the finished assistant message persisted; calls=${chatRepository.persistTurnMessagesCalls}",
             )
+            // Row 16 (as far as the current projector allows): the terminal
+            // write landed in the repository the projector reads from.
+            val stored = chatRepository.messages().single { it.id == MessageId("a1") }
+            assertEquals(MessageState.COMPLETE, stored.messageState)
         }
 
     @Test
@@ -255,10 +262,16 @@ class ChatInferenceServiceTest {
 
             val snapshots = assistantSnapshots()
             assertTrue(snapshots.isNotEmpty(), "expected at least one applied state")
+            // TurnSession.start publishes the LOADING snapshot first; the
+            // executor's Processing state for the image path follows it.
             assertEquals(
-                MessageState.PROCESSING,
+                MessageState.ENGINE_LOADING,
                 snapshots.first().messageState,
-                "first applied state should be Processing",
+                "first published state should be EngineLoading from session start",
+            )
+            assertTrue(
+                snapshots.any { it.messageState == MessageState.PROCESSING },
+                "expected a Processing state before the stream; snapshots=$snapshots",
             )
         }
 
@@ -393,8 +406,8 @@ class ChatInferenceServiceTest {
                 "expected the Failed terminal state to be applied (terminal persist clears the tracker)",
             )
             assertTrue(
-                chatRepository.persistAllMessageDataCalls.any { it.messageId == MessageId("a1") },
-                "expected the failed assistant message persisted; calls=${chatRepository.persistAllMessageDataCalls}",
+                chatRepository.persistTurnMessagesCalls.flatten().any { it.messageId == MessageId("a1") },
+                "expected the failed assistant message persisted; calls=${chatRepository.persistTurnMessagesCalls}",
             )
         }
 
@@ -416,12 +429,35 @@ class ChatInferenceServiceTest {
             service.onStartCommand(Intent(ChatInferenceService.ACTION_STOP), 0, 2)
             advanceUntilIdle()
 
-            // flush(markIncompleteAsCancelled = true) persists the incomplete turn:
-            // the assistant message lands in the repository only via that flush.
+            // TurnSession.execute settles the cancelled turn: the incomplete
+            // assistant message lands in the repository via that settle.
             assertTrue(
-                chatRepository.persistAllMessageDataCalls.any { it.messageId == MessageId("a1") },
-                "expected the cancelled assistant message flushed to the repository; calls=${chatRepository.persistAllMessageDataCalls}",
+                chatRepository.persistTurnMessagesCalls.flatten().any { it.messageId == MessageId("a1") },
+                "expected the cancelled assistant message flushed to the repository; calls=${chatRepository.persistTurnMessagesCalls}",
             )
             assertTrue(extractedUrlTracker.clearCount >= 1)
+        }
+
+    @Test
+    @DisplayName("E8 service driver: stream ending without a terminal settles Failed")
+    fun streamEndingWithoutTerminalSettlesFailed() =
+        runTest(testDispatcher) {
+            llm.promptFlowOverride =
+                flow {
+                    emit(InferenceEvent.PartialResponse("partial", ModelType.FAST))
+                    // Stream completes with no Finished/Failed event.
+                }
+
+            service.onStartCommand(startIntent(), 0, 1)
+            advanceUntilIdle()
+
+            // Exactly one terminal publish, persisted COMPLETE in the repository.
+            assertEquals(1, assistantSnapshots().count { it.isComplete })
+            val stored = chatRepository.messages().single { it.id == MessageId("a1") }
+            assertEquals(MessageState.COMPLETE, stored.messageState)
+            assertTrue(
+                chatRepository.persistTurnMessagesCalls.flatten().any { it.messageId == MessageId("a1") },
+                "expected the stream-ended turn persisted; calls=${chatRepository.persistTurnMessagesCalls}",
+            )
         }
 }

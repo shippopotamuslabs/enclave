@@ -6,6 +6,7 @@ import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageState
+import com.browntowndev.enclave.domain.model.chat.MessageSnapshot
 import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
 import com.browntowndev.enclave.domain.model.chat.ThinkingData
 import com.browntowndev.enclave.domain.model.chat.WebSearchSource
@@ -294,6 +295,30 @@ class FakeChatPort : ChatPort {
                 telemetry = telemetry,
             ),
         )
+    }
+
+    override suspend fun persistTurnMessages(messages: List<MessageSnapshot>) {
+        messages.forEach { snapshot ->
+            persistAllMessageData(
+                messageId = snapshot.messageId,
+                modelType = snapshot.modelType,
+                thinkingStartTime = snapshot.thinkingStartTime,
+                thinkingEndTime = snapshot.thinkingEndTime,
+                thinkingDuration = snapshot.thinkingDurationSeconds.toInt(),
+                thinkingRaw = snapshot.thinkingRaw.ifBlank { null },
+                content = snapshot.content,
+                messageState = snapshot.messageState,
+                pipelineStep = snapshot.pipelineStep,
+                webSearchSources = snapshot.webSearchSources,
+                artifacts = snapshot.artifacts,
+                generatedMediaUris = snapshot.generatedMediaUris,
+                generatedMediaAssetIds = snapshot.generatedMediaAssetIds,
+                generatedMediaTypes = snapshot.generatedMediaTypes,
+                generatedMediaPrompts = snapshot.generatedMediaPrompts,
+                transcriptSegments = snapshot.transcriptSegments,
+                telemetry = snapshot.telemetryRows,
+            )
+        }
     }
 
     override suspend fun updateArtifactExportPreference(

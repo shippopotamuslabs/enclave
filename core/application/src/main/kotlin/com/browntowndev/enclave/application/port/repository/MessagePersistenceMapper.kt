@@ -12,8 +12,13 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.PipelineStep
 import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry
 
-/** One [ChatPort.persistAllMessageData] call as data. Built only by [MessagePersistenceMapper]. */
-internal data class PersistMessageDataRequest(
+/**
+ * One [ChatPort.persistAllMessageData] call as data. Built only by
+ * [MessagePersistenceMapper]. Public because the data-layer persist delegate
+ * is the sanctioned consumer that turns a whole-turn batch into one
+ * transaction (ENC-1194 slice C).
+ */
+data class PersistMessageDataRequest(
     val messageId: MessageId,
     val modelType: ModelType,
     val thinkingStartTime: Long,
@@ -33,8 +38,12 @@ internal data class PersistMessageDataRequest(
     val telemetry: List<TurnTelemetry>,
 )
 
-/** The one owner of persisted-content sanitization and of the persist field mapping. */
-internal object MessagePersistenceMapper {
+/**
+ * The one owner of persisted-content sanitization and of the persist field
+ * mapping. Public because the data-layer persist delegate maps whole-turn
+ * batches through it (ENC-1194 slice C).
+ */
+object MessagePersistenceMapper {
     fun fromSnapshot(snapshot: MessageSnapshot): PersistMessageDataRequest =
         request(
             messageId = snapshot.messageId,
@@ -56,7 +65,7 @@ internal object MessagePersistenceMapper {
             telemetry = snapshot.telemetryRows,
         )
 
-    fun fromAccumulator(accumulator: MessageAccumulator): PersistMessageDataRequest =
+    internal fun fromAccumulator(accumulator: MessageAccumulator): PersistMessageDataRequest =
         request(
             messageId = accumulator.messageId,
             modelType = accumulator.modelType,

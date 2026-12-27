@@ -208,6 +208,46 @@ internal class ChatRepositoryImplPersistDelegate(
         triggerSync()
     }
 
+    /**
+     * Persists a whole turn's terminal batch in one transaction (ENC-1194
+     * slice C): every message payload, segment set, and telemetry set lands
+     * together or not at all. Sync triggers once, after the commit.
+     */
+    suspend fun persistTurnMessages(paramsList: List<PersistAllMessageDataParams>) {
+        if (paramsList.isEmpty()) return
+        val prepared =
+            paramsList.map { params ->
+                PreparedPersist(
+                    params = params,
+                    mediaUrisJson = encodeMediaListJson(params.generatedMediaUris),
+                    mediaAssetIdsJson = encodeMediaListJson(params.generatedMediaAssetIds),
+                    mediaTypesJson = encodeMediaListJson(params.generatedMediaTypes),
+                    mediaPromptsJson = encodeMediaListJson(params.generatedMediaPrompts),
+                )
+            }
+        transactionProvider.runInTransaction {
+            prepared.forEach { preparedParams ->
+                persistMessagePayload(
+                    preparedParams.params,
+                    preparedParams.mediaUrisJson,
+                    preparedParams.mediaAssetIdsJson,
+                    preparedParams.mediaTypesJson,
+                    preparedParams.mediaPromptsJson,
+                )
+                replaceSegmentsAndTelemetry(preparedParams.params)
+            }
+        }
+        triggerSync()
+    }
+
+    private data class PreparedPersist(
+        val params: PersistAllMessageDataParams,
+        val mediaUrisJson: String?,
+        val mediaAssetIdsJson: String?,
+        val mediaTypesJson: String?,
+        val mediaPromptsJson: String?,
+    )
+
     private suspend fun persistMessagePayload(
         params: PersistAllMessageDataParams,
         mediaUrisJson: String?,

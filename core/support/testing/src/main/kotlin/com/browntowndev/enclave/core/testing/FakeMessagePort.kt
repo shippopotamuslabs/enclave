@@ -42,7 +42,12 @@ class FakeMessagePort(
         return message.id
     }
 
-    override suspend fun saveEmbedding(messageId: MessageId, embedding: FloatArray) = Unit
+    /** Every saved embedding, in call order (messageId to vector copy). */
+    val savedEmbeddings = mutableListOf<Pair<MessageId, FloatArray>>()
+
+    override suspend fun saveEmbedding(messageId: MessageId, embedding: FloatArray) {
+        savedEmbeddings += messageId to embedding.copyOf()
+    }
 
     override suspend fun searchSimilarMessages(queryVector: FloatArray, limit: Int): List<MessageId> {
         searchSimilarCallCount++

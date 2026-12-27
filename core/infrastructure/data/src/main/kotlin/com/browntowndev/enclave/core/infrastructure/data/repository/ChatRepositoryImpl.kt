@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 import com.browntowndev.enclave.application.port.repository.ChatPort
+import com.browntowndev.enclave.application.port.repository.MessagePersistenceMapper
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatDao
 import com.browntowndev.enclave.core.infrastructure.data.local.CleanupDao
 import com.browntowndev.enclave.core.infrastructure.data.local.DocumentDao
@@ -25,6 +26,7 @@ import com.browntowndev.enclave.domain.model.chat.Chat
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
+import com.browntowndev.enclave.domain.model.chat.MessageSnapshot
 import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
 import com.browntowndev.enclave.domain.model.chat.ThinkingData
@@ -222,6 +224,38 @@ class ChatRepositoryImpl
                     transcriptSegments = transcriptSegments,
                     telemetry = telemetry,
                 ),
+            )
+        }
+
+        /**
+         * Persists a whole turn's terminal batch in one transaction. Field
+         * mapping and content sanitization stay owned by
+         * [MessagePersistenceMapper] in `:core:application`.
+         */
+        override suspend fun persistTurnMessages(messages: List<MessageSnapshot>) {
+            persistDelegate.persistTurnMessages(
+                messages.map { snapshot ->
+                    val request = MessagePersistenceMapper.fromSnapshot(snapshot)
+                    PersistAllMessageDataParams(
+                        messageId = request.messageId,
+                        modelType = request.modelType,
+                        thinkingStartTime = request.thinkingStartTime,
+                        thinkingEndTime = request.thinkingEndTime,
+                        thinkingDuration = request.thinkingDuration,
+                        thinkingRaw = request.thinkingRaw,
+                        content = request.content,
+                        messageState = request.messageState,
+                        pipelineStep = request.pipelineStep,
+                        webSearchSources = request.webSearchSources,
+                        artifacts = request.artifacts,
+                        generatedMediaUris = request.generatedMediaUris,
+                        generatedMediaAssetIds = request.generatedMediaAssetIds,
+                        generatedMediaTypes = request.generatedMediaTypes,
+                        generatedMediaPrompts = request.generatedMediaPrompts,
+                        transcriptSegments = request.transcriptSegments,
+                        telemetry = request.telemetry,
+                    )
+                },
             )
         }
 
