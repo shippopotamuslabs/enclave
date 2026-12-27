@@ -53,7 +53,7 @@ internal class ChatAccumulatorCompletionHandlers(
     }
 
     internal suspend fun onModelApiRetryScheduled(state: MessageGenerationState.ModelApiRetryScheduled) {
-        getOrCreateAccumulator(state.modelType).clearStreamingContent()
+        getOrCreateAccumulator(state.modelType).closeOpenSegmentForRetry()
     }
 
     /** Step completion and finish both mark the accumulator complete. */

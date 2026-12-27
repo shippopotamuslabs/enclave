@@ -59,6 +59,7 @@ internal class MessageAccumulator(
     private var cachedSnapshotVersion = -1L
     private var cachedSnapshot: MessageSnapshot? = null
     private var pendingAnswerStreamBoundary = false
+    private var pendingRetrySegmentBoundary = false
 
     val webSearchSources: MutableList<WebSearchSource> = webSearchSourcesList
     val artifacts: MutableList<ArtifactGenerationRequest> = artifactsList
@@ -193,7 +194,11 @@ internal class MessageAccumulator(
         val startsNewThinkingWaveAfterAnswer =
             transcriptSegmentsMutable.isNotEmpty() &&
                 transcriptSegmentsMutable.last().kind == TranscriptSegmentKind.ASSISTANT_TEXT
-        if (startsNewThinkingWaveAfterAnswer) {
+        val startsFreshThinkingAfterRetry =
+            consumeRetryBoundaryFor(TranscriptSegmentKind.THINKING)
+        val startsNewThinkingSegment =
+            startsNewThinkingWaveAfterAnswer || startsFreshThinkingAfterRetry
+        if (startsNewThinkingSegment) {
             pendingAnswerStreamBoundary = false
             thinkingRaw.appendSegmentSeparatorIfNeeded()
         }
@@ -210,7 +215,7 @@ internal class MessageAccumulator(
                     ),
                 )
             }
-            startsNewThinkingWaveAfterAnswer -> {
+            startsNewThinkingSegment -> {
                 transcriptSegmentsMutable.add(
                     MutableTranscriptSegment(
                         kind = TranscriptSegmentKind.THINKING,
@@ -228,7 +233,9 @@ internal class MessageAccumulator(
     fun appendContent(chunk: String) {
         if (chunk.isEmpty()) return
 
-        val shouldStartNewAnswerSegment = consumeAnswerStreamBoundary()
+        val startsFreshAnswerAfterRetry =
+            consumeRetryBoundaryFor(TranscriptSegmentKind.ASSISTANT_TEXT)
+        val shouldStartNewAnswerSegment = consumeAnswerStreamBoundary() || startsFreshAnswerAfterRetry
         if (shouldStartNewAnswerSegment) {
             content.appendSegmentSeparatorIfNeeded()
         }
@@ -275,18 +282,27 @@ internal class MessageAccumulator(
         markScalarDirty()
     }
 
-    fun clearStreamingContent() {
-        content.clear()
-        thinkingRaw.clear()
-        thinkingStartTime = null
-        thinkingEndTime = null
-        transcriptSegmentsMutable.clear()
-        telemetryRows.clear()
+    /**
+     * Closes the currently open segment for a model API retry without
+     * discarding emitted content. The retried attempt starts a fresh
+     * segment on its first delta; already-emitted segments stay in order.
+     */
+    fun closeOpenSegmentForRetry() {
+        finalizeOpenThinkingSegmentIfAny()
+        if (thinkingStartTime != null && thinkingEndTime == null) {
+            thinkingEndTime = clock.currentTimeMillis()
+        }
+        if (transcriptSegmentsMutable.isNotEmpty()) {
+            pendingRetrySegmentBoundary = true
+        }
         pendingAnswerStreamBoundary = false
         currentState = MessageState.PROCESSING
-        markTranscriptSegmentsDirty()
-        markScalarDirty()
-        telemetryRowsVersion += 1
+    }
+
+    private fun consumeRetryBoundaryFor(kind: TranscriptSegmentKind): Boolean {
+        if (!pendingRetrySegmentBoundary) return false
+        pendingRetrySegmentBoundary = false
+        return transcriptSegmentsMutable.lastOrNull()?.kind == kind
     }
 
     private fun hasNonEmptyAssistantText(): Boolean {

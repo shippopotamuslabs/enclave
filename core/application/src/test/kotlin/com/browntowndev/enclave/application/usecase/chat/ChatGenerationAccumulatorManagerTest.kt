@@ -80,7 +80,7 @@ class ChatGenerationAccumulatorManagerTest {
         }
 
     @Test
-    fun `model api retry clears partial streamed content`() =
+    fun `model api retry keeps partial streamed content`() =
         runTest {
             val manager =
                 ChatGenerationAccumulatorManager(
@@ -103,15 +103,19 @@ class ChatGenerationAccumulatorManagerTest {
                 )
 
             val snapshot = cleared.messages.getValue(MessageId("assistant"))
-            assertEquals("", snapshot.content)
+            assertEquals("partial doc", snapshot.content)
             assertEquals("", snapshot.thinkingRaw)
             assertEquals(MessageState.PROCESSING, snapshot.messageState)
-            assertTrue(snapshot.transcriptSegments.isEmpty())
+            assertEquals(1, snapshot.transcriptSegments.size)
+            assertEquals(
+                "partial doc",
+                (snapshot.transcriptSegments.single() as MessageTranscriptSegment.AssistantText).text,
+            )
             assertTrue(snapshot.telemetryRows.isEmpty())
         }
 
     @Test
-    fun `model api retry clears telemetry captured before retry`() =
+    fun `model api retry keeps telemetry captured before retry`() =
         runTest {
             val manager =
                 ChatGenerationAccumulatorManager(
@@ -139,12 +143,106 @@ class ChatGenerationAccumulatorManagerTest {
                     ),
                 )
 
-            assertTrue(
+            assertEquals(
+                listOf(TelemetryTestFixtures.telOpenAi1.id),
                 cleared.messages
                     .getValue(MessageId("assistant"))
                     .telemetryRows
-                    .isEmpty(),
+                    .map { it.id },
             )
+            assertEquals("partial", cleared.messages.getValue(MessageId("assistant")).content)
+        }
+
+    @Test
+    fun `model api retry keeps emitted segments and retried thinking starts a fresh segment`() =
+        runTest {
+            val manager =
+                ChatGenerationAccumulatorManager(
+                    mode = Mode.DEFAULT,
+                    chatId = ChatId("chat"),
+                    userMessageId = MessageId("user"),
+                    defaultAssistantMessageId = MessageId("assistant"),
+                    chatRepository = FakeChatPort(),
+                    clock = SystemClock(),)
+
+            manager.reduce(MessageGenerationState.ThinkingLive("wave1", ModelType.FAST))
+            manager.reduce(MessageGenerationState.GeneratingText("text1", ModelType.FAST))
+            manager.reduce(
+                MessageGenerationState.ModelApiRetryScheduled(
+                    attempt = 1,
+                    maxAttempts = 3,
+                    delayMs = 1_000L,
+                    modelType = ModelType.FAST,
+                ),
+            )
+            manager.reduce(MessageGenerationState.ThinkingLive("wave2", ModelType.FAST))
+            manager.reduce(MessageGenerationState.GeneratingText("text2", ModelType.FAST))
+
+            val segs = manager.messages.getValue(MessageId("assistant")).toTranscriptSegments()
+            assertEquals(4, segs.size)
+            assertEquals("wave1", (segs[0] as MessageTranscriptSegment.Thinking).text)
+            assertEquals("text1", (segs[1] as MessageTranscriptSegment.AssistantText).text)
+            assertEquals("wave2", (segs[2] as MessageTranscriptSegment.Thinking).text)
+            assertEquals("text2", (segs[3] as MessageTranscriptSegment.AssistantText).text)
+            assertEquals(listOf(0, 1, 2, 3), segs.map { it.ordinal })
+        }
+
+    @Test
+    fun `model api retry closes open thinking segment so next thinking starts a fresh segment`() =
+        runTest {
+            val manager =
+                ChatGenerationAccumulatorManager(
+                    mode = Mode.DEFAULT,
+                    chatId = ChatId("chat"),
+                    userMessageId = MessageId("user"),
+                    defaultAssistantMessageId = MessageId("assistant"),
+                    chatRepository = FakeChatPort(),
+                    clock = SystemClock(),)
+
+            manager.reduce(MessageGenerationState.ThinkingLive("before", ModelType.FAST))
+            manager.reduce(
+                MessageGenerationState.ModelApiRetryScheduled(
+                    attempt = 1,
+                    maxAttempts = 3,
+                    delayMs = 1_000L,
+                    modelType = ModelType.FAST,
+                ),
+            )
+            manager.reduce(MessageGenerationState.ThinkingLive("after", ModelType.FAST))
+
+            val segs = manager.messages.getValue(MessageId("assistant")).toTranscriptSegments()
+            assertEquals(2, segs.size)
+            assertEquals("before", (segs[0] as MessageTranscriptSegment.Thinking).text)
+            assertEquals("after", (segs[1] as MessageTranscriptSegment.Thinking).text)
+        }
+
+    @Test
+    fun `model api retry closes open answer segment so next answer starts a fresh segment`() =
+        runTest {
+            val manager =
+                ChatGenerationAccumulatorManager(
+                    mode = Mode.DEFAULT,
+                    chatId = ChatId("chat"),
+                    userMessageId = MessageId("user"),
+                    defaultAssistantMessageId = MessageId("assistant"),
+                    chatRepository = FakeChatPort(),
+                    clock = SystemClock(),)
+
+            manager.reduce(MessageGenerationState.GeneratingText("before", ModelType.FAST))
+            manager.reduce(
+                MessageGenerationState.ModelApiRetryScheduled(
+                    attempt = 1,
+                    maxAttempts = 3,
+                    delayMs = 1_000L,
+                    modelType = ModelType.FAST,
+                ),
+            )
+            manager.reduce(MessageGenerationState.GeneratingText("after", ModelType.FAST))
+
+            val segs = manager.messages.getValue(MessageId("assistant")).toTranscriptSegments()
+            assertEquals(2, segs.size)
+            assertEquals("before", (segs[0] as MessageTranscriptSegment.AssistantText).text)
+            assertEquals("after", (segs[1] as MessageTranscriptSegment.AssistantText).text)
         }
 
     @Test
