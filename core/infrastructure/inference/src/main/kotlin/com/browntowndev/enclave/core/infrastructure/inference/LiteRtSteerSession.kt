@@ -45,6 +45,7 @@ internal class LiteRtSteerSession(
 ) {
     private var committed: List<ChatMessage>? = null
     private var textMark: Int = 0
+    private var thoughtMark: Int = 0
 
     suspend fun peek(options: GenerationOptions): CloudSteerSubmit? {
         val steerFeed = feed ?: return null
@@ -64,7 +65,9 @@ internal class LiteRtSteerSession(
         turn.scope.send(InferenceEvent.AnswerStreamBoundary(turn.targetModelType))
         val partial = slicePartial(turn.state)
         val base = committed ?: (conversationManager.telemetryContext().history + ChatMessage(role = Role.USER, content = originalPrompt))
-        val preface = if (partial.isEmpty()) base else base + ChatMessage(role = Role.ASSISTANT, content = partial)
+        // Always close the slice with an assistant row before the envelope, even when no
+        // visible text landed (ENC-1241); a thought-only slice keeps its thought text there.
+        val preface = base + ChatMessage(role = Role.ASSISTANT, content = partial.ifEmpty { sliceThought(turn.state) })
         val recreated = try {
             conversationManager.setHistory(preface)
             conversationManager.closeConversation()
@@ -80,6 +83,7 @@ internal class LiteRtSteerSession(
         val envelope = SteeringEnvelope.modelFacing(pending.verbatim)
         committed = preface + ChatMessage(role = Role.USER, content = envelope)
         textMark = turn.state.accumulatedText.length
+        thoughtMark = turn.state.accumulatedThought.length
         emitFullPrefill()
         return SteeredSend(envelope = envelope, conversation = recreated)
     }
@@ -97,6 +101,11 @@ internal class LiteRtSteerSession(
     private fun slicePartial(state: LiteRtTurnState): String {
         val text = state.accumulatedText.toString()
         return if (textMark <= text.length) text.substring(textMark) else text
+    }
+
+    private fun sliceThought(state: LiteRtTurnState): String {
+        val thought = state.accumulatedThought.toString()
+        return if (thoughtMark <= thought.length) thought.substring(thoughtMark) else thought
     }
 
     private suspend fun emitFullPrefill() {
