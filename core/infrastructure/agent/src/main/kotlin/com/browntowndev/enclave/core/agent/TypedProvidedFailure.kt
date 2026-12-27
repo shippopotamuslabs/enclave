@@ -39,7 +39,12 @@ internal object TypedProvidedFailure {
             is ProvidedInferenceException.AllowanceExhausted,
             -> FfiModelApiErrorClass.PERMANENT
             is ProvidedInferenceException.Upstream ->
-                if ((error.code == "rate_limited" || httpStatus == HttpStatusCodes.TOO_MANY_REQUESTS) ||
+                // Explicit server codes win over HTTP status (ENC-1191 chomp):
+                // a permanent code paired with 429 (BYOK-mode Upstream) must
+                // not become transient via the 429 shortcut.
+                if (error.code in PERMANENT_UPSTREAM_CODES) {
+                    FfiModelApiErrorClass.PERMANENT
+                } else if ((error.code == "rate_limited" || httpStatus == HttpStatusCodes.TOO_MANY_REQUESTS) ||
                     ModelApiTransportHeuristics.shouldRetryModelApiFailure(
                         error = error,
                         normalizedMessage = error.message.orEmpty().lowercase(),
@@ -53,5 +58,15 @@ internal object TypedProvidedFailure {
         }
 
     fun retryAfterMs(error: ProvidedInferenceException): ULong? =
-        error.retryAfterMs?.takeIf { it > 0 }?.toULong()
+        error.retryAfterMs?.takeIf { it >= 0 }?.toULong()
+
+    private val PERMANENT_UPSTREAM_CODES =
+        setOf(
+            "unauthenticated",
+            "allowance_exceeded",
+            "allowance_exhausted",
+            "provided_key_not_provisioned",
+            "key_not_provisioned",
+            "entitlement_required",
+        )
 }

@@ -159,6 +159,50 @@ class ModelTurnFailureClassifierTest {
     }
 
     @Test
+    fun `typed upstream permanent code with 429 stays permanent`() {
+        val allowance =
+            ModelTurnFailureClassifier.classify(
+                ProvidedInferenceException.Upstream(429, "allowance_exceeded"),
+                partialOutputChars = 0,
+            )
+        assertEquals(FfiModelApiErrorClass.PERMANENT, allowance.errorClass)
+        assertEquals("allowance_exceeded", allowance.providerCode)
+        assertNull(allowance.retryAfterMs)
+        assertFalse(allowance.message.contains("no server Retry-After"), allowance.message)
+
+        val unauthenticated =
+            ModelTurnFailureClassifier.classify(
+                ProvidedInferenceException.Upstream(429, "unauthenticated"),
+                partialOutputChars = 0,
+            )
+        assertEquals(FfiModelApiErrorClass.PERMANENT, unauthenticated.errorClass)
+        assertEquals("unauthenticated", unauthenticated.providerCode)
+    }
+
+    @Test
+    fun `typed explicit zero Retry-After wins without the floor`() {
+        val report =
+            ModelTurnFailureClassifier.classify(
+                ProvidedInferenceException.RateLimited(retryAfterMs = 0L),
+                partialOutputChars = 0,
+            )
+
+        assertEquals(0uL, report.retryAfterMs)
+        assertFalse(report.message.contains("no server Retry-After"), report.message)
+    }
+
+    @Test
+    fun `typed absent Retry-After does not fall back to message token`() {
+        val report =
+            ModelTurnFailureClassifier.classify(
+                RuntimeException("retry_after=9999", ProvidedInferenceException.RateLimited()),
+                partialOutputChars = 0,
+            )
+
+        assertEquals(5_000uL, report.retryAfterMs)
+    }
+
+    @Test
     fun `MAR-K-07 interrupted io stream failed is transient with partial output`() {
         val root = java.io.InterruptedIOException("Stream failed")
         val error = RuntimeException("Stream failed", root)

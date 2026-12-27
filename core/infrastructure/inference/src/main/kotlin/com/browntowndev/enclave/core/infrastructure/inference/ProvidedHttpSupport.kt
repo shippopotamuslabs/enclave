@@ -130,17 +130,61 @@ internal fun parseRetryAfterMs(
     val trimmed = value?.trim().orEmpty()
     if (trimmed.isEmpty()) return null
     trimmed.toLongOrNull()?.let { seconds ->
-        return seconds.takeIf { it >= 0 }?.times(1_000L)
+        // Saturate before multiplying so a huge header cannot wrap negative.
+        return seconds.takeIf { it >= 0 }?.coerceAtMost(Long.MAX_VALUE / 1_000L)?.times(1_000L)
     }
-    val dateMs =
+    return parseHttpDateMs(trimmed)?.let { (it - nowMs).coerceAtLeast(0L) }
+}
+
+private val RFC850_REGEX =
+    Regex("""^([A-Za-z]+),\s*(\d{2})-([A-Za-z]{3})-(\d{2})\s+(\d{2}):(\d{2}):(\d{2})\s+GMT$""")
+private val ASCTIME_REGEX =
+    Regex("""^[A-Za-z]{3}\s+([A-Za-z]{3})\s+(\d{1,2})\s+(\d{2}):(\d{2}):(\d{2})\s+(\d{4})$""")
+private const val RFC850_YEAR_PIVOT = 70
+private const val RFC850_CENTURY_1900 = 1900
+private const val RFC850_CENTURY_2000 = 2000
+
+/** RFC 9110 HTTP-date forms: IMF-fixdate, RFC 850, and asctime. */
+private fun parseHttpDateMs(value: String): Long? {
+    val utc = java.time.ZoneOffset.UTC
+    val locale = java.util.Locale.US
+    fun parseWith(
+        text: String,
+        pattern: String,
+    ): Long? =
         try {
-            java.time.ZonedDateTime.parse(trimmed, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME)
-                .toInstant()
+            java.time.ZonedDateTime
+                .parse(
+                    text,
+                    java.time.format.DateTimeFormatter.ofPattern(pattern, locale).withZone(utc),
+                ).toInstant()
                 .toEpochMilli()
         } catch (e: java.time.format.DateTimeParseException) {
             null
         }
-    return dateMs?.let { (it - nowMs).coerceAtLeast(0L) }
+    try {
+        return java.time.ZonedDateTime
+            .parse(value, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME)
+            .toInstant()
+            .toEpochMilli()
+    } catch (e: java.time.format.DateTimeParseException) {
+        // fall through to the other RFC 9110 forms
+    }
+    RFC850_REGEX.matchEntire(value)?.let { match ->
+        val yy = match.groupValues[4].toInt()
+        val year = if (yy < RFC850_YEAR_PIVOT) RFC850_CENTURY_2000 + yy else RFC850_CENTURY_1900 + yy
+        val normalized =
+            "${match.groupValues[1]}, ${match.groupValues[2]}-${match.groupValues[3]}-$year " +
+                "${match.groupValues[5]}:${match.groupValues[6]}:${match.groupValues[7]} GMT"
+        parseWith(normalized, "EEEE, dd-MMM-yyyy HH:mm:ss 'GMT'")?.let { return it }
+    }
+    ASCTIME_REGEX.matchEntire(value)?.let { match ->
+        val normalized =
+            "${match.groupValues[1]} ${match.groupValues[2]} ${match.groupValues[3]}:" +
+                "${match.groupValues[4]}:${match.groupValues[5]} ${match.groupValues[6]}"
+        parseWith(normalized, "MMM d HH:mm:ss yyyy")?.let { return it }
+    }
+    return null
 }
 
 /**

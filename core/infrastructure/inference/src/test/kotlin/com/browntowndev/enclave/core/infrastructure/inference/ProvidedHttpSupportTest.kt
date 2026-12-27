@@ -81,6 +81,20 @@ class ProvidedHttpSupportTest {
     }
 
     @Test
+    fun `parseRetryAfterMs saturates huge delay seconds instead of wrapping`() {
+        assertEquals(9_223_372_036_854_775_000L, parseRetryAfterMs("9223372036854775807", nowMs = 0L))
+        assertEquals(9_223_372_036_854_775_000L, parseRetryAfterMs("10000000000000000", nowMs = 0L))
+    }
+
+    @Test
+    fun `parseRetryAfterMs parses RFC 850 and asctime http dates`() {
+        // 1994-11-06 08:49:37 GMT is epoch second 784111777.
+        val nowMs = 784_111_777_000L - 30_000L
+        assertEquals(30_000L, parseRetryAfterMs("Sunday, 06-Nov-94 08:49:37 GMT", nowMs = nowMs))
+        assertEquals(30_000L, parseRetryAfterMs("Sun Nov  6 08:49:37 1994", nowMs = nowMs))
+    }
+
+    @Test
     fun `parseRetryAfterMs rejects blank and garbage values`() {
         assertNull(parseRetryAfterMs(null, nowMs = 0L))
         assertNull(parseRetryAfterMs("  ", nowMs = 0L))

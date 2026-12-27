@@ -30,11 +30,6 @@ internal object ModelTurnFailureClassifier {
         val httpStatus = typed?.httpStatus?.toUShort() ?: extractHttpStatus(message)
         val providerCode =
             typed?.let { TypedProvidedFailure.providerCode(it) } ?: extractProviderCode(message)
-        val serverRetryAfterMs = serverRetryAfterMsOf(typed, message)
-        val floorApplied =
-            serverRetryAfterMs == null && httpStatus?.toInt() == HttpStatusCodes.TOO_MANY_REQUESTS
-        val retryAfterMs = serverRetryAfterMs ?: if (floorApplied) RATE_LIMIT_BACKOFF_FLOOR_MS else null
-        val honest = honestMessage(message, providerCode, httpStatus, floorApplied)
         val errorClass =
             when (typed) {
                 null ->
@@ -45,6 +40,13 @@ internal object ModelTurnFailureClassifier {
                     }
                 else -> TypedProvidedFailure.errorClass(typed, httpStatus?.toInt())
             }
+        val serverRetryAfterMs = serverRetryAfterMsOf(typed, message)
+        val floorApplied =
+            errorClass == FfiModelApiErrorClass.TRANSIENT &&
+                serverRetryAfterMs == null &&
+                httpStatus?.toInt() == HttpStatusCodes.TOO_MANY_REQUESTS
+        val retryAfterMs = serverRetryAfterMs ?: if (floorApplied) RATE_LIMIT_BACKOFF_FLOOR_MS else null
+        val honest = honestMessage(message, providerCode, httpStatus, floorApplied)
         return FfiModelTurnFailureReport(
             errorClass = errorClass,
             httpStatus = httpStatus,
@@ -60,8 +62,14 @@ internal object ModelTurnFailureClassifier {
         typed: ProvidedInferenceException?,
         message: String,
     ): ULong? =
-        typed?.let { TypedProvidedFailure.retryAfterMs(it) }
-            ?: extractRetryAfterMs(message)?.takeIf { it > 0uL }
+        // Typed failures win outright (ENC-1191 chomp): an explicit value
+        // (including 0) is used as-is, and an absent typed value must not
+        // fall back to a retry_after= token in message text.
+        if (typed != null) {
+            TypedProvidedFailure.retryAfterMs(typed)
+        } else {
+            extractRetryAfterMs(message)?.takeIf { it > 0uL }
+        }
 
     /**
      * Appends the structured server code/status tokens the typed fields
