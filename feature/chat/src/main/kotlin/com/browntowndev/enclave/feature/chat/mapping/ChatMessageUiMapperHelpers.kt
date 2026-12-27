@@ -3,6 +3,7 @@ package com.browntowndev.enclave.feature.chat.mapping
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
+import com.browntowndev.enclave.domain.util.formatTimeOfDay
 import com.browntowndev.enclave.feature.chat.TranscriptSegmentUi
 
 internal fun mapTranscriptSegmentsToUi(message: Message): List<TranscriptSegmentUi> {
@@ -53,6 +54,11 @@ internal fun mapTranscriptSegmentsToUi(message: Message): List<TranscriptSegment
                 }
         }
     }
+}
+
+internal fun formatTimestamp(timestamp: Long?): String {
+    if (timestamp == null || timestamp == 0L) return ""
+    return formatTimeOfDay(timestamp)
 }
 
 internal fun effectiveSegmentDurationSeconds(seg: MessageTranscriptSegment.Thinking): Long? {

@@ -162,6 +162,21 @@ class TurnPhaseIndicatorMapperTest {
     }
 
     @Test
+    fun `complete row with active stamp resolves terminal and shows complete`() {
+        val complete = assistantMessage(state = MessageState.COMPLETE, content = "done")
+        val stamp = TurnPhase.Active(TurnStage.GENERATING)
+
+        assertEquals(
+            TurnPhase.Terminal(TurnOutcome.Finished),
+            TurnPhaseIndicatorMapper.effectivePhase(stamp, complete),
+        )
+        assertEquals(
+            IndicatorState.Complete(thinkingData = null),
+            TurnPhaseIndicatorMapper.indicatorStateFor(stamp, complete),
+        )
+    }
+
+    @Test
     fun `user message never shows an indicator`() {
         val user = assistantMessage().copy(role = Role.USER)
         assertEquals(

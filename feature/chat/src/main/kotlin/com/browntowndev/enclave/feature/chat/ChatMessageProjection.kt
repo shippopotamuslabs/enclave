@@ -10,23 +10,24 @@ import com.browntowndev.enclave.domain.model.chat.MessageSnapshot
 import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
 import com.browntowndev.enclave.domain.model.chat.Role
-import com.browntowndev.enclave.domain.model.chat.TurnOutcome
 import com.browntowndev.enclave.domain.model.chat.TurnPhase
 import com.browntowndev.enclave.domain.model.chat.TurnStage
+import com.browntowndev.enclave.domain.model.chat.toMessageState
+import com.browntowndev.enclave.domain.model.chat.toTurnPhase
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.feature.chat.mapping.ChatInferenceErrorCopyMapper
 import java.util.LinkedHashMap
 
+/** One projected row: the message plus its stamped phase, if any. */
+internal data class ProjectedMessage(
+    val message: Message,
+    /** Stamped phase; null falls back to the row's messageState. */
+    val turnPhase: TurnPhase?,
+)
+
 internal data class ChatMessageProjectionResult(
+    val rows: List<ProjectedMessage>,
     val messages: List<Message>,
-    /**
-     * Per-message turn phase on the projection path (ENC-1194 slice F):
-     * the snapshot stamp for live rows, always Terminal for a COMPLETE
-     * DB row (slice D: the DB row wins), the clamped orphan phase for
-     * snapshot-only rows, and null for unstamped DB rows (the mapper
-     * falls back to the row state).
-     */
-    val phasesByMessage: Map<MessageId, TurnPhase?> = emptyMap(),
 )
 
 /**
@@ -122,39 +123,37 @@ internal class ChatMessageProjector {
             collectFailureNotice(messageId, snapshot, dbMessages)
         }
         val chatId: ChatId? = activeKey?.chatId ?: dbMessages.firstOrNull()?.chatId
-        val projectedMap = LinkedHashMap<MessageId, Message>(dbMessages.size + activeMessagesMap.size)
-        val phasesMap = LinkedHashMap<MessageId, TurnPhase?>()
+        val projectedMap = LinkedHashMap<MessageId, ProjectedMessage>(dbMessages.size + activeMessagesMap.size)
 
         dbMessages.forEach { dbMessage ->
             val snapshot = activeMessagesMap[dbMessage.id]
             val inputKey = MessageInputKey(dbMessage = dbMessage, snapshot = snapshot)
             val cached = messageCache[dbMessage.id]
-            projectedMap[dbMessage.id] =
+            val projected =
                 if (cached != null && cached.first == inputKey) {
                     cached.second
                 } else {
-                    val projected = resolveMessage(chatId, dbMessage, snapshot)
-                    messageCache[dbMessage.id] = inputKey to projected
-                    projected
+                    val resolved = resolveMessage(chatId, dbMessage, snapshot)
+                    messageCache[dbMessage.id] = inputKey to resolved
+                    resolved
                 }
-            phasesMap[dbMessage.id] = dbBackedPhase(dbMessage, snapshot)
+            projectedMap[dbMessage.id] = ProjectedMessage(projected, snapshot?.turnPhase)
         }
 
         activeMessagesMap.forEach { (messageId, snapshot) ->
             if (messageId !in projectedMap) {
-                projectedMap[messageId] = snapshot.toOrphanLiveMessage(chatId = chatId)
-                phasesMap[messageId] = snapshot.orphanDisplayPhase()
+                projectedMap[messageId] = snapshot.toOrphanProjected(chatId = chatId)
             }
         }
 
-        val sorted =
+        val rows =
             projectedMap.values
-                .filterNot { message -> isDroppedFromTranscript(message, activeMessagesMap) }
-                .sortedBy { it.createdAt ?: Long.MAX_VALUE }
+                .filterNot { row -> isDroppedFromTranscript(row.message, activeMessagesMap) }
+                .sortedBy { it.message.createdAt ?: Long.MAX_VALUE }
 
         return ChatMessageProjectionResult(
-            messages = sorted,
-            phasesByMessage = sorted.associate { message -> message.id to phasesMap[message.id] },
+            rows = rows,
+            messages = rows.map { row -> row.message },
         )
     }
 
@@ -169,11 +168,8 @@ internal class ChatMessageProjector {
                 message.content.text.isBlank() &&
                 message.transcriptSegments.all { it.isBlankText() })
 
-    // ENC-1194 slice D: a terminal DB row always wins. COMPLETE is the
-    // only terminal row state Room stores today; a snapshot for that row
-    // is ignored for content and state (web-search sources still merge,
-    // as additive metadata only). The observe key retires on sight in
-    // ChatSessionInteractor, so no acknowledgement gates this.
+    // A terminal DB row always wins over a live snapshot for content and
+    // state; web-search sources still merge as additive metadata only.
     private fun resolveMessage(
         chatId: ChatId?,
         dbMessage: Message,
@@ -185,19 +181,6 @@ internal class ChatMessageProjector {
             snapshot != null ->
                 snapshot.toMessage(chatId = chatId, createdAt = dbMessage.createdAt)
             else -> dbMessage
-        }
-
-    // Slice F phase for a DB-backed row: a COMPLETE row is terminal even
-    // when a stale snapshot still claims Active (slice D); otherwise the
-    // snapshot stamp passes through (null when unstamped).
-    private fun dbBackedPhase(
-        dbMessage: Message,
-        snapshot: MessageSnapshot?,
-    ): TurnPhase? =
-        if (dbMessage.messageState == MessageState.COMPLETE) {
-            TurnPhase.Terminal(TurnOutcome.Finished)
-        } else {
-            snapshot?.turnPhase
         }
 
     /**
@@ -285,41 +268,42 @@ internal fun projectChatMessages(
 ): ChatMessageProjectionResult = ChatMessageProjector().project(dbMessages, activeSnapshot, activeKey)
 
 /**
- * Display phase for a snapshot-only row (ENC-1194 slice F): mirrors the
- * [toOrphanLiveMessage] clamp. THINKING/GENERATING stamps read as
- * PROCESSING until the durable DB row exists; the real phase in
- * `TurnSession` is untouched.
+ * Snapshot-only row (Room has not caught up yet): clamp the display phase
+ * once, then derive the message state from that clamped phase. THINKING and
+ * GENERATING read as PROCESSING until the durable DB row exists.
  */
-private fun MessageSnapshot.orphanDisplayPhase(): TurnPhase? =
-    when (val phase = turnPhase) {
-        is TurnPhase.Active ->
-            if (phase.stage == TurnStage.THINKING || phase.stage == TurnStage.GENERATING) {
-                TurnPhase.Active(TurnStage.PROCESSING)
-            } else {
-                phase
-            }
+private fun MessageSnapshot.toOrphanProjected(chatId: ChatId?): ProjectedMessage {
+    val source = turnPhase ?: messageState.toTurnPhase()
+    val display =
+        when (source) {
+            is TurnPhase.Active ->
+                if (source.stage == TurnStage.THINKING || source.stage == TurnStage.GENERATING) {
+                    TurnPhase.Active(TurnStage.PROCESSING)
+                } else {
+                    source
+                }
 
-        else -> phase
-    }
+            is TurnPhase.Terminal -> source
+        }
+    val base = toMessage(chatId = chatId)
+    val message =
+        when {
+            display != source ->
+                base.copy(
+                    messageState = MessageState.PROCESSING,
+                    thinkingRaw = null,
+                    thinkingDurationSeconds = null,
+                    thinkingStartTime = null,
+                    thinkingEndTime = null,
+                    transcriptSegments = emptyList(),
+                )
 
-/**
- * Snapshot-only rows (Room has not caught up yet) should not jump straight to THINKING/GENERATING.
- * Show PROCESSING until the durable db row exists and [resolveMessage] can take over.
- */
-private fun MessageSnapshot.toOrphanLiveMessage(chatId: ChatId?): Message {
-    val message = toMessage(chatId = chatId)
-    return when (message.messageState) {
-        MessageState.THINKING, MessageState.GENERATING ->
-            message.copy(
-                messageState = MessageState.PROCESSING,
-                thinkingRaw = null,
-                thinkingDurationSeconds = null,
-                thinkingStartTime = null,
-                thinkingEndTime = null,
-                transcriptSegments = emptyList(),
-            )
-        else -> message
-    }
+            turnPhase != null && base.messageState != display.toMessageState() ->
+                base.copy(messageState = display.toMessageState())
+
+            else -> base
+        }
+    return ProjectedMessage(message, display)
 }
 
 private fun MessageSnapshot.toMessage(

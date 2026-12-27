@@ -27,7 +27,7 @@ class ChatMessageUiMapper
         private data class CachedChatMessage(
             val sourceMessage: Message,
             val modelDisplayNames: Map<ModelType, ModelDisplayNameResult>,
-            val turnPhase: TurnPhase?,
+            val effectivePhase: TurnPhase,
             val chatMessage: ChatMessage,
         )
 
@@ -44,8 +44,15 @@ class ChatMessageUiMapper
             message: Message,
             modelDisplayNames: Map<ModelType, ModelDisplayNameResult>,
             turnPhase: TurnPhase? = null,
+        ): ChatMessage =
+            mapResolved(message, modelDisplayNames, TurnPhaseIndicatorMapper.effectivePhase(turnPhase, message))
+
+        fun mapResolved(
+            message: Message,
+            modelDisplayNames: Map<ModelType, ModelDisplayNameResult>,
+            effectivePhase: TurnPhase,
         ): ChatMessage {
-            cachedChatMessage(message, modelDisplayNames, turnPhase)?.let { return it }
+            cachedChatMessage(message, modelDisplayNames, effectivePhase)?.let { return it }
 
             val role =
                 when (message.role) {
@@ -85,7 +92,7 @@ class ChatMessageUiMapper
                             generatedMediaPrompts = message.content.generatedMediaPrompts,
                         ),
                     formattedTimestamp = formatTimestamp(message.createdAt),
-                    indicatorState = TurnPhaseIndicatorMapper.indicatorStateFor(turnPhase, message),
+                    indicatorState = TurnPhaseIndicatorMapper.indicatorStateForPhase(effectivePhase, message),
                     modelDisplayName = modelDisplayName,
                     webSearchSources = message.webSearchSources.toUiList(),
                     transcriptSegments = mapTranscriptSegmentsToUi(message),
@@ -94,7 +101,7 @@ class ChatMessageUiMapper
                 CachedChatMessage(
                     sourceMessage = message,
                     modelDisplayNames = modelDisplayNames,
-                    turnPhase = turnPhase,
+                    effectivePhase = effectivePhase,
                     chatMessage = chatMessage,
                 )
             return chatMessage
@@ -103,13 +110,13 @@ class ChatMessageUiMapper
         private fun cachedChatMessage(
             message: Message,
             modelDisplayNames: Map<ModelType, ModelDisplayNameResult>,
-            turnPhase: TurnPhase?,
+            effectivePhase: TurnPhase,
         ): ChatMessage? {
             val entry = cache[message.id] ?: return null
             val hit =
                 entry.sourceMessage == message &&
                     entry.modelDisplayNames === modelDisplayNames &&
-                    entry.turnPhase == turnPhase
+                    entry.effectivePhase == effectivePhase
             return entry.chatMessage.takeIf { hit }
         }
 

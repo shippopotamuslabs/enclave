@@ -9,12 +9,12 @@ import com.browntowndev.enclave.domain.model.chat.AccumulatedMessages
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.chat.Message
-import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.chat.TurnPhase
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.feature.chat.ArtifactExportSheetState
 import com.browntowndev.enclave.feature.chat.ChatMessageProjector
+import com.browntowndev.enclave.feature.chat.ProjectedMessage
 import com.browntowndev.enclave.feature.chat.ChatModeUi
 import com.browntowndev.enclave.feature.chat.ChatUiState
 import com.browntowndev.enclave.feature.chat.LiveVoiceUiState
@@ -88,10 +88,13 @@ class ChatUiStateReducer
                 )
             val reconciledMessages =
                 reconcileGeneratedMediaUris(projectedMessages.messages, params.studioMediaMap)
+            val rows =
+                projectedMessages.rows.zip(reconciledMessages) { row, message ->
+                    ProjectedMessage(message, row.turnPhase)
+                }
             val tracked =
                 trackIndicators(
-                    messages = reconciledMessages,
-                    phasesByMessage = projectedMessages.phasesByMessage,
+                    rows = rows,
                     modelDisplayNames = params.modelDisplayNames,
                 )
             val chatMessages = tracked.chatMessages
@@ -110,26 +113,20 @@ class ChatUiStateReducer
         }
 
         private fun trackIndicators(
-            messages: List<Message>,
-            phasesByMessage: Map<MessageId, TurnPhase?>,
+            rows: List<ProjectedMessage>,
             modelDisplayNames: Map<ModelType, ModelDisplayNameResult>,
         ): TrackedMessages {
+            // Resolve each row's phase once. The latest Active assistant
+            // row drives screen activity; terminal rows never count.
+            var activePhase: TurnPhase? = null
             val chatMessages =
-                messages.map { message ->
-                    chatMessageUiMapper.map(message, modelDisplayNames, phasesByMessage[message.id])
-                }
-            // Screen activity derives from the one active message only
-            // (ENC-1194 rows 13/17): completed council steps are
-            // Terminal and never count. The latest Active assistant
-            // message in transcript order is the active one.
-            val activePhase =
-                messages
-                    .lastOrNull { message ->
-                        message.role == Role.ASSISTANT &&
-                            TurnPhaseIndicatorMapper.effectivePhase(phasesByMessage[message.id], message) is TurnPhase.Active
-                    }?.let { message ->
-                        TurnPhaseIndicatorMapper.effectivePhase(phasesByMessage[message.id], message)
+                rows.map { row ->
+                    val effective = TurnPhaseIndicatorMapper.effectivePhase(row.turnPhase, row.message)
+                    if (row.message.role == Role.ASSISTANT && effective is TurnPhase.Active) {
+                        activePhase = effective
                     }
+                    chatMessageUiMapper.mapResolved(row.message, modelDisplayNames, effective)
+                }
             return TrackedMessages(
                 chatMessages = chatMessages,
                 scan = scanIndicators(chatMessages),

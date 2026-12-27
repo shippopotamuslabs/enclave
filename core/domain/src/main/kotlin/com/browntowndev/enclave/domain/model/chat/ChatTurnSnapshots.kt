@@ -34,12 +34,7 @@ data class MessageSnapshot(
     val failureCorrelationId: String? = null,
     /** True when generation completed but final persistence failed (messages not saved). */
     val completedButNotSaved: Boolean = false,
-    /**
-     * The one turn phase for this message (ENC-1194 slice F), stamped by
-     * `TurnMessageProjector` at publish. Null on accumulator-built snapshots
-     * that never passed through a session projector; presentation falls
-     * back to [messageState] for those (DB rows, direct test publishes).
-     */
+    /** Stamped turn phase; null falls back to [messageState] in presentation. */
     val turnPhase: TurnPhase? = null,
 )
 

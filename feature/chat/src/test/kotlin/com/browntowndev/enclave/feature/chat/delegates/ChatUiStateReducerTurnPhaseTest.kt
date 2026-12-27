@@ -122,6 +122,31 @@ class ChatUiStateReducerTurnPhaseTest {
         assertTrue(result.uiState.canStop)
     }
 
+    @Test
+    fun `snapshot-only thinking row clamps to processing indicator with stop available`() {
+        val result =
+            reduce(
+                dbMessages = emptyList(),
+                activeTurnSnapshot =
+                    AccumulatedMessages(
+                        mapOf(
+                            stepTwoId to
+                                liveSnapshot(
+                                    id = stepTwoId,
+                                    turnPhase = TurnPhase.Active(TurnStage.THINKING),
+                                ),
+                        ),
+                    ),
+            )
+
+        assertEquals(
+            IndicatorState.Processing,
+            result.uiState.messages.single().indicatorState,
+        )
+        assertTrue(result.uiState.isGenerating)
+        assertTrue(result.uiState.canStop)
+    }
+
     private fun assistantRow(
         id: MessageId,
         state: MessageState,

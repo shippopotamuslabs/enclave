@@ -1,26 +1,15 @@
 package com.browntowndev.enclave.feature.chat.mapping
 
 import com.browntowndev.enclave.domain.model.chat.Message
-import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
 import com.browntowndev.enclave.domain.model.chat.Role
-import com.browntowndev.enclave.domain.model.chat.TurnOutcome
 import com.browntowndev.enclave.domain.model.chat.TurnPhase
 import com.browntowndev.enclave.domain.model.chat.TurnStage
+import com.browntowndev.enclave.domain.model.chat.resolvedTurnPhase
 import com.browntowndev.enclave.feature.chat.IndicatorState
 import com.browntowndev.enclave.feature.chat.ThinkingDataUi
 
-/**
- * The single derivation from turn phase to presentation activity
- * (ENC-1194 slice F): per-message [IndicatorState] and the screen-level
- * generating/stop flags. Nothing else derives indicator or activity
- * state; `TurnSession` is the sole phase writer and every site reads
- * the phase through here.
- *
- * Content refinements stay inside this mapper so visuals do not change:
- * a PROCESSING message with an open thinking segment shows Thinking,
- * and a GENERATING message awaiting its first token shows Processing.
- */
+/** Maps a turn phase to indicator and screen activity state. */
 internal object TurnPhaseIndicatorMapper {
     /** Screen activity derived from the one active message's phase. */
     data class ScreenActivity(
@@ -28,30 +17,23 @@ internal object TurnPhaseIndicatorMapper {
         val canStop: Boolean,
     )
 
-    /**
-     * The phase to derive from: the stamped [phase] when present, else
-     * the fallback read of the persisted [Message.messageState] (DB rows
-     * and direct snapshot publishes carry no stamp). A COMPLETE row is
-     * terminal: it never renders as generating.
-     */
+    /** Effective phase: stamped phase wins, except a COMPLETE row is terminal. */
     fun effectivePhase(
         phase: TurnPhase?,
         message: Message,
-    ): TurnPhase =
-        phase ?: when (message.messageState) {
-            MessageState.ENGINE_LOADING -> TurnPhase.Active(TurnStage.LOADING)
-            MessageState.PROCESSING -> TurnPhase.Active(TurnStage.PROCESSING)
-            MessageState.THINKING -> TurnPhase.Active(TurnStage.THINKING)
-            MessageState.GENERATING -> TurnPhase.Active(TurnStage.GENERATING)
-            MessageState.COMPLETE -> TurnPhase.Terminal(TurnOutcome.Finished)
-        }
+    ): TurnPhase = resolvedTurnPhase(phase, message.messageState)
 
     fun indicatorStateFor(
         phase: TurnPhase?,
         message: Message,
+    ): IndicatorState? = indicatorStateForPhase(effectivePhase(phase, message), message)
+
+    fun indicatorStateForPhase(
+        effective: TurnPhase,
+        message: Message,
     ): IndicatorState? {
         if (message.role == Role.USER) return IndicatorState.None
-        return when (val effective = effectivePhase(phase, message)) {
+        return when (effective) {
             is TurnPhase.Terminal -> IndicatorState.Complete(thinkingData = thinkingDataOrNull(message))
             is TurnPhase.Active ->
                 when (effective.stage) {
@@ -74,13 +56,7 @@ internal object TurnPhaseIndicatorMapper {
         }
     }
 
-    /**
-     * Screen flags from the active message's phase (E22): generating
-     * means the phase is Active; stop is available only past engine
-     * loading. No active phase means idle, and idle keeps stop enabled
-     * (the pre-existing [com.browntowndev.enclave.feature.chat.ChatUiState]
-     * default).
-     */
+    /** Screen flags: Active means generating; stop is available only past engine loading. */
     fun screenActivityFor(activePhase: TurnPhase?): ScreenActivity =
         when (activePhase) {
             is TurnPhase.Active ->
