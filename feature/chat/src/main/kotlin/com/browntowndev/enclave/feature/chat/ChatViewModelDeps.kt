@@ -5,7 +5,6 @@ import com.browntowndev.enclave.application.usecase.chat.ChatSessionInteractor
 import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
 import com.browntowndev.enclave.application.usecase.chat.ClearActiveChatTurnSnapshotUseCase
 import com.browntowndev.enclave.application.usecase.chat.GetSelectedChatModeUseCase
-import com.browntowndev.enclave.application.usecase.chat.MarkWebSearchSourcesExtractedUseCase
 import com.browntowndev.enclave.application.usecase.chat.SetSelectedChatModeUseCase
 import com.browntowndev.enclave.application.usecase.inference.InferenceLockManager
 import com.browntowndev.enclave.application.usecase.inference.ObserveOutboundToolConfirmationUseCase
@@ -26,7 +25,6 @@ import com.browntowndev.enclave.feature.chat.delegates.InferenceOrchestrator
 import com.browntowndev.enclave.feature.chat.delegates.LiveVoiceCoordinator
 import com.browntowndev.enclave.feature.chat.delegates.ProviderAuthCoordinator
 import com.browntowndev.enclave.feature.chat.delegates.SpeechInputCoordinator
-import com.browntowndev.enclave.feature.chat.delegates.ToolExecutionBannerCoordinator
 import com.browntowndev.enclave.feature.chat.delegates.TtsController
 import com.browntowndev.enclave.feature.chat.mapping.ChatMessageUiMapper
 import com.browntowndev.enclave.feature.chat.mapping.PhotoAttachmentPolicyResolver
@@ -42,7 +40,6 @@ class ChatCoreDeps
         val chatUseCases: ChatUseCases,
         val chatSessionInteractor: ChatSessionInteractor,
         val clearActiveChatTurnSnapshot: ClearActiveChatTurnSnapshotUseCase,
-        val markWebSearchSourcesExtracted: MarkWebSearchSourcesExtractedUseCase,
         val getSelectedChatMode: GetSelectedChatModeUseCase,
         val setSelectedChatMode: SetSelectedChatModeUseCase,
     )
@@ -55,7 +52,6 @@ class ChatInputDeps
         val chatInputCoordinator: ChatInputCoordinator,
         val speechInputCoordinator: SpeechInputCoordinator,
         val ttsController: TtsController,
-        val toolExecutionBannerCoordinator: ToolExecutionBannerCoordinator,
         val observeChatStudioMedia: ObserveChatStudioMediaUseCase,
     )
 

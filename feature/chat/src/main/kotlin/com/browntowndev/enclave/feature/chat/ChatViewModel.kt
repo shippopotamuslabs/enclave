@@ -47,7 +47,6 @@ import com.browntowndev.enclave.feature.chat.delegates.LiveVoiceCoordinator
 import com.browntowndev.enclave.feature.chat.delegates.ProviderAuthCoordinator
 import com.browntowndev.enclave.feature.chat.delegates.SpeechInputCoordinator
 import com.browntowndev.enclave.feature.chat.delegates.SpeechNoticeState
-import com.browntowndev.enclave.feature.chat.delegates.ToolExecutionBannerCoordinator
 import com.browntowndev.enclave.feature.chat.delegates.TtsController
 import com.browntowndev.enclave.feature.chat.mapping.ChatMessageUiMapper
 import com.browntowndev.enclave.feature.chat.mapping.PhotoAttachmentPolicy
@@ -98,8 +97,6 @@ class ChatViewModel
         internal val clearActiveChatTurnSnapshot: ClearActiveChatTurnSnapshotUseCase
             get() = coreDeps.clearActiveChatTurnSnapshot
 
-        internal val markWebSearchSourcesExtracted: MarkWebSearchSourcesExtractedUseCase
-            get() = coreDeps.markWebSearchSourcesExtracted
 
         internal val getSelectedChatMode: GetSelectedChatModeUseCase
             get() = coreDeps.getSelectedChatMode
@@ -119,8 +116,6 @@ class ChatViewModel
         internal val ttsController: TtsController
             get() = inputDeps.ttsController
 
-        internal val toolExecutionBannerCoordinator: ToolExecutionBannerCoordinator
-            get() = inputDeps.toolExecutionBannerCoordinator
 
         internal val cacSessionCoordinator: CacSessionCoordinator
             get() = sessionDeps.cacSessionCoordinator
@@ -436,7 +431,6 @@ private fun buildReduceParams(
         dbMessages = inputs.dbMessages,
         activeTurnKey = inputs.activeTurnSnapshotState.key,
         activeTurnSnapshot = inputs.activeTurnSnapshotState.snapshot,
-        activeToolCallBanner = inputs.ttsPlayback.activeToolCallBanner,
         hasTtsProviderAssigned = inputs.ttsPlayback.hasTtsProviderAssigned,
         isPlayingTts = inputs.ttsPlayback.isPlayingTts,
         isLoadingTts = inputs.ttsPlayback.isLoadingTts,
@@ -479,7 +473,6 @@ internal data class UiInputsWithPolicy(
 )
 
 internal data class TtsPlaybackState(
-    val activeToolCallBanner: ToolCallBannerUi?,
     val hasTtsProviderAssigned: Boolean,
     val isPlayingTts: Boolean,
     val isLoadingTts: Boolean,

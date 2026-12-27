@@ -9,8 +9,6 @@ import com.browntowndev.enclave.feature.chat.ContentUi
 import com.browntowndev.enclave.feature.chat.IndicatorState
 import com.browntowndev.enclave.feature.chat.MessageRole
 import com.browntowndev.enclave.feature.chat.PipelineStepUi
-import com.browntowndev.enclave.feature.chat.ToolCallBannerKind
-import com.browntowndev.enclave.feature.chat.ToolCallBannerUi
 
 // DRAFT_ONE - Thinking (streaming)
 @Preview(showBackground = true, backgroundColor = 0xFF000000, name = "Pipeline: DRAFT_ONE Thinking")
@@ -157,7 +155,7 @@ fun PreviewPipelineFinalAllStates() {
     }
 }
 
-@Preview(showBackground = true, backgroundColor = 0xFF000000, name = "Message list — tool call banner")
+@Preview(showBackground = true, backgroundColor = 0xFF000000, name = "Message list — processing")
 @Composable
 fun PreviewMessageListWithToolCall() {
     MessageListPreviewHost { isPreview ->
@@ -166,12 +164,6 @@ fun PreviewMessageListWithToolCall() {
             modifier = Modifier.fillMaxSize(),
             isPreview = isPreview,
             hasActiveIndicator = true,
-            activeIndicatorMessageId = messageId,
-            activeToolCallBanner =
-                ToolCallBannerUi(
-                    kind = ToolCallBannerKind.SEARCH,
-                    label = "Searching for quantum computing basics...",
-                ),
             messages =
                 listOf(
                     ChatMessage(

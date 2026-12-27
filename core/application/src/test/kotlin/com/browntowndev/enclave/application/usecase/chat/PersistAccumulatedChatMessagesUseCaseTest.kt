@@ -46,7 +46,7 @@ class PersistAccumulatedChatMessagesUseCaseTest {
         )
 
     @Test
-    fun `persist use case strips tool traces before storing content`() =
+    fun `persist keeps content verbatim with no persist-time tool janitor`() =
         runTest {
             val chatRepository = FakeChatPort()
             val manager = manager(chatRepository)
@@ -54,44 +54,66 @@ class PersistAccumulatedChatMessagesUseCaseTest {
 
             manager.reduce(
                 MessageGenerationState.GeneratingText(
-                    """{"name":"web_search","arguments":{"query":"android"}}""",
+                    "Hello ",
                     ModelType.FAST,
                 ),
             )
             manager.reduce(
                 MessageGenerationState.GeneratingText(
-                    """<tool_result>{"answer":"value"}</tool_result>Final answer""",
+                    "world",
                     ModelType.FAST,
                 ),
+            )
+            manager.reduce(MessageGenerationState.Finished(ModelType.FAST))
+            persistUseCase(manager)
+
+            val persisted = chatRepository.persistAllMessageDataCalls.single()
+            assertEquals("Hello world", persisted.content)
+            assertEquals(MessageState.COMPLETE, persisted.messageState)
+        }
+
+    @Test
+    fun `FAAL-PS-01 mined tool call produces a segment and no text`() =
+        runTest {
+            val chatRepository = FakeChatPort()
+            val manager = manager(chatRepository)
+            val persistUseCase = persistUseCase(chatRepository)
+
+            manager.reduce(
+                MessageGenerationState.ToolCallsStarted(
+                    listOf(
+                        com.browntowndev.enclave.domain.model.inference.AgentToolCall(
+                            callId = "c1",
+                            name = "web_search",
+                            argumentsJson = """{"query":"cats"}""",
+                        ),
+                    ),
+                    ModelType.FAST,
+                ),
+            )
+            manager.reduce(
+                MessageGenerationState.ToolCallFinished(
+                    callId = "c1",
+                    toolName = "web_search",
+                    resultJson = "{}",
+                    softFailure = false,
+                    truncated = false,
+                    modelType = ModelType.FAST,
+                ),
+            )
+            manager.reduce(
+                MessageGenerationState.GeneratingText("Final answer", ModelType.FAST),
             )
             manager.reduce(MessageGenerationState.Finished(ModelType.FAST))
             persistUseCase(manager)
 
             val persisted = chatRepository.persistAllMessageDataCalls.single()
             assertEquals("Final answer", persisted.content)
-            assertEquals(MessageState.COMPLETE, persisted.messageState)
-            assertFalse(persisted.content.contains("tool_call"))
-        }
-
-    @Test
-    fun `FAAL-PS-01 sanitize removes tool_call trace`() =
-        runTest {
-            val chatRepository = FakeChatPort()
-            val manager = manager(chatRepository)
-            val persistUseCase = persistUseCase(chatRepository)
-
-            manager.reduce(
-                MessageGenerationState.GeneratingText(
-                    """Hello <tool_call>{"name":"append_blocks"}</tool_call> world""",
-                    ModelType.FAST,
-                ),
-            )
-            manager.reduce(MessageGenerationState.Finished(ModelType.FAST))
-            persistUseCase(manager)
-
-            val persisted = chatRepository.persistAllMessageDataCalls.single()
-            assertFalse(persisted.content.contains("<tool_call>"), "FAAL-PS-01 opening tag")
-            assertFalse(persisted.content.contains("</tool_call>"), "FAAL-PS-01 closing tag")
+            assertFalse(persisted.content.contains("tool_call"), "FAAL-PS-01 no tool markup in text")
+            val segments = chatRepository.persistAllMessageDataSegments.single()
+            val wave = segments.filterIsInstance<MessageTranscriptSegment.ToolCalls>().single()
+            assertEquals(1, wave.calls.size)
+            assertEquals("web_search", wave.calls.single().toolName)
         }
 
     @Test
@@ -119,30 +141,20 @@ class PersistAccumulatedChatMessagesUseCaseTest {
         }
 
     @Test
-    fun `persist use case strips CDATA tool traces before storing content`() =
+    fun `FAAL-PS-03 persist applies no tool-trace janitor to content`() =
         runTest {
             val chatRepository = FakeChatPort()
             val manager = manager(chatRepository)
             val persistUseCase = persistUseCase(chatRepository)
 
             manager.reduce(
-                MessageGenerationState.GeneratingText(
-                    """<![CDATA[<tool>{"name":"web_search","arguments":{"query":"android"}}</tool>]]>""",
-                    ModelType.FAST,
-                ),
-            )
-            manager.reduce(
-                MessageGenerationState.GeneratingText(
-                    """<tool_result>{"answer":"value"}</tool_result>Final answer""",
-                    ModelType.FAST,
-                ),
+                MessageGenerationState.GeneratingText("Plain answer", ModelType.FAST),
             )
             manager.reduce(MessageGenerationState.Finished(ModelType.FAST))
             persistUseCase(manager)
 
             val persisted = chatRepository.persistAllMessageDataCalls.single()
-            assertEquals("Final answer", persisted.content)
-            assertFalse(persisted.content.contains("<![CDATA[<tool"))
+            assertEquals("Plain answer", persisted.content)
         }
 
     @Test

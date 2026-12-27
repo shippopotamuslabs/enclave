@@ -30,7 +30,7 @@ import com.browntowndev.enclave.domain.util.parsedOrNull
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.browntowndev.enclave.feature.chat.LiveVoiceUiState
 import com.browntowndev.enclave.feature.chat.ToolCallBannerUi
-import com.browntowndev.enclave.feature.chat.mapping.ToolCallBannerMapper
+import com.browntowndev.enclave.feature.chat.mapping.toolBannerUiFor
 import com.browntowndev.enclave.domain.util.BargeInDetector
 import com.browntowndev.enclave.domain.util.PcmRms
 import kotlinx.coroutines.CancellationException
@@ -79,6 +79,7 @@ class LiveVoiceCoordinator
         private val requestOutboundToolConfirmationUseCase: RequestOutboundToolConfirmationUseCase,
         private val parseWebSearchResultUseCase: ParseWebSearchResultUseCase,
         private val activeChatIdOwner: ActiveChatIdOwner,
+        private val toolExecutionBannerCoordinator: ToolExecutionBannerCoordinator,
     ) {
         internal val _state = MutableStateFlow<LiveVoiceUiState>(LiveVoiceUiState.Idle)
         val state: StateFlow<LiveVoiceUiState> = _state.asStateFlow()
@@ -538,7 +539,8 @@ class LiveVoiceCoordinator
                         return false
                     }
                 }
-                activeToolCallBanner = ToolCallBannerMapper.toStartedBanner(event.name)
+                toolExecutionBannerCoordinator.showStarted(event.name)
+                activeToolCallBanner = toolExecutionBannerCoordinator.activeToolCallBanner.value ?: toolBannerUiFor(event.name)
                 refreshLiveVoiceUiState()
                 val result =
                     withContext(toolExecutionDispatcher) {
@@ -601,6 +603,7 @@ class LiveVoiceCoordinator
             private suspend fun finishToolJob(callId: String) {
                 toolJobs.remove(callId, currentCoroutineContext()[Job])
                 if (toolJobs.isEmpty()) {
+                    toolExecutionBannerCoordinator.clearBanner()
                     activeToolCallBanner = null
                     refreshLiveVoiceUiState()
                 }

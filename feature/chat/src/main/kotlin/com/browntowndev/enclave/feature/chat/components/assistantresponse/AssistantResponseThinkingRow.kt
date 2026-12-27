@@ -6,7 +6,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import com.browntowndev.enclave.feature.chat.ToolCallBannerUi
 import com.browntowndev.enclave.feature.chat.TranscriptSegmentUi
 import com.browntowndev.enclave.feature.chat.components.thinkingindicator.ThinkingIndicator
 import kotlinx.coroutines.delay
@@ -16,7 +15,6 @@ import kotlin.time.Duration.Companion.seconds
 internal fun LiveThinkingTranscriptRow(
     segment: TranscriptSegmentUi.ThinkingBlock,
     isPreview: Boolean,
-    toolCallBanner: ToolCallBannerUi? = null,
     onToggleDetails: () -> Unit,
 ) {
     val startMs = segment.thinkingStartTimeMs ?: 0L
@@ -32,7 +30,6 @@ internal fun LiveThinkingTranscriptRow(
     ThinkingIndicator(
         elapsedSeconds = elapsedSeconds,
         isExpanded = false,
-        toolCallBanner = toolCallBanner,
         onToggleDetails = onToggleDetails,
     )
 }

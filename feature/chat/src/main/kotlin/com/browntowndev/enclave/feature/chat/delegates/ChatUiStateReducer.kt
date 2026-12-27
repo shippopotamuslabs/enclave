@@ -16,7 +16,6 @@ import com.browntowndev.enclave.feature.chat.ChatModeUi
 import com.browntowndev.enclave.feature.chat.ChatUiState
 import com.browntowndev.enclave.feature.chat.LiveVoiceUiState
 import com.browntowndev.enclave.feature.chat.ShareState
-import com.browntowndev.enclave.feature.chat.ToolCallBannerUi
 import com.browntowndev.enclave.feature.chat.mapping.ChatMessageUiMapper
 import com.browntowndev.enclave.feature.chat.mapping.PhotoAttachmentPolicy
 import javax.inject.Inject
@@ -47,7 +46,6 @@ class ChatUiStateReducer
             val dbMessages: List<Message>,
             val activeTurnKey: ActiveChatTurnKey?,
             val activeTurnSnapshot: AccumulatedMessages?,
-            val activeToolCallBanner: ToolCallBannerUi?,
             val hasTtsProviderAssigned: Boolean,
             val isPlayingTts: Boolean,
             val isLoadingTts: Boolean = false,
@@ -89,11 +87,9 @@ class ChatUiStateReducer
             val tracked = trackIndicators(reconciledMessages, params.modelDisplayNames)
             val chatMessages = tracked.chatMessages
             val tracking = tracked.tracking
-            applyActiveToolCallBanner(params, chatMessages, tracking)
             val hapticResolution =
                 resolveResponseHapticPhase(
                     hapticState = params.hapticState,
-                    activeToolCallBanner = params.activeToolCallBanner,
                     visibleTextHapticSignature = chatMessages.latestVisibleTextHapticSignature(),
                     hasThinkingIndicator = tracking.hasThinkingIndicator,
                 )

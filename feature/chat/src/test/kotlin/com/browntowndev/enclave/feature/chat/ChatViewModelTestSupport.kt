@@ -273,15 +273,6 @@ object ChatViewModelTestSupport {
                     ),
                 loggingPort = loggingPort,
             )
-        val toolExecutionBannerCoordinator =
-            ToolExecutionBannerCoordinator(
-                observeToolExecutionEventsUseCase = ObserveToolExecutionEventsUseCase(toolExecutionEventPort),
-                loggingPort = loggingPort,
-                activeChatTurnSnapshotUseCase = ActiveChatTurnSnapshotUseCase(activeChatTurnSnapshotPort),
-                parseWebSearchResultUseCase = ParseWebSearchResultUseCase(),
-                parseAppendBlocksArtifactIdUseCase = ParseAppendBlocksArtifactIdUseCase(),
-                clock = SystemClock(),
-            )
         val artifactExportCoordinator =
             ArtifactExportCoordinator(
                 chatUseCases = chatUseCases,
@@ -341,6 +332,7 @@ object ChatViewModelTestSupport {
                     ),
                 parseWebSearchResultUseCase = ParseWebSearchResultUseCase(),
                 activeChatIdOwner = inferenceOrchestrator,
+                toolExecutionBannerCoordinator = ToolExecutionBannerCoordinator(),
             )
         val clearActiveChatTurnSnapshot =
             com.browntowndev.enclave.application.usecase.chat.ClearActiveChatTurnSnapshotUseCase(
@@ -367,10 +359,6 @@ object ChatViewModelTestSupport {
                                     getModelDisplayNameUseCase = modelDisplayNamesUseCase,
                                 ),
                             clearActiveChatTurnSnapshot = clearActiveChatTurnSnapshot,
-                            markWebSearchSourcesExtracted =
-                                com.browntowndev.enclave.application.usecase.chat.MarkWebSearchSourcesExtractedUseCase(
-                                    activeChatTurnSnapshotPort,
-                                ),
                             getSelectedChatMode =
                                 com.browntowndev.enclave.application.usecase.chat.GetSelectedChatModeUseCase(
                                     uiSelectionRepository,
@@ -386,7 +374,6 @@ object ChatViewModelTestSupport {
                             chatInputCoordinator = chatInputCoordinator,
                             speechInputCoordinator = speechInputCoordinator,
                             ttsController = ttsController,
-                            toolExecutionBannerCoordinator = toolExecutionBannerCoordinator,
                             observeChatStudioMedia =
                                 com.browntowndev.enclave.application.usecase.studio.ObserveChatStudioMediaUseCase(
                                     studioRepository,

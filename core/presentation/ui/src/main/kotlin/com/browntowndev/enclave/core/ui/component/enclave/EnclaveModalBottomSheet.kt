@@ -40,10 +40,11 @@ import kotlinx.coroutines.launch
 @Composable
 fun EnclaveModalBottomSheet(
     onDismissRequest: () -> Unit,
-    modifier: Modifier = Modifier,
     sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     tonalElevation: Dp = Dp.Hairline,
     dragHandle: @Composable (() -> Unit)? = { EnclaveSheetDragHandle() },
+    sheetShape: androidx.compose.ui.graphics.Shape? = null,
+    modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val spec = EnclaveThemeAccessor.spec
@@ -51,7 +52,7 @@ fun EnclaveModalBottomSheet(
         onDismissRequest = onDismissRequest,
         modifier = modifier,
         sheetState = sheetState,
-        shape = spec.shapes.sheetShape,
+        shape = sheetShape ?: spec.shapes.sheetShape,
         containerColor = spec.colors.surfaceRaised,
         tonalElevation = tonalElevation,
         // Bridge-fed scrim: see the class-level decision note above.

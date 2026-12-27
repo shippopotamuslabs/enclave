@@ -99,6 +99,90 @@ data class ToolCallBannerUi(
     val webSearchSources: List<WebSearchSourceUi> = emptyList(),
 )
 
+/** Presentation mirror of the domain tool icon slot (ENC-1197). */
+enum class ToolIconUi {
+    SEARCH,
+    GLOBE,
+    ALTERNATE_EMAIL,
+    TERMINAL,
+    DESCRIPTION,
+    HISTORY,
+    IMAGE,
+    MOVIE,
+    MUSIC_NOTE,
+    IMAGE_SEARCH,
+    LINK,
+    EXTENSION,
+    BUILD,
+}
+
+/** Presentation mirror of the domain tool tint slot (ENC-1197). */
+enum class ToolTintUi {
+    INDIGO,
+    SKY,
+    TEAL,
+    GREEN,
+    AMBER,
+    VIOLET,
+    ROSE,
+    SLATE,
+}
+
+/** Presentation mirror of a captured tool-call status (ENC-1197). */
+enum class ToolCallStatusUi {
+    RUNNING,
+    COMPLETED,
+    FAILED,
+    CANCELLED,
+    INTERRUPTED,
+}
+
+/** One labeled expanded field on a tool-call card (ENC-1197). */
+@Immutable
+data class ToolCallDetailFieldUi(
+    val label: String,
+    val value: String,
+)
+
+/**
+ * One list row inside a tool-call card detail (ENC-1197), e.g. a web result
+ * title and domain. [titleLabel] / [valueLabel] sentence-case the tabular
+ * source keys for the output-table header (ENC-1197 mockup pass).
+ */
+@Immutable
+data class ToolCallDetailRowUi(
+    val title: String,
+    val subtitle: String? = null,
+    val titleLabel: String? = null,
+    val valueLabel: String? = null,
+)
+
+/**
+ * Presentation model for one captured tool call (ENC-1197): everything the
+ * summary row and bottom sheet show, mapped from the domain record in the
+ * feature layer so no domain type reaches a composable.
+ */
+@Immutable
+data class ToolCallCardUi(
+    val callId: String,
+    val toolName: String,
+    val title: String,
+    val iconToken: ToolIconUi,
+    val tintToken: ToolTintUi,
+    val status: ToolCallStatusUi,
+    val summary: String,
+    val durationText: String? = null,
+    /** Raw duration so the sheet header can total the wave (ENC-1197 mockup pass). */
+    val durationMs: Long? = null,
+    val fields: List<ToolCallDetailFieldUi> = emptyList(),
+    val rows: List<ToolCallDetailRowUi> = emptyList(),
+    val previewText: String? = null,
+    val argumentsJson: String = "",
+    val argumentsTruncated: Boolean = false,
+    val resultJson: String? = null,
+    val resultTruncated: Boolean = false,
+)
+
 @Immutable
 sealed class TranscriptSegmentUi {
     abstract val ordinal: Int
@@ -117,6 +201,17 @@ sealed class TranscriptSegmentUi {
         override val ordinal: Int,
         val text: String,
         val isStreaming: Boolean = false,
+    ) : TranscriptSegmentUi()
+
+    /** One tool-call wave (ENC-1197): the quiet summary row, opening the sheet for this wave only. */
+    @Immutable
+    data class ToolCallsRow(
+        override val ordinal: Int,
+        val label: String,
+        val isRunning: Boolean,
+        val calls: List<ToolCallCardUi>,
+        /** Failed calls in this wave; drives the row's "M failed" chip on mixed waves (ENC-1197 golden review). */
+        val failedCount: Int = 0,
     ) : TranscriptSegmentUi()
 }
 
@@ -152,7 +247,6 @@ data class ChatUiState(
     val isGenerating: Boolean = false,
     val canStop: Boolean = true,
     val hasActiveIndicator: Boolean = false,
-    val activeToolCallBanner: ToolCallBannerUi? = null,
     val activeIndicatorMessageId: String? = null,
     val backgroundInferenceEnabled: Boolean = true,
     val hasTtsProviderAssigned: Boolean = false,

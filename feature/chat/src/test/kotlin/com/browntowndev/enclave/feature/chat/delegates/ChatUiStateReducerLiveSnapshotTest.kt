@@ -243,7 +243,6 @@ class ChatUiStateReducerLiveSnapshotTest {
             dbMessages = dbMessages,
             activeTurnKey = activeTurnKey,
             activeTurnSnapshot = activeTurnSnapshot,
-            activeToolCallBanner = null,
             hasTtsProviderAssigned = false,
             isPlayingTts = false,
             studioMediaMap = emptyMap(),

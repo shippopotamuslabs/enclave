@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
-import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.application.usecase.chat.ModelDisplayNameResult
 import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
@@ -12,7 +11,6 @@ import com.browntowndev.enclave.feature.chat.ChatUiState
 import com.browntowndev.enclave.feature.chat.IndicatorState
 import com.browntowndev.enclave.feature.chat.MessageRole
 import com.browntowndev.enclave.feature.chat.ResponseHapticPhase
-import com.browntowndev.enclave.feature.chat.ToolCallBannerUi
 import com.browntowndev.enclave.feature.chat.TranscriptSegmentUi
 import com.browntowndev.enclave.feature.chat.mapping.ChatInferenceErrorCopyMapper
 import com.browntowndev.enclave.feature.chat.toChatSpeechStateUi
@@ -75,22 +73,6 @@ internal fun IndicatorState.isActiveGenerationState(): Boolean =
         this is IndicatorState.Processing ||
         this is IndicatorState.EngineLoading
 
-internal fun applyActiveToolCallBanner(
-    params: ChatUiStateReducer.ReduceParams,
-    chatMessages: List<ChatMessage>,
-    tracking: IndicatorTracking,
-) {
-    if (params.activeToolCallBanner == null) return
-    tracking.hasActiveIndicator = true
-    tracking.isGenerating = true
-    tracking.activeIndicatorMessageId =
-        resolveActiveToolCallMessageId(
-            activeIndicatorMessageId = tracking.activeIndicatorMessageId,
-            activeTurnKey = params.activeTurnKey,
-            chatMessages = chatMessages,
-        )
-}
-
 internal fun buildChatUiState(
     params: ChatUiStateReducer.ReduceParams,
     chatMessages: List<ChatMessage>,
@@ -140,7 +122,6 @@ internal fun buildChatUiState(
         canStop = tracking.canStop,
         hasActiveIndicator = tracking.hasActiveIndicator,
         activeIndicatorMessageId = tracking.activeIndicatorMessageId,
-        activeToolCallBanner = params.activeToolCallBanner,
         backgroundInferenceEnabled = params.settings.backgroundInferenceEnabled,
         hasTtsProviderAssigned = params.hasTtsProviderAssigned,
         liveVoiceState = params.liveVoiceState,
@@ -153,18 +134,6 @@ internal fun buildChatUiState(
         artifactExportSheet = params.artifactExportSheet,
     )
 
-internal fun resolveActiveToolCallMessageId(
-    activeIndicatorMessageId: String?,
-    activeTurnKey: ActiveChatTurnKey?,
-    chatMessages: List<ChatMessage>,
-): String? =
-    activeIndicatorMessageId
-        ?: activeTurnKey
-            ?.assistantMessageId
-            ?.takeIf { assistantMessageId -> chatMessages.any { it.id == assistantMessageId.value } }
-            ?.let { it.value }
-        ?: chatMessages.lastOrNull { it.role == MessageRole.Assistant }?.id
-        ?: chatMessages.lastOrNull { it.role == MessageRole.User }?.id
 
 internal data class HapticResolution(
     val phase: ResponseHapticPhase,
@@ -173,20 +142,9 @@ internal data class HapticResolution(
 
 internal fun resolveResponseHapticPhase(
     hapticState: ChatUiStateReducer.HapticReducerState,
-    activeToolCallBanner: ToolCallBannerUi?,
     visibleTextHapticSignature: ResponseHapticSignature?,
     hasThinkingIndicator: Boolean,
 ): HapticResolution {
-    if (activeToolCallBanner != null) {
-        return HapticResolution(
-            phase = ResponseHapticPhase.None,
-            updatedState =
-                hapticState.copy(
-                    lastResponseHapticMessageId = visibleTextHapticSignature?.messageId,
-                    lastResponseHapticVisibleTextLength = visibleTextHapticSignature?.visibleTextLength ?: 0,
-                ),
-        )
-    }
     if (visibleTextHapticSignature == null) {
         return HapticResolution(
             phase =

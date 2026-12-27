@@ -27,7 +27,6 @@ import com.browntowndev.enclave.feature.chat.ArtifactCardUiModel
 import com.browntowndev.enclave.feature.chat.ChatMessage
 import com.browntowndev.enclave.feature.chat.ChatModeUi
 import com.browntowndev.enclave.feature.chat.MessageRole
-import com.browntowndev.enclave.feature.chat.ToolCallBannerUi
 import com.browntowndev.enclave.feature.chat.components.error.ChatTurnErrorRowUi
 import com.browntowndev.enclave.feature.chat.mapping.ChatTurnErrorAction
 import kotlinx.coroutines.launch
@@ -49,8 +48,6 @@ fun MessageList(
     topContentPadding: Dp = MessageListTopContentPadding,
     messages: List<ChatMessage>,
     hasActiveIndicator: Boolean,
-    activeToolCallBanner: ToolCallBannerUi? = null,
-    activeIndicatorMessageId: String? = null,
     hasTtsProviderAssigned: Boolean = false,
     isPlayingTts: Boolean = false,
     isLoadingTts: Boolean = false,
@@ -140,8 +137,6 @@ fun MessageList(
             chatId = chatId,
             latestUserMessageIndex = latestUserMessageIndex,
             listState = listState,
-            activeIndicatorMessageId = activeIndicatorMessageId,
-            activeToolCallBanner = activeToolCallBanner,
             hasTtsProviderAssigned = hasTtsProviderAssigned,
             isPlayingTts = isPlayingTts,
             isLoadingTts = isLoadingTts,
@@ -197,8 +192,6 @@ private fun MessageListContent(
     chatId: String?,
     latestUserMessageIndex: Int,
     listState: LazyListState,
-    activeIndicatorMessageId: String?,
-    activeToolCallBanner: ToolCallBannerUi?,
     hasTtsProviderAssigned: Boolean,
     isPlayingTts: Boolean,
     isLoadingTts: Boolean,
@@ -245,11 +238,7 @@ private fun MessageListContent(
                 val message = messages[index]
                 MessageListRow(
                     message = message,
-                    activeToolCallBanner =
-                        resolveActiveToolCallBanner(
-                            message = message, activeIndicatorMessageId = activeIndicatorMessageId,
-                            activeToolCallBanner = activeToolCallBanner,
-                        ),
+
                     hasTtsProviderAssigned = hasTtsProviderAssigned, isPlayingTts = isPlayingTts,
                     isLoadingTts = isLoadingTts, isPausedTts = isPausedTts,
                     chatMode = chatMode, callbacks = callbacks, isPreview = isPreview,

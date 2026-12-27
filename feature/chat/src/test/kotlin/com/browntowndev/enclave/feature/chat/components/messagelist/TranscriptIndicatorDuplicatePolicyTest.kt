@@ -144,24 +144,6 @@ class TranscriptIndicatorDuplicatePolicyTest {
     }
 
     @Test
-    fun `trailing active tool call hidden when streaming thinking segment owns status`() {
-        assertFalse(
-            showsTrailingActiveToolCall(
-                hasStreamingThinkingSegment = true,
-            ),
-        )
-    }
-
-    @Test
-    fun `trailing active tool call shown when no streaming thinking segment owns status`() {
-        assertTrue(
-            showsTrailingActiveToolCall(
-                hasStreamingThinkingSegment = false,
-            ),
-        )
-    }
-
-    @Test
     fun `trailing status hidden for complete state`() {
         assertFalse(
             transcriptLayoutShowsTrailingStatusIndicator(

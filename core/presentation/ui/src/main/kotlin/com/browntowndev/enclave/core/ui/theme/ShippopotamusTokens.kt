@@ -72,6 +72,11 @@ object ShippopotamusPalette {
     val Danger: Color = Color(0xFFE07A7A)
     val Info: Color = Color(0xFF7BB5D6)
 
+    // Tool-call card category tints (ENC-1197) — desaturated to the semantic band.
+    val Teal: Color = Color(0xFF6FB8A8)
+    val Rose: Color = Color(0xFFE08AA5)
+    val Violet: Color = Color(0xFFA58AE0)
+
     // Mobile extras.
     /** rgba(13,14,17,0.80) — bottom-sheet scrim. */
     val BgScrim: Color = Color(0xCC0D0E11)
@@ -127,6 +132,11 @@ object ShippopotamusPaletteLight {
     val Warning: Color = Color(0xFF9C6B10)
     val Danger: Color = Color(0xFFC02E3A)
     val Info: Color = Color(0xFF1F6FB4)
+
+    // Tool-call card category tints (ENC-1197) — deep enough to read on white.
+    val Teal: Color = Color(0xFF1E7A67)
+    val Rose: Color = Color(0xFFB43A5E)
+    val Violet: Color = Color(0xFF6D43C2)
 
     // Mobile extras.
     /** rgba(13,14,17,0.45) — bottom-sheet scrim. */

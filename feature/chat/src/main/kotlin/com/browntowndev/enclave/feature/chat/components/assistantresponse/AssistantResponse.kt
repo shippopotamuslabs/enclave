@@ -11,12 +11,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.browntowndev.enclave.feature.chat.ArtifactCardUiModel
 import com.browntowndev.enclave.feature.chat.ChatMessage
+import com.browntowndev.enclave.feature.chat.TranscriptSegmentUi
 import com.browntowndev.enclave.feature.chat.IndicatorState
 import com.browntowndev.enclave.feature.chat.PipelineStepUi
-import com.browntowndev.enclave.feature.chat.ToolCallBannerUi
 import com.browntowndev.enclave.feature.chat.components.detailbottomsheet.DetailBottomSheetConfig
 import com.browntowndev.enclave.feature.chat.components.detailbottomsheet.DetailBottomSheetController
 import com.browntowndev.enclave.feature.chat.components.detailbottomsheet.rememberDetailBottomSheetController
+import com.browntowndev.enclave.feature.chat.components.toolcalls.ToolCallsBottomSheet
 
 @Suppress("LongParameterList")
 @Composable
@@ -28,7 +29,6 @@ fun AssistantResponse(
     isPlayingTts: Boolean = false,
     isLoadingTts: Boolean = false,
     isPausedTts: Boolean = false,
-    toolCallBanner: ToolCallBannerUi? = null,
     trailingStatusIndicator: @Composable (() -> Unit)? = null,
     onPlayAudio: (String) -> Unit = {},
     onPauseAudio: () -> Unit = {},
@@ -42,25 +42,21 @@ fun AssistantResponse(
     val pipelineStep = message.content.pipelineStep
     val isStreaming = assistantResponseIsStreaming(message = message, isPreview = isPreview)
 
+    var selectedToolWaveOrdinal by remember(message.id) { mutableStateOf<Int?>(null) }
     var showStepDetails by remember { mutableStateOf(false) }
     var selectedStepName by remember { mutableStateOf("") }
     var showSources by remember { mutableStateOf(false) }
     val detailSheetController = rememberDetailBottomSheetController(usePreviewStub = isPreview)
 
-    AssistantResponseStepDetailsEffect(
-        assistantResponseStepDetailsEffectArgs = AssistantResponseStepDetailsEffectArgs(
-            controller = detailSheetController,
-            showStepDetails = showStepDetails,
-            selectedStepName = selectedStepName,
-            contentText = contentText,
-            isStreaming = isStreaming,
-            onDismissStep = { showStepDetails = false },
-        ),
-    )
-    AssistantResponseSourcesEffect(
+    AssistantResponseDetailEffects(
         controller = detailSheetController,
+        showStepDetails = showStepDetails,
+        selectedStepName = selectedStepName,
+        contentText = contentText,
+        isStreaming = isStreaming,
         showSources = showSources,
         sources = message.webSearchSources,
+        onDismissStep = { showStepDetails = false },
         onDismissSources = { showSources = false },
     )
 
@@ -88,7 +84,6 @@ fun AssistantResponse(
                 isPlayingTts = isPlayingTts,
                 isLoadingTts = isLoadingTts,
                 isPausedTts = isPausedTts,
-                toolCallBanner = toolCallBanner,
                 trailingStatusIndicator = trailingStatusIndicator,
                 onPlayAudio = onPlayAudio,
                 onPauseAudio = onPauseAudio,
@@ -96,9 +91,11 @@ fun AssistantResponse(
                 onNavigateToStudio = onNavigateToStudio,
                 onShareClick = onShareClick,
                 onStatsClick = onStatsClick,
+                onOpenToolCallsSheet = { wave -> selectedToolWaveOrdinal = wave.ordinal },
                 onShowSources = { showSources = true },
             )
         }
+        ToolCallsSheetHost(message.transcriptSegments, selectedToolWaveOrdinal) { selectedToolWaveOrdinal = null }
     }
 }
 
@@ -201,4 +198,55 @@ private fun AssistantResponseSourcesEffect(
             ),
         )
     }
+}
+
+/** Live wave lookup by ordinal (ENC-1197 chomp fix): the open sheet tracks
+ * the current segment, so RUNNING -> terminal transitions update in place
+ * instead of freezing the snapshot captured at tap time. */
+internal fun resolveLiveToolWave(
+    segments: List<TranscriptSegmentUi>,
+    waveOrdinal: Int?,
+): TranscriptSegmentUi.ToolCallsRow? =
+    waveOrdinal?.let { ordinal ->
+        segments.filterIsInstance<TranscriptSegmentUi.ToolCallsRow>().firstOrNull { it.ordinal == ordinal }
+    }
+
+@Composable
+private fun ToolCallsSheetHost(
+    segments: List<TranscriptSegmentUi>,
+    waveOrdinal: Int?,
+    onDismiss: () -> Unit,
+) {
+    resolveLiveToolWave(segments, waveOrdinal)?.let { ToolCallsBottomSheet(wave = it, onDismiss = onDismiss) }
+}
+
+@Suppress("LongParameterList")
+@Composable
+private fun AssistantResponseDetailEffects(
+    controller: com.browntowndev.enclave.feature.chat.components.detailbottomsheet.DetailBottomSheetController,
+    showStepDetails: Boolean,
+    selectedStepName: String,
+    contentText: String,
+    isStreaming: Boolean,
+    showSources: Boolean,
+    sources: List<com.browntowndev.enclave.feature.chat.WebSearchSourceUi>,
+    onDismissStep: () -> Unit,
+    onDismissSources: () -> Unit,
+) {
+    AssistantResponseStepDetailsEffect(
+        assistantResponseStepDetailsEffectArgs = AssistantResponseStepDetailsEffectArgs(
+            controller = controller,
+            showStepDetails = showStepDetails,
+            selectedStepName = selectedStepName,
+            contentText = contentText,
+            isStreaming = isStreaming,
+            onDismissStep = onDismissStep,
+        ),
+    )
+    AssistantResponseSourcesEffect(
+        controller = controller,
+        showSources = showSources,
+        sources = sources,
+        onDismissSources = onDismissSources,
+    )
 }

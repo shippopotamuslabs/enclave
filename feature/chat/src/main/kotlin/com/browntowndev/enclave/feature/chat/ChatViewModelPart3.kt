@@ -35,7 +35,6 @@ fun ChatViewModel.stopGeneration() {
         scope = vmScope,
         activeTurnKey = activeTurnKey,
     )
-    toolExecutionBannerCoordinator.clearBanner()
 }
 
 fun ChatViewModel.onNavigationChatIdChanged(chatId: ChatId?) {
@@ -74,7 +73,6 @@ fun ChatViewModel.createNewChat() {
         val persistedMode = getSelectedChatMode().first()
         chatInputCoordinator.onModeChange(ChatModeMapper.run { persistedMode.toUi() })
     }
-    toolExecutionBannerCoordinator.clearBanner()
 }
 
 fun ChatViewModel.onSendMessage() {

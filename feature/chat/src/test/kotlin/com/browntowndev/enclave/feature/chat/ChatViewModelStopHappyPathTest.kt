@@ -154,7 +154,6 @@ class ChatViewModelStopHappyPathTest {
                 ),
             )
             advanceUntilIdle()
-            assertTrue(viewModel.uiState.value.activeToolCallBanner != null)
 
             viewModel.stopGeneration()
             advanceUntilIdle()
@@ -165,7 +164,6 @@ class ChatViewModelStopHappyPathTest {
             // rows and a live session would persist its own content.
             assertTrue(chatRepository.updateMessageContentCalls.isEmpty())
             assertTrue(chatRepository.updateMessageStateCalls.isEmpty())
-            assertNull(viewModel.uiState.value.activeToolCallBanner)
         }
 
 }

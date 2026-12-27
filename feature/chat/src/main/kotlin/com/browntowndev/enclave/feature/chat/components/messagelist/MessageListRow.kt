@@ -5,7 +5,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.Dp
 import com.browntowndev.enclave.feature.chat.ChatMessage
 import com.browntowndev.enclave.feature.chat.ChatModeUi
-import com.browntowndev.enclave.feature.chat.ToolCallBannerUi
 import com.browntowndev.enclave.feature.chat.components.error.ChatTurnErrorRowUi
 
 /**
@@ -21,7 +20,6 @@ import com.browntowndev.enclave.feature.chat.components.error.ChatTurnErrorRowUi
 @Composable
 internal fun MessageListRow(
     message: ChatMessage,
-    activeToolCallBanner: ToolCallBannerUi?,
     hasTtsProviderAssigned: Boolean,
     isPlayingTts: Boolean,
     isLoadingTts: Boolean,
@@ -41,7 +39,6 @@ internal fun MessageListRow(
         MessageListItem(
             messageListItemArgs = MessageListItemArgs(
                 message = message,
-                activeToolCallBanner = activeToolCallBanner,
                 hasTtsProviderAssigned = hasTtsProviderAssigned,
                 isPlayingTts = isPlayingTts,
                 isLoadingTts = isLoadingTts,

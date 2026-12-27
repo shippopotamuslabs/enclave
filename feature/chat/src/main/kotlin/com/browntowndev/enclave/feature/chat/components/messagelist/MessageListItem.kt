@@ -21,7 +21,6 @@ import com.browntowndev.enclave.feature.chat.ChatMessage
 import com.browntowndev.enclave.feature.chat.ChatModeUi
 import com.browntowndev.enclave.feature.chat.IndicatorState
 import com.browntowndev.enclave.feature.chat.MessageRole
-import com.browntowndev.enclave.feature.chat.ToolCallBannerUi
 import com.browntowndev.enclave.feature.chat.TranscriptSegmentUi
 import com.browntowndev.enclave.feature.chat.components.GeneratingIndicator
 import com.browntowndev.enclave.feature.chat.components.assistantresponse.AssistantResponse
@@ -58,7 +57,6 @@ internal sealed interface MessageListIndicatorPlacement {
 
 internal data class MessageListItemArgs(
     val message: ChatMessage,
-    val activeToolCallBanner: ToolCallBannerUi?,
     val hasTtsProviderAssigned: Boolean,
     val isPlayingTts: Boolean,
     val isLoadingTts: Boolean,
@@ -93,7 +91,6 @@ internal fun MessageListItem(
                     modelDisplayName = messageListItemArgs.message.modelDisplayName,
                     indicatorState = messageListItemArgs.message.indicatorState,
                     transcriptSegments = messageListItemArgs.message.transcriptSegments,
-                    activeToolCallBanner = messageListItemArgs.activeToolCallBanner,
                     chatMode = messageListItemArgs.chatMode,
                     placement = MessageListIndicatorPlacement.TopLevel,
                     reserveCrewGeneratingSlot = reserveCrewGeneratingSlot,
@@ -115,14 +112,12 @@ internal fun MessageListItem(
                 isPlayingTts = messageListItemArgs.isPlayingTts,
                 isLoadingTts = messageListItemArgs.isLoadingTts,
                 isPausedTts = messageListItemArgs.isPausedTts,
-                toolCallBanner = messageListItemArgs.activeToolCallBanner,
                 trailingStatusIndicator =
                     messageListTrailingIndicators(
                         messageListTrailingIndicatorsArgs = MessageListTrailingIndicatorsArgs(
                             message = messageListItemArgs.message,
                             hasTranscriptSegments = hasTranscriptSegments,
                             hasStreamingThinkingSegment = hasStreamingThinkingSegment,
-                            activeToolCallBanner = messageListItemArgs.activeToolCallBanner,
                             chatMode = messageListItemArgs.chatMode,
                             reserveCrewGeneratingSlotState = reserveCrewGeneratingSlotState,
                             isPreview = messageListItemArgs.isPreview,
@@ -213,7 +208,6 @@ private data class MessageListTrailingIndicatorsArgs(
     val message: ChatMessage,
     val hasTranscriptSegments: Boolean,
     val hasStreamingThinkingSegment: Boolean,
-    val activeToolCallBanner: ToolCallBannerUi?,
     val chatMode: ChatModeUi,
     val reserveCrewGeneratingSlotState: androidx.compose.runtime.State<Boolean>,
     val isPreview: Boolean,
@@ -229,7 +223,6 @@ private fun messageListTrailingIndicators(
                     modelDisplayName = messageListTrailingIndicatorsArgs.message.modelDisplayName,
                     indicatorState = messageListTrailingIndicatorsArgs.message.indicatorState,
                     transcriptSegments = messageListTrailingIndicatorsArgs.message.transcriptSegments,
-                    activeToolCallBanner = messageListTrailingIndicatorsArgs.activeToolCallBanner,
                     chatMode = messageListTrailingIndicatorsArgs.chatMode,
                     placement = MessageListIndicatorPlacement.TranscriptTrailing(
                         hasStreamingThinkingSegment = messageListTrailingIndicatorsArgs.hasStreamingThinkingSegment,
@@ -248,7 +241,6 @@ private data class MessageListItemIndicatorsArgs(
     val modelDisplayName: String,
     val indicatorState: IndicatorState?,
     val transcriptSegments: List<TranscriptSegmentUi>,
-    val activeToolCallBanner: ToolCallBannerUi?,
     val chatMode: ChatModeUi,
     val placement: MessageListIndicatorPlacement,
     val reserveCrewGeneratingSlot: Boolean,
@@ -259,7 +251,7 @@ private data class MessageListItemIndicatorsArgs(
 private fun MessageListItemIndicators(
     messageListItemIndicatorsArgs: MessageListItemIndicatorsArgs,
 ) {
-    if ((messageListItemIndicatorsArgs.indicatorState == null) && (messageListItemIndicatorsArgs.activeToolCallBanner == null)) return
+    if (messageListItemIndicatorsArgs.indicatorState == null) return
 
     var isThinkingSheetVisible by remember { mutableStateOf(value = false) }
     var elapsedSeconds by remember { mutableIntStateOf(0) }
@@ -286,7 +278,6 @@ private fun MessageListItemIndicators(
         messageListIndicatorBodyArgs = MessageListIndicatorBodyArgs(
             modelDisplayName = messageListItemIndicatorsArgs.modelDisplayName,
             indicatorState = messageListItemIndicatorsArgs.indicatorState,
-            activeToolCallBanner = messageListItemIndicatorsArgs.activeToolCallBanner,
             chatMode = messageListItemIndicatorsArgs.chatMode,
             placement = messageListItemIndicatorsArgs.placement,
             reserveCrewGeneratingSlot = messageListItemIndicatorsArgs.reserveCrewGeneratingSlot,
@@ -314,7 +305,6 @@ private fun MessageListItemIndicators(
 internal data class MessageListIndicatorBodyArgs(
     val modelDisplayName: String,
     val indicatorState: IndicatorState?,
-    val activeToolCallBanner: ToolCallBannerUi?,
     val chatMode: ChatModeUi,
     val placement: MessageListIndicatorPlacement,
     val reserveCrewGeneratingSlot: Boolean,

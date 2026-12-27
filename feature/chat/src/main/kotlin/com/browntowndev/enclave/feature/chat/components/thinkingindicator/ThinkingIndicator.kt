@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.feature.chat.components.thinkingindicator
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,44 +10,24 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.browntowndev.enclave.feature.chat.ToolCallBannerUi
 import com.browntowndev.enclave.feature.chat.components.ChatStatusChevron
 import com.browntowndev.enclave.feature.chat.components.ChatStatusLabel
 import com.browntowndev.enclave.feature.chat.components.ChatStatusRow
-import com.browntowndev.enclave.feature.chat.components.ToolCallBannerContent
 
 @Composable
 fun ThinkingIndicator(
     elapsedSeconds: Int = 0,
     isExpanded: Boolean = false,
-    toolCallBanner: ToolCallBannerUi? = null,
     onToggleDetails: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    val rowInteractionModifier =
-        if (toolCallBanner == null) {
-            Modifier.clickable { onToggleDetails() }
-        } else {
-            Modifier
-        }
-
     ChatStatusRow(
-        modifier = modifier.then(rowInteractionModifier),
+        modifier = modifier.clickable { onToggleDetails() },
     ) {
-            AnimatedContent(
-                targetState = toolCallBanner,
-                modifier = Modifier.weight(1f),
-                label = "thinkingIndicatorStatus",
-            ) { banner ->
-                if (banner != null) {
-                    ToolCallBannerContent(banner = banner)
-                } else {
-                    ThinkingIndicatorLabel(
-                        elapsedSeconds = elapsedSeconds,
-                        isExpanded = isExpanded,
-                    )
-                }
-            }
+        ThinkingIndicatorLabel(
+            elapsedSeconds = elapsedSeconds,
+            isExpanded = isExpanded,
+        )
     }
 }
 

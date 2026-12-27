@@ -189,7 +189,7 @@ class ChatViewModelHapticsStateTest {
         }
 
     @Test
-    fun responseHapticPhase_generatingWithActiveTool_isNoneAndShowsToolBanner() =
+    fun runningToolWave_rendersAsTranscriptRowWithoutBannerHaptics() =
         runTest {
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
                 viewModel.uiState.collect()
@@ -200,62 +200,32 @@ class ChatViewModelHapticsStateTest {
                     thinkingRaw = "done thinking",
                     thinkingDurationSeconds = 3L,
                     thinkingStartTime = 1L,
+                ).copy(
+                    transcriptSegments =
+                        listOf(
+                            com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment.ToolCalls(
+                                ordinal = 0,
+                                calls =
+                                    listOf(
+                                        com.browntowndev.enclave.domain.model.chat.ToolCallRecord(
+                                            callId = "c1",
+                                            toolName = ToolDefinition.WEB_SEARCH.name,
+                                            status = com.browntowndev.enclave.domain.model.chat.ToolCallStatus.RUNNING,
+                                        ),
+                                    ),
+                            ),
+                        ),
                 )
             messagesFlow.value = listOf(assistant)
             advanceUntilIdle()
 
-            toolExecutionEventPort.events.emit(
-                ToolExecutionEvent.Started(
-                    eventId = "tool-1",
-                    toolName = ToolDefinition.WEB_SEARCH.name,
-                    argumentsJson = "{}",
-                    chatId = ChatId("chat-1"),
-                    userMessageId = MessageId("user-1"),
-                    modelType = ModelType.FAST,
-                ),
-            )
-            advanceUntilIdle()
-
-            assertEquals(ResponseHapticPhase.None, viewModel.uiState.value.responseHapticPhase)
-            assertEquals(assistant.id.value, viewModel.uiState.value.activeIndicatorMessageId)
-            assertEquals(
-                ToolCallBannerKind.SEARCH,
-                viewModel.uiState.value.activeToolCallBanner
-                    ?.kind,
-            )
-        }
-
-    @Test
-    fun activeTool_withoutActiveMessageIndicator_anchorsBannerToLatestAssistantAndKeepsTurnStoppable() =
-        runTest {
-            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
-                viewModel.uiState.collect()
-            }
-            val assistant = assistantMessage(MessageState.COMPLETE)
-            messagesFlow.value = listOf(assistant)
-            advanceUntilIdle()
-
-            toolExecutionEventPort.events.emit(
-                ToolExecutionEvent.Started(
-                    eventId = "tool-1",
-                    toolName = ToolDefinition.WEB_SEARCH.name,
-                    argumentsJson = "{}",
-                    chatId = ChatId("chat-1"),
-                    userMessageId = MessageId("user-1"),
-                    modelType = ModelType.FAST,
-                ),
-            )
-            advanceUntilIdle()
-
-            assertEquals(ResponseHapticPhase.None, viewModel.uiState.value.responseHapticPhase)
-            assertEquals(assistant.id.value, viewModel.uiState.value.activeIndicatorMessageId)
-            assertEquals(
-                ToolCallBannerKind.SEARCH,
-                viewModel.uiState.value.activeToolCallBanner
-                    ?.kind,
-            )
-            assertTrue(viewModel.uiState.value.hasActiveIndicator)
-            assertTrue(viewModel.uiState.value.isGenerating)
+            val row =
+                viewModel.uiState.value.messages
+                    .single { it.id == assistant.id.value }
+                    .transcriptSegments
+                    .single() as TranscriptSegmentUi.ToolCallsRow
+            assertEquals("Running 1 tool call", row.label)
+            assertTrue(row.isRunning)
         }
 
     private fun assistantMessage(
