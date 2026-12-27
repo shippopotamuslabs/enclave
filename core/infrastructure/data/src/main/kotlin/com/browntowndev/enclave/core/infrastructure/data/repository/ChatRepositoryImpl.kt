@@ -233,30 +233,7 @@ class ChatRepositoryImpl
          * [MessagePersistenceMapper] in `:core:application`.
          */
         override suspend fun persistTurnMessages(messages: List<MessageSnapshot>) {
-            persistDelegate.persistTurnMessages(
-                messages.map { snapshot ->
-                    val request = MessagePersistenceMapper.fromSnapshot(snapshot)
-                    PersistAllMessageDataParams(
-                        messageId = request.messageId,
-                        modelType = request.modelType,
-                        thinkingStartTime = request.thinkingStartTime,
-                        thinkingEndTime = request.thinkingEndTime,
-                        thinkingDuration = request.thinkingDuration,
-                        thinkingRaw = request.thinkingRaw,
-                        content = request.content,
-                        messageState = request.messageState,
-                        pipelineStep = request.pipelineStep,
-                        webSearchSources = request.webSearchSources,
-                        artifacts = request.artifacts,
-                        generatedMediaUris = request.generatedMediaUris,
-                        generatedMediaAssetIds = request.generatedMediaAssetIds,
-                        generatedMediaTypes = request.generatedMediaTypes,
-                        generatedMediaPrompts = request.generatedMediaPrompts,
-                        transcriptSegments = request.transcriptSegments,
-                        telemetry = request.telemetry,
-                    )
-                },
-            )
+            persistDelegate.persistTurnMessages(messages.map(MessagePersistenceMapper::fromSnapshot))
         }
 
         override suspend fun updateArtifactExportPreference(

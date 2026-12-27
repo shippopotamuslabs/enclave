@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
+import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
@@ -27,6 +28,7 @@ import com.browntowndev.enclave.domain.model.chat.WebSearchSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.util.SystemClock
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
@@ -645,6 +647,80 @@ class TurnSessionTest {
             }
         }
 
+    @Test
+    fun `embedding Error after commit degrades and never fails a finished turn`() =
+        runTest {
+            val embeddingEngine = FakeEmbeddingEngine().apply { failure = FatalTestError(6) }
+            val session =
+                session(
+                    chatPort = FakeChatPort(),
+                    snapshotPort = FakeActiveChatTurnSnapshotPort(),
+                    embeddingEngine = embeddingEngine,
+                )
+            session.start()
+
+            // Must complete normally: the Finished settle already committed
+            // before parity runs, so the deferred Error degrades in place.
+            session.execute {
+                applyGenerationState(MessageGenerationState.GeneratingText("answer", ModelType.DEFAULT))
+                applyGenerationState(MessageGenerationState.Finished(ModelType.DEFAULT))
+            }
+
+            assertEquals(TurnPhase.Terminal(TurnOutcome.Finished), session.phaseFor(assistantMessageId))
+        }
+
+    @Test
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun `post-persist parity runs outside the session mutex`() =
+        runTest {
+            val gate = CompletableDeferred<Unit>()
+            val entered = CompletableDeferred<Unit>()
+            val blockingEngine =
+                object : EmbeddingEnginePort {
+                    override suspend fun getEmbedding(text: String): FloatArray {
+                        entered.complete(Unit)
+                        gate.await()
+                        return FloatArray(8)
+                    }
+
+                    override suspend fun close() = Unit
+                }
+            val session =
+                TurnSessionFactory(
+                    chatPort = FakeChatPort(),
+                    snapshotPort = FakeActiveChatTurnSnapshotPort(),
+                    clock = SystemClock(),
+                    embeddingEngine = blockingEngine,
+                    messagePort = FakeMessagePort(),
+                    extractedUrlTracker = FakeExtractedUrlTracker(),
+                ).start(
+                    mode = Mode.DEFAULT,
+                    key = key,
+                    userMessageId = userMessageId,
+                    primaryModelType = ModelType.DEFAULT,
+                )
+            session.start()
+            val finishing =
+                async {
+                    session.execute {
+                        applyGenerationState(MessageGenerationState.GeneratingText("answer", ModelType.DEFAULT))
+                        applyGenerationState(MessageGenerationState.Finished(ModelType.DEFAULT))
+                    }
+                }
+            entered.await()
+            runCurrent()
+
+            // The terminal outcome committed before parity started, and a
+            // late offer completes (dropped, terminal phase) while parity
+            // still blocks: the mutex must be free.
+            assertEquals(TurnPhase.Terminal(TurnOutcome.Finished), session.phaseFor(assistantMessageId))
+            session.offer(assistantMessageId, TurnPhaseEvent.AdvanceTo(TurnStage.GENERATING))
+            assertEquals(TurnPhaseDropReason.TERMINAL_PHASE, session.droppedEventsSnapshot.last().reason)
+
+            gate.complete(Unit)
+            finishing.await()
+        }
+
     private fun session(
         chatPort: FakeChatPort,
         snapshotPort: FakeActiveChatTurnSnapshotPort,
@@ -652,9 +728,9 @@ class TurnSessionTest {
         primaryModelType: ModelType = ModelType.DEFAULT,
         keyOverride: ActiveChatTurnKey = key,
         onDropped: (TurnPhaseTransition.Dropped) -> Unit = {},
-        embeddingEngine: FakeEmbeddingEngine? = null,
-        messagePort: FakeMessagePort? = null,
-        extractedUrlTracker: FakeExtractedUrlTracker? = null,
+        embeddingEngine: FakeEmbeddingEngine = FakeEmbeddingEngine(),
+        messagePort: FakeMessagePort = FakeMessagePort(),
+        extractedUrlTracker: FakeExtractedUrlTracker = FakeExtractedUrlTracker(),
     ): TurnSession {
         val factory =
             TurnSessionFactory(

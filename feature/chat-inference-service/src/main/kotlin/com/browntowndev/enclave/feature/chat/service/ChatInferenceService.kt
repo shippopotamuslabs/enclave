@@ -24,6 +24,8 @@ import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.MessageId
+import com.browntowndev.enclave.domain.model.chat.TurnOutcome
+import com.browntowndev.enclave.domain.model.chat.TurnPhase
 import com.browntowndev.enclave.domain.model.chat.Mode
 import com.browntowndev.enclave.domain.model.error.ActiveModelConfigurationDecryptException
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -263,7 +265,7 @@ class ChatInferenceService : Service() {
             cancelChatInferenceUseCase()
             throw e
         } catch (e: Throwable) {
-            logServiceFailure(e)
+            logServiceFailure(e, session, startInferenceArgs.assistantMessageId)
         } finally {
             turnSessionRegistry.remove(key, session)
             if (currentJob === this) {
@@ -275,7 +277,26 @@ class ChatInferenceService : Service() {
         }
     }
 
-    private fun logServiceFailure(error: Throwable) {
+    private fun logServiceFailure(
+        error: Throwable,
+        session: TurnSession,
+        assistantMessageId: MessageId,
+    ) {
+        // The settled session already classified this failure and persisted
+        // its correlationId on the Failed outcome; log that same id so the
+        // support Reference matches the stored failure. Classify fresh only
+        // when the session never settled (no Failed outcome to read).
+        val settledCorrelationId =
+            ((session.phaseFor(assistantMessageId) as? TurnPhase.Terminal)?.outcome as? TurnOutcome.Failed)
+                ?.correlationId
+        if (settledCorrelationId != null) {
+            loggingPort.error(
+                TAG,
+                "Unknown chat turn failure Reference: $settledCorrelationId",
+                error,
+            )
+            return
+        }
         val classified = ChatInferenceErrorClassifier.classify(error)
         if (classified.kind == ChatInferenceFailureKind.UNKNOWN && classified.correlationId != null) {
             loggingPort.error(

@@ -37,6 +37,7 @@ import com.browntowndev.enclave.core.testing.FakeSearchIntentClassifier
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
+import com.browntowndev.enclave.core.testing.FatalTestError
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageSnapshot
 import com.browntowndev.enclave.domain.model.chat.MessageState
@@ -458,6 +459,28 @@ class ChatInferenceServiceTest {
             assertTrue(
                 chatRepository.persistTurnMessagesCalls.flatten().any { it.messageId == MessageId("a1") },
                 "expected the stream-ended turn persisted; calls=${chatRepository.persistTurnMessagesCalls}",
+            )
+        }
+
+    @Test
+    @DisplayName("Driver Error failure log carries the settled session correlationId")
+    fun driverErrorLogCarriesSettledCorrelationId() =
+        runTest(testDispatcher) {
+            llm.promptFlowOverride =
+                flow {
+                    emit(InferenceEvent.PartialResponse("partial", ModelType.FAST))
+                    throw FatalTestError(1)
+                }
+
+            service.onStartCommand(startIntent(), 0, 1)
+            advanceUntilIdle()
+
+            val terminal = assistantSnapshots().last { it.isComplete }
+            val settledCorrelationId = terminal.failureCorrelationId
+            assertTrue(settledCorrelationId != null, "expected the failed turn to carry a correlationId; snapshots=${assistantSnapshots()}")
+            assertTrue(
+                loggingPort.errorCalls.any { it.message == "Unknown chat turn failure Reference: $settledCorrelationId" },
+                "expected the service log to carry the settled correlationId; errors=${loggingPort.errorCalls}",
             )
         }
 }

@@ -298,25 +298,28 @@ class FakeChatPort : ChatPort {
     }
 
     override suspend fun persistTurnMessages(messages: List<MessageSnapshot>) {
+        // Record through the one sanitized mapping production uses, so fake
+        // fidelity cannot drift from MessagePersistenceMapper.fromSnapshot.
         messages.forEach { snapshot ->
+            val request = com.browntowndev.enclave.application.port.repository.MessagePersistenceMapper.fromSnapshot(snapshot)
             persistAllMessageData(
-                messageId = snapshot.messageId,
-                modelType = snapshot.modelType,
-                thinkingStartTime = snapshot.thinkingStartTime,
-                thinkingEndTime = snapshot.thinkingEndTime,
-                thinkingDuration = snapshot.thinkingDurationSeconds.toInt(),
-                thinkingRaw = snapshot.thinkingRaw.ifBlank { null },
-                content = snapshot.content,
-                messageState = snapshot.messageState,
-                pipelineStep = snapshot.pipelineStep,
-                webSearchSources = snapshot.webSearchSources,
-                artifacts = snapshot.artifacts,
-                generatedMediaUris = snapshot.generatedMediaUris,
-                generatedMediaAssetIds = snapshot.generatedMediaAssetIds,
-                generatedMediaTypes = snapshot.generatedMediaTypes,
-                generatedMediaPrompts = snapshot.generatedMediaPrompts,
-                transcriptSegments = snapshot.transcriptSegments,
-                telemetry = snapshot.telemetryRows,
+                messageId = request.messageId,
+                modelType = request.modelType,
+                thinkingStartTime = request.thinkingStartTime,
+                thinkingEndTime = request.thinkingEndTime,
+                thinkingDuration = request.thinkingDuration,
+                thinkingRaw = request.thinkingRaw,
+                content = request.content,
+                messageState = request.messageState,
+                pipelineStep = request.pipelineStep,
+                webSearchSources = request.webSearchSources,
+                artifacts = request.artifacts,
+                generatedMediaUris = request.generatedMediaUris,
+                generatedMediaAssetIds = request.generatedMediaAssetIds,
+                generatedMediaTypes = request.generatedMediaTypes,
+                generatedMediaPrompts = request.generatedMediaPrompts,
+                transcriptSegments = request.transcriptSegments,
+                telemetry = request.telemetry,
             )
         }
     }
