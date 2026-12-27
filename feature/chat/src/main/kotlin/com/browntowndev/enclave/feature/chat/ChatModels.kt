@@ -35,10 +35,10 @@ enum class ChatModelSourceUi {
     /** On-device model (domain ON_DEVICE): green "Local" chip. */
     LOCAL,
 
-    /** Buy-your-own-key API model (domain API): amber "BYOK" chip. */
+    /** Buy-your-own-key API model (domain API): bare warning-tinted Key icon (ENC-1273). */
     BYOK,
 
-    /** Enclave Cloud model (domain PROVIDED): 16dp logo mark, no text. */
+    /** Enclave Cloud model (domain PROVIDED): no badge; the model name alone shows (ENC-1273). */
     ENCLAVE_CLOUD,
 }
 

@@ -33,8 +33,8 @@ data class EnclaveColors(
      */
     val success: Color,
     /**
-     * Semantic warning accent (ENC-593): the amber BYOK source chip in the
-     * chat header, read from the Gospel palette Warning roles.
+     * Semantic warning accent (ENC-593, ENC-1273): the amber BYOK Key
+     * icon in the chat header, read from the Gospel palette Warning roles.
      */
     val warning: Color,
     /**
