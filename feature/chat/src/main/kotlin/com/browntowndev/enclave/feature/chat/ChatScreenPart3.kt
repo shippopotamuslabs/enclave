@@ -85,6 +85,7 @@ internal fun ChatOverlays(
             mediaAssets = emptyList(),
             initialTab = uiState.modelOverrideSheetSelectedSelection.initialOverrideTab(),
             chrome = AssignmentPickerChrome.Chat,
+            headerTitle = "Choose Model",
             onDismiss = onDismissModelOverrideSheet,
             onSelect = onModelOverrideSelected,
         )

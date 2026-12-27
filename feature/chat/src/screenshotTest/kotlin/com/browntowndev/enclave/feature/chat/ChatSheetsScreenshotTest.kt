@@ -275,6 +275,7 @@ private fun ModelOverrideSheetWithProvidedSample() {
     EnclaveStagedSheet {
         AssignmentSelectionContent(
             slotLabel = "Other",
+            headerTitle = "Choose Model",
             localAssets = listOf(ModelOverrideLocalSample),
             apiAssets = listOf(ModelOverrideApiSample),
             ttsAssets = emptyList(),
@@ -297,6 +298,7 @@ private fun ModelOverrideSheetWithApiSample() {
     EnclaveStagedSheet {
         AssignmentSelectionContent(
             slotLabel = "Other",
+            headerTitle = "Choose Model",
             localAssets = listOf(ModelOverrideLocalSample),
             apiAssets = listOf(ModelOverrideApiSample, ModelOverrideApiSecondSample),
             ttsAssets = emptyList(),
@@ -317,6 +319,7 @@ private fun ModelOverrideSheetWithLocalSample() {
     EnclaveStagedSheet {
         AssignmentSelectionContent(
             slotLabel = "Other",
+            headerTitle = "Choose Model",
             localAssets = listOf(ModelOverrideLocalSample, ModelOverrideLocalSecondSample),
             apiAssets = listOf(ModelOverrideApiSample),
             ttsAssets = emptyList(),
@@ -337,6 +340,7 @@ private fun ModelOverrideSheetWithoutProvidedSample() {
     EnclaveStagedSheet {
         AssignmentSelectionContent(
             slotLabel = "Other",
+            headerTitle = "Choose Model",
             localAssets = listOf(ModelOverrideLocalSample),
             apiAssets = listOf(ModelOverrideApiSample),
             ttsAssets = emptyList(),
