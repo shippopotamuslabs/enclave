@@ -431,6 +431,8 @@ class FakeConversationManager : ConversationManagerPort, CompletedNativeToolTurn
 
     override suspend fun setHistory(messages: List<com.browntowndev.enclave.domain.model.chat.ChatMessage>) {
         historyCalls += messages
+        // Mirror production: telemetryContext reads the cache setHistory replaced.
+        telemetryContextResult = telemetryContextResult.copy(history = messages)
     }
 
     override fun telemetryContext(): ConversationTelemetryContext = telemetryContextResult

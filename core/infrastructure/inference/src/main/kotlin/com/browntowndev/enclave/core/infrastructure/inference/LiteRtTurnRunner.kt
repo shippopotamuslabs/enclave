@@ -131,6 +131,10 @@ internal class LiteRtTurnRunner(
         }
         var stripImages = false
         var steering = true
+        // ENC-1250: a resume commits the preface (original prompt included) to the
+        // history cache via setHistory, on both the consume hit and the ENC-1247
+        // miss. End-of-turn telemetry must then count the prompt from history only.
+        var currentPromptInHistory = false
         while (steering) {
             val resumed = if (!collectUntilSteer(session, conversation, nextPrompt, turn, stripImages)) {
                 null
@@ -139,7 +143,10 @@ internal class LiteRtTurnRunner(
             }
             nextPrompt = resumed?.envelope ?: nextPrompt
             conversation = resumed?.conversation ?: conversation
-            if (resumed != null) stripImages = true
+            if (resumed != null) {
+                stripImages = true
+                currentPromptInHistory = true
+            }
             // ENC-1247: a null envelope means the resume adopted the recreated
             // conversation above and stopped; do not send on the one it replaced.
             steering = resumed?.envelope != null
@@ -147,7 +154,7 @@ internal class LiteRtTurnRunner(
         emitLiteRtTurnTelemetry(
             scope = scope, conversation = conversation, state = state, prompt = prompt,
             options = options, timing = timing, captureContext = captureContext,
-            targetModelType = targetModelType,
+            targetModelType = targetModelType, currentPromptInHistory = currentPromptInHistory,
         )
         scope.send(InferenceEvent.Finished(targetModelType))
     }
@@ -277,7 +284,7 @@ internal class LiteRtTurnRunner(
         state.buffer = ""
     }
 
-    // ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+    // ENC-943 (LongParameterList, 9 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
     @Suppress("LongParameterList")
     internal suspend fun emitLiteRtTurnTelemetry(
         scope: ProducerScope<InferenceEvent>,
@@ -288,6 +295,7 @@ internal class LiteRtTurnRunner(
         timing: InferenceTurnTiming?,
         captureContext: InferenceTelemetrySupport.CaptureContext?,
         targetModelType: ModelType,
+        currentPromptInHistory: Boolean = false,
     ) {
         val benchmark = conversation.benchmarkInfo()
         val outputTokens =
@@ -301,6 +309,7 @@ internal class LiteRtTurnRunner(
                 currentPrompt = prompt,
                 systemPrompt = telemetryContext.systemPrompt,
                 options = options,
+                includeCurrentPrompt = !currentPromptInHistory,
             )
         val inputTelemetry =
             resolveLiteRtInputTelemetry(
