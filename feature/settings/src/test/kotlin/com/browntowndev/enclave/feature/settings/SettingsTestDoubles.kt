@@ -738,8 +738,11 @@ class FakeDiscoverApiModelsUseCase :
                     .ApiModelDiscoveryScope(ApiProvider.OPENAI, "", null),
         )
 
+    var failure: Throwable? = null
+
     override suspend fun invoke(request: ApiModelDiscoveryRequest): ApiModelDiscoveryResult {
         calls += request
+        failure?.let { throw it }
         return result
     }
 }

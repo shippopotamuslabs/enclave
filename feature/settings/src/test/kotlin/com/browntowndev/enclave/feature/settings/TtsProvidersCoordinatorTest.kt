@@ -1,14 +1,23 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
+import com.browntowndev.enclave.core.testing.fakeOperationOutcomeEmitter
 import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
+import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.util.SystemClock
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -214,6 +223,61 @@ class TtsProvidersCoordinatorTest {
                 ),
                 apiProviderUseCases.discoverApiModels.calls,
             )
+        }
+
+    @Test
+    fun `onFetchTtsModels failure emits bounded expected outcome with provider code`() =
+        runTest {
+            apiProviderUseCases.discoverApiModels.failure = ProvidedInferenceException.Upstream(500, "x")
+            val telemetryPort = FakeTelemetryEventPort()
+            val appScope = TestScope()
+            val realCoordinator =
+                TtsProvidersCoordinator(
+                    apiProviderUseCases = apiProviderUseCases,
+                    ttsUseCases = ttsUseCases,
+                    errorHandler =
+                        com.browntowndev.enclave.core.ui.error.ViewModelErrorHandlerImpl(
+                            FakeLoggingPort(),
+                            SystemClock(),
+                            fakeOperationOutcomeEmitter(telemetryPort = telemetryPort, clock = SystemClock()),
+                            appScope,
+                        ),
+                )
+            val ttsState =
+                MutableStateFlow(
+                    TtsProvidersTransientState(
+                        assetDraft = TtsProviderAssetUi(provider = ApiProvider.GOOGLE.toAssignmentUi(), credentialAlias = "alias"),
+                    ),
+                )
+
+            realCoordinator.onFetchTtsModels(this, ttsState, MutableStateFlow("api-key"))
+            advanceUntilIdle()
+            appScope.advanceUntilIdle()
+
+            val outcome = telemetryPort.emittedOperationOutcomes.single()
+            assertEquals("settings.providers.tts.models.fetch", outcome.operationName)
+            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(OperationErrorType.HTTP_5XX, outcome.errorType)
+            assertEquals("model_discovery_failed;provider=google", outcome.errorMessage)
+            assertFalse(ttsState.value.isDiscoveringApiModels)
+        }
+
+    @Test
+    fun `onFetchTtsModels cancellation emits no outcome and clears discovering`() =
+        runTest {
+            apiProviderUseCases.discoverApiModels.failure = CancellationException("cancelled")
+            val ttsState =
+                MutableStateFlow(
+                    TtsProvidersTransientState(
+                        assetDraft = TtsProviderAssetUi(provider = ApiProvider.GOOGLE.toAssignmentUi(), credentialAlias = "alias"),
+                    ),
+                )
+
+            coordinator.onFetchTtsModels(this, ttsState, MutableStateFlow("api-key"))
+            advanceUntilIdle()
+
+            assertTrue(errorHandler.handledRequests.isEmpty())
+            assertFalse(ttsState.value.isDiscoveringApiModels)
         }
 
     @Test

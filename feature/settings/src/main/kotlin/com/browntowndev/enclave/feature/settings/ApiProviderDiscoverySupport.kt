@@ -1,5 +1,10 @@
+// ENC-1171 (TooManyFunctions, 13 functions): discovery helpers are one cohesive surface; grouping rejected: extracting would scatter the fetch/discovery-failure pair callers reach through fetchDiscoveredApiModels.
+@file:Suppress("TooManyFunctions")
+
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode
+import com.browntowndev.enclave.application.port.repository.ApiModelCatalogException
 import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRequest
 import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryResult
 import com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases
@@ -7,7 +12,11 @@ import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
 import com.browntowndev.enclave.core.ui.component.assignment.normalizeFromDiscoveredModels
 import com.browntowndev.enclave.core.ui.component.assignment.toUi
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
+import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 
 /**
  * Reusable credential wins over the draft's own alias; blank aliases never
@@ -24,6 +33,59 @@ internal fun saveSourceCredentialAlias(
     selectedReusableAlias: String?,
     currentApiKey: String,
 ): String? = if (currentApiKey.isBlank()) selectedReusableAlias else null
+
+/** Bounded model-discovery failure detail (ENC-1171): `model_discovery_failed;provider=<code>`. */
+internal fun modelDiscoveryFailedErrorMessage(provider: ApiProvider): String =
+    "model_discovery_failed;provider=${provider.telemetryCode()}"
+
+/**
+ * Discovery error type: catalog failures map by code; provided-inference failures keep their HTTP mapping.
+ * Never UNKNOWN: discovery has no generic bucket, so unmappable causes fall back to a concrete
+ * type (blank-credential validation, stream EOF as offline, everything else as upstream 5xx).
+ */
+internal fun discoveryFailureErrorType(cause: Throwable): OperationErrorType =
+    when (cause) {
+        is ApiModelCatalogException -> catalogFailureErrorType(cause.errorCode)
+        is ProvidedInferenceException.StreamEndedUnexpectedly -> OperationErrorType.NETWORK_OFFLINE
+        is ProvidedInferenceException ->
+            OperationErrorType.fromHttpStatus(cause.httpStatus).takeIf { it != OperationErrorType.UNKNOWN }
+                ?: OperationErrorType.HTTP_5XX
+        is IllegalArgumentException -> OperationErrorType.VALIDATION_FAILED
+        else -> OperationErrorType.HTTP_5XX
+    }
+
+private fun catalogFailureErrorType(errorCode: ApiModelCatalogErrorCode): OperationErrorType =
+    when (errorCode) {
+        ApiModelCatalogErrorCode.UNAUTHENTICATED,
+        ApiModelCatalogErrorCode.INVALID_CREDENTIAL,
+        -> OperationErrorType.AUTH_UNAUTHENTICATED
+        ApiModelCatalogErrorCode.NOT_ENTITLED -> OperationErrorType.AUTH_NOT_ENTITLED
+        ApiModelCatalogErrorCode.UPSTREAM_CLIENT_ERROR -> OperationErrorType.HTTP_4XX
+        ApiModelCatalogErrorCode.RATE_LIMITED -> OperationErrorType.RATE_LIMITED
+        ApiModelCatalogErrorCode.NETWORK_ERROR -> OperationErrorType.NETWORK_OFFLINE
+        ApiModelCatalogErrorCode.UPSTREAM_SERVER_ERROR,
+        ApiModelCatalogErrorCode.UPSTREAM_ERROR,
+        ApiModelCatalogErrorCode.MALFORMED_RESPONSE,
+        -> OperationErrorType.HTTP_5XX
+        ApiModelCatalogErrorCode.CATALOG_NOT_CONFIGURED -> OperationErrorType.RESOURCE_NOT_FOUND
+        ApiModelCatalogErrorCode.UNSUPPORTED_PROVIDER -> OperationErrorType.BYOK_VAULT_PROVIDER_UNSUPPORTED
+    }
+
+/** Shared discovery failure handling (ENC-1171): expected failure with the bounded discovery detail. */
+internal fun ViewModelErrorHandler.handleModelDiscoveryFailure(
+    operationName: String,
+    userMessage: String,
+    cause: Throwable,
+    provider: ApiProvider?,
+) {
+    handleExpected(
+        operationName = operationName,
+        userMessage = userMessage,
+        cause = cause,
+        errorType = discoveryFailureErrorType(cause),
+        devMessage = provider?.let(::modelDiscoveryFailedErrorMessage) ?: "model_discovery_failed",
+    )
+}
 
 /** Single discovery fetch shared by the generic lifecycle and BYOK fetch paths. */
 internal suspend fun fetchDiscoveredApiModels(

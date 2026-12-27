@@ -6,8 +6,10 @@ import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.download.FeaturePackScope
 import com.browntowndev.enclave.domain.model.download.InFeatureOptionalPackPrompt
 import com.browntowndev.enclave.domain.model.download.InFeaturePackOfferKind
+import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -27,7 +29,7 @@ import javax.inject.Inject
  * state, but emission is deduped by selection identity: a REPAIR_PACK prompt emits only
  * when its packId differs from the last emitted repair packId. A null prompt clears that
  * memory; OFFER_DOWNLOAD emits nothing and does not clear it. Cancellation emits nothing.
- * Action outcomes stay with [ViewModelErrorHandler] (ENC-1171), untouched here.
+ * Action failures route through [ViewModelErrorHandler] with bounded context (ENC-1171).
  */
 class InFeatureOptionalPackCoordinator
     @Inject
@@ -41,7 +43,6 @@ class InFeatureOptionalPackCoordinator
         val prompt: StateFlow<InFeatureOptionalPackPromptUi?> = _prompt.asStateFlow()
 
         private var operationNamePrefix: String = ""
-        private var devErrorMessage: String = "Optional pack action failed"
         private var started = false
         private var lastEmittedRepairPackId: String? = null
 
@@ -53,8 +54,6 @@ class InFeatureOptionalPackCoordinator
             if (started) return
             started = true
             this.operationNamePrefix = operationNamePrefix
-            this.devErrorMessage =
-                "${operationNamePrefix.replaceFirstChar { it.uppercaseChar() }} optional pack action failed"
             scope.launch {
                 optionalPackUseCases.observePrompt(featureScope)
                     .collect { prompt ->
@@ -85,12 +84,7 @@ class InFeatureOptionalPackCoordinator
                 warningPrefix = "Failed to emit repair prompt outcome",
                 operationName = "$operationNamePrefix.optional_pack.repair_prompt",
                 failureClass = FailureClassification.EXPECTED,
-                errorType =
-                    if (prompt.evidence.hasPrimaryHashReason) {
-                        OperationErrorType.SHA256_MISMATCH
-                    } else {
-                        OperationErrorType.RESOURCE_NOT_FOUND
-                    },
+                errorType = evidenceErrorType(prompt),
                 errorMessage = repairEvidenceMessage(prompt),
             )
         }
@@ -118,41 +112,76 @@ class InFeatureOptionalPackCoordinator
 
         fun onDownload(scope: CoroutineScope) {
             val prompt = activePrompt.value ?: return
-            scope.launch(exceptionHandler("download", "Could not start pack download.")) {
+            runAction(scope, prompt, "download", "Could not start pack download.") {
                 optionalPackUseCases.executeAction.startDownload(prompt).getOrThrow()
             }
         }
 
         fun onDecline(scope: CoroutineScope) {
             val prompt = activePrompt.value ?: return
-            scope.launch(exceptionHandler("decline", "Could not save pack preference.")) {
+            runAction(scope, prompt, "decline", "Could not save pack preference.") {
                 optionalPackUseCases.executeAction.declineOffer(prompt.packId).getOrThrow()
             }
         }
 
         fun onRepair(scope: CoroutineScope) {
             val prompt = activePrompt.value ?: return
-            scope.launch(exceptionHandler("repair", "Could not repair pack.")) {
+            runAction(scope, prompt, "repair", "Could not repair pack.") {
                 optionalPackUseCases.executeAction.repairPack(prompt).getOrThrow()
             }
         }
 
         fun onUnassign(scope: CoroutineScope) {
             val prompt = activePrompt.value ?: return
-            scope.launch(exceptionHandler("unassign", "Could not unassign pack.")) {
+            runAction(scope, prompt, "unassign", "Could not unassign pack.") {
                 optionalPackUseCases.executeAction.unassignBrokenPack(prompt).getOrThrow()
             }
         }
 
-        private fun exceptionHandler(
+        private fun runAction(
+            scope: CoroutineScope,
+            prompt: InFeatureOptionalPackPrompt,
             action: String,
             userMessage: String,
-        ) = errorHandler.coroutineExceptionHandler(
-            operationName = "$operationNamePrefix.optional_pack.$action",
-            devMessage = devErrorMessage,
-            userMessage = userMessage,
-            classification = FailureClassification.EXPECTED,
-        )
+            execute: suspend () -> Unit,
+        ) {
+            scope.launch {
+                try {
+                    execute()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    errorHandler.handleExpected(
+                        operationName = "$operationNamePrefix.optional_pack.$action",
+                        userMessage = userMessage,
+                        cause = e,
+                        errorType = packActionErrorType(e, prompt, action),
+                        devMessage = "pack_action_failed;pack=${prompt.packId};action=$action",
+                    )
+                }
+            }
+        }
+
+        private fun evidenceErrorType(prompt: InFeatureOptionalPackPrompt): OperationErrorType =
+            if (prompt.evidence.hasPrimaryHashReason) {
+                OperationErrorType.SHA256_MISMATCH
+            } else {
+                OperationErrorType.RESOURCE_NOT_FOUND
+            }
+
+        private fun packActionErrorType(
+            cause: Throwable,
+            prompt: InFeatureOptionalPackPrompt,
+            action: String,
+        ): OperationErrorType =
+            (cause as? ProvidedInferenceException)?.let {
+                OperationErrorType.fromHttpStatus(it.httpStatus).takeIf { type -> type != OperationErrorType.UNKNOWN }
+            }
+                ?: if (action == "repair") {
+                    evidenceErrorType(prompt)
+                } else {
+                    OperationErrorType.RESOURCE_NOT_FOUND
+                }
 
         private companion object {
             const val TAG = "InFeatureOptionalPackCoordinator"

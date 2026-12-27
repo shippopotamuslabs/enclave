@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode
+import com.browntowndev.enclave.application.port.repository.ApiModelCatalogException
 import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRequest
 import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryResult
 import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryScope
@@ -19,10 +21,18 @@ import com.browntowndev.enclave.domain.model.config.ApiModelAsset
 import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandlerImpl
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
+import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.util.SystemClock
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -422,6 +432,187 @@ class ByokProvidersCoordinatorTest {
             assertEquals(listOf("gpt-4o"), apiState.value.discoveredApiModels.map { it.id })
             assertEquals(scope, apiState.value.discoveredApiModelScope)
             assertTrue(apiState.value.isDiscoveryTruncated)
+            assertFalse(apiState.value.isDiscoveringApiModels)
+        }
+
+    @Test
+    fun `onFetchApiModels failure emits bounded expected outcome with provider code`() =
+        runTest {
+            apiProviderUseCases.discoverApiModels.failure =
+                ApiModelCatalogException(ApiModelCatalogErrorCode.UPSTREAM_SERVER_ERROR, "x")
+            val appScope = TestScope()
+            val realCoordinator =
+                ByokProvidersCoordinator(
+                    apiProviderUseCases = apiProviderUseCases,
+                    deletionHelper = deletionHelper,
+                    apiModelAssetUiMapper = ApiModelAssetUiMapper(),
+                    errorHandler =
+                        ViewModelErrorHandlerImpl(
+                            FakeLoggingPort(),
+                            SystemClock(),
+                            fakeOperationOutcomeEmitter(telemetryPort = telemetryEventPort, clock = SystemClock()),
+                            appScope,
+                        ),
+                    loggingPort = loggingPort,
+                    operationOutcomeEmitter =
+                        fakeOperationOutcomeEmitter(telemetryPort = telemetryEventPort, clock = SystemClock()),
+                    clock = SystemClock(),
+                    enrollByokVaultCredentialUseCase = FakeEnrollByokVaultCredentialUseCase(),
+                    deleteByokVaultCredentialUseCase = FakeDeleteByokVaultCredentialUseCase(),
+                )
+            val apiState =
+                MutableStateFlow(
+                    ApiProvidersTransientState(
+                        assetDraft = asset(),
+                        presetDraft = ApiModelConfigUi(credentialsId = "cred-1", modelId = "gpt-4o"),
+                    ),
+                )
+
+            realCoordinator.onFetchApiModels(this, apiState, MutableStateFlow("sk-test"))
+            advanceUntilIdle()
+            appScope.advanceUntilIdle()
+
+            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            assertEquals("settings.providers.api.models.fetch", outcome.operationName)
+            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(OperationErrorType.HTTP_5XX, outcome.errorType)
+            assertEquals("model_discovery_failed;provider=openai", outcome.errorMessage)
+            assertFalse(apiState.value.isDiscoveringApiModels)
+        }
+
+    @Test
+    fun `onFetchApiModels unauthenticated catalog failure emits auth outcome with provider code`() =
+        runTest {
+            apiProviderUseCases.discoverApiModels.failure =
+                ApiModelCatalogException(ApiModelCatalogErrorCode.UNAUTHENTICATED, "x")
+            val appScope = TestScope()
+            val realCoordinator =
+                ByokProvidersCoordinator(
+                    apiProviderUseCases = apiProviderUseCases,
+                    deletionHelper = deletionHelper,
+                    apiModelAssetUiMapper = ApiModelAssetUiMapper(),
+                    errorHandler =
+                        ViewModelErrorHandlerImpl(
+                            FakeLoggingPort(),
+                            SystemClock(),
+                            fakeOperationOutcomeEmitter(telemetryPort = telemetryEventPort, clock = SystemClock()),
+                            appScope,
+                        ),
+                    loggingPort = loggingPort,
+                    operationOutcomeEmitter =
+                        fakeOperationOutcomeEmitter(telemetryPort = telemetryEventPort, clock = SystemClock()),
+                    clock = SystemClock(),
+                    enrollByokVaultCredentialUseCase = FakeEnrollByokVaultCredentialUseCase(),
+                    deleteByokVaultCredentialUseCase = FakeDeleteByokVaultCredentialUseCase(),
+                )
+            val apiState =
+                MutableStateFlow(
+                    ApiProvidersTransientState(
+                        assetDraft = asset(),
+                        presetDraft = ApiModelConfigUi(credentialsId = "cred-1", modelId = "gpt-4o"),
+                    ),
+                )
+
+            realCoordinator.onFetchApiModels(this, apiState, MutableStateFlow("sk-test"))
+            advanceUntilIdle()
+            appScope.advanceUntilIdle()
+
+            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            assertEquals("settings.providers.api.models.fetch", outcome.operationName)
+            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(OperationErrorType.AUTH_UNAUTHENTICATED, outcome.errorType)
+            assertEquals("model_discovery_failed;provider=openai", outcome.errorMessage)
+            assertFalse(apiState.value.isDiscoveringApiModels)
+        }
+
+    private suspend fun TestScope.fetchWithFailure(
+        cause: Throwable,
+    ): Pair<OperationOutcome, MutableStateFlow<ApiProvidersTransientState>> {
+        apiProviderUseCases.discoverApiModels.failure = cause
+        val appScope = TestScope()
+        val realCoordinator =
+            ByokProvidersCoordinator(
+                apiProviderUseCases = apiProviderUseCases,
+                deletionHelper = deletionHelper,
+                apiModelAssetUiMapper = ApiModelAssetUiMapper(),
+                errorHandler =
+                    ViewModelErrorHandlerImpl(
+                        FakeLoggingPort(),
+                        SystemClock(),
+                        fakeOperationOutcomeEmitter(telemetryPort = telemetryEventPort, clock = SystemClock()),
+                        appScope,
+                    ),
+                loggingPort = loggingPort,
+                operationOutcomeEmitter =
+                    fakeOperationOutcomeEmitter(telemetryPort = telemetryEventPort, clock = SystemClock()),
+                clock = SystemClock(),
+                enrollByokVaultCredentialUseCase = FakeEnrollByokVaultCredentialUseCase(),
+                deleteByokVaultCredentialUseCase = FakeDeleteByokVaultCredentialUseCase(),
+            )
+        val apiState =
+            MutableStateFlow(
+                ApiProvidersTransientState(
+                    assetDraft = asset(),
+                    presetDraft = ApiModelConfigUi(credentialsId = "cred-1", modelId = "gpt-4o"),
+                ),
+            )
+
+        realCoordinator.onFetchApiModels(this, apiState, MutableStateFlow("sk-test"))
+        advanceUntilIdle()
+        appScope.advanceUntilIdle()
+        return telemetryEventPort.emittedOperationOutcomes.single() to apiState
+    }
+
+    @Test
+    fun `onFetchApiModels blank credential illegal argument emits validation outcome`() =
+        runTest {
+            val (outcome, apiState) = fetchWithFailure(IllegalArgumentException("blank credential"))
+
+            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(OperationErrorType.VALIDATION_FAILED, outcome.errorType)
+            assertEquals("model_discovery_failed;provider=openai", outcome.errorMessage)
+            assertFalse(apiState.value.isDiscoveringApiModels)
+        }
+
+    @Test
+    fun `onFetchApiModels stream ended emits offline outcome`() =
+        runTest {
+            val (outcome, apiState) = fetchWithFailure(ProvidedInferenceException.StreamEndedUnexpectedly())
+
+            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(OperationErrorType.NETWORK_OFFLINE, outcome.errorType)
+            assertEquals("model_discovery_failed;provider=openai", outcome.errorMessage)
+            assertFalse(apiState.value.isDiscoveringApiModels)
+        }
+
+    @Test
+    fun `onFetchApiModels not entitled catalog failure emits auth entitled outcome`() =
+        runTest {
+            val (outcome, apiState) =
+                fetchWithFailure(ApiModelCatalogException(ApiModelCatalogErrorCode.NOT_ENTITLED, "x"))
+
+            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(OperationErrorType.AUTH_NOT_ENTITLED, outcome.errorType)
+            assertEquals("model_discovery_failed;provider=openai", outcome.errorMessage)
+            assertFalse(apiState.value.isDiscoveringApiModels)
+        }
+
+    @Test
+    fun `onFetchApiModels cancellation emits no outcome and clears discovering`() =
+        runTest {
+            apiProviderUseCases.discoverApiModels.failure = CancellationException("cancelled")
+            val apiState =
+                MutableStateFlow(
+                    ApiProvidersTransientState(
+                        assetDraft = asset(),
+                        presetDraft = ApiModelConfigUi(credentialsId = "cred-1", modelId = "gpt-4o"),
+                    ),
+                )
+
+            coordinator.onFetchApiModels(this, apiState, MutableStateFlow("sk-test"))
+            advanceUntilIdle()
+
+            assertTrue(errorHandler.handledRequests.isEmpty())
             assertFalse(apiState.value.isDiscoveringApiModels)
         }
 
