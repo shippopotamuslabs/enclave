@@ -138,8 +138,69 @@ class CloudSteerActionTest {
             assertEquals(1, tools)
             assertEquals(0, folded)
             verify(atLeast = 1) { engine.submitSteer(session = session, steerId = "s1", verbatim = verbatim) }
+            verify(exactly = 0) { engine.clearSteer(session = any(), steerId = any()) }
             assertEquals(1, events.filterIsInstance<AgentLoopEvent.ToolCallsStarted>().size)
             assertEquals(AgentLoopEvent.Finished, events.last())
+        }
+
+    @Test
+    fun `steer retracted during the tool batch is cleared before the next call`() =
+        runTest {
+            val seen = mutableListOf<List<String>>()
+            var folded = 0
+            var polls = 0
+            var clearedAtPoll = -1
+            every {
+                engine.submitSteer(session = session, steerId = "s1", verbatim = verbatim)
+            } returns FfiSteerSubmit.ACCEPTED
+            every { engine.clearSteer(session = session, steerId = "s1") } answers {
+                clearedAtPoll = polls
+                true
+            }
+            every { engine.nextAction(session) } answers {
+                polls += 1
+                when (polls) {
+                    1 ->
+                        FfiAgentAction.ExecuteTools(
+                            listOf(
+                                FfiToolCallRecord(
+                                    callId = "c1",
+                                    name = "web_search",
+                                    argumentsJson = "{}",
+                                    repairMetadata = null,
+                                ),
+                            ),
+                        )
+                    2 -> FfiAgentAction.CallModel(request(listOf(message("u1", "hello"))))
+                    else -> FfiAgentAction.Finished
+                }
+            }
+            val host =
+                host(
+                    onTurn = { messages -> seen += messages.map { it.content } },
+                    onTools = {
+                        listOf(
+                            AgentToolResult(
+                                callId = "c1",
+                                resultJson = """{"ok":true}""",
+                                softFailure = false,
+                                truncated = false,
+                            ),
+                        )
+                    },
+                    onFolded = { folded += 1 },
+                    retractDuringToolBatch = true,
+                )
+
+            channelFlow {
+                with(actionLoop) { runActionLoop(engine = engine, session = session, host = host, config = config()) }
+            }.toList()
+
+            assertEquals(0, folded)
+            assertEquals(listOf("hello"), seen.single())
+            assertEquals(1, clearedAtPoll)
+            verify(exactly = 1) { engine.submitSteer(session = session, steerId = "s1", verbatim = verbatim) }
+            verify(exactly = 1) { engine.clearSteer(session = session, steerId = "s1") }
         }
 
     private fun request(messages: List<FfiAgentMessage>): FfiModelRequest =
@@ -178,6 +239,7 @@ class CloudSteerActionTest {
         onTurn: (List<AgentLoopMessage>) -> Unit = {},
         onTools: suspend (List<AgentToolCall>) -> List<AgentToolResult> = { emptyList() },
         onFolded: (String) -> Unit = {},
+        retractDuringToolBatch: Boolean = false,
     ): AgentLoopHostCallbacks =
         object : AgentLoopHostCallbacks {
             private var pending: CloudSteerSubmit? = CloudSteerSubmit(id = "s1", verbatim = verbatim)
@@ -208,7 +270,12 @@ class CloudSteerActionTest {
                 )
             }
 
-            override suspend fun executeTools(calls: List<AgentToolCall>): List<AgentToolResult> = onTools(calls)
+            override suspend fun executeTools(calls: List<AgentToolCall>): List<AgentToolResult> {
+                if (retractDuringToolBatch) {
+                    pending = null
+                }
+                return onTools(calls)
+            }
         }
 
     private fun config(): AgentLoopConfig =

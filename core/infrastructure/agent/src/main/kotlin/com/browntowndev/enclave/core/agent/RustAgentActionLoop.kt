@@ -5,6 +5,7 @@ import com.browntowndev.enclave.application.port.inference.ToolStreamGatePort
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.inference.AgentLoopConfig
 import com.browntowndev.enclave.domain.model.inference.AgentLoopHostCallbacks
+import com.browntowndev.enclave.domain.model.inference.CloudSteerSubmit
 import com.browntowndev.enclave.domain.model.inference.AgentModelTurnResult
 import com.browntowndev.enclave.domain.model.inference.AgentSummaryRequest
 import com.browntowndev.enclave.domain.model.inference.AgentToolCall
@@ -34,6 +35,8 @@ internal class RustAgentActionLoop(
         val host: AgentLoopHostCallbacks,
         val config: AgentLoopConfig,
         var lastModelTurnError: Throwable? = null,
+        // ENC-1226: steer fed to the engine but not yet folded into a CallModel.
+        var submittedSteer: CloudSteerSubmit? = null,
     )
 
     suspend fun kotlinx.coroutines.channels.ProducerScope<AgentLoopEvent>.runActionLoop(
@@ -51,9 +54,13 @@ internal class RustAgentActionLoop(
                         engine = state.engine,
                         session = state.session,
                         host = state.host,
+                        previouslySubmitted = state.submittedSteer,
                     )
+                state.submittedSteer = pending
                 val action = state.engine.nextAction(state.session)
-                consumeFoldedCloudSteer(state.host, action, pending)
+                if (consumeFoldedCloudSteer(state.host, action, pending)) {
+                    state.submittedSteer = null
+                }
                 val outcome = dispatchAction(state, action)
                 if (outcome == LoopOutcome.RETURN) return
             }
