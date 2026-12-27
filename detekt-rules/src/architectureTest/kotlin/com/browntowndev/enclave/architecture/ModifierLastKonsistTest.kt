@@ -756,10 +756,11 @@ class ModifierLastKonsistTest {
         }
 
         /**
-         * The 66 public `:core:presentation:ui` composables whose
+         * The 65 public `:core:presentation:ui` composables whose
          * `modifier` is not last (62 at the ENC-904 slice-2 census
          * at base `d726f715b`, plus 4 landed since and pinned when
-         * found), pinned by exact FQ signature including parameter
+         * found, minus `EnclaveModalBottomSheet` fixed in ENC-1197),
+         * pinned by exact FQ signature including parameter
          * names and defaults. Do not extend: fix the composable
          * (move `modifier` last, before trailing content lambdas)
          * and delete its entry instead. Any signature change to a
@@ -901,11 +902,6 @@ class ModifierLastKonsistTest {
                     "n(icon:ImageVector=,label:String=,onClick:()->Unit=,modifier:Modifier=Modi" +
                     "fier,enabled:Boolean=true,isDestructive:Boolean=false,showLabel:Boolean=tr" +
                     "ue)",
-                "com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomSheet" +
-                    "(onDismissRequest:()->Unit=,modifier:Modifier=Modifier,sheetState:SheetSta" +
-                    "te=rememberModalBottomSheetState(skipPartiallyExpanded=true),tonalElevatio" +
-                    "n:Dp=Dp.Hairline,dragHandle:(()->Unit)?={EnclaveSheetDragHandle()},content" +
-                    ":ColumnScope.()->Unit=)",
                 "com.browntowndev.enclave.core.ui.component.enclave.EnclaveNavRow(title:Str" +
                     "ing=,onClick:()->Unit=,modifier:Modifier=Modifier,subtitle:String?=null,ic" +
                     "on:ImageVector?=null,leadingContent:(()->Unit)?=null,trailingContent:(()->" +
