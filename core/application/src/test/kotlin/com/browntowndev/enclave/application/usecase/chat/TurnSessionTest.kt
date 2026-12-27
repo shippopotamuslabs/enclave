@@ -1,0 +1,578 @@
+package com.browntowndev.enclave.application.usecase.chat
+
+import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
+import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
+import com.browntowndev.enclave.core.testing.FakeChatPort
+import com.browntowndev.enclave.core.testing.FatalTestError
+import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
+import com.browntowndev.enclave.domain.model.chat.Content
+import com.browntowndev.enclave.domain.model.chat.Message
+import com.browntowndev.enclave.domain.model.chat.Role
+import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
+import com.browntowndev.enclave.domain.model.chat.MessageId
+import com.browntowndev.enclave.domain.model.chat.MessageState
+import com.browntowndev.enclave.domain.model.chat.Mode
+import com.browntowndev.enclave.domain.model.chat.TurnFailureKind
+import com.browntowndev.enclave.domain.model.chat.TurnOutcome
+import com.browntowndev.enclave.domain.model.chat.TurnPhase
+import com.browntowndev.enclave.domain.model.chat.TurnPhaseDropReason
+import com.browntowndev.enclave.domain.model.chat.TurnPhaseEvent
+import com.browntowndev.enclave.domain.model.chat.TurnPhaseTransition
+import com.browntowndev.enclave.domain.model.chat.TurnStage
+import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.util.SystemClock
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertSame
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
+
+class TurnSessionTest {
+    private val chatId = ChatId("chat")
+    private val userMessageId = MessageId("user")
+    private val assistantMessageId = MessageId("assistant")
+    private val key = ActiveChatTurnKey(chatId, assistantMessageId)
+
+    @Test
+    fun `start creates PROCESSING row and publishes Active snapshot`() =
+        runTest {
+            val chatPort = FakeChatPort()
+            val snapshotPort = FakeActiveChatTurnSnapshotPort()
+            val session = session(mode = Mode.COUNCIL, chatPort = chatPort, snapshotPort = snapshotPort)
+
+            session.start()
+
+            assertEquals(1, chatPort.createAssistantMessageCalls.size)
+            val createdRow = chatPort.messages().single()
+            assertEquals(MessageState.PROCESSING, createdRow.messageState)
+            assertEquals(TurnPhase.Active(TurnStage.LOADING), session.phaseFor(createdRow.id))
+            val published = snapshotPort.publishes.last().second
+            val publishedSnapshot = published.messages.getValue(createdRow.id)
+            assertFalse(publishedSnapshot.isComplete)
+            assertEquals(MessageState.ENGINE_LOADING, publishedSnapshot.messageState)
+        }
+
+    @Test
+    fun `persist Exception on finish settles NotSaved and still publishes terminal snapshot`() =
+        runTest {
+            val chatPort = FakeChatPort().apply { persistTurnMessagesFailure = IllegalStateException("db write failed") }
+            val snapshotPort = FakeActiveChatTurnSnapshotPort()
+            val session = session(chatPort = chatPort, snapshotPort = snapshotPort)
+
+            session.start()
+            session.execute {
+                applyGenerationState(MessageGenerationState.GeneratingText("answer", ModelType.DEFAULT))
+                applyGenerationState(MessageGenerationState.Finished(ModelType.DEFAULT))
+            }
+
+            assertEquals(TurnPhase.Terminal(TurnOutcome.NotSaved), session.phaseFor(assistantMessageId))
+            val published = snapshotPort.publishes.last().second.messages.getValue(assistantMessageId)
+            assertTrue(published.isComplete)
+            assertTrue(published.completedButNotSaved)
+            assertEquals("answer", published.content)
+        }
+
+    @Test
+    fun `persist Error on finish settles NotSaved and still publishes terminal snapshot`() =
+        runTest {
+            val chatPort = FakeChatPort().apply { persistTurnMessagesFailure = FatalTestError(4) }
+            val snapshotPort = FakeActiveChatTurnSnapshotPort()
+            val session = session(chatPort = chatPort, snapshotPort = snapshotPort)
+
+            session.start()
+            session.execute {
+                applyGenerationState(MessageGenerationState.GeneratingText("answer", ModelType.DEFAULT))
+                applyGenerationState(MessageGenerationState.Finished(ModelType.DEFAULT))
+            }
+
+            assertEquals(TurnPhase.Terminal(TurnOutcome.NotSaved), session.phaseFor(assistantMessageId))
+            val published = snapshotPort.publishes.last().second.messages.getValue(assistantMessageId)
+            assertTrue(published.isComplete)
+            assertTrue(published.completedButNotSaved)
+        }
+
+    @Test
+    fun `stream ending without terminal event settles Failed StreamEndedWithoutTerminal`() =
+        runTest {
+            val session = session(chatPort = FakeChatPort(), snapshotPort = FakeActiveChatTurnSnapshotPort())
+            session.start()
+
+            session.execute {
+                applyGenerationState(MessageGenerationState.GeneratingText("partial", ModelType.DEFAULT))
+            }
+
+            assertEquals(
+                TurnPhase.Terminal(TurnOutcome.Failed(TurnFailureKind.StreamEndedWithoutTerminal)),
+                session.phaseFor(assistantMessageId),
+            )
+        }
+
+    @Test
+    fun `driver exception settles Failed with classified kind and rethrows`() =
+        runTest {
+            val session = session(chatPort = FakeChatPort(), snapshotPort = FakeActiveChatTurnSnapshotPort())
+            session.start()
+            val failure = IllegalStateException("driver blew up")
+
+            val thrown =
+                assertThrows<IllegalStateException> {
+                    session.execute {
+                        applyGenerationState(MessageGenerationState.GeneratingText("partial", ModelType.DEFAULT))
+                        throw failure
+                    }
+                }
+
+            assertSame(failure, thrown)
+            val outcome = (session.phaseFor(assistantMessageId) as TurnPhase.Terminal).outcome as TurnOutcome.Failed
+            assertEquals(TurnFailureKind.Classified(ChatInferenceFailureKind.UNKNOWN), outcome.failureKind)
+        }
+
+    @Test
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun `driver cancellation settles Cancelled`() =
+        runTest {
+            val session = session(chatPort = FakeChatPort(), snapshotPort = FakeActiveChatTurnSnapshotPort())
+            session.start()
+
+            val deferred =
+                async {
+                    session.execute { awaitCancellation() }
+                }
+            runCurrent()
+            deferred.cancel()
+            deferred.join()
+
+            assertTrue(deferred.isCancelled)
+            assertEquals(TurnPhase.Terminal(TurnOutcome.Cancelled), session.phaseFor(assistantMessageId))
+        }
+
+    @Test
+    fun `late event after terminal is dropped and logged`() =
+        runTest {
+            val droppedSeen = mutableListOf<TurnPhaseTransition.Dropped>()
+            val session =
+                session(
+                    chatPort = FakeChatPort(),
+                    snapshotPort = FakeActiveChatTurnSnapshotPort(),
+                    onDropped = { droppedSeen += it },
+                )
+            session.start()
+            session.execute {
+                applyGenerationState(MessageGenerationState.Finished(ModelType.DEFAULT))
+            }
+
+            session.offer(assistantMessageId, TurnPhaseEvent.AdvanceTo(TurnStage.GENERATING))
+
+            assertEquals(TurnPhase.Terminal(TurnOutcome.Finished), session.phaseFor(assistantMessageId))
+            assertEquals(1, droppedSeen.size)
+            assertEquals(TurnPhaseDropReason.TERMINAL_PHASE, droppedSeen.single().reason)
+            assertEquals(droppedSeen, session.droppedEventsSnapshot)
+        }
+
+    @Test
+    fun `stage regression is dropped and logged without moving the phase`() =
+        runTest {
+            val droppedSeen = mutableListOf<TurnPhaseTransition.Dropped>()
+            val session =
+                session(
+                    chatPort = FakeChatPort(),
+                    snapshotPort = FakeActiveChatTurnSnapshotPort(),
+                    onDropped = { droppedSeen += it },
+                )
+            session.start()
+            session.execute {
+                applyGenerationState(MessageGenerationState.GeneratingText("answer", ModelType.DEFAULT))
+                // Tool-loop shape: THINKING after GENERATING must not regress the phase.
+                applyGenerationState(MessageGenerationState.ThinkingLive("again", ModelType.DEFAULT))
+                applyGenerationState(MessageGenerationState.Finished(ModelType.DEFAULT))
+            }
+
+            assertEquals(TurnPhase.Terminal(TurnOutcome.Finished), session.phaseFor(assistantMessageId))
+            assertEquals(listOf(TurnPhaseDropReason.STAGE_REGRESSION), droppedSeen.map { it.reason })
+        }
+
+    @Test
+    fun `registry cancel touches only its own key`() =
+        runTest {
+            val registry = TurnSessionRegistry()
+            val sessionA = session(chatPort = FakeChatPort(), snapshotPort = FakeActiveChatTurnSnapshotPort())
+            val snapshotPortB = FakeActiveChatTurnSnapshotPort()
+            val keyB = ActiveChatTurnKey(chatId, MessageId("assistant-b"))
+            val sessionB =
+                session(
+                    chatPort = FakeChatPort(),
+                    snapshotPort = snapshotPortB,
+                    keyOverride = keyB,
+                )
+            sessionA.start()
+            sessionB.start()
+            registry.register(sessionA)
+            registry.register(sessionB)
+            val publishesBBefore = snapshotPortB.publishes.size
+
+            registry.cancel(key)
+
+            assertEquals(TurnPhase.Terminal(TurnOutcome.Cancelled), sessionA.phaseFor(assistantMessageId))
+            assertEquals(TurnPhase.Active(TurnStage.LOADING), sessionB.phaseFor(keyB.assistantMessageId))
+            assertEquals(publishesBBefore, snapshotPortB.publishes.size)
+        }
+
+    @Test
+    fun `whole-turn terminal settle persists all messages in one call`() =
+        runTest {
+            val chatPort = FakeChatPort()
+            val session =
+                session(
+                    mode = Mode.COUNCIL,
+                    chatPort = chatPort,
+                    snapshotPort = FakeActiveChatTurnSnapshotPort(),
+                    primaryModelType = ModelType.DRAFT_ONE,
+                )
+            chatPort.seedMessages(
+                listOf(Message(id = assistantMessageId, chatId = chatId, content = Content(""), role = Role.ASSISTANT)),
+            )
+            session.start()
+
+            session.execute {
+                applyGenerationState(MessageGenerationState.GeneratingText("one", ModelType.DRAFT_ONE))
+                applyGenerationState(MessageGenerationState.GeneratingText("two", ModelType.DRAFT_TWO))
+            }
+
+            assertEquals(1, chatPort.persistTurnMessagesCalls.size)
+            assertEquals(2, chatPort.persistTurnMessagesCalls.single().size)
+            val stored = chatPort.messages()
+            assertEquals(setOf("one", "two"), stored.map { it.content.text }.toSet())
+            assertTrue(stored.all { it.messageState == MessageState.COMPLETE })
+        }
+
+    @Test
+    fun `non-council states typed with another model type still route and finish`() =
+        runTest {
+            val snapshotPort = FakeActiveChatTurnSnapshotPort()
+            val session = session(chatPort = FakeChatPort(), snapshotPort = snapshotPort)
+            session.start()
+
+            session.execute {
+                applyGenerationState(MessageGenerationState.GeneratingText("answer", ModelType.MAIN))
+                applyGenerationState(MessageGenerationState.Finished(ModelType.MAIN))
+            }
+
+            assertEquals(TurnPhase.Terminal(TurnOutcome.Finished), session.phaseFor(assistantMessageId))
+            val published = snapshotPort.publishes.last().second.messages.getValue(assistantMessageId)
+            assertEquals("answer", published.content)
+        }
+
+    @Test
+    fun `terminal event for unknown message inside failing execute does not mask driver error`() =
+        runTest {
+            val droppedSeen = mutableListOf<TurnPhaseTransition.Dropped>()
+            val session =
+                session(
+                    chatPort = FakeChatPort(),
+                    snapshotPort = FakeActiveChatTurnSnapshotPort(),
+                    onDropped = { droppedSeen += it },
+                )
+            session.start()
+            val failure = IllegalStateException("driver blew up")
+            val unknownId = MessageId("unknown")
+
+            val thrown =
+                assertThrows<IllegalStateException> {
+                    session.execute {
+                        offer(unknownId, TurnPhaseEvent.Finish)
+                        throw failure
+                    }
+                }
+
+            assertSame(failure, thrown)
+            val outcome = (session.phaseFor(assistantMessageId) as TurnPhase.Terminal).outcome as TurnOutcome.Failed
+            assertEquals(TurnFailureKind.Classified(ChatInferenceFailureKind.UNKNOWN), outcome.failureKind)
+            // No phantom phase survives for the unknown id, and the execute
+            // settle does not record a second UNKNOWN_MESSAGE drop for it.
+            assertEquals(null, session.phaseFor(unknownId))
+            assertEquals(1, droppedSeen.count { it.reason == TurnPhaseDropReason.UNKNOWN_MESSAGE })
+        }
+
+    @Test
+    fun `settle publish failure is suppressed onto driver error`() =
+        runTest {
+            val snapshotPort = FakeActiveChatTurnSnapshotPort()
+            val session = session(chatPort = FakeChatPort(), snapshotPort = snapshotPort)
+            session.start()
+            val failure = IllegalStateException("driver blew up")
+            val publishError = IllegalStateException("publish failed")
+
+            val thrown =
+                assertThrows<IllegalStateException> {
+                    session.execute {
+                        applyGenerationState(MessageGenerationState.GeneratingText("partial", ModelType.DEFAULT))
+                        snapshotPort.publishFailure = publishError
+                        throw failure
+                    }
+                }
+
+            assertSame(failure, thrown)
+            assertEquals(1, thrown.suppressed.size)
+            assertEquals(publishError.message, thrown.suppressed.single().message)
+            val outcome = (session.phaseFor(assistantMessageId) as TurnPhase.Terminal).outcome as TurnOutcome.Failed
+            assertEquals(TurnFailureKind.Classified(ChatInferenceFailureKind.UNKNOWN), outcome.failureKind)
+        }
+
+    @Test
+    fun `late generating text after terminal does not change accumulated content`() =
+        runTest {
+            val droppedSeen = mutableListOf<TurnPhaseTransition.Dropped>()
+            val snapshotPort = FakeActiveChatTurnSnapshotPort()
+            val session =
+                session(
+                    chatPort = FakeChatPort(),
+                    snapshotPort = snapshotPort,
+                    onDropped = { droppedSeen += it },
+                )
+            session.start()
+            session.execute {
+                applyGenerationState(MessageGenerationState.GeneratingText("answer", ModelType.DEFAULT))
+                applyGenerationState(MessageGenerationState.Finished(ModelType.DEFAULT))
+            }
+            val publishesBefore = snapshotPort.publishes.size
+
+            session.applyGenerationState(MessageGenerationState.GeneratingText("late", ModelType.DEFAULT))
+
+            assertEquals(TurnPhase.Terminal(TurnOutcome.Finished), session.phaseFor(assistantMessageId))
+            assertEquals(publishesBefore, snapshotPort.publishes.size)
+            val published = snapshotPort.publishes.last().second.messages.getValue(assistantMessageId)
+            assertEquals("answer", published.content)
+            assertEquals(TurnPhaseDropReason.TERMINAL_PHASE, droppedSeen.last().reason)
+        }
+
+    @Test
+    fun `phase and drop snapshots are copies isolated from later changes`() =
+        runTest {
+            val session = session(chatPort = FakeChatPort(), snapshotPort = FakeActiveChatTurnSnapshotPort())
+            session.start()
+            session.execute {
+                applyGenerationState(MessageGenerationState.Finished(ModelType.DEFAULT))
+            }
+            val phasesBefore = session.phasesSnapshot()
+            val dropsBefore = session.droppedEventsSnapshot
+
+            session.offer(assistantMessageId, TurnPhaseEvent.AdvanceTo(TurnStage.GENERATING))
+
+            assertEquals(TurnPhase.Terminal(TurnOutcome.Finished), phasesBefore.getValue(assistantMessageId))
+            assertEquals(0, dropsBefore.size)
+            assertEquals(1, session.droppedEventsSnapshot.size)
+        }
+
+    @Test
+    fun `register fences evicted session for same key`() =
+        runTest {
+            val registry = TurnSessionRegistry()
+            val sessionA = session(chatPort = FakeChatPort(), snapshotPort = FakeActiveChatTurnSnapshotPort())
+            val sessionB = session(chatPort = FakeChatPort(), snapshotPort = FakeActiveChatTurnSnapshotPort())
+            sessionA.start()
+            sessionB.start()
+            registry.register(sessionA)
+
+            registry.register(sessionB)
+
+            assertEquals(TurnPhase.Terminal(TurnOutcome.Cancelled), sessionA.phaseFor(assistantMessageId))
+            assertEquals(TurnPhase.Active(TurnStage.LOADING), sessionB.phaseFor(assistantMessageId))
+            assertSame(sessionB, registry.sessionFor(key))
+        }
+
+    @Test
+    fun `remove with expected session only removes that session`() {
+        val registry = TurnSessionRegistry()
+        val sessionA = session(chatPort = FakeChatPort(), snapshotPort = FakeActiveChatTurnSnapshotPort())
+        val sessionB = session(chatPort = FakeChatPort(), snapshotPort = FakeActiveChatTurnSnapshotPort())
+        registry.register(sessionA)
+
+        assertFalse(registry.remove(key, sessionB))
+        assertSame(sessionA, registry.sessionFor(key))
+        assertTrue(registry.remove(key, sessionA))
+        assertEquals(null, registry.sessionFor(key))
+    }
+
+    @Test
+    fun `complete but not saved commits without a persist attempt`() =
+        runTest {
+            val chatPort = FakeChatPort()
+            val session = session(chatPort = chatPort, snapshotPort = FakeActiveChatTurnSnapshotPort())
+            session.start()
+
+            session.execute {
+                applyGenerationState(MessageGenerationState.GeneratingText("answer", ModelType.DEFAULT))
+                applyGenerationState(
+                    MessageGenerationState.CompletedButNotSaved(ModelType.DEFAULT, IllegalStateException("db")),
+                )
+            }
+
+            assertEquals(TurnPhase.Terminal(TurnOutcome.NotSaved), session.phaseFor(assistantMessageId))
+            assertEquals(0, chatPort.persistTurnMessagesCalls.size)
+        }
+
+    @Test
+    fun `mixed batch persists only finished candidates`() =
+        runTest {
+            val chatPort = FakeChatPort()
+            val session =
+                session(
+                    mode = Mode.COUNCIL,
+                    chatPort = chatPort,
+                    snapshotPort = FakeActiveChatTurnSnapshotPort(),
+                    primaryModelType = ModelType.DRAFT_ONE,
+                )
+            chatPort.seedMessages(
+                listOf(Message(id = assistantMessageId, chatId = chatId, content = Content(""), role = Role.ASSISTANT)),
+            )
+            session.start()
+
+            session.execute {
+                applyGenerationState(MessageGenerationState.GeneratingText("one", ModelType.DRAFT_ONE))
+                applyGenerationState(MessageGenerationState.GeneratingText("two", ModelType.DRAFT_TWO))
+                applyGenerationState(MessageGenerationState.Finished(ModelType.DRAFT_ONE))
+                applyGenerationState(
+                    MessageGenerationState.CompletedButNotSaved(ModelType.DRAFT_TWO, IllegalStateException("db")),
+                )
+            }
+
+            assertEquals(1, chatPort.persistTurnMessagesCalls.size)
+            assertEquals(1, chatPort.persistTurnMessagesCalls.single().size)
+        }
+
+    @Test
+    fun `fence during in-flight settle wins and the evicted session does not publish`() =
+        runTest {
+            val registry = TurnSessionRegistry()
+            val chatPort = FakeChatPort()
+            val snapshotPort = FakeActiveChatTurnSnapshotPort()
+            val sessionA = session(chatPort = chatPort, snapshotPort = snapshotPort)
+            val sessionB = session(chatPort = FakeChatPort(), snapshotPort = FakeActiveChatTurnSnapshotPort())
+            sessionA.start()
+            registry.register(sessionA)
+            // Evict A while its terminal persist is in flight: registering B
+            // for the same key fences A inside the persist call.
+            chatPort.persistTurnMessagesHook = { registry.register(sessionB) }
+
+            sessionA.execute {
+                applyGenerationState(MessageGenerationState.GeneratingText("answer", ModelType.DEFAULT))
+                applyGenerationState(MessageGenerationState.Finished(ModelType.DEFAULT))
+            }
+
+            // The fence outcome stands; the aborted settle overwrote nothing.
+            assertEquals(TurnPhase.Terminal(TurnOutcome.Cancelled), sessionA.phaseFor(assistantMessageId))
+            // Only the start and generating publishes happened; no terminal
+            // publish after eviction.
+            assertEquals(2, snapshotPort.publishes.size)
+            assertSame(sessionB, registry.sessionFor(key))
+        }
+
+    @Test
+    fun `fenced session never persists or publishes on later settle attempts`() =
+        runTest {
+            val registry = TurnSessionRegistry()
+            val chatPort = FakeChatPort()
+            val snapshotPort = FakeActiveChatTurnSnapshotPort()
+            val sessionA = session(chatPort = chatPort, snapshotPort = snapshotPort)
+            val sessionB = session(chatPort = FakeChatPort(), snapshotPort = FakeActiveChatTurnSnapshotPort())
+            sessionA.start()
+            registry.register(sessionA)
+            registry.register(sessionB)
+            val publishesAtFence = snapshotPort.publishes.size
+
+            sessionA.offer(assistantMessageId, TurnPhaseEvent.Finish)
+            sessionA.execute {
+                applyGenerationState(MessageGenerationState.GeneratingText("late", ModelType.DEFAULT))
+            }
+
+            assertEquals(TurnPhase.Terminal(TurnOutcome.Cancelled), sessionA.phaseFor(assistantMessageId))
+            assertEquals(publishesAtFence, snapshotPort.publishes.size)
+            assertEquals(0, chatPort.persistTurnMessagesCalls.size)
+        }
+
+    @Test
+    fun `settle CancellationException is suppressed onto the driver error`() =
+        runTest {
+            val snapshotPort = FakeActiveChatTurnSnapshotPort()
+            val session = session(chatPort = FakeChatPort(), snapshotPort = snapshotPort)
+            session.start()
+            val failure = IllegalStateException("driver blew up")
+            val settleCancellation = CancellationException("settle cancelled")
+
+            val thrown =
+                assertThrows<IllegalStateException> {
+                    session.execute {
+                        applyGenerationState(MessageGenerationState.GeneratingText("partial", ModelType.DEFAULT))
+                        snapshotPort.publishFailure = settleCancellation
+                        throw failure
+                    }
+                }
+
+            assertSame(failure, thrown)
+            assertEquals(1, thrown.suppressed.size)
+            // Coroutine stacktrace recovery may copy the CancellationException,
+            // so identity is not asserted; type and message are.
+            assertTrue(thrown.suppressed.single() is CancellationException)
+            assertEquals(settleCancellation.message, thrown.suppressed.single().message)
+        }
+
+    @Test
+    fun `late content-only state after terminal records an observable drop`() =
+        runTest {
+            val droppedSeen = mutableListOf<TurnPhaseTransition.Dropped>()
+            val snapshotPort = FakeActiveChatTurnSnapshotPort()
+            val session =
+                session(
+                    chatPort = FakeChatPort(),
+                    snapshotPort = snapshotPort,
+                    onDropped = { droppedSeen += it },
+                )
+            session.start()
+            session.execute {
+                applyGenerationState(MessageGenerationState.GeneratingText("answer", ModelType.DEFAULT))
+                applyGenerationState(MessageGenerationState.Finished(ModelType.DEFAULT))
+            }
+            val publishesBefore = snapshotPort.publishes.size
+
+            session.applyGenerationState(
+                MessageGenerationState.MediaAttached(listOf("content://late"), modelType = ModelType.DEFAULT),
+            )
+
+            assertEquals(TurnPhase.Terminal(TurnOutcome.Finished), session.phaseFor(assistantMessageId))
+            assertEquals(publishesBefore, snapshotPort.publishes.size)
+            val drop = droppedSeen.last()
+            assertEquals(TurnPhaseDropReason.TERMINAL_PHASE, drop.reason)
+            assertEquals(TurnPhaseEvent.ContentUpdate, drop.event)
+        }
+
+    private fun session(
+        chatPort: FakeChatPort,
+        snapshotPort: FakeActiveChatTurnSnapshotPort,
+        mode: Mode = Mode.DEFAULT,
+        primaryModelType: ModelType = ModelType.DEFAULT,
+        keyOverride: ActiveChatTurnKey = key,
+        onDropped: (TurnPhaseTransition.Dropped) -> Unit = {},
+    ): TurnSession {
+        val factory =
+            TurnSessionFactory(
+                chatPort = chatPort,
+                snapshotPort = snapshotPort,
+                clock = SystemClock(),
+            )
+        return factory.start(
+            mode = mode,
+            key = keyOverride,
+            userMessageId = userMessageId,
+            primaryModelType = primaryModelType,
+            onDropped = onDropped,
+        )
+    }
+}

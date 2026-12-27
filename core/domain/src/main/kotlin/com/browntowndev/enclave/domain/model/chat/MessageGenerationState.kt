@@ -9,6 +9,9 @@ import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry
  * AccumulatedMessages is the primary emission for UI updates.
  */
 sealed interface MessageGenerationState {
+    /** Model type this state belongs to. Every subtype carries one. */
+    val modelType: ModelType
+
     /**
      * Returns `true` if this state represents a terminal event that signals
      * the end of the generation stream. [Finished], [Failed], [Blocked], and
@@ -30,21 +33,21 @@ sealed interface MessageGenerationState {
             }
 
     data class EngineLoading(
-        val modelType: ModelType,
+        override val modelType: ModelType,
     ) : MessageGenerationState
 
     data class Processing(
-        val modelType: ModelType,
+        override val modelType: ModelType,
     ) : MessageGenerationState
 
     data class ThinkingLive(
         val thinkingChunk: String,
-        val modelType: ModelType,
+        override val modelType: ModelType,
     ) : MessageGenerationState
 
     data class GeneratingText(
         val textDelta: String,
-        val modelType: ModelType,
+        override val modelType: ModelType,
     ) : MessageGenerationState
 
     /**
@@ -52,11 +55,11 @@ sealed interface MessageGenerationState {
      * concatenated directly against prior assistant text unless thinking separates them.
      */
     data class AnswerStreamBoundary(
-        val modelType: ModelType,
+        override val modelType: ModelType,
     ) : MessageGenerationState
 
     data class Finished(
-        val modelType: ModelType,
+        override val modelType: ModelType,
     ) : MessageGenerationState
 
     /**
@@ -65,28 +68,28 @@ sealed interface MessageGenerationState {
      * succeeded. Terminal; [error] carries the persistence cause.
      */
     data class CompletedButNotSaved(
-        val modelType: ModelType,
+        override val modelType: ModelType,
         val error: Throwable,
     ) : MessageGenerationState
 
     data class Blocked(
         val reason: String,
-        val modelType: ModelType,
+        override val modelType: ModelType,
     ) : MessageGenerationState
 
     data class Failed(
         val error: Throwable,
-        val modelType: ModelType,
+        override val modelType: ModelType,
     ) : MessageGenerationState
 
     data class WebSearchSourcesAttached(
         val sources: List<WebSearchSource>,
-        val modelType: ModelType,
+        override val modelType: ModelType,
     ) : MessageGenerationState
 
     data class ArtifactsAttached(
         val artifacts: List<com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest>,
-        val modelType: ModelType,
+        override val modelType: ModelType,
     ) : MessageGenerationState
 
     data class MediaAttached(
@@ -94,19 +97,19 @@ sealed interface MessageGenerationState {
         val mediaIds: List<String> = emptyList(),
         val mediaTypes: List<String> = emptyList(),
         val prompts: List<String> = emptyList(),
-        val modelType: ModelType,
+        override val modelType: ModelType,
     ) : MessageGenerationState
 
     data class StepCompleted(
         val stepOutput: String,
         val modelDisplayName: String,
-        val modelType: ModelType,
+        override val modelType: ModelType,
         val stepType: PipelineStep,
     ) : MessageGenerationState
 
     data class TelemetryCaptured(
         val telemetry: TurnTelemetry,
-        val modelType: ModelType,
+        override val modelType: ModelType,
     ) : MessageGenerationState
 
     /** Provider transport failed transiently; partial streamed text was discarded and a retry is pending. */
@@ -114,7 +117,7 @@ sealed interface MessageGenerationState {
         val attempt: Int,
         val maxAttempts: Int,
         val delayMs: Long,
-        val modelType: ModelType,
+        override val modelType: ModelType,
     ) : MessageGenerationState
 }
 

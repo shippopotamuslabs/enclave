@@ -5,6 +5,7 @@ import com.browntowndev.enclave.domain.model.chat.Chat
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
+import com.browntowndev.enclave.domain.model.chat.MessageSnapshot
 import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
 import com.browntowndev.enclave.domain.model.chat.ThinkingData
@@ -216,6 +217,18 @@ interface ChatPort {
     )
 
     /**
+     * Persists every message of one turn's terminal write in a single port call.
+     * The default delegates to [persistAllMessageData] per message through
+     * [MessagePersistenceMapper], the one owner of the field mapping and of
+     * persisted-content sanitization.
+     */
+    suspend fun persistTurnMessages(messages: List<MessageSnapshot>) {
+        messages.forEach { snapshot ->
+            persistMessageData(MessagePersistenceMapper.fromSnapshot(snapshot))
+        }
+    }
+
+    /**
      * Saves the user's preferred export format for a generated artifact.
      * The artifact is addressed by its stable `DocumentEntity.id` (`artifactId`).
      */
@@ -293,3 +306,4 @@ interface ChatPort {
      */
     suspend fun markWebSearchSourceExtracted(url: String)
 }
+

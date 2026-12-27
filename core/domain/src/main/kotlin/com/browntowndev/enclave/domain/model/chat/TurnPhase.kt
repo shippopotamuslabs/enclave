@@ -77,6 +77,7 @@ sealed interface TurnOutcome {
  * | `Active(s)` | `Cancel` | `Applied(Terminal(Cancelled))` |
  * | `Active(s)` | `Interrupt` | `Applied(Terminal(Interrupted))` |
  * | `Active(s)` | `CompleteButNotSaved` | `Applied(Terminal(NotSaved))` |
+ * | `Active(s)` | `ContentUpdate` | `Applied(Active(s))`, phase unchanged |
  * | `Terminal(o)` | any event | `Dropped(TERMINAL_PHASE)`, phase unchanged |
  */
 sealed interface TurnPhase {
@@ -123,6 +124,14 @@ sealed interface TurnPhaseEvent {
 
     /** Generation completed but final persistence failed. */
     data object CompleteButNotSaved : TurnPhaseEvent
+
+    /**
+     * Content or metadata update that never moves the phase (for example
+     * attached artifacts, media, step output, or telemetry). It exists so a
+     * non-phase generation state has a truthful event: an active phase
+     * absorbs it unchanged, a terminal phase drops it observably.
+     */
+    data object ContentUpdate : TurnPhaseEvent
 }
 
 /** Why a [TurnPhaseTransition.Dropped] kept the phase unchanged. */
@@ -132,6 +141,9 @@ enum class TurnPhaseDropReason {
 
     /** `AdvanceTo` named a stage before the current stage; stages never regress. */
     STAGE_REGRESSION,
+
+    /** The event named a message with no accumulator; nothing was settled for it. */
+    UNKNOWN_MESSAGE,
 }
 
 /**
@@ -224,6 +236,9 @@ object TurnPhaseTransitions {
 
                     TurnPhaseEvent.CompleteButNotSaved ->
                         TurnPhaseTransition.Applied(TurnPhase.Terminal(TurnOutcome.NotSaved))
+
+                    TurnPhaseEvent.ContentUpdate ->
+                        TurnPhaseTransition.Applied(phase)
                 }
         }
 }

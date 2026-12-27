@@ -6,6 +6,7 @@ import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
+import com.browntowndev.enclave.domain.model.chat.MessageSnapshot
 import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
 import com.browntowndev.enclave.domain.model.chat.Role
@@ -284,6 +285,75 @@ class FakeChatPort(
             )
         }
     }
+
+    /** Every [persistTurnMessages] call (whole-turn terminal writes), in call order. */
+    val persistTurnMessagesCalls = mutableListOf<List<MessageSnapshot>>()
+
+    /** When set, [persistTurnMessages] records the call then throws this. */
+    var persistTurnMessagesFailure: Throwable? = null
+
+    /**
+     * Optional suspend hook run inside [persistTurnMessages] after the call
+     * is recorded, before the store writes land. Lets a test interleave work
+     * (for example a session fence) while a terminal persist is in flight.
+     */
+    var persistTurnMessagesHook: (suspend () -> Unit)? = null
+
+    override suspend fun persistTurnMessages(
+        messages: List<MessageSnapshot>,
+    ) {
+        persistTurnMessagesCalls += messages
+        persistTurnMessagesHook?.invoke()
+        persistTurnMessagesFailure?.let { throw it }
+        messages.forEach { snapshot ->
+            // Insert-or-replace, mirroring how persistAllMessageData recording
+            // always lands: an unseen message id inserts a row built from the
+            // snapshot, a known id replaces its stored fields.
+            if (messagesState.value.any { it.id == snapshot.messageId }) {
+                updateMessage(snapshot.messageId) { it.fromSnapshot(snapshot) }
+            } else {
+                messagesState.value = messagesState.value + Message(
+                    id = snapshot.messageId,
+                    chatId = null,
+                    content = snapshot.contentValue(),
+                    role = Role.ASSISTANT,
+                    messageState = snapshot.messageState,
+                    modelType = snapshot.modelType,
+                    thinkingStartTime = snapshot.thinkingStartTime,
+                    thinkingEndTime = snapshot.thinkingEndTime,
+                    thinkingDurationSeconds = snapshot.thinkingDurationSeconds,
+                    thinkingRaw = snapshot.thinkingRaw.ifBlank { null },
+                    webSearchSources = snapshot.webSearchSources,
+                    transcriptSegments = snapshot.transcriptSegments,
+                )
+            }
+        }
+    }
+
+    private fun Message.fromSnapshot(snapshot: MessageSnapshot): Message =
+        copy(
+            content = snapshot.contentValue(),
+            modelType = snapshot.modelType,
+            thinkingStartTime = snapshot.thinkingStartTime,
+            thinkingEndTime = snapshot.thinkingEndTime,
+            thinkingDurationSeconds = snapshot.thinkingDurationSeconds,
+            thinkingRaw = snapshot.thinkingRaw.ifBlank { null },
+            messageState = snapshot.messageState,
+            webSearchSources = snapshot.webSearchSources,
+            transcriptSegments = snapshot.transcriptSegments,
+        )
+
+    private fun MessageSnapshot.contentValue(): Content =
+        Content(
+            text = content,
+            pipelineStep = pipelineStep,
+            webSearchSources = webSearchSources,
+            artifacts = artifacts,
+            generatedMediaUris = generatedMediaUris,
+            generatedMediaAssetIds = generatedMediaAssetIds,
+            generatedMediaTypes = generatedMediaTypes,
+            generatedMediaPrompts = generatedMediaPrompts,
+        )
 
     override suspend fun updateArtifactExportPreference(artifactId: String, format: MimeType) = Unit
 

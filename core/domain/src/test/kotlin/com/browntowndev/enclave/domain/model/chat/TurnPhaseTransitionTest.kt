@@ -203,6 +203,7 @@ class TurnPhaseTransitionTest {
                     TurnPhaseEvent.Cancel,
                     TurnPhaseEvent.Interrupt,
                     TurnPhaseEvent.CompleteButNotSaved,
+                    TurnPhaseEvent.ContentUpdate,
                 )
 
         @JvmStatic
