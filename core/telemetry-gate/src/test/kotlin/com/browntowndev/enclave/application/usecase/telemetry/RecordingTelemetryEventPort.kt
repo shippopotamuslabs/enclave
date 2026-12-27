@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.application.usecase.telemetry
 
+import com.browntowndev.enclave.application.port.telemetry.OperationOutcomePass
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
@@ -20,7 +21,10 @@ class RecordingTelemetryEventPort : TelemetryEventPort {
 
     override suspend fun emitToolOutcome(outcome: ToolOutcome) = Unit
 
-    override suspend fun emitOperationOutcome(outcome: OperationOutcome) {
+    override suspend fun emitOperationOutcome(
+        outcome: OperationOutcome,
+        pass: OperationOutcomePass,
+    ) {
         emittedOperationOutcomes += outcome
     }
 

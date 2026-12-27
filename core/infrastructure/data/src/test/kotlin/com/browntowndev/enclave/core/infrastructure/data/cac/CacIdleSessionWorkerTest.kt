@@ -8,6 +8,7 @@ import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.usecase.cac.StopIdleCacSessionsUseCase
+import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.testing.FakeCacChatBindingStorePort
 import com.browntowndev.enclave.core.testing.FakeCacSessionLifecyclePort
 import com.browntowndev.enclave.core.testing.FakeCacSessionPort
@@ -53,7 +54,7 @@ class CacIdleSessionWorkerTest {
             appContext: Context,
             workerClassName: String,
             workerParameters: WorkerParameters,
-        ): ListenableWorker = CacIdleSessionWorker(appContext, workerParameters, useCase, loggingPort, telemetryEventPort, SystemClock())
+        ): ListenableWorker = CacIdleSessionWorker(appContext, workerParameters, useCase, loggingPort, EmitOperationOutcomeUseCase(telemetryEventPort), SystemClock())
     }
 
     @BeforeEach

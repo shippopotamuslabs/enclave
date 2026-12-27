@@ -67,8 +67,10 @@ Root `./gradlew verifyModuleGraph` (run in CI's detekt job) fails on legacy
   likewise an Android library module (plugin applied in
   `core/application/build.gradle.kts`).
 - `:core:telemetry-gate` — `TelemetryEventPort` + `EmitOperationOutcomeUseCase`
-  only (carved out of `:core:application`, ENC-1173 slice 1; packages
-  unchanged). Depends on domain only; likewise an Android library module.
+  + `OperationOutcomePass` (sealed to `EmitOperationOutcomeUseCase`,
+  ENC-1173; only the use case constructs the pass) only (carved out of
+  `:core:application`, ENC-1173 slice 1; packages unchanged). Depends
+  on domain only; likewise an Android library module.
   `:core:application` re-exports it via `api`.
 - `:core:infrastructure:*` — port implementations (class names may keep
   `*Repository`), persistence, network, WorkManager, entity↔domain mapping.

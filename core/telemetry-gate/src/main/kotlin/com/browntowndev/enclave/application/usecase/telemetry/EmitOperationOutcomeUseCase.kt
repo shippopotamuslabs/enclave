@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.application.usecase.telemetry
 
+import com.browntowndev.enclave.application.port.telemetry.OperationOutcomePass
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import javax.inject.Inject
@@ -18,6 +19,6 @@ class EmitOperationOutcomeUseCase
         private val telemetryEventPort: TelemetryEventPort,
     ) {
         suspend operator fun invoke(outcome: OperationOutcome) {
-            telemetryEventPort.emitOperationOutcome(outcome)
+            telemetryEventPort.emitOperationOutcome(outcome, OperationOutcomePass())
         }
     }

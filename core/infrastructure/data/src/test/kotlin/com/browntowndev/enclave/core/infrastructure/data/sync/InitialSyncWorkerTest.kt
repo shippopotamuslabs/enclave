@@ -10,6 +10,7 @@ import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import androidx.work.workDataOf
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncListeningUseCase
+import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingRegenerationEnqueuePort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
@@ -262,7 +263,7 @@ class InitialSyncWorkerTest {
                     loggingPort,
                     cloudSyncTrigger,
                     { currentUid },
-                    telemetryEventPort,
+                    EmitOperationOutcomeUseCase(telemetryEventPort),
                     SystemClock(),
                     enqueuePort,
                 )
@@ -290,7 +291,7 @@ class InitialSyncWorkerTest {
                     loggingPort,
                     cloudSyncTrigger,
                     { currentUid },
-                    telemetryEventPort,
+                    EmitOperationOutcomeUseCase(telemetryEventPort),
                     SystemClock(),
                     enqueuePort,
                 )
@@ -317,7 +318,7 @@ class InitialSyncWorkerTest {
                     loggingPort,
                     cloudSyncTrigger,
                     { currentUid },
-                    telemetryEventPort,
+                    EmitOperationOutcomeUseCase(telemetryEventPort),
                     SystemClock(),
                     enqueuePort,
                 )
@@ -334,7 +335,7 @@ class InitialSyncWorkerTest {
                     loggingPort,
                     cloudSyncTrigger,
                     { currentUid },
-                    telemetryEventPort,
+                    EmitOperationOutcomeUseCase(telemetryEventPort),
                     SystemClock(),
                     enqueuePort,
                 )
@@ -358,7 +359,7 @@ class InitialSyncWorkerTest {
                 loggingPort,
                 cloudSyncTrigger,
                 { currentUid },
-                telemetryEventPort,
+                EmitOperationOutcomeUseCase(telemetryEventPort),
                 SystemClock(),
                 enqueuePort,
             )

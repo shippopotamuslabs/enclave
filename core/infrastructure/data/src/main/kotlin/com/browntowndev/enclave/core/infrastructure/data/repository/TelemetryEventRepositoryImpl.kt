@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
 import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGatePort
+import com.browntowndev.enclave.application.port.telemetry.OperationOutcomePass
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProviderPort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryUploadSchedulerPort
@@ -42,7 +43,10 @@ class TelemetryEventRepositoryImpl
             persist(outcome.toEntity())
         }
 
-        override suspend fun emitOperationOutcome(outcome: OperationOutcome) {
+        override suspend fun emitOperationOutcome(
+            outcome: OperationOutcome,
+            pass: OperationOutcomePass,
+        ) {
             // ENC-840: capture correlation at persist time so a batch uploaded
             // in a later launch keeps the originating session/install values;
             // the emitter falls back to the live context for legacy rows.

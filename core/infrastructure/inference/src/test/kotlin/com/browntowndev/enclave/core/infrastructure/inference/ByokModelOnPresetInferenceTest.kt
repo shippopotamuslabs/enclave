@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.browntowndev.enclave.application.usecase.auth.ObserveAccountPresenceUseCase
+import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeAuthManager
 import com.browntowndev.enclave.application.port.auth.UserProfile
@@ -34,6 +35,7 @@ class ByokModelOnPresetInferenceTest {
     private val defaultModelRepository = FakeDefaultModelPort()
     private val apiModelRepository = FakeApiModelPort()
     private val inferenceLockManager = FakeInferenceLockManager()
+    private val telemetryEventPort = FakeTelemetryEventPort()
     private lateinit var factory: InferenceFactoryImpl
 
     @BeforeEach
@@ -65,7 +67,8 @@ class ByokModelOnPresetInferenceTest {
                 toolStreamGatePort =
                     FakeToolStreamGatePort(),
                 telemetrySupport = testInferenceTelemetrySupport(),
-                telemetryEventPort = FakeTelemetryEventPort(),
+                telemetryEventPort = telemetryEventPort,
+                emitOperationOutcomeUseCase = EmitOperationOutcomeUseCase(telemetryEventPort),
                 embeddingEnginePort = FakeEmbeddingEngine(),
                 toolSearchResolverPort = FakeToolSearchResolverPort(),
                 monotonicToolActivation =

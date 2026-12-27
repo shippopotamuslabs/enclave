@@ -10,6 +10,7 @@ import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.workDataOf
 import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
 import com.browntowndev.enclave.application.usecase.sync.DownloadStudioMediaFromCloudUseCase
+import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
@@ -215,7 +216,7 @@ class MediaCloudDownloadWorkerTest {
                 ),
                 loggingPort,
                 userIdProvider,
-                telemetryEventPort,
+                EmitOperationOutcomeUseCase(telemetryEventPort),
                 SystemClock(),
             )
     }

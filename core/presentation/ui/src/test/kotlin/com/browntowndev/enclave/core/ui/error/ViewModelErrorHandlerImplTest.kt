@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.ui.error
 
 import app.cash.turbine.test
+import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.core.testing.TestClock
@@ -34,7 +35,7 @@ class ViewModelErrorHandlerImplTest {
         testClock = TestClock()
         telemetryPort = FakeTelemetryEventPort()
         applicationScope = TestScope()
-        errorHandler = ViewModelErrorHandlerImpl(loggingPort, testClock, telemetryPort, applicationScope)
+        errorHandler = ViewModelErrorHandlerImpl(loggingPort, testClock, EmitOperationOutcomeUseCase(telemetryPort), applicationScope)
     }
 
     @Test

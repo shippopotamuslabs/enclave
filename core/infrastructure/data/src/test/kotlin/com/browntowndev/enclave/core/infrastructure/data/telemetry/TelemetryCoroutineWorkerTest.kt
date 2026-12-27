@@ -7,7 +7,7 @@ import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.workDataOf
-import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
+import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
@@ -49,11 +49,11 @@ class TelemetryCoroutineWorkerTest {
     private class TestTelemetryWorker(
         context: Context,
         params: WorkerParameters,
-        telemetryEventPort: TelemetryEventPort,
+        emitOperationOutcomeUseCase: EmitOperationOutcomeUseCase,
         loggingPort: LoggingPort,
         clock: Clock,
         private val block: suspend (WorkerFailureRecorder) -> WorkerRunResult,
-    ) : TelemetryCoroutineWorker(context, params, telemetryEventPort, loggingPort, clock) {
+    ) : TelemetryCoroutineWorker(context, params, emitOperationOutcomeUseCase, loggingPort, clock) {
         override val telemetryOperationName: String = "test.worker"
         override val telemetryTag: String = "TestTelemetryWorker"
         override val telemetryRetryFallbackMessage: String = "test_worker_retry"
@@ -74,7 +74,7 @@ class TelemetryCoroutineWorkerTest {
             TestTelemetryWorker(
                 context = appContext,
                 params = workerParameters,
-                telemetryEventPort = telemetryEventPort,
+                emitOperationOutcomeUseCase = EmitOperationOutcomeUseCase(telemetryEventPort),
                 loggingPort = loggingPort,
                 clock = clock,
                 block = block,

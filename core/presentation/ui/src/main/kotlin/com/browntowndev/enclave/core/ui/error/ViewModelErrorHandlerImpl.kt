@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.ui.error
 
-import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
+import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
@@ -29,7 +29,7 @@ class ViewModelErrorHandlerImpl
     constructor(
         private val loggingPort: LoggingPort,
         private val clock: Clock,
-        private val telemetryEventPort: TelemetryEventPort,
+        private val emitOperationOutcomeUseCase: EmitOperationOutcomeUseCase,
         @param:ApplicationScope private val applicationScope: CoroutineScope,
     ) : ViewModelErrorHandler {
         private val _errorEvents = Channel<String>(Channel.BUFFERED)
@@ -117,7 +117,7 @@ class ViewModelErrorHandlerImpl
             try {
                 applicationScope.launch {
                     try {
-                        telemetryEventPort.emitOperationOutcome(outcome)
+                        emitOperationOutcomeUseCase(outcome)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (t: Throwable) {

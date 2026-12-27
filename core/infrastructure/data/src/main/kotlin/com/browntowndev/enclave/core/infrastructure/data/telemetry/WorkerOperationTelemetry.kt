@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.telemetry
 
-import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
+import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
@@ -65,7 +65,7 @@ internal data class WorkerFailureContext(
  */
 internal object WorkerOperationTelemetry {
     suspend fun emit(
-        telemetryEventPort: TelemetryEventPort,
+        emitOperationOutcomeUseCase: EmitOperationOutcomeUseCase,
         logger: LoggingPort,
         tag: String,
         outcome: OperationOutcome,
@@ -90,7 +90,7 @@ internal object WorkerOperationTelemetry {
             }
         }
         suspendRunCatching {
-            telemetryEventPort.emitOperationOutcome(outcome)
+            emitOperationOutcomeUseCase(outcome)
         }.exceptionOrNull()?.let { failure ->
             warnSafely(logger, tag, "Failed to emit operation outcome: ${failure::class.simpleName}")
         }
@@ -135,7 +135,7 @@ internal object WorkerOperationTelemetry {
     // ENC-943 (LongParameterList, 11 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
     @Suppress("LongParameterList")
     suspend fun emitForResult(
-        telemetryEventPort: TelemetryEventPort,
+        emitOperationOutcomeUseCase: EmitOperationOutcomeUseCase,
         logger: LoggingPort,
         tag: String,
         operationName: String,
@@ -197,7 +197,7 @@ internal object WorkerOperationTelemetry {
                 null
             }
         emit(
-            telemetryEventPort = telemetryEventPort,
+            emitOperationOutcomeUseCase = emitOperationOutcomeUseCase,
             logger = logger,
             tag = tag,
             outcome = outcome,

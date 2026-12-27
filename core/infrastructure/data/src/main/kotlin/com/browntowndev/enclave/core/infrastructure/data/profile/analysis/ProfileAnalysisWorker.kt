@@ -11,8 +11,8 @@ import androidx.hilt.work.HiltWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
-import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.application.usecase.profile.RunProfileAnalysisUseCase
+import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.infrastructure.data.R
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetryCoroutineWorker
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureContext
@@ -43,9 +43,9 @@ class ProfileAnalysisWorker
         @Assisted params: WorkerParameters,
         private val runProfileAnalysisUseCase: RunProfileAnalysisUseCase,
         private val loggingPort: LoggingPort,
-        private val telemetryEventPort: TelemetryEventPort,
+        private val emitOperationOutcomeUseCase: EmitOperationOutcomeUseCase,
         private val clock: Clock,
-    ) : TelemetryCoroutineWorker(context, params, telemetryEventPort, loggingPort, clock) {
+    ) : TelemetryCoroutineWorker(context, params, emitOperationOutcomeUseCase, loggingPort, clock) {
         override val telemetryOperationName: String = OPERATION_NAME
         override val telemetryTag: String = TAG
 

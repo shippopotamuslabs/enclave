@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.browntowndev.enclave.application.port.repository.ApiModelPort
-import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
+import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
@@ -41,7 +41,7 @@ internal sealed interface ApiAssignmentResolution {
 internal class ApiAssignmentResolver(
     private val apiModelRepository: ApiModelPort,
     private val loggingPort: LoggingPort,
-    private val telemetryEventPort: TelemetryEventPort,
+    private val emitOperationOutcomeUseCase: EmitOperationOutcomeUseCase,
 ) {
     companion object {
         private const val TAG = "InferenceFactory"
@@ -157,7 +157,7 @@ internal class ApiAssignmentResolver(
 
         loggingPort.error(TAG, mismatch.logMessage)
         try {
-            telemetryEventPort.emitOperationOutcome(
+            emitOperationOutcomeUseCase(
                 OperationOutcome(
                     eventId = UUID.randomUUID().toString(),
                     timestampMs = System.currentTimeMillis(),
