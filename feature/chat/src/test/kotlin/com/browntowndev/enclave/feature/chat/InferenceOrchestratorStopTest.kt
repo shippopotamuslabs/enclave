@@ -24,7 +24,6 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
@@ -33,6 +32,7 @@ import org.junit.jupiter.api.extension.RegisterExtension
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class InferenceOrchestratorStopTest {
+    private val turnSessionRegistry = com.browntowndev.enclave.application.usecase.chat.TurnSessionRegistry()
     private val testDispatcher = StandardTestDispatcher()
 
     @RegisterExtension
@@ -64,7 +64,8 @@ class InferenceOrchestratorStopTest {
                 settingsUseCases = settingsUseCases,
                 cancelInferenceUseCase = cancelInferenceUseCase,
                 activeChatTurnSnapshotUseCase = com.browntowndev.enclave.application.usecase.inference.ActiveChatTurnSnapshotUseCase(turnStore),
-                updateChatMessageUseCase = com.browntowndev.enclave.application.usecase.chat.UpdateChatMessageUseCase(chatRepository),
+                requestTurnCancelUseCase = com.browntowndev.enclave.application.usecase.chat.RequestTurnCancelUseCase(turnSessionRegistry),
+                reconcileDeadTurnsUseCase = com.browntowndev.enclave.application.usecase.chat.ReconcileDeadTurnsUseCase(chatRepository, turnSessionRegistry),
                 errorHandler = errorHandler,
                 savedStateHandle = SavedStateHandle(),
                 stopPipelineUseCase = com.browntowndev.enclave.application.usecase.inference.StopPipelineUseCase(FakePipelineExecutorPort()),
@@ -83,7 +84,7 @@ class InferenceOrchestratorStopTest {
     }
 
     @Test
-    @DisplayName("stopInference cancels generation, calls cancel use case, and persists final content")
+    @DisplayName("stopInference is signal only: no DB writes and no snapshot clear from the UI layer")
     fun stopInferenceHappyPath() =
         runTest(testDispatcher) {
             launch {
@@ -131,21 +132,14 @@ class InferenceOrchestratorStopTest {
             orchestrator.stopInference(
                 scope = this,
                 activeTurnKey = turnKey,
-                finalContent = "Partial answer",
             )
             advanceUntilIdle()
 
             assertEquals(2, cancelInferenceUseCase.callCount)
-            assertTrue(
-                chatRepository.updateMessageContentCalls.contains(
-                    turnKey.assistantMessageId to "Partial answer",
-                ),
-            )
-            assertTrue(
-                chatRepository.updateMessageStateCalls.contains(
-                    turnKey.assistantMessageId to MessageState.COMPLETE,
-                ),
-            )
-            assertNull(turnStore.getSnapshot(turnKey))
+            // E9: the UI layer writes no DB rows and clears no snapshot
+            // on the stop path; the owning session is the only writer.
+            assertTrue(chatRepository.updateMessageContentCalls.isEmpty())
+            assertTrue(chatRepository.updateMessageStateCalls.isEmpty())
+            assertEquals("Partial answer", turnStore.getSnapshot(turnKey)?.messages?.getValue(turnKey.assistantMessageId)?.content)
         }
 }

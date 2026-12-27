@@ -181,7 +181,6 @@ class FakePipelineExecutorPort : PipelineExecutorPort {
     var pipelineFlow: Flow<MessageGenerationState> = emptyFlow()
     val executeCalls = mutableListOf<String>()
     val stopCalls = mutableListOf<String>()
-    val resumeCalls = mutableListOf<String>()
     var lastSeatOverrides: Map<ModelType, ChatModelOverride> = emptyMap()
 
     override fun executePipeline(
@@ -201,15 +200,6 @@ class FakePipelineExecutorPort : PipelineExecutorPort {
         stopCalls += pipelineId
     }
 
-    override suspend fun resumeFromState(
-        chatId: String,
-        pipelineId: String,
-        onComplete: () -> Unit,
-        onError: (Throwable) -> Unit,
-    ): Flow<MessageGenerationState> {
-        resumeCalls += chatId
-        return pipelineFlow
-    }
 }
 
 /** Dummy [ChatTitleGeneratorPort] (ENC-28). */
@@ -934,12 +924,14 @@ class RecordingInferenceOrchestrator(
     savedStateHandle: androidx.lifecycle.SavedStateHandle,
     pipelineExecutor: PipelineExecutorPort,
     applicationScope: kotlinx.coroutines.CoroutineScope,
+    turnSessionRegistry: TurnSessionRegistry = TurnSessionRegistry(),
 ) : com.browntowndev.enclave.feature.chat.delegates.InferenceOrchestrator(
         chatUseCases = chatUseCases,
         settingsUseCases = settingsUseCases,
         cancelInferenceUseCase = cancelInferenceUseCase,
         activeChatTurnSnapshotUseCase = com.browntowndev.enclave.application.usecase.inference.ActiveChatTurnSnapshotUseCase(activeChatTurnSnapshotPort),
-        updateChatMessageUseCase = com.browntowndev.enclave.application.usecase.chat.UpdateChatMessageUseCase(chatRepository),
+        requestTurnCancelUseCase = com.browntowndev.enclave.application.usecase.chat.RequestTurnCancelUseCase(turnSessionRegistry),
+        reconcileDeadTurnsUseCase = com.browntowndev.enclave.application.usecase.chat.ReconcileDeadTurnsUseCase(chatRepository, turnSessionRegistry),
         errorHandler = errorHandler,
         savedStateHandle = savedStateHandle,
         stopPipelineUseCase = com.browntowndev.enclave.application.usecase.inference.StopPipelineUseCase(pipelineExecutor),

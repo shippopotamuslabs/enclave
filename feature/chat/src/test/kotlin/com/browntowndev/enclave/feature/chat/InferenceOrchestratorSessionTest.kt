@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test
 
 @DisplayName("InferenceOrchestrator session sync")
 class InferenceOrchestratorSessionTest {
+    private val turnSessionRegistry = com.browntowndev.enclave.application.usecase.chat.TurnSessionRegistry()
     private lateinit var savedStateHandle: SavedStateHandle
     private lateinit var orchestrator: InferenceOrchestrator
 
@@ -33,7 +34,8 @@ class InferenceOrchestratorSessionTest {
                 settingsUseCases = settingsUseCases,
                 cancelInferenceUseCase = FakeCancelInferenceUseCase(),
                 activeChatTurnSnapshotUseCase = com.browntowndev.enclave.application.usecase.inference.ActiveChatTurnSnapshotUseCase(FakeActiveChatTurnSnapshotPort()),
-                updateChatMessageUseCase = com.browntowndev.enclave.application.usecase.chat.UpdateChatMessageUseCase(FakeChatPort()),
+                requestTurnCancelUseCase = com.browntowndev.enclave.application.usecase.chat.RequestTurnCancelUseCase(turnSessionRegistry),
+                reconcileDeadTurnsUseCase = com.browntowndev.enclave.application.usecase.chat.ReconcileDeadTurnsUseCase(FakeChatPort(), turnSessionRegistry),
                 errorHandler = FakeViewModelErrorHandler(),
                 savedStateHandle = savedStateHandle,
                 stopPipelineUseCase = com.browntowndev.enclave.application.usecase.inference.StopPipelineUseCase(FakePipelineExecutorPort()),

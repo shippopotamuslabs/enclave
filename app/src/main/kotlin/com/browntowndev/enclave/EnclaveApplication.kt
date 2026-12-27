@@ -6,6 +6,7 @@ import androidx.work.Configuration
 import coil3.ImageLoader
 import com.browntowndev.enclave.app.telemetry.OtelSdkInitializer
 import com.browntowndev.enclave.application.usecase.cac.ScheduleCacIdleSessionCheckUseCase
+import com.browntowndev.enclave.application.usecase.chat.ReconcileDeadTurnsUseCase
 import com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase
 import com.browntowndev.enclave.application.usecase.settings.LegacyThinkingSlotMigrationOutcome
 import com.browntowndev.enclave.application.usecase.settings.MigrateLegacyThinkingSlotUseCase
@@ -46,6 +47,8 @@ class EnclaveApplication :
         fun scheduleTelemetryUploadUseCase(): ScheduleTelemetryUploadUseCase
 
         fun scheduleCacIdleSessionCheckUseCase(): ScheduleCacIdleSessionCheckUseCase
+
+        fun reconcileDeadTurnsUseCase(): ReconcileDeadTurnsUseCase
 
         fun observeCloudSyncGateUseCase(): ObserveCloudSyncGateUseCase
 
@@ -147,6 +150,20 @@ class EnclaveApplication :
                     loggingPort.warning(
                         "EnclaveApplication",
                         "Legacy THINKING slot migration failed; will retry next launch: ${throwable.message}",
+                    )
+                }
+        }
+
+        // ENC-1194 slice E: persist terminal state for dead turns found
+        // at startup. Registry emptiness decides; a failure is logged
+        // and startup continues, and the next launch (or chat open)
+        // retries the reconciliation.
+        applicationScope.launch {
+            suspendRunCatching { entryPoint.reconcileDeadTurnsUseCase()() }
+                .onFailure { throwable ->
+                    loggingPort.warning(
+                        "EnclaveApplication",
+                        "Dead-turn reconciliation failed; will retry next launch: ${throwable.message}",
                     )
                 }
         }

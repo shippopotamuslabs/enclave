@@ -33,6 +33,7 @@ import org.junit.jupiter.api.extension.RegisterExtension
 @OptIn(ExperimentalCoroutinesApi::class)
 @DisplayName("InferenceOrchestrator navigation detach")
 class InferenceOrchestratorNavigationDetachTest {
+    private val turnSessionRegistry = com.browntowndev.enclave.application.usecase.chat.TurnSessionRegistry()
     private val testDispatcher = StandardTestDispatcher()
 
     @RegisterExtension
@@ -60,7 +61,8 @@ class InferenceOrchestratorNavigationDetachTest {
                 settingsUseCases = settingsUseCases,
                 cancelInferenceUseCase = cancelInferenceUseCase,
                 activeChatTurnSnapshotUseCase = com.browntowndev.enclave.application.usecase.inference.ActiveChatTurnSnapshotUseCase(FakeActiveChatTurnSnapshotPort()),
-                updateChatMessageUseCase = com.browntowndev.enclave.application.usecase.chat.UpdateChatMessageUseCase(FakeChatPort()),
+                requestTurnCancelUseCase = com.browntowndev.enclave.application.usecase.chat.RequestTurnCancelUseCase(turnSessionRegistry),
+                reconcileDeadTurnsUseCase = com.browntowndev.enclave.application.usecase.chat.ReconcileDeadTurnsUseCase(FakeChatPort(), turnSessionRegistry),
                 errorHandler = errorHandler,
                 savedStateHandle = SavedStateHandle(),
                 stopPipelineUseCase = com.browntowndev.enclave.application.usecase.inference.StopPipelineUseCase(FakePipelineExecutorPort()),

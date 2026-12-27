@@ -369,9 +369,6 @@ class FakeChatPort(
 
     override suspend fun updateArtifactExportPreference(artifactId: String, format: MimeType) = Unit
 
-    override suspend fun getIncompleteCouncilMessages(chatId: ChatId): List<Message> =
-        messagesState.value.filter { it.chatId == chatId && it.messageState == MessageState.PROCESSING }
-
     override suspend fun deleteChat(chatId: ChatId) {
         deleteFailure?.let { throw it }
         deleteCalls += chatId

@@ -17,7 +17,6 @@ class FakePipelineExecutor : PipelineExecutorPort {
     var shouldThrow: Throwable? = null
     var executePipelineCalled = false
     var stopPipelineCalled = false
-    var resumeFromStateCalled = false
     var lastChatId: String? = null
     var lastUserMessage: String? = null
     var lastPipelineId: String? = null
@@ -47,19 +46,6 @@ class FakePipelineExecutor : PipelineExecutorPort {
     override suspend fun stopPipeline(pipelineId: String) {
         stopPipelineCalled = true
         lastPipelineId = pipelineId
-    }
-
-    override suspend fun resumeFromState(
-        chatId: String,
-        pipelineId: String,
-        onComplete: () -> Unit,
-        onError: (Throwable) -> Unit,
-    ): Flow<MessageGenerationState> {
-        resumeFromStateCalled = true
-        lastChatId = chatId
-        lastPipelineId = pipelineId
-
-        return executePipeline(chatId, "")
     }
 
     /**
@@ -188,7 +174,6 @@ class FakePipelineExecutor : PipelineExecutorPort {
         shouldThrow = null
         executePipelineCalled = false
         stopPipelineCalled = false
-        resumeFromStateCalled = false
         lastChatId = null
         lastUserMessage = null
         lastPipelineId = null

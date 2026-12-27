@@ -28,17 +28,12 @@ fun ChatViewModel.stopGeneration() {
         return
     }
     val activeTurnKey = activeTurnKeyFlow.value ?: currentUiState.activeTurnKeyFromIndicator()
-    val finalContent =
-        activeTurnKey
-            ?.let { key ->
-                activeTurnSnapshotStateFlow.value.snapshot
-                    ?.messages
-                    ?.get(key.assistantMessageId)
-            }?.content
+    // Signal only (ENC-1194 slice E): the owning session persists the
+    // final content itself. The indicator fallback above keeps key
+    // resolution working during the DB-lag window.
     inferenceOrchestrator.stopInference(
         scope = vmScope,
         activeTurnKey = activeTurnKey,
-        finalContent = finalContent,
     )
     toolExecutionBannerCoordinator.clearBanner()
 }

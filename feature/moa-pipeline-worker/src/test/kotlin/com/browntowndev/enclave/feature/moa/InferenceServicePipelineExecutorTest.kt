@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.feature.moa
 
 import com.browntowndev.enclave.application.usecase.inference.ClearPipelineStateUseCase
-import com.browntowndev.enclave.application.usecase.inference.GetPipelineStateUseCase
 import com.browntowndev.enclave.application.usecase.inference.InferenceEventBus
 import com.browntowndev.enclave.application.usecase.inference.SerializePipelineStateUseCase
 import com.browntowndev.enclave.core.testing.FakePipelineStatePort
@@ -39,7 +38,6 @@ class InferenceServicePipelineExecutorTest {
             InferenceServicePipelineExecutor(
                 serviceStarter = serviceStarter,
                 clearPipelineStateUseCase = ClearPipelineStateUseCase(pipelineStateRepository),
-                getPipelineStateUseCase = GetPipelineStateUseCase(pipelineStateRepository),
                 inferenceEventBus = inferenceEventBus,
                 serializePipelineStateUseCase = SerializePipelineStateUseCase(FakePipelineStateSerializer()),
             )

@@ -31,9 +31,6 @@ class FakeChatPort : ChatPort {
 
     private val messagesFlows = mutableMapOf<ChatId, MutableStateFlow<List<Message>>>()
 
-    // Track incomplete crew messages for testing
-    private var incompleteCrewMessages: List<Message> = emptyList()
-
     // For getAllChats and togglePinStatus tests
     private val _chatsFlow = MutableStateFlow<List<Chat>>(emptyList())
     private val pinnedChats = mutableMapOf<ChatId, Boolean>()
@@ -53,10 +50,6 @@ class FakeChatPort : ChatPort {
             _chatsFlow.value.map { chat ->
                 if (chat.id == chatId) chat.copy(pinned = !current) else chat
             }
-    }
-
-    fun setIncompleteCouncilMessages(messages: List<Message>) {
-        incompleteCrewMessages = messages
     }
 
     override fun getMessagesForChat(chatId: ChatId): Flow<List<Message>> = messagesFlows.getOrPut(chatId) { MutableStateFlow(emptyList()) }
@@ -167,20 +160,6 @@ class FakeChatPort : ChatPort {
         persistedMessageData.clear()
         deletedChatIdStorage.clear()
         deleteChatFailure = null
-    }
-
-    /**
-     * Returns messages that have incomplete state (PROCESSING, THINKING, or GENERATING)
-     * for COUNCIL pipeline resume.
-     * This is the new behavior being tested.
-     */
-    override suspend fun getIncompleteCouncilMessages(chatId: ChatId): List<Message> {
-        val messages = messagesFlows[chatId]?.value ?: return emptyList()
-        return messages.filter { message ->
-            message.messageState == MessageState.PROCESSING ||
-                message.messageState == MessageState.THINKING ||
-                message.messageState == MessageState.GENERATING
-        }
     }
 
     private val deletedChatIdStorage = mutableListOf<ChatId>()

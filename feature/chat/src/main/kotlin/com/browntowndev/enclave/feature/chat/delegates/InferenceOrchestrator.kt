@@ -13,7 +13,6 @@ import com.browntowndev.enclave.domain.model.chat.ChatResponseMode
 import com.browntowndev.enclave.domain.model.chat.FileAttachment
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
-import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.error.ActiveModelConfigurationDecryptException
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.domain.util.ChatTurnTiming
@@ -21,7 +20,8 @@ import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
 import com.browntowndev.enclave.domain.model.chat.SubmitPromptRequest
 import com.browntowndev.enclave.domain.model.chat.UserPromptResult
 import com.browntowndev.enclave.application.qualifier.ApplicationScope
-import com.browntowndev.enclave.application.usecase.chat.UpdateChatMessageUseCase
+import com.browntowndev.enclave.application.usecase.chat.ReconcileDeadTurnsUseCase
+import com.browntowndev.enclave.application.usecase.chat.RequestTurnCancelUseCase
 import com.browntowndev.enclave.application.usecase.inference.ActiveChatTurnSnapshotUseCase
 import com.browntowndev.enclave.application.usecase.inference.CancelInferenceUseCase
 import com.browntowndev.enclave.application.usecase.inference.StopPipelineUseCase
@@ -81,7 +81,8 @@ open class InferenceOrchestrator
         private val settingsUseCases: SettingsUseCases,
         private val cancelInferenceUseCase: CancelInferenceUseCase,
         private val activeChatTurnSnapshotUseCase: ActiveChatTurnSnapshotUseCase,
-        private val updateChatMessageUseCase: UpdateChatMessageUseCase,
+        private val requestTurnCancelUseCase: RequestTurnCancelUseCase,
+        private val reconcileDeadTurnsUseCase: ReconcileDeadTurnsUseCase,
         private val errorHandler: ViewModelErrorHandler,
         private val savedStateHandle: SavedStateHandle,
         private val stopPipelineUseCase: StopPipelineUseCase,
@@ -313,7 +314,6 @@ open class InferenceOrchestrator
         fun stopInference(
             scope: CoroutineScope,
             activeTurnKey: ActiveChatTurnKey? = null,
-            finalContent: String? = null,
         ) {
             cancelActiveInferenceJob()
             cancelInferenceUseCase()
@@ -327,11 +327,11 @@ open class InferenceOrchestrator
                         classification = FailureClassification.EXPECTED,
                     ),
                 ) {
-                    if (!finalContent.isNullOrBlank()) {
-                        updateChatMessageUseCase.updateMessageContent(it.assistantMessageId, finalContent)
-                    }
-                    updateChatMessageUseCase.updateMessageState(it.assistantMessageId, MessageState.COMPLETE)
-                    activeChatTurnSnapshotUseCase.clear(it)
+                    // Signal only (ENC-1194 slice E): the owning session
+                    // performs the terminal transition, persist, and
+                    // publish. No live session means no DB write here;
+                    // the reconciler owns dead rows.
+                    requestTurnCancelUseCase(it)
                 }
             }
         }
@@ -375,6 +375,18 @@ open class InferenceOrchestrator
             if (navChatId == null) return
             if (_currentChatId.value == navChatId) return
             _currentChatId.value = navChatId
+            // Chat open (ENC-1194 slice E): persist terminal state for
+            // dead turns in this chat. Live sessions are never touched.
+            applicationScope.launch(
+                errorHandler.coroutineExceptionHandler(
+                    "chat.deadTurns.reconcile",
+                    "Failed to reconcile dead turns",
+                    "Could not finish reconciling this chat. Please try again.",
+                    classification = FailureClassification.EXPECTED,
+                ),
+            ) {
+                reconcileDeadTurnsUseCase(navChatId)
+            }
         }
 
         fun createNewChat() {

@@ -35,21 +35,4 @@ interface PipelineExecutorPort {
      * @param pipelineId The unique identifier of the pipeline to stop
      */
     suspend fun stopPipeline(pipelineId: String)
-
-    /**
-     * Resumes an inference pipeline from a saved state.
-     * Used after app restart to continue an interrupted COUNCIL conversation.
-     *
-     * @param chatId The chat ID to resume inference for
-     * @param pipelineId The unique identifier for this pipeline instance
-     * @param onComplete Callback invoked when inference completes (success or failure)
-     * @param onError Callback invoked on error conditions
-     * @return A Flow emitting MessageGenerationState updates
-     */
-    suspend fun resumeFromState(
-        chatId: String,
-        pipelineId: String,
-        onComplete: () -> Unit = {},
-        onError: (Throwable) -> Unit = {},
-    ): Flow<MessageGenerationState>
 }
