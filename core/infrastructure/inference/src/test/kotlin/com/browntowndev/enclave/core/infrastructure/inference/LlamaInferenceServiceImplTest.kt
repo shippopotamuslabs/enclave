@@ -238,7 +238,7 @@ class LlamaInferenceServiceImplTest {
                     GenerationEvent.Completed("Assistant text"),
                 )
             val lifecycleEvents = mutableListOf<InferenceEvent>()
-            val service = createService(ModelType.FAST)
+            val service = createService(ModelType.DEFAULT)
 
             service.completeSingleTurn(
                 sessionMessages =
@@ -250,7 +250,7 @@ class LlamaInferenceServiceImplTest {
                 allowToolCall = false,
                 onTextToken = {},
                 onThinkingToken = {},
-                options = GenerationOptions(reasoningBudget = 2048, modelType = ModelType.FAST),
+                options = GenerationOptions(reasoningBudget = 2048, modelType = ModelType.DEFAULT),
                 onLifecycleEvent = { lifecycleEvents += it },
             )
 
@@ -280,7 +280,7 @@ class LlamaInferenceServiceImplTest {
                 }
             val thinkingTokens = mutableListOf<String>()
             val textTokens = mutableListOf<String>()
-            val service = createService(ModelType.FAST)
+            val service = createService(ModelType.DEFAULT)
 
             service.completeSingleTurn(
                 sessionMessages =
@@ -292,7 +292,7 @@ class LlamaInferenceServiceImplTest {
                 allowToolCall = false,
                 onTextToken = { textTokens += it },
                 onThinkingToken = { thinkingTokens += it },
-                options = GenerationOptions(reasoningBudget = 2048, modelType = ModelType.FAST),
+                options = GenerationOptions(reasoningBudget = 2048, modelType = ModelType.DEFAULT),
             )
 
             assertEquals(listOf("reasoning"), thinkingTokens)
@@ -306,7 +306,7 @@ class LlamaInferenceServiceImplTest {
                 flowOf(
                     GenerationEvent.Completed("Assistant text"),
                 )
-            val service = createService(ModelType.FAST)
+            val service = createService(ModelType.DEFAULT)
             val budgetContent =
                 "<system_context>\nTool budget: 3/50 used (47 remaining). Tools enabled.\n</system_context>"
 
@@ -326,7 +326,7 @@ class LlamaInferenceServiceImplTest {
                 allowToolCall = false,
                 onTextToken = {},
                 onThinkingToken = {},
-                options = GenerationOptions(reasoningBudget = 0, modelType = ModelType.FAST),
+                options = GenerationOptions(reasoningBudget = 0, modelType = ModelType.DEFAULT),
             )
 
             assertTrue(engineFake.setHistoryCalls.isNotEmpty())
@@ -345,7 +345,7 @@ class LlamaInferenceServiceImplTest {
                 flowOf(
                     GenerationEvent.Completed("Assistant text"),
                 )
-            val service = createService(ModelType.FAST)
+            val service = createService(ModelType.DEFAULT)
 
             val result =
                 service.completeSingleTurn(
@@ -359,7 +359,7 @@ class LlamaInferenceServiceImplTest {
                     allowToolCall = false,
                     onTextToken = {},
                     onThinkingToken = {},
-                    options = GenerationOptions(reasoningBudget = 0, modelType = ModelType.FAST),
+                    options = GenerationOptions(reasoningBudget = 0, modelType = ModelType.DEFAULT),
                 )
 
             assertTrue(engineFake.setHistoryCalls.isNotEmpty())
@@ -378,8 +378,8 @@ class LlamaInferenceServiceImplTest {
     fun `completeSingleTurn enables continuation only for a valid append-only transcript`() =
         runTest {
             engineFake.generateWithOptionsResult = flowOf(GenerationEvent.Completed("Assistant text"))
-            val service = createService(ModelType.FAST)
-            val baseOptions = GenerationOptions(reasoningBudget = 0, modelType = ModelType.FAST, transcriptRevision = 1L)
+            val service = createService(ModelType.DEFAULT)
+            val baseOptions = GenerationOptions(reasoningBudget = 0, modelType = ModelType.DEFAULT, transcriptRevision = 1L)
             val transcripts =
                 (1..7).map { count ->
                     (1..count).map { index ->
@@ -417,8 +417,8 @@ class LlamaInferenceServiceImplTest {
     fun `completeSingleTurn preserves injected sidecars in the continuation prefix`() =
         runTest {
             engineFake.generateWithOptionsResult = flowOf(GenerationEvent.Completed("Assistant text"))
-            val service = createService(ModelType.FAST)
-            val options = GenerationOptions(reasoningBudget = 0, modelType = ModelType.FAST, transcriptRevision = 7L)
+            val service = createService(ModelType.DEFAULT)
+            val options = GenerationOptions(reasoningBudget = 0, modelType = ModelType.DEFAULT, transcriptRevision = 7L)
             val firstTurn = listOf(AgentLoopMessage(id = "u1", role = Role.USER, content = "First question"))
             val secondTurn =
                 firstTurn +
@@ -451,8 +451,8 @@ class LlamaInferenceServiceImplTest {
                     flowOf(GenerationEvent.Completed("Recovered answer")),
                 ),
             )
-            val service = createService(ModelType.FAST)
-            val options = GenerationOptions(reasoningBudget = 0, modelType = ModelType.FAST, transcriptRevision = 9L)
+            val service = createService(ModelType.DEFAULT)
+            val options = GenerationOptions(reasoningBudget = 0, modelType = ModelType.DEFAULT, transcriptRevision = 9L)
             val firstTurn = listOf(AgentLoopMessage(id = "u1", role = Role.USER, content = "First"))
             val secondTurn = firstTurn + AgentLoopMessage(id = "u2", role = Role.USER, content = "Second")
             val thirdTurn = secondTurn + AgentLoopMessage(id = "u3", role = Role.USER, content = "Third")
@@ -472,7 +472,7 @@ class LlamaInferenceServiceImplTest {
         runTest {
             engineFake.generateWithOptionsResult =
                 flowOf(GenerationEvent.Completed("Assistant text"))
-            val service = createService(ModelType.FAST)
+            val service = createService(ModelType.DEFAULT)
 
             val sessionMessages = listOf(
                 // 1. SystemPrompt
@@ -508,7 +508,7 @@ class LlamaInferenceServiceImplTest {
                 allowToolCall = false,
                 onTextToken = {},
                 onThinkingToken = {},
-                options = GenerationOptions(reasoningBudget = 0, modelType = ModelType.FAST),
+                options = GenerationOptions(reasoningBudget = 0, modelType = ModelType.DEFAULT),
             )
 
             assertTrue(engineFake.setHistoryCalls.isNotEmpty())
@@ -897,7 +897,7 @@ class LlamaInferenceServiceImplTest {
     }
 
     private fun createService(
-        modelType: ModelType = ModelType.FAST,
+        modelType: ModelType = ModelType.DEFAULT,
         turnSteerFeed: CloudTurnSteerFeed? = null,
         emitOperationOutcome: EmitOperationOutcomeUseCase? = null,
         telemetrySupport: com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTelemetrySupport? = null,
@@ -962,7 +962,7 @@ class LlamaInferenceServiceImplTest {
             options =
                 GenerationOptions(
                     reasoningBudget = 0,
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                     transcriptRevision = 1L,
                     chatId = chatId,
                     assistantMessageId = assistantId,

@@ -11,7 +11,7 @@ interface DefaultModelsDao {
     @Query("SELECT * FROM default_models WHERE model_type = :modelType AND deleted = 0")
     suspend fun getDefault(modelType: ModelType): DefaultModelEntity?
 
-    @Query("SELECT * FROM default_models WHERE deleted = 0")
+    @Query("SELECT * FROM default_models WHERE deleted = 0 AND model_type NOT IN ('fast', 'thinking')")
     fun observeAll(): Flow<List<DefaultModelEntity>>
 
     @Query(
@@ -50,12 +50,12 @@ interface DefaultModelsDao {
         LEFT JOIN tts_providers tp ON dm.tts_provider_id = tp.id
         LEFT JOIN media_providers mp ON dm.media_provider_id = mp.id
         LEFT JOIN live_voice_providers lvp ON dm.live_voice_provider_id = lvp.id
-        WHERE dm.deleted = 0
+        WHERE dm.deleted = 0 AND dm.model_type NOT IN ('fast', 'thinking')
     """,
     )
     fun observeAllWithDetails(): Flow<List<DefaultModelAssignmentView>>
 
-    @Query("SELECT * FROM default_models WHERE deleted = 0")
+    @Query("SELECT * FROM default_models WHERE deleted = 0 AND model_type NOT IN ('fast', 'thinking')")
     suspend fun getAll(): List<DefaultModelEntity>
 
     @Upsert
@@ -70,10 +70,10 @@ interface DefaultModelsDao {
     @Query("DELETE FROM default_models WHERE model_type IN (:modelTypes) AND deleted = 1")
     suspend fun purgeDeleted(modelTypes: List<ModelType>)
 
-    @Query("UPDATE default_models SET pending_sync = 2 WHERE pending_sync = 1")
+    @Query("UPDATE default_models SET pending_sync = 2 WHERE pending_sync = 1 AND model_type NOT IN ('fast', 'thinking')")
     suspend fun claimPending()
 
-    @Query("SELECT * FROM default_models WHERE pending_sync = 2")
+    @Query("SELECT * FROM default_models WHERE pending_sync = 2 AND model_type NOT IN ('fast', 'thinking')")
     suspend fun getClaimedForSync(): List<DefaultModelEntity>
 
     @Query("UPDATE default_models SET pending_sync = 0 WHERE model_type IN (:modelTypes) AND pending_sync = 2")

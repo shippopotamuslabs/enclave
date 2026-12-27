@@ -208,14 +208,17 @@ class ChatInferenceServiceTest {
         testDispatcher.scheduler.advanceUntilIdle()
     }
 
-    private fun startIntent(userHasImage: Boolean = false): Intent =
+    private fun startIntent(
+        userHasImage: Boolean = false,
+        modelTypeName: String = ModelType.DEFAULT.name,
+    ): Intent =
         Intent(ChatInferenceService.ACTION_START).apply {
             putExtra(ChatInferenceService.EXTRA_PROMPT, "test-prompt")
             putExtra(ChatInferenceService.EXTRA_USER_MESSAGE_ID, "u1")
             putExtra(ChatInferenceService.EXTRA_ASSISTANT_MESSAGE_ID, "a1")
             putExtra(ChatInferenceService.EXTRA_CHAT_ID, "chat-1")
             putExtra(ChatInferenceService.EXTRA_USER_HAS_IMAGE, userHasImage)
-            putExtra(ChatInferenceService.EXTRA_MODEL_TYPE, ModelType.DEFAULT.name)
+            putExtra(ChatInferenceService.EXTRA_MODEL_TYPE, modelTypeName)
         }
 
     private fun processLifecycleRegistry(): LifecycleRegistry = ProcessLifecycleOwner.get().lifecycle as LifecycleRegistry
@@ -364,9 +367,9 @@ class ChatInferenceServiceTest {
         runTest(testDispatcher) {
             llm.eventsToEmit =
                 listOf(
-                    InferenceEvent.Thinking("Thinking chunk", ModelType.FAST),
-                    InferenceEvent.PartialResponse("Response text", ModelType.FAST),
-                    InferenceEvent.Finished(ModelType.FAST),
+                    InferenceEvent.Thinking("Thinking chunk", ModelType.DEFAULT),
+                    InferenceEvent.PartialResponse("Response text", ModelType.DEFAULT),
+                    InferenceEvent.Finished(ModelType.DEFAULT),
                 )
 
             service.onStartCommand(startIntent(), 0, 1)
@@ -395,7 +398,7 @@ class ChatInferenceServiceTest {
         runTest(testDispatcher) {
             inferenceFactory.invocationFailure =
                 ActiveModelConfigurationDecryptException(
-                    ModelType.FAST,
+                    ModelType.DEFAULT,
                     "Decrypt key error",
                 )
 
@@ -421,7 +424,7 @@ class ChatInferenceServiceTest {
             inferenceFactory.onEntered = { blockStarted.complete(Unit) }
             llm.promptFlowOverride =
                 flow {
-                    emit(InferenceEvent.PartialResponse("partial", ModelType.FAST))
+                    emit(InferenceEvent.PartialResponse("partial", ModelType.DEFAULT))
                     awaitCancellation()
                 }
 
@@ -446,7 +449,7 @@ class ChatInferenceServiceTest {
         runTest(testDispatcher) {
             llm.promptFlowOverride =
                 flow {
-                    emit(InferenceEvent.PartialResponse("partial", ModelType.FAST))
+                    emit(InferenceEvent.PartialResponse("partial", ModelType.DEFAULT))
                     // Stream completes with no Finished/Failed event.
                 }
 
@@ -472,7 +475,7 @@ class ChatInferenceServiceTest {
         runTest(testDispatcher) {
             llm.promptFlowOverride =
                 flow {
-                    emit(InferenceEvent.PartialResponse("partial", ModelType.FAST))
+                    emit(InferenceEvent.PartialResponse("partial", ModelType.DEFAULT))
                     throw FatalTestError(1)
                 }
 
@@ -486,5 +489,33 @@ class ChatInferenceServiceTest {
                 loggingPort.errorCalls.any { it.message == "Unknown chat turn failure Reference: $settledCorrelationId" },
                 "expected the service log to carry the settled correlationId; errors=${loggingPort.errorCalls}",
             )
+        }
+
+    @Test
+    @DisplayName("ENC-1274: unknown EXTRA_MODEL_TYPE falls back to DEFAULT without crashing")
+    fun unknownModelTypeExtraFallsBackToDefault() =
+        runTest(testDispatcher) {
+            service.onStartCommand(startIntent(modelTypeName = "UNKNOWN_SLOT"), 0, 1)
+            advanceUntilIdle()
+
+            assertTrue(
+                ModelType.DEFAULT in activeModelProvider.requestedModelTypes,
+                "expected fallback to DEFAULT; requested=${activeModelProvider.requestedModelTypes}",
+            )
+            assertEquals(1, assistantSnapshots().count { it.isComplete })
+        }
+
+    @Test
+    @DisplayName("ENC-1274: valid EXTRA_MODEL_TYPE decodes exactly")
+    fun validModelTypeExtraDecodesExactly() =
+        runTest(testDispatcher) {
+            service.onStartCommand(startIntent(modelTypeName = ModelType.MAIN.name), 0, 1)
+            advanceUntilIdle()
+
+            assertTrue(
+                ModelType.MAIN in activeModelProvider.requestedModelTypes,
+                "expected MAIN; requested=${activeModelProvider.requestedModelTypes}",
+            )
+            assertEquals(1, assistantSnapshots().count { it.isComplete })
         }
 }

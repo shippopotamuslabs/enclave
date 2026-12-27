@@ -36,7 +36,7 @@ class GetModelDisplayNameUseCaseTest {
 
             assertEquals(
                 ModelDisplayNameResult.Resolved("Gemma 4 E4B", ModelSource.ON_DEVICE),
-                useCase(ModelType.FAST),
+                useCase(ModelType.DEFAULT),
             )
         }
 
@@ -62,7 +62,7 @@ class GetModelDisplayNameUseCaseTest {
 
             assertEquals(
                 ModelDisplayNameResult.Resolved("GPT-4o", ModelSource.API),
-                useCase(ModelType.FAST),
+                useCase(ModelType.DEFAULT),
             )
         }
 
@@ -89,7 +89,7 @@ class GetModelDisplayNameUseCaseTest {
 
             assertEquals(
                 ModelDisplayNameResult.Resolved("Cloud Model", ModelSource.PROVIDED),
-                useCase(ModelType.FAST),
+                useCase(ModelType.DEFAULT),
             )
         }
 
@@ -100,7 +100,7 @@ class GetModelDisplayNameUseCaseTest {
 
             assertEquals(
                 ModelDisplayNameResult.Resolved(""),
-                useCase(ModelType.FAST),
+                useCase(ModelType.DEFAULT),
             )
         }
 
@@ -108,8 +108,8 @@ class GetModelDisplayNameUseCaseTest {
     fun `returns decrypt failed branch instead of propagating exception`() =
         runTest {
             activeModelProvider.failure =
-                ActiveModelConfigurationDecryptException(ModelType.FAST)
+                ActiveModelConfigurationDecryptException(ModelType.DEFAULT)
 
-            assertEquals(ModelDisplayNameResult.DecryptFailed, useCase(ModelType.FAST))
+            assertEquals(ModelDisplayNameResult.DecryptFailed, useCase(ModelType.DEFAULT))
         }
 }

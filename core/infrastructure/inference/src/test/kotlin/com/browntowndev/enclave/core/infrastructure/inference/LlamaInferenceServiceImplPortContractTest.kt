@@ -120,7 +120,7 @@ class LlamaInferenceServiceImplPortContractTest {
             localModelRepository = localModelRepository,
             activeModelProvider = activeModelProvider,
             files = FakeLlamaInferenceFiles(),
-            modelType = ModelType.FAST,
+            modelType = ModelType.DEFAULT,
             toolEnvelopeParserPort = fakePort,
             toolStreamGatePort = FakeToolStreamGatePort(),
             modelIntegrityVerifier = com.browntowndev.enclave.core.testing.FakeModelFileIntegrityVerifier(),
@@ -170,7 +170,7 @@ class LlamaInferenceServiceImplPortContractTest {
                     allowToolCall = true,
                     onTextToken = {},
                     onThinkingToken = {},
-                    options = GenerationOptions(reasoningBudget = 0, modelType = ModelType.FAST),
+                    options = GenerationOptions(reasoningBudget = 0, modelType = ModelType.DEFAULT),
                 )
 
             assertEquals(placeholder, result.assistantText)
@@ -203,7 +203,7 @@ class LlamaInferenceServiceImplPortContractTest {
                     allowToolCall = true,
                     onTextToken = {},
                     onThinkingToken = {},
-                    options = GenerationOptions(reasoningBudget = 0, modelType = ModelType.FAST),
+                    options = GenerationOptions(reasoningBudget = 0, modelType = ModelType.DEFAULT),
                 )
 
             assertEquals(AgentFinishReason.Stop, result.finishReason)
@@ -244,7 +244,7 @@ class LlamaInferenceServiceImplPortContractTest {
                     allowToolCall = true,
                     onTextToken = {},
                     onThinkingToken = {},
-                    options = GenerationOptions(reasoningBudget = 0, modelType = ModelType.FAST),
+                    options = GenerationOptions(reasoningBudget = 0, modelType = ModelType.DEFAULT),
                 )
 
             assertEquals(malformed, result.assistantText)

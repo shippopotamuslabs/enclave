@@ -245,7 +245,7 @@ class EnabledModelsUiStateTest {
                 defaultModels =
                     listOf(
                         DefaultModelAssignment(
-                            modelType = ModelType.FAST,
+                            modelType = ModelType.DEFAULT,
                             source = ModelSource.PROVIDED,
                             providedModelId = "openai/gpt-5",
                         ),
@@ -371,7 +371,7 @@ class EnabledModelsUiStateTest {
                 defaultModels =
                     listOf(
                         DefaultModelAssignment(
-                            modelType = ModelType.FAST,
+                            modelType = ModelType.DEFAULT,
                             source = null,
                             localConfigId =
                                 com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId("loc-1"),

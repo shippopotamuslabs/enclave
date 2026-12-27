@@ -50,7 +50,7 @@ class SyncLocalModelRegistryUseCaseTest {
                         topK = 40,
                         repetitionPenalty = 1.1,
                         systemPrompt = "",
-                        defaultAssignments = listOf(ModelType.FAST),
+                        defaultAssignments = listOf(ModelType.DEFAULT),
                     ),
                 ),
         )
@@ -81,10 +81,10 @@ class SyncLocalModelRegistryUseCaseTest {
         runTest {
             val (useCase, defaultModelPort) = build(LocalEnabledModelsState())
 
-            val resolved = useCase(ModelType.FAST, asset(), assignAsDefault = true)
+            val resolved = useCase(ModelType.DEFAULT, asset(), assignAsDefault = true)
 
             assertEquals(configId, resolved.selectedConfig.id)
-            assertEquals(configId, defaultModelPort.getDefault(ModelType.FAST)?.localConfigId)
+            assertEquals(configId, defaultModelPort.getDefault(ModelType.DEFAULT)?.localConfigId)
         }
 
     @Test
@@ -95,9 +95,9 @@ class SyncLocalModelRegistryUseCaseTest {
                     LocalEnabledModelsState(enabledConfigIds = setOf("loc-other"), isSeeded = true),
                 )
 
-            val resolved = useCase(ModelType.FAST, asset(), assignAsDefault = true)
+            val resolved = useCase(ModelType.DEFAULT, asset(), assignAsDefault = true)
 
             assertEquals(configId, resolved.selectedConfig.id)
-            assertNull(defaultModelPort.getDefault(ModelType.FAST)?.localConfigId)
+            assertNull(defaultModelPort.getDefault(ModelType.DEFAULT)?.localConfigId)
         }
 }

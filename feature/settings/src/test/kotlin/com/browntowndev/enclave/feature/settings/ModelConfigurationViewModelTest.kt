@@ -456,7 +456,7 @@ class ModelConfigurationViewModelTest {
         enabledModelsDefaultPort.emitDefaults(
             listOf(
                 DefaultModelAssignment(
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                     source = ModelSource.PROVIDED,
                     providedModelId = "openai/gpt-5",
                 ),

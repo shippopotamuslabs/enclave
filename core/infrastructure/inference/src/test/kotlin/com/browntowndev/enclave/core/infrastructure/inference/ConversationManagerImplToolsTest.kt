@@ -249,7 +249,7 @@ class ConversationManagerImplToolsTest {
                     toolName = "web_search",
                     argumentsJson = "{\"query\":\"test\"}",
                     provider = "LITERT",
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
 
             val result = manager.executeToolSafelyForTest(request)
@@ -375,7 +375,7 @@ class ConversationManagerImplToolsTest {
 
     private fun createToolContext(requestId: Int = cancellationGate.currentRequestId()): LiteRtToolContext =
         LiteRtToolContext(
-            modelType = ModelType.FAST,
+            modelType = ModelType.DEFAULT,
             chatId = ChatId("chat-1"),
             userMessageId = MessageId("msg-1"),
             toolLoop = toolLoop,

@@ -9,7 +9,6 @@ import androidx.room.InvalidationTracker
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.work.WorkManager
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
-import com.browntowndev.enclave.application.usecase.settings.CaptureLegacyThinkingTargetUseCase
 import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.infrastructure.data.inertWorkManager
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsDao
@@ -616,7 +615,6 @@ internal fun testSyncContext(
     purgeInProgress: AtomicBoolean = AtomicBoolean(false),
     searchToolSettingsSyncQueue: SearchToolSettingsSyncQueue? = null,
     settingsRepository: SettingsRepositoryImpl? = null,
-    legacyThinkingCapture: CaptureLegacyThinkingTargetUseCase? = null,
 ): FirestoreSyncContext =
     FirestoreSyncContext(
         firestore = firestore,
@@ -633,5 +631,4 @@ internal fun testSyncContext(
         purgeInProgress = purgeInProgress,
         searchToolSettingsSyncQueue = searchToolSettingsSyncQueue,
         settingsRepository = settingsRepository,
-        legacyThinkingCapture = legacyThinkingCapture,
     )

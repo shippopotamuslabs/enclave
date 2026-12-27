@@ -104,7 +104,7 @@ class TeardownLoggingTest {
             // When: getConversation is called
             assertThrows(RuntimeException::class.java) {
                 runBlocking {
-                    manager.getConversation(ModelType.FAST, null, onLoadingStarted = {})
+                    manager.getConversation(ModelType.DEFAULT, null, onLoadingStarted = {})
                 }
             }
 
@@ -133,7 +133,7 @@ class TeardownLoggingTest {
             val exception =
                 assertThrows(RuntimeException::class.java) {
                     runBlocking {
-                        manager.getConversation(ModelType.FAST, null, onLoadingStarted = {})
+                        manager.getConversation(ModelType.DEFAULT, null, onLoadingStarted = {})
                     }
                 }
 
@@ -163,7 +163,7 @@ class TeardownLoggingTest {
                     nativeToolTurnsProvider = fakeManager,
                     processThinkingTokens = ProcessThinkingTokensUseCase(),
                     toolExecutionEventPort = FakeToolExecutionEventPort(),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                     loggingPort = loggingPort,
                 )
 
@@ -178,7 +178,7 @@ class TeardownLoggingTest {
             service
                 .sendPrompt(
                     prompt = "test",
-                    options = GenerationOptions(reasoningBudget = 0, modelType = ModelType.FAST),
+                    options = GenerationOptions(reasoningBudget = 0, modelType = ModelType.DEFAULT),
                     closeConversation = false,
                 ).test {
                     // Flow will eventually emit an error event and then finish

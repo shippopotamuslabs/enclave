@@ -226,7 +226,7 @@ class ChatMessageProjectorTest {
                         newAssistantId to
                             MessageSnapshot(
                                 messageId = newAssistantId,
-                                modelType = ModelType.THINKING,
+                                modelType = ModelType.DEFAULT,
                                 content = "",
                                 thinkingRaw = "planning",
                                 messageState = MessageState.THINKING,
@@ -372,7 +372,7 @@ class ChatMessageProjectorTest {
                         assistantId to
                             MessageSnapshot(
                                 messageId = assistantId,
-                                modelType = ModelType.FAST,
+                                modelType = ModelType.DEFAULT,
                                 content = "Here are your docs",
                                 thinkingRaw = "",
                                 messageState = MessageState.COMPLETE,

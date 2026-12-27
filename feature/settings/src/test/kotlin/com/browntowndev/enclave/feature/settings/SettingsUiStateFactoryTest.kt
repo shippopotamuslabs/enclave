@@ -232,12 +232,8 @@ class SettingsUiStateFactoryTest {
                 defaultModels =
                     listOf(
                         DefaultModelAssignment(
-                            modelType = ModelType.FAST,
+                            modelType = ModelType.DEFAULT,
                             displayName = "Legacy Fast",
-                        ),
-                        DefaultModelAssignment(
-                            modelType = ModelType.THINKING,
-                            displayName = "Legacy Thinking",
                         ),
                         DefaultModelAssignment(
                             modelType = ModelType.DRAFT_ONE,
@@ -269,50 +265,7 @@ class SettingsUiStateFactoryTest {
         assertEquals("Legacy Fast", default.currentModelName)
     }
 
-    @Test
-    fun `live default assignment wins over legacy fast assignment`() {
-        val state =
-            factory.create(
-                localAssets = emptyList(),
-                defaults = defaultFactoryArgs(),
-                defaultModels =
-                    listOf(
-                        DefaultModelAssignment(
-                            modelType = ModelType.FAST,
-                            displayName = "Legacy Fast",
-                        ),
-                        DefaultModelAssignment(
-                            modelType = ModelType.DEFAULT,
-                            displayName = "Live Default",
-                        ),
-                    ),
-            )
 
-        val default =
-            state.assignments.assignments.single { it.modelType == ModelTypeUi.DEFAULT }
-        assertEquals("Live Default", default.currentModelName)
-    }
-
-    @Test
-    fun `thinking only assignment supplies the default chat slot`() {
-        val state =
-            factory.create(
-                localAssets = emptyList(),
-                defaults = defaultFactoryArgs(),
-                defaultModels =
-                    listOf(
-                        DefaultModelAssignment(
-                            modelType = ModelType.THINKING,
-                            displayName = "Legacy Thinking",
-                        ),
-                    ),
-            )
-
-        val default =
-            state.assignments.assignments.single { it.modelType == ModelTypeUi.DEFAULT }
-        assertEquals("Default", default.displayLabel)
-        assertEquals("Legacy Thinking", default.currentModelName)
-    }
 
     // endregion
 

@@ -312,14 +312,14 @@ class DefaultModelRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
             seedLocalConfig(configId, modelId, storedDisplayName = localEncryption.encryptString("Thinking"))
             seedDefault(
                 DefaultModelEntity(
-                    modelType = ModelType.THINKING,
+                    modelType = ModelType.DEFAULT,
                     localConfigId = configId,
                     apiConfigId = null,
                 ),
             )
 
             repo.observeDefaults().test {
-                val thinking = awaitItem().single { it.modelType == ModelType.THINKING }
+                val thinking = awaitItem().single { it.modelType == ModelType.DEFAULT }
                 assertEquals("Gemma 4 E4B", thinking.displayName)
                 assertEquals("Thinking", thinking.presetName)
                 cancelAndIgnoreRemainingEvents()
@@ -497,7 +497,7 @@ class DefaultModelRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
     @Test
     fun `clearDefault calls triggerSync once`() =
         runTest {
-            repo.clearDefault(ModelType.FAST)
+            repo.clearDefault(ModelType.DEFAULT)
 
             assertEquals(1, syncTrigger.triggerCalls)
         }
@@ -556,14 +556,14 @@ class DefaultModelRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
         runTest {
             seedDefault(
                 DefaultModelEntity(
-                    modelType = ModelType.THINKING,
+                    modelType = ModelType.DEFAULT,
                     source = ModelSource.PROVIDED,
                     providedModelId = "provided-thinking-1",
                 ),
             )
 
             repo.observeDefaults().test {
-                val assignment = awaitItem().single { it.modelType == ModelType.THINKING }
+                val assignment = awaitItem().single { it.modelType == ModelType.DEFAULT }
                 assertEquals(ModelSource.PROVIDED, assignment.source)
                 assertEquals("provided-thinking-1", assignment.providedModelId)
                 assertEquals("provided-thinking-1", assignment.modelId)

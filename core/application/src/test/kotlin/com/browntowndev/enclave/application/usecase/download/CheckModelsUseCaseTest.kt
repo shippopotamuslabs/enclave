@@ -86,7 +86,7 @@ class CheckModelsUseCaseTest {
             // When
             val result =
                 checkModelsUseCase(
-                    mapOf(ModelType.FAST to testAsset),
+                    mapOf(ModelType.DEFAULT to testAsset),
                 )
 
             // Then
@@ -109,7 +109,7 @@ class CheckModelsUseCaseTest {
             checkModelEligibilityUseCase.checkResult = listOf(testAsset)
 
             // When
-            val result = checkModelsUseCase(mapOf(ModelType.FAST to testAsset))
+            val result = checkModelsUseCase(mapOf(ModelType.DEFAULT to testAsset))
 
             // Then
             assertEquals(1, result.modelsToDownload.size)
@@ -137,12 +137,12 @@ class CheckModelsUseCaseTest {
             fileScanner.scanResult = scanResultWithError
 
             // When
-            val result = checkModelsUseCase(mapOf(ModelType.FAST to testAsset))
+            val result = checkModelsUseCase(mapOf(ModelType.DEFAULT to testAsset))
 
             // Then - typed flag outcome, nothing to download
             assertTrue(result.scanResult.directoryError)
             assertTrue(result.modelsToDownload.isEmpty())
-            assertEquals(mapOf(ModelType.FAST to testAsset), result.allModels)
+            assertEquals(mapOf(ModelType.DEFAULT to testAsset), result.allModels)
         }
 
     @Test
@@ -153,7 +153,7 @@ class CheckModelsUseCaseTest {
             checkModelEligibilityUseCase.checkResult = listOf(testAsset)
 
             // When
-            val result = checkModelsUseCase(mapOf(ModelType.FAST to testAsset))
+            val result = checkModelsUseCase(mapOf(ModelType.DEFAULT to testAsset))
 
             // Then (ENC-270: domain returns values; it no longer logs)
             assertEquals(1, result.modelsToDownload.size)
@@ -167,7 +167,7 @@ class CheckModelsUseCaseTest {
             checkModelEligibilityUseCase.checkResult = emptyList()
 
             // When
-            val result = checkModelsUseCase(mapOf(ModelType.FAST to testAsset))
+            val result = checkModelsUseCase(mapOf(ModelType.DEFAULT to testAsset))
 
             // Then
             assertTrue(result.modelsToDownload.isEmpty())
@@ -200,7 +200,7 @@ class CheckModelsUseCaseTest {
 
             val result =
                 checkModelsUseCase(
-                    expectedModels = mapOf(ModelType.FAST to testAsset),
+                    expectedModels = mapOf(ModelType.DEFAULT to testAsset),
                     utilityAssets = listOf(utilityAsset),
                 )
 

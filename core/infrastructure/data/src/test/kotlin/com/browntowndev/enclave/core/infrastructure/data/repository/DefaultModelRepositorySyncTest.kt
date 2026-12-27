@@ -70,9 +70,9 @@ class DefaultModelRepositorySyncTest {
         runTest {
             seedLocalConfiguration()
 
-            repository.setDefault(ModelType.FAST, DefaultModelTarget.Local(LocalModelConfigurationId("id")))
+            repository.setDefault(ModelType.DEFAULT, DefaultModelTarget.Local(LocalModelConfigurationId("id")))
 
-            val stored = defaultModelsDao.getDefault(ModelType.FAST)
+            val stored = defaultModelsDao.getDefault(ModelType.DEFAULT)
             assertEquals(1, stored?.pendingSync)
             assertEquals(1, syncTrigger.triggerCalls)
         }
@@ -81,11 +81,11 @@ class DefaultModelRepositorySyncTest {
     fun `clearDefault triggers sync`() =
         runTest {
             seedLocalConfiguration()
-            repository.setDefault(ModelType.FAST, DefaultModelTarget.Local(LocalModelConfigurationId("id")))
+            repository.setDefault(ModelType.DEFAULT, DefaultModelTarget.Local(LocalModelConfigurationId("id")))
 
-            repository.clearDefault(ModelType.FAST)
+            repository.clearDefault(ModelType.DEFAULT)
 
-            assertNull(defaultModelsDao.getDefault(ModelType.FAST))
+            assertNull(defaultModelsDao.getDefault(ModelType.DEFAULT))
             assertEquals(2, syncTrigger.triggerCalls)
         }
 }

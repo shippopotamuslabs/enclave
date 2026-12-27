@@ -3,7 +3,6 @@ package com.browntowndev.enclave.core.infrastructure.data.remote
 import com.browntowndev.enclave.application.port.repository.CloudSyncPort
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.browntowndev.enclave.application.qualifier.ApplicationScope
-import com.browntowndev.enclave.application.usecase.settings.CaptureLegacyThinkingTargetUseCase
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.ChatSyncDaos
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.ConfigSyncDaos
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreCloudPurgeClient
@@ -364,7 +363,6 @@ class FirestoreSyncDependenciesFacade
         private val purgeInProgress: AtomicBoolean,
         private val searchToolSettingsSyncQueue: SearchToolSettingsSyncQueue,
         private val settingsRepository: SettingsRepositoryImpl,
-        private val legacyThinkingCapture: CaptureLegacyThinkingTargetUseCase? = null,
         internal val syncEventFeedClient: FirestoreSyncEventFeedClient,
         productionParams: ProductionSyncParams? = null,
         syncEventApplierOverride: FirestoreSyncEventDispatcher? = null,
@@ -413,7 +411,6 @@ class FirestoreSyncDependenciesFacade
             val settingsRepository: SettingsRepositoryImpl,
             val cache: com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncDocumentCache,
             val mediaDownloadTrigger: () -> Unit,
-            val legacyThinkingCapture: CaptureLegacyThinkingTargetUseCase? = null,
         )
 
         @Inject
@@ -436,7 +433,6 @@ class FirestoreSyncDependenciesFacade
             settingsRepository: SettingsRepositoryImpl,
             cloudSyncTrigger: com.browntowndev.enclave.core.infrastructure.data.sync.CloudSyncTrigger,
             firebaseFunctions: FirebaseFunctions,
-            legacyThinkingCapture: CaptureLegacyThinkingTargetUseCase,
             emitter: SyncExpectedFailureEmitter,
         ) : this(
             firestoreProvider = { firestoreProvider.get() },
@@ -457,7 +453,6 @@ class FirestoreSyncDependenciesFacade
             settingsRepository = settingsRepository,
             mediaDownloadTrigger = cloudSyncTrigger::triggerMediaDownload,
             firebaseFunctions = firebaseFunctions,
-            legacyThinkingCapture = legacyThinkingCapture,
             emitter = emitter,
         )
 
@@ -481,7 +476,6 @@ class FirestoreSyncDependenciesFacade
             searchToolSettingsSyncQueue: SearchToolSettingsSyncQueue,
             settingsRepository: SettingsRepositoryImpl,
             mediaDownloadTrigger: () -> Unit = {},
-            legacyThinkingCapture: CaptureLegacyThinkingTargetUseCase? = null,
             cache: com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncDocumentCache =
                 com.browntowndev.enclave.core.infrastructure.data.remote.firestore
                     .FirestoreSyncDocumentCache(firestoreProvider),
@@ -503,7 +497,6 @@ class FirestoreSyncDependenciesFacade
             purgeInProgress = AtomicBoolean(false),
             searchToolSettingsSyncQueue = searchToolSettingsSyncQueue,
             settingsRepository = settingsRepository,
-            legacyThinkingCapture = legacyThinkingCapture,
             syncEventFeedClient =
                 buildProductionFeedClient(firestoreProvider, externalScope, loggingPort, emitter),
             productionParams =
@@ -526,7 +519,6 @@ class FirestoreSyncDependenciesFacade
                     settingsRepository = settingsRepository,
                     cache = cache,
                     mediaDownloadTrigger = mediaDownloadTrigger,
-                    legacyThinkingCapture = legacyThinkingCapture,
                 ),
             syncStateStore = sharedStateStore,
             documentCache = cache,
@@ -555,7 +547,6 @@ class FirestoreSyncDependenciesFacade
                 purgeInProgress = purgeInProgress,
                 searchToolSettingsSyncQueue = searchToolSettingsSyncQueue,
                 settingsRepository = settingsRepository,
-                legacyThinkingCapture = legacyThinkingCapture,
             )
 
         internal companion object {
@@ -665,7 +656,6 @@ class FirestoreSyncDependenciesFacade
                         userIdProvider = params.userIdProvider,
                         searchToolSettingsSyncQueue = params.searchToolSettingsSyncQueue,
                         settingsRepository = params.settingsRepository,
-                        legacyThinkingCapture = params.legacyThinkingCapture,
                     ).toContext()
                 val adapterLookup =
                     FirestoreSyncAdapterRegistry(syncContext)
@@ -748,7 +738,6 @@ class FirestoreSyncDependenciesFacade
                         .FirestoreSyncDocumentCache(firestore),
                 feedIntegrityRecovery: FirestoreSyncFeedIntegrityRecovery,
                 deleteAccountCallable: suspend () -> Unit = {},
-                legacyThinkingCapture: CaptureLegacyThinkingTargetUseCase? = null,
             ): FirestoreSyncDependenciesFacade =
                 FirestoreSyncDependenciesFacade(
                     firestoreProvider = { firestore },
@@ -772,7 +761,6 @@ class FirestoreSyncDependenciesFacade
                     documentCache = documentCache,
                     feedIntegrityRecoveryOverride = feedIntegrityRecovery,
                     deleteAccountCallable = deleteAccountCallable,
-                    legacyThinkingCapture = legacyThinkingCapture,
                 )
 
             private const val DELETE_USER_ACCOUNT_CALLABLE = "deleteUserAccount"

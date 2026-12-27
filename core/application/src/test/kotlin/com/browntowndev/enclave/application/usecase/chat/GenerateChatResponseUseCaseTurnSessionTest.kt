@@ -54,8 +54,8 @@ class GenerateChatResponseUseCaseTurnSessionTest {
                 Harness(
                     executorFlow =
                         flow {
-                            emit(MessageGenerationState.GeneratingText("final chunk", ModelType.FAST))
-                            emit(MessageGenerationState.Finished(ModelType.FAST))
+                            emit(MessageGenerationState.GeneratingText("final chunk", ModelType.DEFAULT))
+                            emit(MessageGenerationState.Finished(ModelType.DEFAULT))
                         },
                 )
 
@@ -82,7 +82,7 @@ class GenerateChatResponseUseCaseTurnSessionTest {
                 Harness(
                     executorFlow =
                         flow {
-                            emit(MessageGenerationState.GeneratingText("partial", ModelType.FAST))
+                            emit(MessageGenerationState.GeneratingText("partial", ModelType.DEFAULT))
                             // Stream completes with no Finished/Failed event.
                         },
                 )
@@ -111,9 +111,9 @@ class GenerateChatResponseUseCaseTurnSessionTest {
                 Harness(
                     executorFlow =
                         flow {
-                            emit(MessageGenerationState.GeneratingText("hel", ModelType.FAST))
-                            emit(MessageGenerationState.GeneratingText("lo", ModelType.FAST))
-                            emit(MessageGenerationState.Finished(ModelType.FAST))
+                            emit(MessageGenerationState.GeneratingText("hel", ModelType.DEFAULT))
+                            emit(MessageGenerationState.GeneratingText("lo", ModelType.DEFAULT))
+                            emit(MessageGenerationState.Finished(ModelType.DEFAULT))
                         },
                 )
 

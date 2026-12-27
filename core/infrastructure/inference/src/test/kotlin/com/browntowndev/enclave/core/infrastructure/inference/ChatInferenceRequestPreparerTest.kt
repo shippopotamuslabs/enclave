@@ -91,7 +91,7 @@ class ChatInferenceRequestPreparerTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
 
             assertAll(
@@ -194,7 +194,7 @@ class ChatInferenceRequestPreparerTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
 
             assertEquals(listOf("file:///tmp/direct.jpg"), request.options.imageUris)
@@ -261,7 +261,7 @@ class ChatInferenceRequestPreparerTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
 
             assertTrue(request.options.toolingEnabled)
@@ -319,7 +319,7 @@ class ChatInferenceRequestPreparerTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
 
             assertTrue(request.options.activeTools.contains(ToolDefinition.WEB_SEARCH))
@@ -375,7 +375,7 @@ class ChatInferenceRequestPreparerTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
 
             assertTrue(request.options.systemPrompt?.contains("call:tool_discovery_tool") == true)
@@ -428,7 +428,7 @@ class ChatInferenceRequestPreparerTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
 
             // SDK_NATIVE: request tools[] is authoritative; no sidecar routing or catalog enumeration
@@ -490,7 +490,7 @@ class ChatInferenceRequestPreparerTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
 
             assertTrue(request.options.systemPrompt?.contains("<tool_call>") == true)
@@ -541,7 +541,7 @@ class ChatInferenceRequestPreparerTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
 
             val catalogNames = request.options.toolCatalog.map { it.name }
@@ -600,7 +600,7 @@ class ChatInferenceRequestPreparerTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
 
             assertTrue(
@@ -665,7 +665,7 @@ class ChatInferenceRequestPreparerTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
 
             assertTrue(request.options.systemPrompt?.contains("User is a developer.") == true)
@@ -731,7 +731,7 @@ class ChatInferenceRequestPreparerTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
 
             assertFalse(request.options.systemPrompt?.contains("PSYCHOLOGICAL PROFILE") == true)
@@ -871,7 +871,7 @@ class ChatInferenceRequestPreparerTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
 
             assertEquals(0, request.options.reasoningBudget)
@@ -920,7 +920,7 @@ class ChatInferenceRequestPreparerTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
 
             assertEquals(1536, request.options.reasoningBudget)
@@ -969,7 +969,7 @@ class ChatInferenceRequestPreparerTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
 
             assertEquals(0, request.options.reasoningBudget)
@@ -1038,7 +1038,7 @@ class ChatInferenceRequestPreparerTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
 
             val systemPrompt = request.options.systemPrompt
@@ -1104,7 +1104,7 @@ class ChatInferenceRequestPreparerTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
 
             val systemPrompt = request.options.systemPrompt
@@ -1159,7 +1159,7 @@ class ChatInferenceRequestPreparerTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
 
             val catalogNames = request.options.toolCatalog.map { it.name }

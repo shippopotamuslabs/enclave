@@ -103,7 +103,7 @@ class ToolSearchLiteRtDiscoveryTest {
                         toolName = ToolDefinition.SEARCH_TOOLS.name,
                         argumentsJson = """{"capability":"append_blocks"}""",
                         provider = "LITERT",
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                         chatId = ChatId("chat"),
                         userMessageId = MessageId("user"),
                         assistantMessageId = MessageId("assistant"),
@@ -169,7 +169,7 @@ class ToolSearchLiteRtDiscoveryTest {
             signatureCache.conversation = conversation
             signatureCache.currentSignature =
                 com.browntowndev.enclave.core.infrastructure.inference.conversation.ConversationSignature(
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                     configId = com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId("cfg"),
                     thinkingEnabled = false,
                     systemPrompt = "sys",
@@ -208,7 +208,7 @@ class ToolSearchLiteRtDiscoveryTest {
     private fun createToolContext(): LiteRtToolContext =
         LiteRtToolContext(
             toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
-            modelType = ModelType.FAST,
+            modelType = ModelType.DEFAULT,
             chatId = null,
             userMessageId = null,
             toolLoop = toolLoop,

@@ -40,7 +40,7 @@ class LiteRtInferenceServiceImplGenerationOptionsTest {
                     nativeToolTurnsProvider = conversationManager,
                     processThinkingTokens = processThinkingTokens,
                     toolExecutionEventPort = FakeToolExecutionEventPort(),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                     loggingPort = FakeLoggingPort(),
                 )
             val options = GenerationOptions(reasoningBudget = 2048)

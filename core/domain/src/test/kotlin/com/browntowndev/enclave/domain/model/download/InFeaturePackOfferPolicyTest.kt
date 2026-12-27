@@ -99,7 +99,7 @@ class InFeaturePackOfferPolicyTest {
                 isFeatureConfigured = true,
                 assignedLocalHealth =
                     assignedHealth(
-                        affectedSlots = listOf(ModelType.FAST, ModelType.THINKING),
+                        affectedSlots = listOf(ModelType.DEFAULT, ModelType.MAIN),
                         failureMessage = "Corrupt file on disk",
                         evidence =
                             PackRepairEvidence.create(
@@ -113,7 +113,7 @@ class InFeaturePackOfferPolicyTest {
             )
 
         assertEquals(InFeaturePackOfferKind.REPAIR_PACK, prompt?.kind)
-        assertEquals(listOf(ModelType.FAST, ModelType.THINKING), prompt?.affectedSlots)
+        assertEquals(listOf(ModelType.DEFAULT, ModelType.MAIN), prompt?.affectedSlots)
         assertEquals("Corrupt file on disk", prompt?.errorMessage)
         assertTrue(prompt?.isDownloadInProgress == true)
     }
@@ -125,7 +125,7 @@ class InFeaturePackOfferPolicyTest {
                 isFeatureConfigured = true,
                 assignedLocalHealth =
                     assignedHealth(
-                        affectedSlots = listOf(ModelType.FAST),
+                        affectedSlots = listOf(ModelType.DEFAULT),
                         evidence = PackRepairEvidence.EMPTY,
                     ),
                 offerCandidate = offerCandidate,
@@ -195,7 +195,7 @@ class InFeaturePackOfferPolicyTest {
                 isFeatureConfigured = true,
                 assignedLocalHealth =
                     assignedHealth(
-                        affectedSlots = listOf(ModelType.FAST, ModelType.THINKING),
+                        affectedSlots = listOf(ModelType.DEFAULT, ModelType.MAIN),
                         failureMessage = "Corrupt file on disk",
                         evidence =
                             PackRepairEvidence.create(
@@ -213,7 +213,7 @@ class InFeaturePackOfferPolicyTest {
         assertEquals(listOf("model.litertlm"), prompt?.evidence?.missingOrInvalidFileNames)
         assertEquals(listOf("mmproj.litertlm"), prompt?.evidence?.hashFailedArtifactFileNames)
         assertEquals(listOf("mmproj.litertlm"), prompt?.evidence?.partialArtifactFileNames)
-        assertEquals(listOf(ModelType.FAST, ModelType.THINKING), prompt?.affectedSlots)
+        assertEquals(listOf(ModelType.DEFAULT, ModelType.MAIN), prompt?.affectedSlots)
     }
 
     @Test

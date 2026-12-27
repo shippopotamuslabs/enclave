@@ -61,8 +61,7 @@ class EngineModuleTest {
         assertEquals("draft_one", ModelType.DRAFT_ONE.apiValue)
         assertEquals("draft_two", ModelType.DRAFT_TWO.apiValue)
         assertEquals("main", ModelType.MAIN.apiValue)
-        assertEquals("fast", ModelType.FAST.apiValue)
-        assertEquals("thinking", ModelType.THINKING.apiValue)
+        assertEquals("default", ModelType.DEFAULT.apiValue)
         assertEquals("vision", ModelType.VISION.apiValue)
     }
 
@@ -74,7 +73,7 @@ class EngineModuleTest {
         assertEquals(ModelType.DRAFT_ONE, ModelType.fromApiValue("draft_one"))
         assertEquals(ModelType.DRAFT_TWO, ModelType.fromApiValue("draft_two"))
         assertEquals(ModelType.MAIN, ModelType.fromApiValue("main"))
-        assertEquals(ModelType.FAST, ModelType.fromApiValue("fast"))
+        assertEquals(ModelType.DEFAULT, ModelType.fromApiValue("default"))
     }
 
     /**
@@ -84,6 +83,8 @@ class EngineModuleTest {
     fun `model type defaults to main for unknown values`() {
         assertEquals(ModelType.MAIN, ModelType.fromApiValue("unknown"))
         assertEquals(ModelType.MAIN, ModelType.fromApiValue(""))
+        assertEquals(ModelType.MAIN, ModelType.fromApiValue("fast"))
+        assertEquals(ModelType.MAIN, ModelType.fromApiValue("thinking"))
     }
 
     @Test

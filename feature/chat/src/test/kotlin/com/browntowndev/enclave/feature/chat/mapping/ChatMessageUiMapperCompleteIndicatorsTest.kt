@@ -18,7 +18,7 @@ class ChatMessageUiMapperCompleteIndicatorsTest {
     private val mapper = ChatMessageUiMapper()
     private val displayNames =
         mapOf(
-            ModelType.FAST to
+            ModelType.DEFAULT to
                 ModelDisplayNameResult.Resolved("Fast"),
         )
 
@@ -42,7 +42,7 @@ class ChatMessageUiMapperCompleteIndicatorsTest {
                         artifacts = listOf(sampleArtifact),
                     ),
                 messageState = MessageState.GENERATING,
-                modelType = ModelType.FAST,
+                modelType = ModelType.DEFAULT,
             )
 
         val ui = mapper.map(message, displayNames)
@@ -64,7 +64,7 @@ class ChatMessageUiMapperCompleteIndicatorsTest {
                         artifacts = listOf(sampleArtifact),
                     ),
                 messageState = MessageState.COMPLETE,
-                modelType = ModelType.FAST,
+                modelType = ModelType.DEFAULT,
                 thinkingRaw = "thought",
                 thinkingStartTime = 1_000L,
                 thinkingDurationSeconds = 3L,

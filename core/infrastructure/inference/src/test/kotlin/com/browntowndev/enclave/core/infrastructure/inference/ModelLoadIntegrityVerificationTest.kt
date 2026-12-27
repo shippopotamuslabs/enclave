@@ -56,7 +56,7 @@ class ModelLoadIntegrityVerificationTest {
             val configId = LocalModelConfigurationId("cfg-1")
             val activeModelProvider =
                 FakeActiveModelProvider().apply {
-                    configurationsByType[ModelType.FAST] = activeLocalConfig(configId, "Llama")
+                    configurationsByType[ModelType.DEFAULT] = activeLocalConfig(configId, "Llama")
                 }
             val localModelRepository =
                 FakeLocalModelPort().apply {
@@ -83,7 +83,7 @@ class ModelLoadIntegrityVerificationTest {
                     localModelRepository = localModelRepository,
                     activeModelProvider = activeModelProvider,
                     files = AndroidLlamaInferenceFiles(contextWithExternalDir(externalDir), com.browntowndev.enclave.core.testing.FakeCryptoManagerPort(), FakeLoggingPort()),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                     toolEnvelopeParserPort = FakeToolEnvelopeParserPort(),
                     toolStreamGatePort = FakeToolStreamGatePort(),
                     modelIntegrityVerifier =
@@ -170,7 +170,7 @@ class ModelLoadIntegrityVerificationTest {
         val modelId = LocalModelId("m-litert")
         val activeModelProvider =
             FakeActiveModelProvider().apply {
-                configurationsByType[ModelType.FAST] = activeLocalConfig(configId, "LiteRT")
+                configurationsByType[ModelType.DEFAULT] = activeLocalConfig(configId, "LiteRT")
             }
         val localModelRepository =
             FakeLocalModelPort().apply {
@@ -210,7 +210,7 @@ class ModelLoadIntegrityVerificationTest {
 
         assertThrows(SecurityException::class.java) {
             runTest {
-                manager.getConversation(ModelType.FAST)
+                manager.getConversation(ModelType.DEFAULT)
             }
         }
     }

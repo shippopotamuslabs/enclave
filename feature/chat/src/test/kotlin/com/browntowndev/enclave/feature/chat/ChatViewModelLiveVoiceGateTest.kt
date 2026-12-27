@@ -96,7 +96,7 @@ class ChatViewModelLiveVoiceGateTest {
                 defaultModelsFlow.value =
                     listOf(
                         DefaultModelAssignment(
-                            modelType = ModelType.FAST,
+                            modelType = ModelType.DEFAULT,
                         ),
                     )
 

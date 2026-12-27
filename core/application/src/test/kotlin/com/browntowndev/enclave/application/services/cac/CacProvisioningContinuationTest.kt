@@ -91,7 +91,7 @@ class CacProvisioningContinuationTest {
                         toolName = ToolDefinition.RUN_COMMAND.name,
                         argumentsJson = """{"command":"ls"}""",
                         provider = "test",
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                         chatId = ChatId("chat-1"),
                         parameters = RunCommandParams(command = "ls"),
                     ),

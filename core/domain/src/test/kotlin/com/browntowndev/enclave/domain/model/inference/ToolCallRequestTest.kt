@@ -13,7 +13,7 @@ class ToolCallRequestTest {
                 toolName = ToolDefinition.WEB_SEARCH.name,
                 argumentsJson = """{"query": "test query"}""",
                 provider = "OPENAI",
-                modelType = ModelType.FAST,
+                modelType = ModelType.DEFAULT,
                 parameters = params,
             )
 
@@ -27,7 +27,7 @@ class ToolCallRequestTest {
                 toolName = ToolDefinition.WEB_SEARCH.name,
                 argumentsJson = """{"query": "test query"}""",
                 provider = "OPENAI",
-                modelType = ModelType.FAST,
+                modelType = ModelType.DEFAULT,
             )
 
         assertNull(request.parameters)
@@ -41,7 +41,7 @@ class ToolCallRequestTest {
                 toolName = ToolDefinition.WEB_SEARCH.name,
                 argumentsJson = """{"query": "test query"}""",
                 provider = "OPENAI",
-                modelType = ModelType.FAST,
+                modelType = ModelType.DEFAULT,
                 parameters = params,
             )
 

@@ -139,14 +139,12 @@ internal object RemoteModelCatalogMapper {
 
     /**
      * `defaultAssignments` decode (ENC-654): legacy `fast`/`thinking` wire
-     * values collapse to [ModelType.DEFAULT], mirroring
-     * `ChatInferenceService.decodeModelTypeExtra`. Other slots keep the
+     * values collapse to [ModelType.DEFAULT]. Other slots keep the
      * strict [requireModelType] decode.
      */
     private fun requireDefaultAssignmentModelType(wireValue: String): ModelType =
         when (wireValue) {
-            // ModelType.FAST.apiValue / ModelType.THINKING.apiValue, spelled
-            // out so this path does not reference the deprecated entries.
+            // Legacy `fast`/`thinking` wire values, spelled out as literals.
             "fast", "thinking" -> ModelType.DEFAULT
             else -> requireModelType(wireValue)
         }

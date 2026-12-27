@@ -245,6 +245,6 @@ class ChatViewModelHapticsStateTest {
             thinkingRaw = thinkingRaw,
             thinkingDurationSeconds = thinkingDurationSeconds,
             thinkingStartTime = thinkingStartTime,
-            modelType = ModelType.FAST,
+            modelType = ModelType.DEFAULT,
         )
 }

@@ -348,7 +348,7 @@ class ChatMappersTest {
                     ),
                 role = Role.ASSISTANT,
                 messageState = MessageState.COMPLETE,
-                modelType = ModelType.FAST,
+                modelType = ModelType.DEFAULT,
             )
 
         val entity = domain.toEntity()
@@ -392,7 +392,7 @@ class ChatMappersTest {
                     ),
                 role = Role.ASSISTANT,
                 messageState = MessageState.COMPLETE,
-                modelType = ModelType.FAST,
+                modelType = ModelType.DEFAULT,
             )
 
         val roundTripped = original.toEntity().toDomain()

@@ -155,7 +155,7 @@ class ModelConfigFetcherImplTest {
                                     repetitionPenalty = 1.1,
                                     maxTokens = 2048,
                                     contextWindow = 4096,
-                                    defaultAssignments = listOf(ModelType.FAST),
+                                    defaultAssignments = listOf(ModelType.DEFAULT),
                                 ),
                             ),
                     ),
@@ -197,7 +197,7 @@ class ModelConfigFetcherImplTest {
                                     repetitionPenalty = 1.1,
                                     maxTokens = 2048,
                                     contextWindow = 4096,
-                                    defaultAssignments = listOf(ModelType.FAST),
+                                    defaultAssignments = listOf(ModelType.DEFAULT),
                                 ),
                             ),
                     ),
@@ -240,7 +240,7 @@ class ModelConfigFetcherImplTest {
                                     maxTokens = 2048,
                                     contextWindow = 8192,
                                     thinkingEnabled = false,
-                                    defaultAssignments = listOf(ModelType.FAST),
+                                    defaultAssignments = listOf(ModelType.DEFAULT),
                                 ),
                                 RemoteModelConfiguration(
                                     configId = LocalModelConfigurationId("config-thinking-1"),
@@ -254,7 +254,7 @@ class ModelConfigFetcherImplTest {
                                     maxTokens = 2048,
                                     contextWindow = 8192,
                                     thinkingEnabled = true,
-                                    defaultAssignments = listOf(ModelType.THINKING, ModelType.FINAL_SYNTHESIS),
+                                    defaultAssignments = listOf(ModelType.DEFAULT, ModelType.FINAL_SYNTHESIS),
                                 ),
                             ),
                     ),
@@ -271,8 +271,8 @@ class ModelConfigFetcherImplTest {
             assertEquals("Thinking", modelAssets[0].configurations[1].displayName)
             assertFalse(modelAssets[0].configurations[0].thinkingEnabled)
             assertTrue(modelAssets[0].configurations[1].thinkingEnabled)
-            assertEquals(listOf(ModelType.FAST), modelAssets[0].configurations[0].defaultAssignments)
-            assertEquals(listOf(ModelType.THINKING, ModelType.FINAL_SYNTHESIS), modelAssets[0].configurations[1].defaultAssignments)
+            assertEquals(listOf(ModelType.DEFAULT), modelAssets[0].configurations[0].defaultAssignments)
+            assertEquals(listOf(ModelType.DEFAULT, ModelType.FINAL_SYNTHESIS), modelAssets[0].configurations[1].defaultAssignments)
         }
 
     @Test
@@ -869,7 +869,7 @@ class ModelConfigFetcherImplTest {
                                     repetitionPenalty = 1.05,
                                     maxTokens = 2048,
                                     contextWindow = 8192,
-                                    defaultAssignments = listOf(ModelType.FAST),
+                                    defaultAssignments = listOf(ModelType.DEFAULT),
                                 ),
                             ),
                     ),

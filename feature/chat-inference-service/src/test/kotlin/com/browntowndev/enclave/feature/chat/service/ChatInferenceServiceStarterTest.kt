@@ -34,7 +34,7 @@ class ChatInferenceServiceStarterTest {
             assistantMessageId = MessageId("a1"),
             chatId = ChatId("chat-1"),
             userHasImage = true,
-            modelType = ModelType.THINKING,
+            modelType = ModelType.DEFAULT,
         )
 
         assertEquals(

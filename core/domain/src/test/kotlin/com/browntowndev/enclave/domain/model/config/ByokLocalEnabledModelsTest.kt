@@ -126,12 +126,12 @@ class ByokLocalEnabledModelsTest {
         val assignments =
             listOf(
                 DefaultModelAssignment.fromTarget(ModelType.MAIN, DefaultModelTarget.Api(ApiModelConfigurationId("cfg-1"))),
-                DefaultModelAssignment.fromTarget(ModelType.FAST, DefaultModelTarget.Api(ApiModelConfigurationId("cfg-1"))),
-                DefaultModelAssignment.fromTarget(ModelType.THINKING, DefaultModelTarget.Api(ApiModelConfigurationId("cfg-2"))),
+                DefaultModelAssignment.fromTarget(ModelType.DEFAULT, DefaultModelTarget.Api(ApiModelConfigurationId("cfg-1"))),
+                DefaultModelAssignment.fromTarget(ModelType.FINAL_SYNTHESIS, DefaultModelTarget.Api(ApiModelConfigurationId("cfg-2"))),
                 DefaultModelAssignment.fromTarget(ModelType.DRAFT_ONE, DefaultModelTarget.Local(LocalModelConfigurationId("loc-1"))),
             )
 
-        assertEquals(setOf(ModelType.MAIN, ModelType.FAST), ByokEnabledModelsPolicy.activeApiSlotsForModel(" cfg-1 ", assignments))
+        assertEquals(setOf(ModelType.MAIN, ModelType.DEFAULT), ByokEnabledModelsPolicy.activeApiSlotsForModel(" cfg-1 ", assignments))
         assertEquals(emptySet<ModelType>(), ByokEnabledModelsPolicy.activeApiSlotsForModel("  ", assignments))
         assertEquals(setOf("cfg-1", "cfg-2"), ByokEnabledModelsPolicy.assignedApiConfigIds(assignments))
     }
@@ -140,11 +140,11 @@ class ByokLocalEnabledModelsTest {
     fun `local policy returns only slots assigned to the local config`() {
         val assignments =
             listOf(
-                DefaultModelAssignment.fromTarget(ModelType.FAST, DefaultModelTarget.Local(LocalModelConfigurationId("loc-1"))),
+                DefaultModelAssignment.fromTarget(ModelType.DEFAULT, DefaultModelTarget.Local(LocalModelConfigurationId("loc-1"))),
                 DefaultModelAssignment.fromTarget(ModelType.MAIN, DefaultModelTarget.Api(ApiModelConfigurationId("cfg-1"))),
             )
 
-        assertEquals(setOf(ModelType.FAST), LocalEnabledModelsPolicy.activeLocalSlotsForModel("loc-1", assignments))
+        assertEquals(setOf(ModelType.DEFAULT), LocalEnabledModelsPolicy.activeLocalSlotsForModel("loc-1", assignments))
         assertEquals(setOf("loc-1"), LocalEnabledModelsPolicy.assignedLocalConfigIds(assignments))
     }
 }

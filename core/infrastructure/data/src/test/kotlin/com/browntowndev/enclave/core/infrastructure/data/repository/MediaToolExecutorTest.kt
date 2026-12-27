@@ -106,7 +106,7 @@ class MediaToolExecutorTest {
                     toolName = "unknown_tool",
                     argumentsJson = "{}",
                     provider = "replicate",
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                     chatId = ChatId("chat-1"),
                     userMessageId = MessageId("msg-1"),
                 )
@@ -148,7 +148,7 @@ class MediaToolExecutorTest {
             toolName = ToolDefinition.GENERATE_IMAGE.name,
             argumentsJson = argumentsJson,
             provider = "replicate",
-            modelType = ModelType.FAST,
+            modelType = ModelType.DEFAULT,
             chatId = ChatId("chat-1"),
             userMessageId = MessageId("msg-1"),
         )

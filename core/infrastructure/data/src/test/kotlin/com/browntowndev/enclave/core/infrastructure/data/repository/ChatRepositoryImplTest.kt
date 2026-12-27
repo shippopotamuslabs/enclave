@@ -139,7 +139,7 @@ class ChatRepositoryImplTest {
                     role = Role.ASSISTANT,
                     userMessageId = MessageId("user-1"),
                     messageState = MessageState.COMPLETE,
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                     createdAt = 2000L,
                 )
             val sourceEntity =

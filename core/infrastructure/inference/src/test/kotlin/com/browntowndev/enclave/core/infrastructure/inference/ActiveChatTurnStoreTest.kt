@@ -355,7 +355,7 @@ class ActiveChatTurnStoreTest {
                             seatId to
                                 MessageSnapshot(
                                     messageId = seatId,
-                                    modelType = ModelType.FAST,
+                                    modelType = ModelType.DEFAULT,
                                     content = "seat streaming",
                                     thinkingRaw = "",
                                     messageState = MessageState.GENERATING,
@@ -631,7 +631,7 @@ class ActiveChatTurnStoreTest {
                     MessageId("assistant") to
                         MessageSnapshot(
                             messageId = MessageId("assistant"),
-                            modelType = ModelType.FAST,
+                            modelType = ModelType.DEFAULT,
                             content = content,
                             thinkingRaw = "",
                             messageState = state,

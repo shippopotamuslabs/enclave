@@ -74,8 +74,6 @@ class DownloadViewModelUiModelTest {
         assertEquals("Draft One", ModelType.DRAFT_ONE.displayName())
         assertEquals("Draft Two", ModelType.DRAFT_TWO.displayName())
         assertEquals("Synthesis", ModelType.MAIN.displayName())
-        assertEquals("Fast", ModelType.FAST.displayName())
-        assertEquals("Thinking", ModelType.THINKING.displayName())
         assertEquals("Final Review", ModelType.FINAL_SYNTHESIS.displayName())
     }
 

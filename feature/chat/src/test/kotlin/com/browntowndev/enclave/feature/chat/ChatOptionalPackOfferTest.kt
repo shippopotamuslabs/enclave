@@ -80,7 +80,7 @@ class ChatOptionalPackOfferTest {
             val repairPrompt =
                 offerPrompt.copy(
                     kind = InFeaturePackOfferKind.REPAIR_PACK,
-                    affectedSlots = listOf(ModelType.FAST, ModelType.MAIN),
+                    affectedSlots = listOf(ModelType.DEFAULT, ModelType.MAIN),
                     errorMessage = "Missing model file",
                 )
             packUseCases.promptFlow.value = repairPrompt

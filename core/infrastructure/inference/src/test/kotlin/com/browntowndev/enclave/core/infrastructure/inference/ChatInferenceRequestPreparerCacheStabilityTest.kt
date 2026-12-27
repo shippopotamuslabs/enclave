@@ -166,7 +166,7 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
         chatId = ChatId(chatId),
         userMessageId = MessageId("user"),
         assistantMessageId = MessageId("assistant"),
-        modelType = ModelType.FAST,
+        modelType = ModelType.DEFAULT,
     )
 
     // ---------------------------------------------------------------------------
@@ -187,7 +187,7 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
                 FakeDefaultModelPort().apply {
                     seed(
                         DefaultModelAssignment.fromTarget(
-                            ModelType.FAST,
+                            ModelType.DEFAULT,
                             DefaultModelTarget.Provided("catalog/model-1"),
                         ),
                     )
@@ -461,7 +461,7 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
                     chatId = ChatId("chat-1"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                     historyMessages = compactedHistory(),
                 )
 
@@ -496,7 +496,7 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
                     chatId = ChatId("chat-1"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                     historyMessages = compactedHistory(),
                 )
 

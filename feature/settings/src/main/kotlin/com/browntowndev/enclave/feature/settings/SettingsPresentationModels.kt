@@ -166,9 +166,6 @@ internal val MODEL_TYPE_UI_BY_DOMAIN: Map<ModelType, ModelTypeUi> =
     mapOf(
         ModelType.MAIN to ModelTypeUi.MAIN,
         ModelType.DEFAULT to ModelTypeUi.DEFAULT,
-        // Legacy FAST/THINKING rows converge on the single DEFAULT slot (ENC-649).
-        ModelType.FAST to ModelTypeUi.DEFAULT,
-        ModelType.THINKING to ModelTypeUi.DEFAULT,
         ModelType.VISION to ModelTypeUi.VISION,
         ModelType.TTS to ModelTypeUi.TTS,
         ModelType.LIVE_VOICE to ModelTypeUi.LIVE_VOICE,

@@ -66,7 +66,7 @@ class SearchToolExecutorImplTest {
             toolName = "web_search",
             argumentsJson = argumentsJson,
             provider = "OPENAI",
-            modelType = ModelType.FAST,
+            modelType = ModelType.DEFAULT,
         )
 
     @Test
@@ -143,7 +143,7 @@ class SearchToolExecutorImplTest {
                         toolName = "weather_lookup",
                         argumentsJson = """{"query":"Boston"}""",
                         provider = "OPENAI",
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                     ),
                 )
             }
@@ -204,7 +204,7 @@ class SearchToolExecutorImplTest {
                     toolName = "web_search",
                     argumentsJson = """{"query":"enclave"}""",
                     provider = "OPENAI",
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                     chatId = chatId,
                 ),
             )
@@ -276,7 +276,7 @@ class SearchToolExecutorImplTest {
             assertEquals("Connection timed out", outcome.errorMessage)
             assertEquals(OperationErrorType.NETWORK_OFFLINE, outcome.errorType)
             assertEquals("OPENAI", outcome.provider)
-            assertEquals(ModelType.FAST.name, outcome.modelId)
+            assertEquals(ModelType.DEFAULT.name, outcome.modelId)
         }
 
     @Test

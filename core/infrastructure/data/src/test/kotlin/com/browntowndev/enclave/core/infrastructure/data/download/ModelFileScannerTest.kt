@@ -271,7 +271,7 @@ class ModelFileScannerTest {
 
             val result =
                 blockedScanner.scanAndCreateDirIfNotExist(
-                    expectedModels = mapOf(ModelType.MAIN to first, ModelType.FAST to second),
+                    expectedModels = mapOf(ModelType.MAIN to first, ModelType.DEFAULT to second),
                     utilityAssets = emptyList(),
                 )
 

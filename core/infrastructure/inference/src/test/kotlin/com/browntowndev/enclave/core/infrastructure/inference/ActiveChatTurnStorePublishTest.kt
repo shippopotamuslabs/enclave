@@ -211,7 +211,7 @@ class ActiveChatTurnStorePublishTest {
     ): MessageSnapshot =
         MessageSnapshot(
             messageId = id,
-            modelType = ModelType.FAST,
+            modelType = ModelType.DEFAULT,
             content = content,
             thinkingRaw = "",
             isComplete = isComplete,

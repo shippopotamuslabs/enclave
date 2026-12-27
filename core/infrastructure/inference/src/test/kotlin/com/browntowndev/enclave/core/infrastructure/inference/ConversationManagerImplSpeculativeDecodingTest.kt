@@ -95,7 +95,7 @@ class ConversationManagerImplSpeculativeDecodingTest {
             registerAsset(configId, "model.bin")
             ExperimentalFlags.enableSpeculativeDecoding = true
 
-            manager.getConversation(ModelType.FAST, null, onLoadingStarted = {})
+            manager.getConversation(ModelType.DEFAULT, null, onLoadingStarted = {})
 
             assertFalse(ExperimentalFlags.enableSpeculativeDecoding ?: false)
             assertFalse(ExperimentalFlags.enableBenchmark)

@@ -59,7 +59,7 @@ class SearchChatHistoryToolExecutorTest {
         toolName = toolName,
         argumentsJson = argumentsJson,
         provider = "OPENAI",
-        modelType = ModelType.FAST,
+        modelType = ModelType.DEFAULT,
         chatId = ChatId("chat-1"),
         userMessageId = null,
     )

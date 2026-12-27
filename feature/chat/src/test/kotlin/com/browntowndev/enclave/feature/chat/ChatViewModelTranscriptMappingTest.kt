@@ -267,7 +267,7 @@ class ChatViewModelTranscriptMappingTest {
             thinkingDurationSeconds = thinkingDurationSeconds,
             thinkingStartTime = thinkingStartTime,
             thinkingEndTime = thinkingEndTime,
-            modelType = ModelType.FAST,
+            modelType = ModelType.DEFAULT,
             transcriptSegments = transcriptSegments,
         )
 }

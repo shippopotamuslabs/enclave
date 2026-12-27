@@ -147,8 +147,8 @@ class ExecuteInFeaturePackActionUseCaseTest {
         runTest {
             defaultModelPort.emitDefaults(
                 listOf(
-                    DefaultModelAssignment(modelType = ModelType.FAST, localConfigId = LocalModelConfigurationId("c1")),
-                    DefaultModelAssignment(modelType = ModelType.THINKING, localConfigId = LocalModelConfigurationId("c1")),
+                    DefaultModelAssignment(modelType = ModelType.DEFAULT, localConfigId = LocalModelConfigurationId("c1")),
+                    DefaultModelAssignment(modelType = ModelType.MAIN, localConfigId = LocalModelConfigurationId("c1")),
                 ),
             )
             val prompt =
@@ -157,15 +157,15 @@ class ExecuteInFeaturePackActionUseCaseTest {
                     displayName = "Gemma 4 E4B",
                     totalBytes = 100L,
                     kind = InFeaturePackOfferKind.REPAIR_PACK,
-                    affectedSlots = listOf(ModelType.FAST, ModelType.THINKING),
+                    affectedSlots = listOf(ModelType.DEFAULT, ModelType.MAIN),
                     fileSpecs = emptyList(),
                     localFileNamesToClean = listOf("gemma-4.litertlm"),
                 )
 
             useCase.unassignBrokenPack(prompt).getOrThrow()
 
-            assertNull(defaultModelPort.getDefault(ModelType.FAST))
-            assertNull(defaultModelPort.getDefault(ModelType.THINKING))
+            assertNull(defaultModelPort.getDefault(ModelType.DEFAULT))
+            assertNull(defaultModelPort.getDefault(ModelType.MAIN))
             assertTrue(decisionPort.getDecision("asset:gemma-4.litertlm") == OptionalPackDecision.DECLINED)
         }
 }

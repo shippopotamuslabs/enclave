@@ -184,7 +184,7 @@ class RustLoopInferenceServiceTaintGuardTest {
                 },
             loggingPort = logger,
             provider = "OPENAI",
-            modelType = ModelType.FAST,
+            modelType = ModelType.DEFAULT,
             inferenceFactoryProvider = Provider { DummyInferenceFactory },
             rollingSummarizer = RollingSummarizer(JTokkitTokenCounter),
             resolveCompactionSummaryModel =

@@ -49,7 +49,7 @@ class ChatInferenceRequestPreparerToolSearchTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
 
             assertAll(
@@ -102,7 +102,7 @@ class ChatInferenceRequestPreparerToolSearchTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
 
             assertAll(
@@ -134,7 +134,7 @@ class ChatInferenceRequestPreparerToolSearchTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
 
             assertAll(
@@ -171,7 +171,7 @@ class ChatInferenceRequestPreparerToolSearchTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
             val noImageRequest =
                 preparer(searchEnabled = true, imageTarget = null, visionConfig = null)(
@@ -179,7 +179,7 @@ class ChatInferenceRequestPreparerToolSearchTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
 
             assertAll(
@@ -209,7 +209,7 @@ class ChatInferenceRequestPreparerToolSearchTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
             val activeNames = request.options.activeTools.map { it.name }
 
@@ -237,7 +237,7 @@ class ChatInferenceRequestPreparerToolSearchTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
 
             assertAll(
@@ -281,7 +281,7 @@ class ChatInferenceRequestPreparerToolSearchTest {
                     chatId = ChatId("chat-search-rehydrate"),
                     userMessageId = MessageId("user-2"),
                     assistantMessageId = MessageId("assistant-2"),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
 
             assertTrue(
@@ -301,7 +301,7 @@ class ChatInferenceRequestPreparerToolSearchTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
 
             val catalogNames = request.options.toolCatalog.map { it.name }
@@ -323,7 +323,7 @@ class ChatInferenceRequestPreparerToolSearchTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
 
             val catalogNames = request.options.toolCatalog.map { it.name }
@@ -356,7 +356,7 @@ class ChatInferenceRequestPreparerToolSearchTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
 
             val preloadNames = request.options.activeTools.map { it.name }

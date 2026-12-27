@@ -47,7 +47,7 @@ class ChatUiStateReducerLiveSnapshotTest {
                         assistantId to
                             MessageSnapshot(
                                 messageId = assistantId,
-                                modelType = ModelType.THINKING,
+                                modelType = ModelType.DEFAULT,
                                 content = "",
                                 thinkingRaw = "planning",
                                 messageState = MessageState.THINKING,
@@ -205,7 +205,7 @@ class ChatUiStateReducerLiveSnapshotTest {
                     assistantId to
                         MessageSnapshot(
                             messageId = assistantId,
-                            modelType = ModelType.THINKING,
+                            modelType = ModelType.DEFAULT,
                             content = "",
                             thinkingRaw = text,
                             messageState = MessageState.THINKING,

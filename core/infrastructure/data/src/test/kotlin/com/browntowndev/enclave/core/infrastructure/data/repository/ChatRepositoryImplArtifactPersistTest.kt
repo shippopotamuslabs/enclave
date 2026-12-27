@@ -58,7 +58,7 @@ class ChatRepositoryImplArtifactPersistTest {
 
             repository.persistAllMessageData(
                 messageId = MessageId("msg-artifact-1"),
-                modelType = ModelType.FAST,
+                modelType = ModelType.DEFAULT,
                 thinkingStartTime = 0L,
                 thinkingEndTime = 0L,
                 thinkingDuration = null,
@@ -87,7 +87,7 @@ class ChatRepositoryImplArtifactPersistTest {
 
             repository.persistAllMessageData(
                 messageId = MessageId("msg-artifact-fail"),
-                modelType = ModelType.FAST,
+                modelType = ModelType.DEFAULT,
                 thinkingStartTime = 0L,
                 thinkingEndTime = 0L,
                 thinkingDuration = null,
@@ -118,7 +118,7 @@ class ChatRepositoryImplArtifactPersistTest {
 
             repository.persistAllMessageData(
                 messageId = MessageId("msg-artifact-md"),
-                modelType = ModelType.FAST,
+                modelType = ModelType.DEFAULT,
                 thinkingStartTime = 0L,
                 thinkingEndTime = 0L,
                 thinkingDuration = null,

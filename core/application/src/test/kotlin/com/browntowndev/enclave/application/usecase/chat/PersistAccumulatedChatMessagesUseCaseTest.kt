@@ -55,16 +55,16 @@ class PersistAccumulatedChatMessagesUseCaseTest {
             manager.reduce(
                 MessageGenerationState.GeneratingText(
                     "Hello ",
-                    ModelType.FAST,
+                    ModelType.DEFAULT,
                 ),
             )
             manager.reduce(
                 MessageGenerationState.GeneratingText(
                     "world",
-                    ModelType.FAST,
+                    ModelType.DEFAULT,
                 ),
             )
-            manager.reduce(MessageGenerationState.Finished(ModelType.FAST))
+            manager.reduce(MessageGenerationState.Finished(ModelType.DEFAULT))
             persistUseCase(manager)
 
             val persisted = chatRepository.persistAllMessageDataCalls.single()
@@ -89,7 +89,7 @@ class PersistAccumulatedChatMessagesUseCaseTest {
                             argumentsJson = """{"query":"cats"}""",
                         ),
                     ),
-                    ModelType.FAST,
+                    ModelType.DEFAULT,
                 ),
             )
             manager.reduce(
@@ -99,13 +99,13 @@ class PersistAccumulatedChatMessagesUseCaseTest {
                     resultJson = "{}",
                     softFailure = false,
                     truncated = false,
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 ),
             )
             manager.reduce(
-                MessageGenerationState.GeneratingText("Final answer", ModelType.FAST),
+                MessageGenerationState.GeneratingText("Final answer", ModelType.DEFAULT),
             )
-            manager.reduce(MessageGenerationState.Finished(ModelType.FAST))
+            manager.reduce(MessageGenerationState.Finished(ModelType.DEFAULT))
             persistUseCase(manager)
 
             val persisted = chatRepository.persistAllMessageDataCalls.single()
@@ -128,10 +128,10 @@ class PersistAccumulatedChatMessagesUseCaseTest {
             manager.reduce(
                 MessageGenerationState.GeneratingText(
                     "x".repeat(maxPersistContentChars + 1),
-                    ModelType.FAST,
+                    ModelType.DEFAULT,
                 ),
             )
-            manager.reduce(MessageGenerationState.Finished(ModelType.FAST))
+            manager.reduce(MessageGenerationState.Finished(ModelType.DEFAULT))
             persistUseCase(manager)
 
             val persisted = chatRepository.persistAllMessageDataCalls.single()
@@ -149,9 +149,9 @@ class PersistAccumulatedChatMessagesUseCaseTest {
             val persistUseCase = persistUseCase(chatRepository)
 
             manager.reduce(
-                MessageGenerationState.GeneratingText("Plain answer", ModelType.FAST),
+                MessageGenerationState.GeneratingText("Plain answer", ModelType.DEFAULT),
             )
-            manager.reduce(MessageGenerationState.Finished(ModelType.FAST))
+            manager.reduce(MessageGenerationState.Finished(ModelType.DEFAULT))
             persistUseCase(manager)
 
             val persisted = chatRepository.persistAllMessageDataCalls.single()
@@ -164,7 +164,7 @@ class PersistAccumulatedChatMessagesUseCaseTest {
             val chatRepository = FakeChatPort()
             val manager = manager(chatRepository)
 
-            manager.reduce(MessageGenerationState.Processing(ModelType.FAST))
+            manager.reduce(MessageGenerationState.Processing(ModelType.DEFAULT))
             val persistUseCase = persistUseCase(chatRepository)
             persistUseCase(manager)
 
@@ -197,8 +197,8 @@ class PersistAccumulatedChatMessagesUseCaseTest {
                     extracted = false,
                 )
 
-            manager.reduce(MessageGenerationState.WebSearchSourcesAttached(listOf(source1, source2), ModelType.FAST))
-            manager.reduce(MessageGenerationState.Finished(ModelType.FAST))
+            manager.reduce(MessageGenerationState.WebSearchSourcesAttached(listOf(source1, source2), ModelType.DEFAULT))
+            manager.reduce(MessageGenerationState.Finished(ModelType.DEFAULT))
 
             val extractedUrls = setOf("https://example.com/page1")
             val persistUseCase = persistUseCase(chatRepository, extractedUrls = extractedUrls)
@@ -225,12 +225,12 @@ class PersistAccumulatedChatMessagesUseCaseTest {
         runTest {
             val chatRepository = FakeChatPort()
             val manager = manager(chatRepository)
-            manager.reduce(MessageGenerationState.Processing(ModelType.FAST))
-            manager.reduce(MessageGenerationState.ThinkingLive("wave-a-", ModelType.FAST))
-            manager.reduce(MessageGenerationState.GeneratingText("reply1", ModelType.FAST))
-            manager.reduce(MessageGenerationState.ThinkingLive("wave-b-", ModelType.FAST))
-            manager.reduce(MessageGenerationState.GeneratingText("reply2", ModelType.FAST))
-            manager.reduce(MessageGenerationState.Finished(ModelType.FAST))
+            manager.reduce(MessageGenerationState.Processing(ModelType.DEFAULT))
+            manager.reduce(MessageGenerationState.ThinkingLive("wave-a-", ModelType.DEFAULT))
+            manager.reduce(MessageGenerationState.GeneratingText("reply1", ModelType.DEFAULT))
+            manager.reduce(MessageGenerationState.ThinkingLive("wave-b-", ModelType.DEFAULT))
+            manager.reduce(MessageGenerationState.GeneratingText("reply2", ModelType.DEFAULT))
+            manager.reduce(MessageGenerationState.Finished(ModelType.DEFAULT))
 
             val persistUseCase = persistUseCase(chatRepository)
             persistUseCase(manager)
@@ -260,8 +260,8 @@ class PersistAccumulatedChatMessagesUseCaseTest {
             val embeddingEngine = FakeEmbeddingEngine().apply { failure = IllegalStateException("embedding unavailable") }
             val persistUseCase = persistUseCase(chatRepository, embeddingEngine = embeddingEngine)
 
-            manager.reduce(MessageGenerationState.GeneratingText("reply", ModelType.FAST))
-            manager.reduce(MessageGenerationState.Finished(ModelType.FAST))
+            manager.reduce(MessageGenerationState.GeneratingText("reply", ModelType.DEFAULT))
+            manager.reduce(MessageGenerationState.Finished(ModelType.DEFAULT))
             persistUseCase(manager)
 
             assertEquals(1, chatRepository.persistAllMessageDataCalls.size)
@@ -277,8 +277,8 @@ class PersistAccumulatedChatMessagesUseCaseTest {
             val embeddingEngine = FakeEmbeddingEngine().apply { failure = error }
             val persistUseCase = persistUseCase(chatRepository, embeddingEngine = embeddingEngine)
 
-            manager.reduce(MessageGenerationState.GeneratingText("reply", ModelType.FAST))
-            manager.reduce(MessageGenerationState.Finished(ModelType.FAST))
+            manager.reduce(MessageGenerationState.GeneratingText("reply", ModelType.DEFAULT))
+            manager.reduce(MessageGenerationState.Finished(ModelType.DEFAULT))
 
             val thrown = assertThrows<AssertionError> { persistUseCase(manager) }
             assertSame(error, thrown)
@@ -334,8 +334,8 @@ class PersistAccumulatedChatMessagesUseCaseTest {
             val persistUseCase =
                 persistUseCase(chatRepository, extractedUrls = setOf("https://example.com/page1"))
 
-            manager.reduce(MessageGenerationState.GeneratingText("reply", ModelType.FAST))
-            manager.reduce(MessageGenerationState.Finished(ModelType.FAST))
+            manager.reduce(MessageGenerationState.GeneratingText("reply", ModelType.DEFAULT))
+            manager.reduce(MessageGenerationState.Finished(ModelType.DEFAULT))
             persistUseCase(manager)
 
             assertEquals(1, chatRepository.persistAllMessageDataCalls.size)
@@ -350,8 +350,8 @@ class PersistAccumulatedChatMessagesUseCaseTest {
             val persistUseCase =
                 persistUseCase(chatRepository, extractedUrls = setOf("https://example.com/page1"))
 
-            manager.reduce(MessageGenerationState.GeneratingText("reply", ModelType.FAST))
-            manager.reduce(MessageGenerationState.Finished(ModelType.FAST))
+            manager.reduce(MessageGenerationState.GeneratingText("reply", ModelType.DEFAULT))
+            manager.reduce(MessageGenerationState.Finished(ModelType.DEFAULT))
 
             val thrown = assertThrows<AssertionError> { persistUseCase(manager) }
             assertSame(error, thrown)

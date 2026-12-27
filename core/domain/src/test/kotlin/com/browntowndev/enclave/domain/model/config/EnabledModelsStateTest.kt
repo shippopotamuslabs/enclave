@@ -232,15 +232,15 @@ class EnabledModelsStateTest {
     fun `activeProvidedSlotsForModel returns only matching PROVIDED slots`() {
         val assignments =
             listOf(
-                DefaultModelAssignment.fromTarget(ModelType.FAST, DefaultModelTarget.Provided("openai/gpt-5")),
+                DefaultModelAssignment.fromTarget(ModelType.DEFAULT, DefaultModelTarget.Provided("openai/gpt-5")),
                 DefaultModelAssignment.fromTarget(ModelType.MAIN, DefaultModelTarget.Provided("openai/gpt-5")),
-                DefaultModelAssignment.fromTarget(ModelType.THINKING, DefaultModelTarget.Provided("anthropic/claude-sonnet-4.5")),
+                DefaultModelAssignment.fromTarget(ModelType.FINAL_SYNTHESIS, DefaultModelTarget.Provided("anthropic/claude-sonnet-4.5")),
                 DefaultModelAssignment.fromTarget(ModelType.DRAFT_ONE, DefaultModelTarget.Api(ApiModelConfigurationId("api-1"))),
                 DefaultModelAssignment.fromTarget(ModelType.DRAFT_TWO, DefaultModelTarget.Local(LocalModelConfigurationId("loc-1"))),
             )
 
         assertEquals(
-            setOf(ModelType.FAST, ModelType.MAIN),
+            setOf(ModelType.DEFAULT, ModelType.MAIN),
             EnabledModelsPolicy.activeProvidedSlotsForModel(" openai/gpt-5 ", assignments),
         )
         assertEquals(
@@ -257,8 +257,8 @@ class EnabledModelsStateTest {
     fun `assignedProvidedModelIds returns only PROVIDED model ids`() {
         val assignments =
             listOf(
-                DefaultModelAssignment.fromTarget(ModelType.FAST, DefaultModelTarget.Provided("openai/gpt-5")),
-                DefaultModelAssignment.fromTarget(ModelType.THINKING, DefaultModelTarget.Provided("anthropic/claude-sonnet-4.5")),
+                DefaultModelAssignment.fromTarget(ModelType.DEFAULT, DefaultModelTarget.Provided("openai/gpt-5")),
+                DefaultModelAssignment.fromTarget(ModelType.FINAL_SYNTHESIS, DefaultModelTarget.Provided("anthropic/claude-sonnet-4.5")),
                 DefaultModelAssignment.fromTarget(ModelType.DRAFT_ONE, DefaultModelTarget.Api(ApiModelConfigurationId("api-1"))),
                 DefaultModelAssignment.fromTarget(ModelType.DRAFT_TWO, DefaultModelTarget.Local(LocalModelConfigurationId("loc-1"))),
             )

@@ -86,7 +86,7 @@ class ChatRepositorySyncTest {
                 ),
             )
 
-            val messageId = repository.createAssistantMessage(ChatId("chat-id"), MessageId("user-id"), ModelType.FAST, null)
+            val messageId = repository.createAssistantMessage(ChatId("chat-id"), MessageId("user-id"), ModelType.DEFAULT, null)
 
             val stored = messageDao.getMessageById(messageId)
             assertNotNull(stored)

@@ -82,7 +82,7 @@ class SyncUtilityModelRegistryUseCaseTest {
                                 topK = 40,
                                 repetitionPenalty = 1.1,
                                 systemPrompt = "",
-                                defaultAssignments = listOf(ModelType.FAST),
+                                defaultAssignments = listOf(ModelType.DEFAULT),
                             ),
                         ),
                 )

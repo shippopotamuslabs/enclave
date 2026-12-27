@@ -122,7 +122,7 @@ class ChatViewModelTelemetryTest {
                             assistantMessageId to
                                 MessageSnapshot(
                                     messageId = assistantMessageId,
-                                    modelType = ModelType.FAST,
+                                    modelType = ModelType.DEFAULT,
                                     content = "answer",
                                     thinkingRaw = "",
                                     messageState = MessageState.GENERATING,

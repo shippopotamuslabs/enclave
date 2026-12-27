@@ -153,7 +153,7 @@ class ChatCancelUiRegressionTest {
     ): MessageSnapshot =
         MessageSnapshot(
             messageId = assistantId,
-            modelType = ModelType.THINKING,
+            modelType = ModelType.DEFAULT,
             content = content,
             thinkingRaw = thinkingRaw,
             messageState = state,

@@ -70,7 +70,7 @@ class DirectChatInferenceExecutorTest {
     fun setup() {
         inferenceFactory = FakeInferenceFactory()
         inferenceService = FakeLlmInferencePort()
-        inferenceFactory.serviceMap[ModelType.FAST] = inferenceService
+        inferenceFactory.serviceMap[ModelType.DEFAULT] = inferenceService
         inferenceFactory.serviceMap[ModelType.VISION] = inferenceService
         activeModelProvider = FakeActiveModelProvider(configuration = null)
         messageRepository = FakeMessagePort()
@@ -142,9 +142,9 @@ class DirectChatInferenceExecutorTest {
                 }
 
             val factory = FakeInferenceFactory()
-            factory.serviceMap[ModelType.FAST] =
-                FakeInferenceService(ModelType.FAST).apply {
-                    setEmittedEvents(listOf(InferenceEvent.Finished(ModelType.FAST)))
+            factory.serviceMap[ModelType.DEFAULT] =
+                FakeInferenceService(ModelType.DEFAULT).apply {
+                    setEmittedEvents(listOf(InferenceEvent.Finished(ModelType.DEFAULT)))
                 }
 
             val executor =
@@ -178,7 +178,7 @@ class DirectChatInferenceExecutorTest {
                     assistantMessageId = MessageId("a1"),
                     chatId = ChatId("c1"),
                     userHasImage = false,
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                     backgroundInferenceEnabled = false,
                 ).toList()
 
@@ -191,10 +191,10 @@ class DirectChatInferenceExecutorTest {
         runTest {
             val factory = FakeInferenceFactory()
             val service =
-                FakeInferenceService(ModelType.FAST).apply {
-                    setEmittedEvents(listOf(InferenceEvent.EngineLoading(ModelType.FAST)))
+                FakeInferenceService(ModelType.DEFAULT).apply {
+                    setEmittedEvents(listOf(InferenceEvent.EngineLoading(ModelType.DEFAULT)))
                 }
-            factory.serviceMap[ModelType.FAST] = service
+            factory.serviceMap[ModelType.DEFAULT] = service
 
             val executor = createExecutor(factory)
             val states =
@@ -205,7 +205,7 @@ class DirectChatInferenceExecutorTest {
                         assistantMessageId = MessageId("a1"),
                         chatId = ChatId("c1"),
                         userHasImage = false,
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                         backgroundInferenceEnabled = false,
                     ).toList()
 
@@ -217,15 +217,15 @@ class DirectChatInferenceExecutorTest {
         runTest {
             val factory = FakeInferenceFactory()
             val service =
-                FakeInferenceService(ModelType.FAST).apply {
+                FakeInferenceService(ModelType.DEFAULT).apply {
                     setEmittedEvents(
                         listOf(
-                            InferenceEvent.PartialResponse("Hello ", ModelType.FAST),
-                            InferenceEvent.Finished(ModelType.FAST),
+                            InferenceEvent.PartialResponse("Hello ", ModelType.DEFAULT),
+                            InferenceEvent.Finished(ModelType.DEFAULT),
                         ),
                     )
                 }
-            factory.serviceMap[ModelType.FAST] = service
+            factory.serviceMap[ModelType.DEFAULT] = service
 
             val executor = createExecutor(factory)
             val states =
@@ -236,7 +236,7 @@ class DirectChatInferenceExecutorTest {
                         assistantMessageId = MessageId("a1"),
                         chatId = ChatId("c1"),
                         userHasImage = false,
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                         backgroundInferenceEnabled = false,
                     ).toList()
 
@@ -250,15 +250,15 @@ class DirectChatInferenceExecutorTest {
         runTest {
             val factory = FakeInferenceFactory()
             val service =
-                FakeInferenceService(ModelType.THINKING).apply {
+                FakeInferenceService(ModelType.DEFAULT).apply {
                     setEmittedEvents(
                         listOf(
-                            InferenceEvent.Thinking("hmm...", ModelType.THINKING),
-                            InferenceEvent.Finished(ModelType.THINKING),
+                            InferenceEvent.Thinking("hmm...", ModelType.DEFAULT),
+                            InferenceEvent.Finished(ModelType.DEFAULT),
                         ),
                     )
                 }
-            factory.serviceMap[ModelType.THINKING] = service
+            factory.serviceMap[ModelType.DEFAULT] = service
 
             val executor = createExecutor(factory)
             val states =
@@ -269,7 +269,7 @@ class DirectChatInferenceExecutorTest {
                         assistantMessageId = MessageId("a1"),
                         chatId = ChatId("c1"),
                         userHasImage = false,
-                        modelType = ModelType.THINKING,
+                        modelType = ModelType.DEFAULT,
                         backgroundInferenceEnabled = false,
                     ).toList()
 
@@ -283,10 +283,10 @@ class DirectChatInferenceExecutorTest {
         runTest {
             val factory = FakeInferenceFactory()
             val service =
-                FakeInferenceService(ModelType.FAST).apply {
-                    setEmittedEvents(listOf(InferenceEvent.Finished(ModelType.FAST)))
+                FakeInferenceService(ModelType.DEFAULT).apply {
+                    setEmittedEvents(listOf(InferenceEvent.Finished(ModelType.DEFAULT)))
                 }
-            factory.serviceMap[ModelType.FAST] = service
+            factory.serviceMap[ModelType.DEFAULT] = service
 
             val executor = createExecutor(factory)
             val states =
@@ -297,7 +297,7 @@ class DirectChatInferenceExecutorTest {
                         assistantMessageId = MessageId("a1"),
                         chatId = ChatId("c1"),
                         userHasImage = false,
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                         backgroundInferenceEnabled = false,
                     ).toList()
 
@@ -309,10 +309,10 @@ class DirectChatInferenceExecutorTest {
         runTest {
             val factory = FakeInferenceFactory()
             val service =
-                FakeInferenceService(ModelType.FAST).apply {
-                    setEmittedEvents(listOf(InferenceEvent.SafetyBlocked("harmful", ModelType.FAST)))
+                FakeInferenceService(ModelType.DEFAULT).apply {
+                    setEmittedEvents(listOf(InferenceEvent.SafetyBlocked("harmful", ModelType.DEFAULT)))
                 }
-            factory.serviceMap[ModelType.FAST] = service
+            factory.serviceMap[ModelType.DEFAULT] = service
 
             val executor = createExecutor(factory)
             val states =
@@ -323,7 +323,7 @@ class DirectChatInferenceExecutorTest {
                         assistantMessageId = MessageId("a1"),
                         chatId = ChatId("c1"),
                         userHasImage = false,
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                         backgroundInferenceEnabled = false,
                     ).toList()
 
@@ -338,10 +338,10 @@ class DirectChatInferenceExecutorTest {
             val factory = FakeInferenceFactory()
             val error = RuntimeException("model error")
             val service =
-                FakeInferenceService(ModelType.FAST).apply {
-                    setEmittedEvents(listOf(InferenceEvent.Error(error, ModelType.FAST)))
+                FakeInferenceService(ModelType.DEFAULT).apply {
+                    setEmittedEvents(listOf(InferenceEvent.Error(error, ModelType.DEFAULT)))
                 }
-            factory.serviceMap[ModelType.FAST] = service
+            factory.serviceMap[ModelType.DEFAULT] = service
 
             val executor = createExecutor(factory)
             val states =
@@ -352,7 +352,7 @@ class DirectChatInferenceExecutorTest {
                         assistantMessageId = MessageId("a1"),
                         chatId = ChatId("c1"),
                         userHasImage = false,
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                         backgroundInferenceEnabled = false,
                     ).toList()
 
@@ -366,10 +366,10 @@ class DirectChatInferenceExecutorTest {
         runTest {
             val factory = FakeInferenceFactory()
             val service =
-                FakeInferenceService(ModelType.FAST).apply {
-                    setEmittedEvents(listOf(InferenceEvent.Finished(ModelType.FAST)))
+                FakeInferenceService(ModelType.DEFAULT).apply {
+                    setEmittedEvents(listOf(InferenceEvent.Finished(ModelType.DEFAULT)))
                 }
-            factory.serviceMap[ModelType.FAST] = service
+            factory.serviceMap[ModelType.DEFAULT] = service
 
             val executor = createExecutor(factory)
             val states =
@@ -380,13 +380,13 @@ class DirectChatInferenceExecutorTest {
                         assistantMessageId = MessageId("a1"),
                         chatId = ChatId("c1"),
                         userHasImage = true,
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                         backgroundInferenceEnabled = false,
                     ).toList()
 
             val processing = states.filterIsInstance<MessageGenerationState.Processing>()
             assertTrue(processing.isNotEmpty(), "Should emit Processing state when userHasImage=true")
-            assertEquals(ModelType.FAST, processing.first().modelType)
+            assertEquals(ModelType.DEFAULT, processing.first().modelType)
         }
 
     @Test
@@ -404,7 +404,7 @@ class DirectChatInferenceExecutorTest {
                         assistantMessageId = MessageId("a1"),
                         chatId = ChatId("c1"),
                         userHasImage = false,
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                         backgroundInferenceEnabled = false,
                     ).toList()
 
@@ -428,7 +428,7 @@ class DirectChatInferenceExecutorTest {
                         assistantMessageId = MessageId("a1"),
                         chatId = ChatId("c1"),
                         userHasImage = false,
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                         backgroundInferenceEnabled = false,
                     ).toList()
 
@@ -454,7 +454,7 @@ class DirectChatInferenceExecutorTest {
                         assistantMessageId = MessageId("a1"),
                         chatId = ChatId("c1"),
                         userHasImage = false,
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                         backgroundInferenceEnabled = false,
                     ).toList()
 
@@ -479,7 +479,7 @@ class DirectChatInferenceExecutorTest {
                         assistantMessageId = MessageId("a1"),
                         chatId = ChatId("c1"),
                         userHasImage = false,
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                         backgroundInferenceEnabled = false,
                     ).toList()
 
@@ -506,7 +506,7 @@ class DirectChatInferenceExecutorTest {
                             assistantMessageId = MessageId("a1"),
                             chatId = ChatId("c1"),
                             userHasImage = false,
-                            modelType = ModelType.FAST,
+                            modelType = ModelType.DEFAULT,
                             backgroundInferenceEnabled = false,
                         ).toList(states)
                 }
@@ -612,7 +612,7 @@ class DirectChatInferenceExecutorTest {
                             assistantMessageId = MessageId("a1"),
                             chatId = ChatId("c1"),
                             userHasImage = false,
-                            modelType = ModelType.FAST,
+                            modelType = ModelType.DEFAULT,
                             backgroundInferenceEnabled = false,
                         ).toList(states)
                 }
@@ -632,7 +632,7 @@ class DirectChatInferenceExecutorTest {
         runTest {
             val factory = FakeInferenceFactory()
             val inferenceService = FakeLlmInferencePort()
-            factory.serviceMap[ModelType.FAST] = inferenceService
+            factory.serviceMap[ModelType.DEFAULT] = inferenceService
             val messages =
                 FakeMessagePort().apply {
                     getChatSummaryFailure = CancellationException("rehydration cancelled")
@@ -648,7 +648,7 @@ class DirectChatInferenceExecutorTest {
                             assistantMessageId = MessageId("a1"),
                             chatId = ChatId("c1"),
                             userHasImage = false,
-                            modelType = ModelType.FAST,
+                            modelType = ModelType.DEFAULT,
                             backgroundInferenceEnabled = false,
                         ).toList(states)
                 }
@@ -687,15 +687,15 @@ class DirectChatInferenceExecutorTest {
                     ),
                 )
             val service =
-                FakeInferenceService(ModelType.FAST).apply {
+                FakeInferenceService(ModelType.DEFAULT).apply {
                     setEmittedEvents(
                         listOf(
-                            InferenceEvent.WebSearchResults(sources, ModelType.FAST),
-                            InferenceEvent.Finished(ModelType.FAST),
+                            InferenceEvent.WebSearchResults(sources, ModelType.DEFAULT),
+                            InferenceEvent.Finished(ModelType.DEFAULT),
                         ),
                     )
                 }
-            factory.serviceMap[ModelType.FAST] = service
+            factory.serviceMap[ModelType.DEFAULT] = service
 
             val executor = createExecutor(factory)
             val states =
@@ -706,7 +706,7 @@ class DirectChatInferenceExecutorTest {
                         assistantMessageId = MessageId("a1"),
                         chatId = ChatId("c1"),
                         userHasImage = false,
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                         backgroundInferenceEnabled = false,
                     ).toList()
 
@@ -718,7 +718,7 @@ class DirectChatInferenceExecutorTest {
     @Test
     fun `emits failed state with decrypt message when active model cannot be read`() =
         runTest {
-            val decryptError = ActiveModelConfigurationDecryptException(ModelType.FAST)
+            val decryptError = ActiveModelConfigurationDecryptException(ModelType.DEFAULT)
             activeModelProvider.failure = decryptError
 
             val states =
@@ -729,7 +729,7 @@ class DirectChatInferenceExecutorTest {
                         assistantMessageId = MessageId("a1"),
                         chatId = ChatId("c1"),
                         userHasImage = false,
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                         backgroundInferenceEnabled = false,
                     ).toList()
 
@@ -744,7 +744,7 @@ class DirectChatInferenceExecutorTest {
             val entitlementPort = FakeEntitlementPort(EntitlementState.Entitled(), isAuthenticated = { true })
             val throwingFactory =
                 FakeInferenceFactory().apply {
-                    serviceMap[ModelType.FAST] =
+                    serviceMap[ModelType.DEFAULT] =
                         FakeLlmInferencePort().apply {
                             promptFlowOverride =
                                 kotlinx.coroutines.flow.flow {
@@ -760,7 +760,7 @@ class DirectChatInferenceExecutorTest {
                     assistantMessageId = MessageId("a1"),
                     chatId = ChatId("c1"),
                     userHasImage = false,
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                     backgroundInferenceEnabled = false,
                 ).toList()
 
@@ -773,7 +773,7 @@ class DirectChatInferenceExecutorTest {
             val entitlementPort = FakeEntitlementPort(EntitlementState.Entitled(), isAuthenticated = { true })
             val throwingFactory =
                 FakeInferenceFactory().apply {
-                    serviceMap[ModelType.FAST] =
+                    serviceMap[ModelType.DEFAULT] =
                         FakeLlmInferencePort().apply {
                             promptFlowOverride =
                                 kotlinx.coroutines.flow.flow {
@@ -789,7 +789,7 @@ class DirectChatInferenceExecutorTest {
                     assistantMessageId = MessageId("a1"),
                     chatId = ChatId("c1"),
                     userHasImage = false,
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                     backgroundInferenceEnabled = false,
                 ).toList()
 

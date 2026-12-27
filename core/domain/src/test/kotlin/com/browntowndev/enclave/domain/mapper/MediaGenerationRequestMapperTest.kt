@@ -38,7 +38,7 @@ class MediaGenerationRequestMapperTest {
                         count = 2,
                     ),
                 provider = "replicate",
-                modelType = ModelType.FAST,
+                modelType = ModelType.DEFAULT,
                 chatId = ChatId("chat-1"),
                 userMessageId = MessageId("msg-1"),
             )
@@ -62,7 +62,7 @@ class MediaGenerationRequestMapperTest {
                 argumentsJson = """{"prompt":"x","aspect_ratio":"99:99","count":1}""",
                 parameters = GenerateImageToolParams(prompt = "x", aspect_ratio = "99:99", count = 1),
                 provider = "replicate",
-                modelType = ModelType.FAST,
+                modelType = ModelType.DEFAULT,
             )
 
         val mapped = MediaGenerationRequestMapper.fromToolCall(request)
@@ -79,7 +79,7 @@ class MediaGenerationRequestMapperTest {
                 argumentsJson = """{"prompt":"x","count":99}""",
                 parameters = GenerateImageToolParams(prompt = "x", count = 99),
                 provider = "replicate",
-                modelType = ModelType.FAST,
+                modelType = ModelType.DEFAULT,
             )
 
         val mapped = MediaGenerationRequestMapper.fromToolCall(request)
@@ -96,7 +96,7 @@ class MediaGenerationRequestMapperTest {
                 argumentsJson = """{"prompt":"waves","duration":8,"resolution":"720p"}""",
                 parameters = GenerateVideoToolParams(prompt = "waves", duration = 8, resolution = "720p"),
                 provider = "replicate",
-                modelType = ModelType.FAST,
+                modelType = ModelType.DEFAULT,
             )
 
         val mapped = MediaGenerationRequestMapper.fromToolCall(request)
@@ -115,7 +115,7 @@ class MediaGenerationRequestMapperTest {
                 argumentsJson = """{"prompt":"lofi beat","duration":45}""",
                 parameters = GenerateMusicToolParams(prompt = "lofi beat", duration = 45),
                 provider = "replicate",
-                modelType = ModelType.FAST,
+                modelType = ModelType.DEFAULT,
             )
 
         val mapped = MediaGenerationRequestMapper.fromToolCall(request)
@@ -154,7 +154,7 @@ class MediaGenerationRequestMapperTest {
                 toolName = "web_search",
                 argumentsJson = "{}",
                 provider = "tavily",
-                modelType = ModelType.FAST,
+                modelType = ModelType.DEFAULT,
             )
 
         val thrown =
@@ -173,7 +173,7 @@ class MediaGenerationRequestMapperTest {
                 argumentsJson = """{"prompt":"x","count":0}""",
                 parameters = GenerateImageToolParams(prompt = "x", count = 0),
                 provider = "replicate",
-                modelType = ModelType.FAST,
+                modelType = ModelType.DEFAULT,
             )
 
         val mapped = MediaGenerationRequestMapper.fromToolCall(request)

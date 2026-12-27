@@ -194,7 +194,7 @@ class DownloadScreenPolicyTest {
             }
         val result =
             DownloadModelsResult(
-                allModels = mapOf(ModelType.FAST to presentEssential),
+                allModels = mapOf(ModelType.DEFAULT to presentEssential),
                 utilityAssets = listOf(presentEssential),
                 modelsToDownload = listOf(blankRemoteOptional, sdxlVariant1, sdxlVariant2),
                 scanResult =
@@ -206,7 +206,7 @@ class DownloadScreenPolicyTest {
             )
 
         val plan = DownloadScreenPlanner.buildPlan(result)
-        assertEquals(mapOf(ModelType.FAST to presentEssential), plan.essentialModelsResult.allModels)
+        assertEquals(mapOf(ModelType.DEFAULT to presentEssential), plan.essentialModelsResult.allModels)
         assertEquals(listOf(presentEssential), plan.essentialModelsResult.utilityAssets)
         assertTrue(plan.essentialModelsResult.scanResult.allValid)
         assertEquals(listOf("asset:custom-local.gguf", LocalImagePackIds.SDXL), plan.optionalPacks.map { it.packId })

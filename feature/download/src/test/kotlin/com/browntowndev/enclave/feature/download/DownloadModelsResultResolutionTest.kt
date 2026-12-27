@@ -68,7 +68,7 @@ class DownloadModelsResultResolutionTest {
         val kept = asset("model.gguf", null)
         val ui =
             DownloadModelsResultUi(
-                allModels = mapOf("MAIN" to dropped, "FAST" to kept),
+                allModels = mapOf("MAIN" to dropped, "DEFAULT" to kept),
                 utilityAssets = listOf(dropped),
                 modelsToDownload = listOf(dropped, kept),
                 scanResult =
@@ -83,7 +83,7 @@ class DownloadModelsResultResolutionTest {
 
         val resolved = ui.toDomainOrFallback()
 
-        assertEquals(listOf("FAST"), resolved.allModels.keys.map { it.name })
+        assertEquals(listOf("DEFAULT"), resolved.allModels.keys.map { it.name })
         assertTrue(resolved.utilityAssets.isEmpty())
         assertEquals(listOf("model.gguf"), resolved.modelsToDownload.map { it.metadata.localFileName })
         assertEquals(listOf("model.gguf"), resolved.scanResult.missingModels.map { it.metadata.localFileName })

@@ -59,13 +59,13 @@ class ChatInferenceExecutorRouterTest {
             assistantMessageId = MessageId("a1"),
             chatId = ChatId("c1"),
             userHasImage = false,
-            modelType = ModelType.FAST,
+            modelType = ModelType.DEFAULT,
             backgroundInferenceEnabled = true,
         )
 
         assertEquals(
             listOf(
-                RecordedExecuteCall("hi", MessageId("u1"), MessageId("a1"), ChatId("c1"), false, ModelType.FAST, null, true),
+                RecordedExecuteCall("hi", MessageId("u1"), MessageId("a1"), ChatId("c1"), false, ModelType.DEFAULT, null, true),
             ),
             serviceExecutor.executeCalls,
         )
@@ -80,13 +80,13 @@ class ChatInferenceExecutorRouterTest {
             assistantMessageId = MessageId("a1"),
             chatId = ChatId("c1"),
             userHasImage = false,
-            modelType = ModelType.FAST,
+            modelType = ModelType.DEFAULT,
             backgroundInferenceEnabled = false,
         )
 
         assertEquals(
             listOf(
-                RecordedExecuteCall("hi", MessageId("u1"), MessageId("a1"), ChatId("c1"), false, ModelType.FAST, null, false),
+                RecordedExecuteCall("hi", MessageId("u1"), MessageId("a1"), ChatId("c1"), false, ModelType.DEFAULT, null, false),
             ),
             directExecutor.executeCalls,
         )

@@ -122,7 +122,7 @@ class ModelDownloadOrchestratorImplTest {
 
     private val modelsResult =
         DownloadModelsResult(
-            allModels = mapOf(ModelType.FAST to testAsset),
+            allModels = mapOf(ModelType.DEFAULT to testAsset),
             modelsToDownload = listOf(testAsset),
             scanResult =
                 ModelScanResult(
@@ -389,7 +389,7 @@ class ModelDownloadOrchestratorImplTest {
                 )
             val unfilteredResult =
                 DownloadModelsResult(
-                    allModels = mapOf(ModelType.FAST to testAsset, ModelType.MAIN to llmAsset),
+                    allModels = mapOf(ModelType.DEFAULT to testAsset, ModelType.MAIN to llmAsset),
                     modelsToDownload = listOf(testAsset, llmAsset),
                     scanResult =
                         ModelScanResult(
@@ -403,7 +403,7 @@ class ModelDownloadOrchestratorImplTest {
             // API onboarding filters the LLM out before the first startDownloads call.
             val filteredResult =
                 unfilteredResult.copy(
-                    allModels = mapOf(ModelType.FAST to testAsset),
+                    allModels = mapOf(ModelType.DEFAULT to testAsset),
                     modelsToDownload = listOf(testAsset),
                     scanResult =
                         ModelScanResult(
@@ -435,7 +435,7 @@ class ModelDownloadOrchestratorImplTest {
         runTest {
             val localZipResult =
                 DownloadModelsResult(
-                    allModels = mapOf(ModelType.FAST to testAsset),
+                    allModels = mapOf(ModelType.DEFAULT to testAsset),
                     modelsToDownload = listOf(testAsset),
                     scanResult =
                         ModelScanResult(

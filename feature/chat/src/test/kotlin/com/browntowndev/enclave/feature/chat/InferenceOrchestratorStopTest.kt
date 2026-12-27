@@ -116,7 +116,7 @@ class InferenceOrchestratorStopTest {
                             turnKey.assistantMessageId to
                                 com.browntowndev.enclave.domain.model.chat.MessageSnapshot(
                                     messageId = turnKey.assistantMessageId,
-                                    modelType = com.browntowndev.enclave.domain.model.inference.ModelType.THINKING,
+                                    modelType = com.browntowndev.enclave.domain.model.inference.ModelType.DEFAULT,
                                     content = "Partial answer",
                                     thinkingRaw = "",
                                     thinkingDurationSeconds = 0L,

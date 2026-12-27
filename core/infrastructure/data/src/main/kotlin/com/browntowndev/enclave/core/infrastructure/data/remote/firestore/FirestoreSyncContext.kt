@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
-import com.browntowndev.enclave.application.usecase.settings.CaptureLegacyThinkingTargetUseCase
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageEntity
 import com.browntowndev.enclave.core.infrastructure.data.remote.FirestoreSensitiveFieldRepairer
@@ -41,9 +40,6 @@ internal class FirestoreSyncContext(
     // `DataModule`.
     val searchToolSettingsSyncQueue: SearchToolSettingsSyncQueue? = null,
     val settingsRepository: SettingsRepositoryImpl? = null,
-    // ENC-659: captures a legacy THINKING sync document into its source's
-    // enabled-models set. Null in tests that do not exercise that path.
-    val legacyThinkingCapture: CaptureLegacyThinkingTargetUseCase? = null,
 ) {
     // ENC-943 (LongParameterList, 15 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
     @Suppress("LongParameterList")
@@ -62,7 +58,6 @@ internal class FirestoreSyncContext(
         purgeInProgress: AtomicBoolean,
         searchToolSettingsSyncQueue: SearchToolSettingsSyncQueue? = null,
         settingsRepository: SettingsRepositoryImpl? = null,
-        legacyThinkingCapture: CaptureLegacyThinkingTargetUseCase? = null,
     ) : this(
         firestoreProvider = { firestore },
         daos = daos,
@@ -78,7 +73,6 @@ internal class FirestoreSyncContext(
         purgeInProgress = purgeInProgress,
         searchToolSettingsSyncQueue = searchToolSettingsSyncQueue,
         settingsRepository = settingsRepository,
-        legacyThinkingCapture = legacyThinkingCapture,
     )
 
     val firestore: FirebaseFirestore

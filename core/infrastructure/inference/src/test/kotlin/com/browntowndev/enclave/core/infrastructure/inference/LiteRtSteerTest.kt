@@ -579,7 +579,7 @@ class LiteRtSteerTest {
             embeddingEngine = FakeEmbeddingEngine(), messagePort = FakeMessagePort(),
             extractedUrlTracker = FakeExtractedUrlTracker(),
         ).start(
-            mode = Mode.DEFAULT, key = key, userMessageId = MessageId("user"), primaryModelType = ModelType.FAST,
+            mode = Mode.DEFAULT, key = key, userMessageId = MessageId("user"), primaryModelType = ModelType.DEFAULT,
         )
         registry.register(session)
         session.start()
@@ -603,7 +603,7 @@ class LiteRtSteerTest {
             nativeToolTurnsProvider = manager,
             processThinkingTokens = ProcessThinkingTokensUseCase(),
             toolExecutionEventPort = FakeToolExecutionEventPort(),
-            modelType = ModelType.FAST, loggingPort = FakeLoggingPort(),
+            modelType = ModelType.DEFAULT, loggingPort = FakeLoggingPort(),
             telemetrySupport = if (withTelemetry) testInferenceTelemetrySupport() else null,
         )
         service.bindSteer(
@@ -613,7 +613,7 @@ class LiteRtSteerTest {
             session = session, snapshots = snapshots, key = key, assistantId = assistantId,
             conversation = conversation, manager = manager, service = service,
             options = GenerationOptions(
-                reasoningBudget = 0, modelType = ModelType.FAST, chatId = chatId, assistantMessageId = assistantId,
+                reasoningBudget = 0, modelType = ModelType.DEFAULT, chatId = chatId, assistantMessageId = assistantId,
                 imageUris = imageUris,
             ),
             outcomes = telemetry.emittedOperationOutcomes,
