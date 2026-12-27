@@ -345,17 +345,18 @@ internal class MessageAccumulator(
     }
 
     /**
-     * Removes the last USER_STEER segment for [verbatim] (ENC-1232 rollback of a fold
-     * whose provider call never completed). Segment ordinals are index-derived, so
+     * Removes the USER_STEER segment at [ordinal] (ENC-1232 rollback of a fold whose
+     * provider call never completed). The ordinal is the lookup key; [verbatim] guards
+     * against removing a different segment. Segment ordinals are index-derived, so
      * later segments renumber on removal. No matching segment, no-op.
      */
-    fun removeUserSteer(verbatim: String) {
-        val index =
-            transcriptSegmentsMutable.indexOfLast { segment ->
-                segment.kind == TranscriptSegmentKind.USER_STEER && segment.text.toString() == verbatim
-            }
-        if (index < 0) return
-        transcriptSegmentsMutable.removeAt(index)
+    fun removeUserSteer(
+        ordinal: Int,
+        verbatim: String,
+    ) {
+        val segment = transcriptSegmentsMutable.getOrNull(ordinal) ?: return
+        if (segment.kind != TranscriptSegmentKind.USER_STEER || segment.text.toString() != verbatim) return
+        transcriptSegmentsMutable.removeAt(ordinal)
         markTranscriptSegmentsDirty()
         markScalarDirty()
     }

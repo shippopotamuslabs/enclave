@@ -505,6 +505,74 @@ class TurnSessionSteeringTest {
             assertNull(session.pendingSteer())
         }
 
+    // ENC-1232 F2: rollback works by id against the stored row when a newer
+    // submit overwrote the slot during the folded call.
+    @Test
+    fun `rollback by id works when a newer submit overwrote the slot`() =
+        runTest {
+            val port = FakeTurnSteerPort()
+            val session = started(port)
+            session.start()
+            val first = session.submitSteer("first").accepted()
+            session.consumePendingAtBoundary()
+            val second = session.submitSteer("second").accepted()
+
+            assertTrue(session.rollbackFoldedSteer(first.id))
+
+            assertEquals(SteerPhase.PENDING, port.load(first.id)?.phase)
+            assertEquals(second.id, session.pendingSteer()?.id)
+            assertEquals("second", session.observePendingSteer().value)
+            assertTrue(session.consumedSteers().isEmpty())
+            assertTrue(session.snapshot().transcriptSegments.none { it is MessageTranscriptSegment.UserSteer })
+        }
+
+    // ENC-1232 F2: a fenced session's late rollback resolves to its replacement;
+    // the stored CONSUMED row must still become PENDING and rescuable.
+    @Test
+    fun `rollback by id rescues a fenced session steer through its replacement`() =
+        runTest {
+            val port = FakeTurnSteerPort()
+            val messagePort = FakeMessagePort()
+            val first = started(port, messagePort = messagePort)
+            first.start()
+            first.applyGenerationState(MessageGenerationState.GeneratingText("partial", ModelType.DEFAULT))
+            val submitted = first.submitSteer("keep me").accepted()
+            first.consumePendingAtBoundary()
+            first.fence()
+            val second = started(port, messagePort = messagePort)
+            second.start()
+
+            assertTrue(second.rollbackFoldedSteer(submitted.id))
+
+            assertEquals(SteerPhase.PENDING, port.load(submitted.id)?.phase)
+            assertEquals("keep me", second.pendingSteer()?.verbatim)
+            val consumed = second.consumePendingAtBoundary()
+            assertEquals(SteeringEnvelope.modelFacing("keep me"), consumed?.modelFacingText)
+            assertTrue(messagePort.messages().isEmpty())
+        }
+
+    // ENC-1232 F3: a rolled-back steer is already folded engine-side, so retract
+    // stays blocked until the re-consume resolves it.
+    @Test
+    fun `retract is blocked after rollback until the re-consume clears it`() =
+        runTest {
+            val port = FakeTurnSteerPort()
+            val session = started(port)
+            session.start()
+            val submitted = session.submitSteer("keep").accepted()
+            session.consumePendingAtBoundary()
+            assertTrue(session.rollbackFoldedSteer(submitted.id))
+
+            assertEquals(SteerPhase.PENDING, session.retractSteer(submitted.id))
+            assertNull(session.retractPendingSteer())
+            assertEquals(SteerPhase.PENDING, port.load(submitted.id)?.phase)
+            assertEquals("keep", session.pendingSteer()?.verbatim)
+
+            assertNotNull(session.consumePendingAtBoundary())
+            assertEquals(SteerPhase.CONSUMED, session.retractSteer(submitted.id))
+            assertEquals(SteerPhase.CONSUMED, port.load(submitted.id)?.phase)
+        }
+
     @Test
     fun `a steer retracted before settle produces no handoff`() =
         runTest {

@@ -107,8 +107,10 @@ internal class TurnSessionSteerView(
         assistantMessageId: MessageId,
     ): Boolean =
         mutex.withLock {
-            val restored = steering.rollbackConsumed(id) ?: return false
-            projector.removeUserSteer(assistantMessageId, restored.verbatim)
+            val rolled = steering.rollbackConsumed(id) ?: return false
+            rolled.consumedOrdinal?.let { ordinal ->
+                projector.removeUserSteer(assistantMessageId, ordinal, rolled.row.verbatim)
+            }
             true
         }
 

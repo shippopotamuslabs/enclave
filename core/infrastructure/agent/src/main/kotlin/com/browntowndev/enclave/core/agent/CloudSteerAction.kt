@@ -1,12 +1,8 @@
 package com.browntowndev.enclave.core.agent
 
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.chat.SteeringEnvelope
 import com.browntowndev.enclave.domain.model.inference.AgentLoopHostCallbacks
 import com.browntowndev.enclave.domain.model.inference.CloudSteerSubmit
-import kotlinx.coroutines.CancellationException
-
-private const val TAG = "RustAgentEngineAdapter"
 
 internal suspend fun feedPendingCloudSteer(
     engine: FfiAgentEngine,
@@ -50,26 +46,4 @@ internal suspend fun consumeFoldedCloudSteer(
         return true
     }
     return false
-}
-
-// Best-effort compensation: a rollback failure is logged and swallowed so it
-// never masks the provider failure or cancellation it compensates (ENC-1232).
-internal suspend fun rollbackFoldedSteer(
-    state: RustAgentActionLoop.ActionLoopState,
-    loggingPort: LoggingPort,
-) {
-    val folded = state.foldedSteer ?: return
-    state.foldedSteer = null
-    try {
-        state.host.onCloudSteerFoldFailed(folded.id)
-    } catch (e: CancellationException) {
-        loggingPort.error(TAG, "cloud steer rollback cancelled for ${folded.id}", e)
-        throw e
-    } catch (e: Throwable) {
-        loggingPort.error(
-            TAG,
-            "cloud steer rollback failed for ${folded.id}: ${e.message ?: e.toString()}",
-            e,
-        )
-    }
 }

@@ -226,12 +226,13 @@ internal fun ChatGenerationAccumulatorManager.appendUserSteer(
     messages[messageId]?.appendUserSteer(verbatim)
 }
 
-/** Removes one consumed steer segment from [messageId]'s accumulator (ENC-1232 rollback). No accumulator, no-op. */
+/** Removes one consumed steer segment by ordinal from [messageId]'s accumulator (ENC-1232 rollback). No accumulator, no-op. */
 internal fun ChatGenerationAccumulatorManager.removeUserSteer(
     messageId: MessageId,
+    ordinal: Int,
     verbatim: String,
 ) {
-    messages[messageId]?.removeUserSteer(verbatim)
+    messages[messageId]?.removeUserSteer(ordinal, verbatim)
 }
 
 /** Processing only advances the state when not thinking and not already generating content. */

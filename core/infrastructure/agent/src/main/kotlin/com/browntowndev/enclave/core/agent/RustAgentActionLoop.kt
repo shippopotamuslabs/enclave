@@ -17,6 +17,8 @@ import kotlinx.coroutines.withContext
 
 internal enum class LoopOutcome { CONTINUE, RETURN }
 
+// ENC-1232 (TooManyFunctions): Cohesive action-loop dispatch surface; the rollback helpers are the fold-failure counterparts of the model-turn handlers.; grouping rejected: splitting would scatter one engine loop.
+@Suppress("TooManyFunctions")
 /**
  * Action-loop half of [RustAgentEngineAdapter] (ENC-943 decomposition of the
  * former 186-line `execute`): dispatching engine actions to the model, tool,
@@ -30,7 +32,7 @@ internal class RustAgentActionLoop(
         private const val TAG = "RustAgentEngineAdapter"
     }
 
-    internal class ActionLoopState(
+    private class ActionLoopState(
         val engine: FfiAgentEngine,
         val session: FfiSession,
         val host: AgentLoopHostCallbacks,
@@ -139,7 +141,6 @@ internal class RustAgentActionLoop(
         state: ActionLoopState,
         action: FfiAgentAction.CallModel,
     ): LoopOutcome {
-        var callCompleted = false
         try {
             action.request.retryAfterMs?.takeIf { it > 0uL }?.let { backoffMs ->
                 loggingPort.info(
@@ -156,8 +157,6 @@ internal class RustAgentActionLoop(
                     state.config.agent.toolCallFormat,
                 )
             val resp = runModelTurn(state, action, textGate) ?: return LoopOutcome.CONTINUE
-            callCompleted = true
-            state.lastModelTurnError = null
             val bufferedText = finishTextGate(textGate, resp)
             loggingPort.debug(TAG, "model turn raw text (${bufferedText.length} chars)")
             bufferedText.chunked(3000).forEachIndexed { i, part ->
@@ -167,15 +166,18 @@ internal class RustAgentActionLoop(
                 state.session,
                 resp.copy(assistantText = bufferedText.takeIf { it.isNotBlank() }).toFfi(loggingPort),
             )
+            // ENC-1232: the engine received the response, so the folded steer is
+            // delivered. Only now may the no-rollback decision be taken.
             state.foldedSteer = null
+            state.lastModelTurnError = null
             return LoopOutcome.CONTINUE
         } catch (e: CancellationException) {
-            // ENC-1232: a cancel before the provider call completed never delivered the
-            // folded steer. Roll it back to pending (NonCancellable) so settle degrades
-            // it plain; a cancel after success keeps the consumed delivery.
-            if (!callCompleted) {
-                withContext(NonCancellable) { rollbackFoldedSteer(state, loggingPort) }
-            }
+            // ENC-1232: any failure before submitModelResponse succeeded means the
+            // engine never received the response; roll the folded steer back.
+            rollbackSuppressingOnto(state, e)
+            throw e
+        } catch (e: Throwable) {
+            rollbackSuppressingOnto(state, e)
             throw e
         }
     }
@@ -209,15 +211,62 @@ internal class RustAgentActionLoop(
             throw e
         } catch (e: Throwable) {
             state.lastModelTurnError = e
+            var reportError: Throwable? = null
             try {
                 reportModelTurnFailure(state.engine, state.session, textGate, e)
-            } finally {
-                // ENC-1232: the folded steer never reached the model. Roll it back to
-                // pending: a transient retry re-folds it, a terminal failure degrades plain.
-                rollbackFoldedSteer(state, loggingPort)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                reportError = t
             }
+            // ENC-1232: the folded steer never reached the model. Roll it back to
+            // pending: a transient retry re-folds it, a terminal failure degrades plain.
+            rollbackSuppressingOnto(state, reportError ?: e)
+            if (reportError != null) throw reportError
             null
         }
+
+    /**
+     * Rolls the folded steer back to pending host-side. Clears [ActionLoopState.foldedSteer]
+     * only after the host call returns normally, so a failed attempt stays retryable by a
+     * later path. Cancellation propagates silently; other exceptions are logged and
+     * swallowed (the steer stays marked folded); Errors propagate.
+     */
+    private suspend fun rollbackFoldedSteer(state: ActionLoopState) {
+        val folded = state.foldedSteer ?: return
+        try {
+            state.host.onCloudSteerFoldFailed(folded.id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            loggingPort.error(
+                TAG,
+                "cloud steer rollback failed for ${folded.id}: ${e.message ?: e.toString()}",
+                e,
+            )
+            return
+        }
+        state.foldedSteer = null
+    }
+
+    /**
+     * Runs the rollback under [NonCancellable] and suppresses any rollback failure onto
+     * [original], so the provider failure or cancellation is never masked or replaced.
+     */
+    private suspend fun rollbackSuppressingOnto(
+        state: ActionLoopState,
+        original: Throwable,
+    ) {
+        try {
+            withContext(NonCancellable) { rollbackFoldedSteer(state) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (rollbackError: Throwable) {
+            if (rollbackError !== original) {
+                original.addSuppressed(rollbackError)
+            }
+        }
+    }
 
     private suspend fun kotlinx.coroutines.channels.ProducerScope<AgentLoopEvent>.finishTextGate(
         textGate: ModelTurnStreamGate,
