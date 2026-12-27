@@ -21,6 +21,7 @@ import com.browntowndev.enclave.domain.model.chat.TurnPhaseDropReason
 import com.browntowndev.enclave.domain.model.chat.TurnPhaseEvent
 import com.browntowndev.enclave.domain.model.chat.TurnPhaseTransition
 import com.browntowndev.enclave.domain.model.chat.TurnPhaseTransitions
+import com.browntowndev.enclave.domain.model.chat.ToolCallStatus
 import com.browntowndev.enclave.domain.model.chat.TurnStage
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.util.Clock
@@ -401,6 +402,19 @@ class TurnSession internal constructor(
         // caught by the recheck before the phase commit below.
         if (fenced) return emptyList()
 
+        // Terminal snapshot production: stranded RUNNING tool calls finalize
+        // here, keyed to the settled outcome, before any persist/publish
+        // snapshot is built. Cancelled -> CANCELLED; every other terminal
+        // outcome -> INTERRUPTED. Accumulators already finalized by a
+        // completion handler (Finished/Failed/Blocked) have no RUNNING left.
+        candidateOutcomes.forEach { (messageId, outcome) ->
+            accumulatorManager.finalizeRunningToolCalls(
+                messageId,
+                if (outcome is TurnOutcome.Cancelled) ToolCallStatus.CANCELLED else ToolCallStatus.INTERRUPTED,
+            )
+        }
+        val settledAccumulated = accumulatorManager.toMessagesState().messages
+
         // CompleteButNotSaved candidates already carry NotSaved: commit them with no persist attempt.
         val persistIds = candidateOutcomes.filterValues { outcome -> outcome !is TurnOutcome.NotSaved }.keys
         val payload =
@@ -408,7 +422,7 @@ class TurnSession internal constructor(
                 projector.projectMessage(
                     messageId,
                     TurnPhase.Terminal(candidateOutcomes.getValue(messageId)),
-                    accumulated[messageId],
+                    settledAccumulated[messageId],
                 )
             }
         val persistError =

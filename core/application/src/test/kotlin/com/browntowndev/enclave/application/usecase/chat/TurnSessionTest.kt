@@ -16,7 +16,9 @@ import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageState
+import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
 import com.browntowndev.enclave.domain.model.chat.Mode
+import com.browntowndev.enclave.domain.model.chat.ToolCallStatus
 import com.browntowndev.enclave.domain.model.chat.TurnFailureKind
 import com.browntowndev.enclave.domain.model.chat.TurnOutcome
 import com.browntowndev.enclave.domain.model.chat.TurnPhase
@@ -25,6 +27,7 @@ import com.browntowndev.enclave.domain.model.chat.TurnPhaseEvent
 import com.browntowndev.enclave.domain.model.chat.TurnPhaseTransition
 import com.browntowndev.enclave.domain.model.chat.TurnStage
 import com.browntowndev.enclave.domain.model.chat.WebSearchSource
+import com.browntowndev.enclave.domain.model.inference.AgentToolCall
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.util.SystemClock
 import kotlinx.coroutines.CancellationException
@@ -159,6 +162,37 @@ class TurnSessionTest {
 
             assertTrue(deferred.isCancelled)
             assertEquals(TurnPhase.Terminal(TurnOutcome.Cancelled), session.phaseFor(assistantMessageId))
+        }
+
+    @Test
+    fun `started tool call with no finish is cancelled in the persisted snapshot on cancel`() =
+        runTest {
+            val chatPort = FakeChatPort()
+            val session = session(chatPort = chatPort, snapshotPort = FakeActiveChatTurnSnapshotPort())
+            session.start()
+
+            session.execute {
+                applyGenerationState(
+                    MessageGenerationState.ToolCallsStarted(
+                        listOf(
+                            AgentToolCall(callId = "c1", name = "web_search", argumentsJson = """{"query":"cats"}"""),
+                        ),
+                        ModelType.DEFAULT,
+                    ),
+                )
+                cancel()
+            }
+
+            assertEquals(TurnPhase.Terminal(TurnOutcome.Cancelled), session.phaseFor(assistantMessageId))
+            val persisted =
+                chatPort.persistTurnMessagesCalls.flatten().single { it.messageId == assistantMessageId }
+            val record =
+                persisted.transcriptSegments
+                    .filterIsInstance<MessageTranscriptSegment.ToolCalls>()
+                    .single()
+                    .calls
+                    .single()
+            assertEquals(ToolCallStatus.CANCELLED, record.status)
         }
 
     @Test

@@ -7,6 +7,7 @@ import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageSnapshot
 import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.Mode
+import com.browntowndev.enclave.domain.model.chat.ToolCallStatus
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.PipelineStep
 import com.browntowndev.enclave.application.port.repository.ChatPort
@@ -119,6 +120,14 @@ internal class ChatGenerationAccumulatorManager(
                 completedButNotSaved = snapshot.completedButNotSaved
             }
         }
+
+    /** Finalizes stranded RUNNING tool calls on one accumulator (terminal settle). */
+    fun finalizeRunningToolCalls(
+        messageId: MessageId,
+        status: ToolCallStatus,
+    ) {
+        _messages[messageId]?.finalizeRunningToolCalls(status)
+    }
 
     fun toMessagesState(): AccumulatedMessages =
         AccumulatedMessages(

@@ -149,6 +149,59 @@ class ToolResultSummarizerTest {
     }
 
     @Test
+    fun `generic fallback ignores a non-string primary argument`() {
+        val result =
+            ToolResultSummarizer.summarize(
+                toolName = "some_tool",
+                argumentsJson = """{"query":false}""",
+                resultJson = """{}""",
+            )
+
+        assertEquals("some_tool", result.summary)
+    }
+
+    @Test
+    fun `artifact ignores non-string title and id but keeps numeric block count`() {
+        val result =
+            ToolResultSummarizer.summarize(
+                toolName = "start_artifact",
+                argumentsJson = """{"title":"Plan"}""",
+                resultJson = """{"artifact_id":123,"title":42,"total_blocks":3}""",
+            )
+
+        assertTrue(result.summary.contains("Plan"), result.summary)
+        assertTrue(result.summary.contains("3 blocks"), result.summary)
+        assertTrue(!result.summary.contains("42"), result.summary)
+        assertTrue(!result.summary.contains("123"), result.summary)
+        assertTrue(result.detailJson?.contains("123") != true, result.detailJson)
+    }
+
+    @Test
+    fun `media keeps a numeric count`() {
+        val result =
+            ToolResultSummarizer.summarize(
+                toolName = "generate_image",
+                argumentsJson = """{"prompt":"a kite"}""",
+                resultJson = """{"media_type":"image","count":2}""",
+            )
+
+        assertTrue(result.summary.contains("image x2"), result.summary)
+    }
+
+    @Test
+    fun `web extract ignores non-string url and content`() {
+        val resultJson = """{"url":42,"content":false}"""
+        val result =
+            ToolResultSummarizer.summarize(
+                toolName = "web_extract",
+                argumentsJson = """{"urls":["https://example.com/page"]}""",
+                resultJson = resultJson,
+            )
+
+        assertEquals("Read example.com (${resultJson.length} chars)", result.summary)
+    }
+
+    @Test
     fun `soft failure with null error still fails with generic message`() {
         val result =
             ToolResultSummarizer.summarize(

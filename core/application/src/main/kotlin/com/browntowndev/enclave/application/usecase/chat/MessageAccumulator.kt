@@ -435,6 +435,25 @@ internal class MessageAccumulator(
         }
     }
 
+    /**
+     * Terminal snapshot production never persists RUNNING records: a
+     * COMPLETE (or completed) accumulator finalizes stranded calls here, so
+     * every path building persisted segments from a terminal accumulator is
+     * safe. TurnSession settles that never reach COMPLETE on the accumulator
+     * are finalized there instead, keyed to the settled outcome.
+     */
+    private fun finalizeRunningToolCallsIfTerminal() {
+        if (currentState == MessageState.COMPLETE || isComplete) {
+            val status =
+                if (failureKind == ChatInferenceFailureKind.TOOL_BLOCKED) {
+                    ToolCallStatus.CANCELLED
+                } else {
+                    ToolCallStatus.INTERRUPTED
+                }
+            finalizeRunningToolCalls(status)
+        }
+    }
+
     fun closeOpenSegmentForRetry() {
         finalizeRunningToolCalls()
         finalizeOpenThinkingSegmentIfAny()
@@ -495,6 +514,7 @@ internal class MessageAccumulator(
     }
 
     fun toTranscriptSegments(finalizeOpenThinking: Boolean = true): List<MessageTranscriptSegment> {
+        finalizeRunningToolCallsIfTerminal()
         if (finalizeOpenThinking) {
             finalizeOpenThinkingSegmentIfAny()
         }
@@ -550,9 +570,7 @@ internal class MessageAccumulator(
         if (shouldFinalizeOpenThinking) {
             finalizeOpenThinkingSegmentIfAny()
         }
-        if (currentState == MessageState.COMPLETE) {
-            finalizeRunningToolCalls()
-        }
+        finalizeRunningToolCallsIfTerminal()
         val snapshotVersion = snapshotVersion()
         val existingSnapshot = cachedSnapshot
         if (existingSnapshot != null && cachedSnapshotVersion == snapshotVersion) {

@@ -9,7 +9,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 
@@ -106,8 +105,13 @@ object ToolResultSummarizer {
         val display = displayName(toolName)
         fun argumentText(element: JsonElement?): String? =
             when (element) {
-                is JsonPrimitive -> element.content.takeIf { it.isNotBlank() }
-                is JsonArray -> (element.firstOrNull() as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
+                is JsonPrimitive ->
+                    if (element.isString) element.content.takeIf { it.isNotBlank() } else null
+                is JsonArray ->
+                    (element.firstOrNull() as? JsonPrimitive)
+                        ?.takeIf { it.isString }
+                        ?.content
+                        ?.takeIf { it.isNotBlank() }
                 else -> null
             }
         val obj = parseObject(argumentsJson)
@@ -128,7 +132,7 @@ object ToolResultSummarizer {
                 .parse(MessageId("tool-result"), resultJson)
                 .parsedOrNull()
                 ?: return null
-        val query = firstText(parseObject(argumentsJson), "query")
+        val query = firstFieldContent(parseObject(argumentsJson), stringOnly = true, "query")
         val queryPart = query?.let { " for \"$it\"" } ?: ""
         val summary = "Searched the web$queryPart - ${sources.size} result${if (sources.size == 1) "" else "s"}"
         val detail =
@@ -156,13 +160,20 @@ object ToolResultSummarizer {
         val resultObj = parseObject(resultJson)
         val argsObj = parseObject(argumentsJson)
         val url =
-            firstText(resultObj, "url") ?: firstText(argsObj, "url")
-                ?: (argsObj?.get("urls") as? JsonArray)?.firstOrNull()?.jsonPrimitive?.content
+            firstFieldContent(resultObj, stringOnly = true, "url") ?: firstFieldContent(argsObj, stringOnly = true, "url")
+                ?: (argsObj?.get("urls") as? JsonArray)
+                    ?.firstOrNull()
+                    ?.let { element ->
+                        (element as? JsonPrimitive)
+                            ?.takeIf { it.isString }
+                            ?.content
+                            ?.takeIf { it.isNotBlank() }
+                    }
                 ?: return null
         val host =
             url.removePrefix("https://").removePrefix("http://")
                 .split('/', '?', '#').firstOrNull()?.ifBlank { null } ?: url
-        val content = firstText(resultObj, "content", "text")
+        val content = firstFieldContent(resultObj, stringOnly = true, "content", "text")
         val size = content?.length ?: resultJson.length
         val detail =
             buildJsonObject {
@@ -180,12 +191,15 @@ object ToolResultSummarizer {
     ): ToolResultSummary {
         val resultObj = parseObject(resultJson)
         val argsObj = parseObject(argumentsJson)
-        val title = firstText(resultObj, "title") ?: firstText(argsObj, "title") ?: displayName(toolName)
+        val title =
+            firstFieldContent(resultObj, stringOnly = true, "title")
+                ?: firstFieldContent(argsObj, stringOnly = true, "title")
+                ?: displayName(toolName)
         val id =
-            firstText(resultObj, "artifact_id", "artifactId", "id")
-                ?: firstText(argsObj, "artifact_id", "artifactId")
+            firstFieldContent(resultObj, stringOnly = true, "artifact_id", "artifactId", "id")
+                ?: firstFieldContent(argsObj, stringOnly = true, "artifact_id", "artifactId")
         val blocks =
-            firstText(resultObj, "total_blocks", "block_count")?.toIntOrNull()
+            firstFieldContent(resultObj, stringOnly = false, "total_blocks", "block_count")?.toIntOrNull()
                 ?: listOf(resultObj, argsObj).firstNotNullOfOrNull { obj ->
                     when (val element = obj?.get("blocks")) {
                         is JsonArray -> element.size
@@ -214,12 +228,14 @@ object ToolResultSummarizer {
         val resultObj = parseObject(resultJson)
         val type =
             parsed?.types?.firstOrNull()
-                ?: firstText(resultObj, "media_type")
+                ?: firstFieldContent(resultObj, stringOnly = true, "media_type")
                 ?: toolName.removePrefix("generate_").ifBlank { "media" }
         val count =
             parsed?.uris?.size?.takeIf { it > 0 }
-                ?: firstText(resultObj, "count")?.toIntOrNull() ?: 1
-        val prompt = parsed?.prompts?.firstOrNull() ?: firstText(parseObject(argumentsJson), "prompt")
+                ?: firstFieldContent(resultObj, stringOnly = false, "count")?.toIntOrNull() ?: 1
+        val prompt =
+            parsed?.prompts?.firstOrNull()
+                ?: firstFieldContent(parseObject(argumentsJson), stringOnly = true, "prompt")
         val noun = if (count == 1) type else "$type x$count"
         val summary = prompt?.let { "Generated $noun: \"$it\"" } ?: "Generated $noun"
         val detail =
@@ -242,11 +258,20 @@ object ToolResultSummarizer {
             null
         }
 
-    private fun firstText(
+    /**
+     * Field reader over primitive values. With [stringOnly] the value must be
+     * a JSON string, so numbers, booleans and nulls never render as display
+     * text; without it the raw content is returned for numeric parsing.
+     */
+    private fun firstFieldContent(
         obj: JsonObject?,
+        stringOnly: Boolean,
         vararg names: String,
     ): String? =
         names.firstNotNullOfOrNull { name ->
-            (obj?.get(name) as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
+            (obj?.get(name) as? JsonPrimitive)
+                ?.takeIf { primitive -> !stringOnly || primitive.isString }
+                ?.content
+                ?.takeIf { it.isNotBlank() }
         }
 }

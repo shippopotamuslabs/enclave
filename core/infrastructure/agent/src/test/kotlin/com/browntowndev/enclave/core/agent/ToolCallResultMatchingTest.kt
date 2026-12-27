@@ -22,6 +22,30 @@ class ToolCallResultMatchingTest {
     }
 
     @Test
+    fun `blank call ids pair positionally instead of collapsing to one result`() {
+        val pairs =
+            matchToolResults(listOf(call(""), call("")), listOf(result("", "one"), result("", "two")))
+
+        assertEquals(listOf("one", "two"), pairs.map { it.second.resultJson })
+    }
+
+    @Test
+    fun `blank result ids pair positionally with named calls`() {
+        val pairs =
+            matchToolResults(listOf(call("c1"), call("c2")), listOf(result("", "one"), result("", "two")))
+
+        assertEquals(listOf("one", "two"), pairs.map { it.second.resultJson })
+    }
+
+    @Test
+    fun `duplicated call ids get distinct results in order`() {
+        val pairs =
+            matchToolResults(listOf(call("c1"), call("c1")), listOf(result("c1", "one"), result("c1", "two")))
+
+        assertEquals(listOf("one", "two"), pairs.map { it.second.resultJson })
+    }
+
+    @Test
     fun `missing result becomes a synthetic soft failure for that call`() {
         val pairs = matchToolResults(listOf(call("c1"), call("c2")), listOf(result("c1", "one")))
 
