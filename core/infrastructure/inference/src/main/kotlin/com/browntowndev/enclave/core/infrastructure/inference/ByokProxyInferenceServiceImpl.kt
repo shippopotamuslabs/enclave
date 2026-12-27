@@ -94,6 +94,7 @@ internal class ByokProxyInferenceServiceImpl(
             code = info.code,
             fallbackCode = "byok_upstream_error",
             includeProvidedOnlyCodes = false,
+            retryAfterMs = info.retryAfterMs,
         ).also { if (info.message.isNotBlank()) loggingPort.debug(TAG, "BYOK proxy error: ${info.message}") }
     }
 

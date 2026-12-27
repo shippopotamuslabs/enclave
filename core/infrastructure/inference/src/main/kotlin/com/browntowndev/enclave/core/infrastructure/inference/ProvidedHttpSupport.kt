@@ -23,6 +23,8 @@ internal data class ProvidedHttpErrorInfo(
     val status: Int,
     val code: String,
     val message: String,
+    /** Server `Retry-After` header in milliseconds (ENC-1191); null when absent or unparsable. */
+    val retryAfterMs: Long? = null,
 ) {
     val kind: ProvidedHttpErrorKind get() = ProvidedHttpErrorKind.from(status, code)
 }
@@ -91,27 +93,54 @@ internal fun mapProxyErrorByCode(
     code: String,
     fallbackCode: String,
     includeProvidedOnlyCodes: Boolean,
+    retryAfterMs: Long? = null,
 ): ProvidedInferenceException {
     val kind = ProvidedHttpErrorKind.fromCode(code)
     return when (kind) {
         ProvidedHttpErrorKind.UNAUTHENTICATED -> ProvidedInferenceException.Unauthenticated()
         ProvidedHttpErrorKind.ENTITLEMENT_REQUIRED -> ProvidedInferenceException.EntitlementRequired(code)
-        ProvidedHttpErrorKind.RATE_LIMITED -> ProvidedInferenceException.RateLimited()
+        ProvidedHttpErrorKind.RATE_LIMITED -> ProvidedInferenceException.RateLimited(retryAfterMs = retryAfterMs)
         ProvidedHttpErrorKind.ALLOWANCE_EXHAUSTED ->
             if (includeProvidedOnlyCodes) {
                 ProvidedInferenceException.AllowanceExhausted()
             } else {
-                ProvidedInferenceException.Upstream(status, code)
+                ProvidedInferenceException.Upstream(status, code, retryAfterMs = retryAfterMs)
             }
         ProvidedHttpErrorKind.KEY_NOT_PROVISIONED ->
             if (includeProvidedOnlyCodes) {
                 ProvidedInferenceException.KeyNotProvisioned()
             } else {
-                ProvidedInferenceException.Upstream(status, code)
+                ProvidedInferenceException.Upstream(status, code, retryAfterMs = retryAfterMs)
             }
         ProvidedHttpErrorKind.UPSTREAM, null ->
-            ProvidedInferenceException.Upstream(status, code.ifBlank { fallbackCode })
+            ProvidedInferenceException.Upstream(status, code.ifBlank { fallbackCode }, retryAfterMs = retryAfterMs)
     }
+}
+
+/**
+ * Parses a `Retry-After` header value (ENC-1191): delay-seconds or an
+ * HTTP-date. Returns milliseconds until the delay/date, or null when the
+ * value is blank or unparsable. The credit cap lives in the retry policy
+ * (agent_core), not here.
+ */
+internal fun parseRetryAfterMs(
+    value: String?,
+    nowMs: Long = System.currentTimeMillis(),
+): Long? {
+    val trimmed = value?.trim().orEmpty()
+    if (trimmed.isEmpty()) return null
+    trimmed.toLongOrNull()?.let { seconds ->
+        return seconds.takeIf { it >= 0 }?.times(1_000L)
+    }
+    val dateMs =
+        try {
+            java.time.ZonedDateTime.parse(trimmed, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME)
+                .toInstant()
+                .toEpochMilli()
+        } catch (e: java.time.format.DateTimeParseException) {
+            null
+        }
+    return dateMs?.let { (it - nowMs).coerceAtLeast(0L) }
 }
 
 /**
@@ -172,7 +201,13 @@ internal object ProvidedHttpSupport {
                     ""
                 }
             }
-        return parseErrorInfo(response.code, text, loggingPort, tag)
+        return parseErrorInfo(
+            status = response.code,
+            body = text,
+            loggingPort = loggingPort,
+            tag = tag,
+            retryAfterMs = parseRetryAfterMs(response.header("Retry-After")),
+        )
     }
 
     /** Parses `{error:{code,message}}` from an already-read error [body]. */
@@ -181,14 +216,16 @@ internal object ProvidedHttpSupport {
         body: String,
         loggingPort: LocalLoggingPort,
         tag: String,
+        retryAfterMs: Long? = null,
     ): ProvidedHttpErrorInfo {
-        if (body.isBlank()) return ProvidedHttpErrorInfo(status, "", "")
+        if (body.isBlank()) return ProvidedHttpErrorInfo(status, "", "", retryAfterMs)
         val root = parseObject(body, loggingPort, tag)
         val error = root?.get("error") as? JsonObject
         return ProvidedHttpErrorInfo(
             status = status,
             code = (error?.get("code") as? JsonPrimitive)?.contentOrNull.orEmpty(),
             message = (error?.get("message") as? JsonPrimitive)?.contentOrNull.orEmpty(),
+            retryAfterMs = retryAfterMs,
         )
     }
 

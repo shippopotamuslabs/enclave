@@ -67,6 +67,7 @@ internal class ProvidedInferenceServiceImpl(
             code = info.code,
             fallbackCode = "provided_upstream_error",
             includeProvidedOnlyCodes = true,
+            retryAfterMs = info.retryAfterMs,
         ).also { if (info.message.isNotBlank()) loggingPort.debug(TAG, "Provided inference error: ${info.message}") }
     }
 

@@ -1,32 +1,91 @@
 package com.browntowndev.enclave.core.agent
 
+import com.browntowndev.enclave.domain.model.error.HttpStatusCodes
+import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
 import com.browntowndev.enclave.domain.model.inference.ModelApiTransportHeuristics
 
 /**
  * Maps host model-transport failures into Rust [`submit_model_turn_failure`] reports.
+ *
+ * Typed [ProvidedInferenceException] failures carry their server code, HTTP
+ * status, and `Retry-After` delay as structured fields (ENC-1191): those
+ * fields win over message text, so a server `rate_limited` can never be
+ * re-derived into another failure's name. Untyped failures keep the
+ * message-text extraction below.
  */
 internal object ModelTurnFailureClassifier {
+    /**
+     * Delay applied before retrying an HTTP 429 when the server sent no
+     * `Retry-After` (ENC-1191). Without a floor the Rust exponential base
+     * (1s, 2s, 4s) retries a rate limit in a burst.
+     */
+    private const val RATE_LIMIT_BACKOFF_FLOOR_MS = 5_000uL
+
     fun classify(
         error: Throwable,
         partialOutputChars: Int,
     ): FfiModelTurnFailureReport {
+        val typed = TypedProvidedFailure.find(error)
         val message = buildMessage(error)
-        val httpStatus = extractHttpStatus(message)
+        val httpStatus = typed?.httpStatus?.toUShort() ?: extractHttpStatus(message)
+        val providerCode =
+            typed?.let { TypedProvidedFailure.providerCode(it) } ?: extractProviderCode(message)
+        val serverRetryAfterMs = serverRetryAfterMsOf(typed, message)
+        val floorApplied =
+            serverRetryAfterMs == null && httpStatus?.toInt() == HttpStatusCodes.TOO_MANY_REQUESTS
+        val retryAfterMs = serverRetryAfterMs ?: if (floorApplied) RATE_LIMIT_BACKOFF_FLOOR_MS else null
+        val honest = honestMessage(message, providerCode, httpStatus, floorApplied)
         val errorClass =
-            if (hasIllegalStateCause(error) || isPermanent(error, message, httpStatus)) {
-                FfiModelApiErrorClass.PERMANENT
-            } else {
-                FfiModelApiErrorClass.TRANSIENT
+            when (typed) {
+                null ->
+                    if (hasIllegalStateCause(error) || isPermanent(error, message, httpStatus)) {
+                        FfiModelApiErrorClass.PERMANENT
+                    } else {
+                        FfiModelApiErrorClass.TRANSIENT
+                    }
+                else -> TypedProvidedFailure.errorClass(typed, httpStatus?.toInt())
             }
         return FfiModelTurnFailureReport(
             errorClass = errorClass,
             httpStatus = httpStatus,
-            providerCode = extractProviderCode(message),
-            message = message,
+            providerCode = providerCode,
+            message = honest,
             hadPartialOutput = partialOutputChars > 0,
             partialOutputChars = partialOutputChars.coerceAtLeast(0).toUInt(),
-            retryAfterMs = extractRetryAfterMs(message),
+            retryAfterMs = retryAfterMs,
         )
+    }
+
+    private fun serverRetryAfterMsOf(
+        typed: ProvidedInferenceException?,
+        message: String,
+    ): ULong? =
+        typed?.let { TypedProvidedFailure.retryAfterMs(it) }
+            ?: extractRetryAfterMs(message)?.takeIf { it > 0uL }
+
+    /**
+     * Appends the structured server code/status tokens the typed fields
+     * carry, so the terminal detail and diagnostics name the failure that
+     * actually occurred even when they only keep this message text.
+     */
+    private fun honestMessage(
+        base: String,
+        providerCode: String?,
+        httpStatus: UShort?,
+        floorApplied: Boolean,
+    ): String {
+        val suffix = buildString {
+            if (!providerCode.isNullOrBlank() && !base.contains(providerCode)) {
+                append(" provider_code=").append(providerCode)
+            }
+            if (httpStatus != null && !base.contains("HTTP $httpStatus") && !base.contains("status=$httpStatus")) {
+                append(" HTTP ").append(httpStatus)
+            }
+            if (floorApplied) {
+                append(" (no server Retry-After; ${RATE_LIMIT_BACKOFF_FLOOR_MS}ms backoff floor)")
+            }
+        }
+        return (base + suffix).trim()
     }
 
     private fun buildMessage(error: Throwable): String {

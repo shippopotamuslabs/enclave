@@ -1,7 +1,9 @@
 package com.browntowndev.enclave.core.agent
 
+import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -81,6 +83,79 @@ class ModelTurnFailureClassifierTest {
             )
 
         assertEquals(FfiModelApiErrorClass.PERMANENT, report.errorClass)
+    }
+
+    @Test
+    fun `typed rate limited propagates server code status and Retry-After`() {
+        val report =
+            ModelTurnFailureClassifier.classify(
+                ProvidedInferenceException.RateLimited(retryAfterMs = 30_000L),
+                partialOutputChars = 0,
+            )
+
+        assertEquals(FfiModelApiErrorClass.TRANSIENT, report.errorClass)
+        assertEquals(429.toUShort(), report.httpStatus)
+        assertEquals("rate_limited", report.providerCode)
+        assertEquals(30_000uL, report.retryAfterMs)
+        assertTrue(report.message.contains("rate_limited"), report.message)
+        assertFalse(report.message.contains("key_not_provisioned"), report.message)
+    }
+
+    @Test
+    fun `typed rate limited without Retry-After gets the backoff floor`() {
+        val report =
+            ModelTurnFailureClassifier.classify(
+                ProvidedInferenceException.RateLimited(),
+                partialOutputChars = 0,
+            )
+
+        assertEquals(FfiModelApiErrorClass.TRANSIENT, report.errorClass)
+        assertEquals(429.toUShort(), report.httpStatus)
+        assertEquals("rate_limited", report.providerCode)
+        assertEquals(5_000uL, report.retryAfterMs)
+    }
+
+    @Test
+    fun `typed key not provisioned is permanent and keeps its own code`() {
+        val report =
+            ModelTurnFailureClassifier.classify(
+                ProvidedInferenceException.KeyNotProvisioned(),
+                partialOutputChars = 0,
+            )
+
+        assertEquals(FfiModelApiErrorClass.PERMANENT, report.errorClass)
+        assertEquals(403.toUShort(), report.httpStatus)
+        assertEquals("key_not_provisioned", report.providerCode)
+        assertNull(report.retryAfterMs)
+        assertFalse(report.message.contains("rate_limited"), report.message)
+    }
+
+    @Test
+    fun `typed upstream rate limited code cannot become key not provisioned`() {
+        val report =
+            ModelTurnFailureClassifier.classify(
+                ProvidedInferenceException.Upstream(429, "rate_limited", retryAfterMs = 12_000L),
+                partialOutputChars = 0,
+            )
+
+        assertEquals(FfiModelApiErrorClass.TRANSIENT, report.errorClass)
+        assertEquals(429.toUShort(), report.httpStatus)
+        assertEquals("rate_limited", report.providerCode)
+        assertEquals(12_000uL, report.retryAfterMs)
+    }
+
+    @Test
+    fun `wrapped typed rate limited is found through the cause chain`() {
+        val report =
+            ModelTurnFailureClassifier.classify(
+                RuntimeException("turn failed", ProvidedInferenceException.RateLimited(retryAfterMs = 7_500L)),
+                partialOutputChars = 0,
+            )
+
+        assertEquals(FfiModelApiErrorClass.TRANSIENT, report.errorClass)
+        assertEquals(429.toUShort(), report.httpStatus)
+        assertEquals("rate_limited", report.providerCode)
+        assertEquals(7_500uL, report.retryAfterMs)
     }
 
     @Test

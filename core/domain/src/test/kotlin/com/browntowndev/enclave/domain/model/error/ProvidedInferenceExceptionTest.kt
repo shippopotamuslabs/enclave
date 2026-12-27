@@ -17,6 +17,14 @@ class ProvidedInferenceExceptionTest {
     }
 
     @Test
+    fun `rate limited and upstream carry the server Retry-After`() {
+        assertEquals(30_000L, ProvidedInferenceException.RateLimited(retryAfterMs = 30_000L).retryAfterMs)
+        assertEquals(12_000L, ProvidedInferenceException.Upstream(429, "rate_limited", retryAfterMs = 12_000L).retryAfterMs)
+        assertNull(ProvidedInferenceException.RateLimited().retryAfterMs)
+        assertNull(ProvidedInferenceException.KeyNotProvisioned().retryAfterMs)
+    }
+
+    @Test
     fun `stream ended unexpectedly carries no http status`() {
         assertNull(ProvidedInferenceException.StreamEndedUnexpectedly().httpStatus)
     }
