@@ -196,19 +196,27 @@ async function readBoundedResponseText(response: Response, maxBytes: number): Pr
     return Buffer.concat(chunks, total).toString('utf8');
 }
 
-function upstreamErrorMessage(rawBodyText: string, redact: (text: string) => string): string {
-    let extracted: string | undefined;
+/** Parse the upstream error body once; non-JSON or non-object bodies yield undefined. */
+function parseUpstreamErrorBody(rawBodyText: string): Record<string, unknown> | undefined {
     try {
         const parsed: unknown = JSON.parse(rawBodyText);
-        if (isRecord(parsed)) {
-            if (isRecord(parsed.error) && typeof parsed.error.message === 'string') {
-                extracted = parsed.error.message;
-            } else if (typeof parsed.message === 'string') {
-                extracted = parsed.message;
-            }
-        }
+        return isRecord(parsed) ? parsed : undefined;
     } catch {
-        // Non-JSON or truncated upstream body: fall through to generic message.
+        return undefined;
+    }
+}
+
+function upstreamErrorMessage(
+    parsed: Record<string, unknown> | undefined,
+    redact: (text: string) => string,
+): string {
+    let extracted: string | undefined;
+    if (parsed) {
+        if (isRecord(parsed.error) && typeof parsed.error.message === 'string') {
+            extracted = parsed.error.message;
+        } else if (typeof parsed.message === 'string') {
+            extracted = parsed.message;
+        }
     }
     const trimmed = extracted?.trim();
     if (!trimmed) {
@@ -234,14 +242,10 @@ function classifyProvidedUpstreamErrorCode(status: number): InferenceProxyErrorC
  * 429). Accept the flatter placements too, so a provider that surfaces the
  * field on the error or the body still maps.
  */
-function upstreamProviderErrorCode(rawBodyText: string): string | undefined {
-    let parsed: unknown;
-    try {
-        parsed = JSON.parse(rawBodyText);
-    } catch {
-        return undefined;
-    }
-    if (!isRecord(parsed)) {
+function upstreamProviderErrorCode(
+    parsed: Record<string, unknown> | undefined,
+): string | undefined {
+    if (!parsed) {
         return undefined;
     }
     const error = isRecord(parsed.error) ? parsed.error : undefined;
@@ -254,8 +258,11 @@ function upstreamProviderErrorCode(rawBodyText: string): string | undefined {
     return undefined;
 }
 
-function isUpstreamRateLimited(status: number, rawBodyText: string): boolean {
-    return status === 429 && upstreamProviderErrorCode(rawBodyText) === 'rate_limited';
+function isUpstreamRateLimited(
+    status: number,
+    parsed: Record<string, unknown> | undefined,
+): boolean {
+    return status === 429 && upstreamProviderErrorCode(parsed) === 'rate_limited';
 }
 
 const RETRY_AFTER_PATTERN = /^[\x20-\x7E]{1,128}$/;
@@ -275,7 +282,8 @@ async function respondWithUpstreamError(params: {
     upstream: Response;
     uid: string;
     branch: 'provided' | 'byok';
-    code: InferenceProxyErrorCode;
+    // A rate_limited provider code replaces this fallback when present.
+    fallbackCode: InferenceProxyErrorCode;
     redact: (text: string) => string;
     logMeta: Record<string, unknown>;
     isDisconnected: () => boolean;
@@ -289,9 +297,10 @@ async function respondWithUpstreamError(params: {
     // ENC-1190: a 429 whose provider error code is rate_limited maps to the
     // shared rate_limited contract code on both key paths (the provided /
     // byok_* split applies only where the paths' codes differ, ENC-1145).
-    const code = isUpstreamRateLimited(params.upstream.status, rawBody)
+    const parsedBody = parseUpstreamErrorBody(rawBody);
+    const code = isUpstreamRateLimited(params.upstream.status, parsedBody)
         ? 'rate_limited'
-        : params.code;
+        : params.fallbackCode;
     logger.warn('inference proxy: upstream error', {
         uid: params.uid,
         branch: params.branch,
@@ -305,7 +314,7 @@ async function respondWithUpstreamError(params: {
     if (retryAfter && RETRY_AFTER_PATTERN.test(retryAfter)) {
         params.res.setHeader?.('Retry-After', retryAfter);
     }
-    sendError(params.res, responseStatus, code, upstreamErrorMessage(rawBody, params.redact));
+    sendError(params.res, responseStatus, code, upstreamErrorMessage(parsedBody, params.redact));
 }
 
 export type ValidateCatalogRequestResult =
@@ -951,7 +960,7 @@ async function handleByokBranch(params: {
                 upstream,
                 uid: params.uid,
                 branch: 'byok',
-                code: classifyByokUpstreamErrorCode(upstream.status),
+                fallbackCode: classifyByokUpstreamErrorCode(upstream.status),
                 redact: (text) => redactUpstreamText(text, [apiKey]),
                 logMeta: { provider: validated.provider },
                 isDisconnected: params.isDisconnected,
@@ -1257,7 +1266,7 @@ export async function handleInferenceProxyRequest(
                 upstream,
                 uid,
                 branch: 'provided',
-                code,
+                fallbackCode: code,
                 redact: upstreamOutcome.redactKey,
                 logMeta: {
                     model,
