@@ -14,22 +14,51 @@ import com.browntowndev.enclave.domain.model.inference.AgentFinishReason
 import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
 import com.browntowndev.enclave.domain.model.inference.AgentModelTurnResult
 import com.browntowndev.enclave.domain.model.inference.CloudSteerSubmit
-import com.browntowndev.enclave.domain.model.inference.GenerationEvent
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
+import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import com.browntowndev.enclave.domain.model.chat.ChatMessage as DomainChatMessage
 
+/** Service surface the steer-resume runner needs from its host. */
+internal interface LlamaSteerHost {
+    suspend fun ensureModelLoaded(
+        modelType: ModelType,
+        options: GenerationOptions,
+        onLoading: suspend () -> Unit = {},
+    )
+
+    suspend fun recordHistory(messages: List<DomainChatMessage>)
+
+    fun toDomainMessage(message: AgentLoopMessage): DomainChatMessage
+}
+
 /** Mutable KV-continuation state shared by the service and one steer-resume runner. */
 internal class LlamaKvContinuationHolder {
     var rawTranscript: List<AgentLoopMessage> = emptyList()
+        private set
     var transcriptAsSent: List<DomainChatMessage> = emptyList()
+        private set
     var systemPrompt: String? = null
+        private set
     var revision: Long? = null
+        private set
     var continuationValid: Boolean = false
+        private set
+
+    fun commit(
+        rawTranscript: List<AgentLoopMessage>,
+        transcriptAsSent: List<DomainChatMessage>,
+        systemPrompt: String?,
+        revision: Long?,
+    ) {
+        this.rawTranscript = rawTranscript.toList()
+        this.transcriptAsSent = transcriptAsSent.toList()
+        this.systemPrompt = systemPrompt
+        this.revision = revision
+        this.continuationValid = true
+    }
 
     fun snapshot(): KvContinuationState =
         KvContinuationState(
@@ -45,16 +74,21 @@ internal class LlamaKvContinuationHolder {
     }
 }
 
+private class LlamaSliceOutput(
+    val buffered: BufferedGeneration,
+    val telemetry: TurnTelemetry?,
+)
+
 /**
  * Streams one Llama turn and, when a steer stops the first slice cleanly,
  * streams one follow-up slice on the warm KV continuation (ENC-1237).
  * The follow-up never stops for a second steer.
  */
-// ENC-1237 (LongParameterList, 14 params): Cohesive collaborator contract for the single-resume steer path.; grouping rejected: splitting scatters one turn execution across delegates.
-// ENC-1237 (TooManyFunctions, 12 functions): Cohesive single-resume runner surface; grouping rejected: splitting scatters one turn execution across delegates.
-// ENC-1237 (LargeClass, 455 lines): Large cohesive single-resume runner over delegated KV state; grouping rejected: splitting scatters one turn execution across delegates.
-@Suppress("LongParameterList", "TooManyFunctions", "LargeClass")
+// ENC-1237 (LongParameterList, 10 params): Cohesive collaborator contract for the single-resume steer path.; grouping rejected: splitting scatters one turn execution across delegates.
+// ENC-1237 (LargeClass, 371 lines): Large cohesive single-resume runner over delegated KV state; grouping rejected: splitting scatters one turn execution across delegates.
+@Suppress("LongParameterList", "LargeClass")
 internal class LlamaSteerResumeRunner(
+    private val host: LlamaSteerHost,
     private val sessionManager: LlamaChatSessionManager,
     private val processThinkingTokens: ProcessThinkingTokensUseCase,
     private val telemetrySupport: InferenceTelemetrySupport?,
@@ -64,12 +98,6 @@ internal class LlamaSteerResumeRunner(
     private val loggingPort: LoggingPort,
     private val mutex: Mutex,
     private val kvHolder: LlamaKvContinuationHolder,
-    private val ensureModelLoaded:
-        suspend (ModelType, GenerationOptions, suspend () -> Unit) -> Unit,
-    private val recordHistory: suspend (List<DomainChatMessage>) -> Unit,
-    private val toDomainMessage: (AgentLoopMessage) -> DomainChatMessage,
-    private val injectSidecar: (List<DomainChatMessage>, String?) -> List<DomainChatMessage>,
-    private val logDecision: (Long?, String, List<AgentLoopMessage>, Int) -> Unit,
 ) {
     internal suspend fun executeCompleteSingleTurn(
         plan: SingleTurnPlan,
@@ -148,8 +176,10 @@ internal class LlamaSteerResumeRunner(
                 onThinkingToken = onThinkingToken,
                 onLifecycleEvent = onLifecycleEvent,
                 onAfterToken = {
-                    stopRequested =
-                        steerStopRequested(stopRequested = stopRequested, options = plan.sourceOptions)
+                    if (!stopRequested && peekPendingSteer(plan.sourceOptions) != null) {
+                        sessionManager.stopCurrentGeneration()
+                        stopRequested = true
+                    }
                 },
             )
         return slice to stopRequested
@@ -229,16 +259,30 @@ internal class LlamaSteerResumeRunner(
         onAfterToken: suspend () -> Unit,
     ): LlamaSliceOutput {
         val targetModelType = plan.targetModelType
-        recordHistory(plan.domainHistory)
-        ensureModelLoaded(targetModelType, plan.turnOptions) {
+        host.recordHistory(plan.domainHistory)
+        host.ensureModelLoaded(targetModelType, plan.turnOptions) {
             onLifecycleEvent(InferenceEvent.EngineLoading(targetModelType))
         }
-        val nativeContinuation = plan.continuation && kvHolder.continuationValid
+        val nativeContinuation = plan.continuation && kvHolder.snapshot().continuationValid
         val nativePrevMessageCount = if (nativeContinuation) plan.prevMessageCount else 0
         onLifecycleEvent(InferenceEvent.Processing(targetModelType))
         sessionManager.setHistory(plan.domainHistory)
         val timing = telemetrySupport?.let { InferenceTurnTiming() }
         val captureContext = telemetrySupport?.captureContext(plan.turnOptions)
+        val collector =
+            BufferedGenerationCollector(
+                emitVisible = true,
+                timing = timing,
+                targetModelType = targetModelType,
+                processThinkingTokens = processThinkingTokens,
+                emitEvent = { event ->
+                    forwardBufferedLlamaEvent(
+                        event = event,
+                        onTextToken = onTextToken,
+                        onThinkingToken = onThinkingToken,
+                    )
+                },
+            )
         val buffered =
             streamBufferedGeneration(
                 events =
@@ -247,17 +291,8 @@ internal class LlamaSteerResumeRunner(
                         continuation = nativeContinuation,
                         prevMessageCount = nativePrevMessageCount,
                     ),
-                targetModelType = targetModelType,
-                emitVisible = true,
-                emitEvent = { event ->
-                    forwardBufferedLlamaEvent(
-                        event = event,
-                        onTextToken = onTextToken,
-                        onThinkingToken = onThinkingToken,
-                    )
-                },
+                collector = collector,
                 onAfterToken = onAfterToken,
-                timing = timing,
             )
         val telemetry =
             buildLlamaTurnTelemetry(
@@ -274,15 +309,6 @@ internal class LlamaSteerResumeRunner(
         return LlamaSliceOutput(buffered = buffered, telemetry = telemetry)
     }
 
-    private suspend fun steerStopRequested(
-        stopRequested: Boolean,
-        options: GenerationOptions,
-    ): Boolean {
-        if (stopRequested || peekPendingSteer(options) == null) return stopRequested
-        sessionManager.stopCurrentGeneration()
-        return true
-    }
-
     private suspend fun peekPendingSteer(options: GenerationOptions): CloudSteerSubmit? {
         val feed = turnSteerFeed ?: return null
         val chatId = options.chatId ?: return null
@@ -297,11 +323,12 @@ internal class LlamaSteerResumeRunner(
         revision: Long?,
     ) {
         mutex.withLock {
-            kvHolder.rawTranscript = messages.toList()
-            kvHolder.transcriptAsSent = domainHistory.toList()
-            kvHolder.systemPrompt = systemPrompt
-            kvHolder.revision = revision
-            kvHolder.continuationValid = true
+            kvHolder.commit(
+                rawTranscript = messages,
+                transcriptAsSent = domainHistory,
+                systemPrompt = systemPrompt,
+                revision = revision,
+            )
         }
     }
 
@@ -344,24 +371,25 @@ internal class LlamaSteerResumeRunner(
                 systemPrompt = systemPrompt,
             )
         if (!followUp.continuation) {
+            val stored = kvHolder.snapshot()
             emitLlamaSteerPrefillFallback(
                 emitOperationOutcome,
                 llamaSteerPrefillWhy(
                     facts =
                         LlamaSteerPrefillFacts(
                             stoppedWithoutPrefix = missedPrefix,
-                            continuationValid = kvHolder.continuationValid,
+                            continuationValid = stored.continuationValid,
                             revision = plan.revision,
-                            storedRevision = kvHolder.revision,
+                            storedRevision = stored.revision,
                             systemPrompt = systemPrompt,
-                            storedSystemPrompt = kvHolder.systemPrompt,
+                            storedSystemPrompt = stored.systemPrompt,
                         ),
                     sessionMessages = followUpMessages,
-                    storedTranscript = kvHolder.rawTranscript,
+                    storedTranscript = stored.rawTranscript,
                 ),
             )
         }
-        recordHistory(followUp.domainHistory)
+        host.recordHistory(followUp.domainHistory)
         return followUp
     }
 
@@ -395,9 +423,17 @@ internal class LlamaSteerResumeRunner(
                 loggingPort = loggingPort,
                 tag = TAG,
                 kvState = kvHolder.snapshot(),
-                toDomainMessage = toDomainMessage,
-                injectSidecar = injectSidecar,
-                logDecision = logDecision,
+                toDomainMessage = host::toDomainMessage,
+                injectSidecar = ::injectSidecarIntoLastUserMessage,
+                logDecision = { revision, prompt, messages, mismatchIndex ->
+                    kvHolder.snapshot().logKvContinuationDecision(
+                        loggingPort = loggingPort,
+                        revision = revision,
+                        systemPrompt = prompt,
+                        sessionMessages = messages,
+                        prefixMismatchIndex = mismatchIndex,
+                    )
+                },
             )
         // ENC-1236: a full-prefill follow-up re-renders the whole history,
         // so the context sidecars the first slice carried must come back —
@@ -411,42 +447,11 @@ internal class LlamaSteerResumeRunner(
         return planned.copy(
             contextSidecars = prior.contextSidecars,
             domainHistory =
-                injectSidecar(
+                injectSidecarIntoLastUserMessage(
                     planned.domainHistory,
                     prior.contextSidecars,
                 ),
         )
-    }
-
-    private suspend fun streamBufferedGeneration(
-        events: Flow<GenerationEvent>,
-        targetModelType: ModelType,
-        emitVisible: Boolean,
-        emitEvent: suspend (InferenceEvent) -> Unit,
-        onAfterToken: suspend () -> Unit,
-        timing: InferenceTurnTiming? = null,
-    ): BufferedGeneration {
-        val collector =
-            BufferedGenerationCollector(
-                emitVisible = emitVisible,
-                timing = timing,
-                targetModelType = targetModelType,
-                processThinkingTokens = processThinkingTokens,
-                emitEvent = emitEvent,
-            )
-        events.catch { throw it }.collect { event ->
-            when (event) {
-                is GenerationEvent.Token -> {
-                    collector.handleToken(event)
-                    onAfterToken()
-                }
-                is GenerationEvent.Completed -> collector.handleCompleted(event)
-                is GenerationEvent.Error -> {
-                    throw event.throwable
-                }
-            }
-        }
-        return collector.toBufferedGeneration()
     }
 
     private companion object {

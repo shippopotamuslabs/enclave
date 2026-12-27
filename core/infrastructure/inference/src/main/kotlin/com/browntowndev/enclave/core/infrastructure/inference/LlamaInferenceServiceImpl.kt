@@ -23,7 +23,6 @@ import com.browntowndev.enclave.application.port.repository.ActiveModelProviderP
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
 import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
-import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry
 import com.browntowndev.enclave.core.infrastructure.inference.llama.LlamaChatSessionManager
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTelemetrySupport
 import com.browntowndev.enclave.core.infrastructure.inference.wire.AgentLoopRowKind
@@ -47,8 +46,8 @@ import java.util.concurrent.CancellationException as JavaCancellationException
  * Resolves the active model from [LocalModelPort] at runtime, eliminating
  * the need for explicit configure() calls at provision time.
  */
-// ENC-943 (TooManyFunctions, 25 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
-// ENC-943 (LargeClass, 818 lines): Large cohesive implementation/facade over delegated logic; grouping rejected: splitting would scatter one lifecycle across classes.
+// ENC-943 (TooManyFunctions, 24 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+// ENC-943 (LargeClass, 545 lines): Large cohesive implementation/facade over delegated logic; grouping rejected: splitting would scatter one lifecycle across classes.
 @Suppress("TooManyFunctions", "LargeClass")
 class LlamaInferenceServiceImpl
     // ENC-943 (LongParameterList, 13 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
@@ -69,12 +68,11 @@ class LlamaInferenceServiceImpl
         private val modelIntegrityVerifier: ModelFileIntegrityVerifierPort,
         private val turnSteerFeed: CloudTurnSteerFeed? = null,
         private val emitOperationOutcome: EmitOperationOutcomeUseCase? = null,
-    ) : RustCompatibleInferenceService {
+    ) : RustCompatibleInferenceService, LlamaSteerHost {
         companion object {
             private const val TAG = "LlamaInferenceService"
             private const val DEFAULT_TEMPERATURE = 0.7f
             private const val DEFAULT_TOP_P = 0.9f
-            private const val MISMATCH_LOG_PREVIEW_LENGTH = 80
         }
 
         private val mutex = Mutex()
@@ -87,10 +85,10 @@ class LlamaInferenceServiceImpl
          * Ensures the engine is loaded with the current model from registry.
          * If the model or config has changed since last load, tears down and reloads.
          */
-        private suspend fun ensureModelLoaded(
+        override suspend fun ensureModelLoaded(
             modelType: ModelType,
             options: GenerationOptions,
-            onLoading: suspend () -> Unit = {},
+            onLoading: suspend () -> Unit,
         ) {
             val resolved = resolveActiveLocalAsset(modelType)
             val newSignature =
@@ -251,6 +249,10 @@ class LlamaInferenceServiceImpl
             }
         }
 
+        override suspend fun recordHistory(messages: List<DomainChatMessage>) {
+            mutex.withLock { history = messages }
+        }
+
         override suspend fun completeSingleTurn(
             sessionMessages: List<AgentLoopMessage>,
             systemPrompt: String,
@@ -274,9 +276,17 @@ class LlamaInferenceServiceImpl
                     loggingPort = loggingPort,
                     tag = TAG,
                     kvState = kvHolder.snapshot(),
-                    toDomainMessage = ::toLlamaDomainMessage,
+                    toDomainMessage = ::toDomainMessage,
                     injectSidecar = ::injectSidecarIntoLastUserMessage,
-                    logDecision = ::logKvContinuationDecision,
+                    logDecision = { revision, prompt, messages, mismatchIndex ->
+                        kvHolder.snapshot().logKvContinuationDecision(
+                            loggingPort = loggingPort,
+                            revision = revision,
+                            systemPrompt = prompt,
+                            sessionMessages = messages,
+                            prefixMismatchIndex = mismatchIndex,
+                        )
+                    },
                 )
 
             mutex.withLock {
@@ -284,6 +294,7 @@ class LlamaInferenceServiceImpl
             }
             try {
                 return LlamaSteerResumeRunner(
+                    host = this,
                     sessionManager = sessionManager,
                     processThinkingTokens = processThinkingTokens,
                     telemetrySupport = telemetrySupport,
@@ -293,11 +304,6 @@ class LlamaInferenceServiceImpl
                     loggingPort = loggingPort,
                     mutex = mutex,
                     kvHolder = kvHolder,
-                    ensureModelLoaded = ::ensureModelLoaded,
-                    recordHistory = { messages -> mutex.withLock { history = messages } },
-                    toDomainMessage = ::toLlamaDomainMessage,
-                    injectSidecar = ::injectSidecarIntoLastUserMessage,
-                    logDecision = ::logKvContinuationDecision,
                 ).executeCompleteSingleTurn(
                     plan = plan,
                     systemPrompt = systemPrompt,
@@ -315,31 +321,6 @@ class LlamaInferenceServiceImpl
                 invalidateKvContinuation()
                 throw e
             }
-        }
-
-        private fun logKvContinuationDecision(
-            revision: Long?,
-            systemPrompt: String,
-            sessionMessages: List<AgentLoopMessage>,
-            prefixMismatchIndex: Int,
-        ) {
-            val mismatchDetail =
-                describePrefixMismatch(
-                    sessionMessages = sessionMessages,
-                    storedTranscript = kvHolder.rawTranscript,
-                    prefixMismatchIndex = prefixMismatchIndex,
-                    previewLength = MISMATCH_LOG_PREVIEW_LENGTH,
-                )
-            loggingPort.debug(
-                TAG,
-                "kv_continuation=false valid=${kvHolder.continuationValid}" +
-                    " revisionMatch=${revision == kvHolder.revision}" +
-                    " (rev=$revision stored=${kvHolder.revision})" +
-                    " systemPromptMatch=${systemPrompt == kvHolder.systemPrompt}" +
-                    " sizeOk=${sessionMessages.size > kvHolder.rawTranscript.size}" +
-                    " (new=${sessionMessages.size} stored=${kvHolder.rawTranscript.size})" +
-                    mismatchDetail,
-            )
         }
 
         @Suppress("UnusedParameter")
@@ -583,7 +564,7 @@ class LlamaInferenceServiceImpl
             return read == header.size && EncryptedMediaFileFormat.isEncrypted(header)
         }
 
-    private fun toLlamaDomainMessage(message: AgentLoopMessage): DomainChatMessage {
+        override fun toDomainMessage(message: AgentLoopMessage): DomainChatMessage {
         val kind = message.classify(attachImages = false, pendingToolCallIds = mutableSetOf())
         return when (kind) {
             is AgentLoopRowKind.EngineInternal ->
@@ -608,32 +589,6 @@ class LlamaInferenceServiceImpl
         }
     }
 
-        /**
-         * Sidecars belong to the turn's originating user prompt. In a steer
-         * follow-up history the last user message is the steer envelope
-         * (ENC-1236), which must never receive them while a real user prompt
-         * exists earlier in the list.
-         */
-        private fun injectSidecarIntoLastUserMessage(
-            messages: List<DomainChatMessage>,
-            contextSidecars: String?,
-        ): List<DomainChatMessage> {
-            if (contextSidecars.isNullOrBlank()) return messages
-            val userIndices = messages.indices.filter { messages[it].role == Role.USER }
-            val lastUserIndex =
-                userIndices.lastOrNull { !messages[it].content.startsWith(SteeringEnvelope.MARKER) }
-                    ?: userIndices.lastOrNull()
-                    ?: return messages
-
-            return messages.mapIndexed { index, message ->
-                if (index == lastUserIndex) {
-                    message.copy(content = "[context]\n$contextSidecars\n[/context]\n\n${message.content}")
-                } else {
-                    message
-                }
-            }
-        }
-
         private fun invalidateKvContinuation() {
             kvHolder.invalidate()
         }
@@ -646,11 +601,6 @@ internal class KvContinuationState(
     val systemPrompt: String?,
     val revision: Long?,
     val continuationValid: Boolean,
-)
-
-internal class LlamaSliceOutput(
-    val buffered: BufferedGeneration,
-    val telemetry: TurnTelemetry?,
 )
 
 // ENC-943 (LongParameterList, 11 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
@@ -668,6 +618,62 @@ internal data class SingleTurnPlan(
     val allowToolCall: Boolean,
     val sourceOptions: GenerationOptions,
 )
+
+private const val MISMATCH_LOG_PREVIEW_LENGTH = 80
+
+/**
+ * Sidecars belong to the turn's originating user prompt. In a steer
+ * follow-up history the last user message is the steer envelope
+ * (ENC-1236), which must never receive them while a real user prompt
+ * exists earlier in the list.
+ */
+internal fun injectSidecarIntoLastUserMessage(
+    messages: List<DomainChatMessage>,
+    contextSidecars: String?,
+): List<DomainChatMessage> {
+    if (contextSidecars.isNullOrBlank()) return messages
+    val userIndices = messages.indices.filter { messages[it].role == Role.USER }
+    val lastUserIndex =
+        userIndices.lastOrNull { !messages[it].content.startsWith(SteeringEnvelope.MARKER) }
+            ?: userIndices.lastOrNull()
+            ?: return messages
+
+    return messages.mapIndexed { index, message ->
+        if (index == lastUserIndex) {
+            message.copy(content = "[context]\n$contextSidecars\n[/context]\n\n${message.content}")
+        } else {
+            message
+        }
+    }
+}
+
+private const val LLAMA_KV_LOG_TAG = "LlamaInferenceService"
+
+internal fun KvContinuationState.logKvContinuationDecision(
+    loggingPort: LoggingPort,
+    revision: Long?,
+    systemPrompt: String,
+    sessionMessages: List<AgentLoopMessage>,
+    prefixMismatchIndex: Int,
+) {
+    val mismatchDetail =
+        describePrefixMismatch(
+            sessionMessages = sessionMessages,
+            storedTranscript = rawTranscript,
+            prefixMismatchIndex = prefixMismatchIndex,
+            previewLength = MISMATCH_LOG_PREVIEW_LENGTH,
+        )
+    loggingPort.debug(
+        LLAMA_KV_LOG_TAG,
+        "kv_continuation=false valid=$continuationValid" +
+            " revisionMatch=${revision == this.revision}" +
+            " (rev=$revision stored=${this.revision})" +
+            " systemPromptMatch=${systemPrompt == this.systemPrompt}" +
+            " sizeOk=${sessionMessages.size > rawTranscript.size}" +
+            " (new=${sessionMessages.size} stored=${rawTranscript.size})" +
+            mismatchDetail,
+    )
+}
 
 // ENC-943 (LongParameterList, 13 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
