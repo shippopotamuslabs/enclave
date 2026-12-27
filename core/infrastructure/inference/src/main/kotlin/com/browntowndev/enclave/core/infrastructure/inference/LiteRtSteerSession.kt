@@ -98,14 +98,13 @@ internal class LiteRtSteerSession(
         )
     }
 
-    private fun slicePartial(state: LiteRtTurnState): String {
-        val text = state.accumulatedText.toString()
-        return if (textMark <= text.length) text.substring(textMark) else text
-    }
+    private fun slicePartial(state: LiteRtTurnState): String = sliceSince(state.accumulatedText, textMark)
 
-    private fun sliceThought(state: LiteRtTurnState): String {
-        val thought = state.accumulatedThought.toString()
-        return if (thoughtMark <= thought.length) thought.substring(thoughtMark) else thought
+    private fun sliceThought(state: LiteRtTurnState): String = sliceSince(state.accumulatedThought, thoughtMark)
+
+    private fun sliceSince(builder: StringBuilder, mark: Int): String {
+        val text = builder.toString()
+        return if (mark <= text.length) text.substring(mark) else text
     }
 
     private suspend fun emitFullPrefill() {
