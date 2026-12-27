@@ -217,16 +217,12 @@ interface ChatPort {
     )
 
     /**
-     * Persists every message of one turn's terminal write in a single port call.
-     * The default delegates to [persistAllMessageData] per message through
-     * [MessagePersistenceMapper], the one owner of the field mapping and of
-     * persisted-content sanitization.
+     * Persists every message of one turn's terminal write in a single port
+     * call. The production implementation writes the whole batch in one
+     * transaction, mapping through [MessagePersistenceMapper], the one owner
+     * of the field mapping and of persisted-content sanitization.
      */
-    suspend fun persistTurnMessages(messages: List<MessageSnapshot>) {
-        messages.forEach { snapshot ->
-            persistMessageData(MessagePersistenceMapper.fromSnapshot(snapshot))
-        }
-    }
+    suspend fun persistTurnMessages(messages: List<MessageSnapshot>)
 
     /**
      * Saves the user's preferred export format for a generated artifact.

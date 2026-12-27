@@ -6,6 +6,7 @@ import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageState
+import com.browntowndev.enclave.domain.model.chat.MessageSnapshot
 import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
 import com.browntowndev.enclave.domain.model.chat.ThinkingData
 import com.browntowndev.enclave.domain.model.chat.WebSearchSource
@@ -294,6 +295,33 @@ class FakeChatPort : ChatPort {
                 telemetry = telemetry,
             ),
         )
+    }
+
+    override suspend fun persistTurnMessages(messages: List<MessageSnapshot>) {
+        // Record through the one sanitized mapping production uses, so fake
+        // fidelity cannot drift from MessagePersistenceMapper.fromSnapshot.
+        messages.forEach { snapshot ->
+            val request = com.browntowndev.enclave.application.port.repository.MessagePersistenceMapper.fromSnapshot(snapshot)
+            persistAllMessageData(
+                messageId = request.messageId,
+                modelType = request.modelType,
+                thinkingStartTime = request.thinkingStartTime,
+                thinkingEndTime = request.thinkingEndTime,
+                thinkingDuration = request.thinkingDuration,
+                thinkingRaw = request.thinkingRaw,
+                content = request.content,
+                messageState = request.messageState,
+                pipelineStep = request.pipelineStep,
+                webSearchSources = request.webSearchSources,
+                artifacts = request.artifacts,
+                generatedMediaUris = request.generatedMediaUris,
+                generatedMediaAssetIds = request.generatedMediaAssetIds,
+                generatedMediaTypes = request.generatedMediaTypes,
+                generatedMediaPrompts = request.generatedMediaPrompts,
+                transcriptSegments = request.transcriptSegments,
+                telemetry = request.telemetry,
+            )
+        }
     }
 
     override suspend fun updateArtifactExportPreference(

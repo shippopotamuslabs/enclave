@@ -2,6 +2,8 @@ package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import java.util.concurrent.ConcurrentHashMap
+import javax.inject.Inject
+import javax.inject.Singleton
 
 /**
  * Holds live [TurnSession]s by their [ActiveChatTurnKey].
@@ -12,7 +14,10 @@ import java.util.concurrent.ConcurrentHashMap
  * is by key: cancelling or removing one key's session never touches
  * another key's session.
  */
-class TurnSessionRegistry {
+@Singleton
+class TurnSessionRegistry
+    @Inject
+    constructor() {
     private val sessions = ConcurrentHashMap<ActiveChatTurnKey, TurnSession>()
 
     /** Files [session] under its key, fencing any previous session for that key. */

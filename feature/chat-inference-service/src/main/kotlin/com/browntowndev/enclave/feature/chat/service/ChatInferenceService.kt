@@ -13,10 +13,10 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.application.services.chat.DirectChatInferenceExecutor
 import com.browntowndev.enclave.application.usecase.chat.CancelChatInferenceUseCase
-import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressPersister
-import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressSession
 import com.browntowndev.enclave.application.usecase.chat.ChatInferenceErrorClassifier
-import com.browntowndev.enclave.application.usecase.chat.PublishActiveChatTurnSnapshotUseCase
+import com.browntowndev.enclave.application.usecase.chat.TurnSession
+import com.browntowndev.enclave.application.usecase.chat.TurnSessionFactory
+import com.browntowndev.enclave.application.usecase.chat.TurnSessionRegistry
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.notifications.ForegroundNotificationChannels
 import com.browntowndev.enclave.domain.model.chat.ChatId
@@ -24,20 +24,19 @@ import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.MessageId
+import com.browntowndev.enclave.domain.model.chat.TurnOutcome
+import com.browntowndev.enclave.domain.model.chat.TurnPhase
 import com.browntowndev.enclave.domain.model.chat.Mode
 import com.browntowndev.enclave.domain.model.error.ActiveModelConfigurationDecryptException
-import com.browntowndev.enclave.domain.model.error.AgentFailureException
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import com.browntowndev.enclave.core.ui.R as CoreUiR
 
@@ -91,10 +90,10 @@ class ChatInferenceService : Service() {
     lateinit var directChatInferenceExecutor: DirectChatInferenceExecutor
 
     @Inject
-    lateinit var chatGenerationProgressPersister: ChatGenerationProgressPersister
+    lateinit var turnSessionFactory: TurnSessionFactory
 
     @Inject
-    lateinit var publishActiveChatTurnSnapshotUseCase: PublishActiveChatTurnSnapshotUseCase
+    lateinit var turnSessionRegistry: TurnSessionRegistry
 
     @Inject
     lateinit var cancelChatInferenceUseCase: CancelChatInferenceUseCase
@@ -116,7 +115,7 @@ class ChatInferenceService : Service() {
     private var currentAssistantMessageId: MessageId? = null
 
     @Volatile
-    private var currentSession: ChatGenerationProgressSession? = null
+    private var currentSession: TurnSession? = null
 
     @Volatile
     private var isStopping = false
@@ -215,46 +214,60 @@ class ChatInferenceService : Service() {
         startInferenceArgs: StartInferenceArgs,
         effectiveModelType: ModelType,
     ) {
-        val persistenceSession =
-            chatGenerationProgressPersister.startSession(
+        val key = ActiveChatTurnKey(startInferenceArgs.chatId, startInferenceArgs.assistantMessageId)
+        val session =
+            turnSessionFactory.start(
                 mode = inferenceMode(startInferenceArgs.modelOverride),
-                chatId = startInferenceArgs.chatId,
+                key = key,
                 userMessageId = startInferenceArgs.userMessageId,
-                assistantMessageId = startInferenceArgs.assistantMessageId,
+                primaryModelType = effectiveModelType,
             )
-        currentSession = persistenceSession
+        turnSessionRegistry.register(session)
+        currentSession = session
         try {
             loggingPort.debug(
                 TAG,
                 "service job started chat=${startInferenceArgs.chatId.value} " +
                     "assistantMessageId=${startInferenceArgs.assistantMessageId.value}",
             )
-            collectInferenceStates(
-                states =
-                    inferenceStates(
-                        inferenceStatesArgs = InferenceStatesArgs(
-                            prompt = startInferenceArgs.prompt,
-                            userMessageId = startInferenceArgs.userMessageId,
-                            assistantMessageId = startInferenceArgs.assistantMessageId,
-                            chatId = startInferenceArgs.chatId,
-                            userHasImage = startInferenceArgs.userHasImage,
-                            modelType = effectiveModelType,
-                            modelOverride = startInferenceArgs.modelOverride,
+            session.start()
+            // TurnSession.execute is the sole terminal owner: a driver failure
+            // settles Failed (classified), cancellation settles Cancelled, and
+            // a stream that ends with no terminal event settles
+            // Failed(StreamEndedWithoutTerminal). The driver error rethrows
+            // unchanged after the settle.
+            session.execute {
+                collectInferenceStates(
+                    states =
+                        inferenceStates(
+                            inferenceStatesArgs = InferenceStatesArgs(
+                                prompt = startInferenceArgs.prompt,
+                                userMessageId = startInferenceArgs.userMessageId,
+                                assistantMessageId = startInferenceArgs.assistantMessageId,
+                                chatId = startInferenceArgs.chatId,
+                                userHasImage = startInferenceArgs.userHasImage,
+                                modelType = effectiveModelType,
+                                modelOverride = startInferenceArgs.modelOverride,
+                            ),
                         ),
-                    ),
-                chatId = startInferenceArgs.chatId,
-                assistantMessageId = startInferenceArgs.assistantMessageId,
-                effectiveModelType = effectiveModelType,
-                persistenceSession = persistenceSession,
-            )
+                    chatId = startInferenceArgs.chatId,
+                    assistantMessageId = startInferenceArgs.assistantMessageId,
+                    effectiveModelType = effectiveModelType,
+                    session = this,
+                )
+            }
         } catch (e: CancellationException) {
-            handleInferenceCancellation(startInferenceArgs.chatId, startInferenceArgs.assistantMessageId, persistenceSession)
+            loggingPort.info(
+                TAG,
+                "Inference cancelled in service chat=${startInferenceArgs.chatId.value} " +
+                    "assistantMessageId=${startInferenceArgs.assistantMessageId.value}",
+            )
+            cancelChatInferenceUseCase()
             throw e
-        } catch (e: Exception) {
-            publishServiceFailure(startInferenceArgs, effectiveModelType, persistenceSession, e, systemError = false)
         } catch (e: Throwable) {
-            publishServiceFailure(startInferenceArgs, effectiveModelType, persistenceSession, e, systemError = true)
+            logServiceFailure(e, session, startInferenceArgs.assistantMessageId)
         } finally {
+            turnSessionRegistry.remove(key, session)
             if (currentJob === this) {
                 currentJob = null
                 currentSession = null
@@ -264,49 +277,36 @@ class ChatInferenceService : Service() {
         }
     }
 
-    private suspend fun publishServiceFailure(
-        startInferenceArgs: StartInferenceArgs,
-        effectiveModelType: ModelType,
-        persistenceSession: ChatGenerationProgressSession,
+    private fun logServiceFailure(
         error: Throwable,
-        systemError: Boolean,
+        session: TurnSession,
+        assistantMessageId: MessageId,
     ) {
-        val rawError = if (systemError) RuntimeException(error) else error
-        val classified = ChatInferenceErrorClassifier.classify(rawError)
-        val failureError =
-            if (classified.kind == ChatInferenceFailureKind.UNKNOWN && classified.correlationId != null) {
-                loggingPort.error(
-                    TAG,
-                    "Unknown chat turn failure Reference: ${classified.correlationId}",
-                    error,
-                )
-                AgentFailureException(
-                    kind = ChatInferenceFailureKind.UNKNOWN,
-                    message = rawError.message ?: "Unknown failure",
-                    correlationId = classified.correlationId,
-                    cause = rawError,
-                )
-            } else {
-                if (systemError) {
-                    loggingPort.error(TAG, "Inference failed in service due to system error", error)
-                } else {
-                    loggingPort.error(TAG, "Inference failed in service", error)
-                }
-                rawError
-            }
-        val failure = MessageGenerationState.Failed(failureError, effectiveModelType)
-        publishFailureState(
-            chatId = startInferenceArgs.chatId,
-            assistantMessageId = startInferenceArgs.assistantMessageId,
-            state = failure,
-            persistenceSession = persistenceSession,
-            logMessage =
-                if (systemError) {
-                    "System-error publish failed with system error"
-                } else {
-                    "Failure publish failed with system error"
-                },
-        )
+        // The settled session already classified this failure and persisted
+        // its correlationId on the Failed outcome; log that same id so the
+        // support Reference matches the stored failure. Classify fresh only
+        // when the session never settled (no Failed outcome to read).
+        val settledCorrelationId =
+            ((session.phaseFor(assistantMessageId) as? TurnPhase.Terminal)?.outcome as? TurnOutcome.Failed)
+                ?.correlationId
+        if (settledCorrelationId != null) {
+            loggingPort.error(
+                TAG,
+                "Unknown chat turn failure Reference: $settledCorrelationId",
+                error,
+            )
+            return
+        }
+        val classified = ChatInferenceErrorClassifier.classify(error)
+        if (classified.kind == ChatInferenceFailureKind.UNKNOWN && classified.correlationId != null) {
+            loggingPort.error(
+                TAG,
+                "Unknown chat turn failure Reference: ${classified.correlationId}",
+                error,
+            )
+        } else {
+            loggingPort.error(TAG, "Inference failed in service", error)
+        }
     }
 
     // ENC-654: every single-model slot (including legacy FAST/THINKING
@@ -344,18 +344,18 @@ class ChatInferenceService : Service() {
         chatId: ChatId,
         assistantMessageId: MessageId,
         effectiveModelType: ModelType,
-        persistenceSession: ChatGenerationProgressSession,
+        session: TurnSession,
     ) {
         states.collect { state ->
             val mappedState = mapInferenceState(state, effectiveModelType)
             if (mappedState is MessageGenerationState.Finished) {
                 maybeShowCompletionNotification(chatId)
             }
-            publishState(
-                chatId = chatId,
-                assistantMessageId = assistantMessageId,
-                state = mappedState,
-                persistenceSession = persistenceSession,
+            session.applyGenerationState(mappedState)
+            loggingPort.debug(
+                TAG,
+                "applied evt=${mappedState::class.simpleName} " +
+                    "phase=${session.phaseFor(assistantMessageId)}",
             )
         }
     }
@@ -372,115 +372,18 @@ class ChatInferenceService : Service() {
         }
     }
 
-    private suspend fun handleInferenceCancellation(
-        chatId: ChatId,
-        assistantMessageId: MessageId,
-        persistenceSession: ChatGenerationProgressSession,
-    ) {
-        loggingPort.info(
-            TAG,
-            "Inference cancelled in service chat=${chatId.value} assistantMessageId=${assistantMessageId.value}",
-        )
-        cancelChatInferenceUseCase()
-        withContext(NonCancellable) {
-            // Cleanup persists must never double-fault: a persist
-            // Error here would mask the cancellation being handled.
-            publishCleanupSuppressingError("Cleanup persist failed with system error") {
-                persistenceSession.flush(markIncompleteAsCancelled = true)
-            }
-            publishCleanupSuppressingError("Cancelled snapshot publish failed with system error") {
-                publishCancelledTerminalSnapshot(
-                    chatId = chatId,
-                    assistantMessageId = assistantMessageId,
-                    persistenceSession = persistenceSession,
-                )
-            }
-        }
-    }
-
-    private suspend fun publishCleanupSuppressingError(
-        logMessage: String,
-        block: suspend () -> Unit,
-    ) {
-        try {
-            block()
-        } catch (persistError: Error) {
-            loggingPort.error(TAG, logMessage, persistError)
-        }
-    }
-
-    private suspend fun publishFailureState(
-        chatId: ChatId,
-        assistantMessageId: MessageId,
-        state: MessageGenerationState,
-        persistenceSession: ChatGenerationProgressSession,
-        logMessage: String,
-    ) {
-        try {
-            publishState(
-                chatId = chatId,
-                assistantMessageId = assistantMessageId,
-                state = state,
-                persistenceSession = persistenceSession,
-            )
-        } catch (persistError: Error) {
-            loggingPort.error(TAG, logMessage, persistError)
-        }
-    }
-
-    private suspend fun publishCancelledTerminalSnapshot(
-        chatId: ChatId,
-        assistantMessageId: MessageId,
-        persistenceSession: ChatGenerationProgressSession,
-    ) {
-        val snapshot = persistenceSession.accumulatedMessages()
-        if (snapshot.messages.isEmpty()) return
-        val key = ActiveChatTurnKey(chatId, assistantMessageId)
-        publishActiveChatTurnSnapshotUseCase(key, snapshot)
-        loggingPort.debug(
-            TAG,
-            "Published cancelled terminal snapshot chat=${chatId.value} " +
-                "assistantMessageId=${assistantMessageId.value} " +
-                "state=${snapshot.messages[assistantMessageId]?.messageState}",
-        )
-    }
-
-    private suspend fun publishState(
-        chatId: ChatId,
-        assistantMessageId: MessageId,
-        state: MessageGenerationState,
-        persistenceSession: ChatGenerationProgressSession,
-    ) {
-        val snapshot = persistenceSession.applyState(state)
-        val snapMessage = snapshot.messages[assistantMessageId]
-        loggingPort.debug(
-            TAG,
-            "publishState evt=${state::class.simpleName} " +
-                "snapState=${snapMessage?.messageState} " +
-                "segs=${snapMessage?.transcriptSegments?.size}",
-        )
-        publishActiveChatTurnSnapshotUseCase(
-            key = ActiveChatTurnKey(chatId, assistantMessageId),
-            snapshot = snapshot,
-        )
-    }
 
     private fun stopInference() {
         loggingPort.info(TAG, "stopInference requested")
         cancelChatInferenceUseCase()
         currentJob?.cancel()
 
-        // No duplicate flush here (ENC-221): cancelling the inference job runs
-        // its CancellationException handler, which flushes the session and
-        // publishes the cancelled terminal snapshot under NonCancellable on
-        // the same session instance. That handler is the sole flush owner:
-        // a session exists only while its owning job is live, and a finished
-        // job has already persisted its terminal state and cleared the
-        // session. The previous Dispatchers.IO launch duplicated that flush
-        // concurrently over unsynchronized session state and escaped the
-        // scope's dispatcher. Likewise there is no stopSelf here: the job's
-        // finally block is the sole deferred stop when a job was active, and
-        // the ACTION_STOP handler stops immediately when no job is active.
+        // Cancelling the inference job settles the TurnSession as Cancelled
+        // (persist + terminal publish) inside TurnSession.execute; that
+        // settle is the sole flush owner. Likewise there is no stopSelf
+        // here: the job's finally block is the sole deferred stop when a
+        // job was active, and the ACTION_STOP handler stops immediately
+        // when no job is active.
     }
 
     private fun decodeModelTypeExtra(encoded: String?): ModelType {

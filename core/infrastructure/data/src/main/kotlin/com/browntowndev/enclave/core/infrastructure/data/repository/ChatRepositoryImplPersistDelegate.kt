@@ -1,4 +1,5 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
+import com.browntowndev.enclave.application.port.repository.PersistMessageDataRequest
 import com.browntowndev.enclave.core.infrastructure.data.local.DocumentDao
 import com.browntowndev.enclave.core.infrastructure.data.local.DocumentEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageDao
@@ -23,25 +24,11 @@ import com.browntowndev.enclave.domain.model.inference.PipelineStep
 import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry
 import java.util.UUID
 
-internal data class PersistAllMessageDataParams(
-    val messageId: MessageId,
-    val modelType: ModelType,
-    val thinkingStartTime: Long,
-    val thinkingEndTime: Long,
-    val thinkingDuration: Int?,
-    val thinkingRaw: String?,
-    val content: String,
-    val messageState: MessageState,
-    val pipelineStep: PipelineStep?,
-    val webSearchSources: List<WebSearchSource>,
-    val artifacts: List<com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest>,
-    val generatedMediaUris: List<String>,
-    val generatedMediaAssetIds: List<String>,
-    val generatedMediaTypes: List<String>,
-    val generatedMediaPrompts: List<String>,
-    val transcriptSegments: List<MessageTranscriptSegment>,
-    val telemetry: List<com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry>,
-)
+/**
+ * The delegate consumes the mapper's [PersistMessageDataRequest] directly:
+ * one field-for-field type, so no second DTO-to-DTO reconstruction exists.
+ */
+internal typealias PersistAllMessageDataParams = PersistMessageDataRequest
 
 // ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
@@ -207,6 +194,46 @@ internal class ChatRepositoryImplPersistDelegate(
         }
         triggerSync()
     }
+
+    /**
+     * Persists a whole turn's terminal batch in one transaction (ENC-1194
+     * slice C): every message payload, segment set, and telemetry set lands
+     * together or not at all. Sync triggers once, after the commit.
+     */
+    suspend fun persistTurnMessages(paramsList: List<PersistAllMessageDataParams>) {
+        if (paramsList.isEmpty()) return
+        val prepared =
+            paramsList.map { params ->
+                PreparedPersist(
+                    params = params,
+                    mediaUrisJson = encodeMediaListJson(params.generatedMediaUris),
+                    mediaAssetIdsJson = encodeMediaListJson(params.generatedMediaAssetIds),
+                    mediaTypesJson = encodeMediaListJson(params.generatedMediaTypes),
+                    mediaPromptsJson = encodeMediaListJson(params.generatedMediaPrompts),
+                )
+            }
+        transactionProvider.runInTransaction {
+            prepared.forEach { preparedParams ->
+                persistMessagePayload(
+                    preparedParams.params,
+                    preparedParams.mediaUrisJson,
+                    preparedParams.mediaAssetIdsJson,
+                    preparedParams.mediaTypesJson,
+                    preparedParams.mediaPromptsJson,
+                )
+                replaceSegmentsAndTelemetry(preparedParams.params)
+            }
+        }
+        triggerSync()
+    }
+
+    private data class PreparedPersist(
+        val params: PersistAllMessageDataParams,
+        val mediaUrisJson: String?,
+        val mediaAssetIdsJson: String?,
+        val mediaTypesJson: String?,
+        val mediaPromptsJson: String?,
+    )
 
     private suspend fun persistMessagePayload(
         params: PersistAllMessageDataParams,

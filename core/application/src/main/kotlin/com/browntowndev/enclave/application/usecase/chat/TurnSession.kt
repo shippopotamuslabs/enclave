@@ -2,7 +2,11 @@ package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnSnapshotPort
+import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.application.port.repository.ChatPort
+import com.browntowndev.enclave.application.port.repository.ExtractedUrlTrackerPort
+import com.browntowndev.enclave.application.port.repository.MessagePersistenceMapper
+import com.browntowndev.enclave.application.port.repository.MessagePort
 import com.browntowndev.enclave.domain.model.chat.AccumulatedMessages
 import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
@@ -37,6 +41,9 @@ class TurnSessionFactory
         private val chatPort: ChatPort,
         private val snapshotPort: ActiveChatTurnSnapshotPort,
         private val clock: Clock,
+        private val embeddingEngine: EmbeddingEnginePort,
+        private val messagePort: MessagePort,
+        private val extractedUrlTracker: ExtractedUrlTrackerPort,
     ) {
         fun start(
             mode: Mode,
@@ -59,7 +66,17 @@ class TurnSessionFactory
                 chatPort = chatPort,
                 snapshotPort = snapshotPort,
                 primaryModelType = primaryModelType,
-                onDropped = onDropped,
+                hooks =
+                    TurnSessionHooks(
+                        onDropped = onDropped,
+                        persistParity =
+                            TurnPersistParity(
+                                chatPort = chatPort,
+                                embeddingEngine = embeddingEngine,
+                                messagePort = messagePort,
+                                extractedUrlTracker = extractedUrlTracker,
+                            ),
+                    ),
             )
 }
 
@@ -95,12 +112,13 @@ class TurnSession internal constructor(
     private val chatPort: ChatPort,
     private val snapshotPort: ActiveChatTurnSnapshotPort,
     private val primaryModelType: ModelType,
-    private val onDropped: (TurnPhaseTransition.Dropped) -> Unit = {},
+    private val hooks: TurnSessionHooks = TurnSessionHooks(),
 ) {
     private val mutex = Mutex()
     // Phases and drops use concurrent collections only: composite writes stay
     // under mutex, reads need no lock. One discipline for both maps/lists.
     private val phasesByMessage = ConcurrentHashMap<MessageId, TurnPhase>()
+    private val projector = TurnMessageProjector(accumulatorManager, phasesByMessage)
     private val dropped = CopyOnWriteArrayList<TurnPhaseTransition.Dropped>()
 
     @Volatile private var fenced = false
@@ -149,22 +167,36 @@ class TurnSession internal constructor(
 
     /** Applies one legacy generation state: routes it, then accumulates content and maps it to a phase event. */
     suspend fun applyGenerationState(state: MessageGenerationState) {
-        mutex.withLock {
-            if (fenced) return@withLock
-            val event = state.toPhaseEvent()
-            val knownId = accumulatorManager.messageIdForModelType(state.modelType)
-            if (dropIfTerminalLocked(knownId, event)) return@withLock
-            accumulatorManager.reduce(state)
-            if (fenced) return@withLock
-            val messageId = accumulatorManager.messageIdForModelType(state.modelType)
-            if (messageId == null) {
-                recordDropLocked(unroutableDrop(event))
-                publishLocked()
-                return@withLock
+        val parityPayload =
+            mutex.withLock {
+                if (fenced) return@withLock emptyList()
+                val event = state.toPhaseEvent()
+                val knownId = accumulatorManager.messageIdForModelType(state.modelType)
+                if (dropIfTerminalLocked(knownId, event)) return@withLock emptyList<MessageSnapshot>()
+                val messageId = reduceStateLocked(state, event) ?: return@withLock emptyList<MessageSnapshot>()
+                phasesByMessage.putIfAbsent(messageId, TurnPhase.Active(TurnStage.LOADING))
+                offerLocked(messageId, event)
             }
-            phasesByMessage.putIfAbsent(messageId, TurnPhase.Active(TurnStage.LOADING))
-            offerLocked(messageId, event)
+        runParityAfterLock(parityPayload)
+    }
+
+    /** Syncs extracted flags, reduces [state], and persists sources early. Null means stop. */
+    private suspend fun reduceStateLocked(
+        state: MessageGenerationState,
+        event: TurnPhaseEvent,
+    ): MessageId? {
+        syncExtractedSourcesLocked()
+        accumulatorManager.reduce(state)
+        if (fenced) return null
+        hooks.persistParity?.persistSourcesEarly(state)
+        if (fenced) return null
+        val messageId = accumulatorManager.messageIdForModelType(state.modelType)
+        if (messageId == null) {
+            recordDropLocked(unroutableDrop(event))
+            publishLocked()
+            return null
         }
+        return messageId
     }
 
     // Invariant: a terminal accumulator never changes again. Drop before reduce mutates it.
@@ -194,12 +226,25 @@ class TurnSession internal constructor(
         messageId: MessageId,
         event: TurnPhaseEvent,
     ) {
-        mutex.withLock { offerLocked(messageId, event) }
+        val parityPayload = mutex.withLock { offerLocked(messageId, event) }
+        runParityAfterLock(parityPayload)
     }
 
     /** Settles every still-active message as cancelled. Other sessions are never touched. */
     suspend fun cancel() {
-        mutex.withLock { settleActiveLocked(TurnPhaseEvent.Cancel) }
+        val parityPayload = mutex.withLock { settleActiveLocked(TurnPhaseEvent.Cancel) }
+        runParityAfterLock(parityPayload)
+    }
+
+    /**
+     * Runs post-persist parity after the session mutex releases, so slow
+     * embeddings never block other drivers. A deferred parity [Error] is
+     * degraded here: the settle outcome already committed and published, so
+     * it must never surface as a driver failure on a finished turn.
+     */
+    private suspend fun runParityAfterLock(payload: List<MessageSnapshot>) {
+        if (payload.isEmpty() || fenced) return
+        hooks.persistParity?.run(payload)
     }
 
     /**
@@ -254,49 +299,57 @@ class TurnSession internal constructor(
 
     private suspend fun settleAfterDriverLocked(error: Throwable?) {
         withContext(NonCancellable) {
-            mutex.withLock {
-                when (error) {
-                    is CancellationException -> settleActiveLocked(TurnPhaseEvent.Cancel)
-                    is Throwable -> {
-                        val failure = ChatInferenceErrorClassifier.classify(error)
-                        settleActiveLocked(
-                            TurnPhaseEvent.Fail(
-                                failureKind = TurnFailureKind.Classified(failure.kind),
-                                correlationId = failure.correlationId,
-                            ),
+            val parityPayload =
+                mutex.withLock {
+                    when (error) {
+                        is CancellationException -> settleActiveLocked(TurnPhaseEvent.Cancel)
+                        is Throwable -> {
+                            val failure = ChatInferenceErrorClassifier.classify(error)
+                            settleActiveLocked(
+                                TurnPhaseEvent.Fail(
+                                    failureKind = TurnFailureKind.Classified(failure.kind),
+                                    correlationId = failure.correlationId,
+                                ),
+                            )
+                        }
+
+                        null -> settleActiveLocked(
+                            TurnPhaseEvent.Fail(TurnFailureKind.StreamEndedWithoutTerminal),
                         )
                     }
-
-                    null -> settleActiveLocked(
-                        TurnPhaseEvent.Fail(TurnFailureKind.StreamEndedWithoutTerminal),
-                    )
                 }
-            }
+            runParityAfterLock(parityPayload)
         }
     }
 
     private suspend fun offerLocked(
         messageId: MessageId,
         event: TurnPhaseEvent,
-    ) {
-        if (fenced) return
+    ): List<MessageSnapshot> {
+        if (fenced) return emptyList()
         // An id absent from the accumulator has no phase to store: compute the
         // transition from a transient starting phase and never persist an
         // entry for it, so no phantom Active phase survives the offer.
         val current = phasesByMessage[messageId] ?: TurnPhase.Active(TurnStage.LOADING)
         val known = accumulatorManager.toMessagesState().messages.containsKey(messageId)
-        when (val transition = TurnPhaseTransitions.transition(current, event)) {
-            is TurnPhaseTransition.Dropped -> recordDropLocked(transition)
+        return when (val transition = TurnPhaseTransitions.transition(current, event)) {
+            is TurnPhaseTransition.Dropped -> {
+                recordDropLocked(transition)
+                emptyList()
+            }
+
             is TurnPhaseTransition.Applied ->
                 when (transition.phase) {
                     is TurnPhase.Active ->
                         if (known) {
                             phasesByMessage[messageId] = transition.phase
                             publishLocked()
+                            emptyList()
                         } else {
                             recordDropLocked(
                                 TurnPhaseTransition.Dropped(current, event, TurnPhaseDropReason.UNKNOWN_MESSAGE),
                             )
+                            emptyList()
                         }
 
                     is TurnPhase.Terminal -> settleTerminalLocked(mapOf(messageId to event))
@@ -304,15 +357,27 @@ class TurnSession internal constructor(
         }
     }
 
-    private suspend fun settleActiveLocked(event: TurnPhaseEvent) {
-        if (fenced) return
+    private suspend fun settleActiveLocked(event: TurnPhaseEvent): List<MessageSnapshot> {
+        if (fenced) return emptyList()
         val activeIds = phasesByMessage.filterValues { phase -> phase is TurnPhase.Active }.keys
-        if (activeIds.isEmpty()) return
-        settleTerminalLocked(activeIds.associateWith { event })
+        if (activeIds.isEmpty()) return emptyList()
+        return settleTerminalLocked(activeIds.associateWith { event })
     }
 
-    private suspend fun settleTerminalLocked(events: Map<MessageId, TurnPhaseEvent>) {
-        if (fenced) return
+    private fun syncExtractedSourcesLocked() {
+        hooks.persistParity?.syncExtracted(accumulatorManager)
+    }
+
+    /**
+     * Settles under the mutex: persist, phase commit, and terminal publish.
+     * Returns the persisted payload for post-lock parity (empty when nothing
+     * persisted); the caller runs parity after releasing the mutex.
+     */
+    private suspend fun settleTerminalLocked(events: Map<MessageId, TurnPhaseEvent>): List<MessageSnapshot> {
+        if (fenced) return emptyList()
+        // Extracted flags land on the persisted snapshots even when extraction
+        // happened after the accumulator snapshot was taken (legacy parity).
+        syncExtractedSourcesLocked()
         val accumulated = accumulatorManager.toMessagesState().messages
         val candidateOutcomes = mutableMapOf<MessageId, TurnOutcome>()
         val candidateCurrents = mutableMapOf<MessageId, TurnPhase>()
@@ -323,17 +388,17 @@ class TurnSession internal constructor(
                 candidateCurrents[messageId] = current
             }
         }
-        if (candidateOutcomes.isEmpty()) return
+        if (candidateOutcomes.isEmpty()) return emptyList()
         // Fence recheck before persist: after eviction this session must not
         // persist for its key. A fence landing during the persist suspend is
         // caught by the recheck before the phase commit below.
-        if (fenced) return
+        if (fenced) return emptyList()
 
         // CompleteButNotSaved candidates already carry NotSaved: commit them with no persist attempt.
         val persistIds = candidateOutcomes.filterValues { outcome -> outcome !is TurnOutcome.NotSaved }.keys
         val payload =
             persistIds.mapNotNull { messageId ->
-                projectMessageLocked(
+                projector.projectMessage(
                     messageId,
                     TurnPhase.Terminal(candidateOutcomes.getValue(messageId)),
                     accumulated[messageId],
@@ -351,7 +416,19 @@ class TurnSession internal constructor(
         // Fence recheck before phase commit: a fence that landed during the
         // persist suspend already settled these phases as cancelled, and this
         // settle must not overwrite them or publish after eviction.
-        if (fenced) return
+        if (fenced) return emptyList()
+        commitOutcomesLocked(candidateOutcomes, candidateCurrents, persistError)
+        publishLocked()
+        // Post-persist parity runs after the mutex releases (see
+        // runParityAfterLock); hand the committed payload to the caller.
+        return if (persistError == null && payload.isNotEmpty() && !fenced) payload else emptyList()
+    }
+
+    private fun commitOutcomesLocked(
+        candidateOutcomes: Map<MessageId, TurnOutcome>,
+        candidateCurrents: Map<MessageId, TurnPhase>,
+        persistError: Throwable?,
+    ) {
         candidateOutcomes.forEach { (messageId, outcome) ->
             val finalOutcome =
                 when {
@@ -368,7 +445,6 @@ class TurnSession internal constructor(
                 phasesByMessage.replace(messageId, current, terminal)
             }
         }
-        publishLocked()
     }
 
     private fun candidateOutcomeLocked(
@@ -404,69 +480,14 @@ class TurnSession internal constructor(
 
     private fun recordDropLocked(droppedEvent: TurnPhaseTransition.Dropped) {
         dropped += droppedEvent
-        onDropped(droppedEvent)
+        hooks.onDropped(droppedEvent)
     }
 
     private suspend fun publishLocked() {
         if (fenced) return
-        snapshotPort.publish(key, projectLocked())
-    }
-
-    private fun projectLocked(): AccumulatedMessages {
-        val accumulated = accumulatorManager.toMessagesState()
-        return AccumulatedMessages(
-            messages =
-                accumulated.messages.mapValues { (messageId, snapshot) ->
-                    projectMessageLocked(messageId, phasesByMessage[messageId], snapshot) ?: snapshot
-                },
-        )
-    }
-
-    private fun projectMessageLocked(
-        messageId: MessageId,
-        phase: TurnPhase?,
-        snapshot: MessageSnapshot? = null,
-    ): MessageSnapshot? {
-        val base = snapshot ?: accumulatorManager.toMessagesState().messages[messageId] ?: return null
-        return when (phase) {
-            is TurnPhase.Active ->
-                base.copy(
-                    messageState = phase.stage.toMessageState(),
-                    isComplete = false,
-                    completedButNotSaved = false,
-                )
-
-            is TurnPhase.Terminal -> projectTerminal(base, phase.outcome)
-            null -> base
-        }
-    }
-
-    private fun projectTerminal(
-        snapshot: MessageSnapshot,
-        outcome: TurnOutcome,
-    ): MessageSnapshot {
-        val failed = outcome as? TurnOutcome.Failed
-        val classifiedKind = (failed?.failureKind as? TurnFailureKind.Classified)?.kind
-        return snapshot.copy(
-            messageState = MessageState.COMPLETE,
-            isComplete = true,
-            completedButNotSaved = outcome is TurnOutcome.NotSaved,
-            failureKind = classifiedKind ?: snapshot.failureKind.takeIf { failed == null },
-            failureErrorCategory =
-                classifiedKind?.let { ChatInferenceErrorClassifier.categoryForKind(it) }
-                    ?: snapshot.failureErrorCategory.takeIf { failed == null },
-            failureCorrelationId = failed?.correlationId ?: snapshot.failureCorrelationId.takeIf { failed == null },
-        )
+        snapshotPort.publish(key, projector.projectAll())
     }
 }
-
-private fun TurnStage.toMessageState(): MessageState =
-    when (this) {
-        TurnStage.LOADING -> MessageState.ENGINE_LOADING
-        TurnStage.PROCESSING -> MessageState.PROCESSING
-        TurnStage.THINKING -> MessageState.THINKING
-        TurnStage.GENERATING -> MessageState.GENERATING
-    }
 
 /* Non-phase states map to ContentUpdate: content only, active phases absorb it and republish. */
 private fun MessageGenerationState.toPhaseEvent(): TurnPhaseEvent =
