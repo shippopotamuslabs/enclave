@@ -195,10 +195,10 @@ internal class MessageAccumulator(
             transcriptSegmentsMutable.isNotEmpty() &&
                 transcriptSegmentsMutable.last().kind == TranscriptSegmentKind.ASSISTANT_TEXT
         val startsFreshThinkingAfterRetry =
-            consumeRetrySegmentBoundary() &&
-                transcriptSegmentsMutable.isNotEmpty() &&
-                transcriptSegmentsMutable.last().kind == TranscriptSegmentKind.THINKING
-        if (startsNewThinkingWaveAfterAnswer || startsFreshThinkingAfterRetry) {
+            consumeRetryBoundaryFor(TranscriptSegmentKind.THINKING)
+        val startsNewThinkingSegment =
+            startsNewThinkingWaveAfterAnswer || startsFreshThinkingAfterRetry
+        if (startsNewThinkingSegment) {
             pendingAnswerStreamBoundary = false
             thinkingRaw.appendSegmentSeparatorIfNeeded()
         }
@@ -215,7 +215,7 @@ internal class MessageAccumulator(
                     ),
                 )
             }
-            startsNewThinkingWaveAfterAnswer || startsFreshThinkingAfterRetry -> {
+            startsNewThinkingSegment -> {
                 transcriptSegmentsMutable.add(
                     MutableTranscriptSegment(
                         kind = TranscriptSegmentKind.THINKING,
@@ -234,9 +234,7 @@ internal class MessageAccumulator(
         if (chunk.isEmpty()) return
 
         val startsFreshAnswerAfterRetry =
-            consumeRetrySegmentBoundary() &&
-                transcriptSegmentsMutable.isNotEmpty() &&
-                transcriptSegmentsMutable.last().kind == TranscriptSegmentKind.ASSISTANT_TEXT
+            consumeRetryBoundaryFor(TranscriptSegmentKind.ASSISTANT_TEXT)
         val shouldStartNewAnswerSegment = consumeAnswerStreamBoundary() || startsFreshAnswerAfterRetry
         if (shouldStartNewAnswerSegment) {
             content.appendSegmentSeparatorIfNeeded()
@@ -301,10 +299,10 @@ internal class MessageAccumulator(
         currentState = MessageState.PROCESSING
     }
 
-    private fun consumeRetrySegmentBoundary(): Boolean {
+    private fun consumeRetryBoundaryFor(kind: TranscriptSegmentKind): Boolean {
         if (!pendingRetrySegmentBoundary) return false
         pendingRetrySegmentBoundary = false
-        return true
+        return transcriptSegmentsMutable.lastOrNull()?.kind == kind
     }
 
     private fun hasNonEmptyAssistantText(): Boolean {
