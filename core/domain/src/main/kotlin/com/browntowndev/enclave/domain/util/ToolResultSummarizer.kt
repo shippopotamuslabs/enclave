@@ -54,10 +54,18 @@ object ToolResultSummarizer {
         resultJson: String,
         softFailure: Boolean = false,
     ): ToolResultSummary {
-        val errorField = firstText(parseObject(resultJson), "error")
+        val resultObj = parseObject(resultJson)
+        fun stringField(vararg names: String): String? =
+            names.firstNotNullOfOrNull { name ->
+                (resultObj?.get(name) as? JsonPrimitive)
+                    ?.takeIf { it.isString }
+                    ?.content
+                    ?.takeIf { it.isNotBlank() }
+            }
+        val errorField = stringField("error")
         if (softFailure || errorField != null) {
             val message =
-                errorField ?: firstText(parseObject(resultJson), "message", "reason") ?: "Tool execution failed"
+                errorField ?: stringField("message", "reason") ?: "Tool execution failed"
             return ToolResultSummary(
                 summary = "${displayName(toolName)}: failed - $message",
                 failureMessage = message,
@@ -74,18 +82,18 @@ object ToolResultSummarizer {
     }
 
     /**
-     * Runs [summarize] (or a supplied [block] in tests); any throwable degrades
-     * to the [generic] form so summarization never fails the call.
+     * Runs [summarize]; any throwable degrades to the [generic] form so
+     * summarization never fails the call. This is the one safety seam:
+     * callers that inject a custom summarizer wrap it themselves.
      */
     fun summarizeSafely(
         toolName: String,
         argumentsJson: String,
         resultJson: String,
         softFailure: Boolean = false,
-        block: () -> ToolResultSummary = { summarize(toolName, argumentsJson, resultJson, softFailure) },
     ): ToolResultSummary =
         try {
-            block()
+            summarize(toolName, argumentsJson, resultJson, softFailure)
         } catch (_: Throwable) {
             generic(toolName, argumentsJson)
         }

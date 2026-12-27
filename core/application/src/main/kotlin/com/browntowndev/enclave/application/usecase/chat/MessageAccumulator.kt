@@ -371,12 +371,11 @@ internal class MessageAccumulator(
         if (index < 0) return
         val record = segment.toolCalls[index]
         val summarized =
-            ToolResultSummarizer.summarizeSafely(
-                toolName = toolName,
-                argumentsJson = record.argumentsJson,
-                resultJson = resultJson,
-                softFailure = softFailure,
-            ) { summarizeToolResult(toolName, record.argumentsJson, resultJson, softFailure) }
+            try {
+                summarizeToolResult(toolName, record.argumentsJson, resultJson, softFailure)
+            } catch (_: Throwable) {
+                ToolResultSummarizer.generic(toolName, record.argumentsJson)
+            }
         val overCap = resultJson.length > MAX_TOOL_CALL_JSON_CHARS
         segment.toolCalls[index] =
             record.copy(
@@ -403,7 +402,41 @@ internal class MessageAccumulator(
      * discarding emitted content. The retried attempt starts a fresh
      * segment on its first delta; already-emitted segments stay in order.
      */
+    /**
+     * Terminalizes every still-RUNNING record so a turn that ends mid-batch
+     * (failure, block, finish, or retry) never persists calls as running forever.
+     */
+    fun finalizeRunningToolCalls(status: ToolCallStatus = ToolCallStatus.INTERRUPTED) {
+        var changed = false
+        val now = clock.currentTimeMillis()
+        transcriptSegmentsMutable.forEach { segment ->
+            if (segment.kind == TranscriptSegmentKind.TOOL_CALLS) {
+                segment.toolCalls =
+                    segment.toolCalls
+                        .map { record ->
+                            if (record.status == ToolCallStatus.RUNNING) {
+                                changed = true
+                                record.copy(
+                                    status = status,
+                                    durationMs =
+                                        record.durationMs
+                                            ?: record.startedAtMs?.let { (now - it).coerceAtLeast(0L) },
+                                    failureMessage = record.failureMessage ?: "Tool call did not finish",
+                                )
+                            } else {
+                                record
+                            }
+                        }.toMutableList()
+            }
+        }
+        if (changed) {
+            markTranscriptSegmentsDirty()
+            markScalarDirty()
+        }
+    }
+
     fun closeOpenSegmentForRetry() {
+        finalizeRunningToolCalls()
         finalizeOpenThinkingSegmentIfAny()
         if (thinkingStartTime != null && thinkingEndTime == null) {
             thinkingEndTime = clock.currentTimeMillis()
@@ -516,6 +549,9 @@ internal class MessageAccumulator(
         val shouldFinalizeOpenThinking = currentState != MessageState.THINKING
         if (shouldFinalizeOpenThinking) {
             finalizeOpenThinkingSegmentIfAny()
+        }
+        if (currentState == MessageState.COMPLETE) {
+            finalizeRunningToolCalls()
         }
         val snapshotVersion = snapshotVersion()
         val existingSnapshot = cachedSnapshot

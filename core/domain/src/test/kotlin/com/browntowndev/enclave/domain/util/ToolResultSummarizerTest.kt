@@ -97,16 +97,67 @@ class ToolResultSummarizerTest {
     }
 
     @Test
-    fun `throwing summarizer degrades to generic`() {
+    fun `summarizeSafely returns the summary for a clean result`() {
         val result =
             ToolResultSummarizer.summarizeSafely(
                 toolName = "web_search",
                 argumentsJson = """{"query":"cats"}""",
                 resultJson = """{"results":[]}""",
-            ) { throw IllegalStateException("boom") }
+            )
 
-        assertTrue(result.summary.contains("Searching the web"), result.summary)
         assertTrue(result.summary.contains("cats"), result.summary)
         assertNull(result.failureMessage)
+    }
+
+    @Test
+    fun `null error field is not a failure`() {
+        val result =
+            ToolResultSummarizer.summarize(
+                toolName = "some_tool",
+                argumentsJson = """{"query":"cats"}""",
+                resultJson = """{"error":null}""",
+            )
+
+        assertNull(result.failureMessage)
+        assertTrue(!result.summary.contains("failed"), result.summary)
+    }
+
+    @Test
+    fun `boolean error field is not a failure`() {
+        val result =
+            ToolResultSummarizer.summarize(
+                toolName = "some_tool",
+                argumentsJson = """{"query":"cats"}""",
+                resultJson = """{"error":false}""",
+            )
+
+        assertNull(result.failureMessage)
+        assertTrue(!result.summary.contains("failed"), result.summary)
+    }
+
+    @Test
+    fun `numeric error field is not a failure`() {
+        val result =
+            ToolResultSummarizer.summarize(
+                toolName = "some_tool",
+                argumentsJson = """{"query":"cats"}""",
+                resultJson = """{"error":42}""",
+            )
+
+        assertNull(result.failureMessage)
+        assertTrue(!result.summary.contains("failed"), result.summary)
+    }
+
+    @Test
+    fun `soft failure with null error still fails with generic message`() {
+        val result =
+            ToolResultSummarizer.summarize(
+                toolName = "some_tool",
+                argumentsJson = """{"query":"cats"}""",
+                resultJson = """{"error":null}""",
+                softFailure = true,
+            )
+
+        assertEquals("Tool execution failed", result.failureMessage)
     }
 }

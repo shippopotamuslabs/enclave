@@ -213,7 +213,7 @@ internal class RustAgentActionLoop(
             withContext(Dispatchers.IO) {
                 host.executeTools(domainCalls)
             }
-        domainCalls.zip(results).forEach { (call, result) ->
+        matchToolResults(domainCalls, results).forEach { (call, result) ->
             host.onToolResult(call.name, call.argumentsJson, result.resultJson)
             send(
                 AgentLoopEvent.ToolCallFinished(

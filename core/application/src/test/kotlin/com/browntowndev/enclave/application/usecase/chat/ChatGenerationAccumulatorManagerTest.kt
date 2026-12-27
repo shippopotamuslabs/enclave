@@ -1179,6 +1179,62 @@ class ChatGenerationAccumulatorManagerTest {
         }
 
     @Test
+    fun `started call with no finish is interrupted when the turn fails`() =
+        runTest {
+            val manager = toolCallManager()
+
+            manager.reduce(
+                MessageGenerationState.ToolCallsStarted(listOf(toolCall("c1", "web_search")), ModelType.FAST),
+            )
+            manager.reduce(MessageGenerationState.Failed(IllegalStateException("boom"), ModelType.FAST))
+
+            val record =
+                (manager.messages.getValue(MessageId("assistant")).toTranscriptSegments().single()
+                    as MessageTranscriptSegment.ToolCalls).calls.single()
+            assertEquals(ToolCallStatus.INTERRUPTED, record.status)
+            assertTrue(record.failureMessage != null, record.failureMessage)
+        }
+
+    @Test
+    fun `started call with no finish is interrupted at a retry boundary`() =
+        runTest {
+            val manager = toolCallManager()
+
+            manager.reduce(
+                MessageGenerationState.ToolCallsStarted(listOf(toolCall("c1", "web_search")), ModelType.FAST),
+            )
+            manager.reduce(
+                MessageGenerationState.ModelApiRetryScheduled(
+                    attempt = 1,
+                    maxAttempts = 3,
+                    delayMs = 1_000L,
+                    modelType = ModelType.FAST,
+                ),
+            )
+
+            val record =
+                (manager.messages.getValue(MessageId("assistant")).toTranscriptSegments().single()
+                    as MessageTranscriptSegment.ToolCalls).calls.single()
+            assertEquals(ToolCallStatus.INTERRUPTED, record.status)
+        }
+
+    @Test
+    fun `started call with no finish is cancelled when the turn is blocked`() =
+        runTest {
+            val manager = toolCallManager()
+
+            manager.reduce(
+                MessageGenerationState.ToolCallsStarted(listOf(toolCall("c1", "web_search")), ModelType.FAST),
+            )
+            manager.reduce(MessageGenerationState.Blocked(reason = "blocked", modelType = ModelType.FAST))
+
+            val record =
+                (manager.messages.getValue(MessageId("assistant")).toTranscriptSegments().single()
+                    as MessageTranscriptSegment.ToolCalls).calls.single()
+            assertEquals(ToolCallStatus.CANCELLED, record.status)
+        }
+
+    @Test
     fun `throwing summarizer degrades to generic and completes the call`() {
         val accumulator =
             MessageAccumulator(

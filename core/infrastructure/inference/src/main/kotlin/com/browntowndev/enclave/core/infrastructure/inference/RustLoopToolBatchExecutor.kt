@@ -13,6 +13,8 @@ import kotlinx.coroutines.coroutineScope
 
 private const val TAG = "RustLoopInferenceService"
 
+private const val NANOS_PER_MS = 1_000_000L
+
 private const val OUTBOUND_TOOL_BLOCKED_JSON =
     """{"error":"outbound_tool_blocked","reason":"User declined outbound network request after private vault access."}"""
 
@@ -91,19 +93,24 @@ internal suspend fun executeOutboundTool(
     if (!taintTracker.requiresOutboundConfirmation(call.name)) {
         return dispatch.executeOneTool(call, options)
     }
+    val startedNanos = System.nanoTime()
     val approved = outboundToolConfirmationPort.requestConfirmation(options.chatId, call.name)
     if (approved) {
         return dispatch.executeOneTool(call, options)
     }
     loggingPort.warning(TAG, "Blocked tainted outbound tool call tool=${call.name}")
-    return blockedOutboundToolResult(call)
+    return blockedOutboundToolResult(call, durationMs = (System.nanoTime() - startedNanos) / NANOS_PER_MS)
 }
 
-internal fun blockedOutboundToolResult(call: AgentToolCall): AgentToolResult =
+internal fun blockedOutboundToolResult(
+    call: AgentToolCall,
+    durationMs: Long? = null,
+): AgentToolResult =
     AgentToolResult(
         callId = call.callId,
         resultJson = OUTBOUND_TOOL_BLOCKED_JSON,
         truncated = false,
         softFailure = true,
+        durationMs = durationMs,
     )
 }

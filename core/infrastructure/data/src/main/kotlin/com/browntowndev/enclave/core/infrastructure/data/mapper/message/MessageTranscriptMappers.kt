@@ -2,7 +2,6 @@ package com.browntowndev.enclave.core.infrastructure.data.mapper.message
 
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageTranscriptKindEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageTranscriptSegmentEntity
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
 import com.browntowndev.enclave.domain.model.chat.ToolCallRecord
@@ -20,16 +19,15 @@ import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 
-private const val TAG = "MessageTranscriptMappers"
-
 private val mapperJson = Json { ignoreUnknownKeys = true }
 
 /**
- * Maps one stored segment row to the domain. Unknown kinds are skipped (null,
- * logged) and never coerced to assistant text, so a newer payload read by an
+ * Maps one stored segment row to the domain, purely. Unknown kinds and
+ * malformed TOOL_CALLS payloads are skipped (null) and never coerced to
+ * assistant text, so a newer payload read by an
  * older build degrades to omitting that segment instead of showing raw payload.
  */
-fun MessageTranscriptSegmentEntity.toDomain(loggingPort: LoggingPort? = null): MessageTranscriptSegment? =
+fun MessageTranscriptSegmentEntity.toDomain(): MessageTranscriptSegment? =
     when (kind) {
         MessageTranscriptKindEntity.THINKING ->
             MessageTranscriptSegment.Thinking(
@@ -47,14 +45,8 @@ fun MessageTranscriptSegmentEntity.toDomain(loggingPort: LoggingPort? = null): M
         MessageTranscriptKindEntity.TOOL_CALLS ->
             decodeToolCalls(text)?.let { calls ->
                 MessageTranscriptSegment.ToolCalls(ordinal = ordinal, calls = calls)
-            } ?: run {
-                loggingPort?.warning(TAG, "Skipping malformed TOOL_CALLS segment id=$id ordinal=$ordinal")
-                null
             }
-        else -> {
-            loggingPort?.warning(TAG, "Skipping unknown transcript segment kind=$kind id=$id ordinal=$ordinal")
-            null
-        }
+        else -> null
     }
 
 fun MessageTranscriptSegment.toEntity(

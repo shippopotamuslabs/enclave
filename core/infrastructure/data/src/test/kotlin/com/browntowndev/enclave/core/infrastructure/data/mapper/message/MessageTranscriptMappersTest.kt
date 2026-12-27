@@ -2,14 +2,12 @@ package com.browntowndev.enclave.core.infrastructure.data.mapper.message
 
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageTranscriptKindEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageTranscriptSegmentEntity
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
 import com.browntowndev.enclave.domain.model.chat.ToolCallRecord
 import com.browntowndev.enclave.domain.model.chat.ToolCallStatus
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class MessageTranscriptMappersTest {
@@ -54,8 +52,7 @@ class MessageTranscriptMappersTest {
     }
 
     @Test
-    fun `unknown segment kind is skipped and logged never assistant text`() {
-        val logging = FakeLoggingPort()
+    fun `unknown segment kind is skipped never assistant text`() {
         val entity =
             MessageTranscriptSegmentEntity(
                 id = "seg-x",
@@ -65,15 +62,13 @@ class MessageTranscriptMappersTest {
                 text = "payload",
             )
 
-        val domain = entity.toDomain(logging)
+        val domain = entity.toDomain()
 
         assertNull(domain)
-        assertTrue(logging.warningCalls.any { it.second.contains("FUTURE_KIND") }, logging.warningCalls.toString())
     }
 
     @Test
-    fun `malformed tool calls payload is skipped and logged`() {
-        val logging = FakeLoggingPort()
+    fun `malformed tool calls payload is skipped`() {
         val entity =
             MessageTranscriptSegmentEntity(
                 id = "seg-y",
@@ -83,7 +78,6 @@ class MessageTranscriptMappersTest {
                 text = "not json",
             )
 
-        assertNull(entity.toDomain(logging))
-        assertTrue(logging.warningCalls.isNotEmpty())
+        assertNull(entity.toDomain())
     }
 }

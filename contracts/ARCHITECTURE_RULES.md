@@ -88,7 +88,12 @@ encode it in infrastructure instead. Sanctioned exception: tool-parameter
 JSON encoding in domain (`ToolParameters` and related tool-definition
 types) is the domain-held contract with `agent_core` and stays in
 `:core:domain`; do not add silent code-level exemptions beyond this
-contract.
+contract. Second sanctioned exception (rule: wire-format ownership above;
+scope: `ToolResultSummarizer` in `:core:domain` only; reason: its detail
+JSON is part of the stored transcript contract beside the domain result
+parsers it reuses, and encoding it in infrastructure would split one
+pure summarization function across layers; owner: Sean) — the matching
+detekt allowlist entry names this exception.
 
 Forbidden imports follow the graph: domain imports nothing outward;
 application imports no infrastructure/presentation/feature/app or framework

@@ -65,7 +65,7 @@ class AgentEngineActionDriver {
                             }
                         emit(AgentLoopEvent.ToolCallsStarted(calls))
                         val results = host.executeTools(calls)
-                        calls.zip(results).forEach { (call, result) ->
+                        matchToolResults(calls, results).forEach { (call, result) ->
                             emit(
                                 AgentLoopEvent.ToolCallFinished(
                                     callId = call.callId,

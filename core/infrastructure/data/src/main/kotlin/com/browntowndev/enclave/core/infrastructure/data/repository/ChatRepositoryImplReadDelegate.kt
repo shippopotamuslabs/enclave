@@ -17,10 +17,13 @@ import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.logging.NoOpLoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Message
+import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
 import com.browntowndev.enclave.domain.model.chat.MessageState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.mapLatest
+
+private const val TAG = "ChatRepositoryImplReadDelegate"
 
 // ENC-1195 (LongParameterList, 7 params): Cohesive read-delegate inputs; grouping rejected: the delegate is constructed once by ChatRepositoryImpl with named ports.
 @Suppress("LongParameterList")
@@ -40,6 +43,24 @@ internal class ChatRepositoryImplReadDelegate(
         val segmentRows: List<MessageTranscriptSegmentEntity>,
     )
 
+    private fun decryptSegments(
+        rows: List<MessageTranscriptSegmentEntity>,
+        repairs: MutableList<SensitiveRoomReadRepair>,
+    ): List<MessageTranscriptSegment> =
+        rows.sortedBy { it.ordinal }.mapNotNull { seg ->
+            val decrypted = SensitiveEntityFieldEncryptors.decrypt(seg, healer, repairs)
+            val domain = decrypted.toDomain()
+            if (domain != null) {
+                domain
+            } else {
+                loggingPort.warning(
+                    TAG,
+                    "Skipping transcript segment kind=${decrypted.kind} id=${decrypted.id} ordinal=${decrypted.ordinal}",
+                )
+                null
+            }
+        }
+
     fun getMessagesForChat(chatId: ChatId): Flow<List<Message>> {
         // Combine the message table Flow with a web_search_source table Flow.
         // Without this, markExtracted on web_search_source would not cause the
@@ -57,12 +78,7 @@ internal class ChatRepositoryImplReadDelegate(
             val documentsByMessageId = frame.documents.groupBy { it.messageId }
             val segmentRowsByMessageId = frame.segmentRows.groupBy { it.messageId }
             val segmentsByMessageId =
-                segmentRowsByMessageId
-                    .mapValues { (_, rows) ->
-                        rows.sortedBy { it.ordinal }.mapNotNull { seg ->
-                            SensitiveEntityFieldEncryptors.decrypt(seg, healer, repairs).toDomain(loggingPort)
-                        }
-                    }
+                segmentRowsByMessageId.mapValues { entry -> decryptSegments(entry.value, repairs) }
             val out =
                 frame.messages.map { msgWithFiles ->
                     val decryptedMsg = SensitiveEntityFieldEncryptors.decrypt(msgWithFiles.message, healer, repairs)
