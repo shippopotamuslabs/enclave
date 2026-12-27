@@ -40,9 +40,24 @@ class ActiveChatTurnStore
         // ENC-780: sanctioned per the rule's contract record - singleton store owns its cleanup scope for its lifetime.
         private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         private val cleanup =
-            ActiveChatTurnStoreCleanup(entries = entries, cleanupJobs = cleanupJobs, cleanupScope = cleanupScope)
+            ActiveChatTurnStoreCleanup(
+                entries = entries,
+                cleanupJobs = cleanupJobs,
+                cleanupScope = cleanupScope,
+                entryKeysVersion = entryKeysVersion,
+            )
 
-        override fun observe(key: ActiveChatTurnKey): Flow<AccumulatedMessages?> = entryFor(key).flow
+        // Re-resolve the current entry on every entryKeysVersion bump
+        // (ENC-1194 chomp): retire detaches the old entry and the terminal
+        // publish creates a new one, so capturing one entry's flow would
+        // leave collectors (e.g. the background-completion watcher)
+        // suspended on a detached flow forever.
+        @OptIn(ExperimentalCoroutinesApi::class)
+        override fun observe(key: ActiveChatTurnKey): Flow<AccumulatedMessages?> =
+            entryKeysVersion
+                .flatMapLatest {
+                    entries[key]?.flow ?: flowOf(null)
+                }.distinctUntilChanged()
 
         override suspend fun publish(
             key: ActiveChatTurnKey,

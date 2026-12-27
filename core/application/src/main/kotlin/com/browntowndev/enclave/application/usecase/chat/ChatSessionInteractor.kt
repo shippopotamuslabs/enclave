@@ -34,7 +34,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 /** Latest observed active-turn snapshot and the key it belongs to. */
@@ -329,10 +331,16 @@ class ChatSessionInteractor
                     // moved on, so the superseded key's snapshot is cleared
                     // with no acknowledgement. The terminal DB row renders.
                     val retiringKey = previousKey?.takeIf { retiring -> retiring != key }
-                    previousKey = key
                     if (retiringKey != null) {
-                        clearActiveChatTurnSnapshot(retiringKey)
+                        // NonCancellable (ENC-1194 chomp): a rapid follow-on
+                        // emission cancels this collectLatest block; the
+                        // retire clear must still land or the superseded
+                        // snapshot is orphaned with no retry.
+                        withContext(NonCancellable) {
+                            clearActiveChatTurnSnapshot(retiringKey)
+                        }
                     }
+                    previousKey = key
                     if (key == null) {
                         debugLog("ChatVM", "snapshotFlow key=null snapshot=null")
                         state.value = ActiveTurnSnapshotState(key = null, snapshot = null)

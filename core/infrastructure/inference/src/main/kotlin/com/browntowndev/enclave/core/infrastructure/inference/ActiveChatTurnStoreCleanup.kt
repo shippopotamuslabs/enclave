@@ -39,6 +39,7 @@ internal class ActiveChatTurnStoreCleanup(
     private val entries: ConcurrentHashMap<ActiveChatTurnKey, Entry>,
     private val cleanupJobs: ConcurrentHashMap<ActiveChatTurnKey, Job>,
     private val cleanupScope: CoroutineScope,
+    private val entryKeysVersion: MutableStateFlow<Int>,
 ) {
     internal suspend fun retire(key: ActiveChatTurnKey) {
         cleanupJobs.remove(key)?.cancel()
@@ -46,6 +47,9 @@ internal class ActiveChatTurnStoreCleanup(
         entry.mutex.withLock {
             entry.flow.update { null }
             entries.remove(key, entry)
+            // Bump so observe() collectors re-resolve instead of staying
+            // subscribed to the detached entry flow (ENC-1194 chomp).
+            entryKeysVersion.update { it + 1 }
         }
     }
 
@@ -61,6 +65,7 @@ internal class ActiveChatTurnStoreCleanup(
                     if (entries[key] === entry && entry.flow.value.isTerminalSnapshot()) {
                         entry.flow.update { null }
                         entries.remove(key, entry)
+                        entryKeysVersion.update { it + 1 }
                     }
                 }
                 cleanupJobs.remove(key, coroutineContext[Job])

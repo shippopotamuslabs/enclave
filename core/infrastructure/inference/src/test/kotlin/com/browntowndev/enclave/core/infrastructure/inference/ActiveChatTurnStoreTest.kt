@@ -9,7 +9,7 @@ import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.WebSearchSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -186,7 +186,7 @@ class ActiveChatTurnStoreTest {
     @Test
     fun `late publish for terminal key is dropped and logged`() =
         runTest {
-            val logging = RecordingLoggingPort()
+            val logging = FakeLoggingPort()
             val store = ActiveChatTurnStore(logging)
             store.publish(key, accumulated("final", state = MessageState.COMPLETE))
 
@@ -195,13 +195,13 @@ class ActiveChatTurnStoreTest {
             val message = store.snapshotValue(key)?.messages?.get(key.assistantMessageId)
             assertEquals("final", message?.content)
             assertEquals(MessageState.COMPLETE, message?.messageState)
-            assertEquals(1, logging.warnings.count { it.contains("publish") })
+            assertEquals(1, logging.warningCalls.count { it.second.contains("publish") })
         }
 
     @Test
     fun `attach for terminal key is dropped and logged`() =
         runTest {
-            val logging = RecordingLoggingPort()
+            val logging = FakeLoggingPort()
             val store = ActiveChatTurnStore(logging)
             store.publish(key, accumulated("final", state = MessageState.COMPLETE))
 
@@ -219,18 +219,35 @@ class ActiveChatTurnStoreTest {
             assertEquals("final", message?.content)
             assertEquals(0, message?.artifacts?.size)
             assertEquals(0, message?.generatedMediaUris?.size)
-            assertEquals(2, logging.warnings.size)
+            assertEquals(2, logging.warningCalls.size)
         }
 
-    private class RecordingLoggingPort : LoggingPort {
-        val warnings = mutableListOf<String>()
+    // ENC-1194 chomp: a collector started before retire must re-resolve
+    // to the recreated entry and see the terminal publish, not suspend
+    // forever on the detached entry flow.
+    @Test
+    fun `observe survives retire and sees republish on recreated entry`() =
+        runTest {
+            val store = ActiveChatTurnStore()
+            val observed = mutableListOf<AccumulatedMessages?>()
+            val collectJob =
+                launch {
+                    store.observe(key).collect { snapshot -> observed.add(snapshot) }
+                }
+            runCurrent()
 
-        override fun debug(tag: String, message: String) = Unit
-        override fun info(tag: String, message: String) = Unit
-        override fun warning(tag: String, message: String) { warnings += message }
-        override fun error(tag: String, message: String, throwable: Throwable?) = Unit
-        override fun recordExceptionalFailure(tag: String, message: String, throwable: Throwable, correlationId: String?) = Unit
-    }
+            store.publish(key, accumulated("streaming", state = MessageState.GENERATING))
+            runCurrent()
+            store.clear(key)
+            runCurrent()
+            store.publish(key, accumulated("final", state = MessageState.COMPLETE))
+            runCurrent()
+
+            val lastMessage = observed.lastOrNull()?.messages?.get(key.assistantMessageId)
+            assertEquals("final", lastMessage?.content)
+            assertEquals(MessageState.COMPLETE, lastMessage?.messageState)
+            collectJob.cancel()
+        }
 
     @Test
     fun `attachArtifact appends multiple artifacts for same message`() =
