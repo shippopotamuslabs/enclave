@@ -12,6 +12,8 @@ import com.browntowndev.enclave.domain.model.chat.persistedMessageState
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Persists terminal state for dead turns (ENC-1194 slice E, durable
@@ -37,24 +39,40 @@ open class ReconcileDeadTurnsUseCase
         private val steerPort: TurnSteerPort = MemoryTurnSteerPort(),
         private val steerHandoff: SteerHandoffPort = NoopSteerHandoffWriter,
     ) {
+        /** Immutable outcome of the latest invoke; published as one snapshot so readers never see a torn pair. */
+        private data class ReconcileOutcome(
+            val degradedHandoffs: List<DegradedSteerHandoff>,
+            val steerHandoffFailures: List<SteerHandoffFailure>,
+        )
+
+        private var outcome: ReconcileOutcome =
+            ReconcileOutcome(degradedHandoffs = emptyList(), steerHandoffFailures = emptyList())
+
+        private val invokeMutex = Mutex()
+
         /** Steers degraded by the latest [invoke]. Each one is ready to send. */
-        var degradedHandoffs: List<DegradedSteerHandoff> = emptyList()
-            private set
+        val degradedHandoffs: List<DegradedSteerHandoff>
+            get() = outcome.degradedHandoffs
 
         /** Failed orphan degrades from the latest [invoke], in row order. Each failed row stays resumable. */
-        internal var steerHandoffFailures: List<SteerHandoffFailure> = emptyList()
-            private set
+        val steerHandoffFailures: List<SteerHandoffFailure>
+            get() = outcome.steerHandoffFailures
 
-        open suspend operator fun invoke(chatId: ChatId? = null): Int {
-            // Cleared up front: a failed invoke must never leave a prior
-            // invoke's handoffs readable as this invoke's result.
-            degradedHandoffs = emptyList()
-            steerHandoffFailures = emptyList()
-            val chats = chatId?.let { listOf(it) } ?: chatPort.getAllChats().first().map { it.id }
-            val turns = chats.sumOf { reconcileChat(it) }
-            val steers = degradeOrphanSteers(chatId)
-            return turns + steers
-        }
+        open suspend operator fun invoke(chatId: ChatId? = null): Int =
+            invokeMutex.withLock {
+                // Cleared up front, under the lock: a failed invoke must
+                // never leave a prior invoke's handoffs readable as this
+                // invoke's result, and overlapping invokes never interleave.
+                outcome =
+                    ReconcileOutcome(
+                        degradedHandoffs = emptyList(),
+                        steerHandoffFailures = emptyList(),
+                    )
+                val chats = chatId?.let { listOf(it) } ?: chatPort.getAllChats().first().map { it.id }
+                val turns = chats.sumOf { reconcileChat(it) }
+                val steers = degradeOrphanSteers(chatId)
+                turns + steers
+            }
 
         private suspend fun reconcileChat(chatId: ChatId): Int {
             val messages = chatPort.getMessagesForChat(chatId).first()
@@ -97,8 +115,8 @@ open class ReconcileDeadTurnsUseCase
         // ENC-1253: rows degrade one at a time, mirroring the turn-end path
         // (TurnSessionSteer). One row's failure leaves that row resumable,
         // records its cause in [steerHandoffFailures], and never aborts the
-        // rows after it. Cancellation propagates unchanged. Both state
-        // lists are replaced in `finally`, so succeeded rows are reported
+        // rows after it. Cancellation propagates unchanged. The outcome
+        // snapshot is replaced in `finally`, so succeeded rows are reported
         // in this invoke even when a later row fails or the sweep is
         // cancelled midway.
         private suspend fun degradeOrphanSteers(chatId: ChatId?): Int {
@@ -112,8 +130,13 @@ open class ReconcileDeadTurnsUseCase
                     recordOrphanDegrade(row, ready, failures)
                 }
             } finally {
-                degradedHandoffs = ready.toList()
-                steerHandoffFailures = failures.toList()
+                // Plain assignment, non-suspending; invoke holds invokeMutex
+                // across the sweep, so this publishes one whole snapshot.
+                outcome =
+                    ReconcileOutcome(
+                        degradedHandoffs = ready.toList(),
+                        steerHandoffFailures = failures.toList(),
+                    )
             }
             return ready.size
         }

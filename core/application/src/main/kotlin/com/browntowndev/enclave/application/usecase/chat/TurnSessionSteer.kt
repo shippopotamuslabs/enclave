@@ -11,11 +11,14 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * Typed diagnostic for a failed turn-end degrade: the settle committed and
- * the claimed row stays DEGRADED, resumable by a later degrade attempt or
- * the reconcile sweep. Co-located with [SteerHandoffResult]; both internal.
+ * Typed diagnostic for a failed steer degrade: the settle committed
+ * (turn-end path) or the sweep moved on (reconcile path), and the claimed
+ * row stays DEGRADED, resumable by a later degrade attempt or the
+ * reconcile sweep. Public so production callers outside this module can
+ * log reconcile failures. Co-located with [SteerHandoffResult], which
+ * stays internal.
  */
-internal data class SteerHandoffFailure(
+data class SteerHandoffFailure(
     val steerId: SteerId?,
     val cause: Throwable,
 )

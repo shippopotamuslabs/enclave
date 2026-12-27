@@ -498,6 +498,15 @@ open class InferenceOrchestrator
             applicationScope.launch {
                 try {
                     reconcileDeadTurnsUseCase(navChatId)
+                    reconcileDeadTurnsUseCase.steerHandoffFailures.forEach { failure ->
+                        loggingPort.warning(
+                            "InferenceOrchestrator",
+                            "Dead-turn reconciliation could not degrade steer " +
+                                "${failure.steerId?.value} for chat=${navChatId.value}; " +
+                                "will retry on next chat open: ${failure.cause.message}",
+                            failure.cause,
+                        )
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {

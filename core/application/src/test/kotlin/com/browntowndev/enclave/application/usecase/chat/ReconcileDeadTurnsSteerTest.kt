@@ -404,33 +404,15 @@ class ReconcileDeadTurnsSteerTest {
             val second = SteerId("steer-2")
             val third = SteerId("steer-3")
             val port = FakeTurnSteerPort()
-            assertTrue(
-                port.insertPending(
-                    pendingRow(first, "first", rowAssistantMessageId = MessageId("assistant-1")),
-                ),
-            )
-            assertTrue(
-                port.insertPending(
-                    pendingRow(second, "second", rowAssistantMessageId = MessageId("assistant-2")),
-                ),
-            )
-            assertTrue(
-                port.insertPending(
-                    pendingRow(third, "third", rowAssistantMessageId = MessageId("assistant-3")),
-                ),
-            )
+            seedPending(port, first, "first", MessageId("assistant-1"))
+            seedPending(port, second, "second", MessageId("assistant-2"))
+            seedPending(port, third, "third", MessageId("assistant-3"))
             val messages = FakeMessagePort()
             val diskError = IllegalStateException("disk full")
             val handoff = FailingSaveSteerHandoffPort(MessagePortSteerHandoffWriter(messages, TestClock()))
             handoff.failingIds += second
             handoff.failure = diskError
-            val useCase =
-                ReconcileDeadTurnsUseCase(
-                    chatPort = FakeChatPort(),
-                    turnSessionRegistry = TurnSessionRegistry(),
-                    steerPort = port,
-                    steerHandoff = handoff,
-                )
+            val useCase = useCase(port, messages, handoff)
 
             assertEquals(2, useCase(chatId))
 
@@ -466,35 +448,17 @@ class ReconcileDeadTurnsSteerTest {
             val first = SteerId("steer-1")
             val second = SteerId("steer-2")
             val port = FakeTurnSteerPort()
-            assertTrue(
-                port.insertPending(
-                    pendingRow(seeded, "seed", rowAssistantMessageId = MessageId("assistant-0")),
-                ),
-            )
+            seedPending(port, seeded, "seed", MessageId("assistant-0"))
             val messages = FakeMessagePort()
             val diskError = IllegalStateException("disk full")
             val handoff = FailingSaveSteerHandoffPort(MessagePortSteerHandoffWriter(messages, TestClock()))
-            val useCase =
-                ReconcileDeadTurnsUseCase(
-                    chatPort = FakeChatPort(),
-                    turnSessionRegistry = TurnSessionRegistry(),
-                    steerPort = port,
-                    steerHandoff = handoff,
-                )
+            val useCase = useCase(port, messages, handoff)
 
             assertEquals(1, useCase(chatId))
             assertEquals(listOf(seeded), useCase.degradedHandoffs.map { it.id })
 
-            assertTrue(
-                port.insertPending(
-                    pendingRow(first, "first", rowAssistantMessageId = MessageId("assistant-1")),
-                ),
-            )
-            assertTrue(
-                port.insertPending(
-                    pendingRow(second, "second", rowAssistantMessageId = MessageId("assistant-2")),
-                ),
-            )
+            seedPending(port, first, "first", MessageId("assistant-1"))
+            seedPending(port, second, "second", MessageId("assistant-2"))
             handoff.failingIds += first
             handoff.failingIds += second
             handoff.failure = diskError
@@ -523,21 +487,9 @@ class ReconcileDeadTurnsSteerTest {
             val second = SteerId("steer-2")
             val third = SteerId("steer-3")
             val port = FakeTurnSteerPort()
-            assertTrue(
-                port.insertPending(
-                    pendingRow(first, "first", rowAssistantMessageId = MessageId("assistant-1")),
-                ),
-            )
-            assertTrue(
-                port.insertPending(
-                    pendingRow(second, "second", rowAssistantMessageId = MessageId("assistant-2")),
-                ),
-            )
-            assertTrue(
-                port.insertPending(
-                    pendingRow(third, "third", rowAssistantMessageId = MessageId("assistant-3")),
-                ),
-            )
+            seedPending(port, first, "first", MessageId("assistant-1"))
+            seedPending(port, second, "second", MessageId("assistant-2"))
+            seedPending(port, third, "third", MessageId("assistant-3"))
             val messages = FakeMessagePort()
             val useCase = useCase(port, messages)
 
@@ -568,32 +520,14 @@ class ReconcileDeadTurnsSteerTest {
             val second = SteerId("steer-2")
             val third = SteerId("steer-3")
             val port = FakeTurnSteerPort()
-            assertTrue(
-                port.insertPending(
-                    pendingRow(first, "first", rowAssistantMessageId = MessageId("assistant-1")),
-                ),
-            )
-            assertTrue(
-                port.insertPending(
-                    pendingRow(second, "second", rowAssistantMessageId = MessageId("assistant-2")),
-                ),
-            )
-            assertTrue(
-                port.insertPending(
-                    pendingRow(third, "third", rowAssistantMessageId = MessageId("assistant-3")),
-                ),
-            )
+            seedPending(port, first, "first", MessageId("assistant-1"))
+            seedPending(port, second, "second", MessageId("assistant-2"))
+            seedPending(port, third, "third", MessageId("assistant-3"))
             val messages = FakeMessagePort()
             val handoff = FailingSaveSteerHandoffPort(MessagePortSteerHandoffWriter(messages, TestClock()))
             handoff.failingIds += second
             handoff.failure = CancellationException("cancelled")
-            val useCase =
-                ReconcileDeadTurnsUseCase(
-                    chatPort = FakeChatPort(),
-                    turnSessionRegistry = TurnSessionRegistry(),
-                    steerPort = port,
-                    steerHandoff = handoff,
-                )
+            val useCase = useCase(port, messages, handoff)
             val reconciling = async { useCase(chatId) }
 
             assertThrows<CancellationException> { reconciling.await() }
@@ -605,6 +539,19 @@ class ReconcileDeadTurnsSteerTest {
             assertEquals(SteerPhase.PENDING, port.load(third)?.phase)
             assertEquals(1, messages.messages().size)
         }
+
+    private suspend fun seedPending(
+        port: FakeTurnSteerPort,
+        id: SteerId,
+        verbatim: String,
+        assistantMessageId: MessageId,
+    ) {
+        assertTrue(
+            port.insertPending(
+                pendingRow(id, verbatim, rowAssistantMessageId = assistantMessageId),
+            ),
+        )
+    }
 
     private fun pendingRow(
         id: SteerId,
@@ -624,12 +571,14 @@ class ReconcileDeadTurnsSteerTest {
     private fun useCase(
         port: FakeTurnSteerPort,
         messages: FakeMessagePort,
+        steerHandoffPort: SteerHandoffPort =
+            MessagePortSteerHandoffWriter(messages, TestClock()),
     ): ReconcileDeadTurnsUseCase =
         ReconcileDeadTurnsUseCase(
             chatPort = FakeChatPort(),
             turnSessionRegistry = TurnSessionRegistry(),
             steerPort = port,
-            steerHandoff = MessagePortSteerHandoffWriter(messages, TestClock()),
+            steerHandoff = steerHandoffPort,
         )
 }
 
