@@ -459,7 +459,7 @@ enum class EnabledModelsCatalogStatusUi {
 enum class EnabledModelsSourceTabUi(
     val label: String,
 ) {
-    ENCLAVE_CLOUD("Enclave Cloud"),
+    ENCLAVE_CLOUD("Cloud"),
     BYOK("BYOK"),
     LOCAL("Local"),
     MEDIA("Media"),
