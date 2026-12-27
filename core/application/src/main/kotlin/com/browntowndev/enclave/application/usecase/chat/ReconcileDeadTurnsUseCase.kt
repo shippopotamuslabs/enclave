@@ -5,10 +5,12 @@ import com.browntowndev.enclave.application.port.repository.SteerHandoffPort
 import com.browntowndev.enclave.application.port.repository.TurnSteerPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.DegradedSteerHandoff
+import com.browntowndev.enclave.domain.model.chat.SteerRow
 import com.browntowndev.enclave.domain.model.chat.TurnOutcome
 import com.browntowndev.enclave.domain.model.chat.persistedFailureKindCode
 import com.browntowndev.enclave.domain.model.chat.persistedMessageState
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 
 /**
@@ -39,7 +41,15 @@ open class ReconcileDeadTurnsUseCase
         var degradedHandoffs: List<DegradedSteerHandoff> = emptyList()
             private set
 
+        /** Failed orphan degrades from the latest [invoke], in row order. Each failed row stays resumable. */
+        internal var steerHandoffFailures: List<SteerHandoffFailure> = emptyList()
+            private set
+
         open suspend operator fun invoke(chatId: ChatId? = null): Int {
+            // Cleared up front: a failed invoke must never leave a prior
+            // invoke's handoffs readable as this invoke's result.
+            degradedHandoffs = emptyList()
+            steerHandoffFailures = emptyList()
             val chats = chatId?.let { listOf(it) } ?: chatPort.getAllChats().first().map { it.id }
             val turns = chats.sumOf { reconcileChat(it) }
             val steers = degradeOrphanSteers(chatId)
@@ -83,22 +93,54 @@ open class ReconcileDeadTurnsUseCase
         // save, or a failed save); presenting them resumes the save, and the
         // degrade path hands off nothing when the plain message already
         // exists (ENC-1223). The live-session guard applies to both.
+        //
+        // ENC-1253: rows degrade one at a time, mirroring the turn-end path
+        // (TurnSessionSteer). One row's failure leaves that row resumable,
+        // records its cause in [steerHandoffFailures], and never aborts the
+        // rows after it. Cancellation propagates unchanged. Both state
+        // lists are replaced in `finally`, so succeeded rows are reported
+        // in this invoke even when a later row fails or the sweep is
+        // cancelled midway.
         private suspend fun degradeOrphanSteers(chatId: ChatId?): Int {
-            val ready =
-                (steerPort.pending() + steerPort.degraded())
-                    .filter { row -> chatId == null || row.chatId == chatId }
-                    .mapNotNull { row ->
-                        if (turnSessionRegistry.hasLiveSessionForMessage(row.chatId, row.assistantMessageId)) {
-                            null
-                        } else {
-                            degradeStoredSteer(
-                                steerPort = steerPort,
-                                handoff = steerHandoff,
-                                row = row,
-                            )
-                        }
-                    }
-            degradedHandoffs = ready
+            val ready = mutableListOf<DegradedSteerHandoff>()
+            val failures = mutableListOf<SteerHandoffFailure>()
+            try {
+                val rows =
+                    (steerPort.pending() + steerPort.degraded())
+                        .filter { row -> chatId == null || row.chatId == chatId }
+                for (row in rows) {
+                    recordOrphanDegrade(row, ready, failures)
+                }
+            } finally {
+                degradedHandoffs = ready.toList()
+                steerHandoffFailures = failures.toList()
+            }
             return ready.size
+        }
+
+        /** Degrades one row into [ready], or records its failure in [failures]; cancellation propagates. */
+        private suspend fun recordOrphanDegrade(
+            row: SteerRow,
+            ready: MutableList<DegradedSteerHandoff>,
+            failures: MutableList<SteerHandoffFailure>,
+        ) {
+            try {
+                val handoff = degradeOrphanRow(row)
+                if (handoff != null) ready += handoff
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                failures += SteerHandoffFailure(steerId = row.id, cause = error)
+            }
+        }
+
+        /** Degrades [row] unless a live session owns it; a live row yields no handoff. */
+        private suspend fun degradeOrphanRow(row: SteerRow): DegradedSteerHandoff? {
+            if (turnSessionRegistry.hasLiveSessionForMessage(row.chatId, row.assistantMessageId)) return null
+            return degradeStoredSteer(
+                steerPort = steerPort,
+                handoff = steerHandoff,
+                row = row,
+            )
         }
     }
