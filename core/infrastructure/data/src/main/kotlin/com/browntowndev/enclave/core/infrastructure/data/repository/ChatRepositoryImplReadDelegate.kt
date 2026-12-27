@@ -220,28 +220,4 @@ internal class ChatRepositoryImplReadDelegate(
             }
         }
     }
-
-    /**
-     * Returns messages that have incomplete state for COUNCIL pipeline resume.
-     * Filters for PROCESSING, THINKING, or GENERATING state messages.
-     */
-    suspend fun getIncompleteCouncilMessages(chatId: ChatId): List<Message> {
-        val incompleteStates =
-            listOf(
-                MessageState.PROCESSING,
-                MessageState.THINKING,
-                MessageState.GENERATING,
-            )
-        val entities = messageDao.getMessagesByStates(chatId, incompleteStates)
-        val repairs = mutableListOf<SensitiveRoomReadRepair>()
-        val out =
-            entities.map { msgWithFiles ->
-                val decryptedMsg = SensitiveEntityFieldEncryptors.decrypt(msgWithFiles.message, healer, repairs)
-                val decryptedFiles =
-                    msgWithFiles.files.map { SensitiveEntityFieldEncryptors.decrypt(it, healer, repairs) }
-                msgWithFiles.copy(message = decryptedMsg, files = decryptedFiles).toDomain()
-            }
-        readRepairApplier.apply(repairs)
-        return out
-    }
 }

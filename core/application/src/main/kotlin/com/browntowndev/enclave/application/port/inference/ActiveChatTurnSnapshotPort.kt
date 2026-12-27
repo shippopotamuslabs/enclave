@@ -42,6 +42,16 @@ interface ActiveChatTurnSnapshotPort {
 
     suspend fun clear(key: ActiveChatTurnKey)
 
+    /**
+     * Clears the entry actually holding [messageId] for [chatId] (council
+     * seats share the primary key, so the by-message key may not be the
+     * entry key). The default clears the exact-key entry only.
+     */
+    suspend fun clearForMessage(
+        chatId: ChatId,
+        messageId: MessageId,
+    ) = clear(ActiveChatTurnKey(chatId, messageId))
+
     suspend fun getSnapshot(key: ActiveChatTurnKey): AccumulatedMessages?
 
     /** Snapshot whose messages contain [messageId], under any key for [chatId] (council seats share the primary key). */

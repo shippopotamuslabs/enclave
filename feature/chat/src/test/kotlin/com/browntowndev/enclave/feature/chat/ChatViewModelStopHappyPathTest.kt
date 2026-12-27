@@ -90,7 +90,7 @@ class ChatViewModelStopHappyPathTest {
     }
 
     @Test
-    @DisplayName("stopGeneration persists live snapshot text, cancels inference, and clears tool banner")
+    @DisplayName("stopGeneration signals only, cancels inference, and clears tool banner")
     fun stopGenerationHappyPath() =
         runTest {
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
@@ -160,16 +160,11 @@ class ChatViewModelStopHappyPathTest {
             advanceUntilIdle()
 
             assertTrue(cancelInferenceUseCase.callCount >= 1)
-            assertTrue(
-                chatRepository.updateMessageContentCalls.contains(
-                    assistantMessageId to "Stopped mid-stream",
-                ),
-            )
-            assertTrue(
-                chatRepository.updateMessageStateCalls.contains(
-                    assistantMessageId to MessageState.COMPLETE,
-                ),
-            )
+            // E9: stop is signal only. With no live session registered
+            // here, the UI writes no DB rows; the reconciler owns dead
+            // rows and a live session would persist its own content.
+            assertTrue(chatRepository.updateMessageContentCalls.isEmpty())
+            assertTrue(chatRepository.updateMessageStateCalls.isEmpty())
             assertNull(viewModel.uiState.value.activeToolCallBanner)
         }
 

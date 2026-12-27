@@ -251,12 +251,6 @@ class ChatRepositoryImpl
             triggerSync()
         }
 
-        /**
-         * Returns messages that have incomplete state for COUNCIL pipeline resume.
-         * Filters for PROCESSING, THINKING, or GENERATING state messages.
-         */
-        override suspend fun getIncompleteCouncilMessages(chatId: ChatId): List<Message> = readDelegate.getIncompleteCouncilMessages(chatId)
-
         override suspend fun deleteChat(chatId: ChatId) {
             transactionProvider.runInTransaction {
                 messageDao.softDeleteAllActiveByChatId(chatId)

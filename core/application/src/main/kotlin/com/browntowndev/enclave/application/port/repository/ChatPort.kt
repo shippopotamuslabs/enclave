@@ -234,16 +234,6 @@ interface ChatPort {
     )
 
     /**
-     * Returns messages that have incomplete state (PROCESSING, THINKING, or GENERATING)
-     * for COUNCIL pipeline resume. These messages need their pipeline state preserved
-     * so the user can resume an interrupted COUNCIL conversation.
-     *
-     * @param chatId The chat ID to get incomplete messages for
-     * @return List of messages in incomplete states
-     */
-    suspend fun getIncompleteCouncilMessages(chatId: ChatId): List<Message>
-
-    /**
      * Deletes a chat by its ID.
      * This will cascade delete all associated messages due to foreign key constraints.
      *

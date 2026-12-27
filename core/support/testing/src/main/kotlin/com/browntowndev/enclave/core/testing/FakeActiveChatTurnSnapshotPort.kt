@@ -59,6 +59,17 @@ class FakeActiveChatTurnSnapshotPort : ActiveChatTurnSnapshotPort {
         snapshots.value = snapshots.value - key
     }
 
+    override suspend fun clearForMessage(
+        chatId: ChatId,
+        messageId: MessageId,
+    ) {
+        val holderKey =
+            snapshots.value.entries
+                .firstOrNull { (key, snapshot) -> key.chatId == chatId && snapshot.messages.containsKey(messageId) }
+                ?.key ?: return
+        clear(holderKey)
+    }
+
     override suspend fun getSnapshot(key: ActiveChatTurnKey): AccumulatedMessages? {
         getSnapshotFailure?.let { throw it }
         return snapshots.value[key]

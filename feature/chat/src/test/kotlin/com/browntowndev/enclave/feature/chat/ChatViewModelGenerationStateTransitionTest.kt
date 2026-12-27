@@ -391,7 +391,7 @@ class ChatViewModelGenerationStateTransitionTest {
         }
 
     @Test
-    fun `stopGeneration completes retained incomplete turn after ViewModel recreation`() =
+    fun `stopGeneration signals only for retained turn after ViewModel recreation and reconciler completes it`() =
         runTest {
             val indicators = collectAssistantIndicators()
 
@@ -408,18 +408,20 @@ class ChatViewModelGenerationStateTransitionTest {
             advanceUntilIdle()
 
             assertTrue(cancelInferenceUseCase.callCount >= 1)
+            // E9/E6: no live session owns the retained turn, so stop
+            // writes nothing. The reconciler (empty registry = dead)
+            // persists the terminal row instead.
+            assertTrue(chatRepository.updateMessageStateCalls.isEmpty())
+            com.browntowndev.enclave.application.usecase.chat.ReconcileDeadTurnsUseCase(
+                chatRepository,
+                com.browntowndev.enclave.application.usecase.chat.TurnSessionRegistry(),
+            )(chatId)
+            advanceUntilIdle()
             assertTrue(
                 chatRepository.updateMessageStateCalls.contains(
                     assistantMessageId to MessageState.COMPLETE,
                 ),
             )
-            chatRepository.seedMessages(
-                listOf(
-                    userMessage(),
-                    assistantMessage(id = assistantMessageId, state = MessageState.COMPLETE),
-                ),
-            )
-            advanceUntilIdle()
             assertFalse(
                 viewModel.uiState.value.isGenerating,
                 "messages=${viewModel.uiState.value.messages.map { it.id to it.indicatorState }}",

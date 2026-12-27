@@ -2,7 +2,6 @@ package com.browntowndev.enclave.feature.moa
 
 import com.browntowndev.enclave.application.port.inference.PipelineExecutorPort
 import com.browntowndev.enclave.application.usecase.inference.ClearPipelineStateUseCase
-import com.browntowndev.enclave.application.usecase.inference.GetPipelineStateUseCase
 import com.browntowndev.enclave.application.usecase.inference.SerializePipelineStateUseCase
 import com.browntowndev.enclave.application.usecase.inference.InferenceEventBus
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
@@ -11,11 +10,9 @@ import com.browntowndev.enclave.domain.model.chat.isPipelineTerminal
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.PipelineState
 import com.browntowndev.enclave.feature.moa.service.InferenceServiceStarter
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.transformWhile
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -37,7 +34,6 @@ class InferenceServicePipelineExecutor
     constructor(
         private val serviceStarter: InferenceServiceStarter,
         private val clearPipelineStateUseCase: ClearPipelineStateUseCase,
-        private val getPipelineStateUseCase: GetPipelineStateUseCase,
         private val inferenceEventBus: InferenceEventBus,
         private val serializePipelineStateUseCase: SerializePipelineStateUseCase,
     ) : PipelineExecutorPort {
@@ -81,57 +77,5 @@ class InferenceServicePipelineExecutor
         override suspend fun stopPipeline(pipelineId: String) {
             serviceStarter.stopService()
             clearPipelineStateUseCase(pipelineId)
-        }
-
-        override suspend fun resumeFromState(
-            chatId: String,
-            pipelineId: String,
-            onComplete: () -> Unit,
-            onError: (Throwable) -> Unit,
-        ): Flow<MessageGenerationState> {
-            val savedState = getPipelineStateUseCase(chatId)
-
-            if (savedState == null) {
-                val error = IllegalStateException("No saved pipeline state found for resume")
-                onError(error)
-                return flow {
-                    emit(
-                        MessageGenerationState.Failed(
-                            error,
-                            ModelType.MAIN,
-                        ),
-                    )
-                }
-            }
-
-            val stateJson = serializePipelineStateUseCase(savedState)
-
-            // Open the stream BEFORE starting the service (same race-condition fix as executePipeline).
-            val stateFlow = inferenceEventBus.openPipelineRequest(chatId)
-
-            try {
-                serviceStarter.startServiceResume(chatId, stateJson)
-            } catch (ex: CancellationException) {
-                inferenceEventBus.clearPipelineRequest(chatId)
-                throw ex
-            } catch (ex: Exception) {
-                inferenceEventBus.clearPipelineRequest(chatId)
-                throw ex
-            }
-
-            return flow {
-                emitAll(
-                    stateFlow.transformWhile { state ->
-                        emit(state)
-                        val terminal = state.isPipelineTerminal
-                        if (terminal) {
-                            onComplete()
-                        }
-                        !terminal
-                    },
-                )
-            }.onCompletion {
-                inferenceEventBus.clearPipelineRequest(chatId)
-            }
         }
     }

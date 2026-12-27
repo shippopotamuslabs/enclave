@@ -1,6 +1,8 @@
 package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
+import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.chat.MessageId
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -59,8 +61,26 @@ class TurnSessionRegistry
         }
     }
 
-    /** Cancels only [key]'s session. Unknown keys are a no-op. */
+    /**
+     * Cancels only [key]'s session (stop as signal, ENC-1194 slice E):
+     * the owning session performs the terminal transition, persist, and
+     * publish; the caller never writes the DB itself. Unknown keys are
+     * a no-op.
+     */
     suspend fun cancel(key: ActiveChatTurnKey) {
         sessions[key]?.cancel()
+    }
+
+    /**
+     * True when a live session owns [messageId] in [chatId]: either the
+     * message is the session's primary assistant message, or the session
+     * holds a phase for it (council seats share the primary key).
+     */
+    fun hasLiveSessionForMessage(
+        chatId: ChatId,
+        messageId: MessageId,
+    ): Boolean = sessions.values.any { session ->
+        session.key.chatId == chatId &&
+            (session.key.assistantMessageId == messageId || session.phaseFor(messageId) != null)
     }
 }

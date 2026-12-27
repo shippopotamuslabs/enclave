@@ -12,6 +12,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.advanceUntilIdle
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.BeforeEach
@@ -20,6 +21,9 @@ import org.junit.jupiter.api.Test
 
 @DisplayName("InferenceOrchestrator session sync")
 class InferenceOrchestratorSessionTest {
+    private val turnSessionRegistry = com.browntowndev.enclave.application.usecase.chat.TurnSessionRegistry()
+    private val loggingPort = FakeLoggingPort()
+    private val errorHandler = FakeViewModelErrorHandler()
     private lateinit var savedStateHandle: SavedStateHandle
     private lateinit var orchestrator: InferenceOrchestrator
 
@@ -33,9 +37,11 @@ class InferenceOrchestratorSessionTest {
                 settingsUseCases = settingsUseCases,
                 cancelInferenceUseCase = FakeCancelInferenceUseCase(),
                 activeChatTurnSnapshotUseCase = com.browntowndev.enclave.application.usecase.inference.ActiveChatTurnSnapshotUseCase(FakeActiveChatTurnSnapshotPort()),
-                updateChatMessageUseCase = com.browntowndev.enclave.application.usecase.chat.UpdateChatMessageUseCase(FakeChatPort()),
-                errorHandler = FakeViewModelErrorHandler(),
+                requestTurnCancelUseCase = com.browntowndev.enclave.application.usecase.chat.RequestTurnCancelUseCase(turnSessionRegistry),
+                reconcileDeadTurnsUseCase = com.browntowndev.enclave.application.usecase.chat.ReconcileDeadTurnsUseCase(FakeChatPort(), turnSessionRegistry),
+                errorHandler = errorHandler,
                 savedStateHandle = savedStateHandle,
+                loggingPort = loggingPort,
                 stopPipelineUseCase = com.browntowndev.enclave.application.usecase.inference.StopPipelineUseCase(FakePipelineExecutorPort()),
                 applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
             )
@@ -109,6 +115,41 @@ class InferenceOrchestratorSessionTest {
         assertNull(orchestrator.currentChatId.value)
         assertNull(savedStateHandle.get<String>("chatId"))
     }
+
+    @Test
+    fun `chat open reconcile failure logs a warning and shows no user error`() =
+        kotlinx.coroutines.test.runTest {
+            val failingReconciler =
+                object : com.browntowndev.enclave.application.usecase.chat.ReconcileDeadTurnsUseCase(
+                    FakeChatPort(),
+                    turnSessionRegistry,
+                ) {
+                    override suspend fun invoke(chatId: ChatId?): Int = throw IllegalStateException("db down")
+                }
+            val failingOrchestrator =
+                InferenceOrchestrator(
+                    chatUseCases = FakeChatUseCases(),
+                    settingsUseCases = FakeChatSettingsUseCases(),
+                    cancelInferenceUseCase = FakeCancelInferenceUseCase(),
+                    activeChatTurnSnapshotUseCase = com.browntowndev.enclave.application.usecase.inference.ActiveChatTurnSnapshotUseCase(FakeActiveChatTurnSnapshotPort()),
+                    requestTurnCancelUseCase = com.browntowndev.enclave.application.usecase.chat.RequestTurnCancelUseCase(turnSessionRegistry),
+                    reconcileDeadTurnsUseCase = failingReconciler,
+                    errorHandler = errorHandler,
+                    savedStateHandle = SavedStateHandle(),
+                    loggingPort = loggingPort,
+                    stopPipelineUseCase = com.browntowndev.enclave.application.usecase.inference.StopPipelineUseCase(FakePipelineExecutorPort()),
+                    applicationScope = this,
+                )
+
+            failingOrchestrator.syncActiveChatFromNavigation(ChatId("chat-fail"))
+            advanceUntilIdle()
+
+            assertEquals(
+                true,
+                loggingPort.warningWithThrowableCalls.any { it.message.contains("Dead-turn reconciliation failed") },
+            )
+            assertEquals(emptyList<String>(), errorHandler.handledUserMessages)
+        }
 
     private fun InferenceOrchestrator.seedCurrentChatId(chatId: ChatId?) {
         setPrivateStateFlow("_currentChatId", chatId)

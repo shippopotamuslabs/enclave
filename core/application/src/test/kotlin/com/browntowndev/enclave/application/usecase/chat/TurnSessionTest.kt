@@ -328,6 +328,42 @@ class TurnSessionTest {
         }
 
     @Test
+    fun `cancel makes the owning session the only writer of the Cancelled row and snapshot`() =
+        runTest {
+            val chatPort = FakeChatPort()
+            val snapshotPort = FakeActiveChatTurnSnapshotPort()
+            val session = session(chatPort = chatPort, snapshotPort = snapshotPort)
+            val registry = TurnSessionRegistry()
+            session.start()
+            session.applyGenerationState(MessageGenerationState.GeneratingText("partial answer", ModelType.DEFAULT))
+            registry.register(session)
+            val persistCallsBefore = chatPort.persistTurnMessagesCalls.size
+
+            registry.cancel(key)
+
+            assertEquals(TurnPhase.Terminal(TurnOutcome.Cancelled), session.phaseFor(assistantMessageId))
+            val persisted = chatPort.persistTurnMessagesCalls.drop(persistCallsBefore).flatten()
+            val row = persisted.single { it.messageId == assistantMessageId }
+            assertEquals(MessageState.COMPLETE, row.messageState)
+            assertEquals("partial answer", row.content)
+            val published = snapshotPort.publishes.last().second.messages.getValue(assistantMessageId)
+            assertTrue(published.isComplete)
+            assertEquals(MessageState.COMPLETE, published.messageState)
+        }
+
+    @Test
+    fun `cancel for an unknown key writes nothing`() =
+        runTest {
+            val chatPort = FakeChatPort()
+            val registry = TurnSessionRegistry()
+
+            registry.cancel(ActiveChatTurnKey(chatId, MessageId("unknown")))
+
+            assertTrue(chatPort.persistTurnMessagesCalls.isEmpty())
+            assertTrue(chatPort.updateMessageStateCalls.isEmpty())
+        }
+
+    @Test
     fun `whole-turn terminal settle persists all messages in one call`() =
         runTest {
             val chatPort = FakeChatPort()

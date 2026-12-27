@@ -34,6 +34,11 @@ class ActiveChatTurnStore
         private val loggingPort: com.browntowndev.enclave.core.logging.LoggingPort,
     ) : ActiveChatTurnSnapshotPort {
         private val entries = ConcurrentHashMap<ActiveChatTurnKey, Entry>()
+        // Last terminal snapshot per retired key, replayed to collectors
+        // that subscribed before retire-on-sight detached the entry, so a
+        // watcher that missed the terminal emission (conflation) still
+        // resolves (ENC-1194 chomp). Evicted after TERMINAL_CLEANUP_DELAY_MS.
+        private val terminalSnapshots = ConcurrentHashMap<ActiveChatTurnKey, AccumulatedMessages>()
         private val entryKeysVersion = MutableStateFlow(0)
         private val cleanupJobs = ConcurrentHashMap<ActiveChatTurnKey, Job>()
         // ENC-780: sanctioned per the rule's contract record - singleton store owns its cleanup scope for its lifetime.
@@ -44,6 +49,7 @@ class ActiveChatTurnStore
                 cleanupJobs = cleanupJobs,
                 cleanupScope = cleanupScope,
                 entryKeysVersion = entryKeysVersion,
+                terminalSnapshots = terminalSnapshots,
             )
 
         // Re-resolve the current entry on every entryKeysVersion bump
@@ -55,7 +61,7 @@ class ActiveChatTurnStore
         override fun observe(key: ActiveChatTurnKey): Flow<AccumulatedMessages?> =
             entryKeysVersion
                 .flatMapLatest {
-                    entries[key]?.flow ?: flowOf(null)
+                    entries[key]?.flow ?: flowOf(terminalSnapshots[key])
                 }.distinctUntilChanged()
 
         override suspend fun publish(
@@ -198,6 +204,18 @@ class ActiveChatTurnStore
             cleanup.retire(key)
         }
 
+        override suspend fun clearForMessage(
+            chatId: com.browntowndev.enclave.domain.model.chat.ChatId,
+            messageId: com.browntowndev.enclave.domain.model.chat.MessageId,
+        ) {
+            val holderKey =
+                entries.entries
+                    .firstOrNull { (entryKey, entry) ->
+                        entryKey.chatId == chatId && entry.flow.value?.messages?.containsKey(messageId) == true
+                    }?.key ?: return
+            cleanup.retire(holderKey)
+        }
+
         override suspend fun getSnapshot(key: ActiveChatTurnKey): AccumulatedMessages? = entries[key]?.flow?.value
 
         override suspend fun getSnapshotForMessage(
@@ -221,7 +239,12 @@ class ActiveChatTurnStore
                             .filter { (key, _) -> key.chatId == chatId }
                             .map { (_, entry) -> entry.flow }
                     if (flows.isEmpty()) {
-                        flowOf(null)
+                        flowOf(
+                            terminalSnapshots.entries
+                                .firstOrNull { (entryKey, snapshot) ->
+                                    entryKey.chatId == chatId && snapshot.messages.containsKey(messageId)
+                                }?.value,
+                        )
                     } else {
                         combine(flows) { values ->
                             values.firstOrNull { it?.messages?.containsKey(messageId) == true }

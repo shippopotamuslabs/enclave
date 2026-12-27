@@ -28,17 +28,12 @@ fun ChatViewModel.stopGeneration() {
         return
     }
     val activeTurnKey = activeTurnKeyFlow.value ?: currentUiState.activeTurnKeyFromIndicator()
-    val finalContent =
-        activeTurnKey
-            ?.let { key ->
-                activeTurnSnapshotStateFlow.value.snapshot
-                    ?.messages
-                    ?.get(key.assistantMessageId)
-            }?.content
+    // Signal only (ENC-1194 slice E): the owning session persists the
+    // final content itself. The indicator fallback above keeps key
+    // resolution working during the DB-lag window.
     inferenceOrchestrator.stopInference(
         scope = vmScope,
         activeTurnKey = activeTurnKey,
-        finalContent = finalContent,
     )
     toolExecutionBannerCoordinator.clearBanner()
 }
@@ -63,7 +58,9 @@ fun ChatViewModel.createNewChat() {
     liveVoiceCoordinator.cancel()
     speechInputCoordinator.stopListening()
     activeTurnKeyFlow.value?.let { key ->
-        vmScope.launch { clearActiveChatTurnSnapshot(key) }
+        // By message (ENC-1194 chomp): a council seat's snapshot lives
+        // under the primary key, so clearing the seat key is a no-op.
+        vmScope.launch { clearActiveChatTurnSnapshot.clearForMessage(key) }
     }
     inferenceOrchestrator.createNewChat()
     // ENC-1073: a new chat must not inherit the previous chat's notices.
