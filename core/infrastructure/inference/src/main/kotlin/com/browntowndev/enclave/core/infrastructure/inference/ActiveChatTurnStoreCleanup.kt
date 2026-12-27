@@ -40,13 +40,26 @@ internal class ActiveChatTurnStoreCleanup(
     private val cleanupJobs: ConcurrentHashMap<ActiveChatTurnKey, Job>,
     private val cleanupScope: CoroutineScope,
     private val entryKeysVersion: MutableStateFlow<Int>,
+    private val terminalSnapshots: ConcurrentHashMap<ActiveChatTurnKey, AccumulatedMessages> =
+        ConcurrentHashMap(),
 ) {
     internal suspend fun retire(key: ActiveChatTurnKey) {
         cleanupJobs.remove(key)?.cancel()
         val entry = entries[key] ?: return
         entry.mutex.withLock {
+            // Keep a terminal snapshot replayable (ENC-1194 chomp): a
+            // watcher conflated away from the terminal emission would
+            // otherwise suspend on flowOf(null) forever after retire.
+            val terminal = entry.flow.value?.takeIf { it.isTerminalSnapshot() }
             entry.flow.update { null }
             entries.remove(key, entry)
+            if (terminal != null) {
+                terminalSnapshots[key] = terminal
+                cleanupScope.launch {
+                    delay(TERMINAL_CLEANUP_DELAY_MS)
+                    terminalSnapshots.remove(key, terminal)
+                }
+            }
             // Bump so observe() collectors re-resolve instead of staying
             // subscribed to the detached entry flow (ENC-1194 chomp).
             entryKeysVersion.update { it + 1 }

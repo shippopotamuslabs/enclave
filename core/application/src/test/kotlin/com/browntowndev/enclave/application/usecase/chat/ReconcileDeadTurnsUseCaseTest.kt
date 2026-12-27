@@ -182,6 +182,36 @@ class ReconcileDeadTurnsUseCaseTest {
         }
 
     @Test
+    fun `a session registering between recheck and write restores the row and is not counted`() =
+        runTest {
+            val chatPort = FakeChatPort()
+            val registry = TurnSessionRegistry()
+            chatPort.seedMessages(listOf(assistant(primaryId, MessageState.PROCESSING)))
+            // Simulate the race: the COMPLETE write lands, then a session
+            // registers for the row before the reconciler finishes.
+            var registered = false
+            chatPort.updateMessageStateHook = { _, state ->
+                if (state == MessageState.COMPLETE && !registered) {
+                    registered = true
+                    liveSession(chatPort, registry)
+                }
+            }
+            val useCase = ReconcileDeadTurnsUseCase(chatPort, registry)
+
+            val reconciled = useCase(chatId)
+
+            assertEquals(0, reconciled)
+            assertEquals(
+                MessageState.PROCESSING,
+                chatPort.messages().single { it.id == primaryId }.messageState,
+            )
+            assertEquals(
+                listOf(primaryId to MessageState.COMPLETE, primaryId to MessageState.PROCESSING),
+                chatPort.updateMessageStateCalls,
+            )
+        }
+
+    @Test
     fun `app start with null chat id reconciles dead rows across chats`() =
         runTest {
             val chatPort = FakeChatPort()

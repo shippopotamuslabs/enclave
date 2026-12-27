@@ -61,17 +61,13 @@ class TurnSessionRegistry
         }
     }
 
-    /** Cancels only [key]'s session. Unknown keys are a no-op. */
-    suspend fun cancel(key: ActiveChatTurnKey) {
-        sessions[key]?.cancel()
-    }
-
     /**
-     * Stop as signal only (ENC-1194 slice E): asks the session owning
-     * [key] to perform the terminal transition, persist, and publish.
-     * Unknown keys are a no-op; the caller never writes the DB itself.
+     * Cancels only [key]'s session (stop as signal, ENC-1194 slice E):
+     * the owning session performs the terminal transition, persist, and
+     * publish; the caller never writes the DB itself. Unknown keys are
+     * a no-op.
      */
-    suspend fun requestCancel(key: ActiveChatTurnKey) {
+    suspend fun cancel(key: ActiveChatTurnKey) {
         sessions[key]?.cancel()
     }
 

@@ -925,6 +925,8 @@ class RecordingInferenceOrchestrator(
     pipelineExecutor: PipelineExecutorPort,
     applicationScope: kotlinx.coroutines.CoroutineScope,
     turnSessionRegistry: TurnSessionRegistry = TurnSessionRegistry(),
+    loggingPort: com.browntowndev.enclave.core.logging.LoggingPort =
+        com.browntowndev.enclave.core.logging.NoOpLoggingPort,
 ) : com.browntowndev.enclave.feature.chat.delegates.InferenceOrchestrator(
         chatUseCases = chatUseCases,
         settingsUseCases = settingsUseCases,
@@ -934,6 +936,7 @@ class RecordingInferenceOrchestrator(
         reconcileDeadTurnsUseCase = com.browntowndev.enclave.application.usecase.chat.ReconcileDeadTurnsUseCase(chatRepository, turnSessionRegistry),
         errorHandler = errorHandler,
         savedStateHandle = savedStateHandle,
+        loggingPort = loggingPort,
         stopPipelineUseCase = com.browntowndev.enclave.application.usecase.inference.StopPipelineUseCase(pipelineExecutor),
         applicationScope = applicationScope,
     ) {

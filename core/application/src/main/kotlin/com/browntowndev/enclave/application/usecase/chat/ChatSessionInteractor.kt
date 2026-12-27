@@ -337,7 +337,10 @@ class ChatSessionInteractor
                         // retire clear must still land or the superseded
                         // snapshot is orphaned with no retry.
                         withContext(NonCancellable) {
-                            clearActiveChatTurnSnapshot(retiringKey)
+                            // By message (ENC-1194 chomp): a council seat's
+                            // snapshot lives under the primary key, so
+                            // clearing the seat key itself would be a no-op.
+                            clearActiveChatTurnSnapshot.clearForMessage(retiringKey)
                         }
                     }
                     previousKey = key

@@ -3,7 +3,6 @@ package com.browntowndev.enclave.application.usecase.chat
 import com.browntowndev.enclave.application.port.repository.ChatPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageState
-import com.browntowndev.enclave.domain.model.chat.Role
 import javax.inject.Inject
 import kotlinx.coroutines.flow.first
 
@@ -35,14 +34,21 @@ open class ReconcileDeadTurnsUseCase
             val messages = chatPort.getMessagesForChat(chatId).first()
             var reconciled = 0
             messages
-                .filter { message ->
-                    message.role == Role.ASSISTANT && message.messageState != MessageState.COMPLETE
-                }.forEach { message ->
+                .filter { message -> message.isNonTerminalAssistant }
+                .forEach { message ->
                     // Recheck liveness immediately before the write: a
                     // session that registered since the read owns the row.
                     if (!turnSessionRegistry.hasLiveSessionForMessage(chatId, message.id)) {
                         chatPort.updateMessageState(message.id, MessageState.COMPLETE)
-                        reconciled++
+                        // A session can still register (or a council seat
+                        // phase be created) between the recheck and the
+                        // write. If one now owns the row, restore the
+                        // captured pre-write state and do not count it.
+                        if (turnSessionRegistry.hasLiveSessionForMessage(chatId, message.id)) {
+                            chatPort.updateMessageState(message.id, message.messageState)
+                        } else {
+                            reconciled++
+                        }
                     }
                 }
             return reconciled

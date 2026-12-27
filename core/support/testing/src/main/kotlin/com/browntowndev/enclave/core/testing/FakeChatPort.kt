@@ -107,9 +107,13 @@ class FakeChatPort(
     /** Recorded updateMessageState calls (ENC-28). */
     val updateMessageStateCalls = mutableListOf<Pair<MessageId, MessageState>>()
 
+    /** Optional suspend hook run inside [updateMessageState] after the write lands. */
+    var updateMessageStateHook: (suspend (MessageId, MessageState) -> Unit)? = null
+
     override suspend fun updateMessageState(messageId: MessageId, messageState: MessageState) {
         updateMessageStateCalls += messageId to messageState
         updateMessage(messageId) { it.copy(messageState = messageState) }
+        updateMessageStateHook?.invoke(messageId, messageState)
     }
 
     /** Recorded updateMessageContent calls (ENC-28). */

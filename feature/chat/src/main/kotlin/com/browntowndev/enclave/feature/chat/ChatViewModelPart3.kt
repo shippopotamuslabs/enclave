@@ -58,7 +58,9 @@ fun ChatViewModel.createNewChat() {
     liveVoiceCoordinator.cancel()
     speechInputCoordinator.stopListening()
     activeTurnKeyFlow.value?.let { key ->
-        vmScope.launch { clearActiveChatTurnSnapshot(key) }
+        // By message (ENC-1194 chomp): a council seat's snapshot lives
+        // under the primary key, so clearing the seat key is a no-op.
+        vmScope.launch { clearActiveChatTurnSnapshot.clearForMessage(key) }
     }
     inferenceOrchestrator.createNewChat()
     // ENC-1073: a new chat must not inherit the previous chat's notices.

@@ -20,7 +20,10 @@ fun incompleteAssistantTurnKey(
 ): ActiveChatTurnKey? =
     chatId?.let { id ->
         messages
-            .lastOrNull { message ->
-                message.role == Role.ASSISTANT && message.messageState != MessageState.COMPLETE
-            }?.let { message -> ActiveChatTurnKey(id, message.id) }
+            .lastOrNull { message -> message.isNonTerminalAssistant }
+            ?.let { message -> ActiveChatTurnKey(id, message.id) }
     }
+
+/** Non-terminal assistant row: the only terminal Room state today is COMPLETE. */
+internal val Message.isNonTerminalAssistant: Boolean
+    get() = role == Role.ASSISTANT && messageState != MessageState.COMPLETE

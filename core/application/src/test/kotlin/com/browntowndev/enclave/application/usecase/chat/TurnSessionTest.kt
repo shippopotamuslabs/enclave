@@ -328,7 +328,7 @@ class TurnSessionTest {
         }
 
     @Test
-    fun `requestCancel makes the owning session the only writer of the Cancelled row and snapshot`() =
+    fun `cancel makes the owning session the only writer of the Cancelled row and snapshot`() =
         runTest {
             val chatPort = FakeChatPort()
             val snapshotPort = FakeActiveChatTurnSnapshotPort()
@@ -339,7 +339,7 @@ class TurnSessionTest {
             registry.register(session)
             val persistCallsBefore = chatPort.persistTurnMessagesCalls.size
 
-            registry.requestCancel(key)
+            registry.cancel(key)
 
             assertEquals(TurnPhase.Terminal(TurnOutcome.Cancelled), session.phaseFor(assistantMessageId))
             val persisted = chatPort.persistTurnMessagesCalls.drop(persistCallsBefore).flatten()
@@ -352,12 +352,12 @@ class TurnSessionTest {
         }
 
     @Test
-    fun `requestCancel for an unknown key writes nothing`() =
+    fun `cancel for an unknown key writes nothing`() =
         runTest {
             val chatPort = FakeChatPort()
             val registry = TurnSessionRegistry()
 
-            registry.requestCancel(ActiveChatTurnKey(chatId, MessageId("unknown")))
+            registry.cancel(ActiveChatTurnKey(chatId, MessageId("unknown")))
 
             assertTrue(chatPort.persistTurnMessagesCalls.isEmpty())
             assertTrue(chatPort.updateMessageStateCalls.isEmpty())

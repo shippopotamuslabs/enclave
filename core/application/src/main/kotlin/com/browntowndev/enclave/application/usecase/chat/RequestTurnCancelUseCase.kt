@@ -15,6 +15,6 @@ open class RequestTurnCancelUseCase
         private val turnSessionRegistry: TurnSessionRegistry,
     ) {
         open suspend operator fun invoke(key: ActiveChatTurnKey) {
-            turnSessionRegistry.requestCancel(key)
+            turnSessionRegistry.cancel(key)
         }
     }

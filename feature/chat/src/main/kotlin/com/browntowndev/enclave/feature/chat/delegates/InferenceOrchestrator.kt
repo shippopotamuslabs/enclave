@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
 import androidx.lifecycle.SavedStateHandle
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorRequest
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
@@ -85,6 +86,7 @@ open class InferenceOrchestrator
         private val reconcileDeadTurnsUseCase: ReconcileDeadTurnsUseCase,
         private val errorHandler: ViewModelErrorHandler,
         private val savedStateHandle: SavedStateHandle,
+        private val loggingPort: LoggingPort,
         private val stopPipelineUseCase: StopPipelineUseCase,
         @param:ApplicationScope private val applicationScope: CoroutineScope,
     ) : ActiveChatIdOwner {
@@ -377,15 +379,22 @@ open class InferenceOrchestrator
             _currentChatId.value = navChatId
             // Chat open (ENC-1194 slice E): persist terminal state for
             // dead turns in this chat. Live sessions are never touched.
-            applicationScope.launch(
-                errorHandler.coroutineExceptionHandler(
-                    "chat.deadTurns.reconcile",
-                    "Failed to reconcile dead turns",
-                    "Could not finish reconciling this chat. Please try again.",
-                    classification = FailureClassification.EXPECTED,
-                ),
-            ) {
-                reconcileDeadTurnsUseCase(navChatId)
+            // A failure is a background repair the user did not trigger:
+            // log a warning and continue like the startup path, instead
+            // of surfacing a user-facing notice on every navigation.
+            applicationScope.launch {
+                try {
+                    reconcileDeadTurnsUseCase(navChatId)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    loggingPort.warning(
+                        "InferenceOrchestrator",
+                        "Dead-turn reconciliation failed for chat=${navChatId.value}; " +
+                            "will retry on next chat open: ${e.message}",
+                        e,
+                    )
+                }
             }
         }
 

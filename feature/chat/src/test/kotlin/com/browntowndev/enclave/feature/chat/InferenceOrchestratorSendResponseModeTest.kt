@@ -59,6 +59,7 @@ class InferenceOrchestratorSendResponseModeTest {
                 reconcileDeadTurnsUseCase = com.browntowndev.enclave.application.usecase.chat.ReconcileDeadTurnsUseCase(FakeChatPort(), turnSessionRegistry),
                 errorHandler = errorHandler,
                 savedStateHandle = SavedStateHandle(),
+                loggingPort = com.browntowndev.enclave.core.logging.NoOpLoggingPort,
                 stopPipelineUseCase = com.browntowndev.enclave.application.usecase.inference.StopPipelineUseCase(FakePipelineExecutorPort()),
                 applicationScope = applicationScope,
             )

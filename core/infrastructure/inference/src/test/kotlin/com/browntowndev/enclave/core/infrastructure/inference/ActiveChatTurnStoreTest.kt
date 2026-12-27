@@ -11,7 +11,9 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -247,6 +249,69 @@ class ActiveChatTurnStoreTest {
             assertEquals("final", lastMessage?.content)
             assertEquals(MessageState.COMPLETE, lastMessage?.messageState)
             collectJob.cancel()
+        }
+
+    // ENC-1194 chomp: retire-on-sight between the terminal publish and
+    // the watcher processing it must not strand the watcher on
+    // flowOf(null); the terminal snapshot stays replayable.
+    @Test
+    fun `background watcher resolves terminal snapshot even when retire races its emission`() =
+        runTest {
+            val store = ActiveChatTurnStore()
+            val watcher =
+                async {
+                    store.observe(key).firstOrNull { snapshot ->
+                        snapshot?.messages?.values?.any {
+                            it.messageState == MessageState.COMPLETE
+                        } == true
+                    }
+                }
+            runCurrent()
+
+            store.publish(key, accumulated("streaming", state = MessageState.GENERATING))
+            runCurrent()
+            store.publish(key, accumulated("final", state = MessageState.COMPLETE))
+            // Retire before the watcher processes the terminal emission.
+            store.clear(key)
+
+            val terminal = watcher.await()
+            assertEquals(
+                MessageState.COMPLETE,
+                terminal?.messages?.get(key.assistantMessageId)?.messageState,
+            )
+            assertEquals(
+                "final",
+                terminal?.messages?.get(key.assistantMessageId)?.content,
+            )
+        }
+
+    // ENC-1194 chomp: a council seat's snapshot lives under the primary
+    // key; clearing by the seat message must retire the holder entry.
+    @Test
+    fun `clearForMessage retires the entry holding the message under another key`() =
+        runTest {
+            val store = ActiveChatTurnStore()
+            val seatId = MessageId("assistant-seat")
+            val seatSnapshot =
+                AccumulatedMessages(
+                    messages =
+                        mapOf(
+                            seatId to
+                                MessageSnapshot(
+                                    messageId = seatId,
+                                    modelType = ModelType.FAST,
+                                    content = "seat streaming",
+                                    thinkingRaw = "",
+                                    messageState = MessageState.GENERATING,
+                                ),
+                        ),
+                )
+            store.publish(key, seatSnapshot)
+
+            store.clearForMessage(key.chatId, seatId)
+
+            assertNull(store.snapshotValue(key))
+            assertNull(store.observeForMessage(key.chatId, seatId).first())
         }
 
     @Test
