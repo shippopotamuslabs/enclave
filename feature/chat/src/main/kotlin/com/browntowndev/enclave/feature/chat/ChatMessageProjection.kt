@@ -16,7 +16,6 @@ import java.util.LinkedHashMap
 
 internal data class ChatMessageProjectionResult(
     val messages: List<Message>,
-    val handoffReady: Boolean,
 )
 
 /**
@@ -82,8 +81,7 @@ internal class ChatMessageProjector {
     ): ChatMessageProjectionResult {
         val memo = memoResult
         if (memo != null && matchesMemo(dbMessages, activeSnapshot, activeKey)) {
-            val handoffReady = computeHandoffReady(dbMessages, activeSnapshot, activeKey)
-            return if (memo.handoffReady == handoffReady) memo else memo.copy(handoffReady = handoffReady)
+            return memo
         }
 
         val result = buildResult(dbMessages, activeSnapshot, activeKey)
@@ -113,8 +111,6 @@ internal class ChatMessageProjector {
             collectFailureNotice(messageId, snapshot, dbMessages)
         }
         val chatId: ChatId? = activeKey?.chatId ?: dbMessages.firstOrNull()?.chatId
-        val dbMessagesMap: Map<MessageId, Message> = dbMessages.associateBy { it.id }
-
         val projectedMap = LinkedHashMap<MessageId, Message>(dbMessages.size + activeMessagesMap.size)
 
         dbMessages.forEach { dbMessage ->
@@ -142,10 +138,7 @@ internal class ChatMessageProjector {
                 .filterNot { message -> isDroppedFromTranscript(message, activeMessagesMap) }
                 .sortedBy { it.createdAt ?: Long.MAX_VALUE }
 
-        return ChatMessageProjectionResult(
-            messages = sorted,
-            handoffReady = computeHandoffReady(dbMessages, activeSnapshot, activeKey),
-        )
+        return ChatMessageProjectionResult(messages = sorted)
     }
 
     private fun isDroppedFromTranscript(
@@ -159,30 +152,22 @@ internal class ChatMessageProjector {
                 message.content.text.isBlank() &&
                 message.transcriptSegments.all { it.isBlankText() })
 
-    private fun computeHandoffReady(
-        dbMessages: List<Message>,
-        activeSnapshot: AccumulatedMessages?,
-        activeKey: ActiveChatTurnKey?,
-    ): Boolean {
-        val activeMessagesMap = activeSnapshot?.messages.orEmpty()
-        val dbMessagesMap = dbMessages.associateBy { it.id }
-        return activeSnapshot != null &&
-            activeKey != null &&
-            activeMessagesMap[activeKey.assistantMessageId]?.messageState == MessageState.COMPLETE &&
-            dbMessagesMap[activeKey.assistantMessageId]?.messageState == MessageState.COMPLETE
-    }
-
+    // ENC-1194 slice D: a terminal DB row always wins. COMPLETE is the
+    // only terminal row state Room stores today; a snapshot for that row
+    // is ignored for content and state (web-search sources still merge,
+    // as additive metadata only). The observe key retires on sight in
+    // ChatSessionInteractor, so no acknowledgement gates this.
     private fun resolveMessage(
         chatId: ChatId?,
         dbMessage: Message,
         snapshot: MessageSnapshot?,
     ): Message =
         when {
-            snapshot != null && snapshot.messageState != MessageState.COMPLETE ->
+            dbMessage.messageState == MessageState.COMPLETE ->
+                dbMessage.mergeWebSearchSourcesFrom(snapshot)
+            snapshot != null ->
                 snapshot.toMessage(chatId = chatId, createdAt = dbMessage.createdAt)
-            snapshot != null && dbMessage.messageState != MessageState.COMPLETE ->
-                snapshot.toMessage(chatId = chatId, createdAt = dbMessage.createdAt)
-            else -> dbMessage.mergeWebSearchSourcesFrom(snapshot)
+            else -> dbMessage
         }
 
     /**
@@ -195,6 +180,14 @@ internal class ChatMessageProjector {
         snapshot: MessageSnapshot,
         dbMessages: List<Message>,
     ) {
+        // A stale non-terminal snapshot for a terminal DB row is ignored
+        // entirely (ENC-1194 slice D), notices included.
+        val dbRow = dbMessages.firstOrNull { message -> message.id == messageId }
+        if (dbRow?.messageState == MessageState.COMPLETE &&
+            snapshot.messageState != MessageState.COMPLETE
+        ) {
+            return
+        }
         val kind =
             snapshot.failureKind
                 ?: snapshot.failureErrorCategory?.let(ChatInferenceErrorCopyMapper::kindForCategory)

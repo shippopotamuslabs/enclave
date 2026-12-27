@@ -1,99 +1,83 @@
 package com.browntowndev.enclave.feature.chat
 
-import com.browntowndev.enclave.domain.model.chat.AccumulatedMessages
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
-import com.browntowndev.enclave.domain.model.chat.MessageSnapshot
 import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.Role
-import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
-import com.browntowndev.enclave.application.usecase.chat.maybeAcknowledgeCompletedTurn
-import com.browntowndev.enclave.application.usecase.chat.resolveActiveTurnSnapshotObserveKey
+import com.browntowndev.enclave.application.usecase.chat.incompleteAssistantTurnKey
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 
+/**
+ * ENC-1194 slice D: the observe key derives from the DB alone — the
+ * chat's latest non-terminal assistant row. No requested-key override
+ * and no acknowledgement set can suppress or resurrect it.
+ */
 class ActiveTurnSnapshotObserveKeyTest {
     private val chatId = ChatId("chat")
     private val assistantId = MessageId("assistant")
-    private val turnKey = ActiveChatTurnKey(chatId, assistantId)
 
     @Test
-    fun `requested turn key is not suppressed by acknowledged keys`() {
-        val result =
-            resolveActiveTurnSnapshotObserveKey(
-                requestedKey = turnKey,
-                incompleteKey = turnKey,
-                acknowledgedKeys = setOf(turnKey),
-                retainedKey = null,
-            )
-
-        assertEquals(turnKey, result)
-    }
-
-    @Test
-    fun `incomplete turn key falls back when acknowledged and no request is active`() {
-        val result =
-            resolveActiveTurnSnapshotObserveKey(
-                requestedKey = null,
-                incompleteKey = turnKey,
-                acknowledgedKeys = setOf(turnKey),
-                retainedKey = null,
-            )
-
-        assertEquals(null, result)
-    }
-
-    @Test
-    fun `maybeAcknowledgeCompletedTurn ignores stale snapshot for new turn`() {
-        val previousAssistantId = MessageId("assistant-prev")
-        val newAssistantId = MessageId("assistant-new")
-        val turnKey = ActiveChatTurnKey(chatId, newAssistantId)
-        val acknowledged = mutableListOf<ActiveChatTurnKey>()
-        val dbMessages =
+    fun `observe key is the latest non-terminal assistant row`() {
+        val previousId = MessageId("assistant-prev")
+        val messages =
             listOf(
-                Message(
-                    id = previousAssistantId,
-                    chatId = chatId,
-                    role = Role.ASSISTANT,
-                    content = Content(text = "done"),
-                    messageState = MessageState.COMPLETE,
-                ),
-                Message(
-                    id = newAssistantId,
-                    chatId = chatId,
-                    role = Role.ASSISTANT,
-                    content = Content(text = ""),
-                    messageState = MessageState.PROCESSING,
-                ),
-            )
-        val staleSnapshot =
-            AccumulatedMessages(
-                messages =
-                    mapOf(
-                        previousAssistantId to
-                            MessageSnapshot(
-                                messageId = previousAssistantId,
-                                modelType = ModelType.FAST,
-                                content = "done",
-                                thinkingRaw = "",
-                                messageState = MessageState.COMPLETE,
-                                isComplete = true,
-                            ),
-                    ),
+                assistantMessage(previousId, MessageState.COMPLETE),
+                assistantMessage(assistantId, MessageState.PROCESSING),
             )
 
-        maybeAcknowledgeCompletedTurn(
-            key = turnKey,
-            dbMessages = dbMessages,
-            activeSnapshot = staleSnapshot,
-            acknowledgedTurnKeys = emptySet(),
-            onAcknowledge = acknowledged::add,
+        assertEquals(ActiveChatTurnKey(chatId, assistantId), incompleteAssistantTurnKey(chatId, messages))
+    }
+
+    @Test
+    fun `observe key is null when the latest assistant row is terminal`() {
+        val messages = listOf(assistantMessage(assistantId, MessageState.COMPLETE))
+
+        assertNull(incompleteAssistantTurnKey(chatId, messages))
+    }
+
+    @Test
+    fun `observe key ignores user rows and picks the last incomplete assistant`() {
+        val olderId = MessageId("assistant-older")
+        val messages =
+            listOf(
+                assistantMessage(olderId, MessageState.PROCESSING),
+                userMessage(),
+                assistantMessage(assistantId, MessageState.PROCESSING),
+            )
+
+        assertEquals(ActiveChatTurnKey(chatId, assistantId), incompleteAssistantTurnKey(chatId, messages))
+    }
+
+    @Test
+    fun `observe key is null without a chat id`() {
+        val messages = listOf(assistantMessage(assistantId, MessageState.PROCESSING))
+
+        assertNull(incompleteAssistantTurnKey(null, messages))
+    }
+
+    private fun assistantMessage(
+        id: MessageId,
+        state: MessageState,
+    ): Message =
+        Message(
+            id = id,
+            chatId = chatId,
+            role = Role.ASSISTANT,
+            content = Content(text = ""),
+            messageState = state,
         )
 
-        assertTrue(acknowledged.isEmpty())
-    }
+    private fun userMessage(): Message =
+        Message(
+            id = MessageId("user"),
+            chatId = chatId,
+            role = Role.USER,
+            content = Content(text = "hi"),
+            messageState = MessageState.COMPLETE,
+        )
 }

@@ -172,10 +172,12 @@ class ChatViewModelSendHappyPathTest {
             advanceTimeBy(ChatTurnTiming.ASSISTANT_PLACEHOLDER_DELAY_MS)
             advanceUntilIdle()
 
+            val generation = chatUseCases.generateChatResponseUseCase.calls.single()
             val activeTurn =
-                checkNotNull(harness.inferenceOrchestrator.requestedTurnKey.value) {
-                    "Send pipeline must register an active turn"
-                }
+                com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey(
+                    generation.chatId,
+                    generation.assistantMessageId,
+                )
             messagesFlow.value =
                 listOf(
                     Message(

@@ -359,6 +359,10 @@ object ChatViewModelTestSupport {
                                         com.browntowndev.enclave.application.usecase.chat.ObserveActiveChatTurnSnapshotUseCase(
                                             activeChatTurnSnapshotPort,
                                         ),
+                                    clearActiveChatTurnSnapshot =
+                                        com.browntowndev.enclave.application.usecase.chat.ClearActiveChatTurnSnapshotUseCase(
+                                            activeChatTurnSnapshotPort,
+                                        ),
                                     getModelDisplayNameUseCase = modelDisplayNamesUseCase,
                                 ),
                             clearActiveChatTurnSnapshot =

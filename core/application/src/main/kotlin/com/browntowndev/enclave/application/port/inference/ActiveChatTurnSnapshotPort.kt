@@ -40,8 +40,6 @@ interface ActiveChatTurnSnapshotPort {
         prompts: List<String> = emptyList(),
     )
 
-    suspend fun acknowledgeHandoff(key: ActiveChatTurnKey)
-
     suspend fun clear(key: ActiveChatTurnKey)
 
     suspend fun getSnapshot(key: ActiveChatTurnKey): AccumulatedMessages?

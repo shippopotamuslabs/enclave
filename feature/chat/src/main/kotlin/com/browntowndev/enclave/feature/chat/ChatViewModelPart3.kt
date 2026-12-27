@@ -63,10 +63,7 @@ fun ChatViewModel.createNewChat() {
     liveVoiceCoordinator.cancel()
     speechInputCoordinator.stopListening()
     activeTurnKeyFlow.value?.let { key ->
-        vmScope.launch {
-            clearActiveChatTurnSnapshot(key)
-            inferenceOrchestrator.acknowledgeTurn(key)
-        }
+        vmScope.launch { clearActiveChatTurnSnapshot(key) }
     }
     inferenceOrchestrator.createNewChat()
     // ENC-1073: a new chat must not inherit the previous chat's notices.

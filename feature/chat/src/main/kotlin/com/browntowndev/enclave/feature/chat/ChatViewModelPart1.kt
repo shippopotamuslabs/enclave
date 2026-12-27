@@ -5,7 +5,6 @@ import com.browntowndev.enclave.application.port.media.SpeechState
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.usecase.chat.ActiveTurnSnapshotState
 import com.browntowndev.enclave.application.usecase.chat.ModelDisplayNameResult
-import com.browntowndev.enclave.application.usecase.chat.maybeAcknowledgeCompletedTurn
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.chat.Message
@@ -261,24 +260,6 @@ internal fun ChatViewModel.observeTurnAndToolEvents() {
                 inferenceOrchestrator.clearOptimisticUser()
             }
         }.launchIn(vmScope)
-
-    combine(
-        reduceResultFlow,
-        mergedDbMessagesFlow,
-        activeTurnSnapshotStateFlow,
-    ) { reduceResult, dbMessages, snapshotState ->
-        Triple(reduceResult, dbMessages, snapshotState)
-    }.onEach { (reduceResult, dbMessages, snapshotState) ->
-        reduceResult.acknowledgedTurnKey?.let { key ->
-            maybeAcknowledgeCompletedTurn(
-                key = key,
-                dbMessages = dbMessages,
-                activeSnapshot = snapshotState.snapshot,
-                acknowledgedTurnKeys = inferenceOrchestrator.acknowledgedTurnKeys.value,
-                onAcknowledge = inferenceOrchestrator::acknowledgeTurn,
-            )
-        }
-    }.launchIn(vmScope)
 
     toolExecutionBannerCoordinator.start(
         scope = vmScope,

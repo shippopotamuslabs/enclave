@@ -244,8 +244,6 @@ class ChatViewModel
                 navigationChatId = navigationChatIdFlow,
                 sessionChatId = inferenceOrchestrator.currentChatId,
                 optimisticUserMessage = inferenceOrchestrator.optimisticUserMessage,
-                requestedTurnKey = inferenceOrchestrator.requestedTurnKey,
-                acknowledgedTurnKeys = inferenceOrchestrator.acknowledgedTurnKeys,
                 debugLog = { tag, message ->
                     if (BuildConfig.DEBUG) {
                         loggingPort.debug(tag, message)

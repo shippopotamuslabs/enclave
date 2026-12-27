@@ -6,8 +6,6 @@ import androidx.lifecycle.SavedStateHandle
 import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.chat.ChatId
-import com.browntowndev.enclave.domain.model.chat.MessageId
-import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.feature.chat.delegates.InferenceOrchestrator
 import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import kotlinx.coroutines.CoroutineScope
@@ -40,7 +38,6 @@ class InferenceOrchestratorSessionTest {
                 savedStateHandle = savedStateHandle,
                 stopPipelineUseCase = com.browntowndev.enclave.application.usecase.inference.StopPipelineUseCase(FakePipelineExecutorPort()),
                 applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
-                loggingPort = FakeLoggingPort(),
             )
     }
 
@@ -65,28 +62,7 @@ class InferenceOrchestratorSessionTest {
         assertEquals(ChatId("chat-b"), orchestrator.currentChatId.value)
     }
 
-    @Test
-    @DisplayName("SC-PERF-03 — acknowledgedTurnKeys pruned to active chat only")
-    fun scPerf03_acknowledgedTurnKeysPrunedToActiveChat() {
-        val keyA = ActiveChatTurnKey(ChatId("chat-a"), MessageId("asst-a"))
-        val keyB = ActiveChatTurnKey(ChatId("chat-b"), MessageId("asst-b"))
-        orchestrator.seedAcknowledgedTurnKeys(setOf(keyA, keyB))
 
-        orchestrator.syncActiveChatFromNavigation(ChatId("chat-b"))
-
-        assertEquals(setOf(keyB), orchestrator.acknowledgedTurnKeys.value)
-    }
-
-    @Test
-    @DisplayName("SC-PERF-03 — requestedTurnKey cleared when foreign chat")
-    fun scPerf03_requestedTurnKeyClearedForForeignChat() {
-        val foreignKey = ActiveChatTurnKey(ChatId("chat-a"), MessageId("asst-a"))
-        orchestrator.seedRequestedTurnKey(foreignKey)
-
-        orchestrator.syncActiveChatFromNavigation(ChatId("chat-b"))
-
-        assertNull(orchestrator.requestedTurnKey.value)
-    }
 
     @Test
     @DisplayName("SC-PERF-04 — stale orchestrator chat overridden by navigation sync")
@@ -114,19 +90,12 @@ class InferenceOrchestratorSessionTest {
     @DisplayName("SC-PERF-05 — sync with null navChatId is a no-op and preserves navigation chatId")
     fun scPerf05_syncNullIsNoOpAndPreservesSavedState() {
         orchestrator.seedCurrentChatId(ChatId("chat-a"))
-        orchestrator.seedAcknowledgedTurnKeys(
-            setOf(ActiveChatTurnKey(ChatId("chat-a"), MessageId("asst-a"))),
-        )
         savedStateHandle["chatId"] = "existing-from-nav"
 
         orchestrator.syncActiveChatFromNavigation(null)
 
         assertEquals(ChatId("chat-a"), orchestrator.currentChatId.value)
         assertEquals("existing-from-nav", savedStateHandle.get<String>("chatId"))
-        assertEquals(
-            setOf(ActiveChatTurnKey(ChatId("chat-a"), MessageId("asst-a"))),
-            orchestrator.acknowledgedTurnKeys.value,
-        )
     }
 
     @Test
@@ -145,13 +114,7 @@ class InferenceOrchestratorSessionTest {
         setPrivateStateFlow("_currentChatId", chatId)
     }
 
-    private fun InferenceOrchestrator.seedAcknowledgedTurnKeys(keys: Set<ActiveChatTurnKey>) {
-        setPrivateStateFlow("_acknowledgedTurnKeys", keys)
-    }
 
-    private fun InferenceOrchestrator.seedRequestedTurnKey(key: ActiveChatTurnKey?) {
-        setPrivateStateFlow("_requestedTurnKey", key)
-    }
 
     private fun <T> InferenceOrchestrator.setPrivateStateFlow(
         fieldName: String,

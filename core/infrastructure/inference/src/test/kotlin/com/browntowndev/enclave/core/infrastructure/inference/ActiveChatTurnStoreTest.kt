@@ -9,6 +9,7 @@ import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.WebSearchSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
+import com.browntowndev.enclave.core.logging.LoggingPort
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -161,7 +162,7 @@ class ActiveChatTurnStoreTest {
         }
 
     @Test
-    fun `acknowledgeHandoff emits null and removes snapshot`() =
+    fun `clear emits null and removes snapshot`() =
         runTest {
             val store = ActiveChatTurnStore()
             val observed = mutableListOf<AccumulatedMessages?>()
@@ -172,13 +173,64 @@ class ActiveChatTurnStoreTest {
 
             store.publish(key, accumulated("answer"))
             runCurrent()
-            store.acknowledgeHandoff(key)
+            store.clear(key)
             runCurrent()
 
             assertEquals(null, observed.last())
             assertNull(store.snapshotValue(key))
             collectJob.cancel()
         }
+
+    // E18 (ENC-1194 slice D): late publishes and attaches for a terminal
+    // key are dropped and logged; the terminal snapshot stands.
+    @Test
+    fun `late publish for terminal key is dropped and logged`() =
+        runTest {
+            val logging = RecordingLoggingPort()
+            val store = ActiveChatTurnStore(logging)
+            store.publish(key, accumulated("final", state = MessageState.COMPLETE))
+
+            store.publish(key, accumulated("late", state = MessageState.GENERATING))
+
+            val message = store.snapshotValue(key)?.messages?.get(key.assistantMessageId)
+            assertEquals("final", message?.content)
+            assertEquals(MessageState.COMPLETE, message?.messageState)
+            assertEquals(1, logging.warnings.count { it.contains("publish") })
+        }
+
+    @Test
+    fun `attach for terminal key is dropped and logged`() =
+        runTest {
+            val logging = RecordingLoggingPort()
+            val store = ActiveChatTurnStore(logging)
+            store.publish(key, accumulated("final", state = MessageState.COMPLETE))
+
+            store.attachArtifact(key, key.assistantMessageId, artifact("late"))
+            store.attachMedia(
+                key = key,
+                assistantMessageId = key.assistantMessageId,
+                mediaUris = listOf("content://late"),
+                mediaIds = listOf("media-late"),
+                mediaTypes = listOf("image"),
+                prompts = listOf("late"),
+            )
+
+            val message = store.snapshotValue(key)?.messages?.get(key.assistantMessageId)
+            assertEquals("final", message?.content)
+            assertEquals(0, message?.artifacts?.size)
+            assertEquals(0, message?.generatedMediaUris?.size)
+            assertEquals(2, logging.warnings.size)
+        }
+
+    private class RecordingLoggingPort : LoggingPort {
+        val warnings = mutableListOf<String>()
+
+        override fun debug(tag: String, message: String) = Unit
+        override fun info(tag: String, message: String) = Unit
+        override fun warning(tag: String, message: String) { warnings += message }
+        override fun error(tag: String, message: String, throwable: Throwable?) = Unit
+        override fun recordExceptionalFailure(tag: String, message: String, throwable: Throwable, correlationId: String?) = Unit
+    }
 
     @Test
     fun `attachArtifact appends multiple artifacts for same message`() =

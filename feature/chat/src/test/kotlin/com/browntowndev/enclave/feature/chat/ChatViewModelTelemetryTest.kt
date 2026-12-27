@@ -98,7 +98,6 @@ class ChatViewModelTelemetryTest {
                     inferenceTelemetryRepositoryPort = FakeInferenceTelemetryPort(messageRows = emptyMap()),
                 )
             val viewModel = harness.viewModel
-            harness.inferenceOrchestrator.seedRequestedTurnKey(turnKey)
 
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
                 viewModel.uiState.collect()
@@ -156,11 +155,4 @@ class ChatViewModelTelemetryTest {
         assertEquals("Exact", sheet.metricRows.first { it.label == "Cost status" }.value)
     }
 
-    private fun InferenceOrchestrator.seedRequestedTurnKey(key: ActiveChatTurnKey?) {
-        val field = InferenceOrchestrator::class.java.getDeclaredField("_requestedTurnKey")
-        field.isAccessible = true
-        @Suppress("UNCHECKED_CAST")
-        val flow = field.get(this) as MutableStateFlow<ActiveChatTurnKey?>
-        flow.value = key
-    }
 }

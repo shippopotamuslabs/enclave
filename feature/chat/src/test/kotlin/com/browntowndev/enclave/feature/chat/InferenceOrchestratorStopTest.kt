@@ -69,7 +69,6 @@ class InferenceOrchestratorStopTest {
                 savedStateHandle = SavedStateHandle(),
                 stopPipelineUseCase = com.browntowndev.enclave.application.usecase.inference.StopPipelineUseCase(FakePipelineExecutorPort()),
                 applicationScope = applicationScope,
-                loggingPort = FakeLoggingPort(),
             )
 
         mockSubmitPrompt(
@@ -101,10 +100,12 @@ class InferenceOrchestratorStopTest {
             advanceTimeBy(ChatTurnTiming.ASSISTANT_PLACEHOLDER_DELAY_MS)
             advanceUntilIdle()
 
+            val generation = chatUseCases.generateChatResponseUseCase.calls.single()
             val turnKey =
-                checkNotNull(orchestrator.requestedTurnKey.value) {
-                    "Send pipeline must register an active turn before stop"
-                }
+                com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey(
+                    generation.chatId,
+                    generation.assistantMessageId,
+                )
             turnStore.publish(
                 turnKey,
                 com.browntowndev.enclave.domain.model.chat.AccumulatedMessages(
@@ -146,6 +147,5 @@ class InferenceOrchestratorStopTest {
                 ),
             )
             assertNull(turnStore.getSnapshot(turnKey))
-            assertNull(orchestrator.requestedTurnKey.value)
         }
 }

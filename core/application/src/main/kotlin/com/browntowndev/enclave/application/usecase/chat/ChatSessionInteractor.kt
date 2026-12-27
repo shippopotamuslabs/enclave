@@ -32,18 +32,10 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
-import kotlinx.coroutines.flow.scan
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
-
-/** Candidate active-turn resolution inputs for one merged message list. */
-data class ActiveTurnCandidate(
-    val chatId: ChatId?,
-    val messages: List<Message>,
-    val key: ActiveChatTurnKey?,
-)
 
 /** Latest observed active-turn snapshot and the key it belongs to. */
 data class ActiveTurnSnapshotState(
@@ -53,7 +45,7 @@ data class ActiveTurnSnapshotState(
 
 /**
  * Composed chat-session read-model flows (ENC-525): settings, messages
- * merged with the optimistic user message, the retained active-turn
+ * merged with the optimistic user message, the DB-derived active-turn
  * key, its snapshot observation state, model display names, and
  * TTS/live-voice assignment flags. Presentation/input delegate flows
  * stay in the feature ViewModel, which combines these with them.
@@ -77,7 +69,7 @@ data class ChatSessionFlows(
  *
  * Owns the session flow graph the chat ViewModel previously composed
  * inline: navigation/session chat id resolution, db message
- * observation merged with the optimistic user message, retained
+ * observation merged with the optimistic user message, DB-derived
  * active-turn key resolution, and snapshot observation. The caller
  * supplies the scope and the presentation-owned input flows
  * (navigation chat id, orchestrator session flows) plus a debug-log
@@ -90,6 +82,7 @@ class ChatSessionInteractor
         private val chatUseCases: ChatUseCases,
         private val settingsUseCases: SettingsUseCases,
         private val observeActiveChatTurnSnapshot: ObserveActiveChatTurnSnapshotUseCase,
+        private val clearActiveChatTurnSnapshot: ClearActiveChatTurnSnapshotUseCase,
         private val getModelDisplayNameUseCase: GetModelDisplayNameUseCase,
     ) {
         private val mergeDbMessagesWithOptimisticUseCase = MergeDbMessagesWithOptimisticUseCase()
@@ -101,8 +94,6 @@ class ChatSessionInteractor
             navigationChatId: Flow<ChatId?>,
             sessionChatId: Flow<ChatId?>,
             optimisticUserMessage: Flow<Message?>,
-            requestedTurnKey: Flow<ActiveChatTurnKey?>,
-            acknowledgedTurnKeys: Flow<Set<ActiveChatTurnKey>>,
             debugLog: (tag: String, message: String) -> Unit = { _, _ -> },
         ): ChatSessionFlows {
             val defaultModels = settingsUseCases.assignments.getDefaultModels()
@@ -120,25 +111,24 @@ class ChatSessionInteractor
                     optimisticUserMessage = optimisticUserMessage,
                 )
 
-            val activeTurnKey =
-                activeTurnKeyFlow(
-                    scope = scope,
-                    activeChatId = messageFlows.activeChatId,
-                    mergedDbMessages = messageFlows.mergedDbMessages,
-                    requestedTurnKey = requestedTurnKey,
-                    acknowledgedTurnKeys = acknowledgedTurnKeys,
-                )
-
+            // ENC-1194 slice D: the observe key derives from the DB alone —
+            // the chat's latest non-terminal assistant row. No requested or
+            // acknowledged key can override or suppress it.
             val snapshotObserveKey =
                 snapshotObserveKeyFlow(
                     scope = scope,
                     mergedDbMessages = messageFlows.mergedDbMessages,
                     activeChatId = messageFlows.activeChatId,
-                    requestedTurnKey = requestedTurnKey,
-                    acknowledgedTurnKeys = acknowledgedTurnKeys,
-                    activeTurnKey = activeTurnKey,
                     debugLog = debugLog,
                 )
+
+            val activeTurnKey =
+                snapshotObserveKey
+                    .stateIn(
+                        scope = scope,
+                        started = SharingStarted.WhileSubscribed(SUBSCRIBE_TIMEOUT_MS),
+                        initialValue = null,
+                    )
 
             val snapshotStates = observeSnapshotStates(scope, snapshotObserveKey, debugLog)
 
@@ -285,69 +275,20 @@ class ChatSessionInteractor
                     replay = 1,
                 )
 
-        private fun activeTurnKeyFlow(
-            scope: CoroutineScope,
-            activeChatId: Flow<ChatId?>,
-            mergedDbMessages: SharedFlow<List<Message>>,
-            requestedTurnKey: Flow<ActiveChatTurnKey?>,
-            acknowledgedTurnKeys: Flow<Set<ActiveChatTurnKey>>,
-        ): StateFlow<ActiveChatTurnKey?> {
-            val activeTurnCandidate =
-                combine(activeChatId, mergedDbMessages, requestedTurnKey) { chatId, messages, requested ->
-                    ActiveTurnCandidate(
-                        chatId = chatId,
-                        messages = messages,
-                        key = resolveTurnCandidateKey(chatId, messages, requested),
-                    )
-                }
-
-            return combine(activeTurnCandidate, acknowledgedTurnKeys) { candidate, acknowledgedKeys ->
-                candidate to acknowledgedKeys
-            }.scan(null as ActiveChatTurnKey?) { currentKey, (candidate, acknowledgedKeys) ->
-                advanceRetainedTurnKey(
-                    currentKey,
-                    RetainedTurnCandidate(candidate.chatId, candidate.messages, candidate.key),
-                    acknowledgedKeys,
-                )
-            }.distinctUntilChanged()
-                .stateIn(
-                    scope = scope,
-                    started = SharingStarted.WhileSubscribed(SUBSCRIBE_TIMEOUT_MS),
-                    initialValue = null,
-                )
-        }
-
-        // ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-        @Suppress("LongParameterList")
         private fun snapshotObserveKeyFlow(
             scope: CoroutineScope,
             mergedDbMessages: SharedFlow<List<Message>>,
             activeChatId: Flow<ChatId?>,
-            requestedTurnKey: Flow<ActiveChatTurnKey?>,
-            acknowledgedTurnKeys: Flow<Set<ActiveChatTurnKey>>,
-            activeTurnKey: StateFlow<ActiveChatTurnKey?>,
             debugLog: (tag: String, message: String) -> Unit,
         ): SharedFlow<ActiveChatTurnKey?> =
             combine(
                 mergedDbMessages,
                 activeChatId,
-                requestedTurnKey,
-                acknowledgedTurnKeys,
-                activeTurnKey,
-            ) { messages, chatId, requested, acknowledgedKeys, retainedKey ->
-                val resultKey =
-                    resolveActiveTurnSnapshotObserveKey(
-                        requestedKey = requested?.takeIf { key -> key.chatId == chatId },
-                        incompleteKey = incompleteAssistantTurnKey(chatId, messages),
-                        acknowledgedKeys = acknowledgedKeys,
-                        retainedKey = retainedKey,
-                    )
+            ) { messages, chatId ->
+                val resultKey = incompleteAssistantTurnKey(chatId, messages)
                 debugLog(
                     "ObserveKeyCompute",
                     "chatId=${chatId?.value} dbMsgs=${messages.size} " +
-                        "req=${requested?.assistantMessageId?.value?.take(4)}@${requested?.chatId?.value} " +
-                        "ack=${acknowledgedKeys.map { it.assistantMessageId.value.take(4) }} " +
-                        "retained=${retainedKey?.assistantMessageId?.value?.take(4)} " +
                         "result=${resultKey?.assistantMessageId?.value?.take(4)}",
                 )
                 resultKey
@@ -382,7 +323,16 @@ class ChatSessionInteractor
                     ActiveTurnSnapshotState(key = null, snapshot = null),
                 )
             scope.launch {
+                var previousKey: ActiveChatTurnKey? = null
                 snapshotObserveKey.collectLatest { key ->
+                    // Retire on sight (ENC-1194 slice D): the DB-derived key
+                    // moved on, so the superseded key's snapshot is cleared
+                    // with no acknowledgement. The terminal DB row renders.
+                    val retiringKey = previousKey?.takeIf { retiring -> retiring != key }
+                    previousKey = key
+                    if (retiringKey != null) {
+                        clearActiveChatTurnSnapshot(retiringKey)
+                    }
                     if (key == null) {
                         debugLog("ChatVM", "snapshotFlow key=null snapshot=null")
                         state.value = ActiveTurnSnapshotState(key = null, snapshot = null)

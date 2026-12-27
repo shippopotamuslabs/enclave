@@ -87,7 +87,6 @@ class ChatViewModelStopHappyPathTest {
                 stageImageAttachmentUseCase = FakeStageImageAttachmentUseCase(),
             )
         viewModel = harness.viewModel
-        harness.inferenceOrchestrator.seedRequestedTurnKey(turnKey)
     }
 
     @Test
@@ -174,13 +173,4 @@ class ChatViewModelStopHappyPathTest {
             assertNull(viewModel.uiState.value.activeToolCallBanner)
         }
 
-    private fun com.browntowndev.enclave.feature.chat.delegates.InferenceOrchestrator.seedRequestedTurnKey(key: ActiveChatTurnKey?) {
-        val field =
-            com.browntowndev.enclave.feature.chat.delegates.InferenceOrchestrator::class.java
-                .getDeclaredField("_requestedTurnKey")
-        field.isAccessible = true
-        @Suppress("UNCHECKED_CAST")
-        val flow = field.get(this) as MutableStateFlow<ActiveChatTurnKey?>
-        flow.value = key
-    }
 }

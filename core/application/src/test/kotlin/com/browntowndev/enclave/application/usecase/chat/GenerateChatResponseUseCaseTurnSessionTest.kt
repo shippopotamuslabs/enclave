@@ -242,7 +242,6 @@ class GenerateChatResponseUseCaseTurnSessionTest {
             prompts: List<String>,
         ) = delegate.attachMedia(key, assistantMessageId, mediaUris, mediaIds, mediaTypes, prompts)
 
-        override suspend fun acknowledgeHandoff(key: ActiveChatTurnKey) = delegate.acknowledgeHandoff(key)
 
         override suspend fun clear(key: ActiveChatTurnKey) = delegate.clear(key)
 

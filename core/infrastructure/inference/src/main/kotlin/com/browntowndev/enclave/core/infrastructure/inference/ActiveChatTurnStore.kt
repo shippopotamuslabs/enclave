@@ -30,7 +30,10 @@ import javax.inject.Singleton
 @Singleton
 class ActiveChatTurnStore
     @Inject
-    constructor() : ActiveChatTurnSnapshotPort {
+    constructor(
+        private val loggingPort: com.browntowndev.enclave.core.logging.LoggingPort =
+            com.browntowndev.enclave.core.logging.NoOpLoggingPort,
+    ) : ActiveChatTurnSnapshotPort {
         private val entries = ConcurrentHashMap<ActiveChatTurnKey, Entry>()
         private val entryKeysVersion = MutableStateFlow(0)
         private val cleanupJobs = ConcurrentHashMap<ActiveChatTurnKey, Job>()
@@ -47,15 +50,26 @@ class ActiveChatTurnStore
         ) {
             val entry = entryFor(key)
             entry.mutex.withLock {
+                // E18 (ENC-1194 slice D): a late non-terminal publish for a
+                // terminal key is dropped and logged, never merged back.
+                if (entry.flow.value.isTerminalSnapshot() && !snapshot.isTerminalSnapshot()) {
+                    logDrop("publish", key, null)
+                    return@withLock
+                }
                 entry.flow.update { current ->
                     val mergedMessages = current?.messages?.toMutableMap() ?: mutableMapOf()
                     snapshot.messages.forEach { (id, newSnapshot) ->
                         val existingSnapshot = current?.messages?.get(id)
                         mergedMessages[id] =
-                            if (existingSnapshot == null) {
-                                newSnapshot
-                            } else {
-                                existingSnapshot.mergeWith(newSnapshot)
+                            when {
+                                existingSnapshot == null -> newSnapshot
+                                // A completed message never regresses to a live
+                                // snapshot from a late publish (council siblings
+                                // keep publishing whole-value snapshots).
+                                existingSnapshot.messageState == MessageState.COMPLETE &&
+                                    newSnapshot.messageState != MessageState.COMPLETE ->
+                                    existingSnapshot
+                                else -> existingSnapshot.mergeWith(newSnapshot)
                             }
                     }
                     snapshot.copy(messages = mergedMessages)
@@ -76,6 +90,10 @@ class ActiveChatTurnStore
 
             val entry = entries[key] ?: return
             entry.mutex.withLock {
+                if (entry.flow.value.isTerminalSnapshot()) {
+                    logDrop("markWebSearchSourcesExtracted", key, null)
+                    return@withLock
+                }
                 entry.flow.update { current ->
                     current?.copy(
                         messages =
@@ -103,6 +121,10 @@ class ActiveChatTurnStore
         ) {
             val entry = entryFor(key)
             entry.mutex.withLock {
+                if (isTerminalFor(entry.flow.value, assistantMessageId)) {
+                    logDrop("attachArtifact", key, assistantMessageId)
+                    return@withLock
+                }
                 entry.flow.update { current ->
                     val activeSnapshot = current ?: emptySnapshot(assistantMessageId)
                     activeSnapshot.copy(
@@ -129,6 +151,10 @@ class ActiveChatTurnStore
         ) {
             val entry = entryFor(key)
             entry.mutex.withLock {
+                if (isTerminalFor(entry.flow.value, assistantMessageId)) {
+                    logDrop("attachMedia", key, assistantMessageId)
+                    return@withLock
+                }
                 entry.flow.update { current ->
                     val activeSnapshot = current ?: emptySnapshot(assistantMessageId)
                     activeSnapshot.copy(
@@ -152,10 +178,6 @@ class ActiveChatTurnStore
                     )
                 }
             }
-        }
-
-        override suspend fun acknowledgeHandoff(key: ActiveChatTurnKey) {
-            cleanup.retire(key)
         }
 
         override suspend fun clear(key: ActiveChatTurnKey) {
@@ -194,6 +216,28 @@ class ActiveChatTurnStore
                 }.distinctUntilChanged()
 
         internal fun snapshotValue(key: ActiveChatTurnKey): AccumulatedMessages? = entries[key]?.flow?.value
+
+        // E18: out-of-band attaches after a terminal publish are dropped
+        // and logged; the closed transition table in TurnSession drops
+        // driver events the same way. A completed target message counts
+        // as terminal even while council siblings are still active.
+        private fun isTerminalFor(
+            snapshot: AccumulatedMessages?,
+            assistantMessageId: com.browntowndev.enclave.domain.model.chat.MessageId,
+        ): Boolean =
+            snapshot?.messages?.get(assistantMessageId)?.messageState == MessageState.COMPLETE
+
+        private fun logDrop(
+            op: String,
+            key: ActiveChatTurnKey,
+            assistantMessageId: com.browntowndev.enclave.domain.model.chat.MessageId?,
+        ) {
+            loggingPort.warning(
+                "ActiveChatTurnStore",
+                "dropped $op for terminal key chat=${key.chatId.value} " +
+                    "assistant=${key.assistantMessageId.value} target=${assistantMessageId?.value}",
+            )
+        }
 
         private fun entryFor(key: ActiveChatTurnKey): Entry {
             var created = false

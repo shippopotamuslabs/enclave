@@ -483,7 +483,6 @@ class GenerateChatResponseUseCaseBackgroundServicePersistenceTest {
             urls: List<String>,
         ) = Unit
 
-        override suspend fun acknowledgeHandoff(key: ActiveChatTurnKey) = Unit
 
         override suspend fun attachArtifact(
             key: ActiveChatTurnKey,
