@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.feature.chat.components.toolcalls
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,8 +17,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,18 +43,29 @@ internal fun ToolCallRawSection(
     val shapes = EnclaveThemeAccessor.shapes
     val typography = EnclaveThemeAccessor.spec.typography
     var isOpen by remember(card.callId) { mutableStateOf(initiallyOpen) }
-    // Toggle on its own full-width sunken block (ENC-1197 golden review):
-    // same surface treatment as the open ARGUMENTS / RESULT blocks below.
+    // Mockup pass (ENC-1197): full-width dark bar, terminal glyph left,
+    // disclosure chevron inside the bar (right when closed, down when open).
+    // The bar reads surfaceBase (darkest canvas role) with a hairline
+    // border so it stays delimited inside the card in both modes.
+    val barShape = RoundedCornerShape(shapes.smallCorner)
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(shapes.smallCorner))
-                .background(colors.surfaceSunken, RoundedCornerShape(shapes.smallCorner))
+                .clip(barShape)
+                .background(colors.surfaceBase, barShape)
+                .border(1.dp, colors.borderSubtle, barShape)
                 .clickable { isOpen = !isOpen }
                 .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Icon(
+            imageVector = Icons.Filled.Terminal,
+            contentDescription = null,
+            tint = colors.accent,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(modifier = Modifier.width(8.dp))
         Text(
             text = "Raw call",
             style = typography.labelMedium,
@@ -60,7 +73,7 @@ internal fun ToolCallRawSection(
             modifier = Modifier.weight(1f),
         )
         Icon(
-            imageVector = if (isOpen) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+            imageVector = if (isOpen) Icons.Filled.ExpandMore else Icons.AutoMirrored.Filled.KeyboardArrowRight,
             contentDescription = if (isOpen) "Hide raw call" else "Show raw call",
             tint = colors.textMuted,
             modifier = Modifier.size(18.dp),
@@ -68,12 +81,12 @@ internal fun ToolCallRawSection(
     }
     if (isOpen) {
         Spacer(modifier = Modifier.height(8.dp))
-        ToolCallSectionLabel(text = "ARGUMENTS")
+        ToolCallSectionLabel(text = "Arguments")
         Spacer(modifier = Modifier.height(4.dp))
         ToolCallRawBlock(text = card.argumentsJson, truncated = card.argumentsTruncated)
         card.resultJson?.let { result ->
             Spacer(modifier = Modifier.height(8.dp))
-            ToolCallSectionLabel(text = "RESULT")
+            ToolCallSectionLabel(text = "Result")
             Spacer(modifier = Modifier.height(4.dp))
             ToolCallRawBlock(text = result, truncated = card.resultTruncated)
         }
@@ -107,7 +120,7 @@ internal fun ToolCallRawBlock(
     }
 }
 
-/** Muted uppercase section label shared by the sheet cards (ENC-1197 chomp fix). */
+/** Muted sentence-case section label shared by the sheet cards (ENC-1197 mockup pass). */
 @Composable
 internal fun ToolCallSectionLabel(text: String) {
     Text(

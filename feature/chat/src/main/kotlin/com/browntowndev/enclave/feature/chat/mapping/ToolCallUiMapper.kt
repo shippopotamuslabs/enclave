@@ -63,7 +63,15 @@ object ToolCallUiMapper {
                 resultJson = record.resultJson,
                 detailJson = record.detailJson,
             )
-        val rows = detail.rows.map { ToolCallDetailRowUi(title = it.title, subtitle = it.subtitle) }
+        val rows =
+            detail.rows.map { row ->
+                ToolCallDetailRowUi(
+                    title = row.title,
+                    subtitle = row.subtitle,
+                    titleLabel = row.titleLabel?.let { fieldLabel(it) },
+                    valueLabel = row.valueLabel?.let { fieldLabel(it) },
+                )
+            }
         val failureText = record.failureMessage?.takeIf { it.isNotBlank() }
         val fieldCap = if (failureText != null) MAX_DETAIL_FIELDS - 1 else MAX_DETAIL_FIELDS
         val fields =
@@ -83,6 +91,7 @@ object ToolCallUiMapper {
             status = status,
             summary = record.summary?.takeIf { it.isNotBlank() } ?: visual.title,
             durationText = if (status == ToolCallStatusUi.RUNNING) null else formatToolDuration(record.durationMs),
+            durationMs = if (status == ToolCallStatusUi.RUNNING) null else record.durationMs,
             fields = fields,
             rows = rows,
             previewText = detail.previewText,

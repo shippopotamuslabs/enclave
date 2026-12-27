@@ -12,10 +12,17 @@ data class ToolCallDetailField(
     val value: String,
 )
 
-/** One result-list row parsed from a tool-call detail payload (ENC-1197). */
+/**
+ * One result-list row parsed from a tool-call detail payload (ENC-1197).
+ * [titleLabel] / [valueLabel] carry the tabular source keys (ENC-1197
+ * mockup pass) so the sheet can head a two-column output table; detail
+ * rows leave them null.
+ */
 data class ToolCallDetailRow(
     val title: String,
     val subtitle: String? = null,
+    val titleLabel: String? = null,
+    val valueLabel: String? = null,
 )
 
 /** Structured expanded detail for one tool call (ENC-1197): fields, result rows, extract preview. */
@@ -106,7 +113,12 @@ object ToolCallDetailParser {
                     primitives.getOrNull(1)?.let { (key, value) ->
                         if (key == "url") ToolJsonHelpers.hostOf(value) else value.bounded()
                     }
-                ToolCallDetailRow(title = title, subtitle = subtitle)
+                ToolCallDetailRow(
+                    title = title,
+                    subtitle = subtitle,
+                    titleLabel = primitives.firstOrNull()?.first,
+                    valueLabel = primitives.getOrNull(1)?.first,
+                )
             }
         }
     }

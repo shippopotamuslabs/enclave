@@ -31,6 +31,8 @@ class ToolCallDetailParserTest {
             )
         assertEquals(listOf("a.txt", "b.txt"), detail.rows.map { it.title })
         assertEquals("12", detail.rows[0].subtitle)
+        assertEquals("name", detail.rows[0].titleLabel)
+        assertEquals("size", detail.rows[0].valueLabel)
     }
 
     @Test

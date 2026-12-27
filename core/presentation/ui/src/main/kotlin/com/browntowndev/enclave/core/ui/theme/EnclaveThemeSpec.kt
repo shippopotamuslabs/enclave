@@ -359,7 +359,7 @@ data class EnclaveTypography(
     val toolCallDuration: TextStyle
         get() = labelSmall.copy(fontFeatureSettings = "tnum")
 
-    /** Tool-call expanded field label (ENC-1197): labelSmall role; text ships uppercase. */
+    /** Tool-call expanded field label (ENC-1197): labelSmall role; text ships sentence-case. */
     val toolCallFieldLabel: TextStyle
         get() = labelSmall
 

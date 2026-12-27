@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.feature.chat.components.toolcalls
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,8 +17,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -30,15 +31,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomSheet
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.chat.ToolCallCardUi
-import com.browntowndev.enclave.feature.chat.ToolCallStatusUi
+import com.browntowndev.enclave.feature.chat.ToolCallDetailRowUi
 import com.browntowndev.enclave.feature.chat.TranscriptSegmentUi
+import com.browntowndev.enclave.feature.chat.mapping.ToolCallUiMapper
 
 /** Accordion step (ENC-1197): tapping the expanded card collapses it; tapping another expands only that one. */
 internal fun nextExpandedCallId(
@@ -46,9 +48,43 @@ internal fun nextExpandedCallId(
     tappedCallId: String,
 ): String? = if (currentCallId == tappedCallId) null else tappedCallId
 
-/** Wave count subtext for the sheet header (ENC-1197). */
-internal fun toolWaveCountText(callCount: Int): String =
-    if (callCount == 1) "1 tool call" else "$callCount tool calls"
+/**
+ * Sheet header subtext (ENC-1197 mockup pass): "This turn - N calls -
+ * Xs total". The total segment drops when no call carries a duration
+ * (for example a still-running wave).
+ */
+internal fun toolWaveHeaderSubtitle(calls: List<ToolCallCardUi>): String {
+    val noun = if (calls.size == 1) "call" else "calls"
+    val head = "This turn - ${calls.size} $noun"
+    val totalMs = calls.mapNotNull { it.durationMs }.takeIf { it.isNotEmpty() }?.sum()
+    val total = totalMs?.let { ToolCallUiMapper.formatToolDuration(it) }
+    return if (total == null) head else "$head - $total total"
+}
+
+/** True when [subtitle] reads as a bare host (no spaces, contains a dot). */
+internal fun isDomainLike(subtitle: String?): Boolean =
+    subtitle != null && subtitle.contains('.') && subtitle.none { it.isWhitespace() }
+
+/**
+ * Square-avatar initials for a result row (ENC-1197 mockup pass):
+ * presentation-only, derived from the row's own text — the first two
+ * letters of a domain's first label, else the first letters of the
+ * title's first two words.
+ */
+internal fun toolRowInitials(
+    title: String,
+    subtitle: String?,
+): String {
+    val host = subtitle
+    if (host != null && isDomainLike(host)) {
+        return host.substringBefore('.').take(2).uppercase()
+    }
+    val initials =
+        title.split(Regex("\\s+")).mapNotNull { word ->
+            word.firstOrNull()?.uppercaseChar()
+        }.take(2)
+    return initials.joinToString("").ifBlank { "?" }
+}
 
 /**
  * Bottom sheet for one tool-call wave (ENC-1197): 24dp top corners via the
@@ -99,7 +135,7 @@ internal fun ToolCallsSheetContent(
                     color = EnclaveThemeAccessor.colors.textPrimary,
                 )
                 Text(
-                    text = toolWaveCountText(wave.calls.size),
+                    text = toolWaveHeaderSubtitle(wave.calls),
                     style = EnclaveThemeAccessor.spec.typography.bodySmall,
                     color = EnclaveThemeAccessor.colors.textMuted,
                 )
@@ -190,13 +226,7 @@ private fun ToolCallCardHeader(
         }
         Spacer(modifier = Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = card.title,
-                style = EnclaveThemeAccessor.spec.typography.toolCallCardTitle,
-                color = colors.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            ToolCallCardTitleLine(card = card)
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = card.summary,
@@ -207,10 +237,17 @@ private fun ToolCallCardHeader(
             )
         }
         Spacer(modifier = Modifier.width(8.dp))
-        ToolCallCardTrailing(card = card)
-        Spacer(modifier = Modifier.width(4.dp))
+        card.durationText?.let { duration ->
+            Text(
+                text = duration,
+                style = EnclaveThemeAccessor.spec.typography.toolCallDuration,
+                color = colors.textMuted,
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+        }
+        // Mockup grammar (ENC-1197): chevron-down expanded, chevron-right collapsed.
         Icon(
-            imageVector = if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+            imageVector = if (isExpanded) Icons.Filled.ExpandMore else Icons.AutoMirrored.Filled.KeyboardArrowRight,
             contentDescription = if (isExpanded) "Collapse tool call" else "Expand tool call",
             tint = colors.textMuted,
             modifier = Modifier.size(18.dp),
@@ -218,106 +255,29 @@ private fun ToolCallCardHeader(
     }
 }
 
+/** Title line (ENC-1197 mockup pass): bold title with the status pill beside it. */
 @Composable
-private fun ToolCallCardTrailing(card: ToolCallCardUi) {
+private fun ToolCallCardTitleLine(card: ToolCallCardUi) {
     val colors = EnclaveThemeAccessor.colors
-    Column(horizontalAlignment = Alignment.End) {
-        ToolCallStatusChip(status = card.status)
-        card.durationText?.let { duration ->
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = duration,
-                style = EnclaveThemeAccessor.spec.typography.toolCallDuration,
-                color = colors.textMuted,
-            )
-        }
-    }
-}
-
-/**
- * Expanded detail (ENC-1197 golden review): fields, result rows, and the
- * extract preview group on one sunken sub-surface inside the card
- * (`surfaceSunken`), so the card reads card → detail panel → raw block.
- * The Raw toggle sits below the panel on its own sunken block.
- */
-@Composable
-private fun ToolCallCardExpandedDetail(
-    card: ToolCallCardUi,
-    rawInitiallyOpen: Boolean,
-) {
-    val colors = EnclaveThemeAccessor.colors
-    val shapes = EnclaveThemeAccessor.shapes
-    val typography = EnclaveThemeAccessor.spec.typography
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Spacer(modifier = Modifier.height(12.dp))
-        if (card.fields.isNotEmpty() || card.rows.isNotEmpty() || card.previewText != null) {
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(shapes.smallCorner))
-                        .background(colors.surfaceSunken, RoundedCornerShape(shapes.smallCorner))
-                        .padding(12.dp),
-            ) {
-                card.fields.forEach { field ->
-                    ToolCallSectionLabel(text = field.label.uppercase())
-                    Text(
-                        text = field.value,
-                        style = typography.toolCallFieldValue,
-                        color = colors.textPrimary,
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                }
-                ToolCallCardRows(card = card)
-                ToolCallCardPreview(card = card)
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-        }
-        ToolCallRawSection(card = card, initiallyOpen = rawInitiallyOpen)
-    }
-}
-
-/** Each result is its own row on the sunken panel: title primary, domain muted below it. */
-@Composable
-private fun ToolCallCardRows(card: ToolCallCardUi) {
-    if (card.rows.isEmpty()) return
-    val colors = EnclaveThemeAccessor.colors
-    val typography = EnclaveThemeAccessor.spec.typography
-    ToolCallSectionLabel(text = "RESULTS")
-    Spacer(modifier = Modifier.height(4.dp))
-    card.rows.forEachIndexed { index, row ->
-        if (index > 0) Spacer(modifier = Modifier.height(8.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
-            text = row.title,
-            style = typography.toolCallFieldValue,
+            text = card.title,
+            style = EnclaveThemeAccessor.spec.typography.toolCallCardTitle,
             color = colors.textPrimary,
-            maxLines = 2,
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
         )
-        row.subtitle?.let { subtitle ->
-            Text(
-                text = subtitle,
-                style = typography.bodySmall,
-                color = colors.textMuted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        Spacer(modifier = Modifier.width(8.dp))
+        ToolCallStatusChip(status = card.status)
     }
-    Spacer(modifier = Modifier.height(8.dp))
 }
 
-@Composable
-private fun ToolCallCardPreview(card: ToolCallCardUi) {
-    val preview = card.previewText ?: return
-    val colors = EnclaveThemeAccessor.colors
-    val typography = EnclaveThemeAccessor.spec.typography
-    ToolCallSectionLabel(text = "PREVIEW")
-    Spacer(modifier = Modifier.height(4.dp))
-    Text(
-        text = preview,
-        style = typography.bodySmall,
-        color = colors.textPrimary,
-    )
-}
+/** Section label for the preview box (ENC-1197 mockup pass). */
+internal fun toolPreviewLabel(toolName: String): String =
+    when {
+        toolName.contains("artifact") -> "Document preview"
+        toolName == "web_extract" -> "Extract"
+        else -> "Preview"
+    }
 

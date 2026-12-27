@@ -31,9 +31,11 @@ internal fun ToolCallStatusChip(status: ToolCallStatusUi) {
             label = "Running"
         }
         ToolCallStatusUi.COMPLETED -> {
-            background = colors.surfaceSunken
-            foreground = colors.textPrimary
-            label = "Completed"
+            // Mockup pass (ENC-1197): green "Done" pill at tint alpha of the
+            // semantic success role, success role as the label color.
+            background = colors.success.copy(alpha = 0.16f)
+            foreground = colors.success
+            label = "Done"
         }
         ToolCallStatusUi.FAILED -> {
             background = MaterialTheme.colorScheme.errorContainer

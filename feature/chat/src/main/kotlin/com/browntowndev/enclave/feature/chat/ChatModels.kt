@@ -144,11 +144,17 @@ data class ToolCallDetailFieldUi(
     val value: String,
 )
 
-/** One list row inside a tool-call card detail (ENC-1197), e.g. a web result title and domain. */
+/**
+ * One list row inside a tool-call card detail (ENC-1197), e.g. a web result
+ * title and domain. [titleLabel] / [valueLabel] sentence-case the tabular
+ * source keys for the output-table header (ENC-1197 mockup pass).
+ */
 @Immutable
 data class ToolCallDetailRowUi(
     val title: String,
     val subtitle: String? = null,
+    val titleLabel: String? = null,
+    val valueLabel: String? = null,
 )
 
 /**
@@ -166,6 +172,8 @@ data class ToolCallCardUi(
     val status: ToolCallStatusUi,
     val summary: String,
     val durationText: String? = null,
+    /** Raw duration so the sheet header can total the wave (ENC-1197 mockup pass). */
+    val durationMs: Long? = null,
     val fields: List<ToolCallDetailFieldUi> = emptyList(),
     val rows: List<ToolCallDetailRowUi> = emptyList(),
     val previewText: String? = null,
