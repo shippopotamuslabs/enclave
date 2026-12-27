@@ -469,6 +469,7 @@ enum class EnabledModelsSourceTabUi(
     ENCLAVE_CLOUD("Enclave Cloud"),
     BYOK("BYOK"),
     LOCAL("Local"),
+    MEDIA("Media"),
 }
 
 /** Enabled Models section state (ENC-644, ENC-1081). [models] is already filtered and sorted. */
@@ -501,6 +502,12 @@ data class EnabledModelsUiState(
     val byokTotalCount: Int = 0,
     val localEnabledCount: Int = 0,
     val localTotalCount: Int = 0,
+    /** Provided media (live Fal catalog) rows (ENC-1158); [EnabledModelUi.id] is the Fal model id. */
+    val mediaModels: List<EnabledModelUi> = emptyList(),
+    val mediaEnabledCount: Int = 0,
+    val mediaTotalCount: Int = 0,
+    /** Fal catalog load state for the Media tab (ENC-1158). */
+    val mediaCatalogStatus: EnabledModelsCatalogStatusUi = EnabledModelsCatalogStatusUi.LOADING,
 )
 
 @Immutable

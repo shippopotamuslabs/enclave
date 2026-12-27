@@ -95,6 +95,9 @@ private class StubSettingsAssignmentUseCases : SettingsAssignmentUseCases {
     override val setByokModelEnabled: SetByokModelEnabledUseCase get() = unused()
     override val observeLocalEnabledModels: ObserveLocalEnabledModelsUseCase get() = unused()
     override val setLocalModelEnabled: SetLocalModelEnabledUseCase get() = unused()
+    override val observeProvidedMediaEnabledModels: ObserveProvidedMediaEnabledModelsUseCase get() = unused()
+    override val setProvidedMediaModelEnabled: SetProvidedMediaModelEnabledUseCase get() = unused()
+    override val observeProvidedMediaCatalog: ObserveProvidedMediaCatalogUseCase get() = unused()
 }
 
 private class StubSettingsDeletionUseCases : SettingsDeletionUseCases {
