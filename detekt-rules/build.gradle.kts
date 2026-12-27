@@ -9,6 +9,17 @@ val architectureTest = sourceSets.create("architectureTest") {
     kotlin.srcDir("src/architectureTest/kotlin")
 }
 
+// ENC-1173: architecture tests read the single-source application-class
+// module list from main (EnclavePathFilters.APPLICATION_CLASS_MODULE_DIRS).
+// Associate the architectureTest compilation with main as a friend so it
+// can see main's internal declarations (as the test compilation already
+// does by default), instead of widening visibility or hand-building
+// classpaths.
+val kotlinJvm = the<org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension>()
+kotlinJvm.target.compilations
+    .getByName("architectureTest")
+    .associateWith(kotlinJvm.target.compilations.getByName("main"))
+
 val architectureTestImplementation: Configuration = configurations.getByName("architectureTestImplementation")
 val architectureTestRuntimeOnly: Configuration = configurations.getByName("architectureTestRuntimeOnly")
 

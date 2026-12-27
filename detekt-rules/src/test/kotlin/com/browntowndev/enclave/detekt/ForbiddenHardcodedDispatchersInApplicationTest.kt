@@ -24,6 +24,18 @@ class ForbiddenHardcodedDispatchersInApplicationTest {
     }
 
     @Test
+    fun dispatchers_flagsIoInTelemetryGateMain() {
+        val findings =
+            findings(
+                "core/telemetry-gate/src/main/kotlin/Probe.kt",
+                """
+                suspend fun f() { withContext(Dispatchers.IO) { } }
+                """.trimIndent(),
+            )
+        assertEquals(1, findings)
+    }
+
+    @Test
     fun dispatchers_flagsDefaultInDomainMain() {
         val findings =
             findings(

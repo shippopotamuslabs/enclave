@@ -60,6 +60,7 @@ include(":local-image-gen-android")
 // Domain/application are the true layers; everything under
 // infrastructure/ implements application ports and is wired in :app.
 include(":core:domain")
+include(":core:telemetry-gate")
 include(":core:application")
 include(":core:infrastructure:data")
 include(":core:infrastructure:inference")

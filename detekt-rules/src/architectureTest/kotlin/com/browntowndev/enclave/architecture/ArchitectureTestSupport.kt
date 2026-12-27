@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.architecture
 
+import com.browntowndev.enclave.detekt.EnclavePathFilters
 import com.lemonappdev.konsist.api.Konsist
 import com.lemonappdev.konsist.api.container.KoScope
 import com.lemonappdev.konsist.api.declaration.KoFileDeclaration
@@ -23,6 +24,51 @@ internal object ArchitectureTestSupport {
         val localNameToFqName: Map<String, String>,
         val wildcardPackages: Set<String>,
     )
+
+    /**
+     * Application-class module directories (ENC-1173):
+     * `:core:application` plus `:core:telemetry-gate`, which holds
+     * application-class code (packages unchanged). Points at the
+     * single-source list in `EnclavePathFilters.APPLICATION_CLASS_MODULE_DIRS`;
+     * gates that scope to application-class sources load it through
+     * [loadModuleScopes].
+     */
+    val APPLICATION_CLASS_MODULES: List<String> = EnclavePathFilters.APPLICATION_CLASS_MODULE_DIRS
+
+    /**
+     * Gradle-style label for [APPLICATION_CLASS_MODULES], derived from
+     * that list so assertion messages name the modules from the single
+     * source: `:core:application plus :core:telemetry-gate` today.
+     */
+    val APPLICATION_CLASS_MODULE_LABEL: String =
+        APPLICATION_CLASS_MODULES.joinToString(separator = " plus ") { moduleDir ->
+            ":${moduleDir.replace('/', ':')}"
+        }
+
+    /**
+     * The union of the scopes of [modules], built on
+     * [moduleSourceDirs] plus [loadScopes]; [loadModuleScope] delegates
+     * here with a singleton list. An empty module list fails a
+     * [require], and each module must contribute at least one source
+     * directory: a missing or renamed module directory fails loudly
+     * per module.
+     */
+    fun loadModuleScopes(
+        modules: List<String>,
+        includeTestSources: Boolean,
+    ): KoScope {
+        require(modules.isNotEmpty()) { "No modules given for module scopes" }
+        val root = repoRoot()
+        val dirs =
+            modules.flatMap { moduleDir ->
+                val moduleDirs = moduleSourceDirs(root, moduleDir, includeTestSources)
+                require(moduleDirs.isNotEmpty()) {
+                    "No source directories found for module $moduleDir under ${root.absolutePath}"
+                }
+                moduleDirs
+            }
+        return loadScopes(dirs)
+    }
 
     fun repoRoot(): File = File(System.getProperty("enclave.repoRoot") ?: ".").absoluteFile
 
@@ -162,12 +208,7 @@ internal object ArchitectureTestSupport {
     fun loadModuleScope(
         moduleDir: String,
         includeTestSources: Boolean = true,
-    ): KoScope {
-        val root = repoRoot()
-        val dirs = moduleSourceDirs(root, moduleDir, includeTestSources)
-        require(dirs.isNotEmpty()) { "No source directories found for module $moduleDir under ${root.absolutePath}" }
-        return loadScopes(dirs)
-    }
+    ): KoScope = loadModuleScopes(listOf(moduleDir), includeTestSources)
 
     /** Text of a repo-relative file, with existence checked. */
     fun repoFileText(repoRelativePath: String): String {
