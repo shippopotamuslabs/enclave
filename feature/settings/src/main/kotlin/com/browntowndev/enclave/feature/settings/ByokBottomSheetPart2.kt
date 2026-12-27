@@ -90,11 +90,14 @@ internal fun ByokDeleteConfirmationDialog(byokDeleteConfirmationDialogArgs: Byok
     )
 }
 
+// ENC-943 (LongParameterList, 6 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+@Suppress("LongParameterList")
 @Composable
 internal fun ByokAssetListView(
     apiModels: List<ApiModelAssetUi>,
     onDismiss: () -> Unit,
     onSelectAsset: (ApiModelAssetUi) -> Unit,
+    onEditAsset: (ApiModelAssetUi) -> Unit,
     onRequestDeleteAsset: (ApiModelAssetUi) -> Unit,
     onAddAsset: () -> Unit,
 ) {
@@ -127,6 +130,14 @@ internal fun ByokAssetListView(
                         title = asset.displayName,
                         subtitle = subtitle,
                         onClick = { onSelectAsset(asset) },
+                        trailingContent = {
+                            ByokProviderOverflowMenu(
+                                asset = asset,
+                                contentDescription = "Provider options",
+                                onEditAsset = { onEditAsset(asset) },
+                                onRequestDeleteAsset = onRequestDeleteAsset,
+                            )
+                        },
                     )
                 }
             }
@@ -157,8 +168,6 @@ internal fun ByokConfigListView(
 ) {
     val presetSubtitle = byokPresetSubtitle(asset)
 
-    var menuExpanded by remember { mutableStateOf(false) }
-
     Column(modifier = Modifier.fillMaxWidth()) {
         EnclaveSheetHeader(
             title = asset.displayName,
@@ -166,10 +175,9 @@ internal fun ByokConfigListView(
             onDismiss = onDismiss,
             onBackClick = onBack,
             trailingContent = {
-                ByokConfigTrailingMenu(
+                ByokProviderOverflowMenu(
                     asset = asset,
-                    menuExpanded = menuExpanded,
-                    onMenuExpandedChange = { menuExpanded = it },
+                    contentDescription = "Options",
                     onEditAsset = onEditAsset,
                     onRequestDeleteAsset = onRequestDeleteAsset,
                 )
@@ -199,29 +207,30 @@ private fun byokPresetSubtitle(asset: ApiModelAssetUi): String =
     }
 
 @Composable
-private fun ByokConfigTrailingMenu(
+private fun ByokProviderOverflowMenu(
     asset: ApiModelAssetUi,
-    menuExpanded: Boolean,
-    onMenuExpandedChange: (Boolean) -> Unit,
+    contentDescription: String,
     onEditAsset: () -> Unit,
     onRequestDeleteAsset: (ApiModelAssetUi) -> Unit,
 ) {
+    var menuExpanded by remember { mutableStateOf(false) }
+
     Box {
         EnclaveIconButton(
-            onClick = { onMenuExpandedChange(true) },
+            onClick = { menuExpanded = true },
             icon = Icons.Default.MoreVert,
-            contentDescription = "Options",
+            contentDescription = contentDescription,
         )
         DropdownMenu(
             expanded = menuExpanded,
-            onDismissRequest = { onMenuExpandedChange(false) },
+            onDismissRequest = { menuExpanded = false },
             modifier = Modifier.enclaveMenuSurface(),
         ) {
             DropdownMenuItem(
                 text = { Text("Edit") },
                 leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
                 onClick = {
-                    onMenuExpandedChange(false)
+                    menuExpanded = false
                     onEditAsset()
                 },
             )
@@ -229,7 +238,7 @@ private fun ByokConfigTrailingMenu(
                 text = { Text("Delete") },
                 leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
                 onClick = {
-                    onMenuExpandedChange(false)
+                    menuExpanded = false
                     onRequestDeleteAsset(asset)
                 },
             )

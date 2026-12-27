@@ -214,6 +214,13 @@ private fun ByokAssetBranch(
         apiModels = uiState.apiProvidersSheet.assets,
         onDismiss = callbacks.onDismiss,
         onSelectAsset = { asset -> callbacks.onSelectApiModelAsset(asset) },
+        onEditAsset = { asset ->
+            callbacks.hideAndNavigate {
+                callbacks.onSelectApiModelAsset(asset)
+                callbacks.onSelectApiModelConfig(null)
+                callbacks.onNavigateToByokConfigure()
+            }
+        },
         onRequestDeleteAsset = { asset ->
             callbacks.onRequestDeleteTarget(ByokDeleteTarget.Asset.fromUiAsset(asset))
         },
