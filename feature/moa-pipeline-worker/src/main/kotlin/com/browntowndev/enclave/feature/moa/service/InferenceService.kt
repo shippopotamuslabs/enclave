@@ -9,8 +9,11 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.IBinder
 import androidx.annotation.VisibleForTesting
-import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressPersister
-import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressSession
+import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
+import com.browntowndev.enclave.application.usecase.chat.TurnSession
+import com.browntowndev.enclave.application.usecase.chat.TurnSessionFactory
+import com.browntowndev.enclave.application.usecase.chat.TurnSessionRegistry
+import com.browntowndev.enclave.application.usecase.inference.CouncilPipelineStepSupport
 import com.browntowndev.enclave.application.usecase.inference.InferenceEventBus
 import com.browntowndev.enclave.application.usecase.inference.RestorePipelineStateUseCase
 import com.browntowndev.enclave.core.logging.LoggingPort
@@ -28,11 +31,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 /**
@@ -80,7 +81,10 @@ class InferenceService : Service() {
     lateinit var inferenceEventBus: InferenceEventBus
 
     @Inject
-    lateinit var chatGenerationProgressPersister: ChatGenerationProgressPersister
+    lateinit var turnSessionFactory: TurnSessionFactory
+
+    @Inject
+    lateinit var turnSessionRegistry: TurnSessionRegistry
 
     @Inject
     lateinit var restorePipelineStateUseCase: RestorePipelineStateUseCase
@@ -205,24 +209,32 @@ class InferenceService : Service() {
         initialStep: PipelineStep,
         userMessageId: String?,
         assistantMessageId: String?,
-        block: suspend (ChatGenerationProgressSession?) -> Unit,
+        block: suspend (TurnSession?) -> Unit,
     ) {
         currentJob?.cancel()
         startPipelineForeground(initialStep, hasMoreSteps = initialStep.next() != null)
         isRunning = true
         currentChatId = chatId
 
-        val persistenceSession = startPipelineSession(chatId, userMessageId, assistantMessageId)
+        val turnSession = startPipelineSession(chatId, userMessageId, assistantMessageId, initialStep)
 
         val pipelineJob =
             serviceScope.launch {
                 try {
-                    block(persistenceSession)
+                    // TurnSession.execute is the sole terminal owner: a
+                    // driver failure settles Failed (classified), and
+                    // cancellation settles Cancelled with persist inside
+                    // the execute settle, so no cleanup flush runs here.
+                    if (turnSession != null) {
+                        turnSessionRegistry.runRegistered(turnSession) { block(turnSession) }
+                    } else {
+                        block(null)
+                    }
                 } catch (e: CancellationException) {
-                    handlePipelineCancellation(chatId, persistenceSession)
+                    handlePipelineCancellation(chatId)
                     throw e
                 } catch (e: Exception) {
-                    handlePipelineFailure(chatId, e, persistenceSession)
+                    handlePipelineFailure(chatId, e)
                 } finally {
                     if (currentJob === this@launch) {
                         currentJob = null
@@ -240,51 +252,38 @@ class InferenceService : Service() {
         chatId: String,
         userMessageId: String?,
         assistantMessageId: String?,
-    ): ChatGenerationProgressSession? =
+        initialStep: PipelineStep,
+    ): TurnSession? =
         if (!userMessageId.isNullOrBlank() && !assistantMessageId.isNullOrBlank()) {
-            chatGenerationProgressPersister.startSession(
+            turnSessionFactory.start(
                 mode = Mode.COUNCIL,
-                chatId = ChatId(chatId),
+                key = ActiveChatTurnKey(ChatId(chatId), MessageId(assistantMessageId)),
                 userMessageId = MessageId(userMessageId),
-                assistantMessageId = MessageId(assistantMessageId),
+                primaryModelType = CouncilPipelineStepSupport.getModelTypeForStep(initialStep),
             )
         } else {
             null
         }
 
-    private suspend fun handlePipelineCancellation(
-        chatId: String,
-        persistenceSession: ChatGenerationProgressSession?,
-    ) {
+    private fun handlePipelineCancellation(chatId: String) {
+        // The execute settle already persisted the Cancelled terminal;
+        // nothing remains to flush for this chat.
         logger.info(TAG, "Pipeline cancelled for chat: $chatId")
-        withContext(NonCancellable) {
-            // Cleanup persist must never double-fault and mask
-            // the cancellation being handled.
-            try {
-                persistenceSession?.flush(markIncompleteAsCancelled = true)
-            } catch (persistError: Error) {
-                logger.error(TAG, "Cleanup persist failed with system error", persistError)
-            }
-        }
     }
 
     private suspend fun handlePipelineFailure(
         chatId: String,
         e: Exception,
-        persistenceSession: ChatGenerationProgressSession?,
     ) {
         logger.error(TAG, "Pipeline error for chat $chatId: ${e.message}", e)
+        // The execute settle already persisted the Failed terminal for
+        // every active message; the bus copy only feeds pipeline UI.
         val failedState =
             MessageGenerationState.Failed(
                 e,
                 ModelType.MAIN,
             )
         inferenceEventBus.emitPipelineState(chatId, failedState)
-        try {
-            persistenceSession?.applyState(failedState)
-        } catch (persistError: Error) {
-            logger.error(TAG, "Failure persist failed with system error", persistError)
-        }
     }
 
     override fun onDestroy() {
@@ -316,7 +315,7 @@ class InferenceService : Service() {
     private suspend fun executePipeline(
         chatId: String,
         initialState: PipelineState,
-        persistenceSession: ChatGenerationProgressSession?,
+        turnSession: TurnSession?,
         seatOverrides: Map<ModelType, com.browntowndev.enclave.domain.model.chat.ChatModelOverride> = emptyMap(),
     ) {
         val powerManager = getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager
@@ -324,7 +323,7 @@ class InferenceService : Service() {
             executeCouncilPipelineUseCase(
                 chatId = chatId,
                 initialState = initialState,
-                persistenceSession = persistenceSession,
+                turnSession = turnSession,
                 onStepProgress = { step, hasMoreSteps ->
                     updateProgressNotification(step, hasMoreSteps)
                 },

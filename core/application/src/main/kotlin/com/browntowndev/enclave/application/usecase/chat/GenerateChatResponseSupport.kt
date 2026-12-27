@@ -79,8 +79,3 @@ internal fun overrideTelemetryState(
         modelType = ModelType.DEFAULT,
     )
 
-internal fun shouldSkipFinalPersistenceForBackgroundCancellation(
-    mode: Mode,
-    backgroundInferenceEnabled: Boolean,
-    terminalSeen: Boolean,
-): Boolean = mode == Mode.COUNCIL || (backgroundInferenceEnabled && !terminalSeen)

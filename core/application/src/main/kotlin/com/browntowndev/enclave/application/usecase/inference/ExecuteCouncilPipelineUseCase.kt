@@ -10,7 +10,7 @@ import com.browntowndev.enclave.domain.model.inference.PipelineStep
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.application.port.inference.InferenceFactoryPort
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
-import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressSession
+import com.browntowndev.enclave.application.usecase.chat.TurnSession
 import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
 
@@ -49,7 +49,7 @@ class ExecuteCouncilPipelineUseCase
         suspend operator fun invoke(
             chatId: String,
             initialState: PipelineState,
-            persistenceSession: ChatGenerationProgressSession?,
+            turnSession: TurnSession?,
             onStepProgress: suspend (
                 step: PipelineStep,
                 hasMoreSteps: Boolean,
@@ -60,7 +60,7 @@ class ExecuteCouncilPipelineUseCase
             runCouncilPipelineLoop(
                 chatId = chatId,
                 initialState = initialState,
-                persistenceSession = persistenceSession,
+                turnSession = turnSession,
                 onStepProgress = onStepProgress,
                 onThermalCheck = onThermalCheck,
                 seatOverrides = seatOverrides,
@@ -71,7 +71,7 @@ class ExecuteCouncilPipelineUseCase
         private suspend fun runCouncilPipelineLoop(
             chatId: String,
             initialState: PipelineState,
-            persistenceSession: ChatGenerationProgressSession?,
+            turnSession: TurnSession?,
             onStepProgress: suspend (
                 step: PipelineStep,
                 hasMoreSteps: Boolean,
@@ -91,7 +91,7 @@ class ExecuteCouncilPipelineUseCase
                 emitPipelineState(
                     chatId = chatId,
                     state = MessageGenerationState.Processing(modelType),
-                    persistenceSession = persistenceSession,
+                    turnSession = turnSession,
                 )
 
                 val maxTokensOverride =
@@ -111,7 +111,7 @@ class ExecuteCouncilPipelineUseCase
                                 maxTokensOverride = maxTokensOverride,
                                 onThermalCheck = onThermalCheck,
                             ),
-                        persistenceSession = persistenceSession,
+                        turnSession = turnSession,
                         seatOverride = seatOverrides[modelType],
                     ) ?: return currentState
 
@@ -123,7 +123,7 @@ class ExecuteCouncilPipelineUseCase
                     result = result,
                     currentStep = currentStep,
                     modelType = modelType,
-                    persistenceSession = persistenceSession,
+                    turnSession = turnSession,
                     seatOverride = seatOverrides[modelType],
                 )
 
@@ -131,7 +131,7 @@ class ExecuteCouncilPipelineUseCase
                     emitPipelineState(
                         chatId = chatId,
                         state = MessageGenerationState.Finished(modelType),
-                        persistenceSession = persistenceSession,
+                        turnSession = turnSession,
                     )
                     clearPipelineStateUseCase(chatId)
                     return currentState
@@ -150,7 +150,7 @@ class ExecuteCouncilPipelineUseCase
             result: String,
             currentStep: PipelineStep,
             modelType: ModelType,
-            persistenceSession: ChatGenerationProgressSession?,
+            turnSession: TurnSession?,
             seatOverride: ChatModelOverride?,
         ) {
             emitPipelineState(
@@ -167,7 +167,7 @@ class ExecuteCouncilPipelineUseCase
                         modelType = modelType,
                         stepType = currentStep,
                     ),
-                persistenceSession = persistenceSession,
+                turnSession = turnSession,
             )
         }
 
@@ -175,13 +175,14 @@ class ExecuteCouncilPipelineUseCase
             call: PipelineStepCall,
             modelType: ModelType,
             runtime: PipelineStepRuntime,
-            persistenceSession: ChatGenerationProgressSession?,
+            turnSession: TurnSession?,
             seatOverride: ChatModelOverride?,
         ): String? =
             try {
                 executeStepForPipeline(
                     call = call,
                     runtime = runtime,
+                    turnSession = turnSession,
                     seatOverride = seatOverride,
                 )
             } catch (e: CancellationException) {
@@ -195,7 +196,7 @@ class ExecuteCouncilPipelineUseCase
                 emitPipelineState(
                     chatId = call.chatId,
                     state = MessageGenerationState.Failed(e, modelType),
-                    persistenceSession = persistenceSession,
+                    turnSession = turnSession,
                 )
                 clearPipelineStateUseCase(call.chatId)
                 null
@@ -204,15 +205,16 @@ class ExecuteCouncilPipelineUseCase
         private suspend fun emitPipelineState(
             chatId: String,
             state: MessageGenerationState,
-            persistenceSession: ChatGenerationProgressSession?,
+            turnSession: TurnSession?,
         ) {
             inferenceEventBus.emitPipelineState(chatId, state)
-            persistenceSession?.applyState(state)
+            turnSession?.applyGenerationState(state)
         }
 
         private suspend fun executeStepForPipeline(
             call: PipelineStepCall,
             runtime: PipelineStepRuntime,
+            turnSession: TurnSession?,
             seatOverride: ChatModelOverride?,
         ): String {
             val output = StringBuilder()
@@ -266,8 +268,11 @@ class ExecuteCouncilPipelineUseCase
                         chatId = call.chatId,
                         step = call.step,
                         inferenceEventBus = inferenceEventBus,
-                        onPartialChunk = { chunk ->
-                            output.append(chunk)
+                        onState = { state ->
+                            if (state is MessageGenerationState.GeneratingText) {
+                                output.append(state.textDelta)
+                            }
+                            turnSession?.applyGenerationState(state)
                         },
                     )
                 }

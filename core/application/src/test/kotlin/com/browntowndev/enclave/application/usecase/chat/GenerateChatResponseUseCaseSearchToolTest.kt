@@ -19,6 +19,7 @@ import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitie
 import com.browntowndev.enclave.core.testing.fakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.fakeMessageRepository
 import com.browntowndev.enclave.core.testing.fakeSettingsRepository
+import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
@@ -117,10 +118,14 @@ class GenerateChatResponseUseCaseSearchToolTest {
                         ),
                     ),
             )
+            val chatRepository = FakeChatPort()
+            val embeddingEngine = FakeEmbeddingEngine()
+            val clock = SystemClock()
+            val snapshotPort = FakeActiveChatTurnSnapshotPort()
             val useCase =
                 GenerateChatResponseUseCase(
                     pipelineExecutor = FakePipelineExecutor(),
-                    chatRepository = FakeChatPort(),
+                    chatRepository = chatRepository,
                     messageRepository = messageRepository,
                     activeModelProvider = activeModelProvider,
                     extractedUrlTracker = noOpTracker,
@@ -131,9 +136,20 @@ class GenerateChatResponseUseCaseSearchToolTest {
                             messageRepository = messageRepository,
                             settingsRepository = settingsRepository,
                         ),
-                    embeddingEngine = FakeEmbeddingEngine(),
+                    embeddingEngine = embeddingEngine,
+                    activeChatTurnSnapshotPort = snapshotPort,
                     inferenceLockManager = FakeInferenceLockManager(),
-                    clock = SystemClock(), ioDispatcher = Dispatchers.IO, defaultDispatcher = Dispatchers.Default,)
+                    clock = clock, ioDispatcher = Dispatchers.IO, defaultDispatcher = Dispatchers.Default,
+                    turnSessionFactory =
+                        TurnSessionFactory(
+                            chatPort = chatRepository,
+                            snapshotPort = snapshotPort,
+                            clock = clock,
+                            embeddingEngine = embeddingEngine,
+                            messagePort = messageRepository,
+                            extractedUrlTracker = noOpTracker,
+                        ),
+                    turnSessionRegistry = TurnSessionRegistry(),)
 
             useCase(
                 prompt = "Find recent Android agent news",
@@ -200,10 +216,14 @@ class GenerateChatResponseUseCaseSearchToolTest {
                         ),
                     ),
             )
+            val chatRepository = FakeChatPort()
+            val embeddingEngine = FakeEmbeddingEngine()
+            val clock = SystemClock()
+            val snapshotPort = FakeActiveChatTurnSnapshotPort()
             val useCase =
                 GenerateChatResponseUseCase(
                     pipelineExecutor = FakePipelineExecutor(),
-                    chatRepository = FakeChatPort(),
+                    chatRepository = chatRepository,
                     messageRepository = messageRepository,
                     activeModelProvider = activeModelProvider,
                     extractedUrlTracker = noOpTracker,
@@ -214,9 +234,20 @@ class GenerateChatResponseUseCaseSearchToolTest {
                             messageRepository = messageRepository,
                             settingsRepository = settingsRepository,
                         ),
-                    embeddingEngine = FakeEmbeddingEngine(),
+                    embeddingEngine = embeddingEngine,
+                    activeChatTurnSnapshotPort = snapshotPort,
                     inferenceLockManager = FakeInferenceLockManager(),
-                    clock = SystemClock(), ioDispatcher = Dispatchers.IO, defaultDispatcher = Dispatchers.Default,)
+                    clock = clock, ioDispatcher = Dispatchers.IO, defaultDispatcher = Dispatchers.Default,
+                    turnSessionFactory =
+                        TurnSessionFactory(
+                            chatPort = chatRepository,
+                            snapshotPort = snapshotPort,
+                            clock = clock,
+                            embeddingEngine = embeddingEngine,
+                            messagePort = messageRepository,
+                            extractedUrlTracker = noOpTracker,
+                        ),
+                    turnSessionRegistry = TurnSessionRegistry(),)
 
             useCase(
                 prompt = "hello",

@@ -222,7 +222,6 @@ class ChatInferenceService : Service() {
                 userMessageId = startInferenceArgs.userMessageId,
                 primaryModelType = effectiveModelType,
             )
-        turnSessionRegistry.register(session)
         currentSession = session
         try {
             loggingPort.debug(
@@ -230,13 +229,12 @@ class ChatInferenceService : Service() {
                 "service job started chat=${startInferenceArgs.chatId.value} " +
                     "assistantMessageId=${startInferenceArgs.assistantMessageId.value}",
             )
-            session.start()
             // TurnSession.execute is the sole terminal owner: a driver failure
             // settles Failed (classified), cancellation settles Cancelled, and
             // a stream that ends with no terminal event settles
             // Failed(StreamEndedWithoutTerminal). The driver error rethrows
             // unchanged after the settle.
-            session.execute {
+            turnSessionRegistry.runRegistered(session) {
                 collectInferenceStates(
                     states =
                         inferenceStates(
@@ -267,7 +265,6 @@ class ChatInferenceService : Service() {
         } catch (e: Throwable) {
             logServiceFailure(e, session, startInferenceArgs.assistantMessageId)
         } finally {
-            turnSessionRegistry.remove(key, session)
             if (currentJob === this) {
                 currentJob = null
                 currentSession = null

@@ -16,28 +16,36 @@ import com.browntowndev.enclave.domain.model.chat.ChatResponseMode
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.Mode
+import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.qualifier.DefaultDispatcher
 import com.browntowndev.enclave.domain.util.Clock
+import com.browntowndev.enclave.domain.util.suspendRunCatching
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 /**
  * Use case for generating chat responses.
  *
- * ARCHITECTURE (Real-Time Flow Refactor):
- * 1. Accumulates state internally using ChatGenerationAccumulatorManager.
- * 2. Emits AccumulatedMessages on every state change for real-time UI updates.
- * 3. Persists all accumulated state to DB in a single transaction on completion.
- * 4. Uses buffer(64) for backpressure handling.
+ * Two driver shapes share one flow contract:
+ *  - Foreground single-model turns run in-process through a [TurnSession],
+ *    the sole phase writer, persister, and snapshot publisher, exactly
+ *    like the service driver in `ChatInferenceService`.
+ *  - Background and council invocations only hand the turn to a
+ *    foreground service (which owns its own [TurnSession]); this use
+ *    case forwards bus states into a local accumulator for flow
+ *    emissions and persists only a terminal state the handoff itself
+ *    emitted (a service-start failure), never the service-owned turn.
  */
 open class GenerateChatResponseUseCase
-    // ENC-943 (LongParameterList, 12 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-943 (LongParameterList, 14 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
     @Suppress("LongParameterList")
     @Inject
     constructor(
@@ -53,6 +61,8 @@ open class GenerateChatResponseUseCase
         private val clock: Clock,
         private val ioDispatcher: CoroutineDispatcher,
         @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
+        private val turnSessionFactory: TurnSessionFactory,
+        private val turnSessionRegistry: TurnSessionRegistry,
     ) {
         private val persistAccumulatedMessages =
             PersistAccumulatedChatMessagesUseCase(
@@ -67,16 +77,6 @@ open class GenerateChatResponseUseCase
                 activeModelProvider = activeModelProvider,
                 chatInferenceExecutor = chatInferenceExecutor,
                 pipelineExecutor = pipelineExecutor,
-            )
-        private val turnPersistence =
-            GenerateChatTurnPersistence(
-                activeChatTurnSnapshotPort = activeChatTurnSnapshotPort,
-                inferenceLockManager = inferenceLockManager,
-                ioDispatcher = ioDispatcher,
-                persistAccumulatedMessages = persistAccumulatedMessages,
-                extractedUrlTracker = extractedUrlTracker,
-                messageRepository = messageRepository,
-                embeddingEngine = embeddingEngine,
             )
 
         // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
@@ -107,121 +107,202 @@ open class GenerateChatResponseUseCase
                         fileAttachments = userMessage.content.fileAttachments,
                         backgroundInferenceEnabled = backgroundInferenceEnabled,
                     )
-                val accumulatorManager =
-                    ChatGenerationAccumulatorManager(
-                        mode = mode,
-                        chatId = chatId,
-                        userMessageId = userMessageId,
-                        defaultAssistantMessageId = assistantMessageId,
-                        chatRepository = chatRepository,
-                        clock = clock,
-                    )
-                val flags = TurnProgressFlags()
 
-                // Observe extraction events so the accumulator marks sources as extracted
-                // in real time, ensuring the UI shows the “read” indicator during generation
-                // and the persisted snapshots carry the correct flag.
-                collectAndFinalizeTurn(
-                    baseFlow = baseFlow,
-                    accumulatorManager = accumulatorManager,
-                    flags = flags,
-                    mode = mode,
-                    backgroundInferenceEnabled = backgroundInferenceEnabled,
-                    chatId = chatId,
-                    userMessageId = userMessageId,
-                    assistantMessageId = assistantMessageId,
-                )
+                if (isSessionOwned(mode, backgroundInferenceEnabled)) {
+                    collectSessionTurn(baseFlow, mode, chatId, userMessageId, assistantMessageId)
+                } else {
+                    collectHandoffTurn(baseFlow, mode, backgroundInferenceEnabled, chatId, userMessageId, assistantMessageId)
+                }
             }.buffer(FLOW_BUFFER_SIZE).flowOn(defaultDispatcher)
 
-        // ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+        private fun isSessionOwned(
+            mode: Mode,
+            backgroundInferenceEnabled: Boolean,
+        ): Boolean = !backgroundInferenceEnabled && mode != Mode.COUNCIL
+
+        // ENC-943 (LongParameterList, 5 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
         @Suppress("LongParameterList")
-        private suspend fun FlowCollector<AccumulatedMessages>.collectAndFinalizeTurn(
+        private suspend fun FlowCollector<AccumulatedMessages>.collectSessionTurn(
             baseFlow: Flow<MessageGenerationState>,
-            accumulatorManager: ChatGenerationAccumulatorManager,
-            flags: TurnProgressFlags,
+            mode: Mode,
+            chatId: ChatId,
+            userMessageId: MessageId,
+            assistantMessageId: MessageId,
+        ) {
+            val key = ActiveChatTurnKey(chatId, assistantMessageId)
+            val session =
+                turnSessionFactory.start(
+                    mode = mode,
+                    key = key,
+                    userMessageId = userMessageId,
+                    primaryModelType = ModelType.DEFAULT,
+                )
+            // Invariant: after execute settles, a changed final snapshot is
+            // emitted once more (stream-end and not-saved settles land after
+            // the last collected state).
+            try {
+                var lastEmitted: AccumulatedMessages? = null
+                turnSessionRegistry.runRegistered(session) {
+                    baseFlow.collect { state ->
+                        applyGenerationState(state)
+                        currentSnapshot().also { snapshot ->
+                            lastEmitted = snapshot
+                            emit(snapshot)
+                        }
+                    }
+                }
+                val settled = session.currentSnapshot()
+                if (settled != lastEmitted) {
+                    emit(settled)
+                }
+            } finally {
+                inferenceLockManager.forceReleaseOnDeviceLock()
+            }
+        }
+
+        // Invariant: the service session is the sole persister/publisher; a
+        // terminal state here means the handoff itself failed (e.g. rejected
+        // service start), so that terminal row persists below. Council turns
+        // never persist here.
+        // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+        @Suppress("LongParameterList")
+        private suspend fun FlowCollector<AccumulatedMessages>.collectHandoffTurn(
+            baseFlow: Flow<MessageGenerationState>,
             mode: Mode,
             backgroundInferenceEnabled: Boolean,
             chatId: ChatId,
             userMessageId: MessageId,
             assistantMessageId: MessageId,
         ) {
+            val accumulatorManager =
+                ChatGenerationAccumulatorManager(
+                    mode = mode,
+                    chatId = chatId,
+                    userMessageId = userMessageId,
+                    defaultAssistantMessageId = assistantMessageId,
+                    chatRepository = chatRepository,
+                    clock = clock,
+                )
+            val flags = TurnProgressFlags()
             try {
                 baseFlow.collect { state ->
-                    emit(
-                        handleCollectedState(
-                            state = state,
-                            accumulatorManager = accumulatorManager,
-                            flags = flags,
-                            backgroundInferenceEnabled = backgroundInferenceEnabled,
-                            chatId = chatId,
-                            assistantMessageId = assistantMessageId,
-                        ),
+                    syncExtractedUrls(
+                        accumulatorManager = accumulatorManager,
+                        urls = extractedUrlTracker.urls,
                     )
+                    flags.observe(state)
+                    emit(accumulatorManager.reduce(state))
                 }
             } finally {
                 val notSavedSnapshot =
-                    turnPersistence.finalizeTurnPersistence(
-                        accumulatorManager = accumulatorManager,
-                        mode = mode,
-                        backgroundInferenceEnabled = backgroundInferenceEnabled,
-                        terminalSeen = flags.terminalSeen,
-                        finishedSeen = flags.finishedSeen,
-                        userMessageId = userMessageId,
-                        assistantMessageId = assistantMessageId,
-                        chatId = chatId,
-                    )
-                notSavedSnapshot?.let { snapshot ->
-                    if (!backgroundInferenceEnabled) {
-                        activeChatTurnSnapshotPort.publish(
-                            key = ActiveChatTurnKey(chatId, assistantMessageId),
-                            snapshot = snapshot,
+                    if (mode == Mode.COUNCIL) {
+                        null
+                    } else {
+                        persistHandoffTerminal(
+                            accumulatorManager = accumulatorManager,
+                            flags = flags,
+                            userMessageId = userMessageId,
+                            chatId = chatId,
+                            assistantMessageId = assistantMessageId,
                         )
                     }
-                    emit(snapshot)
+                if (!backgroundInferenceEnabled) {
+                    inferenceLockManager.forceReleaseOnDeviceLock()
+                }
+                notSavedSnapshot?.let { emit(it) }
+            }
+        }
+
+        // ENC-943 (LongParameterList, 5 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+        @Suppress("LongParameterList")
+        private suspend fun persistHandoffTerminal(
+            accumulatorManager: ChatGenerationAccumulatorManager,
+            flags: TurnProgressFlags,
+            userMessageId: MessageId,
+            chatId: ChatId,
+            assistantMessageId: MessageId,
+        ): AccumulatedMessages? {
+            if (!flags.terminalSeen) return null
+            // The whole finalize runs NonCancellable: collector cancellation
+            // must not skip the reconcile, persist, embedding, or tracker clear.
+            return withContext(NonCancellable + ioDispatcher) {
+                val activeTurnKey = ActiveChatTurnKey(chatId, assistantMessageId)
+                // Artifacts/media attach out-of-band via the snapshot port, so
+                // the local accumulator may not have them; reconcile degrades
+                // on ordinary failure (Error propagates).
+                reconcileDegraded {
+                    reconcileArtifactAndMedia(accumulatorManager, activeTurnKey)
+                }
+                reconcileDegraded {
+                    reconcileSnapshot(accumulatorManager, activeTurnKey)
+                }
+                val persistenceError =
+                    suspendRunCatching { persistAccumulatedMessages(accumulatorManager) }
+                        .exceptionOrNull()
+                when {
+                    persistenceError == null -> {
+                        saveUserEmbeddingIfPresent(userMessageId)
+                        extractedUrlTracker.clear()
+                        null
+                    }
+
+                    persistenceError is Error -> throw persistenceError
+                    flags.finishedSeen -> accumulatorManager.markCompletedButNotSaved()
+                    else -> null
                 }
             }
         }
 
-        /**
-         * Folds one streamed state into the accumulator: syncs extracted URLs, records
-         * terminal/finished progress, publishes the snapshot (foreground only), and
-         * returns the accumulated messages to emit.
-         */
-        // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-        @Suppress("LongParameterList")
-        private suspend fun handleCollectedState(
-            state: MessageGenerationState,
+        private suspend fun reconcileArtifactAndMedia(
             accumulatorManager: ChatGenerationAccumulatorManager,
-            flags: TurnProgressFlags,
-            backgroundInferenceEnabled: Boolean,
-            chatId: ChatId,
-            assistantMessageId: MessageId,
-        ): AccumulatedMessages {
-            // Apply any URLs that have been extracted since the last emission.
-            // The ExtractedUrlTracker is updated by the ExtractToolExecutor when a URL
-            // is read, but the accumulator's sources still have extracted=false. We
-            // reconcile this here so that snapshots emitted to the ViewModel carry the
-            // correct extracted flag in real time.
-            syncExtractedUrls(
-                accumulatorManager = accumulatorManager,
-                urls = extractedUrlTracker.urls,
-            )
-            flags.observe(state)
-            val accumulatedMessages = accumulatorManager.reduce(state)
-            if (!backgroundInferenceEnabled) {
-                activeChatTurnSnapshotPort.publish(
-                    key =
-                        ActiveChatTurnKey(
-                            chatId = chatId,
-                            assistantMessageId = assistantMessageId,
+            activeTurnKey: ActiveChatTurnKey,
+        ) {
+            val finalSnapshot = activeChatTurnSnapshotPort.getSnapshot(activeTurnKey)
+            finalSnapshot?.messages?.forEach { (_, snapshot) ->
+                if (snapshot.artifacts.isNotEmpty()) {
+                    accumulatorManager.reduce(
+                        MessageGenerationState.ArtifactsAttached(
+                            artifacts = snapshot.artifacts,
+                            modelType = snapshot.modelType,
                         ),
-                    snapshot = accumulatedMessages,
-                )
+                    )
+                }
+                if (snapshot.generatedMediaUris.isNotEmpty()) {
+                    accumulatorManager.reduce(
+                        MessageGenerationState.MediaAttached(
+                            mediaUris = snapshot.generatedMediaUris,
+                            mediaIds = snapshot.generatedMediaAssetIds,
+                            mediaTypes = snapshot.generatedMediaTypes,
+                            prompts = snapshot.generatedMediaPrompts,
+                            modelType = snapshot.modelType,
+                        ),
+                    )
+                }
             }
-            return accumulatedMessages
         }
 
-        /** Terminal/finished progress observed while streaming a turn. */
+        private suspend fun reconcileSnapshot(
+            accumulatorManager: ChatGenerationAccumulatorManager,
+            activeTurnKey: ActiveChatTurnKey,
+        ) {
+            val snapshot = activeChatTurnSnapshotPort.getSnapshot(activeTurnKey)
+            if (snapshot != null) {
+                accumulatorManager.reconcileWithSnapshot(snapshot)
+            }
+        }
+
+        /** Embeds the user message when present with text; failure is degraded (tolerated). */
+        private suspend fun saveUserEmbeddingIfPresent(userMessageId: MessageId) {
+            suspendRunCatching {
+                val userMessage = messageRepository.getMessageById(userMessageId)
+                if (userMessage != null && userMessage.content.text.isNotBlank()) {
+                    val embedding = embeddingEngine.getEmbedding(userMessage.content.text)
+                    messageRepository.saveEmbedding(userMessageId, embedding)
+                }
+            }
+        }
+
+        /** Terminal/finished progress observed while streaming a handoff turn. */
         private class TurnProgressFlags {
             var terminalSeen = false
             var finishedSeen = false

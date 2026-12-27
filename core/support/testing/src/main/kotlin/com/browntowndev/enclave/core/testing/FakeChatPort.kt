@@ -234,6 +234,13 @@ class FakeChatPort(
     /** Thinking-raw values of each [persistAllMessageData] call, parallel to [persistAllMessageDataCalls] (ENC-28). */
     val persistAllMessageDataThinkingRaw = mutableListOf<String?>()
 
+    /** Artifacts of each [persistAllMessageData] call, parallel to [persistAllMessageDataCalls] (ENC-28). */
+    val persistAllMessageDataArtifacts =
+        mutableListOf<List<com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest>>()
+
+    /** Generated media URIs of each [persistAllMessageData] call, parallel to [persistAllMessageDataCalls] (ENC-28). */
+    val persistAllMessageDataGeneratedMediaUris = mutableListOf<List<String>>()
+
     /** When set, [persistAllMessageData] records the call then throws this (ENC-274). */
     var persistAllMessageDataFailure: Throwable? = null
 
@@ -262,6 +269,8 @@ class FakeChatPort(
         persistAllMessageDataTelemetryCalls += telemetry
         persistAllMessageDataModelTypes += modelType
         persistAllMessageDataThinkingRaw += thinkingRaw
+        persistAllMessageDataArtifacts += artifacts
+        persistAllMessageDataGeneratedMediaUris += generatedMediaUris
         persistAllMessageDataFailure?.let { throw it }
         updateMessage(messageId) {
             it.copy(
@@ -343,9 +352,12 @@ class FakeChatPort(
             transcriptSegments = snapshot.transcriptSegments,
         )
 
+    // Mirrors the production delegate: persistTurnMessages stores content
+    // sanitized through MessagePersistenceMapper.fromSnapshot.
     private fun MessageSnapshot.contentValue(): Content =
         Content(
-            text = content,
+            text = com.browntowndev.enclave.application.port.repository.MessagePersistenceMapper
+                .sanitizePersistedContent(content),
             pipelineStep = pipelineStep,
             webSearchSources = webSearchSources,
             artifacts = artifacts,

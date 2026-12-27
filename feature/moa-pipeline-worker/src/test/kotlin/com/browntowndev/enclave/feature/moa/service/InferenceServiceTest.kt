@@ -5,7 +5,9 @@ import com.browntowndev.enclave.domain.util.SystemClock
 import com.browntowndev.enclave.application.usecase.inference.ExecuteCouncilPipelineUseCase
 
 import android.content.Intent
-import com.browntowndev.enclave.application.usecase.chat.ChatGenerationProgressPersister
+import com.browntowndev.enclave.application.usecase.chat.TurnSessionFactory
+import com.browntowndev.enclave.application.usecase.chat.TurnSessionRegistry
+import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.application.usecase.inference.ClearPipelineStateUseCase
 import com.browntowndev.enclave.application.usecase.inference.InferenceEventBus
 import com.browntowndev.enclave.application.usecase.inference.RecordPipelineStateUseCase
@@ -41,6 +43,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -75,6 +78,8 @@ class InferenceServiceTest {
     private val pipelineStateRepository = FakePipelineStatePort()
     private val pipelineStateSerializer = FakePipelineStateSerializer()
     private val testDispatcher = StandardTestDispatcher()
+    private val sessionChatPort = FakeChatPort()
+    private val sessionSnapshotPort = FakeActiveChatTurnSnapshotPort()
 
     private fun testActiveConfig(contextWindow: Int? = null) =
         ActiveModelConfiguration(
@@ -126,13 +131,16 @@ class InferenceServiceTest {
             )
         service.inferenceEventBus = inferenceEventBus
         service.restorePipelineStateUseCase = RestorePipelineStateUseCase(pipelineStateSerializer)
-        service.chatGenerationProgressPersister =
-            ChatGenerationProgressPersister(
-                chatRepository = FakeChatPort(),
-                messageRepository = FakeMessagePort(),
+        service.turnSessionFactory =
+            TurnSessionFactory(
+                chatPort = sessionChatPort,
+                snapshotPort = sessionSnapshotPort,
+                clock = SystemClock(),
                 embeddingEngine = FakeEmbeddingEngine(),
+                messagePort = FakeMessagePort(),
                 extractedUrlTracker = FakeExtractedUrlTracker(),
-                clock = SystemClock(),)
+            )
+        service.turnSessionRegistry = TurnSessionRegistry()
     }
 
     @AfterEach
@@ -386,5 +394,41 @@ class InferenceServiceTest {
             // cancelling the collector, whose completion would also remove it).
             assertFalse(inferenceEventBus.hasPipelineStream("chat-123"))
             collectJob.cancel()
+        }
+
+    @Test
+    @DisplayName("ACTION_START with message ids settles and persists every council step via TurnSession")
+    fun actionStartWithIdsPersistsEveryStepMessage() =
+        runTest(testDispatcher) {
+            val intent =
+                Intent().apply {
+                    action = InferenceService.ACTION_START
+                    putExtra(InferenceService.EXTRA_CHAT_ID, "chat-123")
+                    putExtra(InferenceService.EXTRA_USER_MESSAGE, "hello")
+                    putExtra(InferenceService.EXTRA_USER_MESSAGE_ID, "user-1")
+                    putExtra(InferenceService.EXTRA_ASSISTANT_MESSAGE_ID, "assistant-draft-one")
+                }
+            sessionChatPort.assistantMessageIdsByModelType.putAll(
+                mapOf(
+                    ModelType.DRAFT_TWO to com.browntowndev.enclave.domain.model.chat.MessageId("assistant-draft-two"),
+                    ModelType.MAIN to com.browntowndev.enclave.domain.model.chat.MessageId("assistant-main"),
+                    ModelType.FINAL_SYNTHESIS to com.browntowndev.enclave.domain.model.chat.MessageId("assistant-final"),
+                ),
+            )
+
+            service.onStartCommand(intent, 0, 1)
+            advanceUntilIdle()
+
+            // One terminal persist per council step message, each settled
+            // independently by the session while siblings were still active.
+            assertEquals(4, sessionChatPort.persistTurnMessagesCalls.size)
+            assertTrue(sessionChatPort.persistTurnMessagesCalls.all { it.size == 1 })
+            assertEquals(
+                setOf("assistant-draft-one", "assistant-draft-two", "assistant-main", "assistant-final"),
+                sessionChatPort.persistTurnMessagesCalls.flatten().map { it.messageId.value }.toSet(),
+            )
+            val finalPublish = sessionSnapshotPort.publishes.last().second
+            assertTrue(finalPublish.messages.values.all { it.isComplete })
+            assertTrue(shadowOf(service).isStoppedBySelf)
         }
 }

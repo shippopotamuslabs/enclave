@@ -132,6 +132,13 @@ class TurnSession internal constructor(
     fun phasesSnapshot(): Map<MessageId, TurnPhase> = phasesByMessage.toMap()
 
     /**
+     * The current whole-value snapshot, projected through live phases.
+     * For the driving coroutine right after [applyGenerationState] returns:
+     * the accumulator is stable because only the driver mutates it.
+     */
+    fun currentSnapshot(): AccumulatedMessages = projector.projectAll()
+
+    /**
      * Fences this session: active phases settle as cancelled and later calls do nothing. Registry use only.
      *
      * This runs outside [mutex] so registration stays synchronous. An
@@ -497,6 +504,12 @@ private fun MessageGenerationState.toPhaseEvent(): TurnPhaseEvent =
         is MessageGenerationState.ThinkingLive -> TurnPhaseEvent.AdvanceTo(TurnStage.THINKING)
         is MessageGenerationState.GeneratingText -> TurnPhaseEvent.AdvanceTo(TurnStage.GENERATING)
         is MessageGenerationState.Finished -> TurnPhaseEvent.Finish
+        // A completed council step is final for its own message: settle it
+        // Finished while siblings stay Active. A trailing Finished for the
+        // same message then drops observably as TERMINAL_PHASE.
+        // Scope differs from domain `isPipelineTerminal`, which is FINAL-only
+        // for bus consumers; this mapping is per-message terminal for every step.
+        is MessageGenerationState.StepCompleted -> TurnPhaseEvent.Finish
         is MessageGenerationState.Failed -> {
             val failure = ChatInferenceErrorClassifier.classify(state.error)
             TurnPhaseEvent.Fail(TurnFailureKind.Classified(failure.kind), failure.correlationId)
