@@ -6,6 +6,7 @@ import com.browntowndev.enclave.application.port.inference.LlmInferencePort
 import com.browntowndev.enclave.application.port.inference.ToolExecutionEventPort
 import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
 import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
+import com.browntowndev.enclave.core.infrastructure.inference.conversation.CompletedNativeToolTurnsProvider
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTelemetrySupport
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatMessage as DomainChatMessage
@@ -21,6 +22,7 @@ class LiteRtInferenceServiceImpl
     @Inject
     constructor(
         private val conversationManager: ConversationManagerPort,
+        private val nativeToolTurnsProvider: CompletedNativeToolTurnsProvider,
         private val processThinkingTokens: ProcessThinkingTokensUseCase,
         private val toolExecutionEventPort: ToolExecutionEventPort,
         private val modelType: ModelType,
@@ -35,6 +37,7 @@ class LiteRtInferenceServiceImpl
             get() =
                 LiteRtTurnRunner(
                     conversationManager = conversationManager,
+                    nativeToolTurnsProvider = nativeToolTurnsProvider,
                     processThinkingTokens = processThinkingTokens,
                     loggingPort = loggingPort,
                     telemetrySupport = telemetrySupport,

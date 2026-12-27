@@ -44,6 +44,7 @@ internal class LiteRtSteerSession(
     private val feed: CloudTurnSteerFeed?,
     private val emitOperationOutcome: EmitOperationOutcomeUseCase?,
     private val conversationManager: ConversationManagerPort,
+    private val nativeToolTurnsProvider: CompletedNativeToolTurnsProvider,
 ) {
     private var committed: List<ChatMessage>? = null
     private var textMark: Int = 0
@@ -79,8 +80,7 @@ internal class LiteRtSteerSession(
             )
         // ENC-1242: completed native tool turns live only in the live conversation,
         // which close drops; carry this slice's turns on the closing assistant row.
-        val recordedTurns =
-            (conversationManager as? CompletedNativeToolTurnsProvider)?.completedNativeToolTurns().orEmpty()
+        val recordedTurns = nativeToolTurnsProvider.completedNativeToolTurns()
         val sliceTurns = if (toolMark <= recordedTurns.size) recordedTurns.drop(toolMark) else recordedTurns
         // Always close the slice with an assistant row before the envelope, even when no
         // visible text landed (ENC-1241); a thought-only slice keeps its thought text there.

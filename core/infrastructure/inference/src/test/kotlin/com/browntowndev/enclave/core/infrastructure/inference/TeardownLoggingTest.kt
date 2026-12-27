@@ -160,6 +160,7 @@ class TeardownLoggingTest {
             val service =
                 LiteRtInferenceServiceImpl(
                     conversationManager = fakeManager,
+                    nativeToolTurnsProvider = fakeManager,
                     processThinkingTokens = ProcessThinkingTokensUseCase(),
                     toolExecutionEventPort = FakeToolExecutionEventPort(),
                     modelType = ModelType.FAST,

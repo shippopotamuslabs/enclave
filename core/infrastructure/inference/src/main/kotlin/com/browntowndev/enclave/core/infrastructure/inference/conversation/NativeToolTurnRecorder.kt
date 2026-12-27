@@ -28,6 +28,6 @@ internal class NativeToolTurnRecorder {
 }
 
 /** Read-back surface for [NativeToolTurnRecorder] on the conversation manager (ENC-1242). */
-internal interface CompletedNativeToolTurnsProvider {
+interface CompletedNativeToolTurnsProvider {
     fun completedNativeToolTurns(): List<CompletedNativeToolTurn>
 }

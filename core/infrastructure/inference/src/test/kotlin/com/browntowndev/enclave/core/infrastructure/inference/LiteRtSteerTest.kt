@@ -335,6 +335,7 @@ class LiteRtSteerTest {
         val telemetry = FakeTelemetryEventPort()
         val service = LiteRtInferenceServiceImpl(
             conversationManager = if (failRecreate) RecreateFailingManager(manager) else manager,
+            nativeToolTurnsProvider = manager,
             processThinkingTokens = ProcessThinkingTokensUseCase(),
             toolExecutionEventPort = FakeToolExecutionEventPort(),
             modelType = ModelType.FAST, loggingPort = FakeLoggingPort(),

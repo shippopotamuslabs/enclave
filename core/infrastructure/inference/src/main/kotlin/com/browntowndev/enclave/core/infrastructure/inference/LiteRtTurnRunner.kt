@@ -7,6 +7,7 @@ import com.browntowndev.enclave.application.port.inference.OnDeviceConversationP
 import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
 import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase.SegmentKind
 import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
+import com.browntowndev.enclave.core.infrastructure.inference.conversation.CompletedNativeToolTurnsProvider
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTelemetrySupport
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTurnTiming
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.TokenCounts
@@ -39,6 +40,7 @@ internal class LiteRtTurnState {
 
 internal class LiteRtTurnRunner(
     private val conversationManager: ConversationManagerPort,
+    private val nativeToolTurnsProvider: CompletedNativeToolTurnsProvider,
     private val processThinkingTokens: ProcessThinkingTokensUseCase,
     private val loggingPort: LoggingPort,
     private val telemetrySupport: InferenceTelemetrySupport?,
@@ -111,6 +113,7 @@ internal class LiteRtTurnRunner(
         val session = LiteRtSteerSession(
             feed = steerFeed, emitOperationOutcome = emitOperationOutcome,
             conversationManager = conversationManager,
+            nativeToolTurnsProvider = nativeToolTurnsProvider,
         )
         val turn = LiteRtOpenTurn(
             scope = scope, options = options, targetModelType = targetModelType,

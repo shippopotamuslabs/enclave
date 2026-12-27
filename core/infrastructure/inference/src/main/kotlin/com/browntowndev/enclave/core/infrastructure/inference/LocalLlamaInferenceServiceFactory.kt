@@ -11,6 +11,7 @@ import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
 import com.browntowndev.enclave.application.usecase.chat.TurnSessionRegistry
 import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
+import com.browntowndev.enclave.core.infrastructure.inference.conversation.CompletedNativeToolTurnsProvider
 import com.browntowndev.enclave.core.infrastructure.inference.llama.LlamaChatSessionManager
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTelemetrySupport
 import com.browntowndev.enclave.core.logging.LoggingPort
@@ -71,8 +72,12 @@ internal class LocalLlamaInferenceServiceFactory(
                 )
             }
             else -> {
+                // ENC-1242: the LiteRT manager must also expose its completed native
+                // tool turns; a wrong manager type fails here at wiring time.
+                val manager = conversationManagerProvider.get()
                 LiteRtInferenceServiceImpl(
-                    conversationManager = conversationManagerProvider.get(),
+                    conversationManager = manager,
+                    nativeToolTurnsProvider = manager as CompletedNativeToolTurnsProvider,
                     loggingPort = loggingPort,
                     processThinkingTokens = processThinkingTokens,
                     toolExecutionEventPort = toolExecutionEventPort,
