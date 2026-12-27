@@ -3,8 +3,8 @@ package com.browntowndev.enclave.core.infrastructure.data.sync
 import android.content.Context
 import androidx.hilt.work.HiltWorker
 import androidx.work.WorkerParameters
-import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.application.usecase.sync.DownloadStudioMediaFromCloudUseCase
+import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetryCoroutineWorker
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureRecorder
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerRunResult
@@ -31,9 +31,9 @@ class MediaCloudDownloadWorker
         private val downloadStudioMediaFromCloudUseCase: DownloadStudioMediaFromCloudUseCase,
         private val loggingPort: LoggingPort,
         private val userIdProvider: () -> String?,
-        private val telemetryEventPort: TelemetryEventPort,
+        private val emitOperationOutcomeUseCase: EmitOperationOutcomeUseCase,
         private val clock: Clock,
-    ) : TelemetryCoroutineWorker(context, params, telemetryEventPort, loggingPort, clock) {
+    ) : TelemetryCoroutineWorker(context, params, emitOperationOutcomeUseCase, loggingPort, clock) {
         override val telemetryOperationName: String = OPERATION_NAME
         override val telemetryTag: String = TAG
 

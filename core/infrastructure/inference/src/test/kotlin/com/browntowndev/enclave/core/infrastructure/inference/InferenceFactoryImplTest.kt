@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.browntowndev.enclave.application.usecase.auth.ObserveAccountPresenceUseCase
+import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeAuthManager
 import com.browntowndev.enclave.application.port.auth.UserProfile
@@ -99,6 +100,7 @@ class InferenceFactoryImplTest {
                 toolStreamGatePort = FakeToolStreamGatePort(),
                 telemetrySupport = testInferenceTelemetrySupport(),
                 telemetryEventPort = telemetryEventPort,
+                emitOperationOutcomeUseCase = EmitOperationOutcomeUseCase(telemetryEventPort),
                 embeddingEnginePort = embeddingEnginePort,
                 toolSearchResolverPort = FakeToolSearchResolverPort(),
                 monotonicToolActivation = InMemoryMonotonicToolActivationStore(),

@@ -40,6 +40,7 @@ import com.browntowndev.enclave.application.port.repository.NoopDeviceEnvironmen
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
 import com.browntowndev.enclave.application.usecase.inference.InferenceLockManager
+import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.infrastructure.inference.llama.LlamaChatSessionManager
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTelemetrySupport
 import com.browntowndev.enclave.core.logging.LoggingPort
@@ -58,7 +59,7 @@ import javax.inject.Provider
  * Resolves the correct inference service (Llama, LiteRT) dynamically
  * based on the active model's file extension at inference time.
  */
-// ENC-943 (LongParameterList, 34 params): Hilt DI constructor: each parameter is a distinct port/use case; grouping rejected: a holder would hide the injected graph from its provision site.
+// ENC-943 (LongParameterList, 35 params): Hilt DI constructor: each parameter is a distinct port/use case; grouping rejected: a holder would hide the injected graph from its provision site.
 @Suppress("LongParameterList")
 class InferenceFactoryImpl
     @Inject
@@ -81,6 +82,7 @@ class InferenceFactoryImpl
         private val inferenceFactoryProvider: Provider<InferenceFactoryPort>? = null,
         private val telemetrySupport: InferenceTelemetrySupport,
         private val telemetryEventPort: TelemetryEventPort,
+        private val emitOperationOutcomeUseCase: EmitOperationOutcomeUseCase,
         private val committedInferencePrompts: CommittedInferencePromptPort = NoopCommittedInferencePromptPort,
         private val committedInferenceTranscripts: CommittedInferenceTranscriptPort = NoopCommittedInferenceTranscriptPort,
         private val deviceEnvironmentRepository: DeviceEnvironmentPort = NoopDeviceEnvironmentRepository,
@@ -108,7 +110,7 @@ class InferenceFactoryImpl
             ApiAssignmentResolver(
                 apiModelRepository = apiModelRepository,
                 loggingPort = loggingPort,
-                telemetryEventPort = telemetryEventPort,
+                emitOperationOutcomeUseCase = emitOperationOutcomeUseCase,
             )
 
         private val rustLoopWrapperFactory =

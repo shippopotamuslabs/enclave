@@ -12,6 +12,7 @@ import com.browntowndev.enclave.application.port.download.DownloadSpeedTrackerPo
 import com.browntowndev.enclave.application.port.download.FileDownloaderPort
 import com.browntowndev.enclave.application.port.download.ModelUrlProviderPort
 import com.browntowndev.enclave.application.usecase.download.DownloadModelFilesUseCase
+import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.infrastructure.data.download.DownloadNotificationManager
 import com.browntowndev.enclave.core.infrastructure.data.download.DownloadProgressTracker
 import com.browntowndev.enclave.core.infrastructure.data.download.DownloadWorkKeys
@@ -202,7 +203,7 @@ class ModelDownloadWorkerTest {
             notificationManager = notificationManager,
             progressTracker = progressTracker,
             downloadModelFilesUseCase = DownloadModelFilesUseCase(fileDownloader, modelUrlProvider),
-            telemetryEventPort = telemetryEventPort,
+            emitOperationOutcomeUseCase = EmitOperationOutcomeUseCase(telemetryEventPort),
             clock = SystemClock(),
         )
     }
@@ -320,7 +321,7 @@ class ModelDownloadWorkerTest {
                 notificationManager = notificationManager,
                 progressTracker = progressTracker,
                 downloadModelFilesUseCase = DownloadModelFilesUseCase(fileDownloader, modelUrlProvider),
-                telemetryEventPort = telemetryEventPort,
+                emitOperationOutcomeUseCase = EmitOperationOutcomeUseCase(telemetryEventPort),
                 clock = SystemClock(),
             )
     }

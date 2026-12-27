@@ -14,6 +14,7 @@ import com.browntowndev.enclave.application.usecase.download.FinalizeDownloadUse
 import com.browntowndev.enclave.application.usecase.download.ResolveSd15QnnPackCatalogAssetUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.SyncLocalModelRegistryUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.SyncUtilityModelRegistryUseCase
+import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.infrastructure.data.sync.EmbeddingRegenerationCoordinator
 import com.browntowndev.enclave.core.infrastructure.data.sync.EmbeddingRegenerationEnqueueAdapter
 import com.browntowndev.enclave.core.infrastructure.data.sync.realWorkerParameters
@@ -253,7 +254,7 @@ class DownloadFinalizeWorkerTest {
                         context.getSystemService(NotificationManager::class.java),
                     ),
                 logger = loggingPort,
-                telemetryEventPort = telemetryEventPort,
+                emitOperationOutcomeUseCase = EmitOperationOutcomeUseCase(telemetryEventPort),
                 clock = SystemClock(),
             )
     }
@@ -1778,7 +1779,7 @@ class DownloadFinalizeWorkerTest {
                             context.getSystemService(NotificationManager::class.java),
                         ),
                     logger = loggingPort,
-                    telemetryEventPort = telemetryEventPort,
+                    emitOperationOutcomeUseCase = EmitOperationOutcomeUseCase(telemetryEventPort),
                     clock = SystemClock(),
                 )
 

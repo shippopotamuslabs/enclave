@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
+import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.testing.FakeApiModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
@@ -42,7 +43,7 @@ class ApiAssignmentResolverVaultRoutingTest {
             ApiAssignmentResolver(
                 apiModelRepository = repository,
                 loggingPort = FakeLoggingPort(),
-                telemetryEventPort = FakeTelemetryEventPort(),
+                emitOperationOutcomeUseCase = EmitOperationOutcomeUseCase(FakeTelemetryEventPort()),
             )
         return resolver to configId
     }
@@ -158,7 +159,7 @@ class ApiAssignmentResolverVaultRoutingTest {
                 ApiAssignmentResolver(
                     apiModelRepository = repository,
                     loggingPort = FakeLoggingPort(),
-                    telemetryEventPort = FakeTelemetryEventPort(),
+                    emitOperationOutcomeUseCase = EmitOperationOutcomeUseCase(FakeTelemetryEventPort()),
                 )
 
             val resolution = resolver.resolve(ModelType.MAIN, configId)

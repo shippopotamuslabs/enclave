@@ -8,6 +8,7 @@ import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.workDataOf
 import com.browntowndev.enclave.application.port.profile.ProfileAnalysisRunnerPort
 import com.browntowndev.enclave.application.usecase.profile.RunProfileAnalysisUseCase
+import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
@@ -188,7 +189,7 @@ class ProfileAnalysisWorkerTest {
                 workerParameters,
                 RunProfileAnalysisUseCase(runner),
                 loggingPort,
-                telemetryEventPort,
+                EmitOperationOutcomeUseCase(telemetryEventPort),
                 SystemClock(),
             )
     }

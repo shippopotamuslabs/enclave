@@ -8,6 +8,7 @@ import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.workDataOf
 import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
+import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
@@ -97,7 +98,7 @@ class CacSessionStopWorkerTest {
             appContext: Context,
             workerClassName: String,
             workerParameters: WorkerParameters,
-        ): ListenableWorker = CacSessionStopWorker(appContext, workerParameters, lifecycle, loggingPort, telemetryEventPort, SystemClock())
+        ): ListenableWorker = CacSessionStopWorker(appContext, workerParameters, lifecycle, loggingPort, EmitOperationOutcomeUseCase(telemetryEventPort), SystemClock())
     }
 
     @BeforeEach

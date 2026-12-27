@@ -10,7 +10,10 @@ interface TelemetryEventPort {
 
     suspend fun emitToolOutcome(outcome: ToolOutcome)
 
-    suspend fun emitOperationOutcome(outcome: OperationOutcome)
+    suspend fun emitOperationOutcome(
+        outcome: OperationOutcome,
+        pass: OperationOutcomePass,
+    )
 
     suspend fun emitProviderMetric(metric: ProviderMetric)
 }

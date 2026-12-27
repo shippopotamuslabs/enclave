@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
+import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.infrastructure.data.FakeTelemetryEventDao
 import com.browntowndev.enclave.core.infrastructure.data.local.TelemetryEventEntity
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.TelemetryDecodeResult
@@ -133,7 +134,7 @@ class OperationOutcomePersistenceTest {
                     FakeTelemetryCorrelationProvider(),
                 )
 
-            repository.emitOperationOutcome(expectedFailureOutcome())
+            EmitOperationOutcomeUseCase(repository)(expectedFailureOutcome())
 
             assertEquals(1, dao.insertedEvents.size)
             val entity = dao.insertedEvents.single()
@@ -162,7 +163,7 @@ class OperationOutcomePersistenceTest {
                     FakeTelemetryCorrelationProvider(),
                 )
 
-            repository.emitOperationOutcome(expectedFailureOutcome())
+            EmitOperationOutcomeUseCase(repository)(expectedFailureOutcome())
 
             assertTrue(dao.insertedEvents.isEmpty())
         }
@@ -183,7 +184,7 @@ class OperationOutcomePersistenceTest {
                     errorMessage = "token=glc_eyJvIjoiMTIzNDU2In0= user@example.com",
                 )
 
-            repository.emitOperationOutcome(outcome)
+            EmitOperationOutcomeUseCase(repository)(outcome)
 
             val persisted = dao.insertedEvents.single()
             assertFalse(persisted.payloadJson.contains("glc_eyJvIjoiMTIzNDU2In0="))

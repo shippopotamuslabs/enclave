@@ -11,6 +11,7 @@ import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import androidx.work.workDataOf
 import com.browntowndev.enclave.application.usecase.inference.RegenerateEmbeddingsUseCase
+import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.local.InMemoryEnclaveDatabaseExtension
 import com.browntowndev.enclave.core.infrastructure.data.local.InMemoryEnclaveDatabaseTest
@@ -268,7 +269,7 @@ class EmbeddingRegenerationWorkerTest : InMemoryEnclaveDatabaseTest() {
                 ),
                 cryptoManager,
                 loggingPort,
-                telemetryEventPort,
+                EmitOperationOutcomeUseCase(telemetryEventPort),
                 SystemClock(),
             )
         } else {
@@ -304,7 +305,7 @@ class EmbeddingRegenerationWorkerTest : InMemoryEnclaveDatabaseTest() {
                 ),
                 cryptoManager,
                 loggingPort,
-                telemetryEventPort,
+                EmitOperationOutcomeUseCase(telemetryEventPort),
                 SystemClock(),
             )
     }

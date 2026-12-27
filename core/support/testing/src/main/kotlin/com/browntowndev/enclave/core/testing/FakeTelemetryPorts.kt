@@ -6,6 +6,7 @@ import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
 import com.browntowndev.enclave.domain.model.telemetry.ToolOutcome
 import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGatePort
 import com.browntowndev.enclave.application.port.telemetry.ExceptionalFailurePort
+import com.browntowndev.enclave.application.port.telemetry.OperationOutcomePass
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationContext
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProviderPort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
@@ -34,7 +35,10 @@ class FakeTelemetryEventPort : TelemetryEventPort {
         emittedToolOutcomes += outcome
     }
 
-    override suspend fun emitOperationOutcome(outcome: OperationOutcome) {
+    override suspend fun emitOperationOutcome(
+        outcome: OperationOutcome,
+        pass: OperationOutcomePass,
+    ) {
         emitFailure?.let { throw it }
         emittedOperationOutcomes += outcome
     }

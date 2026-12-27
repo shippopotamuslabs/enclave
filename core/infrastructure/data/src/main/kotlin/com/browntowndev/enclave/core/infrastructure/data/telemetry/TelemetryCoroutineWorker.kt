@@ -5,7 +5,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.Data
 import androidx.work.ListenableWorker
 import androidx.work.WorkerParameters
-import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
+import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.util.Clock
@@ -105,7 +105,7 @@ class WorkerFailureRecorder {
 abstract class TelemetryCoroutineWorker(
     context: Context,
     params: WorkerParameters,
-    private val telemetryEventPort: TelemetryEventPort,
+    private val emitOperationOutcomeUseCase: EmitOperationOutcomeUseCase,
     private val workerLogger: LoggingPort,
     private val workerClock: Clock,
 ) : CoroutineWorker(context, params) {
@@ -122,7 +122,7 @@ abstract class TelemetryCoroutineWorker(
         val startedMs = workerClock.currentTimeMillis()
         val runResult = runWork(recorder)
         WorkerOperationTelemetry.emitForResult(
-            telemetryEventPort = telemetryEventPort,
+            emitOperationOutcomeUseCase = emitOperationOutcomeUseCase,
             logger = workerLogger,
             tag = telemetryTag,
             operationName = telemetryOperationName,

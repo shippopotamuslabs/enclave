@@ -7,6 +7,7 @@ import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.workDataOf
 import com.browntowndev.enclave.application.usecase.sync.SyncPendingChangesUseCase
+import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
@@ -299,7 +300,7 @@ class SyncWorkerTest {
                 SyncPendingChangesUseCase(cloudSyncPort),
                 loggingPort,
                 { currentUid },
-                telemetryEventPort,
+                EmitOperationOutcomeUseCase(telemetryEventPort),
                 SystemClock(),
             )
     }

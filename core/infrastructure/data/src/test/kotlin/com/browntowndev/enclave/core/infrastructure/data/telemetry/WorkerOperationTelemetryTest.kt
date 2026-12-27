@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.data.telemetry
 
 import androidx.work.ListenableWorker
 import androidx.work.workDataOf
+import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
@@ -23,6 +24,7 @@ import org.robolectric.junit.jupiter.RobolectricExtension
 @DisplayName("WorkerOperationTelemetry")
 class WorkerOperationTelemetryTest {
     private val telemetryEventPort = FakeTelemetryEventPort()
+    private val emitOperationOutcomeUseCase = EmitOperationOutcomeUseCase(telemetryEventPort)
     private val loggingPort = StubLoggingPort()
 
     /** LoggingPort stub with injectable secondary failures (372-2). */
@@ -72,7 +74,7 @@ class WorkerOperationTelemetryTest {
         logger: StubLoggingPort = loggingPort,
     ) {
         WorkerOperationTelemetry.emitForResult(
-            telemetryEventPort = telemetryEventPort,
+            emitOperationOutcomeUseCase = emitOperationOutcomeUseCase,
             logger = logger,
             tag = "TestWorker",
             operationName = "test.operation",

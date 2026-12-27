@@ -6,9 +6,9 @@ import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.browntowndev.enclave.application.port.inference.EmbeddingRegenerationEnqueuePort
-import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncListeningUseCase
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncResult
+import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetryCoroutineWorker
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureContext
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureRecorder
@@ -33,10 +33,10 @@ class InitialSyncWorker
         private val loggingPort: LoggingPort,
         private val cloudSyncTrigger: CloudSyncTrigger,
         private val userIdProvider: () -> String?,
-        private val telemetryEventPort: TelemetryEventPort,
+        private val emitOperationOutcomeUseCase: EmitOperationOutcomeUseCase,
         private val clock: Clock,
         private val embeddingRegenerationEnqueuePort: EmbeddingRegenerationEnqueuePort,
-    ) : TelemetryCoroutineWorker(context, params, telemetryEventPort, loggingPort, clock) {
+    ) : TelemetryCoroutineWorker(context, params, emitOperationOutcomeUseCase, loggingPort, clock) {
         override val telemetryOperationName: String = OPERATION_NAME
         override val telemetryTag: String = TAG
         override val telemetryRetryFallbackMessage: String = "initial_sync_retry"
