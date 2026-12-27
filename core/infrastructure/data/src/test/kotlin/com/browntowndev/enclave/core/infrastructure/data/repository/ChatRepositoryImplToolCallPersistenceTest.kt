@@ -17,7 +17,9 @@ import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.chat.ToolCallRecord
 import com.browntowndev.enclave.domain.model.chat.ToolCallStatus
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import app.cash.turbine.test
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -77,11 +79,14 @@ class ChatRepositoryImplToolCallPersistenceTest {
         database.close()
     }
 
-    private suspend fun persist(segments: List<MessageTranscriptSegment>) {
+    private suspend fun persist(
+        segments: List<MessageTranscriptSegment>,
+        messageId: MessageId = assistantId,
+    ) {
         repository.persistTurnMessages(
             listOf(
                 MessageSnapshot(
-                    messageId = assistantId,
+                    messageId = messageId,
                     modelType = ModelType.DEFAULT,
                     content = "answer",
                     thinkingRaw = "",
@@ -243,5 +248,78 @@ class ChatRepositoryImplToolCallPersistenceTest {
             val restoredWave =
                 readSegments().filterIsInstance<MessageTranscriptSegment.ToolCalls>().single()
             assertEquals(ToolCallStatus.INTERRUPTED, restoredWave.calls[0].status)
+        }
+
+    private fun liveSnapshot(messageId: MessageId): MessageSnapshot =
+        MessageSnapshot(
+            messageId = messageId,
+            modelType = ModelType.DEFAULT,
+            content = "",
+            thinkingRaw = "",
+        )
+
+    private fun runningStatusOf(segments: List<MessageTranscriptSegment>): ToolCallStatus =
+        segments.filterIsInstance<MessageTranscriptSegment.ToolCalls>().single().calls[0].status
+
+    @Test
+    fun `running status flips on one collection when the snapshot clears without a room write`() =
+        runTest {
+            persist(runningSegments())
+            snapshotPort.publish(turnKey, AccumulatedMessages(mapOf(assistantId to liveSnapshot(assistantId))))
+
+            repository.getMessagesForChat(chatId).test {
+                val liveRead = awaitItem().single { it.id == assistantId }.transcriptSegments
+                assertEquals(ToolCallStatus.RUNNING, runningStatusOf(liveRead))
+
+                snapshotPort.clear(turnKey)
+
+                val restoredRead = awaitItem().single { it.id == assistantId }.transcriptSegments
+                assertEquals(ToolCallStatus.INTERRUPTED, runningStatusOf(restoredRead))
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `running record on a non-primary council seat stays running under the primary key`() =
+        runTest {
+            val seatId = MessageId("seat-1196")
+            database.messageDao().upsert(
+                MessageEntity(
+                    id = seatId,
+                    chatId = chatId,
+                    role = Role.ASSISTANT,
+                    messageState = MessageState.PROCESSING,
+                    content = "",
+                    createdAt = 2000L,
+                ),
+            )
+            persist(runningSegments(), messageId = seatId)
+            snapshotPort.publish(
+                turnKey,
+                AccumulatedMessages(
+                    mapOf(
+                        assistantId to liveSnapshot(assistantId),
+                        seatId to liveSnapshot(seatId),
+                    ),
+                ),
+            )
+
+            val liveSeat =
+                repository.getMessagesForChat(chatId).first().single { it.id == seatId }.transcriptSegments
+            assertEquals(ToolCallStatus.RUNNING, runningStatusOf(liveSeat))
+
+            snapshotPort.clear(turnKey)
+            val restoredSeat =
+                repository.getMessagesForChat(chatId).first().single { it.id == seatId }.transcriptSegments
+            assertEquals(ToolCallStatus.INTERRUPTED, runningStatusOf(restoredSeat))
+        }
+
+    @Test
+    fun `running record stays running when the live snapshot lookup fails`() =
+        runTest {
+            persist(runningSegments())
+            snapshotPort.observeFlowOverride = flow { throw IllegalStateException("boom") }
+
+            assertEquals(ToolCallStatus.RUNNING, runningStatusOf(readSegments()))
         }
 }

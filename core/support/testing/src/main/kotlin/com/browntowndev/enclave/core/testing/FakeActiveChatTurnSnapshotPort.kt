@@ -2,11 +2,13 @@ package com.browntowndev.enclave.core.testing
 
 import com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest
 import com.browntowndev.enclave.domain.model.chat.AccumulatedMessages
+import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnSnapshotPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 /** In-memory [ActiveChatTurnSnapshotPort] fake (ENC-28) recording every publish in order. */
@@ -62,4 +64,25 @@ class FakeActiveChatTurnSnapshotPort : ActiveChatTurnSnapshotPort {
         getSnapshotFailure?.let { throw it }
         return snapshots.value[key]
     }
+
+    override suspend fun getSnapshotForMessage(
+        chatId: ChatId,
+        messageId: MessageId,
+    ): AccumulatedMessages? {
+        getSnapshotFailure?.let { throw it }
+        return snapshots.value.entries
+            .firstOrNull { (key, snapshot) -> key.chatId == chatId && snapshot.messages.containsKey(messageId) }
+            ?.value
+    }
+
+    override fun observeForMessage(
+        chatId: ChatId,
+        messageId: MessageId,
+    ): Flow<AccumulatedMessages?> =
+        observeFlowOverride ?: snapshots
+            .map { map ->
+                map.entries
+                    .firstOrNull { (key, snapshot) -> key.chatId == chatId && snapshot.messages.containsKey(messageId) }
+                    ?.value
+            }.distinctUntilChanged()
 }
