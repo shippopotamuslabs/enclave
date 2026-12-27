@@ -14,6 +14,7 @@ import com.browntowndev.enclave.application.usecase.chat.pendingSteer
 import com.browntowndev.enclave.application.usecase.chat.sessionSteerMessages
 import com.browntowndev.enclave.application.usecase.chat.submitSteer
 import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
+import com.browntowndev.enclave.core.infrastructure.inference.conversation.ConversationHistoryHandler
 import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
@@ -45,10 +46,6 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -224,11 +221,8 @@ class LiteRtSteerTest {
         )
     }
 
-    private fun ChatMessage.carriedImageUris(): List<String> {
-        val obj = runCatching { Json.parseToJsonElement(metadataJson).jsonObject }.getOrNull() ?: return emptyList()
-        val arr = runCatching { obj.getValue("image_uris").jsonArray }.getOrNull() ?: return emptyList()
-        return arr.map { it.jsonPrimitive.content }
-    }
+    private fun ChatMessage.carriedImageUris(): List<String> =
+        ConversationHistoryHandler.imageUrisFromMetadataJson(metadataJson)
 
     private suspend fun harness(failRecreate: Boolean = false, imageUris: List<String> = emptyList()): Harness {
         val chatId = ChatId("chat")

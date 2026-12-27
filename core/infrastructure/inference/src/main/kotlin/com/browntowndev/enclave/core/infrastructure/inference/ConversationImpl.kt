@@ -107,18 +107,26 @@ class ConversationImpl(
             return Message.user(message)
         }
 
-        val contents = mutableListOf<Content>()
-
-        // Add images first
-        imageUris.forEach { imageUri ->
-            contents += Content.ImageBytes(imageToPngBytes(imageUri))
-        }
-
-        // Add text LAST for the accurate last token
-        if (message.trim().isNotEmpty()) {
-            contents += Content.Text(message)
-        }
-
-        return Message.user(Contents.of(contents))
+        // Text last for the accurate last token; the trim-based blank check stays here.
+        return liteRtImageUserMessage(
+            imageUri = imageUris.first(),
+            text = message.takeIf { it.trim().isNotEmpty() },
+            imageToPngBytes = imageToPngBytes,
+        )
     }
+}
+
+/**
+ * Shared LiteRT image user-message construction (ENC-1245): image first, optional text last.
+ * Callers own truncation, warnings, and blank predicates; a null [text] yields image-only contents.
+ * Decode failures from [imageToPngBytes] propagate to the caller unchanged.
+ */
+internal suspend fun liteRtImageUserMessage(
+    imageUri: String,
+    text: String?,
+    imageToPngBytes: suspend (String) -> ByteArray,
+): Message {
+    val contents = mutableListOf<Content>(Content.ImageBytes(imageToPngBytes(imageUri)))
+    if (text != null) contents += Content.Text(text)
+    return Message.user(Contents.of(contents))
 }
