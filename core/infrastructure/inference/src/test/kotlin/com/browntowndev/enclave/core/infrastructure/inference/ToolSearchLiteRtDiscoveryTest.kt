@@ -24,6 +24,7 @@ import com.browntowndev.enclave.core.infrastructure.inference.conversation.LiteR
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.LiteRtToolCallLoop
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.LiteRtTurnSnapshot
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.LiteRtToolContext
+import com.browntowndev.enclave.core.infrastructure.inference.conversation.NativeToolTurnRecorder
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.NoopAgentPolicyPort
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.SystemPromptTemplates
 import io.mockk.mockk
@@ -72,6 +73,7 @@ class ToolSearchLiteRtDiscoveryTest {
                 loggingPort = loggingPort,
                 agentPolicyPort = NoopAgentPolicyPort,
                 cancellationGate = cancellationGate,
+                nativeToolTurnRecorder = NativeToolTurnRecorder(),
                 searchToolsHostCoordinator =
                     SearchToolsHostCoordinator(
                         embeddingEngine = Bm25OnlyEmbeddingEnginePort,

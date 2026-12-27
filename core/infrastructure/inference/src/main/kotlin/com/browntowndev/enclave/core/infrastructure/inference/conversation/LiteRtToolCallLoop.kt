@@ -27,8 +27,8 @@ internal class LiteRtToolCallLoop(
     private val agentPolicyPort: AgentPolicyPort,
     private val cancellationGate: ConversationCancellationGate,
     private val searchToolsHostCoordinator: SearchToolsHostCoordinator,
+    private val nativeToolTurnRecorder: NativeToolTurnRecorder,
     private val outboundToolConfirmationPort: OutboundToolConfirmationPort = DenyOutboundToolConfirmationPort,
-    private val nativeToolTurnRecorder: NativeToolTurnRecorder = NativeToolTurnRecorder(),
 ) {
     private val consecutiveSoftFailures = AtomicInteger(0)
     private val taintTracker = AgentTurnTaintTracker()
@@ -84,15 +84,7 @@ internal class LiteRtToolCallLoop(
                 updateSoftFailureStreak(softFailure = true)
                 ConversationErrorMapper.executionFailed(effectiveRequest.toolName, rootCause)
             }
-        // ENC-1242: a result returned to the native runtime is a completed turn;
-        // the steer preface rebuilds it after close drops the live native messages.
-        nativeToolTurnRecorder.record(
-            CompletedNativeToolTurn(
-                toolName = effectiveRequest.toolName,
-                argumentsJson = effectiveRequest.argumentsJson,
-                resultJson = result,
-            ),
-        )
+        recordCompletedTurn(effectiveRequest.toolName, effectiveRequest.argumentsJson, result)
         return result
     }
 
@@ -239,14 +231,23 @@ internal class LiteRtToolCallLoop(
                 )
                 ConversationErrorMapper.executionFailed(ToolDefinition.SEARCH_TOOLS.name, rootCause)
             }
+        recordCompletedTurn(ToolDefinition.SEARCH_TOOLS.name, argumentsJson, result)
+        return result
+    }
+
+    /**
+     * ENC-1242: record a turn whose result reached the native runtime, under the
+     * native @Tool name the live conversation used. Single recording site for every
+     * loop exit and for dispatch failures that never entered [executeToolSafely].
+     */
+    internal fun recordCompletedTurn(toolName: String, argumentsJson: String, resultJson: String) {
         nativeToolTurnRecorder.record(
             CompletedNativeToolTurn(
-                toolName = ToolDefinition.SEARCH_TOOLS.name,
+                toolName = LiteRtNativeToolsets.nativeToolName(toolName),
                 argumentsJson = argumentsJson,
-                resultJson = result,
+                resultJson = resultJson,
             ),
         )
-        return result
     }
 
     private fun repairLiteRtToolRequest(

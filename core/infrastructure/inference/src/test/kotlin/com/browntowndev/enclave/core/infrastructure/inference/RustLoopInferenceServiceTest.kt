@@ -22,6 +22,7 @@ import com.browntowndev.enclave.core.infrastructure.inference.InMemoryCommittedI
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.ConversationCancellationGate
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.ConversationSignatureCache
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.LiteRtToolCallLoop
+import com.browntowndev.enclave.core.infrastructure.inference.conversation.NativeToolTurnRecorder
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.NoopAgentPolicyPort
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
@@ -214,6 +215,7 @@ class RustLoopInferenceServiceTest {
                     loggingPort = logger,
                     agentPolicyPort = NoopAgentPolicyPort,
                     cancellationGate = cancellationGate,
+                    nativeToolTurnRecorder = NativeToolTurnRecorder(),
                     searchToolsHostCoordinator =
                         com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator(
                             embeddingEngine = com.browntowndev.enclave.application.port.inference.Bm25OnlyEmbeddingEnginePort,

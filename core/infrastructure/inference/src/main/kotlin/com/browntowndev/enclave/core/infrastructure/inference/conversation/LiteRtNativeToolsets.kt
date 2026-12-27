@@ -76,6 +76,18 @@ internal object LiteRtNativeToolsets {
         context: LiteRtToolContext,
     ): List<com.google.ai.edge.litertlm.ToolProvider> = buildToolList(activeToolNames, context).map { tool(it) }
 
+    /**
+     * Native @Tool method name for a canonical executor name (ENC-1242 replay).
+     * Only the tavily tools differ; every other callable name is its own native name.
+     * Keep beside the @Tool methods below so the mapping cannot drift from them.
+     */
+    fun nativeToolName(canonicalName: String): String =
+        when (canonicalName) {
+            ToolDefinition.WEB_SEARCH.name -> "tavily_web_search"
+            ToolDefinition.WEB_EXTRACT.name -> "tavily_extract"
+            else -> canonicalName
+        }
+
     @Suppress("FunctionNaming")
     internal class LocalSearchToolsToolset(
         private val context: LiteRtToolContext,
@@ -382,7 +394,13 @@ internal object LiteRtNativeToolsets {
                     "cause=${rootCause::class.java.simpleName}: ${rootCause.message}",
                 rootCause,
             )
-            ConversationErrorMapper.executionFailed(toolDefinition.name, rootCause)
+            val failure = ConversationErrorMapper.executionFailed(toolDefinition.name, rootCause)
+            // ENC-1242: this failure still reaches the runtime as the tool result.
+            // When the request build threw, executeToolSafely never recorded the turn;
+            // record it here with no arguments, since no request was ever produced.
+            // A throw out of executeToolSafely likewise recorded nothing on its way out.
+            context.toolLoop.recordCompletedTurn(toolDefinition.name, argumentsJson = "", resultJson = failure)
+            failure
         }
     }
 }
