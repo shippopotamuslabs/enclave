@@ -39,6 +39,9 @@ internal fun mapTranscriptSegmentsToUi(message: Message): List<TranscriptSegment
                         !isMessageComplete &&
                             index == lastAnswerIndex &&
                             !message.messageState.isTerminal,
+                    // ENC-1210: a steer as the next segment closed this partial.
+                    interrupted =
+                        segments.getOrNull(index + 1) is MessageTranscriptSegment.UserSteer,
                 )
             is MessageTranscriptSegment.UserSteer ->
                 TranscriptSegmentUi.UserSteer(

@@ -201,6 +201,8 @@ sealed class TranscriptSegmentUi {
         override val ordinal: Int,
         val text: String,
         val isStreaming: Boolean = false,
+        /** True when a consumed user steer closed this partial (ENC-1210). */
+        val interrupted: Boolean = false,
     ) : TranscriptSegmentUi()
 
     /** One tool-call wave (ENC-1197): the quiet summary row, opening the sheet for this wave only. */

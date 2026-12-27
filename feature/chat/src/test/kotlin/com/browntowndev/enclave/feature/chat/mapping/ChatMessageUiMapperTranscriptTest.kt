@@ -140,7 +140,87 @@ class ChatMessageUiMapperTranscriptTest {
             TranscriptSegmentUi.UserSteer(ordinal = 1, verbatim = "use rust instead"),
             ui.transcriptSegments[1],
         )
+        assertTrue((ui.transcriptSegments[0] as TranscriptSegmentUi.AnswerBlock).interrupted)
+        assertEquals(false, (ui.transcriptSegments[2] as TranscriptSegmentUi.AnswerBlock).interrupted)
     }
+
+    @Test
+    fun `answer at end or before thinking or tool calls is not interrupted`() {
+        val atEnd =
+            assistantMessage(
+                state = MessageState.COMPLETE,
+                transcript = listOf(MessageTranscriptSegment.AssistantText(ordinal = 0, text = "only")),
+            )
+        val beforeThinking =
+            assistantMessage(
+                state = MessageState.COMPLETE,
+                transcript =
+                    listOf(
+                        MessageTranscriptSegment.AssistantText(ordinal = 0, text = "part"),
+                        MessageTranscriptSegment.Thinking(
+                            ordinal = 1,
+                            text = "more",
+                            thinkingStartTime = 1L,
+                            thinkingEndTime = 2L,
+                            thinkingDurationSeconds = 1L,
+                        ),
+                        MessageTranscriptSegment.UserSteer(ordinal = 2, verbatim = "later steer"),
+                    ),
+            )
+        val beforeToolCalls =
+            assistantMessage(
+                state = MessageState.COMPLETE,
+                transcript =
+                    listOf(
+                        MessageTranscriptSegment.AssistantText(ordinal = 0, text = "part"),
+                        MessageTranscriptSegment.ToolCalls(
+                            ordinal = 1,
+                            calls =
+                                listOf(
+                                    ToolCallRecord(
+                                        callId = "c1",
+                                        toolName = "web_search",
+                                        status = ToolCallStatus.COMPLETED,
+                                    ),
+                                ),
+                        ),
+                    ),
+            )
+
+        assertEquals(false, answerInterrupted(atEnd))
+        assertEquals(false, answerInterrupted(beforeThinking))
+        assertEquals(false, answerInterrupted(beforeToolCalls))
+    }
+
+    @Test
+    fun `each steer-closed answer is interrupted in order`() {
+        val message =
+            assistantMessage(
+                state = MessageState.COMPLETE,
+                transcript =
+                    listOf(
+                        MessageTranscriptSegment.AssistantText(ordinal = 0, text = "one"),
+                        MessageTranscriptSegment.UserSteer(ordinal = 1, verbatim = "first"),
+                        MessageTranscriptSegment.AssistantText(ordinal = 2, text = "two"),
+                        MessageTranscriptSegment.UserSteer(ordinal = 3, verbatim = "second"),
+                        MessageTranscriptSegment.AssistantText(ordinal = 4, text = "three"),
+                    ),
+            )
+
+        val ui = mapper.map(message, displayNames)
+        val answers = ui.transcriptSegments.filterIsInstance<TranscriptSegmentUi.AnswerBlock>()
+
+        assertEquals(listOf(0, 2, 4), answers.map { it.ordinal })
+        assertEquals(listOf(true, true, false), answers.map { it.interrupted })
+    }
+
+    private fun answerInterrupted(message: Message): Boolean =
+        mapper
+            .map(message, displayNames)
+            .transcriptSegments
+            .filterIsInstance<TranscriptSegmentUi.AnswerBlock>()
+            .single()
+            .interrupted
 
     private fun assistantMessage(
         state: MessageState,

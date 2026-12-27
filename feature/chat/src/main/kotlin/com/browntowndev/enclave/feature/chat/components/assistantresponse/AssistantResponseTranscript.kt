@@ -1,14 +1,20 @@
 package com.browntowndev.enclave.feature.chat.components.assistantresponse
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.markdown.StreamableMarkdownText
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.chat.ChatMessage
 import com.browntowndev.enclave.feature.chat.TranscriptSegmentUi
 import com.browntowndev.enclave.feature.chat.components.messagebubble.UserBubble
 import com.browntowndev.enclave.feature.chat.components.messagelist.ThoughtForHeader
+import com.browntowndev.enclave.feature.chat.components.toolcalls.ToolCallPillChip
 import com.browntowndev.enclave.feature.chat.components.toolcalls.ToolCallSummaryRow
 import com.browntowndev.enclave.feature.chat.components.messagelist.formatThinkingDuration
 
@@ -105,20 +111,40 @@ private fun TranscriptSegmentRow(
             ToolCallSummaryRow(row = segment, onOpenSheet = onOpenToolCallsSheet)
         }
         is TranscriptSegmentUi.AnswerBlock -> {
-            StreamableMarkdownText(
-                markdown = segment.text,
-                modifier = Modifier.fillMaxWidth(),
-                enableScroll = false,
-                isStreaming = segment.isStreaming && isStreaming,
-                isPreview = isPreview,
-                bodyStyle = AssistantResponseBodyTextStyle,
-            )
+            AnswerBlockRow(segment = segment, isStreaming = isStreaming, isPreview = isPreview)
         }
         is TranscriptSegmentUi.UserSteer -> {
             // ENC-1210 (F5): the row owns this variant. The consumed steer
             // renders in place as the production user bubble, showing the
             // user's verbatim text (never the envelope marker).
             UserBubble(text = segment.verbatim)
+        }
+    }
+}
+
+@Composable
+private fun AnswerBlockRow(
+    segment: TranscriptSegmentUi.AnswerBlock,
+    isStreaming: Boolean,
+    isPreview: Boolean,
+) {
+    Column {
+        StreamableMarkdownText(
+            markdown = segment.text,
+            modifier = Modifier.fillMaxWidth(),
+            enableScroll = false,
+            isStreaming = segment.isStreaming && isStreaming,
+            isPreview = isPreview,
+            bodyStyle = AssistantResponseBodyTextStyle,
+        )
+        if (segment.interrupted) {
+            // ENC-1210: quiet marker for a steer-closed partial. Same tokens as the INTERRUPTED chip.
+            Spacer(modifier = Modifier.height(4.dp))
+            ToolCallPillChip(
+                label = "Interrupted",
+                containerColor = EnclaveThemeAccessor.colors.surfaceSunken,
+                contentColor = EnclaveThemeAccessor.colors.textMuted,
+            )
         }
     }
 }
