@@ -43,7 +43,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.ProvidersDownChip
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSearchField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSectionHeader
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetTabRow
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSegmentedControl
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSwitch
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
@@ -98,6 +98,18 @@ internal fun enabledModelsEmptyText(state: EnabledModelsUiState): String {
     }
 }
 
+internal fun enabledModelsSourceSegmentLabels(state: EnabledModelsUiState): List<String> =
+    EnabledModelsSourceTabUi.entries.map { tab ->
+        val count =
+            when (tab) {
+                EnabledModelsSourceTabUi.ENCLAVE_CLOUD -> state.providedTotalCount
+                EnabledModelsSourceTabUi.BYOK -> state.byokTotalCount
+                EnabledModelsSourceTabUi.LOCAL -> state.localTotalCount
+                EnabledModelsSourceTabUi.MEDIA -> state.mediaTotalCount
+            }
+        "${tab.label} · $count"
+    }
+
 // ENC-943 (LongParameterList, 12 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 // ENC-943 (LongMethod, 76 lines): Compose screen body: declarative layout in reading order.; grouping rejected: extracting would fragment the declarative reading order.
 @Suppress("LongParameterList", "LongMethod")
@@ -144,10 +156,11 @@ internal fun EnabledModelsList(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
     ) {
-        EnclaveSheetTabRow(
-            selectedTabIndex = state.sourceTab.ordinal,
-            tabs = sourceTabs.map { it.label },
-            onTabSelected = { index -> onSourceTabChange(sourceTabs[index]) },
+        EnclaveSegmentedControl(
+            options = enabledModelsSourceSegmentLabels(state),
+            selectedIndex = state.sourceTab.ordinal,
+            onOptionSelected = { index -> onSourceTabChange(sourceTabs[index]) },
+            modifier = Modifier.fillMaxWidth(),
         )
         when (state.sourceTab) {
             EnabledModelsSourceTabUi.ENCLAVE_CLOUD ->
