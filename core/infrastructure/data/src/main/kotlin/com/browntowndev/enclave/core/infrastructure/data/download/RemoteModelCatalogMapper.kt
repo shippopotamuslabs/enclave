@@ -30,11 +30,6 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
  * reports complete without its required VAE/text-encoder files. This
  * mirrors the Firestore sync handler, which skips utility docs with unknown
  * utility_type rather than failing sync.
- *
- * Legacy `defaultAssignments` wire values `fast`/`thinking` (ENC-654) map
- * to [ModelType.DEFAULT]: already-deployed catalogs still declare them, and
- * `SetDefaultModelUseCase` rejects the deprecated slots, so passing them
- * through would silently seed no chat default on fresh downloads.
  */
 internal object RemoteModelCatalogMapper {
     fun mapAsset(dto: RemoteModelAssetDto): RemoteModelAsset? {
@@ -80,7 +75,7 @@ internal object RemoteModelCatalogMapper {
             contextWindow = dto.contextWindow,
             thinkingEnabled = dto.thinkingEnabled,
             reasoningBudget = dto.reasoningBudget,
-            defaultAssignments = dto.defaultAssignments.map(::requireDefaultAssignmentModelType),
+            defaultAssignments = dto.defaultAssignments.map(::requireModelType),
         )
 
     fun mapPack(dto: RemoteModelPackDto): RemoteModelPack? {
@@ -135,18 +130,6 @@ internal object RemoteModelCatalogMapper {
                 .fromApiValue(wireValue)
                 ?.let(UtilityTypeResolution::Known)
                 ?: UtilityTypeResolution.UnknownWireValue
-        }
-
-    /**
-     * `defaultAssignments` decode (ENC-654): legacy `fast`/`thinking` wire
-     * values collapse to [ModelType.DEFAULT]. Other slots keep the
-     * strict [requireModelType] decode.
-     */
-    private fun requireDefaultAssignmentModelType(wireValue: String): ModelType =
-        when (wireValue) {
-            // Legacy `fast`/`thinking` wire values, spelled out as literals.
-            "fast", "thinking" -> ModelType.DEFAULT
-            else -> requireModelType(wireValue)
         }
 
     private fun requireModelType(wireValue: String): ModelType {

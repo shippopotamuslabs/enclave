@@ -415,7 +415,7 @@ class EnclaveDatabaseMigrationTest {
                 .build()
 
         try {
-            assertEquals(14, db.openHelper.writableDatabase.version)
+            assertEquals(15, db.openHelper.writableDatabase.version)
         } finally {
             db.close()
         }
@@ -951,6 +951,110 @@ class EnclaveDatabaseMigrationTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("SCN-MIGRATION-14-15-001")
+    fun scnMigration14To15001_databaseMigration14To15PurgesRetiredSlots() {
+        // The 14.json schema lands in a parallel ticket, so this branch
+        // cannot use MigrationTestHelper.createDatabase(name, 14). The
+        // v15 in-memory schema has the same tables/columns as v13 for
+        // these three tables, so seed raw legacy rows here and invoke
+        // the migration object directly on the SupportSQLiteDatabase.
+        val db =
+            Room
+                .inMemoryDatabaseBuilder(
+                    ApplicationProvider.getApplicationContext(),
+                    EnclaveDatabase::class.java,
+                ).allowMainThreadQueries()
+                .build()
+        try {
+            val sqliteDb = db.openHelper.writableDatabase
+            sqliteDb.execSQL(
+                "INSERT INTO chat (id, name, created, last_modified, pinned, pending_sync, updated_at, deleted) " +
+                    "VALUES ('chat-1', 'preserved', 1, 1, 0, 0, 1, 0)",
+            )
+            // model_type is the PK, so one live 'thinking' row plus one
+            // tombstone 'fast' row cover both deleted states.
+            sqliteDb.execSQL(
+                "INSERT INTO default_models (model_type, local_config_id, api_config_id, " +
+                    "tts_provider_id, media_provider_id, live_voice_provider_id, source, " +
+                    "provided_model_id, updated_at, pending_sync, deleted) VALUES " +
+                    "('thinking', NULL, NULL, NULL, NULL, NULL, NULL, NULL, 1, 0, 0)",
+            )
+            sqliteDb.execSQL(
+                "INSERT INTO default_models (model_type, local_config_id, api_config_id, " +
+                    "tts_provider_id, media_provider_id, live_voice_provider_id, source, " +
+                    "provided_model_id, updated_at, pending_sync, deleted) VALUES " +
+                    "('fast', NULL, NULL, NULL, NULL, NULL, NULL, NULL, 1, 0, 1)",
+            )
+            sqliteDb.execSQL(
+                "INSERT INTO default_models (model_type, local_config_id, api_config_id, " +
+                    "tts_provider_id, media_provider_id, live_voice_provider_id, source, " +
+                    "provided_model_id, updated_at, pending_sync, deleted) VALUES " +
+                    "('default', NULL, NULL, NULL, NULL, NULL, NULL, NULL, 1, 0, 0)",
+            )
+            sqliteDb.execSQL(
+                "INSERT INTO message (id, chat_id, content, role, message_state, model_type, pending_sync, updated_at, deleted) " +
+                    "VALUES ('msg-fast', 'chat-1', 'a', 'ASSISTANT', 'COMPLETE', 'fast', 0, 1, 0)",
+            )
+            sqliteDb.execSQL(
+                "INSERT INTO message (id, chat_id, content, role, message_state, model_type, pending_sync, updated_at, deleted) " +
+                    "VALUES ('msg-thinking', 'chat-1', 'b', 'ASSISTANT', 'COMPLETE', 'thinking', 0, 1, 0)",
+            )
+            sqliteDb.execSQL(
+                "INSERT INTO message_vision_analysis (id, user_message_id, image_uri, prompt_text, " +
+                    "analysis_text, model_type, created_at, updated_at, pending_sync, deleted) VALUES " +
+                    "('va-fast', 'msg-fast', 'file:///a.jpg', 'p', 'a', 'fast', 1, 1, 0, 0)",
+            )
+            sqliteDb.execSQL(
+                "INSERT INTO message_vision_analysis (id, user_message_id, image_uri, prompt_text, " +
+                    "analysis_text, model_type, created_at, updated_at, pending_sync, deleted) VALUES " +
+                    "('va-thinking', 'msg-thinking', 'file:///b.jpg', 'p', 'a', 'thinking', 1, 1, 0, 0)",
+            )
+
+            EnclaveDatabaseMigrations.MIGRATION_14_15.migrate(sqliteDb)
+
+            fun legacyCount(table: String): Int {
+                var count = -1
+                sqliteDb.query("SELECT COUNT(*) FROM $table WHERE model_type IN ('fast', 'thinking')").use {
+                    assertTrue(it.moveToFirst())
+                    count = it.getInt(0)
+                }
+                return count
+            }
+            assertEquals(0, legacyCount("default_models"))
+            assertEquals(0, legacyCount("message"))
+            assertEquals(0, legacyCount("message_vision_analysis"))
+
+            val defaultTypes =
+                buildList {
+                    sqliteDb.query("SELECT model_type FROM default_models").use {
+                        while (it.moveToNext()) {
+                            add(it.getString(0))
+                        }
+                    }
+                }
+            assertEquals(listOf("default"), defaultTypes)
+
+            fun modelTypeOf(
+                table: String,
+                id: String,
+            ): String? {
+                var value: String? = null
+                sqliteDb.query("SELECT model_type FROM $table WHERE id='$id'").use {
+                    assertTrue(it.moveToFirst())
+                    value = it.getString(0)
+                }
+                return value
+            }
+            assertEquals("default", modelTypeOf("message", "msg-fast"))
+            assertEquals("default", modelTypeOf("message", "msg-thinking"))
+            assertEquals("default", modelTypeOf("message_vision_analysis", "va-fast"))
+            assertEquals("default", modelTypeOf("message_vision_analysis", "va-thinking"))
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
     @org.junit.jupiter.api.DisplayName("SCN-MIGRATION-1-2-001")
     fun scnMigration1To2001_databaseMigration1To2AddsLiveVoiceProviderAndPreservesRow() {
         val migratedDb =
@@ -1308,6 +1412,7 @@ class EnclaveDatabaseMigrationTest {
 
     companion object {
         @JvmStatic
-        fun priorSchemaVersions(): List<Int> = EnclaveDatabaseMigrations.ALL_MIGRATIONS.map { it.startVersion }
+        fun priorSchemaVersions(): List<Int> =
+            EnclaveDatabaseMigrations.ALL_MIGRATIONS.map { it.startVersion }
     }
 }
