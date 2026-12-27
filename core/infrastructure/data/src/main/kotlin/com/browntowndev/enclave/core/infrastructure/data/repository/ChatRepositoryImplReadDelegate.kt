@@ -9,6 +9,8 @@ import com.browntowndev.enclave.core.infrastructure.data.local.WebSearchSourceDa
 import com.browntowndev.enclave.core.infrastructure.data.local.WebSearchSourceEntity
 import com.browntowndev.enclave.core.infrastructure.data.mapper.chat.toDomain
 import com.browntowndev.enclave.core.infrastructure.data.mapper.message.toDomain
+import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
+import com.browntowndev.enclave.application.port.inference.ActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveRoomReadRepair
@@ -18,14 +20,17 @@ import com.browntowndev.enclave.core.logging.NoOpLoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
+import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageState
+import com.browntowndev.enclave.domain.model.chat.ToolCallStatus
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.mapLatest
 
 private const val TAG = "ChatRepositoryImplReadDelegate"
 
-// ENC-1195 (LongParameterList, 7 params): Cohesive read-delegate inputs; grouping rejected: the delegate is constructed once by ChatRepositoryImpl with named ports.
+// ENC-1195 (LongParameterList, 8 params): Cohesive read-delegate inputs; grouping rejected: the delegate is constructed once by ChatRepositoryImpl with named ports.
 @Suppress("LongParameterList")
 internal class ChatRepositoryImplReadDelegate(
     private val messageDao: MessageDao,
@@ -34,6 +39,7 @@ internal class ChatRepositoryImplReadDelegate(
     private val documentDao: DocumentDao,
     private val healer: SensitivePersistenceSelfHealer,
     private val readRepairApplier: SensitiveRoomReadRepairApplier,
+    private val activeChatTurnSnapshotPort: ActiveChatTurnSnapshotPort,
     private val loggingPort: LoggingPort = NoOpLoggingPort,
 ) {
     internal data class ChatStreamFrame(
@@ -61,6 +67,59 @@ internal class ChatRepositoryImplReadDelegate(
             }
         }
 
+    /**
+     * Restore normalization (ENC-1196): a stored RUNNING tool-call record
+     * reflects a turn that never reached its terminal persist (crash or
+     * death mid-turn). While a live snapshot backs the message it stays
+     * RUNNING; with no live snapshot it surfaces as INTERRUPTED. Read-only:
+     * the stored row is never rewritten here.
+     */
+    private suspend fun normalizeRunningToolCalls(
+        chatId: ChatId,
+        messageId: MessageId,
+        segments: List<MessageTranscriptSegment>,
+    ): List<MessageTranscriptSegment> {
+        val hasRunning =
+            segments.any { segment ->
+                segment is MessageTranscriptSegment.ToolCalls &&
+                    segment.calls.any { it.status == ToolCallStatus.RUNNING }
+            }
+        if (!hasRunning || hasLiveSnapshot(chatId, messageId)) return segments
+        return segments.map { segment ->
+            if (segment is MessageTranscriptSegment.ToolCalls) {
+                segment.copy(
+                    calls =
+                        segment.calls.map { call ->
+                            if (call.status == ToolCallStatus.RUNNING) {
+                                call.copy(status = ToolCallStatus.INTERRUPTED)
+                            } else {
+                                call
+                            }
+                        },
+                )
+            } else {
+                segment
+            }
+        }
+    }
+
+    private suspend fun hasLiveSnapshot(
+        chatId: ChatId,
+        messageId: MessageId,
+    ): Boolean {
+        val snapshot =
+            try {
+                activeChatTurnSnapshotPort.getSnapshot(ActiveChatTurnKey(chatId, messageId))
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                loggingPort.warning(TAG, "Live snapshot lookup failed for message $messageId: ${error.message}")
+                null
+            }
+        val message = snapshot?.messages?.get(messageId) ?: return false
+        return !message.isComplete && message.messageState != MessageState.COMPLETE
+    }
+
     fun getMessagesForChat(chatId: ChatId): Flow<List<Message>> {
         // Combine the message table Flow with a web_search_source table Flow.
         // Without this, markExtracted on web_search_source would not cause the
@@ -78,7 +137,9 @@ internal class ChatRepositoryImplReadDelegate(
             val documentsByMessageId = frame.documents.groupBy { it.messageId }
             val segmentRowsByMessageId = frame.segmentRows.groupBy { it.messageId }
             val segmentsByMessageId =
-                segmentRowsByMessageId.mapValues { entry -> decryptSegments(entry.value, repairs) }
+                segmentRowsByMessageId.mapValues { entry ->
+                    normalizeRunningToolCalls(chatId, entry.key, decryptSegments(entry.value, repairs))
+                }
             val out =
                 frame.messages.map { msgWithFiles ->
                     val decryptedMsg = SensitiveEntityFieldEncryptors.decrypt(msgWithFiles.message, healer, repairs)
