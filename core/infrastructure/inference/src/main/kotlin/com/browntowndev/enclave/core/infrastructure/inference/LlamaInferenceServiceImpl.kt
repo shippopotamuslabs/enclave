@@ -5,7 +5,6 @@ import com.browntowndev.enclave.domain.model.chat.SteeringEnvelope
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
-import com.browntowndev.enclave.domain.model.inference.AgentFinishReason
 import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
 import com.browntowndev.enclave.domain.model.inference.AgentModelTurnResult
 import com.browntowndev.enclave.domain.model.inference.GenerationEvent
@@ -16,7 +15,6 @@ import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.media.EncryptedMediaFileFormat
 import com.browntowndev.enclave.application.port.download.ModelFileIntegrityVerifierPort
 import com.browntowndev.enclave.domain.model.download.DownloadedModelPath
-import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.inference.ToolEnvelopeParserPort
@@ -25,18 +23,15 @@ import com.browntowndev.enclave.application.port.repository.ActiveModelProviderP
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
 import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
-import com.browntowndev.enclave.domain.model.inference.CloudSteerSubmit
 import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry
 import com.browntowndev.enclave.core.infrastructure.inference.llama.LlamaChatSessionManager
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTelemetrySupport
-import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTurnTiming
 import com.browntowndev.enclave.core.infrastructure.inference.wire.AgentLoopRowKind
 import com.browntowndev.enclave.core.infrastructure.inference.wire.classify
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.ProducerScope
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.sync.Mutex
@@ -52,8 +47,8 @@ import java.util.concurrent.CancellationException as JavaCancellationException
  * Resolves the active model from [LocalModelPort] at runtime, eliminating
  * the need for explicit configure() calls at provision time.
  */
-// ENC-943 (TooManyFunctions, 34 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
-// ENC-943 (LargeClass, 596 lines): Large cohesive implementation/facade over delegated logic; grouping rejected: splitting would scatter one lifecycle across classes.
+// ENC-943 (TooManyFunctions, 25 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+// ENC-943 (LargeClass, 818 lines): Large cohesive implementation/facade over delegated logic; grouping rejected: splitting would scatter one lifecycle across classes.
 @Suppress("TooManyFunctions", "LargeClass")
 class LlamaInferenceServiceImpl
     // ENC-943 (LongParameterList, 13 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
@@ -85,13 +80,8 @@ class LlamaInferenceServiceImpl
         private val mutex = Mutex()
         private var currentSignature: SessionSignature? = null
         private var history: List<DomainChatMessage> = emptyList()
-        private var kvRawTranscript: List<AgentLoopMessage> = emptyList()
-        private var kvTranscriptAsSent: List<DomainChatMessage> = emptyList()
-        private var kvSystemPrompt: String? = null
-        private var kvTranscriptRevision: Long? = null
-        private var kvContinuationValid = false
+        private val kvHolder = LlamaKvContinuationHolder()
         private var isInitialized = false
-        private var steerAfterToken: suspend () -> Unit = {}
 
         /**
          * Ensures the engine is loaded with the current model from registry.
@@ -283,14 +273,7 @@ class LlamaInferenceServiceImpl
                     modelType = modelType,
                     loggingPort = loggingPort,
                     tag = TAG,
-                    kvState =
-                        KvContinuationState(
-                            rawTranscript = kvRawTranscript,
-                            transcriptAsSent = kvTranscriptAsSent,
-                            systemPrompt = kvSystemPrompt,
-                            revision = kvTranscriptRevision,
-                            continuationValid = kvContinuationValid,
-                        ),
+                    kvState = kvHolder.snapshot(),
                     toDomainMessage = ::toLlamaDomainMessage,
                     injectSidecar = ::injectSidecarIntoLastUserMessage,
                     logDecision = ::logKvContinuationDecision,
@@ -300,7 +283,22 @@ class LlamaInferenceServiceImpl
                 history = plan.domainHistory
             }
             try {
-                return executeCompleteSingleTurn(
+                return LlamaSteerResumeRunner(
+                    sessionManager = sessionManager,
+                    processThinkingTokens = processThinkingTokens,
+                    telemetrySupport = telemetrySupport,
+                    turnSteerFeed = turnSteerFeed,
+                    emitOperationOutcome = emitOperationOutcome,
+                    modelType = modelType,
+                    loggingPort = loggingPort,
+                    mutex = mutex,
+                    kvHolder = kvHolder,
+                    ensureModelLoaded = ::ensureModelLoaded,
+                    recordHistory = { messages -> mutex.withLock { history = messages } },
+                    toDomainMessage = ::toLlamaDomainMessage,
+                    injectSidecar = ::injectSidecarIntoLastUserMessage,
+                    logDecision = ::logKvContinuationDecision,
+                ).executeCompleteSingleTurn(
                     plan = plan,
                     systemPrompt = systemPrompt,
                     onTextToken = onTextToken,
@@ -319,369 +317,6 @@ class LlamaInferenceServiceImpl
             }
         }
 
-        private suspend fun executeCompleteSingleTurn(
-            plan: SingleTurnPlan,
-            systemPrompt: String,
-            onTextToken: suspend (String) -> Unit,
-            onThinkingToken: suspend (String) -> Unit,
-            onLifecycleEvent: suspend (InferenceEvent) -> Unit,
-        ): AgentModelTurnResult {
-            var current = plan
-            var steered = false
-            var carriedText = ""
-            var foldedPartialText: String? = null
-            val midTurnMessages = mutableListOf<AgentLoopMessage>()
-            lateinit var slice: LlamaSliceOutput
-            while (true) {
-                val (sliceOut, stopRequested) =
-                    streamSliceWithSteerStop(
-                        plan = current,
-                        steered = steered,
-                        onTextToken = onTextToken,
-                        onThinkingToken = onThinkingToken,
-                        onLifecycleEvent = onLifecycleEvent,
-                    )
-                slice = sliceOut
-                val (resumed, pending) =
-                    resumeStoppedSliceOrCommit(
-                        plan = current,
-                        slice = slice,
-                        stopRequested = stopRequested,
-                        systemPrompt = systemPrompt,
-                        onLifecycleEvent = onLifecycleEvent,
-                    )
-                if (resumed == null) break
-                val steer = checkNotNull(pending) { "a resumed slice always folded a pending steer" }
-                carriedText += slice.buffered.fullText
-                val folded =
-                    recordFoldedSteer(
-                        slice = slice,
-                        steer = steer,
-                        targetModelType = current.targetModelType,
-                        onLifecycleEvent = onLifecycleEvent,
-                        midTurnMessages = midTurnMessages,
-                    )
-                if (foldedPartialText == null) foldedPartialText = folded
-                current = resumed
-                steered = true
-            }
-            return AgentModelTurnResult(
-                assistantText = (carriedText + slice.buffered.fullText).takeIf { it.isNotBlank() },
-                toolCalls = emptyList(),
-                finishReason = AgentFinishReason.Stop,
-                telemetry = slice.telemetry,
-                midTurnMessages = midTurnMessages.toList(),
-                foldedPartialText = foldedPartialText,
-            )
-        }
-
-        /**
-         * After one slice: commits KV continuation when no steer is pending,
-         * else folds the pending steer and returns the follow-up plan with
-         * the steer that was folded.
-         */
-        private suspend fun resumeStoppedSliceOrCommit(
-            plan: SingleTurnPlan,
-            slice: LlamaSliceOutput,
-            stopRequested: Boolean,
-            systemPrompt: String,
-            onLifecycleEvent: suspend (InferenceEvent) -> Unit,
-        ): Pair<SingleTurnPlan?, CloudSteerSubmit?> {
-            val pending = if (stopRequested) peekPendingSteer(plan.sourceOptions) else null
-            if (pending == null) {
-                commitKvContinuation(
-                    messages = plan.sessionMessages,
-                    domainHistory = plan.domainHistory,
-                    systemPrompt = systemPrompt,
-                    revision = plan.revision,
-                )
-                return null to null
-            }
-            val resumed =
-                resumeAfterStoppedSlice(
-                    plan = plan,
-                    buffered = slice.buffered,
-                    pending = pending,
-                    systemPrompt = systemPrompt,
-                    onLifecycleEvent = onLifecycleEvent,
-                )
-            return resumed to pending
-        }
-
-        /** Streams one slice, stopping early when a steer lands mid-slice (first steer only). */
-        private suspend fun streamSliceWithSteerStop(
-            plan: SingleTurnPlan,
-            steered: Boolean,
-            onTextToken: suspend (String) -> Unit,
-            onThinkingToken: suspend (String) -> Unit,
-            onLifecycleEvent: suspend (InferenceEvent) -> Unit,
-        ): Pair<LlamaSliceOutput, Boolean> {
-            var stopRequested = false
-            val slice =
-                streamOneSlice(
-                    plan = plan,
-                    onTextToken = onTextToken,
-                    onThinkingToken = onThinkingToken,
-                    onLifecycleEvent = onLifecycleEvent,
-                    onAfterToken = {
-                        stopRequested =
-                            steerStopRequested(
-                                steered = steered,
-                                stopRequested = stopRequested,
-                                options = plan.sourceOptions,
-                            )
-                    },
-                )
-            return slice to stopRequested
-        }
-
-        /**
-         * ENC-1236 bookkeeping for one slice stopped by a folded steer: the
-         * stopped slice's telemetry rides its own lifecycle event (the final
-         * slice's telemetry rides the result, which the host emits), and the
-         * folded exchange — partial slice, then envelope — is reported in
-         * [midTurnMessages] so the committed provider transcript (and the
-         * next turn's engine session rebuilt from it) carries the envelope
-         * exactly once. assistantText stays the concatenation the engine
-         * session receives via submitModelResponse. Returns the folded
-         * partial text (F3 producer-stated prefix) or null when blank.
-         */
-        private suspend fun recordFoldedSteer(
-            slice: LlamaSliceOutput,
-            steer: CloudSteerSubmit,
-            targetModelType: ModelType,
-            onLifecycleEvent: suspend (InferenceEvent) -> Unit,
-            midTurnMessages: MutableList<AgentLoopMessage>,
-        ): String? {
-            slice.telemetry?.let { telemetry ->
-                onLifecycleEvent(InferenceEvent.TelemetryCaptured(telemetry, targetModelType))
-            }
-            if (slice.buffered.fullText.isNotBlank()) {
-                midTurnMessages +=
-                    AgentLoopMessage(
-                        id = "partial-${steer.id}",
-                        role = Role.ASSISTANT,
-                        content = slice.buffered.fullText,
-                    )
-            }
-            midTurnMessages +=
-                AgentLoopMessage(
-                    id = steer.id,
-                    role = Role.USER,
-                    content = SteeringEnvelope.modelFacing(steer.verbatim),
-                )
-            return slice.buffered.fullText.takeIf { it.isNotBlank() }
-        }
-
-        private suspend fun streamOneSlice(
-            plan: SingleTurnPlan,
-            onTextToken: suspend (String) -> Unit,
-            onThinkingToken: suspend (String) -> Unit,
-            onLifecycleEvent: suspend (InferenceEvent) -> Unit,
-            onAfterToken: suspend () -> Unit,
-        ): LlamaSliceOutput {
-            val targetModelType = plan.targetModelType
-            mutex.withLock { history = plan.domainHistory }
-            ensureModelLoaded(targetModelType, plan.turnOptions) {
-                onLifecycleEvent(InferenceEvent.EngineLoading(targetModelType))
-            }
-            val nativeContinuation = plan.continuation && kvContinuationValid
-            val nativePrevMessageCount = if (nativeContinuation) plan.prevMessageCount else 0
-            onLifecycleEvent(InferenceEvent.Processing(targetModelType))
-            sessionManager.setHistory(plan.domainHistory)
-            val timing = telemetrySupport?.let { InferenceTurnTiming() }
-            val captureContext = telemetrySupport?.captureContext(plan.turnOptions)
-            steerAfterToken = onAfterToken
-            val buffered =
-                try {
-                    streamBufferedGeneration(
-                        events =
-                            sessionManager.streamAssistantResponseWithOptions(
-                                options = plan.turnOptions,
-                                continuation = nativeContinuation,
-                                prevMessageCount = nativePrevMessageCount,
-                            ),
-                        targetModelType = targetModelType,
-                        emitVisible = true,
-                        timing = timing,
-                        emitEvent = { event ->
-                            forwardBufferedLlamaEvent(
-                                event = event,
-                                onTextToken = onTextToken,
-                                onThinkingToken = onThinkingToken,
-                            )
-                        },
-                    )
-                } finally {
-                    steerAfterToken = {}
-                }
-            val telemetry =
-                buildLlamaTurnTelemetry(
-                    buffered = buffered,
-                    rawText = buffered.fullText,
-                    turnOptions = plan.turnOptions,
-                    telemetryContext =
-                        LlamaTelemetryContext(
-                            timing = timing,
-                            captureContext = captureContext,
-                            telemetrySupport = telemetrySupport,
-                        ),
-                )
-            return LlamaSliceOutput(buffered = buffered, telemetry = telemetry)
-        }
-
-        private suspend fun steerStopRequested(
-            steered: Boolean,
-            stopRequested: Boolean,
-            options: GenerationOptions,
-        ): Boolean {
-            if (steered || stopRequested || peekPendingSteer(options) == null) return stopRequested
-            sessionManager.stopCurrentGeneration()
-            return true
-        }
-
-        private suspend fun peekPendingSteer(options: GenerationOptions): CloudSteerSubmit? {
-            val feed = turnSteerFeed ?: return null
-            val chatId = options.chatId ?: return null
-            val assistantMessageId = options.assistantMessageId ?: return null
-            return feed.peek(ActiveChatTurnKey(chatId = chatId, assistantMessageId = assistantMessageId))
-        }
-
-        private suspend fun commitKvContinuation(
-            messages: List<AgentLoopMessage>,
-            domainHistory: List<DomainChatMessage>,
-            systemPrompt: String,
-            revision: Long?,
-        ) {
-            mutex.withLock {
-                kvRawTranscript = messages.toList()
-                kvTranscriptAsSent = domainHistory.toList()
-                kvSystemPrompt = systemPrompt
-                kvTranscriptRevision = revision
-                kvContinuationValid = true
-            }
-        }
-
-        private suspend fun resumeAfterStoppedSlice(
-            plan: SingleTurnPlan,
-            buffered: BufferedGeneration,
-            pending: CloudSteerSubmit,
-            systemPrompt: String,
-            onLifecycleEvent: suspend (InferenceEvent) -> Unit,
-        ): SingleTurnPlan? {
-            val missedPrefix = plan.continuation && buffered.prefixReusedTokens == 0
-            if (missedPrefix) {
-                invalidateKvContinuation()
-            } else {
-                commitKvContinuation(
-                    messages = plan.sessionMessages,
-                    domainHistory = plan.domainHistory,
-                    systemPrompt = systemPrompt,
-                    revision = plan.revision,
-                )
-            }
-            if (!consumePendingSteer(plan.sourceOptions, pending.id)) return null
-            val followUpMessages =
-                plan.sessionMessages +
-                    AgentLoopMessage(
-                        id = "partial-${pending.id}",
-                        role = Role.ASSISTANT,
-                        content = buffered.fullText,
-                    ) +
-                    AgentLoopMessage(
-                        id = pending.id,
-                        role = Role.USER,
-                        content = SteeringEnvelope.modelFacing(pending.verbatim),
-                    )
-            onLifecycleEvent(InferenceEvent.AnswerStreamBoundary(plan.targetModelType))
-            val followUp =
-                planFollowUp(
-                    prior = plan,
-                    sessionMessages = followUpMessages,
-                    systemPrompt = systemPrompt,
-                )
-            if (!followUp.continuation) {
-                emitLlamaSteerPrefillFallback(
-                    emitOperationOutcome,
-                    llamaSteerPrefillWhy(
-                        facts =
-                            LlamaSteerPrefillFacts(
-                                stoppedWithoutPrefix = missedPrefix,
-                                continuationValid = kvContinuationValid,
-                                revision = plan.revision,
-                                storedRevision = kvTranscriptRevision,
-                                systemPrompt = systemPrompt,
-                                storedSystemPrompt = kvSystemPrompt,
-                            ),
-                        sessionMessages = followUpMessages,
-                        storedTranscript = kvRawTranscript,
-                    ),
-                )
-            }
-            mutex.withLock { history = followUp.domainHistory }
-            return followUp
-        }
-
-        private suspend fun consumePendingSteer(
-            options: GenerationOptions,
-            steerId: String,
-        ): Boolean {
-            val feed = turnSteerFeed ?: return false
-            val chatId = options.chatId ?: return false
-            val assistantMessageId = options.assistantMessageId ?: return false
-            return feed.consumeFolded(
-                key = ActiveChatTurnKey(chatId = chatId, assistantMessageId = assistantMessageId),
-                steerId = steerId,
-            )
-        }
-
-        private fun planFollowUp(
-            prior: SingleTurnPlan,
-            sessionMessages: List<AgentLoopMessage>,
-            systemPrompt: String,
-        ): SingleTurnPlan {
-            val planned =
-                planCompleteSingleTurn(
-                    sessionMessages = sessionMessages,
-                    systemPrompt = systemPrompt,
-                    contextSidecars = null,
-                    availableTools = prior.availableTools,
-                    allowToolCall = prior.allowToolCall,
-                    options = prior.sourceOptions,
-                    modelType = modelType,
-                    loggingPort = loggingPort,
-                    tag = TAG,
-                    kvState =
-                        KvContinuationState(
-                            rawTranscript = kvRawTranscript,
-                            transcriptAsSent = kvTranscriptAsSent,
-                            systemPrompt = kvSystemPrompt,
-                            revision = kvTranscriptRevision,
-                            continuationValid = kvContinuationValid,
-                        ),
-                    toDomainMessage = ::toLlamaDomainMessage,
-                    injectSidecar = ::injectSidecarIntoLastUserMessage,
-                    logDecision = ::logKvContinuationDecision,
-                )
-            // ENC-1236: a full-prefill follow-up re-renders the whole history,
-            // so the context sidecars the first slice carried must come back —
-            // on the ORIGINAL user message (injectSidecarIntoLastUserMessage
-            // never targets the steer envelope), not dropped with the prefix.
-            // The warm continuation path keeps the sidecar in its KV prefix
-            // and its delta stays sidecar-free, exactly as planned above.
-            if (planned.continuation || prior.contextSidecars.isNullOrBlank()) {
-                return planned
-            }
-            return planned.copy(
-                contextSidecars = prior.contextSidecars,
-                domainHistory =
-                    injectSidecarIntoLastUserMessage(
-                        planned.domainHistory,
-                        prior.contextSidecars,
-                    ),
-            )
-        }
-
         private fun logKvContinuationDecision(
             revision: Long?,
             systemPrompt: String,
@@ -691,18 +326,18 @@ class LlamaInferenceServiceImpl
             val mismatchDetail =
                 describePrefixMismatch(
                     sessionMessages = sessionMessages,
-                    storedTranscript = kvRawTranscript,
+                    storedTranscript = kvHolder.rawTranscript,
                     prefixMismatchIndex = prefixMismatchIndex,
                     previewLength = MISMATCH_LOG_PREVIEW_LENGTH,
                 )
             loggingPort.debug(
                 TAG,
-                "kv_continuation=false valid=$kvContinuationValid" +
-                    " revisionMatch=${revision == kvTranscriptRevision}" +
-                    " (rev=$revision stored=$kvTranscriptRevision)" +
-                    " systemPromptMatch=${systemPrompt == kvSystemPrompt}" +
-                    " sizeOk=${sessionMessages.size > kvRawTranscript.size}" +
-                    " (new=${sessionMessages.size} stored=${kvRawTranscript.size})" +
+                "kv_continuation=false valid=${kvHolder.continuationValid}" +
+                    " revisionMatch=${revision == kvHolder.revision}" +
+                    " (rev=$revision stored=${kvHolder.revision})" +
+                    " systemPromptMatch=${systemPrompt == kvHolder.systemPrompt}" +
+                    " sizeOk=${sessionMessages.size > kvHolder.rawTranscript.size}" +
+                    " (new=${sessionMessages.size} stored=${kvHolder.rawTranscript.size})" +
                     mismatchDetail,
             )
         }
@@ -948,36 +583,6 @@ class LlamaInferenceServiceImpl
             return read == header.size && EncryptedMediaFileFormat.isEncrypted(header)
         }
 
-        private suspend fun streamBufferedGeneration(
-            events: Flow<GenerationEvent>,
-            targetModelType: ModelType,
-            emitVisible: Boolean,
-            emitEvent: suspend (InferenceEvent) -> Unit,
-            timing: InferenceTurnTiming? = null,
-        ): BufferedGeneration {
-            val collector =
-                BufferedGenerationCollector(
-                    emitVisible = emitVisible,
-                    timing = timing,
-                    targetModelType = targetModelType,
-                    processThinkingTokens = processThinkingTokens,
-                    emitEvent = emitEvent,
-                )
-            events.catch { throw it }.collect { event ->
-                when (event) {
-                    is GenerationEvent.Token -> {
-                        collector.handleToken(event)
-                        steerAfterToken()
-                    }
-                    is GenerationEvent.Completed -> collector.handleCompleted(event)
-                    is GenerationEvent.Error -> {
-                        throw event.throwable
-                    }
-                }
-            }
-            return collector.toBufferedGeneration()
-        }
-
     private fun toLlamaDomainMessage(message: AgentLoopMessage): DomainChatMessage {
         val kind = message.classify(attachImages = false, pendingToolCallIds = mutableSetOf())
         return when (kind) {
@@ -1030,12 +635,12 @@ class LlamaInferenceServiceImpl
         }
 
         private fun invalidateKvContinuation() {
-            kvContinuationValid = false
+            kvHolder.invalidate()
         }
 
     }
 
-private class KvContinuationState(
+internal class KvContinuationState(
     val rawTranscript: List<AgentLoopMessage>,
     val transcriptAsSent: List<DomainChatMessage>,
     val systemPrompt: String?,
@@ -1043,14 +648,14 @@ private class KvContinuationState(
     val continuationValid: Boolean,
 )
 
-private class LlamaSliceOutput(
+internal class LlamaSliceOutput(
     val buffered: BufferedGeneration,
     val telemetry: TurnTelemetry?,
 )
 
 // ENC-943 (LongParameterList, 11 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
-private data class SingleTurnPlan(
+internal data class SingleTurnPlan(
     val targetModelType: ModelType,
     val revision: Long?,
     val continuation: Boolean,
@@ -1066,7 +671,7 @@ private data class SingleTurnPlan(
 
 // ENC-943 (LongParameterList, 13 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
-private fun planCompleteSingleTurn(
+internal fun planCompleteSingleTurn(
     sessionMessages: List<AgentLoopMessage>,
     systemPrompt: String,
     contextSidecars: String?,
