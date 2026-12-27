@@ -9,12 +9,12 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.markdown.StreamableMarkdownText
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.chat.ChatMessage
+import com.browntowndev.enclave.feature.chat.ToolCallStatusUi
 import com.browntowndev.enclave.feature.chat.TranscriptSegmentUi
 import com.browntowndev.enclave.feature.chat.components.messagebubble.UserBubble
 import com.browntowndev.enclave.feature.chat.components.messagelist.ThoughtForHeader
-import com.browntowndev.enclave.feature.chat.components.toolcalls.ToolCallPillChip
+import com.browntowndev.enclave.feature.chat.components.toolcalls.ToolCallStatusChip
 import com.browntowndev.enclave.feature.chat.components.toolcalls.ToolCallSummaryRow
 import com.browntowndev.enclave.feature.chat.components.messagelist.formatThinkingDuration
 
@@ -138,13 +138,9 @@ private fun AnswerBlockRow(
             bodyStyle = AssistantResponseBodyTextStyle,
         )
         if (segment.interrupted) {
-            // ENC-1210: quiet marker for a steer-closed partial. Same tokens as the INTERRUPTED chip.
+            // ENC-1210: quiet marker for a steer-closed partial, owned by the INTERRUPTED chip.
             Spacer(modifier = Modifier.height(4.dp))
-            ToolCallPillChip(
-                label = "Interrupted",
-                containerColor = EnclaveThemeAccessor.colors.surfaceSunken,
-                contentColor = EnclaveThemeAccessor.colors.textMuted,
-            )
+            ToolCallStatusChip(status = ToolCallStatusUi.INTERRUPTED)
         }
     }
 }

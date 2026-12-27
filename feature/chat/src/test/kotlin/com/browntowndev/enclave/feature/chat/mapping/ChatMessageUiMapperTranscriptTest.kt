@@ -214,6 +214,25 @@ class ChatMessageUiMapperTranscriptTest {
         assertEquals(listOf(true, true, false), answers.map { it.interrupted })
     }
 
+    @Test
+    fun `answer before dropped empty tool wave and steer is interrupted`() {
+        val message =
+            assistantMessage(
+                state = MessageState.COMPLETE,
+                transcript =
+                    listOf(
+                        MessageTranscriptSegment.AssistantText(ordinal = 0, text = "part"),
+                        MessageTranscriptSegment.ToolCalls(ordinal = 1, calls = emptyList()),
+                        MessageTranscriptSegment.UserSteer(ordinal = 2, verbatim = "use rust instead"),
+                    ),
+            )
+
+        val ui = mapper.map(message, displayNames)
+
+        assertEquals(2, ui.transcriptSegments.size)
+        assertTrue((ui.transcriptSegments[0] as TranscriptSegmentUi.AnswerBlock).interrupted)
+    }
+
     private fun answerInterrupted(message: Message): Boolean =
         mapper
             .map(message, displayNames)
