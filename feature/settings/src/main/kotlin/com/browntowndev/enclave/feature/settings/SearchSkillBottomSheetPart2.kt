@@ -7,14 +7,47 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.XIcon
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveApiKeyField
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveBadge
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveToggleRow
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
+
+internal fun webSearchOverrideActive(state: SearchSkillEditorUiState): Boolean =
+    when (state.selectedProvider) {
+        SearchProviderUi.TAVILY -> state.tavilyKeyPresent
+        SearchProviderUi.EXA -> state.exaKeyPresent
+    }
+
+internal fun xSearchOverrideActive(state: XSearchEditorUiState): Boolean = state.apiKeyPresent
+
+@Composable
+internal fun SearchKeyOverrideNote(
+    overrideActive: Boolean,
+    overrideCopy: String,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s8)) {
+        if (overrideActive) {
+            EnclaveBadge(
+                label = "Your override is active",
+                containerColor = EnclaveThemeAccessor.colors.accent,
+                contentColor = EnclaveThemeAccessor.colors.onAccent,
+            )
+        }
+        Text(
+            text = overrideCopy,
+            style = EnclaveThemeAccessor.spec.typography.bodySmall,
+            color = EnclaveThemeAccessor.colors.textMuted,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
 
 @Composable
 internal fun SearchProviderApiKeyField(
@@ -67,6 +100,13 @@ internal fun XSearchTabContent(xSearchTabContentArgs: XSearchTabContentArgs) {
                 keyPresent = xSearchTabContentArgs.xSearchState.apiKeyPresent,
                 onClearKey = xSearchTabContentArgs.onClearApiKey,
                 modifier = Modifier.fillMaxWidth(),
+            )
+
+            Spacer(modifier = Modifier.height(ShippopotamusSpacing.s8))
+
+            SearchKeyOverrideNote(
+                overrideActive = xSearchOverrideActive(xSearchTabContentArgs.xSearchState),
+                overrideCopy = "Save your own X key to override the provided one.",
             )
         }
 

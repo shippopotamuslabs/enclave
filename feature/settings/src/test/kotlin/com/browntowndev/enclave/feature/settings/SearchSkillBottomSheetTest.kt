@@ -36,6 +36,52 @@ class SearchSkillBottomSheetTest {
     }
 
     @Test
+    fun `webSearchOverrideActive follows the selected provider saved key`() {
+        assertTrue(
+            webSearchOverrideActive(
+                SearchSkillEditorUiState(
+                    selectedProvider = SearchProviderUi.TAVILY,
+                    tavilyKeyPresent = true,
+                    exaKeyPresent = false,
+                ),
+            ),
+        )
+        assertFalse(
+            webSearchOverrideActive(
+                SearchSkillEditorUiState(
+                    selectedProvider = SearchProviderUi.TAVILY,
+                    tavilyKeyPresent = false,
+                    exaKeyPresent = true,
+                ),
+            ),
+        )
+        assertTrue(
+            webSearchOverrideActive(
+                SearchSkillEditorUiState(
+                    selectedProvider = SearchProviderUi.EXA,
+                    tavilyKeyPresent = false,
+                    exaKeyPresent = true,
+                ),
+            ),
+        )
+        assertFalse(
+            webSearchOverrideActive(
+                SearchSkillEditorUiState(
+                    selectedProvider = SearchProviderUi.EXA,
+                    tavilyKeyPresent = true,
+                    exaKeyPresent = false,
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun `xSearchOverrideActive follows the saved X key`() {
+        assertTrue(xSearchOverrideActive(XSearchEditorUiState(apiKeyPresent = true)))
+        assertFalse(xSearchOverrideActive(XSearchEditorUiState(apiKeyPresent = false)))
+    }
+
+    @Test
     fun `shouldShowProviderSwitchAlert returns false when leaving Exa without saved key`() {
         val state =
             SearchSkillEditorUiState(
