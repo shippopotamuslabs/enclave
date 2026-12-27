@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.domain.model.telemetry
 
+import com.browntowndev.enclave.domain.model.error.HttpStatusCodes
 import java.math.BigDecimal
 
 data class InferenceOutcome(
@@ -88,19 +89,13 @@ enum class OperationErrorType(
          */
         fun fromHttpStatus(httpStatus: Int?): OperationErrorType =
             when {
-                httpStatus == HTTP_UNAUTHORIZED -> AUTH_UNAUTHENTICATED
-                httpStatus == HTTP_TOO_MANY_REQUESTS -> RATE_LIMITED
-                httpStatus in HTTP_CLIENT_ERROR_MIN..HTTP_CLIENT_ERROR_MAX -> HTTP_4XX
-                httpStatus in HTTP_SERVER_ERROR_MIN..HTTP_SERVER_ERROR_MAX -> HTTP_5XX
+                httpStatus == HttpStatusCodes.UNAUTHORIZED -> AUTH_UNAUTHENTICATED
+                httpStatus == HttpStatusCodes.TOO_MANY_REQUESTS -> RATE_LIMITED
+                httpStatus in HttpStatusCodes.CLIENT_ERROR_MIN..HttpStatusCodes.CLIENT_ERROR_MAX -> HTTP_4XX
+                httpStatus in HttpStatusCodes.SERVER_ERROR_MIN..HttpStatusCodes.SERVER_ERROR_MAX -> HTTP_5XX
                 else -> UNKNOWN
             }
 
-        private const val HTTP_UNAUTHORIZED = 401
-        private const val HTTP_TOO_MANY_REQUESTS = 429
-        private const val HTTP_CLIENT_ERROR_MIN = 400
-        private const val HTTP_CLIENT_ERROR_MAX = 499
-        private const val HTTP_SERVER_ERROR_MIN = 500
-        private const val HTTP_SERVER_ERROR_MAX = 599
     }
 }
 

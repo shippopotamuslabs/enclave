@@ -15,6 +15,7 @@ import com.browntowndev.enclave.core.ui.component.byok.PresetConfigurationForm
 import com.browntowndev.enclave.core.ui.component.byok.reusableCredentialsForProvider
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 
 internal fun isCredentialsSaveEnabled(
     editor: ApiProviderEditorUiState,
@@ -89,6 +90,7 @@ internal fun ByokPresetSection(byokPresetSectionArgs: ByokPresetSectionArgs) {
 
 @Composable
 internal fun ByokCredentialsSection(byokCredentialsSectionArgs: ByokCredentialsSectionArgs) {
+    val draftVaultValues = byokCredentialsSectionArgs.draftAsset.draftVaultValues()
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         CredentialsConfigurationForm(
             asset = byokCredentialsSectionArgs.draftAsset,
@@ -116,7 +118,7 @@ internal fun ByokCredentialsSection(byokCredentialsSectionArgs: ByokCredentialsS
                 color = EnclaveThemeAccessor.colors.error,
             )
         }
-        byokCredentialsSectionArgs.draftAsset.byokVaultCredentialId?.let { vaultCredentialId ->
+        draftVaultValues.existingVaultCredentialId?.let { vaultCredentialId ->
             Text(
                 text = BYOK_VAULT_STORED_NOTE,
                 style = EnclaveThemeAccessor.spec.typography.bodyMedium,
@@ -124,7 +126,22 @@ internal fun ByokCredentialsSection(byokCredentialsSectionArgs: ByokCredentialsS
             )
             EnclaveTextButton(
                 text = BYOK_VAULT_DELETE_LABEL,
-                onClick = { byokCredentialsSectionArgs.onDeleteVaultCredential(vaultCredentialId) },
+                onClick = {
+                    byokCredentialsSectionArgs.onDeleteVaultCredential(
+                        VaultDeleteRequest(
+                            credentialsId = ApiCredentialsId(byokCredentialsSectionArgs.draftAsset.credentialsId),
+                            vaultCredentialId = vaultCredentialId,
+                            provider =
+                                resolveVaultDeleteProvider(
+                                    candidates =
+                                        byokCredentialsSectionArgs.uiState.apiProvidersSheet.assets +
+                                            listOf(byokCredentialsSectionArgs.draftAsset),
+                                    credentialsId = byokCredentialsSectionArgs.draftAsset.credentialsId,
+                                    vaultCredentialId = vaultCredentialId,
+                                ),
+                        ),
+                    )
+                },
             )
         }
     }

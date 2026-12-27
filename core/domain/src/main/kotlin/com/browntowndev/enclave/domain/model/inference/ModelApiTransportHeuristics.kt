@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.domain.model.inference
 
+import com.browntowndev.enclave.domain.model.error.HttpStatusCodes
+
 /**
  * Shared transport-failure heuristics for model API streaming and retry classification.
  *
@@ -9,17 +11,17 @@ package com.browntowndev.enclave.domain.model.inference
 object ModelApiTransportHeuristics {
     const val HTTP_STATUS_MIN = 100
     const val HTTP_STATUS_MAX = 599
-    const val HTTP_BAD_REQUEST = 400
-    const val HTTP_UNAUTHORIZED = 401
-    const val HTTP_FORBIDDEN = 403
-    const val HTTP_NOT_FOUND = 404
-    const val HTTP_REQUEST_TIMEOUT = 408
-    const val HTTP_TOO_MANY_REQUESTS = 429
-    const val HTTP_BAD_GATEWAY = 502
-    const val HTTP_SERVICE_UNAVAILABLE = 503
-    const val HTTP_GATEWAY_TIMEOUT = 504
-    private const val HTTP_CLIENT_ERROR_MIN = HTTP_BAD_REQUEST
-    private const val HTTP_CLIENT_ERROR_MAX = 499
+    const val HTTP_BAD_REQUEST = HttpStatusCodes.BAD_REQUEST
+    const val HTTP_UNAUTHORIZED = HttpStatusCodes.UNAUTHORIZED
+    const val HTTP_FORBIDDEN = HttpStatusCodes.FORBIDDEN
+    const val HTTP_NOT_FOUND = HttpStatusCodes.NOT_FOUND
+    const val HTTP_REQUEST_TIMEOUT = HttpStatusCodes.REQUEST_TIMEOUT
+    const val HTTP_TOO_MANY_REQUESTS = HttpStatusCodes.TOO_MANY_REQUESTS
+    const val HTTP_BAD_GATEWAY = HttpStatusCodes.BAD_GATEWAY
+    const val HTTP_SERVICE_UNAVAILABLE = HttpStatusCodes.SERVICE_UNAVAILABLE
+    const val HTTP_GATEWAY_TIMEOUT = HttpStatusCodes.GATEWAY_TIMEOUT
+    private const val HTTP_CLIENT_ERROR_MIN = HttpStatusCodes.CLIENT_ERROR_MIN
+    private const val HTTP_CLIENT_ERROR_MAX = HttpStatusCodes.CLIENT_ERROR_MAX
 
     /** Shared `HTTP 429`-style status pattern (ENC-791). */
     val HTTP_STATUS_WORD_REGEX: Regex = Regex("""(?i)\bHTTP\s+(\d{3})\b""")

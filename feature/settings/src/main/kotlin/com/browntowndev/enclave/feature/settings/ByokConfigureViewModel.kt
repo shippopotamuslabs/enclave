@@ -11,7 +11,6 @@ import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.core.ui.component.byok.ApiConnectionTestStatus
 import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.Flow
@@ -180,14 +179,12 @@ internal class ByokConfigureViewModel
             )
 
         fun onDeleteVaultedApiModelAsset(
-            id: ApiCredentialsId,
-            vaultCredentialId: String,
+            request: VaultDeleteRequest,
             onSuccess: () -> Unit = {},
         ) = apiProvidersDelegate.onDeleteVaultedApiModelAsset(
             viewModelScope,
             byokState.deletionState,
-            id,
-            vaultCredentialId,
+            request,
             { byokState.snackbarChannel.trySend(it) },
             onSuccess,
         )

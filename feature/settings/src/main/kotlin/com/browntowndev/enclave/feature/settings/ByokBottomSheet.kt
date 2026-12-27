@@ -22,6 +22,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomShee
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.component.enclave.rememberHideAndNavigate
 import com.browntowndev.enclave.core.ui.component.enclave.rememberHideSheet
+import com.browntowndev.enclave.domain.model.inference.ApiProvider
 
 private sealed interface ByokSheetView {
     data object AssetList : ByokSheetView
@@ -40,7 +41,7 @@ private sealed interface ByokSheetView {
 @Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ByokBottomSheet(
+internal fun ByokBottomSheet(
     uiState: SettingsUiState,
     onDismiss: () -> Unit,
     onNavigateToByokConfigure: () -> Unit,
@@ -49,7 +50,7 @@ fun ByokBottomSheet(
     onSelectApiModelConfig: (ApiModelConfigUi?) -> Unit,
     onDeleteApiModelAsset: (String, () -> Unit) -> Unit,
     onDeleteApiModelConfig: (String, () -> Unit) -> Unit,
-    onDeleteVaultCredential: (String, String, () -> Unit) -> Unit = { _, _, _ -> },
+    onDeleteVaultCredential: (VaultDeleteRequest, () -> Unit) -> Unit = { _, _ -> },
     onConfirmDeletionWithReassignment: (ReassignmentIds) -> Unit,
     onDismissDeletionSafety: () -> Unit,
 ) {
@@ -151,7 +152,7 @@ private fun ByokSheetAnimatedContent(byokSheetAnimatedContentArgs: ByokSheetAnim
             onShowByokSheet = {},
             onDeleteApiModelAsset = { _, _ -> },
             onDeleteApiModelConfig = { _, _ -> },
-            onDeleteVaultCredential = { _, _, _ -> },
+            onDeleteVaultCredential = { _, _ -> },
         )
     AnimatedContent(targetState = byokSheetAnimatedContentArgs.viewState, label = "ByokSheetTransition") { state ->
         when (state) {
@@ -178,9 +179,7 @@ private fun ByokConfigBranch(
             }
         },
         onRequestDeleteAsset = { asset ->
-            callbacks.onRequestDeleteTarget(
-                ByokDeleteTarget.Asset(asset.credentialsId, asset.displayName, asset.byokVaultCredentialId),
-            )
+            callbacks.onRequestDeleteTarget(ByokDeleteTarget.Asset.fromUiAsset(asset))
         },
         onEditConfig = { config ->
             callbacks.hideAndNavigate {
@@ -216,9 +215,7 @@ private fun ByokAssetBranch(
         onDismiss = callbacks.onDismiss,
         onSelectAsset = { asset -> callbacks.onSelectApiModelAsset(asset) },
         onRequestDeleteAsset = { asset ->
-            callbacks.onRequestDeleteTarget(
-                ByokDeleteTarget.Asset(asset.credentialsId, asset.displayName, asset.byokVaultCredentialId),
-            )
+            callbacks.onRequestDeleteTarget(ByokDeleteTarget.Asset.fromUiAsset(asset))
         },
         onAddAsset = {
             callbacks.hideAndNavigate {
@@ -278,7 +275,7 @@ internal data class ByokDeleteConfirmationDialogArgs(
     val target: ByokDeleteTarget,
     val onDeleteApiModelAsset: (String, () -> Unit) -> Unit,
     val onDeleteApiModelConfig: (String, () -> Unit) -> Unit,
-    val onDeleteVaultCredential: (String, String, () -> Unit) -> Unit,
+    val onDeleteVaultCredential: (VaultDeleteRequest, () -> Unit) -> Unit,
     val hideSheet: () -> Unit,
     val onDismiss: () -> Unit,
 )
@@ -290,7 +287,18 @@ internal sealed interface ByokDeleteTarget {
         val id: String,
         override val displayName: String,
         val vaultCredentialId: String? = null,
-    ) : ByokDeleteTarget
+        val provider: ApiProvider,
+    ) : ByokDeleteTarget {
+        companion object {
+            internal fun fromUiAsset(asset: ApiModelAssetUi): Asset =
+                Asset(
+                    asset.credentialsId,
+                    asset.displayName,
+                    asset.draftVaultValues().existingVaultCredentialId,
+                    asset.provider.toDomain(),
+                )
+        }
+    }
 
     data class Config(
         val id: String,

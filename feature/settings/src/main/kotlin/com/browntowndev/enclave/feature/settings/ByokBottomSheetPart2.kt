@@ -34,16 +34,18 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSwipeToDeleteRo
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveMenuSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
+import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 
 private fun confirmByokDelete(
     target: ByokDeleteTarget,
     hideSheet: () -> Unit,
     onDeleteApiModelAsset: (String, () -> Unit) -> Unit,
     onDeleteApiModelConfig: (String, () -> Unit) -> Unit,
-    onDeleteVaultCredential: (String, String, () -> Unit) -> Unit,
+    onDeleteVaultCredential: (VaultDeleteRequest, () -> Unit) -> Unit,
 ) {
     when (target) {
-        is ByokDeleteTarget.Asset -> confirmAssetDelete(target, hideSheet, onDeleteApiModelAsset, onDeleteVaultCredential)
+        is ByokDeleteTarget.Asset ->
+            confirmAssetDelete(target, hideSheet, onDeleteApiModelAsset, onDeleteVaultCredential)
         is ByokDeleteTarget.Config -> onDeleteApiModelConfig(target.id, hideSheet)
     }
 }
@@ -52,10 +54,17 @@ private fun confirmAssetDelete(
     target: ByokDeleteTarget.Asset,
     hideSheet: () -> Unit,
     onDeleteApiModelAsset: (String, () -> Unit) -> Unit,
-    onDeleteVaultCredential: (String, String, () -> Unit) -> Unit,
+    onDeleteVaultCredential: (VaultDeleteRequest, () -> Unit) -> Unit,
 ) {
     if (target.vaultCredentialId != null) {
-        onDeleteVaultCredential(target.id, target.vaultCredentialId, hideSheet)
+        onDeleteVaultCredential(
+            VaultDeleteRequest(
+                credentialsId = ApiCredentialsId(target.id),
+                vaultCredentialId = target.vaultCredentialId,
+                provider = target.provider,
+            ),
+            hideSheet,
+        )
     } else {
         onDeleteApiModelAsset(target.id, hideSheet)
     }

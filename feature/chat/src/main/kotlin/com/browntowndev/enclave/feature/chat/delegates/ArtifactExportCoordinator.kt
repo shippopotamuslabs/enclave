@@ -6,15 +6,13 @@ import com.browntowndev.enclave.domain.model.artifact.ExportArtifactDocumentsCom
 import com.browntowndev.enclave.domain.model.artifact.MimeType
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.ui.error.OperationOutcomeEmitter
 import com.browntowndev.enclave.application.usecase.artifact.ExportArtifactDocumentsUseCase
 import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
 import com.browntowndev.enclave.application.usecase.chat.UpdateArtifactExportPreferenceUseCase
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
-import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
-import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.browntowndev.enclave.feature.chat.ArtifactCardUiModel
@@ -35,7 +33,6 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.UUID
 import javax.inject.Inject
 
 /** Presentation controller (ENC-525): export wizard state; document export behind ExportArtifactDocumentsUseCase, message lookup via ChatUseCases, preference persistence via UpdateArtifactExportPreferenceUseCase. */
@@ -48,7 +45,7 @@ class ArtifactExportCoordinator
         private val updateArtifactExportPreferenceUseCase: UpdateArtifactExportPreferenceUseCase,
         private val exportArtifactDocumentsUseCase: ExportArtifactDocumentsUseCase,
         private val loggingPort: LoggingPort,
-        private val emitOperationOutcomeUseCase: EmitOperationOutcomeUseCase,
+        private val operationOutcomeEmitter: OperationOutcomeEmitter,
         private val clock: Clock,
     ) {
         private val _artifactExportSheet = MutableStateFlow<ArtifactExportSheetState>(ArtifactExportSheetState.Hidden)
@@ -205,24 +202,22 @@ class ArtifactExportCoordinator
             startedMs: Long,
             success: Boolean,
         ) {
-            val nowMs = clock.currentTimeMillis()
-            val outcome =
-                OperationOutcome(
-                    eventId = UUID.randomUUID().toString(),
-                    timestampMs = nowMs,
+            if (success) {
+                operationOutcomeEmitter.emitSuccess(
+                    tag = TAG,
+                    warningPrefix = "Failed to emit artifact export outcome",
                     operationName = OPERATION_NAME,
-                    outcome = if (success) OperationOutcomeKind.SUCCESS else OperationOutcomeKind.FAILURE,
-                    failureClass = if (success) null else FailureClassification.EXPECTED,
-                    errorType = if (success) null else OperationErrorType.UNKNOWN,
-                    errorMessage = if (success) null else "export_failed",
-                    latencyMs = (nowMs - startedMs).coerceAtLeast(0L),
+                    startedMs = startedMs,
                 )
-            suspendRunCatching {
-                emitOperationOutcomeUseCase(outcome)
-            }.exceptionOrNull()?.let { failure ->
-                loggingPort.warning(
-                    TAG,
-                    "Failed to emit artifact export outcome: ${failure::class.simpleName}",
+            } else {
+                operationOutcomeEmitter.emitFailure(
+                    tag = TAG,
+                    warningPrefix = "Failed to emit artifact export outcome",
+                    operationName = OPERATION_NAME,
+                    failureClass = FailureClassification.EXPECTED,
+                    errorType = OperationErrorType.UNKNOWN,
+                    errorMessage = "export_failed",
+                    startedMs = startedMs,
                 )
             }
         }

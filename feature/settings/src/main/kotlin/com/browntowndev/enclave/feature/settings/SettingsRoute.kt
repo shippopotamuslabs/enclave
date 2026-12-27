@@ -48,9 +48,9 @@ internal fun SettingsRoute(
     ) -> Unit = { modelType, selection ->
         viewModel.onSetDefaultModel(modelType.toDomain(), selection.toDefaultModelTarget())
     }
-    val onDeleteVaultCredential: (String, String, () -> Unit) -> Unit =
-        { credentialsId, vaultId, onSuccess ->
-            viewModel.onDeleteVaultedApiModelAsset(ApiCredentialsId(credentialsId), vaultId, onSuccess)
+    val onDeleteVaultCredential: (VaultDeleteRequest, () -> Unit) -> Unit =
+        { request, onSuccess ->
+            viewModel.onDeleteVaultedApiModelAsset(request, onSuccess)
         }
     val onConfirmDeletionWithReassignment: (ReassignmentIds) -> Unit = { ids ->
         viewModel.onConfirmDeletionWithReassignment(
@@ -113,7 +113,7 @@ private fun SettingsRouteContent(
         ModelTypeUi,
         com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection,
     ) -> Unit,
-    onDeleteVaultCredential: (String, String, () -> Unit) -> Unit,
+    onDeleteVaultCredential: (VaultDeleteRequest, () -> Unit) -> Unit,
     onConfirmDeletionWithReassignment: (ReassignmentIds) -> Unit,
 ) {
     SettingsScreen(

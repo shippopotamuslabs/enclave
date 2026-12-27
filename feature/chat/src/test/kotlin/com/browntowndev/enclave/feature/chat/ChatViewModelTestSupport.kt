@@ -288,11 +288,15 @@ object ChatViewModelTestSupport {
                         .UpdateArtifactExportPreferenceUseCase(chatRepository),
                 exportArtifactDocumentsUseCase = exportArtifactDocumentsUseCase,
                 loggingPort = loggingPort,
-                emitOperationOutcomeUseCase =
-                    com.browntowndev.enclave.application.usecase.telemetry
-                        .EmitOperationOutcomeUseCase(
-                            com.browntowndev.enclave.core.testing.FakeTelemetryEventPort(),
-                        ),
+                operationOutcomeEmitter =
+                    com.browntowndev.enclave.core.ui.error.OperationOutcomeEmitter(
+                        com.browntowndev.enclave.application.usecase.telemetry
+                            .EmitOperationOutcomeUseCase(
+                                com.browntowndev.enclave.core.testing.FakeTelemetryEventPort(),
+                            ),
+                        SystemClock(),
+                        loggingPort,
+                    ),
                 clock = SystemClock(),
             )
         val chatShareCoordinator =

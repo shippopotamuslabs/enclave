@@ -9,7 +9,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
 import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
-import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 
 @Composable
 internal fun LiveVoiceConfigureRoute(
@@ -118,12 +117,7 @@ internal fun ByokConfigureRoute(
         onSaveApiCredentials = byokSaveCredentialsAction(viewModel, onNavigateBack),
         onSaveApiModelConfig = byokSaveConfigAction(viewModel, onNavigateBack),
         onSaveSearchSettings = byokSaveSearchAction(viewModel, onNavigateBack),
-        onDeleteVaultCredential =
-            byokDeleteVaultCredentialAction(viewModel, onNavigateBack) {
-                uiState.apiProviderEditor.assetDraft
-                    ?.credentialsId
-                    .orEmpty()
-            },
+        onDeleteVaultCredential = byokDeleteVaultCredentialAction(viewModel, onNavigateBack),
         snackbarHostState = snackbarHostState,
     )
 }
@@ -182,13 +176,9 @@ private fun byokSaveSearchAction(
 private fun byokDeleteVaultCredentialAction(
     viewModel: ByokConfigureViewModel,
     onNavigateBack: () -> Unit,
-    getCredentialsId: () -> String,
-): (String) -> Unit =
-    { vaultCredentialId ->
-        viewModel.onDeleteVaultedApiModelAsset(
-            ApiCredentialsId(getCredentialsId()),
-            vaultCredentialId,
-        ) {
+): (VaultDeleteRequest) -> Unit =
+    { request ->
+        viewModel.onDeleteVaultedApiModelAsset(request) {
             viewModel.onBackToByokList()
             onNavigateBack()
         }
@@ -198,7 +188,7 @@ private fun byokDeleteVaultCredentialAction(
 // ENC-943 (LongParameterList, 25 params): Compose hoisting: parameters are this composable's state/callback surface; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @Composable
-fun ByokConfigureScreen(
+internal fun ByokConfigureScreen(
     uiState: SettingsUiState,
     apiKey: String,
     searchApiKey: String,
@@ -222,7 +212,7 @@ fun ByokConfigureScreen(
     onSaveApiCredentials: () -> Unit,
     onSaveApiModelConfig: () -> Unit,
     onSaveSearchSettings: () -> Unit,
-    onDeleteVaultCredential: (String) -> Unit = {},
+    onDeleteVaultCredential: (VaultDeleteRequest) -> Unit = {},
     snackbarHostState: SnackbarHostState = SnackbarHostState(),
 ) {
     val derived = byokConfigureDerived(uiState)
@@ -302,7 +292,7 @@ internal class ByokConfigureCallbacks(
     val onClearSearchApiKey: () -> Unit,
     val onSelectReusableApiCredential: (String?) -> Unit,
     val onTestApiProviderConnection: () -> Unit,
-    val onDeleteVaultCredential: (String) -> Unit,
+    val onDeleteVaultCredential: (VaultDeleteRequest) -> Unit,
     val onNavigateToCustomHeaders: () -> Unit,
     val onFetchApiModels: () -> Unit,
     val onUpdateModelSearchQuery: (String) -> Unit,

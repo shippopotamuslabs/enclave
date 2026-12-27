@@ -11,35 +11,46 @@ package com.browntowndev.enclave.domain.model.error
 sealed class ProvidedInferenceException(
     message: String,
     cause: Throwable? = null,
+    /**
+     * HTTP status behind this subtype, for
+     * [com.browntowndev.enclave.domain.model.telemetry.OperationErrorType.fromHttpStatus].
+     * Null when the failure carries no HTTP response.
+     */
+    val httpStatus: Int?,
 ) : InferenceException(message, cause) {
     /** 401 `unauthenticated`: missing, bad, or revoked Firebase ID token. */
     class Unauthenticated(cause: Throwable? = null) :
-        ProvidedInferenceException("Provided inference requires a valid signed-in session.", cause)
+        ProvidedInferenceException("Provided inference requires a valid signed-in session.", cause, HttpStatusCodes.UNAUTHORIZED)
 
     /** 403 `entitlement_required`. */
     class EntitlementRequired(val code: String) :
-        ProvidedInferenceException("Provided inference is not available for this account ($code).")
+        ProvidedInferenceException("Provided inference is not available for this account ($code).", httpStatus = HttpStatusCodes.FORBIDDEN)
 
-    /** `key_not_provisioned`: per-user cloud key is not ready yet. */
+    /** 403 `key_not_provisioned`: per-user cloud key is not ready yet. */
     class KeyNotProvisioned :
-        ProvidedInferenceException("Provided inference key is not provisioned yet.")
+        ProvidedInferenceException("Provided inference key is not provisioned yet.", httpStatus = HttpStatusCodes.FORBIDDEN)
 
     /** 402 `allowance_exhausted`: monthly inference allowance spent. */
     class AllowanceExhausted :
-        ProvidedInferenceException("Monthly inference allowance exhausted.")
+        ProvidedInferenceException("Monthly inference allowance exhausted.", httpStatus = HttpStatusCodes.PAYMENT_REQUIRED)
 
     /** 429 `rate_limited`. */
     class RateLimited :
-        ProvidedInferenceException("Provided inference rate limit exceeded. Please try again later.")
+        ProvidedInferenceException(
+            "Provided inference rate limit exceeded. Please try again later.",
+            httpStatus = HttpStatusCodes.TOO_MANY_REQUESTS,
+        )
 
     /** Stream ended (EOF/IO) before a terminal chunk; transient, retryable. */
     class StreamEndedUnexpectedly(cause: Throwable? = null) :
         ProvidedInferenceException(
             "Model stream ended unexpectedly without finish signal (provider=PROVIDED)",
             cause,
+            null,
         )
 
     /** Any other non-2xx proxy/upstream error, kept distinct by status+code. */
     class Upstream(val status: Int, val code: String) :
-        ProvidedInferenceException("Provided inference upstream error (status=$status, code=$code).")
+        ProvidedInferenceException("Provided inference upstream error (status=$status, code=$code).", httpStatus = status)
+
 }

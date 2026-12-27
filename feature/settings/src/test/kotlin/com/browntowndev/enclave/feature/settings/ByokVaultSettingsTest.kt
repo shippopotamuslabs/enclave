@@ -1,23 +1,13 @@
 package com.browntowndev.enclave.feature.settings
 
-import com.browntowndev.enclave.application.usecase.byok.DeleteByokVaultCredentialUseCaseImpl
-import com.browntowndev.enclave.application.usecase.byok.EnrollByokVaultCredentialUseCaseImpl
 import com.browntowndev.enclave.application.usecase.settings.ApiProviderDraftSaveResult
 import com.browntowndev.enclave.application.usecase.settings.ModelDeletionTarget
 import com.browntowndev.enclave.application.usecase.settings.PreparedModelDeletion
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
-import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
 import com.browntowndev.enclave.core.testing.FakeApiModelPort
 import com.browntowndev.enclave.core.testing.FakeByokVaultPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
-import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
-import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
-import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
-import com.browntowndev.enclave.domain.model.config.ApiModelAsset
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
 import com.browntowndev.enclave.domain.model.config.byokVaultCredentialId
@@ -25,7 +15,6 @@ import com.browntowndev.enclave.domain.model.config.isByokVaulted
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.util.SystemClock
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -41,58 +30,7 @@ import org.junit.jupiter.api.extension.ExtendWith
 /** ENC-1159 settings vault wiring: enroll-only key path, no local fallback. */
 @OptIn(ExperimentalCoroutinesApi::class)
 @ExtendWith(MainDispatcherRule::class)
-class ByokVaultSettingsTest {
-    private fun coordinator(
-        apiProviderUseCases: FakeSettingsApiProviderUseCases,
-        vaultPort: FakeByokVaultPort,
-        repository: FakeApiModelPort,
-        deletionUseCases: FakeSettingsDeletionUseCases = FakeSettingsDeletionUseCases(),
-        deletionHelper: SettingsDeletionHelper? = null,
-    ) = ByokProvidersCoordinator(
-        apiProviderUseCases = apiProviderUseCases,
-        deletionHelper =
-            deletionHelper
-                ?: SettingsDeletionHelper(deletionUseCases, ReassignmentOptionUiMapper(), FakeViewModelErrorHandler()),
-        apiModelAssetUiMapper = ApiModelAssetUiMapper(),
-        errorHandler = FakeViewModelErrorHandler(),
-        loggingPort = FakeLoggingPort(),
-        emitOperationOutcomeUseCase = EmitOperationOutcomeUseCase(FakeTelemetryEventPort()),
-        clock = SystemClock(),
-        enrollByokVaultCredentialUseCase = EnrollByokVaultCredentialUseCaseImpl(vaultPort, repository, FakeApiKeyProvider()),
-        deleteByokVaultCredentialUseCase = DeleteByokVaultCredentialUseCaseImpl(vaultPort),
-    )
-
-    private fun domainAsset(
-        id: String,
-        alias: String,
-        provider: ApiProvider = ApiProvider.OPENAI,
-    ) = ApiModelAsset(
-        credentials =
-            ApiCredentials(
-                id = ApiCredentialsId(id),
-                displayName = "Main",
-                provider = provider,
-                credentialAlias = alias,
-                encryptedApiKey = null,
-            ),
-        configurations = emptyList(),
-    )
-
-    private fun draftUi(
-        credentialsId: String = "",
-        provider: ApiProvider = ApiProvider.OPENAI,
-        vaultId: String? = null,
-        baseUrl: String? = null,
-    ) = ApiModelAssetUi(
-        credentialsId = credentialsId,
-        displayName = "Main",
-        provider = provider.toAssignmentUi(),
-        baseUrl = baseUrl,
-        credentialAlias = vaultId?.let(ByokVaultCredentialMarker::aliasFor) ?: "",
-        configurations = emptyList(),
-        byokVaultCredentialId = vaultId,
-    )
-
+class ByokVaultSettingsTest : ByokVaultTestSupport {
     @Test
     fun `vault enrollment applies requires sign-in, proxy provider, and a new or vaulted asset`() {
         assertTrue(byokVaultEnrollmentApplies(true, ApiProvider.OPENAI, "", null))
@@ -293,21 +231,6 @@ class ByokVaultSettingsTest {
             assertEquals("cred-2", successAsset?.byokVaultCredentialId)
         }
 
-    private fun seededVaultRepository() =
-        FakeApiModelPort().apply {
-            seedCredentials(
-                listOf(
-                    ApiCredentials(
-                        id = ApiCredentialsId("local-9"),
-                        displayName = "Main",
-                        provider = ApiProvider.OPENAI,
-                        credentialAlias = ByokVaultCredentialMarker.aliasFor("cred-1"),
-                        encryptedApiKey = null,
-                    ),
-                ),
-            )
-        }
-
     @Test
     fun `vaulted delete routes through prepare and execute before the server delete`() =
         runTest {
@@ -325,8 +248,8 @@ class ByokVaultSettingsTest {
             coordinator.onDeleteVaultedApiModelAsset(
                 scope = this,
                 deletionState = deletionState,
-                id = ApiCredentialsId("local-9"),
-                vaultCredentialId = "cred-1",
+                request =
+                    vaultDeleteRequest(),
                 onShowSnackbar = { snackbar = it },
                 onSuccess = { succeeded = true },
             )
@@ -361,8 +284,8 @@ class ByokVaultSettingsTest {
             coordinator.onDeleteVaultedApiModelAsset(
                 scope = this,
                 deletionState = deletionState,
-                id = ApiCredentialsId("local-9"),
-                vaultCredentialId = "cred-1",
+                request =
+                    vaultDeleteRequest(),
                 onShowSnackbar = {},
                 onSuccess = { succeeded = true },
             )
@@ -396,8 +319,8 @@ class ByokVaultSettingsTest {
             coordinator.onDeleteVaultedApiModelAsset(
                 scope = this,
                 deletionState = deletionState,
-                id = ApiCredentialsId("local-9"),
-                vaultCredentialId = "cred-1",
+                request =
+                    vaultDeleteRequest(),
                 onShowSnackbar = {},
                 onSuccess = {},
             )
@@ -436,8 +359,8 @@ class ByokVaultSettingsTest {
             coordinator.onDeleteVaultedApiModelAsset(
                 scope = this,
                 deletionState = MutableStateFlow(DeletionTransientState()),
-                id = ApiCredentialsId("local-9"),
-                vaultCredentialId = "cred-1",
+                request =
+                    vaultDeleteRequest(),
                 onShowSnackbar = { snackbar = it },
                 onSuccess = { succeeded = true },
             )

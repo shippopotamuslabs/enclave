@@ -1,0 +1,174 @@
+package com.browntowndev.enclave.feature.settings
+
+import com.browntowndev.enclave.application.usecase.byok.DeleteByokVaultCredentialUseCaseImpl
+import com.browntowndev.enclave.application.usecase.byok.EnrollByokVaultCredentialUseCaseImpl
+import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
+import com.browntowndev.enclave.core.testing.FakeApiModelPort
+import com.browntowndev.enclave.core.testing.FakeByokVaultPort
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
+import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
+import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
+import com.browntowndev.enclave.domain.model.config.ApiCredentials
+import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
+import com.browntowndev.enclave.domain.model.config.ApiModelAsset
+import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
+import com.browntowndev.enclave.domain.model.inference.ApiProvider
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
+import com.browntowndev.enclave.domain.util.SystemClock
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.jupiter.api.Assertions.assertEquals
+
+/** Recorded snackbar and success flag for one save call; filled as coroutines advance. */
+internal class RecordedVaultSave {
+    var snackbar: String? = null
+    var succeeded: Boolean = false
+}
+
+/**
+ * Shared coordinator/draft factories for the vault settings tests
+ * (ENC-1159/ENC-1168), split across [ByokVaultSettingsTest] and
+ * [ByokVaultOutcomeTelemetryTest].
+ */
+internal interface ByokVaultTestSupport {
+    fun saveApiCredentials(
+        coordinator: ByokProvidersCoordinator,
+        scope: CoroutineScope,
+        apiState: MutableStateFlow<ApiProvidersTransientState>,
+        apiKey: String = "sk-secret",
+        isSignedIn: Boolean,
+    ): RecordedVaultSave {
+        val result = RecordedVaultSave()
+        coordinator.onSaveApiCredentials(
+            scope = scope,
+            apiState = apiState,
+            currentApiKey = MutableStateFlow(apiKey),
+            onSuccess = { _, _ -> result.succeeded = true },
+            onShowSnackbar = { result.snackbar = it },
+            isSignedIn = isSignedIn,
+        )
+        return result
+    }
+
+    fun coordinator(
+        apiProviderUseCases: FakeSettingsApiProviderUseCases,
+        vaultPort: FakeByokVaultPort,
+        repository: FakeApiModelPort,
+        deletionUseCases: FakeSettingsDeletionUseCases = FakeSettingsDeletionUseCases(),
+        deletionHelper: SettingsDeletionHelper? = null,
+        telemetryEventPort: FakeTelemetryEventPort = FakeTelemetryEventPort(),
+    ): ByokProvidersCoordinator =
+        ByokProvidersCoordinator(
+            apiProviderUseCases = apiProviderUseCases,
+            deletionHelper =
+                deletionHelper
+                    ?: SettingsDeletionHelper(deletionUseCases, ReassignmentOptionUiMapper(), FakeViewModelErrorHandler()),
+            apiModelAssetUiMapper = ApiModelAssetUiMapper(),
+            errorHandler = FakeViewModelErrorHandler(),
+            loggingPort = FakeLoggingPort(),
+            operationOutcomeEmitter = fakeOperationOutcomeEmitter(telemetryEventPort, SystemClock()),
+            clock = SystemClock(),
+            enrollByokVaultCredentialUseCase = EnrollByokVaultCredentialUseCaseImpl(vaultPort, repository, FakeApiKeyProvider()),
+            deleteByokVaultCredentialUseCase = DeleteByokVaultCredentialUseCaseImpl(vaultPort),
+        )
+
+    fun vaultCoordinator(
+        apiProviderUseCases: FakeSettingsApiProviderUseCases,
+        deleteUseCase: FakeDeleteByokVaultCredentialUseCase,
+        telemetryEventPort: FakeTelemetryEventPort,
+    ): ByokVaultProvidersCoordinator =
+        ByokVaultProvidersCoordinator(
+            apiProviderUseCases = apiProviderUseCases,
+            apiModelAssetUiMapper = ApiModelAssetUiMapper(),
+            loggingPort = FakeLoggingPort(),
+            enrollByokVaultCredentialUseCase = FakeEnrollByokVaultCredentialUseCase(),
+            deleteByokVaultCredentialUseCase = deleteUseCase,
+            outcomeEmitter =
+                ByokVaultOutcomeEmitter(
+                    operationOutcomeEmitter = fakeOperationOutcomeEmitter(telemetryEventPort, SystemClock()),
+                ),
+        )
+
+    fun assertVaultFailureOutcome(
+        outcome: OperationOutcome,
+        operationName: String,
+        errorType: OperationErrorType,
+        errorMessage: String,
+    ) {
+        assertEquals(operationName, outcome.operationName)
+        assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
+        assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+        assertEquals(errorType, outcome.errorType)
+        assertEquals(errorMessage, outcome.errorMessage)
+    }
+
+    fun vaultDeleteRequest(
+        credentialsId: String = "local-9",
+        vaultCredentialId: String = "cred-1",
+        candidates: List<ApiModelAssetUi> = listOf(draftUi(credentialsId = credentialsId, vaultId = vaultCredentialId)),
+        provider: ApiProvider? =
+            resolveVaultDeleteProvider(
+                candidates = candidates,
+                credentialsId = credentialsId,
+                vaultCredentialId = vaultCredentialId,
+            ),
+    ): VaultDeleteRequest =
+        VaultDeleteRequest(
+            credentialsId = ApiCredentialsId(credentialsId),
+            vaultCredentialId = vaultCredentialId,
+            provider = provider,
+        )
+
+    fun domainAsset(
+        id: String,
+        alias: String,
+        provider: ApiProvider = ApiProvider.OPENAI,
+    ): ApiModelAsset =
+        ApiModelAsset(
+            credentials =
+                ApiCredentials(
+                    id = ApiCredentialsId(id),
+                    displayName = "Main",
+                    provider = provider,
+                    credentialAlias = alias,
+                    encryptedApiKey = null,
+                ),
+            configurations = emptyList(),
+        )
+
+    fun draftUi(
+        credentialsId: String = "",
+        provider: ApiProvider = ApiProvider.OPENAI,
+        vaultId: String? = null,
+        baseUrl: String? = null,
+    ): ApiModelAssetUi =
+        ApiModelAssetUi(
+            credentialsId = credentialsId,
+            displayName = "Main",
+            provider = provider.toAssignmentUi(),
+            baseUrl = baseUrl,
+            credentialAlias = vaultId?.let(ByokVaultCredentialMarker::aliasFor) ?: "",
+            configurations = emptyList(),
+            byokVaultCredentialId = vaultId,
+        )
+
+    fun seededVaultRepository(): FakeApiModelPort =
+        FakeApiModelPort().apply {
+            seedCredentials(
+                listOf(
+                    ApiCredentials(
+                        id = ApiCredentialsId("local-9"),
+                        displayName = "Main",
+                        provider = ApiProvider.OPENAI,
+                        credentialAlias = ByokVaultCredentialMarker.aliasFor("cred-1"),
+                        encryptedApiKey = null,
+                    ),
+                ),
+            )
+        }
+}

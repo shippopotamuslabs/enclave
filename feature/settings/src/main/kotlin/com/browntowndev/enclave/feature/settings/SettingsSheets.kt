@@ -41,7 +41,7 @@ internal data class ByokSheetCallbacks(
     val onSelectApiModelConfig: (ApiModelConfigUi?) -> Unit,
     val onDeleteApiModelAsset: (String, () -> Unit) -> Unit,
     val onDeleteApiModelConfig: (String, () -> Unit) -> Unit,
-    val onDeleteVaultCredential: (String, String, () -> Unit) -> Unit,
+    val onDeleteVaultCredential: (VaultDeleteRequest, () -> Unit) -> Unit,
     val onConfirmDeletionWithReassignment: (ReassignmentIds) -> Unit,
     val onDismissDeletionSafety: () -> Unit,
     val hideAndNavigate: (() -> Unit) -> Unit,

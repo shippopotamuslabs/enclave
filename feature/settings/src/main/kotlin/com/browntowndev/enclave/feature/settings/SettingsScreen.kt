@@ -49,7 +49,7 @@ import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 @Suppress("LongMethod", "LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(
+internal fun SettingsScreen(
     uiState: SettingsUiState,
     onCloseClick: () -> Unit,
     onNavigateToProfileBuilder: () -> Unit = {},
@@ -114,7 +114,7 @@ fun SettingsScreen(
     onSelectApiModelConfig: (ApiModelConfigUi?) -> Unit,
     onDeleteApiModelAsset: (String, () -> Unit) -> Unit,
     onDeleteApiModelConfig: (String, () -> Unit) -> Unit,
-    onDeleteVaultCredential: (String, String, () -> Unit) -> Unit = { _, _, _ -> },
+    onDeleteVaultCredential: (VaultDeleteRequest, () -> Unit) -> Unit = { _, _ -> },
     onShowTtsProvidersSheet: (Boolean) -> Unit,
     onNavigateToTtsConfigure: () -> Unit,
     onStartCreateTtsProviderAsset: () -> Unit,

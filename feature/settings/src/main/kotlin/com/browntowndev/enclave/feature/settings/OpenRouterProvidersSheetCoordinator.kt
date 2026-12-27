@@ -1,24 +1,16 @@
 package com.browntowndev.enclave.feature.settings
 
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
-import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
-import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
-import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
-import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
+import com.browntowndev.enclave.core.ui.error.OperationOutcomeEmitter
 import com.browntowndev.enclave.domain.util.Clock
-import com.browntowndev.enclave.domain.util.suspendRunCatching
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.util.UUID
 
 // ByokProvidersCoordinator is the composition root that constructs this
 // sub-coordinator manually, so it declares no @Inject constructor.
 internal class OpenRouterProvidersSheetCoordinator(
-    private val loggingPort: LoggingPort,
-    private val emitOperationOutcomeUseCase: EmitOperationOutcomeUseCase,
+    private val operationOutcomeEmitter: OperationOutcomeEmitter,
     private val clock: Clock,
 ) {
     fun onShowOpenRouterProvidersSheet(
@@ -49,7 +41,12 @@ internal class OpenRouterProvidersSheetCoordinator(
         // empty state. Telemetry outcome emission is retained.
         scope.launch {
             val startedMs = clock.currentTimeMillis()
-            emitEndpointsFetchOutcome(startedMs, success = true)
+            operationOutcomeEmitter.emitSuccess(
+                tag = TAG,
+                warningPrefix = "Failed to emit OpenRouter endpoints outcome",
+                operationName = OPERATION_NAME,
+                startedMs = startedMs,
+            )
             apiState.update {
                 it.copy(
                     isLoadingEndpoints = false,
@@ -57,32 +54,6 @@ internal class OpenRouterProvidersSheetCoordinator(
                     endpointFetchError = false,
                 )
             }
-        }
-    }
-
-    private suspend fun emitEndpointsFetchOutcome(
-        startedMs: Long,
-        success: Boolean,
-    ) {
-        val nowMs = clock.currentTimeMillis()
-        val outcome =
-            OperationOutcome(
-                eventId = UUID.randomUUID().toString(),
-                timestampMs = nowMs,
-                operationName = OPERATION_NAME,
-                outcome = if (success) OperationOutcomeKind.SUCCESS else OperationOutcomeKind.FAILURE,
-                failureClass = if (success) null else FailureClassification.EXPECTED,
-                errorType = if (success) null else OperationErrorType.UNKNOWN,
-                errorMessage = if (success) null else "openrouter_endpoints_failed",
-                latencyMs = (nowMs - startedMs).coerceAtLeast(0L),
-            )
-        suspendRunCatching {
-            emitOperationOutcomeUseCase(outcome)
-        }.exceptionOrNull()?.let { failure ->
-            loggingPort.warning(
-                TAG,
-                "Failed to emit OpenRouter endpoints outcome: ${failure::class.simpleName}",
-            )
         }
     }
 
