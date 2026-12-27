@@ -185,6 +185,7 @@ class ArtifactSyncIntegrationTest {
                 messageFileDao = database.messageFileDao(),
                 healer = testSensitiveSelfHealer(FakeLocalDataEncryptionService(), FakeLoggingPort()),
                 readRepairApplier = readRepairApplier(),
+                activeChatTurnSnapshotPort = com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort(),
             )
 
         dataSource =

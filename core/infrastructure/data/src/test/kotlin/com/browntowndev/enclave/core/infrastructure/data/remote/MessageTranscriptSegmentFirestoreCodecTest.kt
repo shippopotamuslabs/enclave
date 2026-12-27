@@ -5,11 +5,22 @@ package com.browntowndev.enclave.core.infrastructure.data.remote
 
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageTranscriptKindEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageTranscriptSegmentEntity
+import com.browntowndev.enclave.core.infrastructure.data.mapper.message.toDomain
+import com.browntowndev.enclave.core.infrastructure.data.mapper.message.toEntity
+import com.browntowndev.enclave.core.infrastructure.data.security.PrefixLocalDataEncryptionService
+import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
+import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.chat.MessageId
+import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
+import com.browntowndev.enclave.domain.model.chat.ToolCallRecord
+import com.browntowndev.enclave.domain.model.chat.ToolCallStatus
 import com.google.firebase.firestore.DocumentSnapshot
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -67,6 +78,72 @@ class MessageTranscriptSegmentFirestoreCodecTest {
     }
 
     @Test
+    @DisplayName("round trip preserves encrypted tool calls segment with all terminal statuses")
+    fun roundTripToolCallsSegmentEncrypted() {
+        val healer = SensitivePersistenceSelfHealer(PrefixLocalDataEncryptionService(), FakeLoggingPort())
+        val segment =
+            MessageTranscriptSegment.ToolCalls(
+                ordinal = 1,
+                calls =
+                    listOf(
+                        ToolCallRecord(
+                            callId = "c-done",
+                            toolName = "web_search",
+                            status = ToolCallStatus.COMPLETED,
+                            startedAtMs = 100L,
+                            durationMs = 42L,
+                            argumentsJson = """{"query":"SECRET_ARGS_MARKER_COMPLETED"}""",
+                            summary = "done",
+                            resultJson = """{"hits":"SECRET_RESULT_MARKER_COMPLETED"}""",
+                        ),
+                        ToolCallRecord(
+                            callId = "c-failed",
+                            toolName = "web_search",
+                            status = ToolCallStatus.FAILED,
+                            startedAtMs = 110L,
+                            durationMs = 3L,
+                            argumentsJson = """{"query":"SECRET_ARGS_MARKER_FAILED"}""",
+                            resultJson = """{"error":"SECRET_RESULT_MARKER_FAILED"}""",
+                            failureMessage = "boom",
+                        ),
+                        ToolCallRecord(
+                            callId = "c-cancelled",
+                            toolName = "web_fetch",
+                            status = ToolCallStatus.CANCELLED,
+                            argumentsJson = """{"url":"SECRET_ARGS_MARKER_CANCELLED"}""",
+                            failureMessage = "Tool call did not finish",
+                        ),
+                        ToolCallRecord(
+                            callId = "c-interrupted",
+                            toolName = "web_fetch",
+                            status = ToolCallStatus.INTERRUPTED,
+                            argumentsJson = """{"url":"SECRET_ARGS_MARKER_INTERRUPTED"}""",
+                            resultTruncated = true,
+                        ),
+                    ),
+            )
+        val entity = segment.toEntity(messageId = MessageId("msg-1"), id = "seg-tc")
+        val encrypted = SensitiveEntityFieldEncryptors.encrypt(entity, healer)
+        val map = messageTranscriptSegmentToFirestoreMap(encrypted, "chat-z", encrypted.text)
+
+        assertEquals(MessageTranscriptKindEntity.TOOL_CALLS, map["kind"])
+        val storedText = map["text"] as String
+        assertNotEquals(entity.text, storedText)
+        assertFalse(storedText.contains("SECRET_ARGS_MARKER"), "stored map leaks plaintext arguments")
+        assertFalse(storedText.contains("SECRET_RESULT_MARKER"), "stored map leaks plaintext results")
+        assertFalse(map.values.joinToString().contains("SECRET_ARGS_MARKER"), "stored map leaks plaintext arguments")
+
+        val doc = transcriptSegmentDoc(entity.id, map)
+        val backCipher =
+            requireNotNull(messageTranscriptSegmentFromFirestore(doc) { doc.getString("text") }) {
+                "fromFirestore dropped the tool calls segment"
+            }
+        val backPlain = SensitiveEntityFieldEncryptors.decrypt(backCipher, healer)
+
+        assertEquals(segment, backPlain.toDomain())
+    }
+
+    @Test
     @DisplayName("fromFirestore returns null when chat_id is blank")
     fun fromFirestoreReturnsNullWhenChatIdMissing() {
         val doc = mockk<DocumentSnapshot>(relaxed = true)
@@ -95,4 +172,5 @@ class MessageTranscriptSegmentFirestoreCodecTest {
         every { doc.getLong("thinking_duration_seconds") } returns data["thinking_duration_seconds"] as Long?
         return doc
     }
+
 }

@@ -9,6 +9,8 @@ import com.browntowndev.enclave.domain.model.chat.ChatModelConfigurationPolicy
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageState
+import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
+import com.browntowndev.enclave.domain.model.chat.ToolCallStatus
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlin.coroutines.cancellation.CancellationException
@@ -417,6 +419,7 @@ data class DbMessageFingerprint(
     val id: MessageId,
     val updatedAt: Long?,
     val messageState: MessageState,
+    val toolCallStatuses: List<ToolCallStatus>,
     val fallbackMessage: Message?,
 )
 
@@ -429,6 +432,10 @@ fun List<Message>.dbMessagesFingerprint(): DbMessagesFingerprint =
                     id = message.id,
                     updatedAt = message.updatedAt,
                     messageState = message.messageState,
+                    toolCallStatuses =
+                        message.transcriptSegments
+                            .filterIsInstance<MessageTranscriptSegment.ToolCalls>()
+                            .flatMap { segment -> segment.calls.map { call -> call.status } },
                     fallbackMessage = message.takeIf { it.updatedAt == null },
                 )
             },

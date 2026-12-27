@@ -166,9 +166,10 @@ fun testApiKeyManager(
  */
 fun EnclaveDatabase.chatRepositoryImpl(
     syncTrigger: CloudSyncTrigger,
-    transactionProvider: com.browntowndev.enclave.core.testing.FakeTransactionProvider =
-        com.browntowndev.enclave.core.testing
-            .FakeTransactionProvider(),
+    transactionProvider: com.browntowndev.enclave.application.port.repository.TransactionProviderPort =
+        com.browntowndev.enclave.core.testing.FakeTransactionProvider(),
+    activeChatTurnSnapshotPort: com.browntowndev.enclave.application.port.inference.ActiveChatTurnSnapshotPort =
+        com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort(),
 ): ChatRepositoryImpl =
     ChatRepositoryImpl(
         syncTrigger = syncTrigger,
@@ -183,6 +184,7 @@ fun EnclaveDatabase.chatRepositoryImpl(
         messageFileDao = messageFileDao(),
         healer = testSensitiveSelfHealer(FakeLocalDataEncryptionService()),
         readRepairApplier = realReadRepairApplier(),
+        activeChatTurnSnapshotPort = activeChatTurnSnapshotPort,
     )
 
 /** Real [SensitiveRoomReadRepairApplier] wired over the database's real DAOs. */

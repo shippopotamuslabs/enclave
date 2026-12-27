@@ -35,3 +35,7 @@ data class MessageSnapshot(
     /** True when generation completed but final persistence failed (messages not saved). */
     val completedButNotSaved: Boolean = false,
 )
+
+/** True while the turn is still streaming for this message. */
+val MessageSnapshot.isLive: Boolean
+    get() = !isComplete && messageState != MessageState.COMPLETE

@@ -45,4 +45,16 @@ interface ActiveChatTurnSnapshotPort {
     suspend fun clear(key: ActiveChatTurnKey)
 
     suspend fun getSnapshot(key: ActiveChatTurnKey): AccumulatedMessages?
+
+    /** Snapshot whose messages contain [messageId], under any key for [chatId] (council seats share the primary key). */
+    suspend fun getSnapshotForMessage(
+        chatId: ChatId,
+        messageId: MessageId,
+    ): AccumulatedMessages? = getSnapshot(ActiveChatTurnKey(chatId, messageId))
+
+    /** Flow of the by-message snapshot; re-emits on publish and clear for any key holding [messageId]. */
+    fun observeForMessage(
+        chatId: ChatId,
+        messageId: MessageId,
+    ): Flow<AccumulatedMessages?> = observe(ActiveChatTurnKey(chatId, messageId))
 }

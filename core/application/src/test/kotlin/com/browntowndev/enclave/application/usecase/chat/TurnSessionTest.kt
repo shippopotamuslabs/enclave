@@ -196,6 +196,37 @@ class TurnSessionTest {
         }
 
     @Test
+    fun `started tool call with no finish is interrupted in the persisted snapshot on finish`() =
+        runTest {
+            val chatPort = FakeChatPort()
+            val session = session(chatPort = chatPort, snapshotPort = FakeActiveChatTurnSnapshotPort())
+            session.start()
+
+            session.execute {
+                applyGenerationState(
+                    MessageGenerationState.ToolCallsStarted(
+                        listOf(
+                            AgentToolCall(callId = "c1", name = "web_search", argumentsJson = """{"query":"cats"}"""),
+                        ),
+                        ModelType.DEFAULT,
+                    ),
+                )
+                applyGenerationState(MessageGenerationState.Finished(ModelType.DEFAULT))
+            }
+
+            assertEquals(TurnPhase.Terminal(TurnOutcome.Finished), session.phaseFor(assistantMessageId))
+            val persisted =
+                chatPort.persistTurnMessagesCalls.flatten().single { it.messageId == assistantMessageId }
+            val record =
+                persisted.transcriptSegments
+                    .filterIsInstance<MessageTranscriptSegment.ToolCalls>()
+                    .single()
+                    .calls
+                    .single()
+            assertEquals(ToolCallStatus.INTERRUPTED, record.status)
+        }
+
+    @Test
     fun `late event after terminal is dropped and logged`() =
         runTest {
             val droppedSeen = mutableListOf<TurnPhaseTransition.Dropped>()

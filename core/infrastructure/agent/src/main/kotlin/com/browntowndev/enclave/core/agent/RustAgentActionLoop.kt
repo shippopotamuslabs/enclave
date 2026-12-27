@@ -57,6 +57,16 @@ internal class RustAgentActionLoop(
                 ),
             )
             state.lastModelTurnError = null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            // A producer-block throw cancels the collecting coroutineScope job and
+            // races channel-cause delivery (ENC-1202): the collector can see a
+            // CancellationException while this failure escapes to the uncaught
+            // handler, so production callers cannot reliably catch it. Close with
+            // the cause instead so the collector deterministically receives it.
+            loggingPort.error(TAG, "agent action loop failed: ${e.message ?: e.toString()}", e)
+            channel.close(e)
         }
     }
 
