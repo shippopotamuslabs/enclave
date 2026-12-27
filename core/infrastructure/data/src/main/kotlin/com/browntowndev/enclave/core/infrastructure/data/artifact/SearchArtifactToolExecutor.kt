@@ -3,10 +3,12 @@ package com.browntowndev.enclave.core.infrastructure.data.artifact
 import androidx.sqlite.db.SimpleSQLiteQuery
 import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
-import com.browntowndev.enclave.core.infrastructure.data.local.DocumentDao
-import com.browntowndev.enclave.core.infrastructure.data.local.DocumentEntity
-import com.browntowndev.enclave.core.infrastructure.data.security.AadContext
-import com.browntowndev.enclave.core.infrastructure.data.security.LocalDataEncryptionService
+import com.browntowndev.enclave.core.infrastructure.data.local.ArtifactBlockEmbeddingDao
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemDao
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
+import com.browntowndev.enclave.core.infrastructure.data.security.PersistenceBoundary
+import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveFieldRef
+import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
 import com.browntowndev.enclave.core.infrastructure.data.toolarguments.ToolArgumentsCodec
 import com.browntowndev.enclave.domain.model.inference.SearchArtifactParams
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
@@ -26,9 +28,10 @@ import javax.inject.Singleton
 open class SearchArtifactToolExecutor
     @Inject
     constructor(
-        private val documentDao: DocumentDao,
+        private val libraryItemDao: LibraryItemDao,
+        private val artifactBlockEmbeddingDao: ArtifactBlockEmbeddingDao,
         private val embeddingEngine: EmbeddingEnginePort,
-        private val localEncryption: LocalDataEncryptionService,
+        private val healer: SensitivePersistenceSelfHealer,
     ) : ToolExecutorPort {
         open override suspend fun execute(request: ToolCallRequest): ToolExecutionResult {
             val params = ToolArgumentsCodec.decode(request) as SearchArtifactParams
@@ -52,7 +55,7 @@ open class SearchArtifactToolExecutor
                 """.trimIndent()
 
             val matchingIds =
-                documentDao.searchSimilarBlocks(
+                artifactBlockEmbeddingDao.searchSimilarBlocks(
                     SimpleSQLiteQuery(sql, arrayOf(idPrefix, queryBlob)),
                 )
 
@@ -64,7 +67,7 @@ open class SearchArtifactToolExecutor
             }
 
             val entity =
-                documentDao.getDocumentById(params.artifactId)
+                libraryItemDao.getItemById(params.artifactId)
                     ?: return ToolExecutionResult(
                         toolName = ToolDefinition.SEARCH_CURRENT_ARTIFACT.name,
                         resultJson = """{"status":"error","message":"Artifact not found: ${params.artifactId}"}""",
@@ -89,17 +92,19 @@ open class SearchArtifactToolExecutor
         }
 
         private fun matchingBlockResults(
-            entity: DocumentEntity,
+            entity: LibraryItemEntity,
             artifactId: String,
             matchingIds: List<String>,
         ): List<JsonObject> {
-            val doc: JsonObject =
-                json.parseToJsonElement(
-                    localEncryption.decryptString(
-                        entity.json,
-                        AadContext("DocumentEntity", "json", artifactId).toBytes(),
-                    ),
-                ) as JsonObject
+            val rawJson = entity.documentJson ?: return emptyList()
+            val decrypted =
+                healer.decryptForReadWithLegacyFallback(
+                    ref = SensitiveFieldRef("LibraryItemEntity", "documentJson", PersistenceBoundary.ROOM),
+                    legacyRefs = listOf(SensitiveFieldRef("DocumentEntity", "json", PersistenceBoundary.ROOM)),
+                    entityId = artifactId,
+                    value = rawJson,
+                ) ?: return emptyList()
+            val doc: JsonObject = json.parseToJsonElement(decrypted) as JsonObject
             val blocks = doc["blocks"] as JsonArray
 
             return matchingIds.mapNotNull { id ->
@@ -132,7 +137,6 @@ open class SearchArtifactToolExecutor
         }
 
         private companion object {
-            // ENC-782: singleton Json (identical config to the former per-instance property).
             private val json = Json { ignoreUnknownKeys = true }
             private const val MAX_ARTIFACT_ID_LENGTH = 128
             private val SAFE_ARTIFACT_ID_PATTERN = Regex("""^[A-Za-z0-9][A-Za-z0-9._-]*$""")

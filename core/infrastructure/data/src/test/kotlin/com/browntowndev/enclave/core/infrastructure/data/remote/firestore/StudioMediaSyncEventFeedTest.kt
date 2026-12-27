@@ -1,8 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 
-import com.browntowndev.enclave.core.infrastructure.data.local.StudioMediaEntity
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
 import com.browntowndev.enclave.core.infrastructure.data.repository.FakeLocalDataEncryptionService
-import com.browntowndev.enclave.core.infrastructure.data.repository.FakeStudioMediaDao
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.google.firebase.firestore.Blob
 import kotlinx.coroutines.test.runTest
@@ -24,24 +23,28 @@ class StudioMediaSyncEventFeedTest {
         runTest {
             val mediaId = "media-1"
             val localPath = "file:///data/user/0/com.browntowndev.enclave/files/studio_123.jpg"
-            val studioMediaDao = FakeStudioMediaDao()
+            val libraryItemDao = RecordingEventFeedLibraryItemDao()
             val existingLocal =
-                StudioMediaEntity(
+                LibraryItemEntity(
                     id = mediaId,
+                    title = "A sunset",
+                    mimeType = "image/jpeg",
+                    segment = "MEDIA",
+                    sourceKind = "STUDIO_MEDIA",
+                    localUri = localPath,
                     prompt = "A sunset",
-                    mediaUri = localPath,
                     mediaType = "IMAGE",
                     remoteUrl = null,
                     pendingSync = 1,
                     updatedAt = 1000L,
                 )
-            studioMediaDao.entities[mediaId] = existingLocal
-            val captured = captureStudioMediaUpserts(studioMediaDao)
+            libraryItemDao.entities[mediaId] = existingLocal
+            val captured = captureStudioMediaUpserts(libraryItemDao)
             val cryptoManager = FakeCryptoManagerPort()
             cryptoManager.hasCachedKeyValue = true
             val (applier, sourceDocuments) =
                 buildStudioMediaHydrationApplier(
-                    studioMediaDao = studioMediaDao,
+                    libraryItemDao = libraryItemDao,
                     cryptoManager = cryptoManager,
                     localEncryption = FakeLocalDataEncryptionService(),
                 )
@@ -80,9 +83,9 @@ class StudioMediaSyncEventFeedTest {
             )
 
             assertEquals(1, captured.size)
-            assertEquals(localPath, captured.first().mediaUri)
+            assertEquals(localPath, captured.first().localUri)
             assertEquals(null, captured.first().remoteUrl)
-            assertEquals(1, studioMediaDao.insertCalls.size)
+            assertEquals(1, libraryItemDao.insertCalls.size)
         }
 
     @Test
@@ -91,23 +94,27 @@ class StudioMediaSyncEventFeedTest {
             val mediaId = "media-1"
             val localPath = "file:///data/user/0/com.browntowndev.enclave/files/studio_123.jpg"
             val remoteUrl = "https://firebasestorage.googleapis.com/v0/b/bucket/o/media-1"
-            val studioMediaDao = FakeStudioMediaDao()
+            val libraryItemDao = RecordingEventFeedLibraryItemDao()
             val existingLocal =
-                StudioMediaEntity(
+                LibraryItemEntity(
                     id = mediaId,
+                    title = "A sunset",
+                    mimeType = "image/jpeg",
+                    segment = "MEDIA",
+                    sourceKind = "STUDIO_MEDIA",
+                    localUri = localPath,
                     prompt = "A sunset",
-                    mediaUri = localPath,
                     mediaType = "IMAGE",
                     remoteUrl = null,
                     pendingSync = 1,
                     updatedAt = 1000L,
                 )
-            studioMediaDao.entities[mediaId] = existingLocal
-            val captured = captureStudioMediaUpserts(studioMediaDao)
+            libraryItemDao.entities[mediaId] = existingLocal
+            val captured = captureStudioMediaUpserts(libraryItemDao)
             val cryptoManager = FakeCryptoManagerPort()
             val (applier, sourceDocuments) =
                 buildStudioMediaHydrationApplier(
-                    studioMediaDao = studioMediaDao,
+                    libraryItemDao = libraryItemDao,
                     cryptoManager = cryptoManager,
                 )
             sourceDocuments.put(
@@ -145,7 +152,7 @@ class StudioMediaSyncEventFeedTest {
             )
 
             assertEquals(1, captured.size)
-            assertEquals(remoteUrl, captured.first().mediaUri)
-            assertEquals(remoteUrl, captured.first().remoteUrl)
+            assertEquals("PCENC:v1:aes-gcm:$remoteUrl", captured.first().localUri)
+            assertEquals("PCENC:v1:aes-gcm:$remoteUrl", captured.first().remoteUrl)
         }
 }

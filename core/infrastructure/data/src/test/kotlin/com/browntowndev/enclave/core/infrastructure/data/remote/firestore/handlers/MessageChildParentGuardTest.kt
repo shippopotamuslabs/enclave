@@ -2,7 +2,7 @@
 
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handlers
 
-import com.browntowndev.enclave.core.infrastructure.data.FakeDocumentDao
+import com.browntowndev.enclave.core.infrastructure.data.FakeLibraryItemDao
 import com.browntowndev.enclave.core.infrastructure.data.FakeMessageVisionAnalysisDao
 import com.browntowndev.enclave.core.infrastructure.data.FakeWebSearchSourceDao
 import com.browntowndev.enclave.core.infrastructure.data.local.*
@@ -57,10 +57,19 @@ class MessageChildParentGuardTest {
     @Test
     fun `document skips when parent message is missing`() =
         runTest {
-            val dao = FakeDocumentDao()
-            val handler = DocumentSyncHandler(testSyncContext(daos = testFirestoreSyncDaos(documentDao = dao)))
-            val entity = DocumentEntity(id = "doc-1", messageId = MessageId("message-1"), json = "{}", title = "t")
+            val dao = FakeLibraryItemDao()
+            val handler = DocumentSyncHandler(testSyncContext(daos = testFirestoreSyncDaos(libraryItemDao = dao)))
+            val entity =
+                LibraryItemEntity(
+                    id = "doc-1",
+                    title = "t",
+                    mimeType = "application/json",
+                    segment = "DOCUMENTS",
+                    sourceKind = "DOCGEN",
+                    messageId = MessageId("message-1"),
+                    documentJson = "{}",
+                )
             val outcome = handler.upsertLocal(entity, mockk<DocumentSnapshot>(relaxed = true), overwrite = false)
-            assertTrue(outcome is UpsertLocalOutcome.Skipped && dao.documentsById.isEmpty(), "was $outcome")
+            assertTrue(outcome is UpsertLocalOutcome.Skipped && dao.getItemById("doc-1") == null, "was $outcome")
         }
 }

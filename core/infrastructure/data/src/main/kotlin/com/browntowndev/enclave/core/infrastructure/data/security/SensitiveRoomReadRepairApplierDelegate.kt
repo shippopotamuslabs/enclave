@@ -2,7 +2,6 @@ package com.browntowndev.enclave.core.infrastructure.data.security
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatSummaryDao
-import com.browntowndev.enclave.core.infrastructure.data.local.DocumentDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MemoriesDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageFileDao
@@ -24,7 +23,6 @@ internal class SensitiveRoomReadRepairApplierDelegate(
     private val messageVisionAnalysisDao: MessageVisionAnalysisDao,
     private val webSearchSourceDao: WebSearchSourceDao,
     private val messageTranscriptSegmentDao: MessageTranscriptSegmentDao,
-    private val documentDao: DocumentDao,
     private val apiCredentialsDao: ApiCredentialsDao,
 ) {
     suspend fun applyChat(
@@ -146,25 +144,6 @@ internal class SensitiveRoomReadRepairApplierDelegate(
         val text = fields["text"] ?: return
         val ts = System.currentTimeMillis()
         messageTranscriptSegmentDao.upsert(seg.copy(text = text, pendingSync = 1, updatedAt = ts))
-    }
-
-    suspend fun applyDocument(
-        entityId: String,
-        fields: Map<String, String>,
-    ) {
-        val doc = documentDao.getDocumentById(entityId) ?: return
-        val ts = System.currentTimeMillis()
-        var d = doc
-        for ((field, enc) in fields) {
-            d =
-                when (field) {
-                    "json" -> d.copy(json = enc, pendingSync = 1, updatedAt = ts)
-                    "title" -> d.copy(title = enc, pendingSync = 1, updatedAt = ts)
-                    "author" -> d.copy(author = enc, pendingSync = 1, updatedAt = ts)
-                    else -> d
-                }
-        }
-        documentDao.updateDocument(d)
     }
 
     suspend fun applyApiCredentials(

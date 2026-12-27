@@ -10,12 +10,12 @@ import androidx.work.ProgressUpdater
 import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
 import androidx.work.impl.utils.taskexecutor.WorkManagerTaskExecutor
-import com.browntowndev.enclave.core.infrastructure.data.local.DocumentDao
-import com.browntowndev.enclave.core.infrastructure.data.local.DocumentEntity
+import com.browntowndev.enclave.core.infrastructure.data.local.ArtifactBlockEmbeddingDao
 import com.browntowndev.enclave.core.infrastructure.data.local.EmbeddingDao
 import com.browntowndev.enclave.core.infrastructure.data.local.EmbeddingEntity
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemDao
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.MemoryEmbeddingMatch
-import com.browntowndev.enclave.domain.model.artifact.MimeType
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.google.common.util.concurrent.Futures
@@ -69,75 +69,55 @@ class FakeEmbeddingDao : EmbeddingDao {
     }
 }
 
-/** In-memory [DocumentDao] fake (ENC-28), backed by a document map. */
-class FakeDocumentDao : DocumentDao {
-    val documents = mutableMapOf<String, DocumentEntity>()
+/** In-memory [LibraryItemDao] fake (ENC-28, migrated ENC-1084), backed by an item map. */
+class FakeLibraryItemDao : LibraryItemDao {
+    val items = mutableMapOf<String, LibraryItemEntity>()
 
+    override fun observeItems(segment: String?): Flow<List<LibraryItemEntity>> =
+        flowOf(
+            items.values
+                .filter { !it.deleted && (segment == null || it.segment == segment) }
+                .sortedByDescending { it.createdAt },
+        )
+
+    override fun observeItemsInFolder(
+        segment: String,
+        folderId: String?,
+    ): Flow<List<LibraryItemEntity>> =
+        flowOf(items.values.filter { it.segment == segment && it.folderId == folderId && !it.deleted })
+
+    override fun observeDocgenItemsByChatId(chatId: ChatId): Flow<List<LibraryItemEntity>> = flowOf(emptyList())
+
+    override fun observeDocgenItemsByMessageId(messageId: MessageId): Flow<List<LibraryItemEntity>> =
+        flowOf(items.values.filter { it.messageId == messageId && it.sourceKind == "DOCGEN" && !it.deleted })
+
+    override suspend fun getItemById(id: String): LibraryItemEntity? = items[id]?.takeIf { !it.deleted }
+
+    override suspend fun findBySessionAndContentHash(
+        sessionId: String,
+        contentHash: String,
+    ): LibraryItemEntity? =
+        items.values.firstOrNull { it.sessionId == sessionId && it.contentHash == contentHash && !it.deleted }
+
+    override suspend fun insertItem(item: LibraryItemEntity) {
+        items[item.id] = item
+    }
+
+    override suspend fun updateItem(item: LibraryItemEntity) {
+        items[item.id] = item
+    }
+
+    override suspend fun getAllActiveIdsBySegment(segment: String): List<String> =
+        items.values.filter { it.segment == segment && !it.deleted }.map { it.id }
+
+    override suspend fun getAllActiveDocgenIds(): List<String> =
+        items.values.filter { it.sourceKind == "DOCGEN" && !it.deleted }.map { it.id }
+}
+
+/** In-memory [ArtifactBlockEmbeddingDao] fake (ENC-1084). */
+class FakeArtifactBlockEmbeddingDao : ArtifactBlockEmbeddingDao {
     /** Raw-query SQL strings passed to the block-embedding writers, in call order. */
     val blockEmbeddingWrites = mutableListOf<String>()
-
-    override fun getAllDocuments(): Flow<List<DocumentEntity>> =
-        flowOf(documents.values.filter { !it.deleted }.sortedByDescending { it.createdAt })
-
-    override suspend fun getDocumentById(id: String): DocumentEntity? = documents[id]?.takeIf { !it.deleted }
-
-    override fun getDocumentsByChatIdFlow(chatId: ChatId): Flow<List<DocumentEntity>> = flowOf(emptyList())
-
-    override fun getDocumentsByMessageIdFlow(messageId: MessageId): Flow<List<DocumentEntity>> =
-        flowOf(documents.values.filter { it.messageId == messageId && !it.deleted })
-
-    override suspend fun insertDocument(document: DocumentEntity) {
-        documents[document.id] = document
-    }
-
-    override suspend fun updateDocument(document: DocumentEntity) {
-        documents[document.id] = document
-    }
-
-    override suspend fun deleteDocument(
-        id: String,
-        timestamp: Long,
-    ) {
-        documents[id]?.let { documents[id] = it.copy(deleted = true, updatedAt = timestamp, pendingSync = 1) }
-    }
-
-    override suspend fun updateTargetFormat(
-        artifactId: String,
-        targetFormat: MimeType,
-        timestamp: Long,
-    ) {
-        documents[artifactId]?.let {
-            documents[artifactId] = it.copy(targetFormat = targetFormat, updatedAt = timestamp, pendingSync = 1)
-        }
-    }
-
-    override suspend fun softDeleteByMessageId(
-        messageId: MessageId,
-        timestamp: Long,
-    ) {
-        documents.values
-            .filter { it.messageId == messageId }
-            .forEach { documents[it.id] = it.copy(deleted = true, updatedAt = timestamp, pendingSync = 1) }
-    }
-
-    override suspend fun softDeleteByChatId(
-        chatId: ChatId,
-        timestamp: Long,
-    ) = Unit
-
-    override suspend fun claimPending() {
-        documents.values
-            .filter { it.pendingSync == 1 }
-            .forEach { documents[it.id] = it.copy(pendingSync = 2) }
-    }
-
-    override suspend fun getClaimedForSync(): List<DocumentEntity> = documents.values.filter { it.pendingSync == 2 }
-
-    override suspend fun markSynced(ids: List<String>) {
-        ids.forEach { id -> documents[id]?.let { documents[id] = it.copy(pendingSync = 0) } }
-    }
-
-    override suspend fun getAllIds(): List<String> = documents.keys.toList()
 
     override suspend fun deleteBlockEmbedding(query: SupportSQLiteQuery): Int {
         blockEmbeddingWrites += query.sql

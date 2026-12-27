@@ -97,6 +97,6 @@ internal class MessageSyncHandler(
         val messageId = MessageId(id)
         ctx.daos.messageDao.softDeleteById(messageId, System.currentTimeMillis())
         // Soft-delete linked documents too (documents are tied to messages via message_id).
-        ctx.daos.documentDao.softDeleteByMessageId(messageId)
+        ctx.daos.libraryItemMutationDao.softDeleteDocgenByMessageId(messageId)
     }
 }

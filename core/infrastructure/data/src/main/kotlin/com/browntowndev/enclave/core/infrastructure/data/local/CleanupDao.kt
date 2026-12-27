@@ -40,11 +40,10 @@ interface CleanupDao {
         deleteMessageInferenceTelemetry()
         deleteChatSummaries()
         deleteMessageFiles()
-        deleteDocuments()
         deleteVisionAnalysis()
         deleteMemories()
-        deleteStudioMedia()
-        deleteStudioAlbums()
+        deleteLibraryItems()
+        deleteLibraryFolders()
         deleteEmbeddings()
         suspendRunCatching {
             deleteMemoryEmbeddings(SimpleSQLiteQuery("DELETE FROM memory_embeddings"))
@@ -84,20 +83,26 @@ interface CleanupDao {
     @Query("DELETE FROM message_file")
     suspend fun deleteMessageFiles()
 
-    @Query("DELETE FROM documents")
-    suspend fun deleteDocuments()
-
     @Query("DELETE FROM message_vision_analysis")
     suspend fun deleteVisionAnalysis()
 
     @Query("DELETE FROM memories")
     suspend fun deleteMemories()
 
-    @Query("DELETE FROM studio_gallery")
-    suspend fun deleteStudioMedia()
+    @Query("DELETE FROM library_items")
+    suspend fun deleteLibraryItems()
 
-    @Query("DELETE FROM studio_albums")
-    suspend fun deleteStudioAlbums()
+    @Query("DELETE FROM library_items WHERE segment = :segment")
+    suspend fun deleteLibraryItemsBySegment(segment: String)
+
+    @Query("DELETE FROM library_items WHERE source_kind = :sourceKind")
+    suspend fun deleteLibraryItemsBySourceKind(sourceKind: String)
+
+    @Query("DELETE FROM library_folders")
+    suspend fun deleteLibraryFolders()
+
+    @Query("DELETE FROM library_folders WHERE segment = :segment")
+    suspend fun deleteLibraryFoldersBySegment(segment: String)
 
     @Query("DELETE FROM api_credentials")
     suspend fun deleteApiCredentials()

@@ -4,8 +4,9 @@ import com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiModelConfigurationsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatSummaryDao
-import com.browntowndev.enclave.core.infrastructure.data.local.DocumentDao
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryFolderDao
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemDao
 import com.browntowndev.enclave.core.infrastructure.data.local.LocalModelConfigurationsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MediaProviderDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MemoriesDao
@@ -13,8 +14,6 @@ import com.browntowndev.enclave.core.infrastructure.data.local.MessageDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageFileDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageTranscriptSegmentDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageVisionAnalysisDao
-import com.browntowndev.enclave.core.infrastructure.data.local.StudioAlbumDao
-import com.browntowndev.enclave.core.infrastructure.data.local.StudioMediaDao
 import com.browntowndev.enclave.core.infrastructure.data.local.TtsProviderDao
 import com.browntowndev.enclave.core.infrastructure.data.local.WebSearchSourceDao
 import javax.inject.Inject
@@ -49,14 +48,13 @@ class SensitiveRoomReadRepairApplier
         private val messageVisionAnalysisDao: MessageVisionAnalysisDao,
         private val webSearchSourceDao: WebSearchSourceDao,
         private val messageTranscriptSegmentDao: MessageTranscriptSegmentDao,
-        private val documentDao: DocumentDao,
+        private val libraryItemDao: LibraryItemDao,
         private val apiCredentialsDao: ApiCredentialsDao,
         private val apiModelConfigurationsDao: ApiModelConfigurationsDao,
         private val localModelConfigurationsDao: LocalModelConfigurationsDao,
         private val ttsProviderDao: TtsProviderDao,
         private val mediaProviderDao: MediaProviderDao,
-        private val studioAlbumDao: StudioAlbumDao,
-        private val studioMediaDao: StudioMediaDao,
+        private val libraryFolderDao: LibraryFolderDao,
         private val database: EnclaveDatabase,
     ) : SensitiveRoomRepairSink {
         private val delegate =
@@ -69,7 +67,6 @@ class SensitiveRoomReadRepairApplier
                 messageVisionAnalysisDao = messageVisionAnalysisDao,
                 webSearchSourceDao = webSearchSourceDao,
                 messageTranscriptSegmentDao = messageTranscriptSegmentDao,
-                documentDao = documentDao,
                 apiCredentialsDao = apiCredentialsDao,
             )
         private val configDelegate =
@@ -78,8 +75,8 @@ class SensitiveRoomReadRepairApplier
                 localModelConfigurationsDao = localModelConfigurationsDao,
                 ttsProviderDao = ttsProviderDao,
                 mediaProviderDao = mediaProviderDao,
-                studioAlbumDao = studioAlbumDao,
-                studioMediaDao = studioMediaDao,
+                libraryFolderDao = libraryFolderDao,
+                libraryItemDao = libraryItemDao,
                 database = database,
             )
 
@@ -93,14 +90,13 @@ class SensitiveRoomReadRepairApplier
                 "MessageVisionAnalysisEntity" to delegate::applyVisionAnalysis,
                 "WebSearchSourceEntity" to delegate::applyWebSearchSource,
                 "MessageTranscriptSegmentEntity" to delegate::applyTranscriptSegment,
-                "DocumentEntity" to delegate::applyDocument,
                 "ApiCredentialsEntity" to delegate::applyApiCredentials,
                 "ApiModelConfigurationEntity" to configDelegate::applyApiModelConfiguration,
                 "LocalModelConfigurationEntity" to configDelegate::applyLocalModelConfiguration,
                 "TtsProviderEntity" to configDelegate::applyTtsProvider,
                 "MediaProviderEntity" to configDelegate::applyMediaProvider,
-                "StudioAlbumEntity" to configDelegate::applyStudioAlbum,
-                "StudioMediaEntity" to configDelegate::applyStudioMedia,
+                "LibraryFolderEntity" to configDelegate::applyLibraryFolder,
+                "LibraryItemEntity" to configDelegate::applyLibraryItem,
                 "ProfileCorpusConversationEntity" to configDelegate::applyProfileCorpusConversation,
                 "ProfileCorpusMessageEntity" to configDelegate::applyProfileCorpusMessage,
                 "ProfileFindingsEntity" to configDelegate::applyProfileFindings,

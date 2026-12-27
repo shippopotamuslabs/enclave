@@ -265,6 +265,17 @@ object EnclaveDatabaseMigrations {
             }
         }
 
+    // ENC-1084 (developer-authorized schema v14): unified Library model.
+    // Replaces studio_albums, studio_gallery, and documents with
+    // library_folders and library_items, preserving all IDs so existing
+    // chat references and AAD/blob bindings continue to resolve.
+    val MIGRATION_13_14 =
+        object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                Migration13To14.migrate(db)
+            }
+        }
+
     /** Canonical ordered migration chain; DataModule and certification tests both derive from this list. */
     val ALL_MIGRATIONS: List<Migration> =
         listOf(
@@ -280,6 +291,7 @@ object EnclaveDatabaseMigrations {
             MIGRATION_10_11,
             MIGRATION_11_12,
             MIGRATION_12_13,
+            MIGRATION_13_14,
         )
 
     /** Current schema version, derived from the chain tail (never hand-maintained separately). */

@@ -77,7 +77,7 @@ class CleanupRepositoryImpl
 
         override suspend fun deleteAllArtifacts() {
             val purgeCutoffMillis = System.currentTimeMillis()
-            database.cleanupDao().deleteDocuments()
+            database.libraryItemMutationDao().softDeleteAllBySourceKind("DOCGEN", purgeCutoffMillis)
             // WorkManager enqueue is thread-safe and async internally.
             syncTrigger.triggerCloudArtifactsPurge(purgeCutoffMillis)
         }

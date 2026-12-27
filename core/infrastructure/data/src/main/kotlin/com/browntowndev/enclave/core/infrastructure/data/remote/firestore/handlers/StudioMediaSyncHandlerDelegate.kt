@@ -1,51 +1,54 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handlers
-import com.browntowndev.enclave.core.infrastructure.data.local.*
+
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
 import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
-import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.*
-import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.mappers.*
-import com.browntowndev.enclave.domain.model.chat.*
-import com.browntowndev.enclave.domain.model.config.*
-import com.browntowndev.enclave.domain.model.inference.*
+import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncContext
 
 internal class StudioMediaSyncHandlerDelegate(
     private val ctx: FirestoreSyncContext,
 ) {
-    suspend fun persistRepaired(entity: StudioMediaEntity) {
-        ctx.daos.studioMediaDao.insertMedia(entity)
+    suspend fun persistRepaired(entity: LibraryItemEntity) {
+        ctx.daos.libraryItemDao.insertItem(entity)
     }
 
-    suspend fun albumParentSkip(entity: StudioMediaEntity): UpsertLocalOutcome.Skipped? {
-        val albumId = entity.albumId ?: return null
+    suspend fun albumParentSkip(entity: LibraryItemEntity): UpsertLocalOutcome.Skipped? {
+        val folderId = entity.folderId ?: return null
         return missingParentSkip(
-            parentExists = ctx.daos.studioAlbumDao.existsByIdIncludingDeleted(albumId),
+            parentExists = ctx.daos.libraryFolderDao.existsByIdIncludingDeleted(folderId),
             entityKind = "StudioMedia",
             entityId = entity.id,
             parentKind = "StudioAlbum",
-            parentId = albumId,
+            parentId = folderId,
         )
     }
 
     /** Preserves the local path when the remote does not have a URL yet. */
     fun mergedMedia(
-        entity: StudioMediaEntity,
-        existing: StudioMediaEntity?,
-    ): StudioMediaEntity {
-        val mediaUri =
-            if (entity.mediaUri.isBlank()) {
-                existing?.mediaUri ?: entity.mediaUri
+        entity: LibraryItemEntity,
+        existing: LibraryItemEntity?,
+    ): LibraryItemEntity {
+        val localUri =
+            if (entity.localUri.isBlank()) {
+                existing?.localUri ?: entity.localUri
             } else {
-                entity.mediaUri
+                entity.localUri
             }
-        return entity.copy(mediaUri = mediaUri, pendingSync = 0)
+        return entity.copy(
+            localUri = localUri,
+            pinnedInLibrary = existing?.pinnedInLibrary ?: entity.pinnedInLibrary,
+            pinnedToHistory = existing?.pinnedToHistory ?: entity.pinnedToHistory,
+            lastOpenedAt = existing?.lastOpenedAt ?: entity.lastOpenedAt,
+            pendingSync = 0,
+        )
     }
 
     suspend fun applySameTimestamp(
-        entity: StudioMediaEntity,
-        existing: StudioMediaEntity,
+        entity: LibraryItemEntity,
+        existing: LibraryItemEntity,
     ) {
         val merged = mergedMedia(entity, existing)
         if (merged != existing.copy(pendingSync = 0)) {
-            ctx.daos.studioMediaDao.insertMedia(merged)
+            ctx.daos.libraryItemDao.insertItem(merged)
         }
     }
 }

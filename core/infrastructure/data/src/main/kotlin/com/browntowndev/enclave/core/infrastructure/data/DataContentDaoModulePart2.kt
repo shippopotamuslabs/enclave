@@ -1,14 +1,16 @@
 package com.browntowndev.enclave.core.infrastructure.data
 
+import com.browntowndev.enclave.core.infrastructure.data.local.ArtifactBlockEmbeddingDao
 import com.browntowndev.enclave.core.infrastructure.data.local.CleanupDao
-import com.browntowndev.enclave.core.infrastructure.data.local.DocumentDao
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryFolderDao
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemDao
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemMutationDao
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemSyncDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MediaProviderDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileAnalysisRunDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileCorpusDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileFindingsDao
-import com.browntowndev.enclave.core.infrastructure.data.local.StudioAlbumDao
-import com.browntowndev.enclave.core.infrastructure.data.local.StudioMediaDao
 import com.browntowndev.enclave.core.infrastructure.data.security.EncryptingProfileCorpusDao
 import com.browntowndev.enclave.core.infrastructure.data.security.EncryptingProfileFindingsDao
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
@@ -29,13 +31,19 @@ object DataContentDaoModulePart2 {
     fun provideMediaProviderDao(database: EnclaveDatabase): MediaProviderDao = database.mediaProviderDao()
 
     @Provides
-    fun provideStudioMediaDao(database: EnclaveDatabase): StudioMediaDao = database.studioMediaDao()
+    fun provideLibraryFolderDao(database: EnclaveDatabase): LibraryFolderDao = database.libraryFolderDao()
 
     @Provides
-    fun provideStudioAlbumDao(database: EnclaveDatabase): StudioAlbumDao = database.studioAlbumDao()
+    fun provideLibraryItemDao(database: EnclaveDatabase): LibraryItemDao = database.libraryItemDao()
 
     @Provides
-    fun provideDocumentDao(database: EnclaveDatabase): DocumentDao = database.documentDao()
+    fun provideLibraryItemMutationDao(database: EnclaveDatabase): LibraryItemMutationDao = database.libraryItemMutationDao()
+
+    @Provides
+    fun provideLibraryItemSyncDao(database: EnclaveDatabase): LibraryItemSyncDao = database.libraryItemSyncDao()
+
+    @Provides
+    fun provideArtifactBlockEmbeddingDao(database: EnclaveDatabase): ArtifactBlockEmbeddingDao = database.artifactBlockEmbeddingDao()
 
     @Provides
     fun provideCleanupDao(database: EnclaveDatabase): CleanupDao = database.cleanupDao()

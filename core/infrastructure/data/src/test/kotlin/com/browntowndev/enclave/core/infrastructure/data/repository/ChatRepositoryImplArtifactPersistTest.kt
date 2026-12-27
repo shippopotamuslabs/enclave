@@ -2,8 +2,8 @@ package com.browntowndev.enclave.core.infrastructure.data.repository
 
 import com.browntowndev.enclave.core.infrastructure.data.FakeEnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatEntity
-import com.browntowndev.enclave.core.infrastructure.data.local.DocumentDao
-import com.browntowndev.enclave.core.infrastructure.data.local.DocumentEntity
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemDao
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.messageDao
 import com.browntowndev.enclave.core.infrastructure.data.security.CryptoAtRestEncryptionService
@@ -24,14 +24,14 @@ import java.util.Date
 @Tag("slow")
 class ChatRepositoryImplArtifactPersistTest {
     private lateinit var database: FakeEnclaveDatabase
-    private lateinit var documentDao: DocumentDao
+    private lateinit var libraryItemDao: LibraryItemDao
     private lateinit var repository: ChatRepositoryImpl
 
     @BeforeEach
     fun setup() =
         runTest {
             database = FakeEnclaveDatabase()
-            documentDao = database.documentDao()
+            libraryItemDao = database.libraryItemDao()
             repository = database.chatRepositoryImpl(RecordingCloudSyncTrigger())
 
             // Parent chat + message rows required by the documents table's foreign key.
@@ -54,7 +54,7 @@ class ChatRepositoryImplArtifactPersistTest {
     @Test
     fun `FAAL-AR-01 blank accumulator does not wipe DAO json`() =
         runTest {
-            documentDao.insertDocument(existingDocument("doc-1", "Saved"))
+            libraryItemDao.insertItem(existingDocument("doc-1", "Saved"))
 
             repository.persistAllMessageData(
                 messageId = MessageId("msg-artifact-1"),
@@ -75,15 +75,15 @@ class ChatRepositoryImplArtifactPersistTest {
                 transcriptSegments = emptyList(),
             )
 
-            val stored = documentDao.getDocumentById("doc-1")
+            val stored = libraryItemDao.getItemById("doc-1")
             assertTrue(stored?.id == "doc-1", "FAAL-AR-01 inserted id")
-            assertTrue(stored?.json?.contains("Saved") == true, "FAAL-AR-01 preserved json")
+            assertTrue(stored?.documentJson?.contains("Saved") == true, "FAAL-AR-01 preserved json")
         }
 
     @Test
     fun `FAAL-AR-04 failed append_blocks persist retains prior document`() =
         runTest {
-            documentDao.insertDocument(existingDocument("doc-fail-1", "block-A"))
+            libraryItemDao.insertItem(existingDocument("doc-fail-1", "block-A"))
 
             repository.persistAllMessageData(
                 messageId = MessageId("msg-artifact-fail"),
@@ -104,9 +104,9 @@ class ChatRepositoryImplArtifactPersistTest {
                 transcriptSegments = emptyList(),
             )
 
-            val stored = documentDao.getDocumentById("doc-fail-1")
+            val stored = libraryItemDao.getItemById("doc-fail-1")
             assertTrue(stored?.id == "doc-fail-1", "FAAL-AR-04 inserted id")
-            assertTrue(stored?.json?.contains("block-A") == true, "FAAL-AR-04 retained json")
+            assertTrue(stored?.documentJson?.contains("block-A") == true, "FAAL-AR-04 retained json")
         }
 
     @Test
@@ -114,7 +114,7 @@ class ChatRepositoryImplArtifactPersistTest {
         runTest {
             val existingJson = """{"version":"1.0","blocks":[{"type":"paragraph","text":"${"x".repeat(60)}"}]}"""
             val seeded = existingDocument("doc-md-3", existingJson)
-            documentDao.insertDocument(seeded)
+            libraryItemDao.insertItem(seeded)
 
             repository.persistAllMessageData(
                 messageId = MessageId("msg-artifact-md"),
@@ -136,18 +136,21 @@ class ChatRepositoryImplArtifactPersistTest {
             )
 
             // The stored document is byte-for-byte unchanged: no insert overwrote it.
-            assertEquals(seeded, documentDao.getDocumentById("doc-md-3"))
+            assertEquals(seeded, libraryItemDao.getItemById("doc-md-3"))
         }
 
     private fun existingDocument(
         id: String,
         json: String,
-    ): DocumentEntity =
-        DocumentEntity(
+    ): LibraryItemEntity =
+        LibraryItemEntity(
             id = id,
-            messageId = MessageId("msg-artifact-1"),
-            json = encrypted(json),
             title = encrypted("Report"),
+            mimeType = "application/json",
+            segment = "DOCUMENTS",
+            sourceKind = "DOCGEN",
+            messageId = MessageId("msg-artifact-1"),
+            documentJson = encrypted(json),
             author = null,
             targetFormat = null,
             pendingSync = 0,

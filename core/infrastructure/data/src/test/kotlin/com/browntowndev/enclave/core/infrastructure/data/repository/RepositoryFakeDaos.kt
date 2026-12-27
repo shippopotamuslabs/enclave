@@ -11,19 +11,25 @@ import com.browntowndev.enclave.application.usecase.media.ResolveAssignedImageGe
 import com.browntowndev.enclave.application.usecase.media.ResolveAssignedMediaProviderUseCase
 import com.browntowndev.enclave.application.usecase.media.ResolveMediaModelTypeUseCase
 import com.browntowndev.enclave.application.usecase.media.SelectLocalImageGenerationBackendUseCase
+import com.browntowndev.enclave.core.infrastructure.data.local.ArtifactBlockEmbeddingDao
 import com.browntowndev.enclave.core.infrastructure.data.local.EmbeddingDao
 import com.browntowndev.enclave.core.infrastructure.data.local.EmbeddingEntity
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryFolderDao
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryFolderEntity
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemDao
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemMutationDao
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemSyncDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MediaProviderDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MediaProviderEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.MemoriesDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MemoriesEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.MemoryEmbeddingMatch
-import com.browntowndev.enclave.core.infrastructure.data.local.StudioAlbumDao
-import com.browntowndev.enclave.core.infrastructure.data.local.StudioAlbumEntity
-import com.browntowndev.enclave.core.infrastructure.data.local.StudioMediaDao
-import com.browntowndev.enclave.core.infrastructure.data.local.StudioMediaEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.TtsProviderDao
 import com.browntowndev.enclave.core.infrastructure.data.local.TtsProviderEntity
+import com.browntowndev.enclave.domain.model.artifact.MimeType
+import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeQnnModelDirectoryPort
@@ -274,140 +280,287 @@ class FakeEmbeddingDao : EmbeddingDao {
     override suspend fun deleteEmbeddingMetadata(messageId: String) = Unit
 }
 
-/** Recording in-memory [StudioMediaDao] fake. [callLog] may be shared with [FakeStudioAlbumDao] to assert call order. */
-class FakeStudioMediaDao(
+/** Recording in-memory [LibraryItemDao] fake. [callLog] may be shared with [FakeLibraryFolderDao] / [FakeLibraryItemMutationDao] to assert call order. */
+class FakeLibraryItemDao(
     private val callLog: MutableList<String> = mutableListOf(),
-) : StudioMediaDao {
-    val entities = linkedMapOf<String, StudioMediaEntity>()
-    val insertCalls = mutableListOf<StudioMediaEntity>()
-    val softDeleteCalls = mutableListOf<Pair<String, Long>>()
-    val updateMediaAlbumCalls = mutableListOf<Triple<List<String>, String?, Long>>()
-    val reassignCalls = mutableListOf<Pair<String, Long>>()
+) : LibraryItemDao {
+    val entities = linkedMapOf<String, LibraryItemEntity>()
+    val insertCalls = mutableListOf<LibraryItemEntity>()
+    val updateCalls = mutableListOf<LibraryItemEntity>()
 
-    /** When non-null, returned by [getMediaById] for any id (mirrors an `any()` stub). */
-    var getMediaByIdOverride: StudioMediaEntity? = null
+    /** When non-null, returned by [getItemById] for any id (mirrors an `any()` stub). */
+    var getItemByIdOverride: LibraryItemEntity? = null
 
-    /** Rows returned by [getUploaded]. */
-    var uploadedEntities: List<StudioMediaEntity> = emptyList()
+    override fun observeItems(segment: String?): Flow<List<LibraryItemEntity>> =
+        flowOf(entities.values.filter { segment == null || it.segment == segment })
 
-    override fun getAllMedia(): Flow<List<StudioMediaEntity>> = flowOf(entities.values.toList())
+    override fun observeItemsInFolder(
+        segment: String,
+        folderId: String?,
+    ): Flow<List<LibraryItemEntity>> =
+        flowOf(
+            entities.values.filter {
+                it.segment == segment && ((folderId == null && it.folderId == null) || it.folderId == folderId)
+            },
+        )
 
-    override suspend fun insertMedia(media: StudioMediaEntity) {
-        callLog += "insertMedia"
-        insertCalls += media
-        entities[media.id] = media
+    override fun observeDocgenItemsByChatId(chatId: ChatId): Flow<List<LibraryItemEntity>> =
+        flowOf(entities.values.filter { it.sourceKind == "DOCGEN" && it.chatId == chatId })
+
+    override fun observeDocgenItemsByMessageId(messageId: MessageId): Flow<List<LibraryItemEntity>> =
+        flowOf(entities.values.filter { it.sourceKind == "DOCGEN" && it.messageId == messageId })
+
+    override suspend fun getItemById(id: String): LibraryItemEntity? = getItemByIdOverride ?: entities[id]
+
+    override suspend fun findBySessionAndContentHash(
+        sessionId: String,
+        contentHash: String,
+    ): LibraryItemEntity? =
+        entities.values.firstOrNull {
+            !it.deleted && it.sessionId == sessionId && it.contentHash == contentHash
+        }
+
+    override suspend fun insertItem(item: LibraryItemEntity) {
+        callLog += "insertItem"
+        insertCalls += item
+        entities[item.id] = item
     }
 
-    override suspend fun softDeleteById(
-        id: String,
+    override suspend fun updateItem(item: LibraryItemEntity) {
+        callLog += "updateItem"
+        updateCalls += item
+        entities[item.id] = item
+    }
+
+    override suspend fun getAllActiveIdsBySegment(segment: String): List<String> =
+        entities.values.filter { !it.deleted && it.segment == segment }.map { it.id }
+
+    override suspend fun getAllActiveDocgenIds(): List<String> =
+        entities.values.filter { !it.deleted && it.sourceKind == "DOCGEN" }.map { it.id }
+}
+
+/** Recording in-memory [LibraryItemMutationDao] fake. [callLog] may be shared with [FakeLibraryFolderDao] to assert call order. */
+class FakeLibraryItemMutationDao(
+    private val callLog: MutableList<String> = mutableListOf(),
+) : LibraryItemMutationDao {
+    val updateFolderCalls = mutableListOf<Triple<List<String>, String?, Long>>()
+    val clearFolderCalls = mutableListOf<Pair<String, Long>>()
+    val setPinnedCalls = mutableListOf<Triple<String, String, Pair<Boolean, Long>>>()
+    val updateLastOpenedAtCalls = mutableListOf<Pair<String, Long>>()
+    val updateTargetFormatCalls = mutableListOf<Triple<String, MimeType, Long>>()
+    val softDeleteByIdsCalls = mutableListOf<Pair<List<String>, Long>>()
+    val softDeleteDocgenByMessageIdCalls = mutableListOf<Pair<MessageId, Long>>()
+    val softDeleteDocgenByChatIdCalls = mutableListOf<Pair<ChatId, Long>>()
+    val softDeleteAllBySourceKindCalls = mutableListOf<Pair<String, Long>>()
+    val purgeDeletedCalls = mutableListOf<List<String>>()
+
+    override suspend fun updateFolderForItems(
+        itemIds: List<String>,
+        folderId: String?,
         timestamp: Long,
     ) {
-        callLog += "softDeleteById"
-        softDeleteCalls += id to timestamp
+        callLog += "updateFolderForItems"
+        updateFolderCalls += Triple(itemIds, folderId, timestamp)
+    }
+
+    override suspend fun clearFolderForItems(
+        folderId: String,
+        timestamp: Long,
+    ) {
+        callLog += "clearFolderForItems"
+        clearFolderCalls += folderId to timestamp
+    }
+
+    override suspend fun setPinned(
+        itemId: String,
+        pinTarget: String,
+        pinned: Boolean,
+        timestamp: Long,
+    ) {
+        callLog += "setPinned"
+        setPinnedCalls += Triple(itemId, pinTarget, pinned to timestamp)
+    }
+
+    override suspend fun updateLastOpenedAt(
+        itemId: String,
+        openedAt: Long,
+    ) {
+        callLog += "updateLastOpenedAt"
+        updateLastOpenedAtCalls += itemId to openedAt
+    }
+
+    override suspend fun updateTargetFormat(
+        itemId: String,
+        targetFormat: MimeType,
+        timestamp: Long,
+    ) {
+        callLog += "updateTargetFormat"
+        updateTargetFormatCalls += Triple(itemId, targetFormat, timestamp)
+    }
+
+    override suspend fun softDeleteByIds(
+        itemIds: List<String>,
+        timestamp: Long,
+    ) {
+        callLog += "softDeleteByIds"
+        softDeleteByIdsCalls += itemIds to timestamp
+    }
+
+    override suspend fun softDeleteDocgenByMessageId(
+        messageId: MessageId,
+        timestamp: Long,
+    ) {
+        callLog += "softDeleteDocgenByMessageId"
+        softDeleteDocgenByMessageIdCalls += messageId to timestamp
+    }
+
+    override suspend fun softDeleteDocgenByChatId(
+        chatId: ChatId,
+        timestamp: Long,
+    ) {
+        callLog += "softDeleteDocgenByChatId"
+        softDeleteDocgenByChatIdCalls += chatId to timestamp
+    }
+
+    override suspend fun softDeleteAllBySourceKind(
+        sourceKind: String,
+        timestamp: Long,
+    ) {
+        callLog += "softDeleteAllBySourceKind"
+        softDeleteAllBySourceKindCalls += sourceKind to timestamp
     }
 
     override suspend fun purgeDeleted(ids: List<String>) {
-        ids.forEach { entities.remove(it) }
+        callLog += "purgeDeleted"
+        purgeDeletedCalls += ids
+    }
+}
+
+/** Recording in-memory [LibraryItemSyncDao] fake. */
+class FakeLibraryItemSyncDao : LibraryItemSyncDao {
+    /** Rows returned by [getClaimedForSyncBySegmentAndSource]. */
+    var claimedForSyncEntities: List<LibraryItemEntity> = emptyList()
+
+    /** Rows returned by [getBySyncStatus] for `PENDING_UPLOAD`. */
+    var pendingUploadEntities: List<LibraryItemEntity> = emptyList()
+
+    /** Rows returned by [getBySyncStatus] for `FAILED`. */
+    var failedUploadEntities: List<LibraryItemEntity> = emptyList()
+
+    /** Rows returned by [getBySyncStatus] for `UPLOADED`. */
+    var uploadedEntities: List<LibraryItemEntity> = emptyList()
+
+    /** Rows returned by [getPendingDeletions]. */
+    var pendingDeletionEntities: List<LibraryItemEntity> = emptyList()
+
+    val markSyncedCalls = mutableListOf<List<String>>()
+    val markCloudDeletedCalls = mutableListOf<String>()
+    val updateStagingUrlCalls = mutableListOf<Pair<String, String?>>()
+    val markUploadedCalls = mutableListOf<Triple<String, String, Long>>()
+    val markUploadFailedCalls = mutableListOf<Pair<String, Long>>()
+
+    override suspend fun claimPendingBySegmentAndSource(
+        segment: String,
+        sourceKind: String,
+    ) = Unit
+
+    override suspend fun getClaimedForSyncBySegmentAndSource(
+        segment: String,
+        sourceKind: String,
+    ): List<LibraryItemEntity> = claimedForSyncEntities.filter { it.segment == segment && it.sourceKind == sourceKind }
+
+    override suspend fun markSynced(ids: List<String>) {
+        markSyncedCalls += ids
     }
 
-    override suspend fun getMediaById(id: String): StudioMediaEntity? = getMediaByIdOverride ?: entities[id]
+    override suspend fun getBySyncStatus(syncStatus: String): List<LibraryItemEntity> =
+        when (syncStatus) {
+            "PENDING_UPLOAD" -> pendingUploadEntities
+            "FAILED" -> failedUploadEntities
+            "UPLOADED" -> uploadedEntities
+            else -> emptyList()
+        }
 
-    override suspend fun updateMediaAlbum(
-        mediaIds: List<String>,
-        albumId: String?,
-        timestamp: Long,
-    ) {
-        callLog += "updateMediaAlbum"
-        updateMediaAlbumCalls += Triple(mediaIds, albumId, timestamp)
+    override suspend fun getPendingDeletions(): List<LibraryItemEntity> = pendingDeletionEntities
+
+    override suspend fun markCloudDeleted(id: String) {
+        markCloudDeletedCalls += id
     }
-
-    override suspend fun reassignMediaToDefault(
-        albumId: String,
-        timestamp: Long,
-    ) {
-        callLog += "reassignMediaToDefault"
-        reassignCalls += albumId to timestamp
-    }
-
-    override suspend fun claimPending() = Unit
-
-    override suspend fun getClaimedForSync(): List<StudioMediaEntity> = emptyList()
-
-    override suspend fun markSynced(ids: List<String>) = Unit
-
-    override suspend fun getPendingUploads(): List<StudioMediaEntity> = emptyList()
-
-    override suspend fun getFailedUploads(): List<StudioMediaEntity> = emptyList()
-
-    override suspend fun getUploaded(): List<StudioMediaEntity> = uploadedEntities
-
-    override suspend fun getPendingDeletions(): List<StudioMediaEntity> = emptyList()
-
-    override suspend fun markCloudDeleted(id: String) = Unit
 
     override suspend fun updateStagingUrl(
         id: String,
         url: String?,
-    ) = Unit
+    ) {
+        updateStagingUrlCalls += id to url
+    }
 
     override suspend fun markUploaded(
         id: String,
         remoteUrl: String,
         updatedAt: Long,
-    ) = Unit
+    ) {
+        markUploadedCalls += Triple(id, remoteUrl, updatedAt)
+    }
 
     override suspend fun markUploadFailed(
         id: String,
         updatedAt: Long,
-    ) = Unit
+    ) {
+        markUploadFailedCalls += id to updatedAt
+    }
 }
 
-/** Recording in-memory [StudioAlbumDao] fake. [callLog] may be shared with [FakeStudioMediaDao] to assert call order. */
-class FakeStudioAlbumDao(
+/** Recording in-memory [LibraryFolderDao] fake. [callLog] may be shared with [FakeLibraryItemMutationDao] to assert call order. */
+class FakeLibraryFolderDao(
     private val callLog: MutableList<String> = mutableListOf(),
-) : StudioAlbumDao {
-    val entities = linkedMapOf<String, StudioAlbumEntity>()
-    val insertCalls = mutableListOf<StudioAlbumEntity>()
-    val upsertCalls = mutableListOf<StudioAlbumEntity>()
+) : LibraryFolderDao {
+    val entities = linkedMapOf<String, LibraryFolderEntity>()
+    val insertCalls = mutableListOf<LibraryFolderEntity>()
+    val upsertCalls = mutableListOf<LibraryFolderEntity>()
     val softDeleteCalls = mutableListOf<Pair<String, Long>>()
 
-    override fun observeAllAlbums(): Flow<List<StudioAlbumEntity>> = flowOf(entities.values.toList())
+    override fun observeFolders(segment: String?): Flow<List<LibraryFolderEntity>> =
+        flowOf(entities.values.filter { segment == null || it.segment == segment })
 
-    override suspend fun insertAlbum(album: StudioAlbumEntity) {
-        callLog += "insertAlbum"
-        insertCalls += album
-        entities[album.id] = album
+    override suspend fun getFolderById(id: String): LibraryFolderEntity? = entities[id]
+
+    override suspend fun existsByIdIncludingDeleted(id: String): Boolean = entities.containsKey(id)
+
+    override suspend fun insertFolder(folder: LibraryFolderEntity) {
+        callLog += "insertFolder"
+        insertCalls += folder
+        entities[folder.id] = folder
     }
 
-    override suspend fun upsertAlbum(
+    override suspend fun upsertFolder(
         id: String,
         name: String,
-        pendingSync: Int,
+        segment: String,
+        createdAt: Long,
         updatedAt: Long,
+        pendingSync: Int,
         deleted: Boolean,
     ) {
-        callLog += "upsertAlbum"
+        callLog += "upsertFolder"
         val entity =
-            StudioAlbumEntity(id = id, name = name, pendingSync = pendingSync, updatedAt = updatedAt, deleted = deleted)
+            LibraryFolderEntity(
+                id = id,
+                name = name,
+                segment = segment,
+                createdAt = createdAt,
+                updatedAt = updatedAt,
+                pendingSync = pendingSync,
+                deleted = deleted,
+            )
         upsertCalls += entity
         entities[id] = entity
     }
-
-    override suspend fun updateAlbumName(
-        id: String,
-        name: String,
-        timestamp: Long,
-    ) = Unit
-
-    override suspend fun getAlbumById(id: String): StudioAlbumEntity? = entities[id]
-
-    override suspend fun existsByIdIncludingDeleted(id: String): Boolean = entities.containsKey(id)
 
     override suspend fun softDeleteById(
         id: String,
         timestamp: Long,
     ) {
-        callLog += "albumSoftDeleteById"
+        callLog += "folderSoftDeleteById"
         softDeleteCalls += id to timestamp
     }
 
@@ -415,11 +568,34 @@ class FakeStudioAlbumDao(
         ids.forEach { entities.remove(it) }
     }
 
-    override suspend fun claimPending() = Unit
+    override suspend fun claimPendingBySegment(segment: String) = Unit
 
-    override suspend fun getClaimedForSync(): List<StudioAlbumEntity> = emptyList()
+    override suspend fun getClaimedForSyncBySegment(segment: String): List<LibraryFolderEntity> = emptyList()
 
     override suspend fun markSynced(ids: List<String>) = Unit
+}
+
+/** Recording [ArtifactBlockEmbeddingDao] fake: captures raw queries instead of executing them. */
+class FakeArtifactBlockEmbeddingDao : ArtifactBlockEmbeddingDao {
+    val deleteBlockEmbeddingQueries = mutableListOf<String>()
+    val insertBlockEmbeddingQueries = mutableListOf<String>()
+    val searchSimilarBlocksQueries = mutableListOf<String>()
+    var searchSimilarBlocksResult: List<String> = emptyList()
+
+    override suspend fun deleteBlockEmbedding(query: SupportSQLiteQuery): Int {
+        deleteBlockEmbeddingQueries += query.sql
+        return 0
+    }
+
+    override suspend fun insertBlockEmbedding(query: SupportSQLiteQuery): Long {
+        insertBlockEmbeddingQueries += query.sql
+        return 0L
+    }
+
+    override suspend fun searchSimilarBlocks(query: SupportSQLiteQuery): List<String> {
+        searchSimilarBlocksQueries += query.sql
+        return searchSimilarBlocksResult
+    }
 }
 
 /** Recording in-memory [MediaProviderDao] fake. */

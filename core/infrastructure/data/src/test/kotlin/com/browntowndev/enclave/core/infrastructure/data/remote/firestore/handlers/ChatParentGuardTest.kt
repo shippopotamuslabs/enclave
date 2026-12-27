@@ -6,14 +6,14 @@ package com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handl
 
 import com.browntowndev.enclave.core.infrastructure.data.FakeChatDao
 import com.browntowndev.enclave.core.infrastructure.data.FakeChatSummaryDao
+import com.browntowndev.enclave.core.infrastructure.data.FakeLibraryFolderDao
+import com.browntowndev.enclave.core.infrastructure.data.FakeLibraryItemDao
 import com.browntowndev.enclave.core.infrastructure.data.FakeMessageDaos
-import com.browntowndev.enclave.core.infrastructure.data.FakeStudioAlbumDao
-import com.browntowndev.enclave.core.infrastructure.data.FakeStudioMediaDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatSummaryEntity
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryFolderEntity
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageEntity
-import com.browntowndev.enclave.core.infrastructure.data.local.StudioAlbumEntity
-import com.browntowndev.enclave.core.infrastructure.data.local.StudioMediaEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.dao.message.MessageWithFiles
 import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.testSyncContext
@@ -187,52 +187,60 @@ class ChatParentGuardTest {
     @Test
     fun `studio media skips when album is missing then applies after album lands`() =
         runTest {
-            val albumDao = FakeStudioAlbumDao()
-            val mediaDao = FakeStudioMediaDao()
+            val folderDao = FakeLibraryFolderDao()
+            val itemDao = FakeLibraryItemDao()
             val handler =
                 StudioMediaSyncHandler(
-                    testSyncContext(daos = testFirestoreSyncDaos(studioAlbumDao = albumDao, studioMediaDao = mediaDao)),
+                    testSyncContext(daos = testFirestoreSyncDaos(libraryFolderDao = folderDao, libraryItemDao = itemDao)),
                 )
             val entity =
-                StudioMediaEntity(
+                LibraryItemEntity(
                     id = "media-1",
-                    prompt = "p",
-                    mediaUri = "u",
-                    mediaType = "IMAGE",
+                    title = "p",
+                    mimeType = "image/png",
+                    segment = "MEDIA",
+                    folderId = "album-1",
                     createdAt = 0L,
-                    albumId = "album-1",
+                    sourceKind = "STUDIO_MEDIA",
+                    localUri = "u",
+                    prompt = "p",
+                    mediaType = "IMAGE",
                     updatedAt = 1L,
                 )
             val doc = mockk<DocumentSnapshot>(relaxed = true)
 
             val skipped = handler.upsertLocal(entity, doc, overwrite = false)
-            assertTrue(skipped is UpsertLocalOutcome.Skipped && mediaDao.mediaById.isEmpty(), "was $skipped")
+            assertTrue(skipped is UpsertLocalOutcome.Skipped && itemDao.getItemById("media-1") == null, "was $skipped")
 
-            albumDao.insertAlbum(StudioAlbumEntity(id = "album-1", name = "A"))
+            folderDao.insertFolder(LibraryFolderEntity(id = "album-1", name = "A", segment = "MEDIA"))
             val applied = handler.upsertLocal(entity, doc, overwrite = false)
-            assertTrue(applied is UpsertLocalOutcome.Applied && mediaDao.mediaById.isNotEmpty(), "was $applied")
+            assertTrue(applied is UpsertLocalOutcome.Applied && itemDao.getItemById("media-1") != null, "was $applied")
         }
 
     @Test
     fun `studio media with null album applies without an album`() =
         runTest {
-            val mediaDao = FakeStudioMediaDao()
+            val itemDao = FakeLibraryItemDao()
             val handler =
                 StudioMediaSyncHandler(
-                    testSyncContext(daos = testFirestoreSyncDaos(studioMediaDao = mediaDao)),
+                    testSyncContext(daos = testFirestoreSyncDaos(libraryItemDao = itemDao)),
                 )
             val entity =
-                StudioMediaEntity(
+                LibraryItemEntity(
                     id = "media-1",
-                    prompt = "p",
-                    mediaUri = "u",
-                    mediaType = "IMAGE",
+                    title = "p",
+                    mimeType = "image/png",
+                    segment = "MEDIA",
+                    folderId = null,
                     createdAt = 0L,
-                    albumId = null,
+                    sourceKind = "STUDIO_MEDIA",
+                    localUri = "u",
+                    prompt = "p",
+                    mediaType = "IMAGE",
                     updatedAt = 1L,
                 )
 
             val outcome = handler.upsertLocal(entity, mockk<DocumentSnapshot>(relaxed = true), overwrite = false)
-            assertTrue(outcome is UpsertLocalOutcome.Applied && mediaDao.mediaById.isNotEmpty(), "was $outcome")
+            assertTrue(outcome is UpsertLocalOutcome.Applied && itemDao.getItemById("media-1") != null, "was $outcome")
         }
 }

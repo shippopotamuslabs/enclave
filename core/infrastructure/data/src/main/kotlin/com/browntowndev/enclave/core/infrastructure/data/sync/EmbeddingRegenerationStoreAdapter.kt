@@ -3,13 +3,15 @@ package com.browntowndev.enclave.core.infrastructure.data.sync
 import androidx.sqlite.db.SimpleSQLiteQuery
 import com.browntowndev.enclave.application.port.inference.EmbeddingRegenerationStorePort
 import com.browntowndev.enclave.application.port.repository.MessagePort
-import com.browntowndev.enclave.core.infrastructure.data.local.DocumentDao
+import com.browntowndev.enclave.core.infrastructure.data.local.ArtifactBlockEmbeddingDao
 import com.browntowndev.enclave.core.infrastructure.data.local.EmbeddingDao
 import com.browntowndev.enclave.core.infrastructure.data.local.EmbeddingEntity
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MemoriesDao
 import com.browntowndev.enclave.core.infrastructure.data.local.dao.message.MessageDao
-import com.browntowndev.enclave.core.infrastructure.data.security.AadContext
-import com.browntowndev.enclave.core.infrastructure.data.security.LocalDataEncryptionService
+import com.browntowndev.enclave.core.infrastructure.data.security.PersistenceBoundary
+import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveFieldRef
+import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.util.ArtifactBlockUtil
 import kotlinx.serialization.json.Json
@@ -20,21 +22,22 @@ import java.nio.ByteOrder
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** [EmbeddingRegenerationStorePort] adapter over Room DAOs (ENC-522). */
+/** [EmbeddingRegenerationStorePort] adapter over Room DAOs (ENC-522, migrated ENC-1084). */
 @Singleton
 class EmbeddingRegenerationStoreAdapter
+    // Hilt DI constructor: each parameter is a distinct DAO/port dependency.
+    @Suppress("LongParameterList")
     @Inject
     constructor(
         private val messageDao: MessageDao,
         private val memoriesDao: MemoriesDao,
-        private val documentDao: DocumentDao,
+        private val libraryItemDao: LibraryItemDao,
+        private val artifactBlockEmbeddingDao: ArtifactBlockEmbeddingDao,
         private val embeddingDao: EmbeddingDao,
         private val messageRepository: MessagePort,
-        private val localEncryption: LocalDataEncryptionService,
+        private val healer: SensitivePersistenceSelfHealer,
     ) : EmbeddingRegenerationStorePort {
         private companion object {
-            // ENC-782: singleton Json (identical config to the former
-            // per-call allocation in documentBlockTexts).
             val json = Json { ignoreUnknownKeys = true }
         }
 
@@ -42,7 +45,7 @@ class EmbeddingRegenerationStoreAdapter
 
         override suspend fun allMemoryIds(): List<String> = memoriesDao.getAllIds()
 
-        override suspend fun allDocumentIds(): List<String> = documentDao.getAllIds()
+        override suspend fun allDocumentIds(): List<String> = libraryItemDao.getAllActiveDocgenIds()
 
         override suspend fun embeddingHash(entityId: String): String? = embeddingDao.getEmbeddingMetadata(entityId)?.contentHash
 
@@ -75,9 +78,15 @@ class EmbeddingRegenerationStoreAdapter
         }
 
         override suspend fun documentBlockTexts(id: String): List<String>? {
-            val entity = documentDao.getDocumentById(id) ?: return null
-            val jsonAad = AadContext("DocumentEntity", "json", id).toBytes()
-            val jsonText = localEncryption.decryptString(entity.json, jsonAad)
+            val entity = libraryItemDao.getItemById(id) ?: return null
+            val rawJson = entity.documentJson ?: return null
+            val jsonText =
+                healer.decryptForReadWithLegacyFallback(
+                    ref = SensitiveFieldRef("LibraryItemEntity", "documentJson", PersistenceBoundary.ROOM),
+                    legacyRefs = listOf(SensitiveFieldRef("DocumentEntity", "json", PersistenceBoundary.ROOM)),
+                    entityId = id,
+                    value = rawJson,
+                ) ?: return null
             val doc = json.parseToJsonElement(jsonText) as JsonObject
             val blocks = doc["blocks"] as? JsonArray ?: return emptyList()
             return blocks.map { block -> ArtifactBlockUtil.getVisibleText(block) }
@@ -89,13 +98,13 @@ class EmbeddingRegenerationStoreAdapter
             contentHash: String,
         ) {
             val vectorBlob = floatArrayToByteArray(embedding)
-            documentDao.deleteBlockEmbedding(
+            artifactBlockEmbeddingDao.deleteBlockEmbedding(
                 SimpleSQLiteQuery(
                     "DELETE FROM artifact_block_embeddings WHERE id = ?",
                     arrayOf(compositeId),
                 ),
             )
-            documentDao.insertBlockEmbedding(
+            artifactBlockEmbeddingDao.insertBlockEmbedding(
                 SimpleSQLiteQuery(
                     "INSERT INTO artifact_block_embeddings(id, vector) VALUES (?, ?)",
                     arrayOf(compositeId, vectorBlob),

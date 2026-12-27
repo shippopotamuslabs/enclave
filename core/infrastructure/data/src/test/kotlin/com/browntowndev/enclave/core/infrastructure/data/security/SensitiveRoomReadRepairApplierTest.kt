@@ -315,14 +315,13 @@ class SensitiveRoomReadRepairApplierTest {
                     messageVisionAnalysisDao = database.messageVisionAnalysisDao(),
                     webSearchSourceDao = database.webSearchSourceDao(),
                     messageTranscriptSegmentDao = database.messageTranscriptSegmentDao(),
-                    documentDao = database.documentDao(),
+                    libraryItemDao = database.libraryItemDao(),
                     apiCredentialsDao = database.apiCredentialsDao(),
                     apiModelConfigurationsDao = database.apiModelConfigurationsDao(),
                     localModelConfigurationsDao = database.localModelConfigurationsDao(),
                     ttsProviderDao = database.ttsProviderDao(),
                     mediaProviderDao = database.mediaProviderDao(),
-                    studioAlbumDao = database.studioAlbumDao(),
-                    studioMediaDao = database.studioMediaDao(),
+                    libraryFolderDao = database.libraryFolderDao(),
                     database = database,
                 )
 

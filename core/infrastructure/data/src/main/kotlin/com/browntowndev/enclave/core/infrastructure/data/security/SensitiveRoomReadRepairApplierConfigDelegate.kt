@@ -1,10 +1,10 @@
 package com.browntowndev.enclave.core.infrastructure.data.security
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiModelConfigurationsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryFolderDao
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemDao
 import com.browntowndev.enclave.core.infrastructure.data.local.LocalModelConfigurationsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MediaProviderDao
-import com.browntowndev.enclave.core.infrastructure.data.local.StudioAlbumDao
-import com.browntowndev.enclave.core.infrastructure.data.local.StudioMediaDao
 import com.browntowndev.enclave.core.infrastructure.data.local.TtsProviderDao
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
@@ -17,8 +17,8 @@ internal class SensitiveRoomReadRepairApplierConfigDelegate(
     private val localModelConfigurationsDao: LocalModelConfigurationsDao,
     private val ttsProviderDao: TtsProviderDao,
     private val mediaProviderDao: MediaProviderDao,
-    private val studioAlbumDao: StudioAlbumDao,
-    private val studioMediaDao: StudioMediaDao,
+    private val libraryFolderDao: LibraryFolderDao,
+    private val libraryItemDao: LibraryItemDao,
     private val database: EnclaveDatabase,
 ) {
     suspend fun applyApiModelConfiguration(
@@ -97,33 +97,49 @@ internal class SensitiveRoomReadRepairApplierConfigDelegate(
         mediaProviderDao.upsert(e)
     }
 
-    suspend fun applyStudioAlbum(
+    suspend fun applyLibraryFolder(
         entityId: String,
         fields: Map<String, String>,
     ) {
+        val row = libraryFolderDao.getFolderById(entityId) ?: return
         val name = fields["name"] ?: return
-        studioAlbumDao.updateAlbumName(entityId, name)
+        val ts = System.currentTimeMillis()
+        libraryFolderDao.upsertFolder(
+            id = row.id,
+            name = name,
+            segment = row.segment,
+            createdAt = row.createdAt,
+            updatedAt = ts,
+            pendingSync = 1,
+            deleted = row.deleted,
+        )
     }
 
-    suspend fun applyStudioMedia(
+    @Suppress("CyclomaticComplexMethod")
+    suspend fun applyLibraryItem(
         entityId: String,
         fields: Map<String, String>,
     ) {
-        val row = studioMediaDao.getMediaById(entityId) ?: return
+        val row = libraryItemDao.getItemById(entityId) ?: return
         val ts = System.currentTimeMillis()
         var e = row
         for ((field, enc) in fields) {
             e =
                 when (field) {
-                    "prompt" -> e.copy(prompt = enc, pendingSync = 1, updatedAt = ts)
-                    "mediaUri" -> e.copy(mediaUri = enc, pendingSync = 1, updatedAt = ts)
+                    "title" -> e.copy(title = enc, pendingSync = 1, updatedAt = ts)
+                    "localUri" -> e.copy(localUri = enc, pendingSync = 1, updatedAt = ts)
+                    "previewUri" -> e.copy(previewUri = enc, pendingSync = 1, updatedAt = ts)
                     "remoteUrl" -> e.copy(remoteUrl = enc, pendingSync = 1, updatedAt = ts)
-                    "remoteThumbnailUrl" -> e.copy(remoteThumbnailUrl = enc, pendingSync = 1, updatedAt = ts)
+                    "remotePreviewUrl" -> e.copy(remotePreviewUrl = enc, pendingSync = 1, updatedAt = ts)
                     "stagingRemoteUrl" -> e.copy(stagingRemoteUrl = enc, pendingSync = 1, updatedAt = ts)
+                    "prompt" -> e.copy(prompt = enc, pendingSync = 1, updatedAt = ts)
+                    "documentJson" -> e.copy(documentJson = enc, pendingSync = 1, updatedAt = ts)
+                    "author" -> e.copy(author = enc, pendingSync = 1, updatedAt = ts)
+                    "extractedText" -> e.copy(extractedText = enc, pendingSync = 1, updatedAt = ts)
                     else -> e
                 }
         }
-        studioMediaDao.insertMedia(e)
+        libraryItemDao.updateItem(e)
     }
 
     suspend fun applyProfileCorpusConversation(

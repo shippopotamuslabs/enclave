@@ -1,9 +1,12 @@
 package com.browntowndev.enclave.core.infrastructure.data.artifact
 
-import com.browntowndev.enclave.core.infrastructure.data.FakeDocumentDao
+import androidx.sqlite.db.SupportSQLiteQuery
 import com.browntowndev.enclave.core.infrastructure.data.FakeEmbeddingDao
-import com.browntowndev.enclave.core.infrastructure.data.local.DocumentEntity
+import com.browntowndev.enclave.core.infrastructure.data.local.ArtifactBlockEmbeddingDao
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemDao
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
 import com.browntowndev.enclave.core.infrastructure.data.repository.FakeLocalDataEncryptionService
+import com.browntowndev.enclave.core.infrastructure.data.repository.testSensitiveSelfHealer
 import com.browntowndev.enclave.core.infrastructure.data.security.CryptoAtRestEncryptionService
 import com.browntowndev.enclave.core.testing.FakeDocumentValidationPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
@@ -13,6 +16,8 @@ import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -28,14 +33,15 @@ class ArtifactToolExecutorImplTest {
     @Test
     fun `execute returns success for start_artifact with title only`() =
         runTest {
-            val docDao = FakeDocumentDao()
+            val itemDao = LocalFakeLibraryItemDao()
             val cut =
                 ArtifactToolExecutor(
-                    documentDao = docDao,
+                    libraryItemDao = itemDao,
+                    artifactBlockEmbeddingDao = LocalFakeArtifactBlockEmbeddingDao(),
                     embeddingDao = FakeEmbeddingDao(),
                     embeddingEngine = FakeEmbeddingEngine(),
                     documentValidation = documentValidation,
-                    localEncryption = FakeLocalDataEncryptionService(),
+                    healer = testSensitiveSelfHealer(FakeLocalDataEncryptionService()),
                     externalScope = TestScope(),
                 )
             val request =
@@ -52,9 +58,9 @@ class ArtifactToolExecutorImplTest {
             assertTrue(result.resultJson.contains("\"status\":\"success\""))
             assertTrue(result.resultJson.contains("\"artifactId\""))
             assertTrue(result.resultJson.contains("isComplete"))
-            val capturedDocument = docDao.insertedDocuments.single()
+            val capturedDocument = itemDao.insertedItems.single()
             assertEquals("${enc}Report", capturedDocument.title)
-            assertTrue(capturedDocument.json.startsWith(enc))
+            assertTrue(capturedDocument.documentJson!!.startsWith(enc))
             assertEquals(0, capturedDocument.pendingSync)
         }
 
@@ -66,11 +72,12 @@ class ArtifactToolExecutorImplTest {
                 Result.failure(IllegalArgumentException("unknown field targetFormat"))
             val cut =
                 ArtifactToolExecutor(
-                    documentDao = FakeDocumentDao(),
+                    libraryItemDao = LocalFakeLibraryItemDao(),
+                    artifactBlockEmbeddingDao = LocalFakeArtifactBlockEmbeddingDao(),
                     embeddingDao = FakeEmbeddingDao(),
                     embeddingEngine = FakeEmbeddingEngine(),
                     documentValidation = validation,
-                    localEncryption = FakeLocalDataEncryptionService(),
+                    healer = testSensitiveSelfHealer(FakeLocalDataEncryptionService()),
                     externalScope = TestScope(),
                 )
             val request =
@@ -90,16 +97,19 @@ class ArtifactToolExecutorImplTest {
     @Test
     fun `appendBlocks returns schema violation and skips persist when validation fails`() =
         runTest {
-            val docDao = FakeDocumentDao()
+            val itemDao = LocalFakeLibraryItemDao()
             val validation = FakeDocumentValidationPort()
-            docDao.documentsById["aid"] =
-                DocumentEntity(
+            itemDao.itemsById["aid"] =
+                LibraryItemEntity(
                     id = "aid",
                     messageId = MessageId("assistant-123"),
                     title = "${enc}T",
+                    mimeType = "application/pdf",
+                    segment = "DOCUMENTS",
+                    sourceKind = "DOCGEN",
                     author = null,
                     targetFormat = MimeType.PDF,
-                    json = """$enc{"version":"1.0","metadata":{"title":"T"},"blocks":[]}""",
+                    documentJson = """$enc{"version":"1.0","metadata":{"title":"T"},"blocks":[]}""",
                 )
             validation.validateResult =
                 Result.failure(
@@ -108,11 +118,12 @@ class ArtifactToolExecutorImplTest {
 
             val cut =
                 ArtifactToolExecutor(
-                    documentDao = docDao,
+                    libraryItemDao = itemDao,
+                    artifactBlockEmbeddingDao = LocalFakeArtifactBlockEmbeddingDao(),
                     embeddingDao = FakeEmbeddingDao(),
                     embeddingEngine = FakeEmbeddingEngine(),
                     documentValidation = validation,
-                    localEncryption = FakeLocalDataEncryptionService(),
+                    healer = testSensitiveSelfHealer(FakeLocalDataEncryptionService()),
                     externalScope = TestScope(),
                 )
 
@@ -130,21 +141,24 @@ class ArtifactToolExecutorImplTest {
             assertTrue(result.resultJson.contains("DOCUMENT_SCHEMA_VIOLATION"))
             assertTrue(result.resultJson.contains("validationDetails"))
             assertTrue(result.resultJson.contains("heading block missing"))
-            assertTrue(docDao.updatedDocuments.isEmpty())
+            assertTrue(itemDao.updatedItems.isEmpty())
         }
 
     @Test
     fun `appendBlocks embedding CancellationException cancels the loop instead of continuing`() =
         runTest {
-            val docDao = FakeDocumentDao()
-            docDao.documentsById["aid"] =
-                DocumentEntity(
+            val itemDao = LocalFakeLibraryItemDao()
+            itemDao.itemsById["aid"] =
+                LibraryItemEntity(
                     id = "aid",
                     messageId = MessageId("assistant-123"),
                     title = "${enc}T",
+                    mimeType = "application/pdf",
+                    segment = "DOCUMENTS",
+                    sourceKind = "DOCGEN",
                     author = null,
                     targetFormat = MimeType.PDF,
-                    json = """$enc{"version":"1.0","metadata":{"title":"T"},"blocks":[]}""",
+                    documentJson = """$enc{"version":"1.0","metadata":{"title":"T"},"blocks":[]}""",
                 )
             val embeddingEngine =
                 FakeEmbeddingEngine().apply {
@@ -153,11 +167,12 @@ class ArtifactToolExecutorImplTest {
             val externalScope = TestScope()
             val cut =
                 ArtifactToolExecutor(
-                    documentDao = docDao,
+                    libraryItemDao = itemDao,
+                    artifactBlockEmbeddingDao = LocalFakeArtifactBlockEmbeddingDao(),
                     embeddingDao = FakeEmbeddingDao(),
                     embeddingEngine = embeddingEngine,
                     documentValidation = documentValidation,
-                    localEncryption = FakeLocalDataEncryptionService(),
+                    healer = testSensitiveSelfHealer(FakeLocalDataEncryptionService()),
                     externalScope = externalScope,
                 )
             val request =
@@ -182,23 +197,27 @@ class ArtifactToolExecutorImplTest {
     @Test
     fun `appendBlocks incomplete includes isComplete reminder in message`() =
         runTest {
-            val docDao = FakeDocumentDao()
-            docDao.documentsById["aid"] =
-                DocumentEntity(
+            val itemDao = LocalFakeLibraryItemDao()
+            itemDao.itemsById["aid"] =
+                LibraryItemEntity(
                     id = "aid",
                     messageId = MessageId("assistant-123"),
                     title = "${enc}T",
+                    mimeType = "application/pdf",
+                    segment = "DOCUMENTS",
+                    sourceKind = "DOCGEN",
                     author = null,
                     targetFormat = MimeType.PDF,
-                    json = """$enc{"version":"1.0","metadata":{"title":"T"},"blocks":[]}""",
+                    documentJson = """$enc{"version":"1.0","metadata":{"title":"T"},"blocks":[]}""",
                 )
             val cut =
                 ArtifactToolExecutor(
-                    documentDao = docDao,
+                    libraryItemDao = itemDao,
+                    artifactBlockEmbeddingDao = LocalFakeArtifactBlockEmbeddingDao(),
                     embeddingDao = FakeEmbeddingDao(),
                     embeddingEngine = FakeEmbeddingEngine(),
                     documentValidation = documentValidation,
-                    localEncryption = FakeLocalDataEncryptionService(),
+                    healer = testSensitiveSelfHealer(FakeLocalDataEncryptionService()),
                     externalScope = TestScope(),
                 )
 
@@ -225,31 +244,35 @@ class ArtifactToolExecutorImplTest {
                 result.resultJson.contains("same call"),
                 "must instruct final blocks + isComplete in the same call",
             )
-            val updatedDocument = docDao.updatedDocuments.single()
+            val updatedDocument = itemDao.updatedItems.single()
             assertEquals(0, updatedDocument.pendingSync)
-            assertTrue(updatedDocument.json.startsWith(enc))
+            assertTrue(updatedDocument.documentJson!!.startsWith(enc))
         }
 
     @Test
     fun `appendBlocks complete marks encrypted document pending sync`() =
         runTest {
-            val docDao = FakeDocumentDao()
-            docDao.documentsById["aid"] =
-                DocumentEntity(
+            val itemDao = LocalFakeLibraryItemDao()
+            itemDao.itemsById["aid"] =
+                LibraryItemEntity(
                     id = "aid",
                     messageId = MessageId("assistant-123"),
                     title = "${enc}T",
+                    mimeType = "application/pdf",
+                    segment = "DOCUMENTS",
+                    sourceKind = "DOCGEN",
                     author = null,
                     targetFormat = MimeType.PDF,
-                    json = """$enc{"version":"1.0","metadata":{"title":"T"},"blocks":[]}""",
+                    documentJson = """$enc{"version":"1.0","metadata":{"title":"T"},"blocks":[]}""",
                 )
             val cut =
                 ArtifactToolExecutor(
-                    documentDao = docDao,
+                    libraryItemDao = itemDao,
+                    artifactBlockEmbeddingDao = LocalFakeArtifactBlockEmbeddingDao(),
                     embeddingDao = FakeEmbeddingDao(),
                     embeddingEngine = FakeEmbeddingEngine(),
                     documentValidation = documentValidation,
-                    localEncryption = FakeLocalDataEncryptionService(),
+                    healer = testSensitiveSelfHealer(FakeLocalDataEncryptionService()),
                     externalScope = TestScope(),
                 )
 
@@ -266,31 +289,35 @@ class ArtifactToolExecutorImplTest {
                 )
             val result = cut.execute(request)
             assertTrue(result.resultJson.contains("\"isComplete\":true"))
-            val updatedDocument = docDao.updatedDocuments.single()
+            val updatedDocument = itemDao.updatedItems.single()
             assertEquals(1, updatedDocument.pendingSync)
-            assertTrue(updatedDocument.json.startsWith(enc))
+            assertTrue(updatedDocument.documentJson!!.startsWith(enc))
         }
 
     @Test
     fun `FAAL-RC-04 canonicalized append_blocks args pass docgen validation`() =
         runTest {
-            val docDao = FakeDocumentDao()
-            docDao.documentsById["art-exec-1"] =
-                DocumentEntity(
+            val itemDao = LocalFakeLibraryItemDao()
+            itemDao.itemsById["art-exec-1"] =
+                LibraryItemEntity(
                     id = "art-exec-1",
                     messageId = MessageId("assistant-123"),
                     title = "${enc}T",
+                    mimeType = "application/pdf",
+                    segment = "DOCUMENTS",
+                    sourceKind = "DOCGEN",
                     author = null,
                     targetFormat = MimeType.PDF,
-                    json = """$enc{"version":"1.0","metadata":{"title":"T"},"blocks":[]}""",
+                    documentJson = """$enc{"version":"1.0","metadata":{"title":"T"},"blocks":[]}""",
                 )
             val cut =
                 ArtifactToolExecutor(
-                    documentDao = docDao,
+                    libraryItemDao = itemDao,
+                    artifactBlockEmbeddingDao = LocalFakeArtifactBlockEmbeddingDao(),
                     embeddingDao = FakeEmbeddingDao(),
                     embeddingEngine = FakeEmbeddingEngine(),
                     documentValidation = documentValidation,
-                    localEncryption = FakeLocalDataEncryptionService(),
+                    healer = testSensitiveSelfHealer(FakeLocalDataEncryptionService()),
                     externalScope = TestScope(),
                 )
             val request =
@@ -311,17 +338,18 @@ class ArtifactToolExecutorImplTest {
         }
 
     @Test
-    fun `document json encryption uses DocumentEntity json AAD binding`() =
+    fun `document json encryption uses LibraryItemEntity documentJson AAD binding`() =
         runTest {
-            val docDao = FakeDocumentDao()
+            val itemDao = LocalFakeLibraryItemDao()
             val encSvc = FakeLocalDataEncryptionService()
             val cut =
                 ArtifactToolExecutor(
-                    documentDao = docDao,
+                    libraryItemDao = itemDao,
+                    artifactBlockEmbeddingDao = LocalFakeArtifactBlockEmbeddingDao(),
                     embeddingDao = FakeEmbeddingDao(),
                     embeddingEngine = FakeEmbeddingEngine(),
                     documentValidation = documentValidation,
-                    localEncryption = encSvc,
+                    healer = testSensitiveSelfHealer(encSvc),
                     externalScope = TestScope(),
                     newArtifactDocumentId = { "doc-7" },
                 )
@@ -337,8 +365,54 @@ class ArtifactToolExecutorImplTest {
                 )
             cut.execute(request)
             assertEquals(
-                "DocumentEntity|json|doc-7",
+                "LibraryItemEntity|documentJson|doc-7",
                 encSvc.lastEncryptAad!!.toString(StandardCharsets.UTF_8),
             )
         }
+
+    private class LocalFakeLibraryItemDao : LibraryItemDao {
+        val itemsById = LinkedHashMap<String, LibraryItemEntity>()
+        val insertedItems = mutableListOf<LibraryItemEntity>()
+        val updatedItems = mutableListOf<LibraryItemEntity>()
+
+        override fun observeItems(segment: String?): Flow<List<LibraryItemEntity>> = emptyFlow()
+
+        override fun observeItemsInFolder(
+            segment: String,
+            folderId: String?,
+        ): Flow<List<LibraryItemEntity>> = emptyFlow()
+
+        override fun observeDocgenItemsByChatId(chatId: ChatId): Flow<List<LibraryItemEntity>> = emptyFlow()
+
+        override fun observeDocgenItemsByMessageId(messageId: MessageId): Flow<List<LibraryItemEntity>> = emptyFlow()
+
+        override suspend fun getItemById(id: String): LibraryItemEntity? = itemsById[id]
+
+        override suspend fun findBySessionAndContentHash(
+            sessionId: String,
+            contentHash: String,
+        ): LibraryItemEntity? = null
+
+        override suspend fun insertItem(item: LibraryItemEntity) {
+            insertedItems += item
+            itemsById[item.id] = item
+        }
+
+        override suspend fun updateItem(item: LibraryItemEntity) {
+            updatedItems += item
+            itemsById[item.id] = item
+        }
+
+        override suspend fun getAllActiveIdsBySegment(segment: String): List<String> = emptyList()
+
+        override suspend fun getAllActiveDocgenIds(): List<String> = emptyList()
+    }
+
+    private class LocalFakeArtifactBlockEmbeddingDao : ArtifactBlockEmbeddingDao {
+        override suspend fun deleteBlockEmbedding(query: SupportSQLiteQuery): Int = 0
+
+        override suspend fun insertBlockEmbedding(query: SupportSQLiteQuery): Long = 0L
+
+        override suspend fun searchSimilarBlocks(query: SupportSQLiteQuery): List<String> = emptyList()
+    }
 }

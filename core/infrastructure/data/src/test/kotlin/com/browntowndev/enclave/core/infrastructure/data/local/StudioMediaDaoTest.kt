@@ -12,13 +12,15 @@ import org.junit.jupiter.api.extension.ExtendWith
 @ExtendWith(InMemoryEnclaveDatabaseExtension::class)
 class StudioMediaDaoTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var database: EnclaveDatabase
-    private lateinit var dao: StudioMediaDao
+    private lateinit var dao: LibraryItemDao
+    private lateinit var mutationDao: LibraryItemMutationDao
 
     @BeforeEach
     fun setup() {
         database =
             currentInMemoryEnclaveDatabase()
-        dao = database.studioMediaDao()
+        dao = database.libraryItemDao()
+        mutationDao = database.libraryItemMutationDao()
     }
 
     @Test
@@ -28,16 +30,20 @@ class StudioMediaDaoTest : InMemoryEnclaveDatabaseTest() {
             // Android wrapper discards the message on plain JVM (ENC-460).
             assertThrows<SQLException> {
                 val media =
-                    StudioMediaEntity(
+                    LibraryItemEntity(
                         id = "media-1",
+                        title = "prompt",
+                        mimeType = "image/png",
+                        segment = "MEDIA",
+                        sourceKind = "STUDIO_MEDIA",
                         prompt = "prompt",
-                        mediaUri = "uri",
+                        localUri = "uri",
                         mediaType = "IMAGE",
-                        albumId = "non-existent-album",
+                        folderId = "non-existent-album",
                     )
-                dao.insertMedia(media)
+                dao.insertItem(media)
             }
-            assertNull(dao.getMediaById("media-1"))
+            assertNull(dao.getItemById("media-1"))
         }
 
     @Test
@@ -45,55 +51,69 @@ class StudioMediaDaoTest : InMemoryEnclaveDatabaseTest() {
         runTest {
             assertThrows<SQLException> {
                 val media =
-                    StudioMediaEntity(
+                    LibraryItemEntity(
                         id = "media-1",
+                        title = "prompt",
+                        mimeType = "image/png",
+                        segment = "MEDIA",
+                        sourceKind = "STUDIO_MEDIA",
                         prompt = "prompt",
-                        mediaUri = "uri",
+                        localUri = "uri",
                         mediaType = "IMAGE",
-                        albumId = "default",
+                        folderId = "default",
                     )
-                dao.insertMedia(media)
+                dao.insertItem(media)
             }
-            assertNull(dao.getMediaById("media-1"))
+            assertNull(dao.getItemById("media-1"))
         }
 
     @Test
     fun `inserting media with null albumId succeeds`() =
         runTest {
             val media =
-                StudioMediaEntity(
+                LibraryItemEntity(
                     id = "media-1",
+                    title = "prompt",
+                    mimeType = "image/png",
+                    segment = "MEDIA",
+                    sourceKind = "STUDIO_MEDIA",
                     prompt = "prompt",
-                    mediaUri = "uri",
+                    localUri = "uri",
                     mediaType = "IMAGE",
-                    albumId = null,
+                    folderId = null,
                 )
-            dao.insertMedia(media)
+            dao.insertItem(media)
 
-            val retrieved = dao.getMediaById("media-1")
+            val retrieved = dao.getItemById("media-1")
             assertNotNull(retrieved)
-            assertNull(retrieved?.albumId)
+            assertNull(retrieved?.folderId)
         }
 
     @Test
     fun `updating media album to null succeeds`() =
         runTest {
             val albumId = "album-1"
-            database.studioAlbumDao().insertAlbum(StudioAlbumEntity(id = albumId, name = "Album 1"))
+            database.libraryFolderDao().insertFolder(
+                LibraryFolderEntity(id = albumId, name = "Album 1", segment = "MEDIA"),
+            )
 
             val media =
-                StudioMediaEntity(
+                LibraryItemEntity(
                     id = "media-1",
+                    title = "prompt",
+                    mimeType = "image/png",
+                    segment = "MEDIA",
+                    sourceKind = "STUDIO_MEDIA",
                     prompt = "prompt",
-                    mediaUri = "uri",
+                    localUri = "uri",
                     mediaType = "IMAGE",
-                    albumId = albumId,
+                    folderId = albumId,
                 )
-            dao.insertMedia(media)
+            dao.insertItem(media)
 
-            dao.updateMediaAlbum(listOf("media-1"), null)
+            mutationDao.updateFolderForItems(listOf("media-1"), null)
 
-            val retrieved = dao.getMediaById("media-1")
-            assertNull(retrieved?.albumId)
+            val retrieved = dao.getItemById("media-1")
+            assertNull(retrieved?.folderId)
         }
 }

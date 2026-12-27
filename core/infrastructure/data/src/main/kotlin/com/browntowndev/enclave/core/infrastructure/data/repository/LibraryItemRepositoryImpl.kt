@@ -1,0 +1,125 @@
+package com.browntowndev.enclave.core.infrastructure.data.repository
+
+import com.browntowndev.enclave.application.port.repository.LibraryItemPort
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemDao
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemMutationDao
+import com.browntowndev.enclave.core.infrastructure.data.mapper.library.toDomain
+import com.browntowndev.enclave.core.infrastructure.data.mapper.library.toEntity
+import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
+import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
+import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveRoomReadRepair
+import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveRoomRepairSink
+import com.browntowndev.enclave.core.infrastructure.data.sync.CloudSyncTrigger
+import com.browntowndev.enclave.domain.model.library.LibraryItem
+import com.browntowndev.enclave.domain.model.library.LibraryPinTarget
+import com.browntowndev.enclave.domain.model.library.LibrarySegment
+import com.browntowndev.enclave.domain.util.Clock
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.mapLatest
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+class LibraryItemRepositoryImpl
+    @Inject
+    constructor(
+        private val libraryItemDao: LibraryItemDao,
+        private val libraryItemMutationDao: LibraryItemMutationDao,
+        private val healer: SensitivePersistenceSelfHealer,
+        private val readRepairSink: SensitiveRoomRepairSink,
+        private val syncTrigger: CloudSyncTrigger,
+        private val clock: Clock,
+    ) : LibraryItemPort {
+        override fun observeItems(segment: LibrarySegment): Flow<List<LibraryItem>> =
+            libraryItemDao.observeItems(segment.name).mapDecrypting(healer, readRepairSink)
+
+        override fun observeAllItems(): Flow<List<LibraryItem>> =
+            libraryItemDao.observeItems(null).mapDecrypting(healer, readRepairSink)
+
+        override fun observeItemsInFolder(
+            segment: LibrarySegment,
+            folderId: String?,
+        ): Flow<List<LibraryItem>> =
+            libraryItemDao.observeItemsInFolder(segment.name, folderId).mapDecrypting(healer, readRepairSink)
+
+        override suspend fun getItemById(id: String): LibraryItem? =
+            decryptSingleItem(libraryItemDao.getItemById(id), healer, readRepairSink)
+
+        override suspend fun findBySessionAndContentHash(
+            sessionId: String,
+            contentHash: String,
+        ): LibraryItem? =
+            decryptSingleItem(libraryItemDao.findBySessionAndContentHash(sessionId, contentHash), healer, readRepairSink)
+
+        override suspend fun upsertItem(item: LibraryItem): LibraryItem {
+            val existing = libraryItemDao.getItemById(item.id)
+            val now = clock.currentTimeMillis()
+            val entity =
+                item.toEntity(
+                    stagingRemoteUrl = existing?.stagingRemoteUrl,
+                    pendingSync = 1,
+                    updatedAt = now,
+                    deleted = false,
+                )
+            libraryItemDao.insertItem(SensitiveEntityFieldEncryptors.encrypt(entity, healer))
+            syncTrigger.trigger()
+            return entity.toDomain()
+        }
+
+        override suspend fun moveItemsToFolder(
+            itemIds: List<String>,
+            folderId: String?,
+        ) {
+            if (itemIds.isEmpty()) return
+            libraryItemMutationDao.updateFolderForItems(itemIds, folderId, clock.currentTimeMillis())
+            syncTrigger.trigger()
+        }
+
+        override suspend fun setPinned(
+            itemId: String,
+            target: LibraryPinTarget,
+            pinned: Boolean,
+        ) {
+            libraryItemMutationDao.setPinned(itemId, target.name, pinned, clock.currentTimeMillis())
+            syncTrigger.trigger()
+        }
+
+        override suspend fun recordItemOpened(
+            itemId: String,
+            openedAt: Long,
+        ) {
+            libraryItemMutationDao.updateLastOpenedAt(itemId, openedAt)
+        }
+
+        override suspend fun deleteItems(itemIds: List<String>) {
+            if (itemIds.isEmpty()) return
+            libraryItemMutationDao.softDeleteByIds(itemIds, clock.currentTimeMillis())
+            syncTrigger.trigger()
+        }
+    }
+
+@OptIn(ExperimentalCoroutinesApi::class)
+private fun Flow<List<LibraryItemEntity>>.mapDecrypting(
+    healer: SensitivePersistenceSelfHealer,
+    readRepairSink: SensitiveRoomRepairSink,
+): Flow<List<LibraryItem>> =
+    mapLatest { entities ->
+        val repairs = mutableListOf<SensitiveRoomReadRepair>()
+        val out = entities.map { SensitiveEntityFieldEncryptors.decrypt(it, healer, repairs).toDomain() }
+        readRepairSink.apply(repairs)
+        out
+    }
+
+private suspend fun decryptSingleItem(
+    entity: LibraryItemEntity?,
+    healer: SensitivePersistenceSelfHealer,
+    readRepairSink: SensitiveRoomRepairSink,
+): LibraryItem? {
+    if (entity == null) return null
+    val repairs = mutableListOf<SensitiveRoomReadRepair>()
+    val out = SensitiveEntityFieldEncryptors.decrypt(entity, healer, repairs).toDomain()
+    readRepairSink.apply(repairs)
+    return out
+}

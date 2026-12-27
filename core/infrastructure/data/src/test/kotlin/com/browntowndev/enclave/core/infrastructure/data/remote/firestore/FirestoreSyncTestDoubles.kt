@@ -14,15 +14,19 @@ import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutco
 import com.browntowndev.enclave.core.infrastructure.data.inertWorkManager
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiModelConfigurationsDao
+import com.browntowndev.enclave.core.infrastructure.data.local.ArtifactBlockEmbeddingDao
 import com.browntowndev.enclave.core.infrastructure.data.local.CacChatBindingDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatSummaryDao
 import com.browntowndev.enclave.core.infrastructure.data.local.CleanupDao
 import com.browntowndev.enclave.core.infrastructure.data.local.DefaultModelsDao
-import com.browntowndev.enclave.core.infrastructure.data.local.DocumentDao
 import com.browntowndev.enclave.core.infrastructure.data.local.EmbeddingDao
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.local.FirestoreSyncPlaceholderDao
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryFolderDao
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemDao
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemMutationDao
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemSyncDao
 import com.browntowndev.enclave.core.infrastructure.data.local.LiveVoiceProviderDao
 import com.browntowndev.enclave.core.infrastructure.data.local.LocalModelConfigurationsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.LocalModelsDao
@@ -37,8 +41,6 @@ import com.browntowndev.enclave.core.infrastructure.data.local.ProfileAnalysisRu
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileCorpusDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileFindingsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.SteerSegmentDao
-import com.browntowndev.enclave.core.infrastructure.data.local.StudioAlbumDao
-import com.browntowndev.enclave.core.infrastructure.data.local.StudioMediaDao
 import com.browntowndev.enclave.core.infrastructure.data.local.TelemetryEventDao
 import com.browntowndev.enclave.core.infrastructure.data.local.TtsProviderDao
 import com.browntowndev.enclave.core.infrastructure.data.local.UtilityModelsDao
@@ -546,9 +548,15 @@ internal class FakeEnclaveDatabase : EnclaveDatabase() {
 
     override fun mediaProviderDao(): MediaProviderDao = recordingDao<MediaProviderDao>().dao
 
-    override fun studioMediaDao(): StudioMediaDao = recordingDao<StudioMediaDao>().dao
+    override fun libraryFolderDao(): LibraryFolderDao = recordingDao<LibraryFolderDao>().dao
 
-    override fun studioAlbumDao(): StudioAlbumDao = recordingDao<StudioAlbumDao>().dao
+    override fun libraryItemDao(): LibraryItemDao = recordingDao<LibraryItemDao>().dao
+
+    override fun libraryItemMutationDao(): LibraryItemMutationDao = recordingDao<LibraryItemMutationDao>().dao
+
+    override fun libraryItemSyncDao(): LibraryItemSyncDao = recordingDao<LibraryItemSyncDao>().dao
+
+    override fun artifactBlockEmbeddingDao(): ArtifactBlockEmbeddingDao = recordingDao<ArtifactBlockEmbeddingDao>().dao
 
     override fun messageFileDao(): MessageFileDao = recordingDao<MessageFileDao>().dao
 
@@ -557,8 +565,6 @@ internal class FakeEnclaveDatabase : EnclaveDatabase() {
     override fun steerSegmentDao(): SteerSegmentDao = recordingDao<SteerSegmentDao>().dao
 
     override fun cleanupDao(): CleanupDao = recordingDao<CleanupDao>().dao
-
-    override fun documentDao(): DocumentDao = recordingDao<DocumentDao>().dao
 
     override fun utilityModelsDao(): UtilityModelsDao = recordingDao<UtilityModelsDao>().dao
 

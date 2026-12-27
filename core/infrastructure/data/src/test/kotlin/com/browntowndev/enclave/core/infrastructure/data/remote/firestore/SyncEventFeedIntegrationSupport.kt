@@ -11,8 +11,12 @@ import com.browntowndev.enclave.core.infrastructure.data.local.ApiModelConfigura
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.DefaultModelsDao
-import com.browntowndev.enclave.core.infrastructure.data.local.DocumentDao
 import com.browntowndev.enclave.core.infrastructure.data.local.EmbeddingDao
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryFolderDao
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemDao
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemMutationDao
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemSyncDao
 import com.browntowndev.enclave.core.infrastructure.data.local.LiveVoiceProviderDao
 import com.browntowndev.enclave.core.infrastructure.data.local.LocalModelConfigurationsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.LocalModelsDao
@@ -20,7 +24,6 @@ import com.browntowndev.enclave.core.infrastructure.data.local.MediaProviderDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MemoriesDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageFileDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageVisionAnalysisDao
-import com.browntowndev.enclave.core.infrastructure.data.local.StudioAlbumDao
 import com.browntowndev.enclave.core.infrastructure.data.local.TtsProviderDao
 import com.browntowndev.enclave.core.infrastructure.data.local.UtilityModelsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.WebSearchSourceDao
@@ -29,7 +32,6 @@ import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutco
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handlers.ChatSyncHandler
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handlers.StudioMediaSyncHandler
 import com.browntowndev.enclave.core.infrastructure.data.repository.FakeLocalDataEncryptionService
-import com.browntowndev.enclave.core.infrastructure.data.repository.FakeStudioMediaDao
 import com.browntowndev.enclave.core.infrastructure.data.repository.testSensitiveSelfHealer
 import com.browntowndev.enclave.core.infrastructure.data.security.LocalDataEncryptionService
 import com.browntowndev.enclave.core.infrastructure.data.security.StaticSensitiveFieldCatalog
@@ -37,6 +39,8 @@ import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailur
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.util.SystemClock
 import com.google.firebase.firestore.DocumentSnapshot
 import io.mockk.every
@@ -45,6 +49,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 
 /**
  * Test doubles that apply sync events through real entity handlers so data-source tests can
@@ -82,7 +88,7 @@ internal fun buildChatHydrationApplier(
 }
 
 internal fun buildStudioMediaHydrationApplier(
-    studioMediaDao: com.browntowndev.enclave.core.infrastructure.data.local.StudioMediaDao,
+    libraryItemDao: LibraryItemDao,
     cryptoManager: CryptoManagerPort,
     loggingPort: LoggingPort = FakeLoggingPort(),
     localEncryption: LocalDataEncryptionService = FakeLocalDataEncryptionService(),
@@ -90,7 +96,7 @@ internal fun buildStudioMediaHydrationApplier(
     val sourceDocuments = SharedFakeSyncSourceDocumentStore()
     val syncContext =
         buildTestSyncContext(
-            studioMediaDao = studioMediaDao,
+            libraryItemDao = libraryItemDao,
             cryptoManager = cryptoManager,
             loggingPort = loggingPort,
             localEncryption = localEncryption,
@@ -130,7 +136,10 @@ internal class SharedFakeSyncSourceDocumentStore : FirestoreSyncSourceDocumentSt
 
 internal fun buildTestSyncContext(
     chatDao: ChatDao = FakeChatDao(),
-    studioMediaDao: com.browntowndev.enclave.core.infrastructure.data.local.StudioMediaDao = FakeStudioMediaDao(),
+    libraryItemDao: LibraryItemDao = RecordingEventFeedLibraryItemDao(),
+    libraryItemMutationDao: LibraryItemMutationDao = recordingDao<LibraryItemMutationDao>().dao,
+    libraryItemSyncDao: LibraryItemSyncDao = recordingDao<LibraryItemSyncDao>().dao,
+    libraryFolderDao: LibraryFolderDao = recordingDao<LibraryFolderDao>().dao,
     cryptoManager: CryptoManagerPort,
     loggingPort: LoggingPort,
     localEncryption: LocalDataEncryptionService,
@@ -150,7 +159,9 @@ internal fun buildTestSyncContext(
                         messageTranscriptSegmentDao = FakeMessageTranscriptSegmentDao(),
                         messageInferenceTelemetryDao = FakeMessageInferenceTelemetryDao(),
                         webSearchSourceDao = recordingDao<WebSearchSourceDao>().dao,
-                        documentDao = recordingDao<DocumentDao>().dao,
+                        libraryItemDao = libraryItemDao,
+                        libraryItemMutationDao = libraryItemMutationDao,
+                        libraryItemSyncDao = libraryItemSyncDao,
                         embeddingDao = recordingDao<EmbeddingDao>().dao,
                         firestoreSyncPlaceholderDao = FakeFirestoreSyncPlaceholderDao(),
                     ),
@@ -169,8 +180,10 @@ internal fun buildTestSyncContext(
                     ),
                 studioSyncDaos =
                     StudioSyncDaos(
-                        studioMediaDao = studioMediaDao,
-                        studioAlbumDao = recordingDao<StudioAlbumDao>().dao,
+                        libraryItemDao = libraryItemDao,
+                        libraryItemMutationDao = libraryItemMutationDao,
+                        libraryItemSyncDao = libraryItemSyncDao,
+                        libraryFolderDao = libraryFolderDao,
                     ),
             ),
         localEncryption = localEncryption,
@@ -288,12 +301,53 @@ internal fun captureChatUpserts(chatDao: ChatDao): MutableList<ChatEntity> {
     return chatDao.upsertedChats
 }
 
-/** The recorded inserts of the repository suite's [FakeStudioMediaDao]. */
-internal fun captureStudioMediaUpserts(
-    studioMediaDao: com.browntowndev.enclave.core.infrastructure.data.local.StudioMediaDao,
-): MutableList<com.browntowndev.enclave.core.infrastructure.data.local.StudioMediaEntity> {
-    require(studioMediaDao is FakeStudioMediaDao) {
-        "captureStudioMediaUpserts requires a FakeStudioMediaDao so inserts are recorded, got ${studioMediaDao::class.simpleName}"
+/** Recording in-memory [LibraryItemDao] fake scoped to event-feed hydration tests. */
+internal class RecordingEventFeedLibraryItemDao : LibraryItemDao {
+    val entities = linkedMapOf<String, LibraryItemEntity>()
+    val insertCalls = mutableListOf<LibraryItemEntity>()
+
+    override fun observeItems(segment: String?): Flow<List<LibraryItemEntity>> =
+        flowOf(entities.values.filter { !it.deleted && (segment == null || it.segment == segment) })
+
+    override fun observeItemsInFolder(
+        segment: String,
+        folderId: String?,
+    ): Flow<List<LibraryItemEntity>> =
+        flowOf(entities.values.filter { it.segment == segment && it.folderId == folderId && !it.deleted })
+
+    override fun observeDocgenItemsByChatId(chatId: ChatId): Flow<List<LibraryItemEntity>> = flowOf(emptyList())
+
+    override fun observeDocgenItemsByMessageId(messageId: MessageId): Flow<List<LibraryItemEntity>> =
+        flowOf(entities.values.filter { it.messageId == messageId && it.sourceKind == "DOCGEN" && !it.deleted })
+
+    override suspend fun getItemById(id: String): LibraryItemEntity? = entities[id]?.takeUnless { it.deleted }
+
+    override suspend fun findBySessionAndContentHash(
+        sessionId: String,
+        contentHash: String,
+    ): LibraryItemEntity? =
+        entities.values.firstOrNull { it.sessionId == sessionId && it.contentHash == contentHash && !it.deleted }
+
+    override suspend fun insertItem(item: LibraryItemEntity) {
+        insertCalls += item
+        entities[item.id] = item
     }
-    return studioMediaDao.insertCalls
+
+    override suspend fun updateItem(item: LibraryItemEntity) {
+        entities[item.id] = item
+    }
+
+    override suspend fun getAllActiveIdsBySegment(segment: String): List<String> =
+        entities.values.filter { it.segment == segment && !it.deleted }.map { it.id }
+
+    override suspend fun getAllActiveDocgenIds(): List<String> =
+        entities.values.filter { it.sourceKind == "DOCGEN" && !it.deleted }.map { it.id }
+}
+
+/** The recorded inserts of [RecordingEventFeedLibraryItemDao]. */
+internal fun captureStudioMediaUpserts(libraryItemDao: LibraryItemDao): MutableList<LibraryItemEntity> {
+    require(libraryItemDao is RecordingEventFeedLibraryItemDao) {
+        "captureStudioMediaUpserts requires a RecordingEventFeedLibraryItemDao so inserts are recorded, got ${libraryItemDao::class.simpleName}"
+    }
+    return libraryItemDao.insertCalls
 }

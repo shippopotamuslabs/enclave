@@ -805,8 +805,10 @@ class CompositeToolExecutorTest {
         val exaSearchRepository = ExaSearchRepository()
         val xSearchRepository = XSearchRepository()
         val webSearchSourceDao = database.webSearchSourceDao()
-        val documentDao = database.documentDao()
+        val libraryItemDao = database.libraryItemDao()
+        val artifactBlockEmbeddingDao = database.artifactBlockEmbeddingDao()
         val embeddingDao = database.embeddingDao()
+        val healer = testSensitiveSelfHealer(FakeLocalDataEncryptionService())
         val toolExecutionEventBus = ToolExecutionEventBus()
         val analyzeImageUseCase =
             AnalyzeImageUseCase(
@@ -963,11 +965,12 @@ class CompositeToolExecutorTest {
     private class FakeArtifactToolExecutor(
         deps: InertDeps,
     ) : ArtifactToolExecutor(
-            documentDao = deps.documentDao,
+            libraryItemDao = deps.libraryItemDao,
+            artifactBlockEmbeddingDao = deps.artifactBlockEmbeddingDao,
             embeddingDao = deps.embeddingDao,
             embeddingEngine = FakeEmbeddingEngine(),
             documentValidation = PassThroughDocumentValidation(),
-            localEncryption = FakeLocalDataEncryptionService(),
+            healer = deps.healer,
             externalScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
         ) {
         val script = ExecutorScript()
@@ -978,9 +981,10 @@ class CompositeToolExecutorTest {
     private class FakeSearchArtifactToolExecutor(
         deps: InertDeps,
     ) : SearchArtifactToolExecutor(
-            documentDao = deps.documentDao,
+            libraryItemDao = deps.libraryItemDao,
+            artifactBlockEmbeddingDao = deps.artifactBlockEmbeddingDao,
             embeddingEngine = FakeEmbeddingEngine(),
-            localEncryption = FakeLocalDataEncryptionService(),
+            healer = deps.healer,
         ) {
         val script = ExecutorScript()
 

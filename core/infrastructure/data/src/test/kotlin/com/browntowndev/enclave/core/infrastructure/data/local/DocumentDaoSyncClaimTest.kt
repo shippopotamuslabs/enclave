@@ -16,12 +16,16 @@ import java.util.UUID
 @ExtendWith(InMemoryEnclaveDatabaseExtension::class)
 class DocumentDaoSyncClaimTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var database: EnclaveDatabase
-    private lateinit var documentDao: DocumentDao
+    private lateinit var libraryItemDao: LibraryItemDao
+    private lateinit var libraryItemMutationDao: LibraryItemMutationDao
+    private lateinit var libraryItemSyncDao: LibraryItemSyncDao
 
     @BeforeEach
     fun setup() {
         database = currentInMemoryEnclaveDatabase()
-        documentDao = database.documentDao()
+        libraryItemDao = database.libraryItemDao()
+        libraryItemMutationDao = database.libraryItemMutationDao()
+        libraryItemSyncDao = database.libraryItemSyncDao()
     }
 
     private suspend fun insertPendingDocument(): String {
@@ -32,12 +36,15 @@ class DocumentDaoSyncClaimTest : InMemoryEnclaveDatabaseTest() {
             MessageEntity(id = messageId, chatId = chatId, content = "C", role = Role.USER),
         )
         val documentId = "doc-1"
-        documentDao.insertDocument(
-            DocumentEntity(
+        libraryItemDao.insertItem(
+            LibraryItemEntity(
                 id = documentId,
-                messageId = messageId,
-                json = "{}",
                 title = "Doc",
+                mimeType = "text/plain",
+                segment = "DOCUMENTS",
+                sourceKind = "DOCGEN",
+                messageId = messageId,
+                documentJson = "{}",
                 targetFormat = MimeType.PLAIN_TEXT,
                 pendingSync = 1,
             ),
@@ -50,10 +57,10 @@ class DocumentDaoSyncClaimTest : InMemoryEnclaveDatabaseTest() {
         runTest {
             val documentId = insertPendingDocument()
 
-            documentDao.claimPending()
-            documentDao.markSynced(listOf(documentId))
+            libraryItemSyncDao.claimPendingBySegmentAndSource("DOCUMENTS", "DOCGEN")
+            libraryItemSyncDao.markSynced(listOf(documentId))
 
-            assertEquals(0, documentDao.getDocumentById(documentId)?.pendingSync)
+            assertEquals(0, libraryItemDao.getItemById(documentId)?.pendingSync)
         }
 
     @Test
@@ -62,22 +69,25 @@ class DocumentDaoSyncClaimTest : InMemoryEnclaveDatabaseTest() {
             val documentId = insertPendingDocument()
 
             // Claim for upload, then a newer edit lands while the upload is in flight.
-            documentDao.claimPending()
-            documentDao.updateTargetFormat(documentId, MimeType.PDF)
+            libraryItemSyncDao.claimPendingBySegmentAndSource("DOCUMENTS", "DOCGEN")
+            libraryItemMutationDao.updateTargetFormat(documentId, MimeType.PDF)
 
             // Acknowledging the older upload must not clear the newer edit.
-            documentDao.markSynced(listOf(documentId))
+            libraryItemSyncDao.markSynced(listOf(documentId))
 
-            val after = documentDao.getDocumentById(documentId)
+            val after = libraryItemDao.getItemById(documentId)
             assertNotNull(after)
             assertEquals(1, after?.pendingSync)
             assertEquals(MimeType.PDF, after?.targetFormat)
 
             // The next pass claims and uploads the newest version, then clears.
-            documentDao.claimPending()
-            assertEquals(listOf(documentId), documentDao.getClaimedForSync().map { it.id })
-            documentDao.markSynced(listOf(documentId))
-            assertEquals(0, documentDao.getDocumentById(documentId)?.pendingSync)
+            libraryItemSyncDao.claimPendingBySegmentAndSource("DOCUMENTS", "DOCGEN")
+            assertEquals(
+                listOf(documentId),
+                libraryItemSyncDao.getClaimedForSyncBySegmentAndSource("DOCUMENTS", "DOCGEN").map { it.id },
+            )
+            libraryItemSyncDao.markSynced(listOf(documentId))
+            assertEquals(0, libraryItemDao.getItemById(documentId)?.pendingSync)
         }
 
     @Test
@@ -85,17 +95,17 @@ class DocumentDaoSyncClaimTest : InMemoryEnclaveDatabaseTest() {
         runTest {
             val documentId = insertPendingDocument()
 
-            documentDao.claimPending()
-            documentDao.deleteDocument(documentId)
+            libraryItemSyncDao.claimPendingBySegmentAndSource("DOCUMENTS", "DOCGEN")
+            libraryItemMutationDao.softDeleteByIds(listOf(documentId))
 
-            documentDao.markSynced(listOf(documentId))
+            libraryItemSyncDao.markSynced(listOf(documentId))
 
-            // Deleted row is filtered from getDocumentById; it must remain claimable
+            // Deleted row is filtered from getItemById; it must remain claimable
             // so the deletion is uploaded by a later pass.
-            documentDao.claimPending()
+            libraryItemSyncDao.claimPendingBySegmentAndSource("DOCUMENTS", "DOCGEN")
             assertEquals(
                 listOf(documentId),
-                documentDao.getClaimedForSync().map { it.id },
+                libraryItemSyncDao.getClaimedForSyncBySegmentAndSource("DOCUMENTS", "DOCGEN").map { it.id },
             )
         }
 }

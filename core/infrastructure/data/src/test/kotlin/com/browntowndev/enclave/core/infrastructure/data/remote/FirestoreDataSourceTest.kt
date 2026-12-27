@@ -8,7 +8,6 @@ import com.browntowndev.enclave.core.infrastructure.data.FakeApiCredentialsDao
 import com.browntowndev.enclave.core.infrastructure.data.FakeApiKeyManager
 import com.browntowndev.enclave.core.infrastructure.data.FakeChatDao
 import com.browntowndev.enclave.core.infrastructure.data.FakeChatSummaryDao
-import com.browntowndev.enclave.core.infrastructure.data.FakeDocumentDao
 import com.browntowndev.enclave.core.infrastructure.data.FakeEmbeddingDao
 import com.browntowndev.enclave.core.infrastructure.data.FakeFirestoreSyncPlaceholderDao
 import com.browntowndev.enclave.core.infrastructure.data.FakeMessageDaos
@@ -73,7 +72,6 @@ class FirestoreDataSourceTest {
     private val testScope = TestScope(testDispatcher)
     private val embeddingDao = FakeEmbeddingDao()
     private val chatSummaryDao = FakeChatSummaryDao()
-    private val documentDao = FakeDocumentDao()
     private val firestoreSyncPlaceholderDao = FakeFirestoreSyncPlaceholderDao()
     private lateinit var dataSource: FirestoreDataSource
 
@@ -87,7 +85,6 @@ class FirestoreDataSourceTest {
 
         dataSource =
             createTestFirestoreDataSource(
-                documentDao = documentDao,
                 firestore = firestore,
                 chatDao = chatDao,
                 messageDao = messageDao,
@@ -307,7 +304,6 @@ class FirestoreDataSourceTest {
             testScope.runTest {
                 val source =
                     createTestFirestoreDataSource(
-                        documentDao = documentDao,
                         firestore = firestore,
                         chatDao = chatDao,
                         messageDao = messageDao,
@@ -351,7 +347,6 @@ class FirestoreDataSourceTest {
             testScope.runTest {
                 val source =
                     createTestFirestoreDataSource(
-                        documentDao = documentDao,
                         firestore = firestore,
                         chatDao = chatDao,
                         messageDao = messageDao,

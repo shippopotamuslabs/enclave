@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.security
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.MediaProviderEntity
-import com.browntowndev.enclave.core.infrastructure.data.local.StudioAlbumEntity
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryFolderEntity
 
 internal class SensitiveEntityFieldEncryptorsDelegate4 {
     fun encrypt(
@@ -45,13 +45,24 @@ internal class SensitiveEntityFieldEncryptorsDelegate4 {
         )
 
     fun encrypt(
-        entity: StudioAlbumEntity,
+        entity: LibraryFolderEntity,
         healer: SensitivePersistenceSelfHealer,
-    ): StudioAlbumEntity = entity.copy(name = healer.repair("StudioAlbumEntity", "name", entity.id, entity.name))
+    ): LibraryFolderEntity = entity.copy(name = healer.repair("LibraryFolderEntity", "name", entity.id, entity.name))
 
     fun decrypt(
-        entity: StudioAlbumEntity,
+        entity: LibraryFolderEntity,
         healer: SensitivePersistenceSelfHealer,
         readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
-    ): StudioAlbumEntity = entity.copy(name = healer.decrypt("StudioAlbumEntity", "name", entity.id, entity.name, readRepairs))
+    ): LibraryFolderEntity =
+        entity.copy(
+            name =
+                healer.decryptWithLegacy(
+                    owner = "LibraryFolderEntity",
+                    field = "name",
+                    entityId = entity.id,
+                    value = entity.name,
+                    legacyOwnersAndFields = listOf("StudioAlbumEntity" to "name"),
+                    readRepairs = readRepairs,
+                ),
+        )
 }

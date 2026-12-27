@@ -5,7 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.application.port.repository.TransactionProviderPort
 import com.browntowndev.enclave.core.infrastructure.data.FakeCleanupDao
 import com.browntowndev.enclave.core.infrastructure.data.FakeEnclaveDatabase
-import com.browntowndev.enclave.core.infrastructure.data.local.StudioMediaEntity
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
 import com.browntowndev.enclave.core.infrastructure.data.security.CryptoManagerImpl
 import com.browntowndev.enclave.core.infrastructure.data.security.EncryptedMediaFileStore
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
@@ -30,8 +30,10 @@ import org.robolectric.junit.jupiter.RobolectricExtension
 @ExtendWith(RobolectricExtension::class)
 @Tag("slow")
 class StudioRepositorySyncTest {
-    private val studioMediaDao = FakeStudioMediaDao()
-    private val studioAlbumDao = FakeStudioAlbumDao()
+    private val libraryItemDao = FakeLibraryItemDao()
+    private val libraryItemMutationDao = FakeLibraryItemMutationDao()
+    private val libraryItemSyncDao = FakeLibraryItemSyncDao()
+    private val libraryFolderDao = FakeLibraryFolderDao()
     private lateinit var syncTrigger: RecordingCloudSyncTrigger
     private val transactionProvider = FakeTransactionProvider()
     private lateinit var context: Context
@@ -54,8 +56,10 @@ class StudioRepositorySyncTest {
 
         repository =
             StudioRepositoryImpl(
-                studioMediaDao = studioMediaDao,
-                studioAlbumDao = studioAlbumDao,
+                libraryItemDao = libraryItemDao,
+                libraryItemMutationDao = libraryItemMutationDao,
+                libraryItemSyncDao = libraryItemSyncDao,
+                libraryFolderDao = libraryFolderDao,
                 transactionProvider = transactionProvider,
                 cleanupDao = FakeCleanupDao(),
                 syncTrigger = syncTrigger,
@@ -70,18 +74,22 @@ class StudioRepositorySyncTest {
     @Test
     fun `saveMedia sets pendingSync to 1 and triggers sync`() =
         runTest {
-            studioMediaDao.getMediaByIdOverride =
-                StudioMediaEntity(
+            libraryItemDao.getItemByIdOverride =
+                LibraryItemEntity(
                     id = "id",
+                    title = "PCENC:v1:aes-gcm:prompt",
+                    mimeType = "image/png",
+                    segment = "MEDIA",
+                    sourceKind = "STUDIO_MEDIA",
+                    localUri = "PCENC:v1:aes-gcm:uri",
                     prompt = "PCENC:v1:aes-gcm:prompt",
-                    mediaUri = "PCENC:v1:aes-gcm:uri",
                     mediaType = "IMAGE",
                     pendingSync = 1,
                 )
 
             repository.saveMedia("uri", "prompt", "IMAGE", albumId = null)
 
-            assertEquals(1, studioMediaDao.insertCalls.single().pendingSync)
+            assertEquals(1, libraryItemDao.insertCalls.single().pendingSync)
             assertEquals(1, syncTrigger.triggerCalls)
         }
 
@@ -90,7 +98,7 @@ class StudioRepositorySyncTest {
         runTest {
             repository.createAlbum("New Album")
 
-            assertEquals(1, studioAlbumDao.insertCalls.single().pendingSync)
+            assertEquals(1, libraryFolderDao.insertCalls.single().pendingSync)
             assertEquals(1, syncTrigger.triggerCalls)
         }
 
@@ -99,7 +107,7 @@ class StudioRepositorySyncTest {
         runTest {
             repository.moveMediaToAlbum(listOf("media-1"), "album-1")
 
-            assertEquals(1, studioMediaDao.updateMediaAlbumCalls.size)
+            assertEquals(1, libraryItemMutationDao.updateFolderCalls.size)
             assertEquals(1, syncTrigger.triggerCalls)
         }
 
@@ -108,7 +116,7 @@ class StudioRepositorySyncTest {
         runTest {
             repository.deleteMedia("media-1")
 
-            assertEquals(listOf("media-1"), studioMediaDao.softDeleteCalls.map { it.first })
+            assertEquals(listOf(listOf("media-1")), libraryItemMutationDao.softDeleteByIdsCalls.map { it.first })
             assertEquals(1, syncTrigger.triggerCalls)
         }
 

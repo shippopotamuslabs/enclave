@@ -12,13 +12,14 @@ import androidx.work.testing.WorkManagerTestInitHelper
 import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.application.usecase.inference.RegenerateEmbeddingsUseCase
 import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
-import com.browntowndev.enclave.core.infrastructure.data.local.DocumentEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.local.InMemoryEnclaveDatabaseExtension
 import com.browntowndev.enclave.core.infrastructure.data.local.InMemoryEnclaveDatabaseTest
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageDao
 import com.browntowndev.enclave.core.infrastructure.data.local.dao.message.MessageDaoPersist
 import com.browntowndev.enclave.core.infrastructure.data.repository.FakeLocalDataEncryptionService
+import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
@@ -109,7 +110,8 @@ class EmbeddingRegenerationTddRedTest : InMemoryEnclaveDatabaseTest() {
         coordinator: EmbeddingRegenerationCoordinator,
         messageRepository: FakeMessagePort = FakeMessagePort(),
         embeddingEngine: EmbeddingEnginePort = FakeEmbeddingEngine(),
-        documentDao: FakeDocumentDao = FakeDocumentDao(),
+        libraryItemDao: FakeLibraryItemDao = FakeLibraryItemDao(),
+        artifactBlockEmbeddingDao: FakeArtifactBlockEmbeddingDao = FakeArtifactBlockEmbeddingDao(),
         cryptoManager: com.browntowndev.enclave.application.port.security.CryptoManagerPort =
             FakeCryptoManagerPort().apply { hasCachedKeyValue = true },
         params: WorkerParameters = realWorkerParameters(),
@@ -122,10 +124,11 @@ class EmbeddingRegenerationTddRedTest : InMemoryEnclaveDatabaseTest() {
                 EmbeddingRegenerationStoreAdapter(
                     messageDao(),
                     database.memoriesDao(),
-                    documentDao,
+                    libraryItemDao,
+                    artifactBlockEmbeddingDao,
                     FakeEmbeddingDao(),
                     messageRepository,
-                    FakeLocalDataEncryptionService(),
+                    SensitivePersistenceSelfHealer(FakeLocalDataEncryptionService(), loggingPort),
                 ),
                 messageRepository,
                 FakeMemoriesPort(),
@@ -287,27 +290,36 @@ class EmbeddingRegenerationTddRedTest : InMemoryEnclaveDatabaseTest() {
             // Stored payloads pass through the fake encryption service unchanged:
             // doc1/doc3 hold valid block JSON; doc2's payload is not valid JSON, so
             // parsing it fails exactly where a decryption failure surfaced before.
-            val documentDao = FakeDocumentDao()
-            documentDao.documents["doc1"] =
-                DocumentEntity(
-                    "doc1",
-                    MessageId("m1"),
-                    """{"blocks": [{"type":"paragraph","text":"content1"}]}""",
-                    "title1",
+            val libraryItemDao = FakeLibraryItemDao()
+            libraryItemDao.items["doc1"] =
+                LibraryItemEntity(
+                    id = "doc1",
+                    title = "title1",
+                    mimeType = "application/json",
+                    segment = "DOCUMENTS",
+                    sourceKind = "DOCGEN",
+                    messageId = MessageId("m1"),
+                    documentJson = """{"blocks": [{"type":"paragraph","text":"content1"}]}""",
                 )
-            documentDao.documents["doc2"] =
-                DocumentEntity(
-                    "doc2",
-                    MessageId("m2"),
-                    "json2",
-                    "title2",
+            libraryItemDao.items["doc2"] =
+                LibraryItemEntity(
+                    id = "doc2",
+                    title = "title2",
+                    mimeType = "application/json",
+                    segment = "DOCUMENTS",
+                    sourceKind = "DOCGEN",
+                    messageId = MessageId("m2"),
+                    documentJson = "json2",
                 )
-            documentDao.documents["doc3"] =
-                DocumentEntity(
-                    "doc3",
-                    MessageId("m3"),
-                    """{"blocks": [{"type":"paragraph","text":"content3"}]}""",
-                    "title3",
+            libraryItemDao.items["doc3"] =
+                LibraryItemEntity(
+                    id = "doc3",
+                    title = "title3",
+                    mimeType = "application/json",
+                    segment = "DOCUMENTS",
+                    sourceKind = "DOCGEN",
+                    messageId = MessageId("m3"),
+                    documentJson = """{"blocks": [{"type":"paragraph","text":"content3"}]}""",
                 )
             val embeddingEngine = FakeEmbeddingEngine()
             listOf("doc1", "doc2", "doc3").forEach { coordinator.enqueueDocument(it) }
@@ -317,7 +329,7 @@ class EmbeddingRegenerationTddRedTest : InMemoryEnclaveDatabaseTest() {
                 buildWorker(
                     coordinator = coordinator,
                     embeddingEngine = embeddingEngine,
-                    documentDao = documentDao,
+                    libraryItemDao = libraryItemDao,
                 )
 
             val result = worker.doWork()

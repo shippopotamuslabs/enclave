@@ -12,8 +12,11 @@ import com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiModelConfigurationsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatDao
 import com.browntowndev.enclave.core.infrastructure.data.local.DefaultModelsDao
-import com.browntowndev.enclave.core.infrastructure.data.local.DocumentDao
 import com.browntowndev.enclave.core.infrastructure.data.local.EmbeddingDao
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryFolderDao
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemDao
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemMutationDao
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemSyncDao
 import com.browntowndev.enclave.core.infrastructure.data.local.LiveVoiceProviderDao
 import com.browntowndev.enclave.core.infrastructure.data.local.LocalModelConfigurationsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.LocalModelsDao
@@ -21,7 +24,6 @@ import com.browntowndev.enclave.core.infrastructure.data.local.MediaProviderDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MemoriesDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageFileDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageVisionAnalysisDao
-import com.browntowndev.enclave.core.infrastructure.data.local.StudioAlbumDao
 import com.browntowndev.enclave.core.infrastructure.data.local.TtsProviderDao
 import com.browntowndev.enclave.core.infrastructure.data.local.UtilityModelsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.WebSearchSourceDao
@@ -29,7 +31,6 @@ import com.browntowndev.enclave.core.infrastructure.data.remote.EntitySyncAdapte
 import com.browntowndev.enclave.core.infrastructure.data.remote.FirestoreDataSource
 import com.browntowndev.enclave.core.infrastructure.data.remote.FirestoreSyncDependenciesFacade
 import com.browntowndev.enclave.core.infrastructure.data.repository.FakeLocalDataEncryptionService
-import com.browntowndev.enclave.core.infrastructure.data.repository.FakeStudioMediaDao
 import com.browntowndev.enclave.core.infrastructure.data.repository.SettingsRepositoryImpl
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
 import com.browntowndev.enclave.core.infrastructure.data.sync.CloudSyncTrigger
@@ -122,6 +123,10 @@ class FirestoreSyncDocumentCacheTest {
         val localEncryption = FakeLocalDataEncryptionService()
         val loggingPort = FakeLoggingPort()
 
+        val libraryItemDao = recordingDao<LibraryItemDao>().dao
+        val libraryItemMutationDao = recordingDao<LibraryItemMutationDao>().dao
+        val libraryItemSyncDao = recordingDao<LibraryItemSyncDao>().dao
+
         val facade =
             FirestoreSyncDependenciesFacade.forTests(
                 firestore = firestore,
@@ -135,7 +140,9 @@ class FirestoreSyncDocumentCacheTest {
                         messageTranscriptSegmentDao = FakeMessageTranscriptSegmentDao(),
                         messageInferenceTelemetryDao = FakeMessageInferenceTelemetryDao(),
                         webSearchSourceDao = recordingDao<WebSearchSourceDao>().dao,
-                        documentDao = recordingDao<DocumentDao>().dao,
+                        libraryItemDao = libraryItemDao,
+                        libraryItemMutationDao = libraryItemMutationDao,
+                        libraryItemSyncDao = libraryItemSyncDao,
                         embeddingDao = recordingDao<EmbeddingDao>().dao,
                         firestoreSyncPlaceholderDao = FakeFirestoreSyncPlaceholderDao(),
                     ),
@@ -154,8 +161,10 @@ class FirestoreSyncDocumentCacheTest {
                     ),
                 studioSyncDaos =
                     StudioSyncDaos(
-                        studioMediaDao = FakeStudioMediaDao(),
-                        studioAlbumDao = recordingDao<StudioAlbumDao>().dao,
+                        libraryItemDao = libraryItemDao,
+                        libraryItemMutationDao = libraryItemMutationDao,
+                        libraryItemSyncDao = libraryItemSyncDao,
+                        libraryFolderDao = recordingDao<LibraryFolderDao>().dao,
                     ),
                 apiKeyManager = testApiKeyManager(),
                 cryptoManager = cryptoManager,

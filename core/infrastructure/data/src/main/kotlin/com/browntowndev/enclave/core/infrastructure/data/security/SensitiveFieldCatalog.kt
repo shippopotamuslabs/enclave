@@ -55,6 +55,21 @@ class StaticSensitiveFieldCatalog : SensitiveFieldCatalog {
                 "LiveVoiceProviderEntity" to listOf("displayName", "voiceName", "modelName", "baseUrl"),
                 "MediaProviderEntity" to listOf("displayName", "modelName", "baseUrl"),
                 "ApiCredentialsEntity" to listOf("displayName", "baseUrl", "encryptedApiKey"),
+                "LibraryFolderEntity" to listOf("name"),
+                "LibraryItemEntity" to
+                    listOf(
+                        "title",
+                        "localUri",
+                        "previewUri",
+                        "remoteUrl",
+                        "remotePreviewUrl",
+                        "stagingRemoteUrl",
+                        "prompt",
+                        "documentJson",
+                        "author",
+                        "extractedText",
+                    ),
+                // Legacy Firestore wire AAD owners retained until ENC-1087 migrates sync collections.
                 "StudioAlbumEntity" to listOf("name"),
                 "StudioMediaEntity" to listOf("prompt", "mediaUri", "remoteUrl", "remoteThumbnailUrl", "stagingRemoteUrl"),
                 "DocumentEntity" to listOf("json", "title", "author"),

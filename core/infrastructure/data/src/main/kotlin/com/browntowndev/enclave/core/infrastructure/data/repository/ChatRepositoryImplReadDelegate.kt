@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnSnapshotPort
-import com.browntowndev.enclave.core.infrastructure.data.local.DocumentDao
-import com.browntowndev.enclave.core.infrastructure.data.local.DocumentEntity
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemDao
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageTranscriptSegmentDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageTranscriptSegmentEntity
@@ -41,7 +41,7 @@ internal class ChatRepositoryImplReadDelegate(
     private val messageDao: MessageDao,
     private val messageTranscriptSegmentDao: MessageTranscriptSegmentDao,
     private val webSearchSourceDao: WebSearchSourceDao,
-    private val documentDao: DocumentDao,
+    private val libraryItemDao: LibraryItemDao,
     private val healer: SensitivePersistenceSelfHealer,
     private val readRepairApplier: SensitiveRoomReadRepairApplier,
     private val activeChatTurnSnapshotPort: ActiveChatTurnSnapshotPort,
@@ -50,7 +50,7 @@ internal class ChatRepositoryImplReadDelegate(
     internal data class ChatStreamFrame(
         val messages: List<MessageWithFiles>,
         val webSearchSources: List<WebSearchSourceEntity>,
-        val documents: List<DocumentEntity>,
+        val documents: List<LibraryItemEntity>,
         val segmentRows: List<MessageTranscriptSegmentEntity>,
     )
 
@@ -75,7 +75,7 @@ internal class ChatRepositoryImplReadDelegate(
     private data class PreparedRoomMessage(
         val messageWithFiles: MessageWithFiles,
         val webSearchSources: List<WebSearchSourceEntity>,
-        val documents: List<DocumentEntity>,
+        val documents: List<LibraryItemEntity>,
         val displayUpdatedAt: Long,
     )
 
@@ -194,7 +194,7 @@ internal class ChatRepositoryImplReadDelegate(
         return combine(
             messageDao.getMessagesByChatIdFlow(chatId),
             webSearchSourceDao.getByChatIdFlow(chatId),
-            documentDao.getDocumentsByChatIdFlow(chatId),
+            libraryItemDao.observeDocgenItemsByChatId(chatId),
             messageTranscriptSegmentDao.observeSegmentsForChat(chatId),
         ) { messages, webSearchSources, documents, segmentRows ->
             ChatStreamFrame(messages, webSearchSources, documents, segmentRows)

@@ -7,10 +7,12 @@ import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
 import com.browntowndev.enclave.application.port.repository.StudioPort
 import com.browntowndev.enclave.application.port.repository.TransactionProviderPort
 import com.browntowndev.enclave.core.infrastructure.data.local.CleanupDao
-import com.browntowndev.enclave.core.infrastructure.data.local.StudioAlbumDao
-import com.browntowndev.enclave.core.infrastructure.data.local.StudioAlbumEntity
-import com.browntowndev.enclave.core.infrastructure.data.local.StudioMediaDao
-import com.browntowndev.enclave.core.infrastructure.data.local.StudioMediaEntity
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryFolderDao
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryFolderEntity
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemDao
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemMutationDao
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemSyncDao
 import com.browntowndev.enclave.core.infrastructure.data.security.EncryptedMediaFileStore
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
@@ -39,8 +41,10 @@ class StudioRepositoryImpl
     @Suppress("LongParameterList")
     @Inject
     constructor(
-        private val studioMediaDao: StudioMediaDao,
-        private val studioAlbumDao: StudioAlbumDao,
+        private val libraryItemDao: LibraryItemDao,
+        private val libraryItemMutationDao: LibraryItemMutationDao,
+        private val libraryItemSyncDao: LibraryItemSyncDao,
+        private val libraryFolderDao: LibraryFolderDao,
         private val transactionProvider: TransactionProviderPort,
         private val cleanupDao: CleanupDao,
         private val syncTrigger: CloudSyncTrigger,
@@ -60,15 +64,16 @@ class StudioRepositoryImpl
             )
         private val albumDelegate =
             StudioRepositoryImplAlbumDelegate(
-                studioMediaDao = studioMediaDao,
-                studioAlbumDao = studioAlbumDao,
+                libraryItemMutationDao = libraryItemMutationDao,
+                libraryFolderDao = libraryFolderDao,
                 transactionProvider = transactionProvider,
                 healer = healer,
                 triggerSync = { triggerSync() },
             )
         private val mediaWriteDelegate =
             StudioRepositoryImplMediaWriteDelegate(
-                studioMediaDao = studioMediaDao,
+                libraryItemDao = libraryItemDao,
+                libraryItemMutationDao = libraryItemMutationDao,
                 healer = healer,
                 mediaStore = mediaStore,
                 context = context,
@@ -89,7 +94,7 @@ class StudioRepositoryImpl
         }
 
         override fun observeAllMedia(): Flow<List<StudioMediaAsset>> =
-            studioMediaDao.getAllMedia().mapLatest { entities ->
+            libraryItemDao.observeItems("MEDIA").mapLatest { entities ->
                 val repairs = mutableListOf<SensitiveRoomReadRepair>()
                 val out =
                     entities.map { entity ->
@@ -98,7 +103,7 @@ class StudioRepositoryImpl
                         if (cached != null && cached.first == entity.updatedAt) {
                             cached.second
                         } else {
-                            entity.toDomain(repairs).also { domain ->
+                            entity.toStudioMediaDomain(repairs).also { domain ->
                                 decryptedMediaCache[cacheKey] = entity.updatedAt to domain
                             }
                         }
@@ -108,9 +113,9 @@ class StudioRepositoryImpl
             }
 
         override fun observeAllAlbums(): Flow<List<StudioAlbumAsset>> =
-            studioAlbumDao.observeAllAlbums().mapLatest { entities ->
+            libraryFolderDao.observeFolders("MEDIA").mapLatest { entities ->
                 val repairs = mutableListOf<SensitiveRoomReadRepair>()
-                val out = entities.map { it.toDomain(repairs) }
+                val out = entities.map { it.toStudioAlbumDomain(repairs) }
                 readRepairApplier.apply(repairs)
                 out
             }
@@ -264,15 +269,19 @@ class StudioRepositoryImpl
         override suspend fun deleteAllMedia() {
             val purgeCutoffMillis = System.currentTimeMillis()
             transactionProvider.runInTransaction {
-                cleanupDao.deleteStudioMedia()
-                cleanupDao.deleteStudioAlbums()
+                cleanupDao.deleteLibraryItemsBySegment("MEDIA")
+                cleanupDao.deleteLibraryFoldersBySegment("MEDIA")
             }
             syncTrigger.triggerCloudMediaPurge(purgeCutoffMillis)
         }
 
         override suspend fun getMediaById(id: String): StudioMediaAsset? {
             val repairs = mutableListOf<SensitiveRoomReadRepair>()
-            val out = studioMediaDao.getMediaById(id)?.toDomain(repairs)
+            val out =
+                libraryItemDao
+                    .getItemById(id)
+                    ?.takeIf { it.segment == "MEDIA" }
+                    ?.toStudioMediaDomain(repairs)
             readRepairApplier.apply(repairs)
             return out
         }
@@ -280,9 +289,10 @@ class StudioRepositoryImpl
         override suspend fun getMediaPendingDownload(): List<StudioMediaAsset> {
             val repairs = mutableListOf<SensitiveRoomReadRepair>()
             val out =
-                studioMediaDao
-                    .getUploaded()
-                    .map { it.toDomain(repairs) }
+                libraryItemSyncDao
+                    .getBySyncStatus("UPLOADED")
+                    .filter { it.segment == "MEDIA" }
+                    .map { it.toStudioMediaDomain(repairs) }
                     .filter { asset -> !asset.remoteUrl.isNullOrBlank() && !localFileExists(asset.localUri) }
             readRepairApplier.apply(repairs)
             return out
@@ -343,20 +353,20 @@ class StudioRepositoryImpl
                 }
             }
 
-        private fun StudioMediaEntity.toDomain(readRepairs: MutableList<SensitiveRoomReadRepair>?): StudioMediaAsset {
+        private fun LibraryItemEntity.toStudioMediaDomain(readRepairs: MutableList<SensitiveRoomReadRepair>?): StudioMediaAsset {
             val e = SensitiveEntityFieldEncryptors.decrypt(this, healer, readRepairs)
             return StudioMediaAsset(
                 id = e.id,
-                localUri = e.mediaUri,
+                localUri = e.localUri,
                 remoteUrl = e.remoteUrl,
-                prompt = e.prompt,
-                mediaType = e.mediaType,
+                prompt = e.prompt ?: e.title,
+                mediaType = e.mediaType ?: "IMAGE",
                 createdAt = e.createdAt,
-                albumId = e.albumId,
+                albumId = e.folderId,
             )
         }
 
-        private fun StudioAlbumEntity.toDomain(readRepairs: MutableList<SensitiveRoomReadRepair>?): StudioAlbumAsset {
+        private fun LibraryFolderEntity.toStudioAlbumDomain(readRepairs: MutableList<SensitiveRoomReadRepair>?): StudioAlbumAsset {
             val e = SensitiveEntityFieldEncryptors.decrypt(this, healer, readRepairs)
             return StudioAlbumAsset(
                 id = e.id,

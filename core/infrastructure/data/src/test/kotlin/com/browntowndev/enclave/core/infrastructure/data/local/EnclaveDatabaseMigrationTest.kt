@@ -175,8 +175,8 @@ class EnclaveDatabaseMigrationTest {
                 listOf(
                     "message_file",
                     "message_vision_analysis",
-                    "studio_gallery",
-                    "studio_albums",
+                    "library_items",
+                    "library_folders",
                     "api_credentials",
                     "api_model_configurations",
                     "local_model_configurations",
@@ -415,7 +415,7 @@ class EnclaveDatabaseMigrationTest {
                 .build()
 
         try {
-            assertEquals(13, db.openHelper.writableDatabase.version)
+            assertEquals(14, db.openHelper.writableDatabase.version)
         } finally {
             db.close()
         }
@@ -1087,6 +1087,114 @@ class EnclaveDatabaseMigrationTest {
         }
         assertEquals("INTEGER", columnType.uppercase())
         assertEquals("1024", defaultValue)
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("SCN-MIGRATION-13-14-001")
+    fun migration13To14_migratesAlbumsMediaAndDocumentsPreservingIds() {
+        val migratedDb =
+            runMigrationPath(
+                "migration-test-db-13-14",
+                13,
+                listOf(EnclaveDatabaseMigrations.MIGRATION_13_14),
+                targetVersion = 14,
+                seed = { db ->
+                    db.execSQL(
+                        "INSERT INTO chat (id, name, created, last_modified, pinned, pending_sync, updated_at, deleted) " +
+                            "VALUES ('chat-1', 'My Chat', 100, 200, 0, 0, 200, 0)",
+                    )
+                    db.execSQL(
+                        "INSERT INTO message (id, chat_id, content, role, message_state, pending_sync, updated_at, deleted) " +
+                            "VALUES ('msg-1', 'chat-1', 'hello', 'ASSISTANT', 'COMPLETE', 0, 200, 0)",
+                    )
+                    db.execSQL(
+                        "INSERT INTO studio_albums (id, name, pending_sync, updated_at, deleted) " +
+                            "VALUES ('album-1', 'Trips', 0, 1000, 0), ('album-del', 'Old', 1, 1100, 1)",
+                    )
+                    db.execSQL(
+                        "INSERT INTO studio_gallery (id, prompt, mediaUri, mediaType, createdAt, albumId, remoteUrl, " +
+                            "remoteThumbnailUrl, syncStatus, pending_sync, updated_at, deleted, staging_remote_url) " +
+                            "VALUES " +
+                            "('media-1', 'Mountain', 'file:///m1.png', 'IMAGE', 1200, 'album-1', 'https://r/1', 'https://t/1', 'UPLOADED', 0, 1250, 0, NULL), " +
+                            "('media-default', 'Clip', 'file:///m2.mp4', 'VIDEO', 1300, NULL, NULL, NULL, 'PENDING_UPLOAD', 1, 1350, 0, 'https://s/2')",
+                    )
+                    db.execSQL(
+                        "INSERT INTO documents (id, message_id, json, title, author, target_format, created_at, updated_at, deleted, pending_sync) " +
+                            "VALUES " +
+                            "('doc-pdf', 'msg-1', '{\"blocks\":[]}', 'Report', 'Alice', 'PDF', 1400, 1450, 0, 0), " +
+                            "('doc-word', 'msg-1', '{\"blocks\":[]}', 'Spec', NULL, 'WORD', 1500, 1550, 0, 1)",
+                    )
+                },
+            )
+
+        assertEquals(14, migratedDb.version)
+        val oldTables =
+            buildList {
+                val c =
+                    migratedDb.query(
+                        "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('studio_gallery', 'studio_albums', 'documents')",
+                    )
+                c.use { while (it.moveToNext()) add(it.getString(0)) }
+            }
+        assertTrue(oldTables.isEmpty(), "Expected legacy tables to be dropped, found $oldTables")
+
+        migratedDb.query("SELECT id, name, segment, created_at, updated_at, deleted FROM library_folders ORDER BY id").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("album-1", c.getString(0))
+            assertEquals("Trips", c.getString(1))
+            assertEquals("MEDIA", c.getString(2))
+            assertEquals(1000L, c.getLong(3))
+            assertEquals(1000L, c.getLong(4))
+            assertEquals(0, c.getInt(5))
+            assertTrue(c.moveToNext())
+            assertEquals("album-del", c.getString(0))
+            assertEquals(1, c.getInt(5))
+        }
+
+        migratedDb.query(
+            "SELECT id, segment, source_kind, folder_id, mime_type, local_uri, remote_url, remote_preview_url, sync_status, chat_id, message_id, target_format, document_json " +
+                "FROM library_items ORDER BY id",
+        ).use { c ->
+            assertEquals(4, c.count)
+            assertTrue(c.moveToFirst())
+            // doc-pdf
+            assertEquals("doc-pdf", c.getString(0))
+            assertEquals("DOCUMENTS", c.getString(1))
+            assertEquals("DOCGEN", c.getString(2))
+            assertTrue(c.isNull(3))
+            assertEquals("application/pdf", c.getString(4))
+            assertEquals("LOCAL_ONLY", c.getString(8))
+            assertEquals("chat-1", c.getString(9))
+            assertEquals("msg-1", c.getString(10))
+            assertEquals("PDF", c.getString(11))
+            assertEquals("{\"blocks\":[]}", c.getString(12))
+            // doc-word
+            assertTrue(c.moveToNext())
+            assertEquals("doc-word", c.getString(0))
+            assertEquals(
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                c.getString(4),
+            )
+            assertEquals("chat-1", c.getString(9))
+            assertEquals("WORD", c.getString(11))
+            // media-1
+            assertTrue(c.moveToNext())
+            assertEquals("media-1", c.getString(0))
+            assertEquals("MEDIA", c.getString(1))
+            assertEquals("STUDIO_MEDIA", c.getString(2))
+            assertEquals("album-1", c.getString(3))
+            assertEquals("image/png", c.getString(4))
+            assertEquals("file:///m1.png", c.getString(5))
+            assertEquals("https://r/1", c.getString(6))
+            assertEquals("https://t/1", c.getString(7))
+            assertEquals("UPLOADED", c.getString(8))
+            // media-default
+            assertTrue(c.moveToNext())
+            assertEquals("media-default", c.getString(0))
+            assertTrue(c.isNull(3))
+            assertEquals("video/mp4", c.getString(4))
+            assertEquals("PENDING_UPLOAD", c.getString(8))
+        }
     }
 
     @ParameterizedTest(name = "SCN-UPGRADE-{0}-CURRENT-001")

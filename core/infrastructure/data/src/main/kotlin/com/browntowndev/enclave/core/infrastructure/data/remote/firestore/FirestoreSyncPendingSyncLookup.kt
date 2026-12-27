@@ -56,7 +56,7 @@ internal class FirestoreSyncPendingSyncLookup(
             "message_inference_telemetry" ->
                 database.messageInferenceTelemetryDao().getById(entityId)?.pendingSync
             "vision_analysis" -> database.messageVisionAnalysisDao().getById(entityId)?.pendingSync
-            "documents" -> database.documentDao().getDocumentById(entityId)?.pendingSync
+            "documents" -> database.libraryItemDao().getItemById(entityId)?.pendingSync
             else -> null
         }
 
@@ -86,8 +86,8 @@ internal class FirestoreSyncPendingSyncLookup(
         entityId: String,
     ): Int? =
         when (collectionPath) {
-            "studio_albums" -> database.studioAlbumDao().getAlbumById(entityId)?.pendingSync
-            "studio_gallery" -> database.studioMediaDao().getMediaById(entityId)?.pendingSync
+            "studio_albums" -> database.libraryFolderDao().getFolderById(entityId)?.pendingSync
+            "studio_gallery" -> database.libraryItemDao().getItemById(entityId)?.pendingSync
             else -> null
         }
 

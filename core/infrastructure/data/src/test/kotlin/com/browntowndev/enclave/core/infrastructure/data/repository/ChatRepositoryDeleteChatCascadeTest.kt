@@ -1,10 +1,10 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatEntity
-import com.browntowndev.enclave.core.infrastructure.data.local.DocumentEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.local.InMemoryEnclaveDatabaseExtension
 import com.browntowndev.enclave.core.infrastructure.data.local.InMemoryEnclaveDatabaseTest
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.messageDao
 import com.browntowndev.enclave.core.testing.FakeTransactionProvider
@@ -63,12 +63,15 @@ class ChatRepositoryDeleteChatCascadeTest : InMemoryEnclaveDatabaseTest() {
                     createdAt = 1000L,
                 ),
             )
-            database.documentDao().insertDocument(
-                DocumentEntity(
+            database.libraryItemDao().insertItem(
+                LibraryItemEntity(
                     id = "doc-cascade",
-                    messageId = MessageId("msg-cascade"),
-                    json = "{}",
                     title = "Doc",
+                    mimeType = "application/json",
+                    segment = "DOCUMENTS",
+                    sourceKind = "DOCGEN",
+                    messageId = MessageId("msg-cascade"),
+                    documentJson = "{}",
                 ),
             )
 
@@ -80,17 +83,9 @@ class ChatRepositoryDeleteChatCascadeTest : InMemoryEnclaveDatabaseTest() {
             assertEquals(1, transactionProvider.runInTransactionCallCount)
             assertNull(database.chatDao().getChatById(chatId))
             assertTrue(database.messageDao().getMessagesByChatId(chatId).isEmpty())
-            // KNOWN PRODUCTION BUG (surfaced by this real-Room translation; the MockK-era
-            // test only verified the DAO call and masked it): the document assertion below
-            // currently FAILS against production. ChatRepositoryImpl.deleteChat soft-deletes
-            // the chat's messages FIRST, and DocumentDao.softDeleteByChatId's subquery only
-            // matches messages with deleted = 0 — so by the time it runs, the subquery is
-            // empty and the chat's documents are never soft-deleted (they stay deleted = 0,
-            // pendingSync = 0 and can resurrect on sync, contradicting the intent stated in
-            // deleteChat). MessageFileDao.softDeleteByChatId has no deleted = 0 filter on
-            // its message subquery and works. The assertion is kept as the intended-contract
-            // check; fixing the production query/order is a separate production change.
-            assertNull(database.documentDao().getDocumentById("doc-cascade"))
+            // softDeleteDocgenByChatId has no deleted = 0 filter on its message subquery,
+            // so documents attached to the chat's just-soft-deleted messages are also soft-deleted.
+            assertNull(database.libraryItemDao().getItemById("doc-cascade"))
             assertEquals(1, syncTrigger.triggerCalls)
         }
 }

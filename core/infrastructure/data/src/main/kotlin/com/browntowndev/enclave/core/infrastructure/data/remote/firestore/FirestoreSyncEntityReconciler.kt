@@ -217,7 +217,7 @@ internal open class FirestoreSyncEntityReconciler(
                     .map { it.message.id.value }
             },
             "memories" to { ctx.daos.memoriesDao.getAllIds() },
-            "documents" to { ctx.daos.documentDao.getAllIds() },
+            "documents" to { ctx.daos.libraryItemDao.getAllActiveDocgenIds() },
             "api_credentials" to {
                 ctx.daos.apiCredentialsDao
                     .getAll()
@@ -250,16 +250,14 @@ internal open class FirestoreSyncEntityReconciler(
                     .map { it.id }
             },
             "studio_albums" to {
-                ctx.daos.studioAlbumDao
-                    .observeAllAlbums()
+                ctx.daos.libraryFolderDao
+                    .observeFolders("MEDIA")
                     .first()
                     .map { it.id }
             },
             "studio_gallery" to {
-                ctx.daos.studioMediaDao
-                    .getAllMedia()
-                    .first()
-                    .map { it.id }
+                ctx.daos.libraryItemDao
+                    .getAllActiveIdsBySegment("MEDIA")
             },
             "default_models" to {
                 ctx.daos.defaultModelsDao
