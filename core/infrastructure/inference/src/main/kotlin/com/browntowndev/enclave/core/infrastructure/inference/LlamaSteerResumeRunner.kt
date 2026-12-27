@@ -80,12 +80,13 @@ private class LlamaSliceOutput(
 )
 
 /**
- * Streams one Llama turn and, when a steer stops the first slice cleanly,
- * streams one follow-up slice on the warm KV continuation (ENC-1237).
- * The follow-up never stops for a second steer.
+ * Streams one Llama turn and, when a steer stops a slice cleanly,
+ * streams a follow-up slice on the warm KV continuation (ENC-1237).
+ * Each follow-up slice re-polls, so a second steer submitted during
+ * it stops that slice and lands in-turn the same way (ENC-1257).
  */
-// ENC-1237 (LongParameterList, 10 params): Cohesive collaborator contract for the single-resume steer path.; grouping rejected: splitting scatters one turn execution across delegates.
-// ENC-1237 (LargeClass, 371 lines): Large cohesive single-resume runner over delegated KV state; grouping rejected: splitting scatters one turn execution across delegates.
+// ENC-1237 (LongParameterList, 10 params): Cohesive collaborator contract for the steer-resume path.; grouping rejected: splitting scatters one turn execution across delegates.
+// ENC-1237 (LargeClass, 378 lines): Large cohesive steer-resume runner over delegated KV state; grouping rejected: splitting scatters one turn execution across delegates.
 @Suppress("LongParameterList", "LargeClass")
 internal class LlamaSteerResumeRunner(
     private val host: LlamaSteerHost,
@@ -106,62 +107,69 @@ internal class LlamaSteerResumeRunner(
         onThinkingToken: suspend (String) -> Unit,
         onLifecycleEvent: suspend (InferenceEvent) -> Unit,
     ): AgentModelTurnResult {
-        val (firstSlice, stopRequested) =
+        var currentPlan = plan
+        val firstSlice =
             streamSliceWithSteerStop(
                 plan = plan,
                 onTextToken = onTextToken,
                 onThinkingToken = onThinkingToken,
                 onLifecycleEvent = onLifecycleEvent,
             )
-        val (followUpPlan, pending) =
-            resumeStoppedSliceOrCommit(
-                plan = plan,
-                slice = firstSlice,
-                stopRequested = stopRequested,
-                systemPrompt = systemPrompt,
-                onLifecycleEvent = onLifecycleEvent,
-            )
+        var slice = firstSlice.first
+        var stopRequested = firstSlice.second
         val midTurnMessages = mutableListOf<AgentLoopMessage>()
-        var foldedPartialText: String? = null
+        val foldedText = StringBuilder()
         var carriedText = ""
-        var finalSlice = firstSlice
-        if (followUpPlan != null) {
-            val steer = checkNotNull(pending) { "a resumed slice always folded a pending steer" }
-            foldedPartialText =
-                recordFoldedSteer(
-                    slice = firstSlice,
-                    steer = steer,
-                    targetModelType = plan.targetModelType,
+        while (true) {
+            val (followUpPlan, pending) =
+                resumeStoppedSliceOrCommit(
+                    plan = currentPlan,
+                    slice = slice,
+                    stopRequested = stopRequested,
+                    systemPrompt = systemPrompt,
                     onLifecycleEvent = onLifecycleEvent,
-                    midTurnMessages = midTurnMessages,
                 )
-            carriedText = firstSlice.buffered.fullText
-            finalSlice =
-                streamOneSlice(
-                    plan = followUpPlan,
+            if (followUpPlan == null) break
+            val steer = checkNotNull(pending) { "a resumed slice always folded a pending steer" }
+            recordFoldedSteer(
+                slice = slice,
+                steer = steer,
+                targetModelType = currentPlan.targetModelType,
+                onLifecycleEvent = onLifecycleEvent,
+                midTurnMessages = midTurnMessages,
+            )?.let { foldedText.append(it) }
+            carriedText += slice.buffered.fullText
+            // A warm follow-up keeps its sidecars in the KV prefix, so its
+            // plan carries none; keep the originating sidecars on the plan
+            // so a later full-prefill follow-up can still restore them.
+            val resumedPlan =
+                if (followUpPlan.contextSidecars == null && currentPlan.contextSidecars != null) {
+                    followUpPlan.copy(contextSidecars = currentPlan.contextSidecars)
+                } else {
+                    followUpPlan
+                }
+            val nextSlice =
+                streamSliceWithSteerStop(
+                    plan = resumedPlan,
                     onTextToken = onTextToken,
                     onThinkingToken = onThinkingToken,
                     onLifecycleEvent = onLifecycleEvent,
-                    onAfterToken = {},
                 )
-            commitKvContinuation(
-                messages = followUpPlan.sessionMessages,
-                domainHistory = followUpPlan.domainHistory,
-                systemPrompt = systemPrompt,
-                revision = followUpPlan.revision,
-            )
+            slice = nextSlice.first
+            stopRequested = nextSlice.second
+            currentPlan = resumedPlan
         }
         return AgentModelTurnResult(
-            assistantText = (carriedText + finalSlice.buffered.fullText).takeIf { it.isNotBlank() },
+            assistantText = (carriedText + slice.buffered.fullText).takeIf { it.isNotBlank() },
             toolCalls = emptyList(),
             finishReason = AgentFinishReason.Stop,
-            telemetry = finalSlice.telemetry,
+            telemetry = slice.telemetry,
             midTurnMessages = midTurnMessages.toList(),
-            foldedPartialText = foldedPartialText,
+            foldedPartialText = foldedText.toString().takeIf { it.isNotBlank() },
         )
     }
 
-    /** Streams the first slice, stopping early when a steer lands mid-slice. */
+    /** Streams one slice, stopping early when a steer lands mid-slice. */
     private suspend fun streamSliceWithSteerStop(
         plan: SingleTurnPlan,
         onTextToken: suspend (String) -> Unit,

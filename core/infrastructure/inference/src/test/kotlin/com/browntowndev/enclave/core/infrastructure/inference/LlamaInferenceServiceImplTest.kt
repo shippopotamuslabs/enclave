@@ -62,6 +62,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
 private const val STEER_VERBATIM = "line one\nplease keep this"
+private const val SECOND_STEER_VERBATIM = "second line\nplease also keep this"
 
 class LlamaInferenceServiceImplTest {
     private val sessionManager = FakeLlamaChatSessionManager()
@@ -690,6 +691,68 @@ class LlamaInferenceServiceImplTest {
             assertEquals(listOf("think:because", "boundary", "text:answer"), seen)
             assertEquals(listOf(false, true), engineFake.generateWithOptionsCalls.map { it.continuation })
             assertConsumedOnce(steer)
+        }
+
+    @Test
+    fun `second steer during the follow-up slice lands in-turn exactly once`() =
+        runTest {
+            val steer = steerHarness()
+            val secondSlice = flow {
+                steer.session.submitSteer(SECOND_STEER_VERBATIM)
+                val stopsAtEntry = engineFake.stopGenerationCount
+                emit(GenerationEvent.Token("Mid"))
+                var spins = 0
+                while (engineFake.stopGenerationCount == stopsAtEntry && spins < 1_000) {
+                    yield()
+                    spins++
+                }
+                emit(GenerationEvent.Completed(fullText = "Mid"))
+            }
+            engineFake.generateWithOptionsResults.addAll(
+                listOf(
+                    tokensUntilStop(token = "Hi", fullText = "Hi"),
+                    secondSlice,
+                    flowOf(GenerationEvent.Token("End"), GenerationEvent.Completed("End")),
+                ),
+            )
+            steer.session.submitSteer(STEER_VERBATIM)
+            var boundaries = 0
+            val result =
+                steer.turn(
+                    messages = listOf(AgentLoopMessage(id = "u1", role = Role.USER, content = "question")),
+                    onEvent = { event ->
+                        if (event is InferenceEvent.AnswerStreamBoundary) boundaries++
+                    },
+                )
+            assertEquals("HiMidEnd", result.assistantText)
+            assertEquals(2, engineFake.stopGenerationCount)
+            assertEquals(listOf(false, true, true), engineFake.generateWithOptionsCalls.map { it.continuation })
+            assertEquals(2, boundaries)
+            assertEquals(
+                listOf(Role.ASSISTANT, Role.USER, Role.ASSISTANT, Role.USER),
+                result.midTurnMessages.map { it.role },
+            )
+            assertEquals(
+                listOf(
+                    "Hi",
+                    SteeringEnvelope.modelFacing(STEER_VERBATIM),
+                    "Mid",
+                    SteeringEnvelope.modelFacing(SECOND_STEER_VERBATIM),
+                ),
+                result.midTurnMessages.map { it.content },
+            )
+            assertEquals("HiMid", result.foldedPartialText)
+            assertNull(steer.session.pendingSteer())
+            assertEquals(
+                listOf(
+                    SteeringEnvelope.modelFacing(STEER_VERBATIM),
+                    SteeringEnvelope.modelFacing(SECOND_STEER_VERBATIM),
+                ),
+                steer.session.sessionSteerMessages().map { it.content },
+            )
+            val tail = engineFake.setHistoryCalls.last()
+            assertEquals(1, tail.count { it.content == SteeringEnvelope.modelFacing(STEER_VERBATIM) })
+            assertEquals(1, tail.count { it.content == SteeringEnvelope.modelFacing(SECOND_STEER_VERBATIM) })
         }
 
     private suspend fun LlamaInferenceServiceImpl.completeTurnForTest(
