@@ -8,6 +8,7 @@ import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.application.port.inference.OnDeviceConversationPort
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.CompletedNativeToolTurn
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.CompletedNativeToolTurnsProvider
+import com.browntowndev.enclave.core.infrastructure.inference.conversation.ConversationCancellationGate
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.NativeToolTurnRecorder
 import com.browntowndev.enclave.core.infrastructure.inference.fal.FalService
 import com.browntowndev.enclave.core.infrastructure.inference.media.ProvidedMediaClient
@@ -405,9 +406,9 @@ class FakeConversationManager : ConversationManagerPort, CompletedNativeToolTurn
     var cancelCurrentGenerationCount = 0
     var cancelProcessCount = 0
 
-    /** Mirrors the production gate latch: set by manager cancels, cleared on begin/prepare. */
-    var generationCancelled = false
-    private var nextRequestId = 0
+    // ENC-1243 review F2: real gate, so latch/epoch semantics cannot drift
+    // from production. Recorder reset and call counters stay fake-side.
+    private val cancellationGate = ConversationCancellationGate()
     private val nativeToolTurnRecorder = NativeToolTurnRecorder()
 
     override fun completedNativeToolTurns(): List<CompletedNativeToolTurn> = nativeToolTurnRecorder.snapshot()
@@ -425,7 +426,7 @@ class FakeConversationManager : ConversationManagerPort, CompletedNativeToolTurn
     ): OnDeviceConversationPort {
         getConversationCalls += modelType
         // Mirror production: preparing a conversation clears the cancellation latch.
-        generationCancelled = false
+        cancellationGate.prepareForGetConversation()
         getConversationFailure?.let { throw it }
         return conversation
     }
@@ -450,24 +451,27 @@ class FakeConversationManager : ConversationManagerPort, CompletedNativeToolTurn
     override fun beginGenerationRequest(): Int {
         // Mirror production: a new generation starts with an empty turn record.
         nativeToolTurnRecorder.reset()
-        generationCancelled = false
-        return ++nextRequestId
+        return cancellationGate.beginRequest()
     }
 
     override fun endGenerationRequest(requestId: Int) {
         endedRequestIds += requestId
+        cancellationGate.cancelCurrentGenerationIfOwner(requestId)
     }
 
-    override fun isCurrentGenerationCancelled(): Boolean = generationCancelled
+    override fun isCurrentGenerationCancelled(): Boolean = cancellationGate.isCurrentGenerationCancelled
+
+    override val currentCancellationEpoch: Int
+        get() = cancellationGate.cancellationEpoch.get()
 
     override fun cancelCurrentGeneration() {
         cancelCurrentGenerationCount++
-        generationCancelled = true
+        cancellationGate.cancelCurrentGeneration()
     }
 
     override fun cancelProcess() {
         cancelProcessCount++
-        generationCancelled = true
+        cancellationGate.cancelProcess()
     }
 }
 

@@ -145,8 +145,10 @@ class LiteRtSteerTest {
         var cancelled = false
         try {
             harness.collectInto("Hello", events)
-        } catch (_: CancellationException) {
+        } catch (error: CancellationException) {
             cancelled = true
+            // Review F4: the original CancellationException is rethrown, not a synthetic one.
+            assertEquals("native process cancelled", error.message)
         }
         assertTrue(cancelled)
         assertTrue(events.any { it is InferenceEvent.Finished })
@@ -179,8 +181,38 @@ class LiteRtSteerTest {
         assertTrue(events.any { it is InferenceEvent.AnswerStreamBoundary })
         assertTrue(events.none { it is InferenceEvent.Error })
         assertNull(harness.session.pendingSteer())
-        assertFalse(harness.manager.isCurrentGenerationCancelled())
+        // Review F2: production semantics — the owning endGenerationRequest in
+        // the send finally latches cancellation; the next begin clears it.
+        assertTrue(harness.manager.isCurrentGenerationCancelled())
         assertEquals(LITERT_STEER_FULL_PREFILL, harness.outcomes.single().errorMessage)
+    }
+
+    @Test
+    fun `user stop during resume recreate aborts before consume and leaves steer pending`() = runTest {
+        val harness = harness(userStopOnSetHistory = true)
+        harness.conversation.responseFlows += harness.chunkUntilCancel("Hi<", 0)
+        harness.conversation.responseFlows += flowOf(ConversationResponse(text = "Go"))
+        harness.session.submitSteer(STEER_A)
+        val events = mutableListOf<InferenceEvent>()
+        var cancelled = false
+        try {
+            harness.collectInto("Hello", events)
+        } catch (_: CancellationException) {
+            cancelled = true
+        }
+        assertTrue(cancelled)
+        assertTrue(events.any { it is InferenceEvent.Finished })
+        assertTrue(events.none { it is InferenceEvent.Error })
+        // Recreate began: setHistory ran and getConversation prepared (clearing
+        // the latch), so only the epoch still shows the stop (review F1).
+        assertEquals(1, harness.manager.historyCalls.size)
+        assertEquals(2, harness.manager.getConversationCalls.size)
+        assertEquals(1, harness.manager.currentCancellationEpoch)
+        // Nothing was consumed or sent past the stop.
+        assertEquals(listOf("Hello"), harness.conversation.sentMessages)
+        assertEquals(STEER_A, harness.session.pendingSteer()?.verbatim)
+        assertTrue(harness.session.sessionSteerMessages().isEmpty())
+        assertTrue(harness.outcomes.isEmpty())
     }
 
     @Test
@@ -518,6 +550,7 @@ class LiteRtSteerTest {
         imageUris: List<String> = emptyList(),
         recordDuringRecreate: Boolean = false,
         retractSteerDuringRecreate: Boolean = false,
+        userStopOnSetHistory: Boolean = false,
         withTelemetry: Boolean = false,
     ): Harness {
         val chatId = ChatId("chat")
@@ -553,6 +586,7 @@ class LiteRtSteerTest {
                     failRecreate -> RecreateFailingManager(manager)
                     recordDuringRecreate -> RecordingOnRecreateManager(manager)
                     retractSteerDuringRecreate -> RetractOnRecreateManager(manager, session, recreated!!)
+                    userStopOnSetHistory -> UserStopOnSetHistoryManager(manager)
                     else -> manager
                 },
             nativeToolTurnsProvider = manager,
@@ -625,6 +659,21 @@ class LiteRtSteerTest {
 
     private fun MessageSnapshot.assistantTexts(): List<String> =
         transcriptSegments.filterIsInstance<MessageTranscriptSegment.AssistantText>().map { it.text }
+
+    /** Latches a user stop on the first setHistory, inside the resume recreate (ENC-1243 review F1). */
+    private class UserStopOnSetHistoryManager(private val delegate: FakeConversationManager) :
+        ConversationManagerPort by delegate {
+        private var histories = 0
+
+        override suspend fun setHistory(messages: List<ChatMessage>) {
+            histories += 1
+            if (histories == 1) {
+                delegate.cancelProcess()
+                delegate.cancelCurrentGeneration()
+            }
+            delegate.setHistory(messages)
+        }
+    }
 
     /** Records an extra completed turn while the first recreate resolves its conversation. */
     private class RecordingOnRecreateManager(private val delegate: FakeConversationManager) :
