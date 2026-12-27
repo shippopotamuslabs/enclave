@@ -90,7 +90,7 @@ class ByokVaultCredentialUseCasesTest {
         }
 
     @Test
-    fun `enroll rejects reusing a row that already holds a device key blob`() =
+    fun `enroll rejects a blank key over a row that already holds a device key blob`() =
         runTest {
             val repository = FakeApiModelPort()
             val vaultPort = FakeByokVaultPort()
@@ -107,7 +107,7 @@ class ByokVaultCredentialUseCasesTest {
 
             val thrown =
                 runCatching {
-                    useCase(ApiProvider.OPENAI, "Main", "sk-new", existingCredentialsId = ApiCredentialsId("local-9"))
+                    useCase(ApiProvider.OPENAI, "Main", "", existingCredentialsId = ApiCredentialsId("local-9"))
                 }.exceptionOrNull()
 
             assertTrue(thrown is InferenceModelNotConfiguredException, "$thrown")
@@ -119,7 +119,7 @@ class ByokVaultCredentialUseCasesTest {
         }
 
     @Test
-    fun `enroll rejects reusing a row whose alias resolves a keystore key`() =
+    fun `enroll rejects a blank key over a row whose alias resolves a keystore key`() =
         runTest {
             val repository = FakeApiModelPort()
             val vaultPort = FakeByokVaultPort()
@@ -138,11 +138,202 @@ class ByokVaultCredentialUseCasesTest {
 
             val thrown =
                 runCatching {
-                    useCase(ApiProvider.OPENAI, "Main", "sk-new", existingCredentialsId = ApiCredentialsId("local-9"))
+                    useCase(ApiProvider.OPENAI, "Main", "", existingCredentialsId = ApiCredentialsId("local-9"))
                 }.exceptionOrNull()
 
             assertTrue(thrown is InferenceModelNotConfiguredException, "$thrown")
             assertTrue(vaultPort.enrollCalls.isEmpty())
+            // Presence check only: the device key is never read back.
+            assertEquals(listOf("api-local-9"), keyProvider.hasApiKeyCalls)
+            assertTrue(keyProvider.getApiKeyCalls.isEmpty())
+        }
+
+    @Test
+    fun `enroll migrates a typed key over a legacy row and clears the old alias key`() =
+        runTest {
+            val repository = FakeApiModelPort()
+            val vaultPort = FakeByokVaultPort()
+            val keyProvider = FakeApiKeyProvider()
+            val existing =
+                ApiCredentials(
+                    id = ApiCredentialsId("local-9"),
+                    displayName = "Main",
+                    provider = ApiProvider.OPENAI,
+                    credentialAlias = "api-local-9",
+                    encryptedApiKey = byteArrayOf(1, 2, 3),
+                )
+            repository.saveCredentials(existing, "sk-device")
+            keyProvider.saveApiKey("api-local-9", "sk-device")
+            val useCase = EnrollByokVaultCredentialUseCaseImpl(vaultPort, repository, keyProvider)
+
+            val result =
+                useCase(ApiProvider.OPENAI, "Main", "sk-new", existingCredentialsId = ApiCredentialsId("local-9"))
+
+            assertEquals("cred-1", result.id)
+            assertEquals(listOf(Triple(ApiProvider.OPENAI, "Main", "sk-new")), vaultPort.enrollCalls)
+            val saved = repository.saveCredentialsCalls.last()
+            assertEquals(ApiCredentialsId("local-9"), saved.credentials.id)
+            assertEquals(
+                ByokVaultCredentialMarker.aliasFor("cred-1"),
+                saved.credentials.credentialAlias,
+            )
+            assertNull(saved.credentials.encryptedApiKey)
+            assertEquals(listOf("api-local-9"), keyProvider.deleteApiKeyCalls)
+            assertNull(keyProvider.getApiKey("api-local-9"))
+        }
+
+    @Test
+    fun `enroll migrates a typed key over a keystore-only legacy row`() =
+        runTest {
+            val repository = FakeApiModelPort()
+            val vaultPort = FakeByokVaultPort()
+            val keyProvider = FakeApiKeyProvider()
+            val existing =
+                ApiCredentials(
+                    id = ApiCredentialsId("local-9"),
+                    displayName = "Main",
+                    provider = ApiProvider.OPENAI,
+                    credentialAlias = "api-local-9",
+                    encryptedApiKey = null,
+                )
+            repository.saveCredentials(existing, "")
+            keyProvider.saveApiKey("api-local-9", "sk-device")
+            val useCase = EnrollByokVaultCredentialUseCaseImpl(vaultPort, repository, keyProvider)
+
+            useCase(ApiProvider.OPENAI, "Main", "sk-new", existingCredentialsId = ApiCredentialsId("local-9"))
+
+            assertEquals(1, vaultPort.enrollCalls.size)
+            assertEquals(listOf("api-local-9"), keyProvider.deleteApiKeyCalls)
+            assertNull(keyProvider.getApiKey("api-local-9"))
+        }
+
+    @Test
+    fun `enroll clears the legacy key even when the legacy alias equals the vaulted alias`() =
+        runTest {
+            val repository = FakeApiModelPort()
+            val vaultPort = FakeByokVaultPort()
+            val keyProvider = FakeApiKeyProvider()
+            val vaultedAlias = ByokVaultCredentialMarker.aliasFor("cred-1")
+            val existing =
+                ApiCredentials(
+                    id = ApiCredentialsId("local-9"),
+                    displayName = "Main",
+                    provider = ApiProvider.OPENAI,
+                    credentialAlias = vaultedAlias,
+                    encryptedApiKey = byteArrayOf(1, 2, 3),
+                )
+            repository.saveCredentials(existing, "")
+            keyProvider.saveApiKey(vaultedAlias, "[REDACTED]")
+            val useCase = EnrollByokVaultCredentialUseCaseImpl(vaultPort, repository, keyProvider)
+
+            useCase(ApiProvider.OPENAI, "Main", "sk-new", existingCredentialsId = ApiCredentialsId("local-9"))
+
+            assertEquals(listOf(vaultedAlias), keyProvider.deleteApiKeyCalls)
+            assertNull(keyProvider.getApiKey(vaultedAlias))
+        }
+
+    @Test
+    fun `enroll legacy clear failure throws VaultLegacyKeyClearException`() =
+        runTest {
+            val repository = FakeApiModelPort()
+            val vaultPort = FakeByokVaultPort()
+            val keyProvider = FakeApiKeyProvider()
+            val existing =
+                ApiCredentials(
+                    id = ApiCredentialsId("local-9"),
+                    displayName = "Main",
+                    provider = ApiProvider.OPENAI,
+                    credentialAlias = "api-local-9",
+                    encryptedApiKey = byteArrayOf(1, 2, 3),
+                )
+            repository.saveCredentials(existing, "")
+            val failure = IllegalStateException("keystore boom")
+            keyProvider.deleteApiKeyFailure = failure
+            val useCase = EnrollByokVaultCredentialUseCaseImpl(vaultPort, repository, keyProvider)
+
+            val thrown =
+                runCatching {
+                    useCase(ApiProvider.OPENAI, "Main", "sk-new", existingCredentialsId = ApiCredentialsId("local-9"))
+                }.exceptionOrNull()
+
+            assertTrue(thrown is VaultLegacyKeyClearException, "$thrown")
+            assertEquals(failure, (thrown as VaultLegacyKeyClearException).clearCause)
+            assertEquals(1, vaultPort.enrollCalls.size)
+            assertEquals(
+                ByokVaultCredentialMarker.aliasFor("cred-1"),
+                repository.saveCredentialsCalls.last().credentials.credentialAlias,
+            )
+        }
+
+    @Test
+    fun `enroll retry clears the previous alias when the row was already repointed`() =
+        runTest {
+            val repository = FakeApiModelPort()
+            val vaultPort = FakeByokVaultPort()
+            val keyProvider = FakeApiKeyProvider()
+            // First attempt already repointed the row and failed the
+            // legacy clear: the stored row is vaulted with a null blob,
+            // so no legacy alias derives from it anymore.
+            repository.saveCredentials(vaultedLocalRow(), "")
+            keyProvider.saveApiKey("api-local-9", "sk-device")
+            val useCase = EnrollByokVaultCredentialUseCaseImpl(vaultPort, repository, keyProvider)
+
+            useCase(
+                ApiProvider.OPENAI,
+                "Main",
+                "sk-new",
+                existingCredentialsId = ApiCredentialsId("local-9"),
+                previousCredentialAlias = "api-local-9",
+            )
+
+            assertEquals(listOf("api-local-9"), keyProvider.deleteApiKeyCalls)
+            assertNull(keyProvider.getApiKey("api-local-9"))
+        }
+
+    @Test
+    fun `enroll retry after a legacy clear failure clears the old alias`() =
+        runTest {
+            val repository = FakeApiModelPort()
+            val vaultPort = FakeByokVaultPort()
+            val keyProvider = FakeApiKeyProvider()
+            val existing =
+                ApiCredentials(
+                    id = ApiCredentialsId("local-9"),
+                    displayName = "Main",
+                    provider = ApiProvider.OPENAI,
+                    credentialAlias = "api-local-9",
+                    encryptedApiKey = byteArrayOf(1, 2, 3),
+                )
+            repository.saveCredentials(existing, "")
+            keyProvider.saveApiKey("api-local-9", "sk-device")
+            keyProvider.deleteApiKeyFailure = IllegalStateException("keystore boom")
+            val useCase = EnrollByokVaultCredentialUseCaseImpl(vaultPort, repository, keyProvider)
+
+            val thrown =
+                runCatching {
+                    useCase(
+                        ApiProvider.OPENAI,
+                        "Main",
+                        "sk-new",
+                        existingCredentialsId = ApiCredentialsId("local-9"),
+                        previousCredentialAlias = "api-local-9",
+                    )
+                }.exceptionOrNull()
+
+            assertTrue(thrown is VaultLegacyKeyClearException, "$thrown")
+            assertEquals("sk-device", keyProvider.getApiKey("api-local-9"))
+
+            keyProvider.deleteApiKeyFailure = null
+            useCase(
+                ApiProvider.OPENAI,
+                "Main",
+                "sk-new",
+                existingCredentialsId = ApiCredentialsId("local-9"),
+                previousCredentialAlias = "api-local-9",
+            )
+
+            assertEquals(listOf("api-local-9", "api-local-9"), keyProvider.deleteApiKeyCalls)
+            assertNull(keyProvider.getApiKey("api-local-9"))
         }
 
     @Test

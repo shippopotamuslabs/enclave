@@ -482,6 +482,38 @@ class OtelTelemetryEmitterTest {
         }
 
     @Test
+    fun `operation success with detail emits error message on the log but not the counter`() =
+        runTest {
+            val outcome =
+                OperationOutcome(
+                    eventId = "evt-op-success-detail",
+                    timestampMs = 75L,
+                    operationName = "settings.provider.vault_save",
+                    outcome = OperationOutcomeKind.SUCCESS,
+                    errorMessage = "migration=legacy_device_credential",
+                )
+
+            val result = emitter().emitBatch(listOf(outcome.toEntity()))
+
+            assertTrue(result.isSuccess)
+            val log = capturedLogs.single()
+            assertEquals(Severity.INFO, log.severity)
+            assertEquals(
+                "migration=legacy_device_credential",
+                stringAttr(log.attributes, "error.message"),
+            )
+            assertFalse(attributeKeys(log.attributes).contains("enclave.failure.class"))
+            assertFalse(attributeKeys(log.attributes).contains("error.type"))
+
+            val counter = capturedCounters.single()
+            assertEquals(
+                setOf("operation.name", "operation.outcome"),
+                attributeKeys(counter.attributes),
+            )
+            assertFalse(attributeKeys(counter.attributes).contains("error.message"))
+        }
+
+    @Test
     fun `expected operation failure emits WARN log and counter with exactly the allowed keys`() =
         runTest {
             val outcome =

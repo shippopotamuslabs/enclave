@@ -2,17 +2,19 @@ package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.application.usecase.settings.ModelDeletionTarget
 import com.browntowndev.enclave.application.usecase.settings.PreparedModelDeletion
+import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
 import com.browntowndev.enclave.core.testing.FakeApiModelPort
 import com.browntowndev.enclave.core.testing.FakeByokVaultPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
+import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
-import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -95,22 +97,214 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
         }
 
     @Test
-    fun `legacy device-key blocked save emits the legacy outcome`() =
+    fun `typed-key save over a legacy row migrates and emits the migration success outcome`() =
         runTest {
             val telemetryEventPort = FakeTelemetryEventPort()
+            val apiProviderUseCases = FakeSettingsApiProviderUseCases()
+            val vaultPort = FakeByokVaultPort()
+            val repository = legacySeededRepository()
+            val keyProvider =
+                FakeApiKeyProvider().apply { saveApiKey("api-local-3", "sk-device-old") }
+            apiProviderUseCases.getApiModelAssets.flow =
+                MutableStateFlow(listOf(domainAsset("local-3", ByokVaultCredentialMarker.aliasFor("cred-1"))))
             val coordinator =
-                coordinator(FakeSettingsApiProviderUseCases(), FakeByokVaultPort(), FakeApiModelPort(), telemetryEventPort = telemetryEventPort)
+                coordinator(
+                    apiProviderUseCases,
+                    vaultPort,
+                    repository,
+                    telemetryEventPort = telemetryEventPort,
+                    keyProvider = keyProvider,
+                )
             val apiState =
                 MutableStateFlow(ApiProvidersTransientState(assetDraft = draftUi(credentialsId = "local-3")))
 
-            saveApiCredentials(coordinator, this, apiState, isSignedIn = true)
+            val save = saveApiCredentials(coordinator, this, apiState, isSignedIn = true)
             advanceUntilIdle()
 
+            assertTrue(save.succeeded)
+            assertNull(save.snackbar)
+            assertEquals(1, vaultPort.enrollCalls.size)
+            val persisted = repository.getCredentialsById(ApiCredentialsId("local-3"))
+            assertEquals(ByokVaultCredentialMarker.aliasFor("cred-1"), persisted?.credentialAlias)
+            assertNull(persisted?.encryptedApiKey)
+            assertEquals(listOf("api-local-3"), keyProvider.deleteApiKeyCalls)
+            assertNull(keyProvider.getApiKey("api-local-3"))
+            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            assertEquals("settings.provider.vault_save", outcome.operationName)
+            assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
+            assertNull(outcome.errorType)
+            assertNull(outcome.failureClass)
+            assertEquals("migration=legacy_device_credential", outcome.errorMessage)
+        }
+
+    @Test
+    fun `legacy migration enroll failure emits the step=enroll outcome and leaves the legacy row untouched`() =
+        runTest {
+            val telemetryEventPort = FakeTelemetryEventPort()
+            val vaultPort = FakeByokVaultPort()
+            vaultPort.enrollFailure = ProvidedInferenceException.Upstream(500, "boom")
+            val repository = legacySeededRepository()
+            val keyProvider =
+                FakeApiKeyProvider().apply { saveApiKey("api-local-3", "sk-device-old") }
+            val coordinator =
+                coordinator(
+                    FakeSettingsApiProviderUseCases(),
+                    vaultPort,
+                    repository,
+                    telemetryEventPort = telemetryEventPort,
+                    keyProvider = keyProvider,
+                )
+            val apiState =
+                MutableStateFlow(ApiProvidersTransientState(assetDraft = draftUi(credentialsId = "local-3")))
+
+            val save = saveApiCredentials(coordinator, this, apiState, isSignedIn = true)
+            advanceUntilIdle()
+
+            assertFalse(save.succeeded)
+            assertNull(save.snackbar)
+            assertNotNull(apiState.value.vaultSaveError)
+            val persisted = repository.getCredentialsById(ApiCredentialsId("local-3"))
+            assertEquals("api-local-3", persisted?.credentialAlias)
+            assertNotNull(persisted?.encryptedApiKey)
+            assertEquals("sk-device-old", keyProvider.getApiKey("api-local-3"))
+            assertTrue(keyProvider.deleteApiKeyCalls.isEmpty())
             assertVaultFailureOutcome(
                 telemetryEventPort.emittedOperationOutcomes.single(),
-                "settings.provider.vault_save.blocked",
+                "settings.provider.vault_save",
+                OperationErrorType.HTTP_5XX,
+                "reason=vault_enroll_failed;provider=openai;error=http_5xx;step=enroll;migration=legacy_device_credential",
+            )
+        }
+
+    @Test
+    fun `legacy migration repoint failure emits the step=repoint outcome and leaves the legacy row untouched`() =
+        runTest {
+            val telemetryEventPort = FakeTelemetryEventPort()
+            val vaultPort = FakeByokVaultPort()
+            val repository = legacySeededRepository()
+            repository.saveCredentialsFailure = IllegalStateException("db boom")
+            val keyProvider =
+                FakeApiKeyProvider().apply { saveApiKey("api-local-3", "sk-device-old") }
+            val coordinator =
+                coordinator(
+                    FakeSettingsApiProviderUseCases(),
+                    vaultPort,
+                    repository,
+                    telemetryEventPort = telemetryEventPort,
+                    keyProvider = keyProvider,
+                )
+            val apiState =
+                MutableStateFlow(ApiProvidersTransientState(assetDraft = draftUi(credentialsId = "local-3")))
+
+            val save = saveApiCredentials(coordinator, this, apiState, isSignedIn = true)
+            advanceUntilIdle()
+
+            assertFalse(save.succeeded)
+            assertNotNull(apiState.value.vaultSaveError)
+            assertEquals(1, vaultPort.enrollCalls.size)
+            val persisted = repository.getCredentialsById(ApiCredentialsId("local-3"))
+            assertEquals("api-local-3", persisted?.credentialAlias)
+            assertEquals("sk-device-old", keyProvider.getApiKey("api-local-3"))
+            assertVaultFailureOutcome(
+                telemetryEventPort.emittedOperationOutcomes.single(),
+                "settings.provider.vault_save",
                 OperationErrorType.UNKNOWN,
-                "reason=legacy_device_credential;provider=openai;row=legacy_device_credential",
+                "reason=vault_save_failed;provider=openai;error=unknown;step=repoint;migration=legacy_device_credential",
+            )
+        }
+
+    @Test
+    fun `legacy migration clear failure emits the step=legacy_delete outcome`() =
+        runTest {
+            val telemetryEventPort = FakeTelemetryEventPort()
+            val apiProviderUseCases = FakeSettingsApiProviderUseCases()
+            apiProviderUseCases.getApiModelAssets.flow =
+                MutableStateFlow(listOf(domainAsset("local-3", ByokVaultCredentialMarker.aliasFor("cred-1"))))
+            val vaultPort = FakeByokVaultPort()
+            val repository = legacySeededRepository()
+            val keyProvider =
+                FakeApiKeyProvider().apply {
+                    saveApiKey("api-local-3", "sk-device-old")
+                    deleteApiKeyFailure = IllegalStateException("keystore boom")
+                }
+            val coordinator =
+                coordinator(
+                    apiProviderUseCases,
+                    vaultPort,
+                    repository,
+                    telemetryEventPort = telemetryEventPort,
+                    keyProvider = keyProvider,
+                )
+            val apiState =
+                MutableStateFlow(ApiProvidersTransientState(assetDraft = draftUi(credentialsId = "local-3")))
+
+            val save = saveApiCredentials(coordinator, this, apiState, isSignedIn = true)
+            advanceUntilIdle()
+
+            assertFalse(save.succeeded)
+            assertNotNull(apiState.value.vaultSaveError)
+            assertEquals(
+                ByokVaultCredentialMarker.aliasFor("cred-1"),
+                repository.getCredentialsById(ApiCredentialsId("local-3"))?.credentialAlias,
+            )
+            assertVaultFailureOutcome(
+                telemetryEventPort.emittedOperationOutcomes.single(),
+                "settings.provider.vault_save",
+                OperationErrorType.UNKNOWN,
+                "reason=vault_save_failed;provider=openai;error=unknown;step=legacy_delete;migration=legacy_device_credential",
+            )
+        }
+
+    @Test
+    fun `legacy migration post-enroll failure emits exactly one step-less save failure`() =
+        runTest {
+            val telemetryEventPort = FakeTelemetryEventPort()
+            val apiProviderUseCases = FakeSettingsApiProviderUseCases()
+            val vaultPort = FakeByokVaultPort()
+            val repository = legacySeededRepository()
+            val keyProvider =
+                FakeApiKeyProvider().apply { saveApiKey("api-local-3", "[REDACTED]") }
+            val coordinator =
+                coordinator(
+                    apiProviderUseCases,
+                    vaultPort,
+                    repository,
+                    telemetryEventPort = telemetryEventPort,
+                    keyProvider = keyProvider,
+                )
+            val apiState =
+                MutableStateFlow(ApiProvidersTransientState(assetDraft = draftUi(credentialsId = "local-3")))
+
+            val save = saveApiCredentials(coordinator, this, apiState, isSignedIn = true)
+            advanceUntilIdle()
+
+            // Enroll (and its migration) succeeded, then the
+            // persisted-asset lookup over the empty asset flow failed.
+            assertFalse(save.succeeded)
+            assertNotNull(apiState.value.vaultSaveError)
+            assertEquals(1, vaultPort.enrollCalls.size)
+            assertEquals(listOf("api-local-3"), keyProvider.deleteApiKeyCalls)
+            assertEquals(1, telemetryEventPort.emittedOperationOutcomes.size)
+            assertVaultFailureOutcome(
+                telemetryEventPort.emittedOperationOutcomes.single(),
+                "settings.provider.vault_save",
+                OperationErrorType.UNKNOWN,
+                "reason=vault_save_failed;provider=openai;error=unknown",
+            )
+        }
+
+    private fun legacySeededRepository(): FakeApiModelPort =
+        FakeApiModelPort().apply {
+            seedCredentials(
+                listOf(
+                    ApiCredentials(
+                        id = ApiCredentialsId("local-3"),
+                        displayName = "Main",
+                        provider = ApiProvider.OPENAI,
+                        credentialAlias = "api-local-3",
+                        encryptedApiKey = byteArrayOf(1, 2, 3),
+                    ),
+                ),
             )
         }
 
@@ -176,16 +370,40 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
         }
 
     @Test
-    fun `alias draft enroll guard failure emits the legacy blocked outcome`() =
+    fun `alias draft with a device key enrolls and clears the legacy key`() =
         runTest {
             val telemetryEventPort = FakeTelemetryEventPort()
+            val apiProviderUseCases = FakeSettingsApiProviderUseCases()
+            apiProviderUseCases.getApiModelAssets.flow =
+                MutableStateFlow(listOf(domainAsset("local-3", ByokVaultCredentialMarker.aliasFor("cred-1"))))
             val vaultPort = FakeByokVaultPort()
-            vaultPort.enrollFailure =
-                InferenceModelNotConfiguredException("Existing credential already holds a device API key")
+            val repository = FakeApiModelPort()
+            repository.seedCredentials(
+                listOf(
+                    ApiCredentials(
+                        id = ApiCredentialsId("local-3"),
+                        displayName = "Main",
+                        provider = ApiProvider.OPENAI,
+                        credentialAlias = ByokVaultCredentialMarker.aliasFor("cred-old"),
+                        encryptedApiKey = byteArrayOf(1, 2, 3),
+                    ),
+                ),
+            )
+            val keyProvider =
+                FakeApiKeyProvider().apply {
+                    saveApiKey(ByokVaultCredentialMarker.aliasFor("cred-old"), "sk-device-old")
+                }
             val coordinator =
-                coordinator(FakeSettingsApiProviderUseCases(), vaultPort, FakeApiModelPort(), telemetryEventPort = telemetryEventPort)
-            // Stored vaulted:<id> alias plus an existing credentials id:
-            // the alias-first gate passes, then the enroll guard refuses.
+                coordinator(
+                    apiProviderUseCases,
+                    vaultPort,
+                    repository,
+                    telemetryEventPort = telemetryEventPort,
+                    keyProvider = keyProvider,
+                )
+            // Stored vaulted:<id> alias plus an existing credentials id
+            // and a device key: the typed key enrolls (ENC-1172), the
+            // row repoints, and the old alias key is cleared.
             val apiState =
                 MutableStateFlow(
                     ApiProvidersTransientState(assetDraft = draftUi(credentialsId = "local-3", vaultId = "cred-old")),
@@ -194,18 +412,16 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
             val save = saveApiCredentials(coordinator, this, apiState, isSignedIn = true)
             advanceUntilIdle()
 
-            assertFalse(save.succeeded)
-            assertEquals("Delete this credential and re-add it to store the key in your vault.", save.snackbar)
+            assertTrue(save.succeeded)
+            assertNull(save.snackbar)
             assertEquals(1, vaultPort.enrollCalls.size)
-            assertVaultFailureOutcome(
-                telemetryEventPort.emittedOperationOutcomes.single(),
-                "settings.provider.vault_save.blocked",
-                OperationErrorType.UNKNOWN,
-                "reason=legacy_device_credential;provider=openai;row=vaulted_credential",
-            )
-            assertTrue(
-                telemetryEventPort.emittedOperationOutcomes.none { it.operationName == "settings.provider.vault_save" },
-            )
+            assertEquals(listOf("cred-old"), vaultPort.deleteCalls)
+            val persisted = repository.getCredentialsById(ApiCredentialsId("local-3"))
+            assertEquals(ByokVaultCredentialMarker.aliasFor("cred-1"), persisted?.credentialAlias)
+            assertNull(persisted?.encryptedApiKey)
+            assertNull(keyProvider.getApiKey(ByokVaultCredentialMarker.aliasFor("cred-old")))
+            // Row shape is vaulted, not legacy: no migration outcome.
+            assertTrue(telemetryEventPort.emittedOperationOutcomes.isEmpty())
         }
 
     @Test
@@ -510,10 +726,6 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
             byokVaultEnrollmentApplies(
                 isSignedIn = true,
                 provider = ApiProvider.OPENAI,
-                credentialsId = draft.credentialsId,
-                vaultCredentialId =
-                    ByokVaultCredentialMarker.vaultCredentialIdFromAlias(draft.credentialAlias)
-                        ?: draft.byokVaultCredentialId,
             ),
         )
         assertEquals("cred-1", draft.draftVaultValues().existingVaultCredentialId)

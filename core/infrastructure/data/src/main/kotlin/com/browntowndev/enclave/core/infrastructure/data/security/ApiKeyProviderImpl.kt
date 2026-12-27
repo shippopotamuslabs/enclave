@@ -30,10 +30,21 @@ class ApiKeyProviderImpl
             return cached
         }
 
+        override suspend fun hasApiKey(credentialAlias: String): Boolean {
+            val normalizedAlias = credentialAlias.trim().takeIf { it.isNotEmpty() } ?: return false
+            if (apiKeyManager.has(normalizedAlias)) return true
+            val entity = apiCredentialsDao.getByCredentialAlias(normalizedAlias) ?: return false
+            return decryptApiCredentialsKey(entity, cryptoManager) != null
+        }
+
         override fun saveApiKey(
             credentialAlias: String,
             apiKey: String,
         ) {
             apiKeyManager.save(credentialAlias, apiKey)
+        }
+
+        override fun deleteApiKey(credentialAlias: String) {
+            apiKeyManager.delete(credentialAlias)
         }
     }

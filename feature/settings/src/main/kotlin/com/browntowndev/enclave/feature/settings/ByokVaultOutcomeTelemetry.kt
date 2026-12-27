@@ -17,7 +17,6 @@ internal enum class VaultBlockedReason(
 ) {
     AUTH_UNAUTHENTICATED("auth_unauthenticated", OperationErrorType.AUTH_UNAUTHENTICATED),
     PROVIDER_UNSUPPORTED("byok_vault_provider_unsupported", OperationErrorType.BYOK_VAULT_PROVIDER_UNSUPPORTED),
-    LEGACY_DEVICE_CREDENTIAL(LEGACY_DEVICE_CREDENTIAL_CODE, OperationErrorType.UNKNOWN),
     DEVICE_KEY_RETIRED("device_key_retired", OperationErrorType.UNKNOWN),
 }
 
@@ -28,6 +27,15 @@ internal enum class VaultFailureReason(
     ENROLL_FAILED("vault_enroll_failed"),
     SAVE_FAILED("vault_save_failed"),
     DELETE_FAILED("vault_delete_failed"),
+}
+
+/** ENC-1172: bounded legacy-migration step codes, typed mirroring [VaultFailureReason]. */
+internal enum class VaultMigrationStep(
+    val code: String,
+) {
+    ENROLL("enroll"),
+    REPOINT("repoint"),
+    LEGACY_DELETE("legacy_delete"),
 }
 
 /** ENC-1168: bounded row-shape codes (separate from reason codes even where equal), typed (round 5). */
@@ -62,16 +70,20 @@ internal fun vaultSaveBlockedErrorMessage(
  * Bounded vault failure detail (ENC-1168). Fixed order:
  * `reason=<code>[;provider=<code>];error=<code>`. The provider segment
  * is included iff [provider] is non-null (the delete outcome passes
- * null when no provider resolved).
+ * null when no provider resolved). A legacy migration failure
+ * (ENC-1172) appends `;step=<step>;migration=legacy_device_credential`;
+ * non-migration failures pass no step and stay byte-identical.
  */
 internal fun vaultFailureErrorMessage(
     reasonCode: VaultFailureReason,
     provider: ApiProvider?,
     errorType: OperationErrorType,
+    step: VaultMigrationStep? = null,
 ): String =
     "reason=${reasonCode.code}" +
         (provider?.let { ";provider=${it.telemetryCode()}" } ?: "") +
-        ";error=${errorType.code}"
+        ";error=${errorType.code}" +
+        (step?.let { ";step=${it.code};migration=$LEGACY_DEVICE_CREDENTIAL_CODE" } ?: "")
 
 /** Bounded vault failure error type (ENC-1168): HTTP status of a provided-inference failure, else UNKNOWN. */
 internal fun vaultFailureErrorType(error: Throwable): OperationErrorType =
@@ -118,12 +130,23 @@ internal class ByokVaultOutcomeEmitter(
         reasonCode: VaultFailureReason,
         error: Throwable,
         provider: ApiProvider,
+        step: VaultMigrationStep? = null,
     ) {
         val errorType = vaultFailureErrorType(error)
         emitVaultFailure(
             operationName = VAULT_SAVE_OPERATION,
             errorType = errorType,
-            errorMessage = vaultFailureErrorMessage(reasonCode, provider, errorType),
+            errorMessage = vaultFailureErrorMessage(reasonCode, provider, errorType, step),
+        )
+    }
+
+    /** ENC-1172: a legacy-row migration that saved successfully. */
+    suspend fun emitMigrationSuccess() {
+        operationOutcomeEmitter.emitSuccess(
+            tag = BYOK_VAULT_LOG_TAG,
+            warningPrefix = "Failed to emit vault operation outcome $VAULT_SAVE_OPERATION",
+            operationName = VAULT_SAVE_OPERATION,
+            detailMessage = "migration=$LEGACY_DEVICE_CREDENTIAL_CODE",
         )
     }
 

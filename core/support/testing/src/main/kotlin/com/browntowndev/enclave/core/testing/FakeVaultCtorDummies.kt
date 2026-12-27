@@ -130,13 +130,33 @@ class FakeApiKeyProvider : ApiKeyProviderPort {
     /** Aliases passed to [getApiKey], in call order (ENC-28). */
     val getApiKeyCalls = mutableListOf<String>()
 
+    /** Aliases passed to [hasApiKey], in call order (ENC-1172). */
+    val hasApiKeyCalls = mutableListOf<String>()
+
+    /** Aliases passed to [deleteApiKey], in call order (ENC-1172). */
+    val deleteApiKeyCalls = mutableListOf<String>()
+
+    /** When set, [deleteApiKey] records the call then throws this failure (ENC-1172). */
+    var deleteApiKeyFailure: Throwable? = null
+
     override suspend fun getApiKey(credentialAlias: String): String? {
         getApiKeyCalls += credentialAlias
         return keys[credentialAlias]
     }
 
+    override suspend fun hasApiKey(credentialAlias: String): Boolean {
+        hasApiKeyCalls += credentialAlias
+        return !keys[credentialAlias].isNullOrBlank()
+    }
+
     override fun saveApiKey(credentialAlias: String, apiKey: String) {
         keys[credentialAlias] = apiKey
+    }
+
+    override fun deleteApiKey(credentialAlias: String) {
+        deleteApiKeyCalls += credentialAlias
+        deleteApiKeyFailure?.let { throw it }
+        keys.remove(credentialAlias)
     }
 }
 

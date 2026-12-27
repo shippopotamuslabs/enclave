@@ -371,10 +371,8 @@ internal class OtelTelemetryEmitterEmitDelegate(
         val attributes =
             helpersDelegate.baseAttributes(entity, correlation).apply {
                 putOperationDimensions(outcome, isFailure, failureCode, logOperationName)
-                if (isFailure) {
-                    outcome.errorMessage?.let {
-                        put(AttributeKey.stringKey("error.message"), helpersDelegate.scrub(it))
-                    }
+                outcome.errorMessage?.let {
+                    put(AttributeKey.stringKey("error.message"), helpersDelegate.scrub(it))
                 }
                 outcome.latencyMs?.let { put(AttributeKey.longKey("latency.ms"), it) }
                 outcome.retryAttempt?.let {

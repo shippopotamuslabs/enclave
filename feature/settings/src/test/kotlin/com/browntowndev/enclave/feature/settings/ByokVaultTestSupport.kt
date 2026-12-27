@@ -63,6 +63,7 @@ internal interface ByokVaultTestSupport {
         deletionUseCases: FakeSettingsDeletionUseCases = FakeSettingsDeletionUseCases(),
         deletionHelper: SettingsDeletionHelper? = null,
         telemetryEventPort: FakeTelemetryEventPort = FakeTelemetryEventPort(),
+        keyProvider: FakeApiKeyProvider = FakeApiKeyProvider(),
     ): ByokProvidersCoordinator =
         ByokProvidersCoordinator(
             apiProviderUseCases = apiProviderUseCases,
@@ -74,7 +75,7 @@ internal interface ByokVaultTestSupport {
             loggingPort = FakeLoggingPort(),
             operationOutcomeEmitter = fakeOperationOutcomeEmitter(telemetryPort = telemetryEventPort, clock = SystemClock()),
             clock = SystemClock(),
-            enrollByokVaultCredentialUseCase = EnrollByokVaultCredentialUseCaseImpl(vaultPort, repository, FakeApiKeyProvider()),
+            enrollByokVaultCredentialUseCase = EnrollByokVaultCredentialUseCaseImpl(vaultPort, repository, keyProvider),
             deleteByokVaultCredentialUseCase = DeleteByokVaultCredentialUseCaseImpl(vaultPort),
         )
 

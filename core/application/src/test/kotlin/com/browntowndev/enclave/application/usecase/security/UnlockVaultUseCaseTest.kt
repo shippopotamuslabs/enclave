@@ -315,11 +315,17 @@ class UnlockVaultUseCaseTest {
 
         override suspend fun getApiKey(credentialAlias: String): String? = savedKeys[credentialAlias]
 
+        override suspend fun hasApiKey(credentialAlias: String): Boolean = !savedKeys[credentialAlias].isNullOrBlank()
+
         override fun saveApiKey(
             credentialAlias: String,
             apiKey: String,
         ) {
             savedKeys[credentialAlias] = apiKey
+        }
+
+        override fun deleteApiKey(credentialAlias: String) {
+            savedKeys.remove(credentialAlias)
         }
     }
 }

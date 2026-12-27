@@ -24,6 +24,15 @@ class VaultEnrollPersistenceException(
 ) : Exception("Vault enrollment succeeded but persisting the local credential failed.", persistenceCause)
 
 /**
+ * The vault row was repointed, but removing the legacy device key
+ * from the key store failed (ENC-1172): signals a post-enroll
+ * legacy-clearing failure so the caller reports it distinctly.
+ */
+class VaultLegacyKeyClearException(
+    val clearCause: Throwable,
+) : Exception("Vault enrollment succeeded but removing the legacy device key failed.", clearCause)
+
+/**
  * Enrolls a provider key into the server BYOK vault (ENC-1159) and
  * persists a metadata-only local credential row: the row carries the
  * `vaulted:<id>` alias marker and a null encrypted key (blank-key save
@@ -31,12 +40,15 @@ class VaultEnrollPersistenceException(
  * credentials. Returns the vault metadata.
  */
 interface EnrollByokVaultCredentialUseCase {
+    // ENC-1172 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+    @Suppress("LongParameterList")
     suspend operator fun invoke(
         provider: ApiProvider,
         label: String,
         apiKey: String,
         existingCredentialsId: ApiCredentialsId? = null,
         baseUrl: String? = null,
+        previousCredentialAlias: String? = null,
     ): ByokVaultCredential
 }
 
@@ -53,6 +65,7 @@ class EnrollByokVaultCredentialUseCaseImpl
             apiKey: String,
             existingCredentialsId: ApiCredentialsId?,
             baseUrl: String?,
+            previousCredentialAlias: String?,
         ): ByokVaultCredential {
             // Vaulted chat runs through the BYOK proxy, which can only
             // drive OpenAI-compatible providers today. Reject before any
@@ -63,25 +76,15 @@ class EnrollByokVaultCredentialUseCaseImpl
                         "vault proxy chat is not supported for this provider.",
                 )
             }
-            // A blank-key save onto a row that already resolves to a
-            // device key would resurrect that device key under the new
-            // vault alias. Vault rotation onto an existing vaulted row
-            // (no local key anywhere) stays allowed.
-            if (existingCredentialsId != null) {
-                val existing = apiModelRepository.getCredentialsById(existingCredentialsId)
-                val hasDeviceKey =
-                    existing != null &&
-                        (
-                            existing.encryptedApiKey != null ||
-                                !apiKeyProvider.getApiKey(existing.credentialAlias).isNullOrBlank()
-                        )
-                if (hasDeviceKey) {
-                    throw InferenceModelNotConfiguredException(
-                        "Existing credential already holds a device API key; " +
-                            "vault enrollment cannot reuse it. Delete it or enroll as a new credential.",
-                    )
-                }
-            }
+            // Presence checks only: the device key is never read into
+            // enroll. A blank-key save onto a row that already resolves
+            // to a device key would resurrect that device key under the
+            // new vault alias, so it stays rejected (ENC-1172). A typed
+            // key over a legacy row migrates instead: enroll the new
+            // key, repoint the row, then remove the legacy device key.
+            // Vault rotation onto an existing vaulted row (no local key
+            // anywhere) stays allowed.
+            val legacyAlias = existingLegacyAlias(existingCredentialsId, apiKey)
             val metadata =
                 byokVaultPort.enroll(
                     provider = provider,
@@ -90,8 +93,10 @@ class EnrollByokVaultCredentialUseCaseImpl
                 )
             // Blank-key save: only the enroll call above ever sees the key.
             // With an existing id this updates that row in place (presets
-            // stay linked); the guard above has already rejected rows
-            // that carry a device key.
+            // stay linked). A vaulted alias row never carries a device
+            // key (the repository enforces this), so a legacy row's
+            // encrypted blob does not survive the repoint (ENC-1172).
+            val vaultedAlias = ByokVaultCredentialMarker.aliasFor(metadata.id)
             try {
                 apiModelRepository.saveCredentials(
                     credentials =
@@ -100,8 +105,7 @@ class EnrollByokVaultCredentialUseCaseImpl
                             displayName = metadata.label.ifBlank { provider.displayName },
                             provider = provider,
                             baseUrl = baseUrl?.takeIf { it.isNotBlank() } ?: provider.defaultBaseUrl(),
-                            credentialAlias =
-                                ByokVaultCredentialMarker.aliasFor(metadata.id),
+                            credentialAlias = vaultedAlias,
                             encryptedApiKey = null,
                         ),
                     apiKey = "",
@@ -111,7 +115,70 @@ class EnrollByokVaultCredentialUseCaseImpl
             } catch (e: Exception) {
                 throw VaultEnrollPersistenceException(e)
             }
+            clearLegacyAlias(legacyAlias ?: retryLegacyAlias(previousCredentialAlias, vaultedAlias))
             return metadata
+        }
+
+        /**
+         * The existing row's alias when it carries a device key
+         * (presence checks only), else null. Throws for a blank-key
+         * save over such a row so the device key cannot resurrect
+         * under the new vault alias.
+         */
+        private suspend fun existingLegacyAlias(
+            existingCredentialsId: ApiCredentialsId?,
+            apiKey: String,
+        ): String? {
+            if (existingCredentialsId == null) return null
+            val existing = apiModelRepository.getCredentialsById(existingCredentialsId) ?: return null
+            val hasDeviceKey =
+                existing.encryptedApiKey != null ||
+                    apiKeyProvider.hasApiKey(existing.credentialAlias)
+            if (!hasDeviceKey) return null
+            if (apiKey.isBlank()) {
+                throw InferenceModelNotConfiguredException(
+                    "Existing credential already holds a device API key; " +
+                        "vault enrollment cannot reuse it. Delete it or enroll as a new credential.",
+                )
+            }
+            return existing.credentialAlias
+        }
+
+        /**
+         * Legacy migration only: the device key must not survive under
+         * its old alias. This enroll path is the single delete owner
+         * (the repository never deletes the old alias). Deleting even
+         * when the old alias equals the new vaulted alias is safe:
+         * vault resolution never needs the manager entry, and a stale
+         * device-key entry there is exactly what [ApiKeyProviderPort.getApiKey]
+         * would wrongly return for a blob-less vaulted alias.
+         */
+        /**
+         * Retry after a legacy-clear failure (ENC-1172): the first
+         * attempt already repointed the row, so [existingLegacyAlias]
+         * derives null and the old key would orphan. The caller-known
+         * previous alias (the draft alias captured before enroll)
+         * still names it. The equal case is excluded: deleting the
+         * resulting vaulted alias would enqueue a spurious pending
+         * delete for it (ApiKeyManager.delete always marks pending
+         * delete), and no legacy key lives under the new alias.
+         */
+        private fun retryLegacyAlias(
+            previousCredentialAlias: String?,
+            vaultedAlias: String,
+        ): String? =
+            previousCredentialAlias
+                ?.takeIf { it.isNotBlank() && it != vaultedAlias }
+
+        private fun clearLegacyAlias(legacyAlias: String?) {
+            if (legacyAlias == null) return
+            try {
+                apiKeyProvider.deleteApiKey(legacyAlias)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                throw VaultLegacyKeyClearException(e)
+            }
         }
     }
 

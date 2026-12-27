@@ -448,8 +448,6 @@ class SettingsUiStateAssembler
                                 byokVaultEnrollmentApplies(
                                     isSignedIn = authState is AuthState.Authenticated,
                                     provider = draft.provider.toDomain(),
-                                    credentialsId = draft.credentialsId,
-                                    vaultCredentialId = draft.draftVaultValues().existingVaultCredentialId,
                                 )
                             } ?: false,
                         vaultSaveError = apiState.vaultSaveError,
