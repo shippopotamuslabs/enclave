@@ -566,7 +566,7 @@ class FirestoreSyncDependenciesFacade
                 )
 
             private fun buildProductionApplier(params: ProductionSyncParams): FirestoreSyncEventApplier {
-                val (_, repairer, adapterLookup) = buildProductionSyncParts(params)
+                val (syncContext, repairer, adapterLookup) = buildProductionSyncParts(params)
                 val localStore = buildLocalStore(params, adapterLookup, repairer)
                 val sourceDocStore =
                     com.browntowndev.enclave.core.infrastructure.data.remote.firestore
@@ -575,6 +575,7 @@ class FirestoreSyncDependenciesFacade
                     sourceDocuments = sourceDocStore,
                     localStore = localStore,
                     stateStore = params.stateStore,
+                    loggingPort = syncContext.loggingPort,
                 )
             }
 
@@ -787,16 +788,14 @@ private suspend fun applyReplayEvent(
     }
 
 /**
- * Caller-side completion for a replay page, restoring main's post-recovery
- * guard exactly: a page that applied nothing after a gap recovery loops
- * again WITHOUT persisting, so the recovered feed is re-read from the same
- * cursor (null signals the caller to loop). Otherwise the advanced cursor
- * is persisted here — applyReplayPage no longer persists — and the result
- * is built as before.
+ * Completes a replay page after gap recovery: loops without persisting (returns
+ * null) only when a non-empty post-recovery page did not advance the sequence
+ * cursor (`outcomeLastApplied <= lastApplied`). A page of skipped/decode-failed
+ * events that advanced the cursor still persists and completes.
  */
 // ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
-private suspend fun completedReplayPageResult(
+internal suspend fun completedReplayPageResult(
     syncStateStore: FirestoreSyncStateStore,
     userId: String,
     lastApplied: Long,
@@ -806,7 +805,7 @@ private suspend fun completedReplayPageResult(
     outcomeLastApplied: Long,
     hasMore: Boolean,
 ): CloudSyncEventReplayResult? {
-    if (retriedAfterRecovery && eventsApplied == 0 && pageIsNotEmpty) return null
+    if (retriedAfterRecovery && outcomeLastApplied <= lastApplied && pageIsNotEmpty) return null
     if (outcomeLastApplied > lastApplied) {
         syncStateStore.setLastAppliedSequence(userId, outcomeLastApplied)
     }

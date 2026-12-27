@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.feature.studio
 
 import com.browntowndev.enclave.core.testing.FakeApiModelCatalogPort
-import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
 import com.browntowndev.enclave.core.testing.FakeAudioCapture
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
@@ -48,20 +47,19 @@ class FakeResolveMediaProviderCapabilitiesUseCase(
 ) : ResolveMediaProviderCapabilitiesUseCase(
         GetProviderCapabilitiesUseCase(),
         FakeApiModelCatalogPort(),
-        FakeApiKeyProvider(),
     ) {
     val calls = mutableListOf<Pair<MediaProviderAsset?, MediaCapability>>()
 
     /** When set, invoke suspends until the gate completes (loading-state tests). */
     var gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
 
-    override suspend fun invoke(
+    override suspend fun resolve(
         mediaProvider: MediaProviderAsset?,
         mediaCapability: MediaCapability,
-    ): ProviderCapabilities {
+    ): com.browntowndev.enclave.application.usecase.media.CapabilitiesResolution {
         calls += mediaProvider to mediaCapability
         gate?.await()
-        return result
+        return com.browntowndev.enclave.application.usecase.media.CapabilitiesResolution(capabilities = result)
     }
 }
 

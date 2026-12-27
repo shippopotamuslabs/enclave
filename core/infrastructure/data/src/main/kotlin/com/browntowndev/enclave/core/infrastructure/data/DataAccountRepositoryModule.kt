@@ -5,6 +5,7 @@ import com.browntowndev.enclave.application.port.repository.CloudSyncPort
 import com.browntowndev.enclave.application.port.repository.ByokEnabledModelsPort
 import com.browntowndev.enclave.application.port.repository.EnabledModelsPort
 import com.browntowndev.enclave.application.port.repository.LocalEnabledModelsPort
+import com.browntowndev.enclave.application.port.repository.ProvidedMediaEnabledModelsPort
 import com.browntowndev.enclave.application.port.repository.ProvidedCatalogPort
 import com.browntowndev.enclave.application.port.repository.ProvidedModelRoutingPort
 import com.browntowndev.enclave.application.port.repository.EntitlementPort
@@ -21,6 +22,7 @@ import com.browntowndev.enclave.core.infrastructure.data.remote.FirestoreDataSou
 import com.browntowndev.enclave.core.infrastructure.data.repository.DataStoreByokEnabledModelsRepository
 import com.browntowndev.enclave.core.infrastructure.data.repository.DataStoreEnabledModelsRepository
 import com.browntowndev.enclave.core.infrastructure.data.repository.DataStoreLocalEnabledModelsRepository
+import com.browntowndev.enclave.core.infrastructure.data.repository.DataStoreProvidedMediaEnabledModelsRepository
 import com.browntowndev.enclave.core.infrastructure.data.repository.DataStoreProvidedModelRoutingRepository
 import com.browntowndev.enclave.core.infrastructure.data.repository.FirebaseProvidedCatalogPort
 import com.browntowndev.enclave.core.infrastructure.data.repository.DataStoreThemePreferencesRepository
@@ -83,6 +85,12 @@ abstract class DataAccountRepositoryModule {
     @Binds
     @Singleton
     abstract fun bindLocalEnabledModelsRepository(impl: DataStoreLocalEnabledModelsRepository): LocalEnabledModelsPort
+
+    @Binds
+    @Singleton
+    abstract fun bindProvidedMediaEnabledModelsRepository(
+        impl: DataStoreProvidedMediaEnabledModelsRepository,
+    ): ProvidedMediaEnabledModelsPort
 
     @Binds
     @Singleton

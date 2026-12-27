@@ -65,6 +65,9 @@ import com.browntowndev.enclave.application.usecase.settings.ObserveEnabledModel
 import com.browntowndev.enclave.application.usecase.settings.ObserveLocalEnabledModelsUseCase
 import com.browntowndev.enclave.application.usecase.settings.SetByokModelEnabledUseCase
 import com.browntowndev.enclave.application.usecase.settings.SetLocalModelEnabledUseCase
+import com.browntowndev.enclave.application.usecase.settings.ObserveProvidedMediaEnabledModelsUseCase
+import com.browntowndev.enclave.application.usecase.settings.SetProvidedMediaModelEnabledUseCase
+import com.browntowndev.enclave.application.usecase.settings.ObserveProvidedMediaCatalogUseCase
 import com.browntowndev.enclave.application.usecase.settings.PrepareModelDeletionUseCase
 import com.browntowndev.enclave.application.usecase.settings.PreparedModelDeletion
 import com.browntowndev.enclave.application.usecase.settings.ResolveAssignedModelSelectionUseCase
@@ -109,6 +112,8 @@ import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeByokEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeLocalEnabledModelsPort
+import com.browntowndev.enclave.core.testing.FakeProvidedMediaEnabledModelsPort
+import com.browntowndev.enclave.core.testing.FakeApiModelCatalogPort
 import com.browntowndev.enclave.core.testing.FakeDownloadWorkSchedulerPort
 import com.browntowndev.enclave.core.testing.FakeFetchApiProviderModelDetailUseCase
 import com.browntowndev.enclave.core.testing.FakeFetchApiProviderModelsUseCase
@@ -1368,6 +1373,9 @@ internal data class EnabledModelsTestPair(
     val setByokModelEnabled: SetByokModelEnabledUseCase,
     val observeLocalEnabledModels: ObserveLocalEnabledModelsUseCase,
     val setLocalModelEnabled: SetLocalModelEnabledUseCase,
+    val observeProvidedMediaEnabledModels: ObserveProvidedMediaEnabledModelsUseCase,
+    val setProvidedMediaModelEnabled: SetProvidedMediaModelEnabledUseCase,
+    val observeProvidedMediaCatalog: ObserveProvidedMediaCatalogUseCase,
 )
 
 internal fun enabledModelsTestPair(
@@ -1375,6 +1383,8 @@ internal fun enabledModelsTestPair(
     defaultModelPort: FakeDefaultModelPort = FakeDefaultModelPort(),
     byokEnabledModelsPort: FakeByokEnabledModelsPort = FakeByokEnabledModelsPort(),
     localEnabledModelsPort: FakeLocalEnabledModelsPort = FakeLocalEnabledModelsPort(),
+    providedMediaEnabledModelsPort: FakeProvidedMediaEnabledModelsPort = FakeProvidedMediaEnabledModelsPort(),
+    providedMediaCatalogPort: FakeApiModelCatalogPort = FakeApiModelCatalogPort(),
     apiModelPort: FakeApiModelPort = FakeApiModelPort(),
     localModelPort: FakeLocalModelPort = FakeLocalModelPort(),
 ): EnabledModelsTestPair =
@@ -1389,6 +1399,9 @@ internal fun enabledModelsTestPair(
                 apiModelPort,
             ),
         observeLocalEnabledModels = ObserveLocalEnabledModelsUseCase(localEnabledModelsPort),
+        observeProvidedMediaEnabledModels = ObserveProvidedMediaEnabledModelsUseCase(providedMediaEnabledModelsPort),
+        setProvidedMediaModelEnabled = SetProvidedMediaModelEnabledUseCase(providedMediaEnabledModelsPort),
+        observeProvidedMediaCatalog = ObserveProvidedMediaCatalogUseCase(providedMediaCatalogPort),
         setLocalModelEnabled =
             SetLocalModelEnabledUseCase(
                 LocalEnabledModelsGuard(localEnabledModelsPort),
@@ -1457,6 +1470,15 @@ class FakeSettingsAssignmentUseCases(
 
     override val setLocalModelEnabled: SetLocalModelEnabledUseCase =
         enabledModelsPair.setLocalModelEnabled
+
+    override val observeProvidedMediaEnabledModels: ObserveProvidedMediaEnabledModelsUseCase =
+        enabledModelsPair.observeProvidedMediaEnabledModels
+
+    override val setProvidedMediaModelEnabled: SetProvidedMediaModelEnabledUseCase =
+        enabledModelsPair.setProvidedMediaModelEnabled
+
+    override val observeProvidedMediaCatalog: ObserveProvidedMediaCatalogUseCase =
+        enabledModelsPair.observeProvidedMediaCatalog
 
     override val observeProvidedRoster: com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase =
         com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase(providedCatalogPort, com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort())

@@ -272,6 +272,9 @@ class SettingsViewModelTest {
                         setByokModelEnabled = enabledModelsPair.setByokModelEnabled,
                         observeLocalEnabledModels = enabledModelsPair.observeLocalEnabledModels,
                         setLocalModelEnabled = enabledModelsPair.setLocalModelEnabled,
+                        observeProvidedMediaEnabledModels = enabledModelsPair.observeProvidedMediaEnabledModels,
+                        setProvidedMediaModelEnabled = enabledModelsPair.setProvidedMediaModelEnabled,
+                        observeProvidedMediaCatalog = enabledModelsPair.observeProvidedMediaCatalog,
                         observeProvidedRoster =
                             com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase(
                                 fakeProvidedCatalogPort(),

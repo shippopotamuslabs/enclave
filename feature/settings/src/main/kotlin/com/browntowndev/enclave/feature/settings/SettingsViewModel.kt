@@ -154,6 +154,8 @@ internal class SettingsViewModel
                         enabledModelsState = assignmentUseCases.observeEnabledModels(),
                         byokEnabledModelsState = assignmentUseCases.observeByokEnabledModels(),
                         localEnabledModelsState = assignmentUseCases.observeLocalEnabledModels(),
+                        providedMediaEnabledModelsState = assignmentUseCases.observeProvidedMediaEnabledModels(),
+                        providedMediaCatalogState = assignmentUseCases.observeProvidedMediaCatalog.loadState,
                         providedRosterData = assignmentUseCases.observeProvidedRoster(),
                         enabledModelsTransient = assignmentHolder.enabledModelsTransient,
                     ),

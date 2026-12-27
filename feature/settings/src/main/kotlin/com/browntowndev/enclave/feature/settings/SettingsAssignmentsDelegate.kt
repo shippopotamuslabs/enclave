@@ -7,6 +7,7 @@ import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
 import com.browntowndev.enclave.domain.model.config.SetByokModelEnabledOutcome
 import com.browntowndev.enclave.domain.model.config.SetEnabledModelOutcome
 import com.browntowndev.enclave.domain.model.config.SetLocalModelEnabledOutcome
+import com.browntowndev.enclave.domain.model.config.SetProvidedMediaModelEnabledOutcome
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import kotlinx.coroutines.CoroutineScope
@@ -15,7 +16,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-// ENC-943 (TooManyFunctions, 13 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+// ENC-943 (TooManyFunctions, 16 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
 @Suppress("TooManyFunctions")
 internal class SettingsAssignmentsDelegate
     @Inject
@@ -68,6 +69,11 @@ internal class SettingsAssignmentsDelegate
             tab: ModelConfigurationTabUi,
         ) = updateEnabledModelsTransient(enabledModelsTransient) { it.copy(tab = tab) }
 
+        fun onEnabledModelsSourceTabChange(
+            enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
+            sourceTab: EnabledModelsSourceTabUi,
+        ) = updateEnabledModelsTransient(enabledModelsTransient) { it.copy(sourceTab = sourceTab) }
+
         fun onEnabledModelsSearchQueryChange(
             enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
             query: String,
@@ -95,6 +101,11 @@ internal class SettingsAssignmentsDelegate
             enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
             availableOnly: Boolean,
         ) = updateEnabledModelsTransient(enabledModelsTransient) { it.copy(availableOnly = availableOnly) }
+
+        fun onEnabledModelsEnabledOnlyChange(
+            enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
+            enabledOnly: Boolean,
+        ) = updateEnabledModelsTransient(enabledModelsTransient) { it.copy(enabledOnly = enabledOnly) }
 
         /** Sets the Enabled Models sort option from the sort sheet (ENC-1075). */
         fun onEnabledModelsSortSelection(
@@ -241,6 +252,57 @@ internal class SettingsAssignmentsDelegate
                                 blockedMessage = "Could not update this model.",
                             )
                         SetByokModelEnabledOutcome.Updated ->
+                            current.copy(blockedMessage = null)
+                    }
+                }
+            }
+        }
+
+        /** Re-fetches the live Fal catalog for the Media tab (ENC-1158). */
+        fun onRetryProvidedMediaCatalog(scope: CoroutineScope) {
+            scope.launch(
+                errorHandler.coroutineExceptionHandler(
+                    "settings.enabledModels.mediaRetryCatalog",
+                    "Failed to load models",
+                    "Couldn't reload the media catalog.",
+                    classification = FailureClassification.EXPECTED,
+                ),
+            ) {
+                assignmentUseCases.observeProvidedMediaCatalog.refresh()
+            }
+        }
+
+        /**
+         * Toggles one provided media model through its allowlist use case
+         * (ENC-1158). The currently visible Fal catalog ids seed an unseeded
+         * store as the baseline in the same atomic write.
+         */
+        fun onToggleProvidedMediaModelEnabled(
+            scope: CoroutineScope,
+            enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
+            modelId: String,
+            enabled: Boolean,
+        ) {
+            scope.launch(
+                errorHandler.coroutineExceptionHandler(
+                    "settings.enabledModels.mediaToggle",
+                    "Failed to update enabled model",
+                    "Failed to update enabled model",
+                    classification = FailureClassification.EXPECTED,
+                ),
+            ) {
+                val outcome =
+                    assignmentUseCases.setProvidedMediaModelEnabled(
+                        modelId = modelId,
+                        enabled = enabled,
+                        baselineModelIds =
+                            assignmentUseCases.observeProvidedMediaCatalog.currentModelIds(),
+                    )
+                enabledModelsTransient.update { current ->
+                    when (outcome) {
+                        SetProvidedMediaModelEnabledOutcome.InvalidModelId ->
+                            current.copy(blockedMessage = "Could not update this model.")
+                        SetProvidedMediaModelEnabledOutcome.Updated ->
                             current.copy(blockedMessage = null)
                     }
                 }

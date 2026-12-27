@@ -12,6 +12,7 @@ import com.browntowndev.enclave.core.testing.FakeAuthManager
 import com.browntowndev.enclave.core.testing.FakeByokEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeLocalEnabledModelsPort
+import com.browntowndev.enclave.core.testing.FakeProvidedMediaEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeProvidedCatalogPort
 import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
 import com.browntowndev.enclave.core.testing.FakeApiModelPort
@@ -76,6 +77,9 @@ import com.browntowndev.enclave.application.usecase.settings.ObserveByokEnabledM
 import com.browntowndev.enclave.application.usecase.settings.ObserveLocalEnabledModelsUseCase
 import com.browntowndev.enclave.application.usecase.settings.SetByokModelEnabledUseCase
 import com.browntowndev.enclave.application.usecase.settings.SetLocalModelEnabledUseCase
+import com.browntowndev.enclave.application.usecase.settings.ObserveProvidedMediaEnabledModelsUseCase
+import com.browntowndev.enclave.application.usecase.settings.SetProvidedMediaModelEnabledUseCase
+import com.browntowndev.enclave.application.usecase.settings.ObserveProvidedMediaCatalogUseCase
 import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCase
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelOutcome
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
@@ -817,6 +821,15 @@ class FakeChatSettingsAssignmentUseCases(
             defaultModelPort,
             FakeLocalModelPort(),
         )
+
+    override val observeProvidedMediaEnabledModels =
+        ObserveProvidedMediaEnabledModelsUseCase(FakeProvidedMediaEnabledModelsPort())
+
+    override val setProvidedMediaModelEnabled =
+        SetProvidedMediaModelEnabledUseCase(FakeProvidedMediaEnabledModelsPort())
+
+    override val observeProvidedMediaCatalog =
+        ObserveProvidedMediaCatalogUseCase(com.browntowndev.enclave.core.testing.FakeApiModelCatalogPort())
 }
 
 /** [SettingsPreferencesUseCases] fake for chat tests: only getSettings is exercised (ENC-28). */
