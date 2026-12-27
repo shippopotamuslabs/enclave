@@ -1,3 +1,6 @@
+// ENC-1232 (TooManyFunctions): Cohesive TurnSession steer extension surface; rollbackFoldedSteer is the fold-failure counterpart of consumePendingAtBoundary.; grouping rejected: splitting would scatter the session steer API.
+@file:Suppress("TooManyFunctions")
+
 package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.domain.model.chat.ConsumedSteer
@@ -90,6 +93,14 @@ fun TurnSession.observePendingSteer(): StateFlow<String?> = steerView.pendingTex
 /** Consumes the pending steer once. The assistant prefix is not edited. */
 suspend fun TurnSession.consumePendingAtBoundary(expectedId: SteerId? = null): ConsumedSteer? =
     steerView.consumeSteer(expectedId, key.assistantMessageId)
+
+/**
+ * Rolls a fold-consumed steer back to pending (ENC-1232): its provider call was
+ * cancelled or failed before success, so nothing was delivered. True only when
+ * this call performs the rollback; a retry re-consumes or settle degrades plain.
+ */
+suspend fun TurnSession.rollbackFoldedSteer(id: SteerId): Boolean =
+    steerView.rollbackConsumedSteer(id, key.assistantMessageId)
 
 fun TurnSession.consumedSteers(): List<ConsumedSteer> = steerView.consumedSteers
 

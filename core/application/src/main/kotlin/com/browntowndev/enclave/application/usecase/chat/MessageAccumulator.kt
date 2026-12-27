@@ -345,6 +345,22 @@ internal class MessageAccumulator(
     }
 
     /**
+     * Removes the last USER_STEER segment for [verbatim] (ENC-1232 rollback of a fold
+     * whose provider call never completed). Segment ordinals are index-derived, so
+     * later segments renumber on removal. No matching segment, no-op.
+     */
+    fun removeUserSteer(verbatim: String) {
+        val index =
+            transcriptSegmentsMutable.indexOfLast { segment ->
+                segment.kind == TranscriptSegmentKind.USER_STEER && segment.text.toString() == verbatim
+            }
+        if (index < 0) return
+        transcriptSegmentsMutable.removeAt(index)
+        markTranscriptSegmentsDirty()
+        markScalarDirty()
+    }
+
+    /**
      * Opens one ToolCalls segment for a whole ExecuteTools batch, in engine order.
      * Closes any open Thinking segment first, like [appendContent]. Adjacent batches
      * always open adjacent segments; batches are never merged.

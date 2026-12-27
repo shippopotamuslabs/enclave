@@ -19,6 +19,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+// ENC-1232 (TooManyFunctions): Cohesive single-slot steer surface; rollbackConsumed is the fold-failure counterpart of consumeAtBoundary.; grouping rejected: splitting would scatter the slot phase transitions.
+@Suppress("TooManyFunctions")
 internal class TurnSteering(
     private val steerPort: TurnSteerPort,
     private val handoff: SteerHandoffPort,
@@ -126,6 +128,27 @@ internal class TurnSteering(
             )
         consumed += consumedSteer
         return consumedSteer
+    }
+
+    /**
+     * Rolls one fold-consumed steer back to PENDING (ENC-1232). Unlike the
+     * ENC-1223 DEGRADED rollback rejected there, no plain save can be in
+     * flight for a CONSUMED row: degrade claims only from PENDING and
+     * adoption takes only PENDING rows, so the CONSUMED -> PENDING CAS is
+     * the only exit and cannot resurrect a saved plain message. Returns
+     * the restored row only when this call performs the rollback.
+     */
+    suspend fun rollbackConsumed(id: SteerId): SteerRow? {
+        val current = slot ?: return null
+        if (current.id != id || current.phase != SteerPhase.CONSUMED) return null
+        val pending = current.copy(phase = SteerPhase.PENDING, ordinal = SteerRowText.UNPLACED_ORDINAL)
+        if (!steerPort.transition(pending, SteerPhase.CONSUMED)) {
+            publish(steerPort.load(id))
+            return null
+        }
+        publish(pending)
+        consumed.removeAll { steer -> steer.id == id }
+        return pending
     }
 
     suspend fun degradeIfPending(): DegradedSteerHandoff? {

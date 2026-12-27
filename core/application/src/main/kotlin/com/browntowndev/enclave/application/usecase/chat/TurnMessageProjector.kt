@@ -21,6 +21,12 @@ internal class TurnMessageProjector(
         verbatim: String,
     ) = accumulatorManager.appendUserSteer(messageId, verbatim)
 
+    /** Removes one consumed steer segment for an ENC-1232 rollback, under the caller's session lock. */
+    fun removeUserSteer(
+        messageId: MessageId,
+        verbatim: String,
+    ) = accumulatorManager.removeUserSteer(messageId, verbatim)
+
     fun projectAll(): AccumulatedMessages {
         val accumulated = accumulatorManager.toMessagesState()
         return AccumulatedMessages(

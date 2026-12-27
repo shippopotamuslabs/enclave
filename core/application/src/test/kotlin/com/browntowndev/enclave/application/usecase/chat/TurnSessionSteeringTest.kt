@@ -15,6 +15,7 @@ import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.chat.SteerId
 import com.browntowndev.enclave.domain.model.chat.SteerPhase
 import com.browntowndev.enclave.domain.model.chat.SteerRow
+import com.browntowndev.enclave.domain.model.chat.SteerRowText
 import com.browntowndev.enclave.domain.model.chat.SteerSubmitResult
 import com.browntowndev.enclave.domain.model.chat.SteeringEnvelope
 import com.browntowndev.enclave.domain.model.chat.ToolCallStatus
@@ -424,6 +425,84 @@ class TurnSessionSteeringTest {
             assertEquals(1, session.consumedSteers().size)
             assertTrue(session.degradedHandoffs().isEmpty())
             assertTrue(messagePort.messages().isEmpty())
+        }
+
+    // ENC-1232: a fold-consumed steer whose provider call never completed rolls
+    // back to pending: stored phase, slot text, consumed list, and transcript
+    // segment all return to the pre-consume state.
+    @Test
+    fun `rollback after consume returns the steer to pending and drops its segment`() =
+        runTest {
+            val port = FakeTurnSteerPort()
+            val session = started(port)
+            session.start()
+            val submitted = session.submitSteer("keep").accepted()
+            session.consumePendingAtBoundary()
+            assertEquals(1, session.snapshot().transcriptSegments.filterIsInstance<MessageTranscriptSegment.UserSteer>().size)
+
+            assertTrue(session.rollbackFoldedSteer(submitted.id))
+
+            assertEquals(SteerPhase.PENDING, port.load(submitted.id)?.phase)
+            assertEquals(SteerRowText.UNPLACED_ORDINAL, port.load(submitted.id)?.ordinal)
+            assertEquals("keep", session.pendingSteer()?.verbatim)
+            assertEquals("keep", session.observePendingSteer().value)
+            assertTrue(session.sessionSteerMessages().isEmpty())
+            assertTrue(session.consumedSteers().isEmpty())
+            assertTrue(session.snapshot().transcriptSegments.none { it is MessageTranscriptSegment.UserSteer })
+        }
+
+    @Test
+    fun `rollback only rolls back a consumed steer, once, for its own id`() =
+        runTest {
+            val session = started(FakeTurnSteerPort())
+            session.start()
+            val submitted = session.submitSteer("once").accepted()
+            assertFalse(session.rollbackFoldedSteer(submitted.id))
+
+            session.consumePendingAtBoundary()
+            assertFalse(session.rollbackFoldedSteer(SteerId("someone-else")))
+            assertTrue(session.rollbackFoldedSteer(submitted.id))
+            assertFalse(session.rollbackFoldedSteer(submitted.id))
+            assertEquals(SteerPhase.PENDING, session.pendingSteer()?.phase)
+        }
+
+    @Test
+    fun `a rolled back steer degrades plain once at settle and consumes nothing`() =
+        runTest {
+            val port = FakeTurnSteerPort()
+            val messagePort = FakeMessagePort()
+            val session = started(port, messagePort = messagePort)
+            session.start()
+            session.applyGenerationState(MessageGenerationState.GeneratingText("partial answer", ModelType.DEFAULT))
+            val submitted = session.submitSteer("send next").accepted()
+            session.consumePendingAtBoundary()
+            assertTrue(session.rollbackFoldedSteer(submitted.id))
+
+            session.execute {
+                applyGenerationState(MessageGenerationState.Finished(ModelType.DEFAULT))
+            }
+
+            assertDegradedOnce(session, port, messagePort, submitted, "send next", TurnOutcome.Finished)
+        }
+
+    @Test
+    fun `a rolled back steer re-consumes once with one segment`() =
+        runTest {
+            val session = started(FakeTurnSteerPort())
+            session.start()
+            val submitted = session.submitSteer("again").accepted()
+            session.consumePendingAtBoundary()
+            assertTrue(session.rollbackFoldedSteer(submitted.id))
+
+            val consumed = session.consumePendingAtBoundary()
+
+            assertEquals(SteeringEnvelope.modelFacing("again"), consumed?.modelFacingText)
+            assertEquals(
+                listOf(SteeringEnvelope.modelFacing("again")),
+                session.sessionSteerMessages().map { it.content },
+            )
+            assertEquals(1, session.snapshot().transcriptSegments.filterIsInstance<MessageTranscriptSegment.UserSteer>().size)
+            assertNull(session.pendingSteer())
         }
 
     @Test

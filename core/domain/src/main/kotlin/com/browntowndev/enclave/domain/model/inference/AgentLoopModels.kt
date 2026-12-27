@@ -457,6 +457,12 @@ interface AgentLoopHostCallbacks {
 
     /** The engine folded [steerId] into the model request the host is about to send. */
     suspend fun onCloudSteerFolded(steerId: String) {}
+
+    /**
+     * The folded steer [steerId] never reached the model: its provider call was cancelled or failed before success.
+     * Return it to pending so a retry can fold it again or turn-end degrade saves it plain (ENC-1232).
+     */
+    suspend fun onCloudSteerFoldFailed(steerId: String) {}
 }
 
 /** Verbatim steer text the cloud loop submits to the live engine. */
