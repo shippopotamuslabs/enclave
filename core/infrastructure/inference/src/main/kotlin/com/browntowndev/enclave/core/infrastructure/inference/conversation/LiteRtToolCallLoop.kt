@@ -28,6 +28,7 @@ internal class LiteRtToolCallLoop(
     private val cancellationGate: ConversationCancellationGate,
     private val searchToolsHostCoordinator: SearchToolsHostCoordinator,
     private val outboundToolConfirmationPort: OutboundToolConfirmationPort = DenyOutboundToolConfirmationPort,
+    private val nativeToolTurnRecorder: NativeToolTurnRecorder = NativeToolTurnRecorder(),
 ) {
     private val consecutiveSoftFailures = AtomicInteger(0)
     private val taintTracker = AgentTurnTaintTracker()
@@ -35,6 +36,7 @@ internal class LiteRtToolCallLoop(
     fun resetForNewTurn() {
         consecutiveSoftFailures.set(0)
         taintTracker.reset()
+        nativeToolTurnRecorder.reset()
     }
 
     suspend fun executeToolSafely(
@@ -62,25 +64,36 @@ internal class LiteRtToolCallLoop(
                 request
             }
 
-        return try {
-            executeToolRequest(
-                effectiveRequest = effectiveRequest,
-                turnContext = turnContext,
-            )
-        } catch (e: CancellationException) {
-            cache.markConversationDirtyForDanglingToolCall()
-            throw e
-        } catch (t: Throwable) {
-            val rootCause = ConversationErrorMapper.rootCause(t)
-            loggingPort.error(
-                TAG,
-                "Native tool call failed tool=${effectiveRequest.toolName} " +
-                    "cause=${rootCause::class.java.simpleName}: ${rootCause.message}",
-                rootCause,
-            )
-            updateSoftFailureStreak(softFailure = true)
-            ConversationErrorMapper.executionFailed(effectiveRequest.toolName, rootCause)
-        }
+        val result =
+            try {
+                executeToolRequest(
+                    effectiveRequest = effectiveRequest,
+                    turnContext = turnContext,
+                )
+            } catch (e: CancellationException) {
+                cache.markConversationDirtyForDanglingToolCall()
+                throw e
+            } catch (t: Throwable) {
+                val rootCause = ConversationErrorMapper.rootCause(t)
+                loggingPort.error(
+                    TAG,
+                    "Native tool call failed tool=${effectiveRequest.toolName} " +
+                        "cause=${rootCause::class.java.simpleName}: ${rootCause.message}",
+                    rootCause,
+                )
+                updateSoftFailureStreak(softFailure = true)
+                ConversationErrorMapper.executionFailed(effectiveRequest.toolName, rootCause)
+            }
+        // ENC-1242: a result returned to the native runtime is a completed turn;
+        // the steer preface rebuilds it after close drops the live native messages.
+        nativeToolTurnRecorder.record(
+            CompletedNativeToolTurn(
+                toolName = effectiveRequest.toolName,
+                argumentsJson = effectiveRequest.argumentsJson,
+                resultJson = result,
+            ),
+        )
+        return result
     }
 
     private suspend fun executeToolRequest(
@@ -201,30 +214,40 @@ internal class LiteRtToolCallLoop(
         argumentsJson: String,
         chatId: ChatId? = null,
         turnContext: LiteRtToolContext,
-    ): String =
-        try {
-            val turn = turnContext.turn
-            val input =
-                SearchToolsHostCoordinator.inputFrom(
-                    argumentsJson = argumentsJson,
-                    toolCatalog = turn.toolCatalog,
-                    activationRegistry = cache.toolActivationRegistry,
-                    providedIndex = turn.toolSearchIndex,
-                    strategy = turn.toolCallStrategy,
-                    chatId = chatId,
+    ): String {
+        val result =
+            try {
+                val turn = turnContext.turn
+                val input =
+                    SearchToolsHostCoordinator.inputFrom(
+                        argumentsJson = argumentsJson,
+                        toolCatalog = turn.toolCatalog,
+                        activationRegistry = cache.toolActivationRegistry,
+                        providedIndex = turn.toolSearchIndex,
+                        strategy = turn.toolCallStrategy,
+                        chatId = chatId,
+                    )
+                searchToolsHostCoordinator.execute(input).resultJson
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                val rootCause = ConversationErrorMapper.rootCause(t)
+                loggingPort.error(
+                    TAG,
+                    "tool_discovery_tool host failed cause=${rootCause::class.java.simpleName}: ${rootCause.message}",
+                    rootCause,
                 )
-            searchToolsHostCoordinator.execute(input).resultJson
-        } catch (e: CancellationException) {
-            throw e
-        } catch (t: Throwable) {
-            val rootCause = ConversationErrorMapper.rootCause(t)
-            loggingPort.error(
-                TAG,
-                "tool_discovery_tool host failed cause=${rootCause::class.java.simpleName}: ${rootCause.message}",
-                rootCause,
-            )
-            ConversationErrorMapper.executionFailed(ToolDefinition.SEARCH_TOOLS.name, rootCause)
-        }
+                ConversationErrorMapper.executionFailed(ToolDefinition.SEARCH_TOOLS.name, rootCause)
+            }
+        nativeToolTurnRecorder.record(
+            CompletedNativeToolTurn(
+                toolName = ToolDefinition.SEARCH_TOOLS.name,
+                argumentsJson = argumentsJson,
+                resultJson = result,
+            ),
+        )
+        return result
+    }
 
     private fun repairLiteRtToolRequest(
         request: ToolCallRequest,

@@ -11,16 +11,24 @@ import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.ToolCallStrategy
 import com.browntowndev.enclave.domain.model.inference.ToolCatalogEntry
 import com.browntowndev.enclave.domain.model.inference.ToolSearchIndexSnapshot
+import com.google.ai.edge.litertlm.Content
 import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Message as LiteRtMessage
 import com.google.ai.edge.litertlm.SamplerConfig as LiteRtSamplerConfig
+import com.google.ai.edge.litertlm.ToolCall
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 
 /** System prompt + history for conversation-config building (ENC-936 grouping). */
 internal data class ConversationPromptInputs(
@@ -51,6 +59,43 @@ internal object ConversationHistoryHandler {
                 )
             }.toString()
         }
+
+    /** metadataJson key carrying a slice's completed native tool turns (ENC-1242 steer preface). */
+    const val NATIVE_TOOL_TURNS_METADATA_KEY: String = "native_tool_turns"
+
+    fun nativeToolTurnsMetadataJson(turns: List<CompletedNativeToolTurn>): String =
+        if (turns.isEmpty()) {
+            "null"
+        } else {
+            buildJsonObject {
+                put(
+                    NATIVE_TOOL_TURNS_METADATA_KEY,
+                    buildJsonArray {
+                        turns.forEach { turn ->
+                            add(
+                                buildJsonObject {
+                                    put("name", JsonPrimitive(turn.toolName))
+                                    put("arguments", JsonPrimitive(turn.argumentsJson))
+                                    put("result", JsonPrimitive(turn.resultJson))
+                                },
+                            )
+                        }
+                    },
+                )
+            }.toString()
+        }
+
+    fun nativeToolTurnsFromMetadataJson(metadataJson: String): List<CompletedNativeToolTurn> {
+        val obj = metadataJson.toMetadataJsonObject() ?: return emptyList()
+        val arr = obj[NATIVE_TOOL_TURNS_METADATA_KEY] as? JsonArray ?: return emptyList()
+        return arr.mapNotNull { element ->
+            val entry = element as? JsonObject ?: return@mapNotNull null
+            val name = entry.stringValue("name")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val arguments = entry.stringValue("arguments") ?: return@mapNotNull null
+            val result = entry.stringValue("result") ?: return@mapNotNull null
+            CompletedNativeToolTurn(toolName = name, argumentsJson = arguments, resultJson = result)
+        }
+    }
 
     fun imageUrisFromMetadataJson(metadataJson: String): List<String> {
         val obj = metadataJson.toMetadataJsonObject() ?: return emptyList()
@@ -108,13 +153,30 @@ internal object ConversationHistoryHandler {
         history: List<DomainChatMessage>,
         imageToPngBytes: suspend (String) -> ByteArray,
     ): List<LiteRtMessage> =
-        history.map { domainMsg ->
+        history.flatMap { domainMsg ->
             when (domainMsg.role) {
-                Role.USER -> userInitialMessage(domainMsg, imageToPngBytes)
-                Role.ASSISTANT -> LiteRtMessage.model(domainMsg.content)
-                Role.SYSTEM -> LiteRtMessage.system(domainMsg.content)
+                Role.USER -> listOf(userInitialMessage(domainMsg, imageToPngBytes))
+                Role.ASSISTANT -> assistantInitialMessages(domainMsg)
+                Role.SYSTEM -> listOf(LiteRtMessage.system(domainMsg.content))
             }
         }
+
+    private fun assistantInitialMessages(domainMsg: DomainChatMessage): List<LiteRtMessage> {
+        val turns = nativeToolTurnsFromMetadataJson(domainMsg.metadataJson)
+        if (turns.isEmpty()) return listOf(LiteRtMessage.model(domainMsg.content))
+        // ENC-1242: replay each completed turn as a native tool call + result pair,
+        // in order, so the recreated conversation shows the play already happened.
+        return turns.flatMapIndexed { index, turn ->
+            listOf(
+                LiteRtMessage.model(
+                    Contents.of(if (index == 0) domainMsg.content else ""),
+                    listOf(ToolCall(turn.toolName, toolArgumentsMap(turn.argumentsJson))),
+                    emptyMap(),
+                ),
+                LiteRtMessage.tool(Contents.of(Content.ToolResponse(turn.toolName, turn.resultJson))),
+            )
+        }
+    }
 
     private suspend fun userInitialMessage(
         domainMsg: DomainChatMessage,
@@ -130,6 +192,31 @@ internal object ConversationHistoryHandler {
         )
     }
 }
+
+private fun JsonObject.stringValue(key: String): String? =
+    (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+
+private fun toolArgumentsMap(argumentsJson: String): Map<String, Any> {
+    val obj = argumentsJson.toMetadataJsonObject() ?: return emptyMap()
+    return obj.mapNotNull { (key, element) ->
+        jsonElementToValue(element)?.let { key to it }
+    }.toMap()
+}
+
+private fun jsonElementToValue(element: JsonElement): Any? =
+    when (element) {
+        is JsonPrimitive ->
+            if (element.isString) {
+                element.contentOrNull
+            } else {
+                element.booleanOrNull ?: element.intOrNull ?: element.longOrNull ?: element.doubleOrNull
+            }
+        is JsonArray -> element.map { jsonElementToValue(it) }
+        is JsonObject ->
+            element.mapNotNull { (key, value) ->
+                jsonElementToValue(value)?.let { key to it }
+            }.toMap()
+    }
 
 internal suspend fun buildConversationConfig(
     prompt: ConversationPromptInputs,

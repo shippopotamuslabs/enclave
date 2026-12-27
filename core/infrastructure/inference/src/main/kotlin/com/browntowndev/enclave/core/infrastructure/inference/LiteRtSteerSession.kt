@@ -5,6 +5,7 @@ import com.browntowndev.enclave.application.port.inference.ConversationManagerPo
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.application.port.inference.OnDeviceConversationPort
 import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
+import com.browntowndev.enclave.core.infrastructure.inference.conversation.CompletedNativeToolTurnsProvider
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.ConversationHistoryHandler
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTelemetrySupport
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTurnTiming
@@ -47,6 +48,7 @@ internal class LiteRtSteerSession(
     private var committed: List<ChatMessage>? = null
     private var textMark: Int = 0
     private var thoughtMark: Int = 0
+    private var toolMark: Int = 0
 
     suspend fun peek(options: GenerationOptions): CloudSteerSubmit? {
         val steerFeed = feed ?: return null
@@ -75,9 +77,25 @@ internal class LiteRtSteerSession(
                     metadataJson = ConversationHistoryHandler.imageUrisMetadataJson(turn.options.imageUris),
                 )
             )
+        // ENC-1242: completed native tool turns live only in the live conversation,
+        // which close drops; carry this slice's turns on the closing assistant row.
+        val recordedTurns =
+            (conversationManager as? CompletedNativeToolTurnsProvider)?.completedNativeToolTurns().orEmpty()
+        val sliceTurns = if (toolMark <= recordedTurns.size) recordedTurns.drop(toolMark) else recordedTurns
         // Always close the slice with an assistant row before the envelope, even when no
         // visible text landed (ENC-1241); a thought-only slice keeps its thought text there.
-        val preface = base + ChatMessage(role = Role.ASSISTANT, content = partial.ifEmpty { sliceThought(turn.state) })
+        val preface =
+            base +
+                ChatMessage(
+                    role = Role.ASSISTANT,
+                    content = partial.ifEmpty { sliceThought(turn.state) },
+                    metadataJson =
+                        if (sliceTurns.isEmpty()) {
+                            "null"
+                        } else {
+                            ConversationHistoryHandler.nativeToolTurnsMetadataJson(sliceTurns)
+                        },
+                )
         val recreated = try {
             conversationManager.setHistory(preface)
             conversationManager.closeConversation()
@@ -94,6 +112,7 @@ internal class LiteRtSteerSession(
         committed = preface + ChatMessage(role = Role.USER, content = envelope)
         textMark = turn.state.accumulatedText.length
         thoughtMark = turn.state.accumulatedThought.length
+        toolMark = recordedTurns.size
         emitFullPrefill()
         return SteeredSend(envelope = envelope, conversation = recreated)
     }

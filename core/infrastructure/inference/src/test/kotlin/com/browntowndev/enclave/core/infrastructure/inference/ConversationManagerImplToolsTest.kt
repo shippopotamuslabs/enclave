@@ -21,6 +21,7 @@ import com.browntowndev.enclave.application.port.inference.Bm25OnlyEmbeddingEngi
 import com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator
 import com.browntowndev.enclave.domain.model.inference.ToolCallStrategy
 import com.browntowndev.enclave.application.usecase.chat.ToolSessionActivationRegistry
+import com.browntowndev.enclave.core.infrastructure.inference.conversation.CompletedNativeToolTurn
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.ConversationCancellationGate
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.ConversationSignatureCache
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.LiteRtNativeToolsets
@@ -252,6 +253,28 @@ class ConversationManagerImplToolsTest {
             assertTrue(result.contains("tool_execution_failed"))
             assertTrue(result.contains("Network error"))
             assertTrue(loggingPort.errorCalls.isNotEmpty())
+        }
+
+    @Test
+    fun `executeToolSafely records the completed native tool turn until the next turn begins`() =
+        runTest {
+            toolExecutor.resultJson = """{"hits":1}"""
+            val request =
+                com.browntowndev.enclave.domain.model.inference.ToolCallRequest(
+                    toolName = "web_search",
+                    argumentsJson = """{"query":"play"}""",
+                    provider = "LITERT",
+                    modelType = ModelType.FAST,
+                )
+
+            val result = manager.executeToolSafelyForTest(request)
+
+            assertEquals(
+                listOf(CompletedNativeToolTurn("web_search", """{"query":"play"}""", result)),
+                manager.completedNativeToolTurns(),
+            )
+            manager.beginGenerationRequest()
+            assertTrue(manager.completedNativeToolTurns().isEmpty())
         }
 
     @Test

@@ -14,6 +14,7 @@ import com.browntowndev.enclave.application.usecase.chat.pendingSteer
 import com.browntowndev.enclave.application.usecase.chat.sessionSteerMessages
 import com.browntowndev.enclave.application.usecase.chat.submitSteer
 import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
+import com.browntowndev.enclave.core.infrastructure.inference.conversation.CompletedNativeToolTurn
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.ConversationHistoryHandler
 import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.core.testing.FakeChatPort
@@ -41,6 +42,7 @@ import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
+import com.google.ai.edge.litertlm.Content as LiteRtContent
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -219,6 +221,86 @@ class LiteRtSteerTest {
             ),
             harness.manager.historyCalls.last(),
         )
+        // No native tool turn ran, so the assistant row carries no tool-turn metadata.
+        val assistantRow = harness.manager.historyCalls.last().last()
+        assertEquals("null", assistantRow.metadataJson)
+        assertTrue(ConversationHistoryHandler.nativeToolTurnsFromMetadataJson(assistantRow.metadataJson).isEmpty())
+    }
+
+    @Test
+    fun `steer after a completed native tool turn carries the turn in the preface`() = runTest {
+        val harness = harness()
+        harness.conversation.responseFlows += flow {
+            // The tool completes before the model's next text; the steer interrupt
+            // is thrown into this flow at the emit, so record first.
+            harness.manager.recordCompletedNativeToolTurn(TOOL_NAME, TOOL_ARGS, TOOL_RESULT)
+            emit(ConversationResponse(text = "Working"))
+            while (harness.conversation.cancelProcessCount == 0) yield()
+        }
+        harness.conversation.responseFlows += flowOf(ConversationResponse(text = "Go"))
+        harness.session.submitSteer(STEER_A)
+        val events = harness.collect("Hello")
+        val envelope = SteeringEnvelope.modelFacing(STEER_A)
+        val preface = harness.manager.historyCalls.last()
+        assertEquals(listOf("Hello", envelope), harness.conversation.sentMessages)
+        assertEquals(listOf("earlier", "Hello", "Working"), preface.map { it.content })
+        val assistantRow = preface.last()
+        assertEquals(Role.ASSISTANT, assistantRow.role)
+        assertEquals(
+            listOf(CompletedNativeToolTurn(TOOL_NAME, TOOL_ARGS, TOOL_RESULT)),
+            ConversationHistoryHandler.nativeToolTurnsFromMetadataJson(assistantRow.metadataJson),
+        )
+        // The recreated history shows the completed play, so the follow-up cannot re-call the tool.
+        val initial = ConversationHistoryHandler.toInitialMessages(preface) { error("no image expected") }
+        val modelMessage = initial.single { it.toolCalls.isNotEmpty() }
+        assertEquals(TOOL_NAME, modelMessage.toolCalls.single().name)
+        assertEquals(mapOf("query" to "play"), modelMessage.toolCalls.single().arguments)
+        val toolMessage = initial.single {
+            (it.contents.contents.singleOrNull() as? LiteRtContent.ToolResponse)?.name == TOOL_NAME
+        }
+        assertEquals(TOOL_RESULT, (toolMessage.contents.contents.single() as LiteRtContent.ToolResponse).response)
+        assertTrue(events.none { it is InferenceEvent.Error })
+        assertNull(harness.session.pendingSteer())
+    }
+
+    @Test
+    fun `second steer does not duplicate earlier native tool turns`() = runTest {
+        val harness = harness()
+        harness.conversation.responseFlows += flow {
+            harness.manager.recordCompletedNativeToolTurn(TOOL_NAME, TOOL_ARGS, TOOL_RESULT)
+            emit(ConversationResponse(text = "First"))
+            while (harness.conversation.cancelProcessCount == 0) yield()
+        }
+        harness.conversation.responseFlows += flow {
+            harness.session.submitSteer(STEER_B)
+            harness.manager.recordCompletedNativeToolTurn(TOOL_NAME_B, TOOL_ARGS_B, TOOL_RESULT_B)
+            emit(ConversationResponse(text = "Mid"))
+            while (harness.conversation.cancelProcessCount == 1) yield()
+        }
+        harness.conversation.responseFlows += flowOf(ConversationResponse(text = "End"))
+        harness.session.submitSteer(STEER_A)
+        val events = harness.collect("Hello")
+        val envelopeA = SteeringEnvelope.modelFacing(STEER_A)
+        val envelopeB = SteeringEnvelope.modelFacing(STEER_B)
+        assertEquals(listOf("Hello", envelopeA, envelopeB), harness.conversation.sentMessages)
+        val firstAssistantRow = harness.manager.historyCalls.first().last()
+        assertEquals(
+            listOf(CompletedNativeToolTurn(TOOL_NAME, TOOL_ARGS, TOOL_RESULT)),
+            ConversationHistoryHandler.nativeToolTurnsFromMetadataJson(firstAssistantRow.metadataJson),
+        )
+        val preface = harness.manager.historyCalls.last()
+        val assistantRows = preface.filter { it.role == Role.ASSISTANT }
+        assertEquals(2, assistantRows.size)
+        assertEquals(
+            listOf(CompletedNativeToolTurn(TOOL_NAME, TOOL_ARGS, TOOL_RESULT)),
+            ConversationHistoryHandler.nativeToolTurnsFromMetadataJson(assistantRows[0].metadataJson),
+        )
+        assertEquals(
+            listOf(CompletedNativeToolTurn(TOOL_NAME_B, TOOL_ARGS_B, TOOL_RESULT_B)),
+            ConversationHistoryHandler.nativeToolTurnsFromMetadataJson(assistantRows[1].metadataJson),
+        )
+        assertTrue(events.none { it is InferenceEvent.Error })
+        assertNull(harness.session.pendingSteer())
     }
 
     private fun ChatMessage.carriedImageUris(): List<String> =
@@ -326,5 +408,11 @@ class LiteRtSteerTest {
         const val STEER_B: String = "second steer"
         const val THOUGHT_ONLY: String = "thinking it over"
         const val IMAGE_URI: String = "content://media/original-photo"
+        const val TOOL_NAME: String = "web_search"
+        const val TOOL_ARGS: String = """{"query":"play"}"""
+        const val TOOL_RESULT: String = """{"hits":["played"]}"""
+        const val TOOL_NAME_B: String = "tavily_extract"
+        const val TOOL_ARGS_B: String = """{"urls":"[]"}"""
+        const val TOOL_RESULT_B: String = """{"pages":1}"""
     }
 }
