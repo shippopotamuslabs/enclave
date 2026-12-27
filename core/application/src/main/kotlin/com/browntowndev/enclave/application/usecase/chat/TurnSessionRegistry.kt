@@ -2,8 +2,10 @@ package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.chat.DegradedSteerHandoff
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,6 +26,7 @@ class TurnSessionRegistry
     @Inject
     constructor() {
     private val sessions = ConcurrentHashMap<ActiveChatTurnKey, TurnSession>()
+    internal val settledDegradedHandoffs = ConcurrentHashMap<ChatId, CopyOnWriteArrayList<DegradedSteerHandoff>>()
     private val publishLock = Any()
     private val membershipState = MutableStateFlow<Map<ActiveChatTurnKey, TurnSession>>(emptyMap())
     internal val membership: StateFlow<Map<ActiveChatTurnKey, TurnSession>> = membershipState.asStateFlow()
@@ -81,6 +84,13 @@ class TurnSessionRegistry
             session.start()
             session.execute(block)
         } finally {
+            session.degradedHandoffs().forEach { handoff ->
+                val stashed =
+                    settledDegradedHandoffs.computeIfAbsent(session.key.chatId) { CopyOnWriteArrayList() }
+                if (stashed.none { stashedHandoff -> stashedHandoff.id == handoff.id }) {
+                    stashed.add(handoff)
+                }
+            }
             remove(session.key, session)
         }
     }

@@ -29,6 +29,7 @@ internal class TurnSteering(
     internal val pendingText: StateFlow<String?> = pendingTextState.asStateFlow()
     private val consumed = mutableListOf<ConsumedSteer>()
     private val handoffs = mutableListOf<DegradedSteerHandoff>()
+    private val handoffsLock = Any()
 
     private fun publish(next: SteerRow?) {
         slot = next
@@ -37,11 +38,15 @@ internal class TurnSteering(
 
     fun consumedSteers(): List<ConsumedSteer> = consumed.toList()
 
-    fun degradedHandoffs(): List<DegradedSteerHandoff> = handoffs.toList()
+    fun degradedHandoffs(): List<DegradedSteerHandoff> = synchronized(handoffsLock) { handoffs.toList() }
 
-    fun sessionSteerMessages(): List<ChatMessage> = consumed.map { steer ->
-        ChatMessage(role = Role.USER, content = steer.modelFacingText)
-    }
+    /** Atomically takes every pending handoff. A later call returns empty until the next degrade. */
+    fun drainDegradedHandoffs(): List<DegradedSteerHandoff> =
+        synchronized(handoffsLock) {
+            val drained = handoffs.toList()
+            handoffs.clear()
+            drained
+        }
 
     fun pendingRow(): SteerRow? = slot?.takeIf { it.phase == SteerPhase.PENDING }
 
@@ -119,13 +124,19 @@ internal class TurnSteering(
         val current = slot ?: return null
         val ready = degradeStoredSteer(steerPort, handoff, current) ?: return null
         publish(current.copy(phase = SteerPhase.DEGRADED_TO_NEXT_TURN))
-        handoffs += ready
+        synchronized(handoffsLock) { handoffs += ready }
         return ready
     }
 }
 
 /** Model-facing session messages for steers consumed in this turn, in order. */
-fun TurnSession.sessionSteerMessages(): List<ChatMessage> = hooks.steering.sessionSteerMessages()
+fun TurnSession.sessionSteerMessages(): List<ChatMessage> =
+    hooks.steering.consumedSteers().map { steer ->
+        ChatMessage(role = Role.USER, content = steer.modelFacingText)
+    }
+
+/** Atomically takes every degraded handoff. A second call returns empty. */
+fun TurnSession.drainDegradedHandoffs(): List<DegradedSteerHandoff> = hooks.steering.drainDegradedHandoffs()
 
 internal suspend fun degradeStoredSteer(
     steerPort: TurnSteerPort,

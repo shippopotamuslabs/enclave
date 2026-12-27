@@ -417,6 +417,55 @@ class TurnSessionSteeringTest {
             assertTrue(port.pending().isEmpty())
         }
 
+    @Test
+    fun `drain takes the degraded handoff exactly once`() =
+        runTest {
+            val session = started(MemoryTurnSteerPort())
+            session.start()
+            val submitted = session.submitSteer("send next").accepted()
+            session.cancel()
+            val handoff = session.degradedHandoffs().single()
+            assertEquals(listOf(handoff), session.drainDegradedHandoffs())
+            assertEquals(submitted.id, handoff.id)
+            assertTrue(session.degradedHandoffs().isEmpty())
+            assertTrue(session.drainDegradedHandoffs().isEmpty())
+        }
+
+    @Test
+    fun `a steer consumed before settle produces no handoff to drain`() =
+        runTest {
+            val messagePort = FakeMessagePort()
+            val session = started(MemoryTurnSteerPort(), messagePort = messagePort)
+            session.start()
+            session.applyGenerationState(MessageGenerationState.GeneratingText("partial answer", ModelType.DEFAULT))
+            session.consumeSubmitted("in flight")
+            session.execute {
+                applyGenerationState(MessageGenerationState.Finished(ModelType.DEFAULT))
+            }
+            assertEquals(1, session.consumedSteers().size)
+            assertTrue(session.degradedHandoffs().isEmpty())
+            assertTrue(session.drainDegradedHandoffs().isEmpty())
+            assertTrue(messagePort.messages().isEmpty())
+        }
+
+    @Test
+    fun `a steer retracted before settle produces no handoff to drain`() =
+        runTest {
+            val port = MemoryTurnSteerPort()
+            val messagePort = FakeMessagePort()
+            val session = started(port, messagePort = messagePort)
+            session.start()
+            val submitted = session.submitSteer("never mind").accepted()
+            assertEquals("never mind", session.retractPendingSteer())
+            session.execute {
+                applyGenerationState(MessageGenerationState.Finished(ModelType.DEFAULT))
+            }
+            assertEquals(SteerPhase.RETRACTED, port.load(submitted.id)?.phase)
+            assertTrue(session.degradedHandoffs().isEmpty())
+            assertTrue(session.drainDegradedHandoffs().isEmpty())
+            assertTrue(messagePort.messages().isEmpty())
+        }
+
     private fun started(
         steerPort: TurnSteerPort,
         chatPort: FakeChatPort = FakeChatPort(),

@@ -32,6 +32,8 @@ import com.browntowndev.enclave.application.usecase.settings.SettingsUseCases
 import com.browntowndev.enclave.feature.chat.mapping.ChatInferenceErrorCopyMapper
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -283,7 +285,59 @@ open class InferenceOrchestrator
                             .backgroundInferenceEnabled, startGenerationArgs.userResult, startGenerationArgs.assistantMessageId)
                     awaitBackgroundTerminal(hasCompletedResponse, startGenerationArgs.backgroundInferenceEnabled, startGenerationArgs
                         .userResult, startGenerationArgs.turnKey)
+                    startDegradedFollowUp(startGenerationArgs)
                 }
+        }
+
+        /**
+         * Starts the next turn for the first settled degraded steer whose
+         * plain user message is already persisted. Acknowledges the handoff
+         * only after the follow-up start is accepted; a failed start leaves
+         * it pending and never loops. One follow-up per terminal settle:
+         * the follow-up turn's own terminal drains the next handoff.
+         */
+        private suspend fun startDegradedFollowUp(args: StartGenerationArgs) {
+            if (_currentChatId.value != args.userResult.chatId) return
+            val handoff = steerComposer.pendingDegradedHandoffs(args.userResult.chatId).firstOrNull() ?: return
+            try {
+                currentCoroutineContext().ensureActive()
+                val persistedUser =
+                    chatUseCases.getChat(args.userResult.chatId).first()
+                        .firstOrNull { message -> message.id == handoff.userMessageId } ?: return
+                val userCreatedAtMillis = persistedUser.createdAt ?: return
+                val nextAssistantMessageId = MessageId(UUID.randomUUID().toString())
+                chatUseCases.createAssistantPlaceholder(
+                    chatId = args.userResult.chatId,
+                    userMessageCreatedAtMillis = userCreatedAtMillis,
+                    assistantMessageId = nextAssistantMessageId,
+                )
+                startGeneration(
+                    startGenerationArgs =
+                        StartGenerationArgs(
+                            input = handoff.plainUserText,
+                            responseMode = args.responseMode,
+                            backgroundInferenceEnabled = args.backgroundInferenceEnabled,
+                            userResult =
+                                UserPromptResult(
+                                    userMessageId = handoff.userMessageId,
+                                    chatId = args.userResult.chatId,
+                                    userMessageCreatedAtMillis = userCreatedAtMillis,
+                                ),
+                            assistantMessageId = nextAssistantMessageId,
+                            turnKey = ActiveChatTurnKey(chatId = args.userResult.chatId, assistantMessageId = nextAssistantMessageId),
+                        ),
+                )
+                steerComposer.acknowledgeDegradedHandoff(args.userResult.chatId, handoff.id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                loggingPort.warning(
+                    "InferenceOrchestrator",
+                    "Degraded steer follow-up failed for chat=${args.userResult.chatId.value}; " +
+                        "handoff stays pending: ${e.message}",
+                    e,
+                )
+            }
         }
 
         private suspend fun collectGeneration(
