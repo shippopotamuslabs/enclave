@@ -5,24 +5,34 @@ import com.browntowndev.enclave.domain.model.artifact.mergeArtifactGenerationReq
 import com.browntowndev.enclave.domain.model.chat.AccumulatedMessages
 import com.browntowndev.enclave.domain.model.chat.MessageSnapshot
 import com.browntowndev.enclave.domain.model.chat.MessageState
+import com.browntowndev.enclave.domain.model.chat.isLive
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnSnapshotPort
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
+// ENC-1196 (TooManyFunctions, 12 functions): Cohesive port surface; the port contract cannot shrink without changing the API.; grouping rejected: extracting the by-message lookup would scatter this cohesive surface.
+@Suppress("TooManyFunctions")
 @Singleton
 class ActiveChatTurnStore
     @Inject
     constructor() : ActiveChatTurnSnapshotPort {
         private val entries = ConcurrentHashMap<ActiveChatTurnKey, Entry>()
+        private val entryKeysVersion = MutableStateFlow(0)
         private val cleanupJobs = ConcurrentHashMap<ActiveChatTurnKey, Job>()
         // ENC-780: sanctioned per the rule's contract record - singleton store owns its cleanup scope for its lifetime.
         private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -154,9 +164,47 @@ class ActiveChatTurnStore
 
         override suspend fun getSnapshot(key: ActiveChatTurnKey): AccumulatedMessages? = entries[key]?.flow?.value
 
+        override suspend fun getSnapshotForMessage(
+            chatId: com.browntowndev.enclave.domain.model.chat.ChatId,
+            messageId: com.browntowndev.enclave.domain.model.chat.MessageId,
+        ): AccumulatedMessages? =
+            entries.entries
+                .filter { (key, _) -> key.chatId == chatId }
+                .mapNotNull { (_, entry) -> entry.flow.value }
+                .firstOrNull { it.messages.containsKey(messageId) }
+
+        @OptIn(ExperimentalCoroutinesApi::class)
+        override fun observeForMessage(
+            chatId: com.browntowndev.enclave.domain.model.chat.ChatId,
+            messageId: com.browntowndev.enclave.domain.model.chat.MessageId,
+        ): Flow<AccumulatedMessages?> =
+            entryKeysVersion
+                .flatMapLatest {
+                    val flows =
+                        entries.entries
+                            .filter { (key, _) -> key.chatId == chatId }
+                            .map { (_, entry) -> entry.flow }
+                    if (flows.isEmpty()) {
+                        flowOf(null)
+                    } else {
+                        combine(flows) { values ->
+                            values.firstOrNull { it?.messages?.containsKey(messageId) == true }
+                        }
+                    }
+                }.distinctUntilChanged()
+
         internal fun snapshotValue(key: ActiveChatTurnKey): AccumulatedMessages? = entries[key]?.flow?.value
 
-        private fun entryFor(key: ActiveChatTurnKey): Entry = entries.computeIfAbsent(key) { Entry() }
+        private fun entryFor(key: ActiveChatTurnKey): Entry {
+            var created = false
+            val entry =
+                entries.computeIfAbsent(key) {
+                    created = true
+                    Entry()
+                }
+            if (created) entryKeysVersion.update { it + 1 }
+            return entry
+        }
 
     }
 
@@ -184,7 +232,7 @@ private fun MessageSnapshot.mergeWith(incoming: MessageSnapshot): MessageSnapsho
             generatedMediaPrompts = mergedMediaPrompts,
         )
 
-    if (merged.isLiveSnapshot()) {
+    if (merged.isLive) {
         return merged
     }
 
@@ -203,9 +251,6 @@ private fun MessageSnapshot.mergeWith(incoming: MessageSnapshot): MessageSnapsho
         else -> merged
     }
 }
-
-/** Active turn still streaming — presentation fields must not be pinned to a prior snapshot. */
-private fun MessageSnapshot.isLiveSnapshot(): Boolean = !isComplete && messageState != MessageState.COMPLETE
 
 // Media fields are index-aligned per URI (one type/prompt/id per URI, in order), so the
 // quadruple is deduped jointly by URI: repeated types/prompts for distinct URIs survive

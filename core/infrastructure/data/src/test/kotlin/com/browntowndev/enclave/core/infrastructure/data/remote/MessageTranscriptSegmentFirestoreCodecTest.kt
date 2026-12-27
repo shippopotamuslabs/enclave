@@ -7,8 +7,7 @@ import com.browntowndev.enclave.core.infrastructure.data.local.MessageTranscript
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageTranscriptSegmentEntity
 import com.browntowndev.enclave.core.infrastructure.data.mapper.message.toDomain
 import com.browntowndev.enclave.core.infrastructure.data.mapper.message.toEntity
-import com.browntowndev.enclave.core.infrastructure.data.security.CryptoAtRestEncryptionService
-import com.browntowndev.enclave.core.infrastructure.data.security.LocalDataEncryptionService
+import com.browntowndev.enclave.core.infrastructure.data.security.PrefixLocalDataEncryptionService
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
@@ -25,7 +24,6 @@ import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
-import java.util.Base64
 
 @DisplayName("MessageTranscriptSegmentFirestoreCodec")
 class MessageTranscriptSegmentFirestoreCodecTest {
@@ -82,7 +80,7 @@ class MessageTranscriptSegmentFirestoreCodecTest {
     @Test
     @DisplayName("round trip preserves encrypted tool calls segment with all terminal statuses")
     fun roundTripToolCallsSegmentEncrypted() {
-        val healer = SensitivePersistenceSelfHealer(TransformingEncryptionService(), FakeLoggingPort())
+        val healer = SensitivePersistenceSelfHealer(PrefixLocalDataEncryptionService(), FakeLoggingPort())
         val segment =
             MessageTranscriptSegment.ToolCalls(
                 ordinal = 1,
@@ -136,8 +134,11 @@ class MessageTranscriptSegmentFirestoreCodecTest {
         assertFalse(map.values.joinToString().contains("SECRET_ARGS_MARKER"), "stored map leaks plaintext arguments")
 
         val doc = transcriptSegmentDoc(entity.id, map)
-        val backCipher = messageTranscriptSegmentFromFirestore(doc) { doc.getString("text") }
-        val backPlain = SensitiveEntityFieldEncryptors.decrypt(backCipher!!, healer)
+        val backCipher =
+            requireNotNull(messageTranscriptSegmentFromFirestore(doc) { doc.getString("text") }) {
+                "fromFirestore dropped the tool calls segment"
+            }
+        val backPlain = SensitiveEntityFieldEncryptors.decrypt(backCipher, healer)
 
         assertEquals(segment, backPlain.toDomain())
     }
@@ -172,25 +173,4 @@ class MessageTranscriptSegmentFirestoreCodecTest {
         return doc
     }
 
-    /** Transforming fake: ciphertext never contains plaintext substrings. */
-    private class TransformingEncryptionService : LocalDataEncryptionService {
-        override fun encryptString(
-            plaintext: String,
-            aad: ByteArray,
-        ): String =
-            CryptoAtRestEncryptionService.ENVELOPE_PREFIX +
-                Base64.getEncoder().encodeToString(plaintext.toByteArray(Charsets.UTF_8))
-
-        override fun decryptString(
-            stored: String,
-            aad: ByteArray,
-        ): String =
-            String(
-                Base64.getDecoder().decode(stored.removePrefix(CryptoAtRestEncryptionService.ENVELOPE_PREFIX)),
-                Charsets.UTF_8,
-            )
-
-        override fun isEncrypted(stored: String): Boolean =
-            stored.startsWith(CryptoAtRestEncryptionService.ENVELOPE_PREFIX)
-    }
 }

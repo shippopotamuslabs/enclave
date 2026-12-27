@@ -5,7 +5,10 @@ import com.browntowndev.enclave.domain.model.chat.Content
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageState
+import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
 import com.browntowndev.enclave.domain.model.chat.Role
+import com.browntowndev.enclave.domain.model.chat.ToolCallRecord
+import com.browntowndev.enclave.domain.model.chat.ToolCallStatus
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Test
@@ -86,6 +89,41 @@ class DbMessagesFingerprintTest {
             )
 
         assertNotEquals(initial.dbMessagesFingerprintForTesting(), advancedText.dbMessagesFingerprintForTesting())
+    }
+
+    @Test
+    fun `fingerprint changes when a tool call status changes but updatedAt is unchanged`() {
+        val running =
+            message(id = MessageId("assistant-1"), text = "answer", updatedAt = 100L).copy(
+                transcriptSegments =
+                    listOf(
+                        MessageTranscriptSegment.ToolCalls(
+                            ordinal = 0,
+                            calls =
+                                listOf(
+                                    ToolCallRecord(
+                                        callId = "c-1",
+                                        toolName = "web_search",
+                                        status = ToolCallStatus.RUNNING,
+                                    ),
+                                ),
+                        ),
+                    ),
+            )
+        val interruptedCall =
+            ToolCallRecord(callId = "c-1", toolName = "web_search", status = ToolCallStatus.INTERRUPTED)
+        val interrupted =
+            running.copy(
+                transcriptSegments =
+                    listOf(
+                        MessageTranscriptSegment.ToolCalls(ordinal = 0, calls = listOf(interruptedCall)),
+                    ),
+            )
+
+        assertNotEquals(
+            listOf(running).dbMessagesFingerprintForTesting(),
+            listOf(interrupted).dbMessagesFingerprintForTesting(),
+        )
     }
 
     private fun message(
