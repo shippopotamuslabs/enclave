@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.domain.model.download
 
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
+import com.browntowndev.enclave.domain.model.config.artifactLocalFileNames
 import com.browntowndev.enclave.domain.model.inference.ModelType
 
 /**
@@ -67,25 +68,20 @@ object DownloadModelsResultFilter {
         val essentialDownloadAssets = result.modelsToDownload.filter { it.metadata.requirement.isEssential }
         val essentialUtilities = result.utilityAssets.filter { it.metadata.requirement.isEssential }
         val essentialSlotModels = result.allModels.filterValues { it.metadata.requirement.isEssential }
-        val essentialMissing = result.scanResult.missingModels.filter { it.metadata.requirement.isEssential }
-        val essentialInvalid = result.scanResult.invalidModels.filter { it.metadata.requirement.isEssential }
-        val essentialLocalZips = result.scanResult.localZipInstallModels.filter { it.metadata.requirement.isEssential }
+        val essentialMissingOrInvalid =
+            result.scanResult.missingModels.filter { it.metadata.requirement.isEssential } +
+                result.scanResult.invalidModels.filter { it.metadata.requirement.isEssential }
         val essentialFileNames =
-            (essentialDownloadAssets + essentialUtilities + essentialSlotModels.values + essentialMissing + essentialInvalid)
-                .mapTo(mutableSetOf()) { it.metadata.localFileName }
-        val essentialPartial = result.scanResult.partialDownloads.filterKeys { it in essentialFileNames }
+            (
+                essentialDownloadAssets + essentialUtilities + essentialSlotModels.values +
+                    essentialMissingOrInvalid
+            ).mapTo(mutableSetOf()) { it.metadata.localFileName }
         val essentialScan =
-            result.scanResult.copy(
-                missingModels = essentialMissing,
-                partialDownloads = essentialPartial,
-                invalidModels = essentialInvalid,
-                localZipInstallModels = essentialLocalZips,
-                allValid =
-                    !result.scanResult.directoryError &&
-                        essentialMissing.isEmpty() &&
-                        essentialInvalid.isEmpty() &&
-                        essentialPartial.isEmpty() &&
-                        essentialLocalZips.isEmpty(),
+            result.scanResult.rescopedTo(
+                keepAsset = { it.metadata.requirement.isEssential },
+                partialFileNames = essentialFileNames,
+                allowedMissingOrInvalidFileNames =
+                    essentialMissingOrInvalid.artifactLocalFileNames().toSet(),
             )
         val carriedOptionals = result.optionalAssetsToOffer
         return result.copy(

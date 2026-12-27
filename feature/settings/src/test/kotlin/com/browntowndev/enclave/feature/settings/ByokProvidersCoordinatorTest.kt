@@ -7,6 +7,7 @@ import com.browntowndev.enclave.application.usecase.settings.ApiProviderDraftSav
 import com.browntowndev.enclave.application.usecase.settings.ModelDeletionTarget
 import com.browntowndev.enclave.application.usecase.settings.PreparedModelDeletion
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
+import com.browntowndev.enclave.core.testing.fakeOperationOutcomeEmitter
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
@@ -58,7 +59,7 @@ class ByokProvidersCoordinatorTest {
                 apiModelAssetUiMapper = ApiModelAssetUiMapper(),
                 errorHandler = errorHandler,
                 loggingPort = loggingPort,
-                operationOutcomeEmitter = fakeOperationOutcomeEmitter(telemetryEventPort, SystemClock()),
+                operationOutcomeEmitter = fakeOperationOutcomeEmitter(telemetryPort = telemetryEventPort, clock = SystemClock()),
                 clock =
                     com.browntowndev.enclave.domain.util
                         .SystemClock(),
@@ -318,7 +319,7 @@ class ByokProvidersCoordinatorTest {
     @org.junit.jupiter.api.DisplayName("SCN-UI-STATE-001")
     fun scnUiState001_onShowOpenRouterProvidersSheetUpdatesUiStateOnSuccess() =
         runTest {
-            // ENC-1168 (F7): the endpoints leg was deleted; the sheet
+            // The endpoints leg was deleted; the sheet
             // opens on the empty state and still emits the success outcome.
             val apiState = MutableStateFlow(ApiProvidersTransientState())
 

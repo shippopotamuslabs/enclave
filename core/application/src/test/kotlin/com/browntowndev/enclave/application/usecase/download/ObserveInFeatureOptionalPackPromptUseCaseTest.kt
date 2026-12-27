@@ -29,6 +29,7 @@ import com.browntowndev.enclave.domain.model.download.ModelPackRole
 import com.browntowndev.enclave.domain.model.download.ModelPackTestFixtures
 import com.browntowndev.enclave.domain.model.download.ModelScanResult
 import com.browntowndev.enclave.domain.model.download.OptionalPackDecision
+import com.browntowndev.enclave.domain.model.download.PackRepairReason
 import com.browntowndev.enclave.domain.model.download.ParsedModelCatalog
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -127,21 +128,7 @@ class ObserveInFeatureOptionalPackPromptUseCaseTest {
                             ),
                         ),
                 )
-            orchestrator.downloadStateFlow.value =
-                DownloadState(
-                    status = DownloadStatus.ERROR,
-                    errorMessage = "SHA-256 verification failed",
-                    currentDownloads =
-                        listOf(
-                            FileProgress(
-                                filename = ModelPackTestFixtures.SDXL_DIFFUSION_FILE,
-                                sha256 = sdxlAsset.metadata.sha256,
-                                bytesDownloaded = 100L,
-                                totalBytes = sdxlAsset.metadata.sizeInBytes,
-                                status = FileStatus.FAILED,
-                            ),
-                        ),
-                )
+            setHashFailureDownloadState(sdxlAsset)
 
             useCase(FeaturePackScope.STUDIO).test {
                 val prompt = awaitItem()
@@ -149,6 +136,64 @@ class ObserveInFeatureOptionalPackPromptUseCaseTest {
                 assertEquals(LocalImagePackIds.SDXL, prompt?.packId)
                 assertEquals(listOf(ModelType.IMAGE_GENERATION), prompt?.affectedSlots)
                 assertEquals("SHA-256 verification failed", prompt?.errorMessage)
+                // Both classes present: hash reason is primary, both lists carry evidence.
+                assertEquals(PackRepairReason.HASH_DOWNLOAD_FAILED, prompt?.evidence?.repairReason)
+                assertEquals(listOf(ModelPackTestFixtures.SDXL_DIFFUSION_FILE), prompt?.evidence?.missingOrInvalidFileNames)
+                assertEquals(listOf(ModelPackTestFixtures.SDXL_DIFFUSION_FILE), prompt?.evidence?.hashFailedArtifactFileNames)
+                assertEquals(emptyList<String>(), prompt?.evidence?.partialArtifactFileNames)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `studio assigned pack with zero-member completeness surfaces repair with files-missing reason`() =
+        runTest {
+            val sdxlAsset =
+                requireNotNull(ModelPackTestFixtures.parsedCatalogWithSdxl().packById(LocalImagePackIds.SDXL)) {
+                    "SDXL pack fixture missing"
+                }.members.first().asset
+            localModelPort.upsertLocalAsset(sdxlAsset)
+            localModelPort.upsertLocalConfiguration(sdxlAsset.configurations.first())
+            defaultModelPort.emitDefaults(
+                listOf(
+                    DefaultModelAssignment(
+                        modelType = ModelType.IMAGE_GENERATION,
+                        localConfigId = sdxlAsset.configurations.first().id,
+                    ),
+                ),
+            )
+            // Zero-member shape: incomplete, but no missing identifiers.
+            modelPackVerifier.completenessByPackId[LocalImagePackIds.SDXL] =
+                ModelPackCompleteness.fromMembers(packId = LocalImagePackIds.SDXL, members = emptyList())
+
+            useCase(FeaturePackScope.STUDIO).test {
+                val prompt = awaitItem()
+                assertEquals(InFeaturePackOfferKind.REPAIR_PACK, prompt?.kind)
+                assertEquals(LocalImagePackIds.SDXL, prompt?.packId)
+                assertEquals(PackRepairReason.FILES_MISSING_OR_INVALID, prompt?.evidence?.repairReason)
+                assertEquals(emptyList<String>(), prompt?.evidence?.missingOrInvalidFileNames)
+                assertEquals(emptyList<String>(), prompt?.evidence?.hashFailedArtifactFileNames)
+                assertEquals(emptyList<String>(), prompt?.evidence?.partialArtifactFileNames)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `chosen studio pack with zero-member completeness surfaces repair with files-missing reason`() =
+        runTest {
+            // Zero-member shape: incomplete, but no missing identifiers.
+            modelPackVerifier.completenessByPackId[LocalImagePackIds.SDXL] =
+                ModelPackCompleteness.fromMembers(packId = LocalImagePackIds.SDXL, members = emptyList())
+            decisionPort.setDecision(LocalImagePackIds.SDXL, OptionalPackDecision.CHOSEN)
+
+            useCase(FeaturePackScope.STUDIO).test {
+                val prompt = awaitItem()
+                assertEquals(InFeaturePackOfferKind.REPAIR_PACK, prompt?.kind)
+                assertEquals(LocalImagePackIds.SDXL, prompt?.packId)
+                assertEquals(PackRepairReason.FILES_MISSING_OR_INVALID, prompt?.evidence?.repairReason)
+                assertEquals(emptyList<String>(), prompt?.evidence?.missingOrInvalidFileNames)
+                assertEquals(emptyList<String>(), prompt?.evidence?.hashFailedArtifactFileNames)
+                assertEquals(emptyList<String>(), prompt?.evidence?.partialArtifactFileNames)
                 cancelAndIgnoreRemainingEvents()
             }
         }
@@ -202,12 +247,120 @@ class ObserveInFeatureOptionalPackPromptUseCaseTest {
                     missingModels = listOf(chatAsset),
                     partialDownloads = emptyMap(),
                     allValid = false,
+                    missingOrInvalidFileNames = listOf("gemma-4.litertlm"),
                 )
 
             useCase(FeaturePackScope.CHAT).test {
                 val prompt = awaitItem()
                 assertEquals(InFeaturePackOfferKind.REPAIR_PACK, prompt?.kind)
                 assertEquals(listOf(ModelType.DEFAULT, ModelType.MAIN), prompt?.affectedSlots)
+                assertEquals(PackRepairReason.FILES_MISSING_OR_INVALID, prompt?.evidence?.repairReason)
+                assertEquals(listOf("gemma-4.litertlm"), prompt?.evidence?.missingOrInvalidFileNames)
+                assertEquals(emptyList<String>(), prompt?.evidence?.hashFailedArtifactFileNames)
+                assertEquals(emptyList<String>(), prompt?.evidence?.partialArtifactFileNames)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `chat with assigned local model invalid on disk carries invalid evidence`() =
+        runTest {
+            val chatAsset = givenAssignedChatModel(gemmaChatAsset())
+            modelFileScanner.scanResult =
+                ModelScanResult(
+                    missingModels = emptyList(),
+                    partialDownloads = emptyMap(),
+                    allValid = false,
+                    invalidModels = listOf(chatAsset),
+                    missingOrInvalidFileNames = listOf("gemma-4.litertlm"),
+                )
+
+            useCase(FeaturePackScope.CHAT).test {
+                val prompt = awaitItem()
+                assertEquals(InFeaturePackOfferKind.REPAIR_PACK, prompt?.kind)
+                assertEquals(PackRepairReason.FILES_MISSING_OR_INVALID, prompt?.evidence?.repairReason)
+                assertEquals(listOf("gemma-4.litertlm"), prompt?.evidence?.missingOrInvalidFileNames)
+                assertEquals(emptyList<String>(), prompt?.evidence?.partialArtifactFileNames)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `chat with only mmproj missing carries only mmproj evidence but cleans all artifacts`() =
+        runTest {
+            val baseAsset = gemmaChatAsset()
+            val chatAsset =
+                givenAssignedChatModel(
+                    baseAsset.copy(
+                        metadata =
+                            baseAsset.metadata.copy(
+                                mmprojRemoteFileName = "mmproj.litertlm",
+                                mmprojLocalFileName = "mmproj.litertlm",
+                                mmprojSha256 = "mmproj-sha",
+                                mmprojSizeInBytes = 100L,
+                            ),
+                    ),
+                )
+            modelFileScanner.scanResult =
+                ModelScanResult(
+                    missingModels = listOf(chatAsset),
+                    partialDownloads = emptyMap(),
+                    allValid = false,
+                    missingOrInvalidFileNames = listOf("mmproj.litertlm"),
+                )
+
+            useCase(FeaturePackScope.CHAT).test {
+                val prompt = awaitItem()
+                assertEquals(InFeaturePackOfferKind.REPAIR_PACK, prompt?.kind)
+                assertEquals(PackRepairReason.FILES_MISSING_OR_INVALID, prompt?.evidence?.repairReason)
+                assertEquals(listOf("mmproj.litertlm"), prompt?.evidence?.missingOrInvalidFileNames)
+                assertEquals(listOf("gemma-4.litertlm", "mmproj.litertlm"), prompt?.localFileNamesToClean)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `chat with assigned local model partially downloaded carries partial evidence only`() =
+        runTest {
+            val chatAsset = givenAssignedChatModel(gemmaChatAsset())
+            modelFileScanner.scanResult =
+                ModelScanResult(
+                    missingModels = emptyList(),
+                    partialDownloads = mapOf("gemma-4.litertlm" to 100L),
+                    allValid = false,
+                )
+
+            useCase(FeaturePackScope.CHAT).test {
+                val prompt = awaitItem()
+                assertEquals(InFeaturePackOfferKind.REPAIR_PACK, prompt?.kind)
+                assertEquals(PackRepairReason.FILES_MISSING_OR_INVALID, prompt?.evidence?.repairReason)
+                assertEquals(listOf("gemma-4.litertlm"), prompt?.evidence?.partialArtifactFileNames)
+                assertEquals(emptyList<String>(), prompt?.evidence?.missingOrInvalidFileNames)
+                assertEquals(emptyList<String>(), prompt?.evidence?.hashFailedArtifactFileNames)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `chat with assigned local model hash failed carries hash evidence and hash reason`() =
+        runTest {
+            val chatAsset = givenAssignedChatModel(gemmaChatAsset())
+            modelFileScanner.scanResult =
+                ModelScanResult(
+                    missingModels = emptyList(),
+                    partialDownloads = emptyMap(),
+                    allValid = true,
+                )
+            setHashFailureDownloadState(chatAsset)
+
+            useCase(FeaturePackScope.CHAT).test {
+                val prompt = awaitItem()
+                assertEquals(InFeaturePackOfferKind.REPAIR_PACK, prompt?.kind)
+                assertEquals(PackRepairReason.HASH_DOWNLOAD_FAILED, prompt?.evidence?.repairReason)
+                assertEquals(listOf("gemma-4.litertlm"), prompt?.evidence?.hashFailedArtifactFileNames)
+                assertEquals(emptyList<String>(), prompt?.evidence?.missingOrInvalidFileNames)
+                assertEquals(emptyList<String>(), prompt?.evidence?.partialArtifactFileNames)
+                assertEquals("SHA-256 verification failed", prompt?.errorMessage)
                 cancelAndIgnoreRemainingEvents()
             }
         }
@@ -265,6 +418,10 @@ class ObserveInFeatureOptionalPackPromptUseCaseTest {
                 assertEquals(listOf(ModelType.IMAGE_GENERATION), prompt?.affectedSlots)
                 assertEquals(listOf(ModelPackTestFixtures.SDXL_DIFFUSION_FILE), prompt?.localFileNamesToClean)
                 assertFalse(ModelPackTestFixtures.SD15_QNN_PACK_FILE in prompt?.localFileNamesToClean.orEmpty())
+                assertEquals(PackRepairReason.FILES_MISSING_OR_INVALID, prompt?.evidence?.repairReason)
+                assertEquals(listOf(ModelPackTestFixtures.SDXL_DIFFUSION_FILE), prompt?.evidence?.missingOrInvalidFileNames)
+                assertEquals(emptyList<String>(), prompt?.evidence?.hashFailedArtifactFileNames)
+                assertEquals(emptyList<String>(), prompt?.evidence?.partialArtifactFileNames)
                 cancelAndIgnoreRemainingEvents()
             }
         }
@@ -308,6 +465,64 @@ class ObserveInFeatureOptionalPackPromptUseCaseTest {
                 cancelAndIgnoreRemainingEvents()
             }
         }
+
+    @Test
+    fun `chosen chat candidate with failed sha and partial download carries hash reason with hash and partial evidence`() =
+        runTest {
+            val chatAsset = gemmaChatAsset()
+            modelConfigFetcher.persistedCatalogResult =
+                Result.success(
+                    ParsedModelCatalog(
+                        assets = listOf(chatAsset),
+                        packs = emptyList(),
+                    ),
+                )
+            decisionPort.setDecision("asset:gemma-4.litertlm", OptionalPackDecision.CHOSEN)
+            modelFileScanner.scanResult =
+                ModelScanResult(
+                    missingModels = emptyList(),
+                    partialDownloads = mapOf("gemma-4.litertlm" to 100L),
+                    allValid = false,
+                )
+            setHashFailureDownloadState(chatAsset)
+
+            useCase(FeaturePackScope.CHAT).test {
+                val prompt = awaitItem()
+                assertEquals(InFeaturePackOfferKind.REPAIR_PACK, prompt?.kind)
+                assertEquals(PackRepairReason.HASH_DOWNLOAD_FAILED, prompt?.evidence?.repairReason)
+                assertEquals(listOf("gemma-4.litertlm"), prompt?.evidence?.hashFailedArtifactFileNames)
+                assertEquals(listOf("gemma-4.litertlm"), prompt?.evidence?.partialArtifactFileNames)
+                assertEquals(emptyList<String>(), prompt?.evidence?.missingOrInvalidFileNames)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    private fun setHashFailureDownloadState(asset: LocalModelAsset) {
+        orchestrator.downloadStateFlow.value =
+            DownloadState(
+                status = DownloadStatus.ERROR,
+                errorMessage = "SHA-256 verification failed",
+                currentDownloads =
+                    listOf(
+                        FileProgress(
+                            filename = asset.metadata.localFileName,
+                            sha256 = asset.metadata.sha256,
+                            bytesDownloaded = 100L,
+                            totalBytes = asset.metadata.sizeInBytes,
+                            status = FileStatus.FAILED,
+                        ),
+                    ),
+            )
+    }
+
+    private suspend fun givenAssignedChatModel(asset: LocalModelAsset): LocalModelAsset {
+        localModelPort.upsertLocalAsset(asset)
+        val configId = localModelPort.upsertLocalConfiguration(asset.configurations.first())
+        defaultModelPort.emitDefaults(
+            listOf(DefaultModelAssignment(modelType = ModelType.DEFAULT, localConfigId = configId)),
+        )
+        return asset
+    }
 
     private fun gemmaChatAsset(): LocalModelAsset =
         ModelPackTestFixtures.optionalChatAsset(

@@ -12,31 +12,59 @@ class ModelScanClassifierTest {
         val completeZip = AssetScanOutcome(missing = false, invalid = false)
         assertFalse(
             ModelScanClassifier
-                .classifyQnnZipOutcome(artifactsPresent = true, zipArtifactOutcome = completeZip) { error("unused") }
+                .classifyQnnZipOutcome(
+                    artifactsPresent = true,
+                    zipArtifactOutcome = completeZip,
+                    zipArtifactLocalFileName = ModelPackTestFixtures.SDXL_QNN_PACK_FILE,
+                ) { error("unused") }
                 .localZipReady,
         )
 
         val missingZip = AssetScanOutcome(missing = true, invalid = false)
         assertEquals(
             missingZip,
-            ModelScanClassifier.classifyQnnZipOutcome(artifactsPresent = false, zipArtifactOutcome = missingZip) {
+            ModelScanClassifier.classifyQnnZipOutcome(
+                artifactsPresent = false,
+                zipArtifactOutcome = missingZip,
+                zipArtifactLocalFileName = ModelPackTestFixtures.SDXL_QNN_PACK_FILE,
+            ) {
                 error("unused")
             },
         )
 
         val matched =
-            ModelScanClassifier.classifyQnnZipOutcome(artifactsPresent = false, zipArtifactOutcome = completeZip) {
+            ModelScanClassifier.classifyQnnZipOutcome(
+                artifactsPresent = false,
+                zipArtifactOutcome = completeZip,
+                zipArtifactLocalFileName = ModelPackTestFixtures.SDXL_QNN_PACK_FILE,
+            ) {
                 true
             }
         assertTrue(matched.localZipReady)
         assertFalse(matched.invalid)
 
         val mismatched =
-            ModelScanClassifier.classifyQnnZipOutcome(artifactsPresent = false, zipArtifactOutcome = completeZip) {
+            ModelScanClassifier.classifyQnnZipOutcome(
+                artifactsPresent = false,
+                zipArtifactOutcome = completeZip,
+                zipArtifactLocalFileName = ModelPackTestFixtures.SDXL_QNN_PACK_FILE,
+            ) {
                 false
             }
         assertTrue(mismatched.invalid)
         assertFalse(mismatched.localZipReady)
+        assertEquals(
+            listOf(ModelPackTestFixtures.SDXL_QNN_PACK_FILE),
+            mismatched.missingOrInvalidArtifactFileNames,
+        )
+
+        val qnn = ModelPackTestFixtures.sdxlQnnPackUtilityAsset()
+        val scanResult = ModelScanClassifier.aggregate(listOf(qnn to mismatched))
+        assertEquals(listOf(qnn), scanResult.invalidModels)
+        assertEquals(
+            listOf(ModelPackTestFixtures.SDXL_QNN_PACK_FILE),
+            scanResult.missingOrInvalidFileNames,
+        )
     }
 
     @Test
@@ -58,11 +86,37 @@ class ModelScanClassifierTest {
         assertEquals(listOf(chat), scanResult.missingModels)
         assertEquals(listOf(whisper), scanResult.invalidModels)
         assertEquals(listOf(qnn), scanResult.localZipInstallModels)
+        assertEquals(emptyList<String>(), scanResult.missingOrInvalidFileNames)
 
         val overlappingResult =
             scanResult.copy(missingModels = listOf(chat, qnn))
         val expectedAssets: List<LocalModelAsset> = listOf(chat, whisper, qnn)
         assertEquals(listOf(chat, qnn, whisper), overlappingResult.unresolvedAssets(expectedAssets))
+    }
+
+    @Test
+    fun `aggregate unions per-artifact missing or invalid names distinct`() {
+        val chat = ModelPackTestFixtures.diffusionAsset()
+        val whisper = ModelPackTestFixtures.whisperAsset()
+        val scanResult =
+            ModelScanClassifier.aggregate(
+                listOf(
+                    chat to
+                        AssetScanOutcome(
+                            missing = true,
+                            invalid = false,
+                            missingOrInvalidArtifactFileNames = listOf("mmproj.gguf"),
+                        ),
+                    whisper to
+                        AssetScanOutcome(
+                            missing = false,
+                            invalid = true,
+                            missingOrInvalidArtifactFileNames = listOf("whisper.bin", "mmproj.gguf"),
+                        ),
+                ),
+            )
+
+        assertEquals(listOf("mmproj.gguf", "whisper.bin"), scanResult.missingOrInvalidFileNames)
     }
 
     @Test

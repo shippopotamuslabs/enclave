@@ -37,7 +37,7 @@ class FakeInFeatureOptionalPackUseCases {
     private val resolveCatalog = ResolveModelCatalogUseCase(FakeModelConfigFetcher())
     private val orchestrator = FakeModelDownloadOrchestrator()
 
-    val observePrompt: ObserveInFeatureOptionalPackPromptUseCase =
+    private fun observePromptFor(flow: Flow<InFeatureOptionalPackPrompt?>): ObserveInFeatureOptionalPackPromptUseCase =
         object : ObserveInFeatureOptionalPackPromptUseCase(
             resolveModelCatalog = resolveCatalog,
             getDefaultModels = GetDefaultModelsUseCaseImpl(defaultModelPort),
@@ -54,8 +54,17 @@ class FakeInFeatureOptionalPackUseCases {
             observeFailedDownloadShas = ObserveFailedDownloadShasUseCase(orchestrator),
             modelDownloadOrchestrator = orchestrator,
         ) {
-            override fun invoke(scope: FeaturePackScope): Flow<InFeatureOptionalPackPrompt?> = promptFlow
+            override fun invoke(scope: FeaturePackScope): Flow<InFeatureOptionalPackPrompt?> = flow
         }
+
+    val observePrompt: ObserveInFeatureOptionalPackPromptUseCase = observePromptFor(promptFlow)
+
+    /** Bundle whose prompt observation collects [flow] instead of [promptFlow]. */
+    fun bundleWithFlow(flow: Flow<InFeatureOptionalPackPrompt?>): InFeatureOptionalPackUseCases =
+        InFeatureOptionalPackUseCases(
+            observePrompt = observePromptFor(flow),
+            executeAction = executeAction,
+        )
 
     val executeAction: ExecuteInFeaturePackActionUseCase =
         object : ExecuteInFeaturePackActionUseCase(

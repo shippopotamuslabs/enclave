@@ -56,6 +56,7 @@ internal class ModelFileScannerScanDelegate(
             ModelScanClassifier.classifyQnnZipOutcome(
                 artifactsPresent = artifactsPresent,
                 zipArtifactOutcome = zipOutcome,
+                zipArtifactLocalFileName = expectedAsset.metadata.localFileName,
             ) {
                 val zipFile = delegate.getSafeFile(modelsDir, expectedAsset.metadata.localFileName)
                 runCatching {
@@ -85,16 +86,21 @@ internal class ModelFileScannerScanDelegate(
         var assetMissing = false
         var assetInvalid = false
         val partialBytes = mutableMapOf<String, Long>()
+        val missingOrInvalidArtifactFileNames = mutableListOf<String>()
         expectedAsset.metadata.requiredArtifacts().forEach { artifact ->
             val result = scanArtifact(modelsDir = modelsDir, artifact = artifact)
             if (result.missing) assetMissing = true
             if (result.invalid) assetInvalid = true
+            if (result.missing || result.invalid) {
+                missingOrInvalidArtifactFileNames.add(artifact.localFileName)
+            }
             result.partialBytes?.let { partialBytes[artifact.localFileName] = it }
         }
         return AssetScanOutcome(
             missing = assetMissing,
             invalid = assetInvalid,
             partialBytes = partialBytes,
+            missingOrInvalidArtifactFileNames = missingOrInvalidArtifactFileNames.distinct(),
         )
     }
 

@@ -31,12 +31,15 @@ import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeShareMediaPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
+import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.core.testing.FakeTtsPlaybackController
 import com.browntowndev.enclave.core.testing.FakeUiSelectionRepository
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.download.FakeInFeatureOptionalPackUseCases
+import com.browntowndev.enclave.core.testing.fakeOperationOutcomeEmitter
 import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackCoordinator
 import com.browntowndev.enclave.domain.model.media.ProviderCapabilities
+import com.browntowndev.enclave.domain.util.SystemClock
 import com.browntowndev.enclave.feature.studio.coordinators.StudioAlbumSelectionCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioCapabilitiesCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioGenerationCoordinator
@@ -137,7 +140,12 @@ object MultimodalViewModelTestSupport {
         optionalPackUseCases: InFeatureOptionalPackUseCases =
             FakeInFeatureOptionalPackUseCases().bundle,
         optionalPackCoordinator: InFeatureOptionalPackCoordinator =
-            InFeatureOptionalPackCoordinator(optionalPackUseCases, errorHandler),
+            InFeatureOptionalPackCoordinator(
+                optionalPackUseCases = optionalPackUseCases,
+                errorHandler = errorHandler,
+                operationOutcomeEmitter =
+                    fakeOperationOutcomeEmitter(telemetryPort = FakeTelemetryEventPort(), clock = SystemClock(), loggingPort = loggingPort),
+            ),
     ): MultimodalViewModel =
         MultimodalViewModel(
             sessionInputs =

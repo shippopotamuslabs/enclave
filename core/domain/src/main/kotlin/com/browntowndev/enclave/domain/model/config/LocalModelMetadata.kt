@@ -64,4 +64,10 @@ fun LocalModelMetadata.requiredArtifacts(): List<LocalModelArtifact> {
     return artifacts
 }
 
+fun List<LocalModelArtifact>.localFileNames(): List<String> = map { it.localFileName }.distinct()
+
 fun LocalModelMetadata.totalArtifactSizeInBytes(): Long = requiredArtifacts().sumOf { it.sizeInBytes }
+
+/** Distinct required-artifact local file names across these assets, in first-occurrence order. */
+fun Iterable<LocalModelAsset>.artifactLocalFileNames(): List<String> =
+    flatMap { it.metadata.requiredArtifacts() }.localFileNames()

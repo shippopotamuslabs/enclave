@@ -36,6 +36,8 @@ import com.browntowndev.enclave.application.usecase.telemetry.ObserveChatTelemet
 import com.browntowndev.enclave.application.usecase.telemetry.ObserveMessageTelemetryUseCase
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.core.testing.fakeOperationOutcomeEmitter
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.core.testing.FakeUiSelectionRepository
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
@@ -418,6 +420,12 @@ object ChatViewModelTestSupport {
                                 InFeatureOptionalPackCoordinator(
                                     optionalPackUseCases = optionalPackUseCases,
                                     errorHandler = errorHandler,
+                                    operationOutcomeEmitter =
+                                        fakeOperationOutcomeEmitter(
+                                            telemetryPort = FakeTelemetryEventPort(),
+                                            clock = SystemClock(),
+                                            loggingPort = loggingPort,
+                                        ),
                                 ),
                             setDefaultModel = setDefaultModelUseCase,
                         ),
