@@ -1,5 +1,8 @@
 package com.browntowndev.enclave.feature.chat.components.toolcalls
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -43,44 +46,66 @@ internal fun ToolCallRawSection(
     val shapes = EnclaveThemeAccessor.shapes
     val typography = EnclaveThemeAccessor.spec.typography
     var isOpen by remember(card.callId) { mutableStateOf(initiallyOpen) }
-    // Mockup pass (ENC-1197): full-width dark bar, terminal glyph left,
-    // disclosure chevron inside the bar (right when closed, down when open).
-    // The bar reads surfaceBase (darkest canvas role) with a hairline
-    // border so it stays delimited inside the card in both modes.
+    // Mockup pass (ENC-1197): the toggle and its payload form one contained
+    // card — a single bordered surfaceBase container. The toggle row (dark
+    // bar, terminal glyph left, disclosure chevron right when closed / down
+    // when open) heads the card; opening expands the card downward with
+    // animateContentSize and the payload stays inside the same border.
     val barShape = RoundedCornerShape(shapes.smallCorner)
-    Row(
+    Column(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .clip(barShape)
                 .background(colors.surfaceBase, barShape)
                 .border(1.dp, colors.borderSubtle, barShape)
-                .clickable { isOpen = !isOpen }
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+                .animateContentSize(
+                    animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                ),
     ) {
-        Icon(
-            imageVector = Icons.Filled.Terminal,
-            contentDescription = null,
-            tint = colors.accent,
-            modifier = Modifier.size(18.dp),
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-            text = "Raw call",
-            style = typography.labelMedium,
-            color = colors.textPrimary,
-            modifier = Modifier.weight(1f),
-        )
-        Icon(
-            imageVector = if (isOpen) Icons.Filled.ExpandMore else Icons.AutoMirrored.Filled.KeyboardArrowRight,
-            contentDescription = if (isOpen) "Hide raw call" else "Show raw call",
-            tint = colors.textMuted,
-            modifier = Modifier.size(18.dp),
-        )
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clickable { isOpen = !isOpen }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Terminal,
+                contentDescription = null,
+                tint = colors.accent,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "Raw call",
+                style = typography.labelMedium,
+                color = colors.textPrimary,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                imageVector = if (isOpen) Icons.Filled.ExpandMore else Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = if (isOpen) "Hide raw call" else "Show raw call",
+                tint = colors.textMuted,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        if (isOpen) {
+            ToolCallRawPayload(card = card)
+        }
     }
-    if (isOpen) {
-        Spacer(modifier = Modifier.height(8.dp))
+}
+
+/** Payload inside the raw card (ENC-1197): Arguments/Result labels and blocks. */
+@Composable
+private fun ToolCallRawPayload(card: ToolCallCardUi) {
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+    ) {
         ToolCallSectionLabel(text = "Arguments")
         Spacer(modifier = Modifier.height(4.dp))
         ToolCallRawBlock(text = card.argumentsJson, truncated = card.argumentsTruncated)

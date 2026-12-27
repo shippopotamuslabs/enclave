@@ -28,7 +28,7 @@ import com.browntowndev.enclave.feature.chat.ToolCallDetailRowUi
  * Expanded detail (ENC-1197 golden review): fields, result rows, and the
  * extract preview group on one sunken sub-surface inside the card
  * (`surfaceSunken`), so the card reads card → detail panel → raw block.
- * The Raw toggle sits below the panel on its own sunken block.
+ * The Raw card sits below the panel and contains its toggle and payload.
  */
 @Composable
 internal fun ToolCallCardExpandedDetail(
