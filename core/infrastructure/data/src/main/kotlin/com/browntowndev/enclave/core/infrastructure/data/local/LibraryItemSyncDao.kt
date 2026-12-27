@@ -20,11 +20,35 @@ interface LibraryItemSyncDao {
     @Query("UPDATE library_items SET pending_sync = 0 WHERE id IN (:ids) AND pending_sync = 2")
     suspend fun markSynced(ids: List<String>)
 
-    @Query("SELECT * FROM library_items WHERE sync_status = :syncStatus AND deleted = 0")
-    suspend fun getBySyncStatus(syncStatus: String): List<LibraryItemEntity>
+    @Query(
+        """
+        SELECT * FROM library_items
+        WHERE sync_status = :syncStatus
+          AND segment = :segment
+          AND source_kind = :sourceKind
+          AND deleted = 0
+        """,
+    )
+    suspend fun getBySyncStatus(
+        syncStatus: String,
+        segment: String,
+        sourceKind: String,
+    ): List<LibraryItemEntity>
 
-    @Query("SELECT * FROM library_items WHERE deleted = 1 AND sync_status != 'DELETED' AND sync_status != 'LOCAL_ONLY'")
-    suspend fun getPendingDeletions(): List<LibraryItemEntity>
+    @Query(
+        """
+        SELECT * FROM library_items
+        WHERE deleted = 1
+          AND segment = :segment
+          AND source_kind = :sourceKind
+          AND sync_status != 'DELETED'
+          AND sync_status != 'LOCAL_ONLY'
+        """,
+    )
+    suspend fun getPendingDeletions(
+        segment: String,
+        sourceKind: String,
+    ): List<LibraryItemEntity>
 
     @Query("UPDATE library_items SET sync_status = 'DELETED' WHERE id = :id")
     suspend fun markCloudDeleted(id: String)

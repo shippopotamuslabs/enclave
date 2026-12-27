@@ -6,6 +6,8 @@ import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutco
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncContext
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.mappers.DocumentFirestoreMapper
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.reencryptForFirestore
+import com.browntowndev.enclave.core.infrastructure.data.security.LibraryLegacyAadRegistry
+import com.browntowndev.enclave.core.infrastructure.data.security.RoomFieldBinding
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
 import com.google.firebase.firestore.DocumentSnapshot
 
@@ -15,12 +17,8 @@ internal class DocumentSyncHandler(
     override suspend fun repairForSync(entity: LibraryItemEntity): LibraryItemEntity {
         val repaired = SensitiveEntityFieldEncryptors.encrypt(entity, ctx.sensitiveSelfHealer)
         if (repaired == entity) return entity
-        persistRepaired(repaired)
+        ctx.daos.libraryItemDao.insertItem(repaired)
         return repaired
-    }
-
-    private suspend fun persistRepaired(entity: LibraryItemEntity) {
-        ctx.daos.libraryItemDao.insertItem(entity)
     }
 
     override val collectionPath = "documents"
@@ -47,31 +45,22 @@ internal class DocumentSyncHandler(
             "json" to
                 (local.documentJson ?: "").reencryptForFirestore(
                     ctx = ctx,
-                    roomOwner = "LibraryItemEntity",
-                    roomField = "documentJson",
-                    legacyRoomRefs = listOf("DocumentEntity" to "json"),
+                    binding = RoomFieldBinding(LibraryLegacyAadRegistry.ITEM_OWNER, "documentJson", local.id),
                     collectionPath = collectionPath,
-                    entityId = local.id,
                     firestoreSnakeField = "json",
                 ),
             "title" to
                 local.title.reencryptForFirestore(
                     ctx = ctx,
-                    roomOwner = "LibraryItemEntity",
-                    roomField = "title",
-                    legacyRoomRefs = listOf("DocumentEntity" to "title"),
+                    binding = RoomFieldBinding(LibraryLegacyAadRegistry.ITEM_OWNER, "title", local.id),
                     collectionPath = collectionPath,
-                    entityId = local.id,
                     firestoreSnakeField = "title",
                 ),
             "author" to
                 local.author?.reencryptForFirestore(
                     ctx = ctx,
-                    roomOwner = "LibraryItemEntity",
-                    roomField = "author",
-                    legacyRoomRefs = listOf("DocumentEntity" to "author"),
+                    binding = RoomFieldBinding(LibraryLegacyAadRegistry.ITEM_OWNER, "author", local.id),
                     collectionPath = collectionPath,
-                    entityId = local.id,
                     firestoreSnakeField = "author",
                 ),
             "target_format" to local.targetFormat?.name,
@@ -99,16 +88,18 @@ internal class DocumentSyncHandler(
             )?.let { return it }
         }
         val existing = ctx.daos.libraryItemDao.getItemById(entity.id)
+        val merged = mergedDocument(entity, existing)
         if (existing == null || entity.updatedAt > existing.updatedAt) {
-            ctx.daos.libraryItemDao.insertItem(entity.copy(pendingSync = 0))
-            if (existing?.documentJson != entity.documentJson) {
+            ctx.daos.libraryItemDao.insertItem(merged)
+            if (existing == null || decryptDocumentJson(ctx, existing) != decryptDocumentJson(ctx, merged)) {
                 ctx.embeddingCoordinator.enqueueDocument(entity.id)
             }
         } else if (entity.updatedAt == existing.updatedAt) {
-            val merged = entity.copy(pendingSync = 0)
-            if (merged != existing.copy(pendingSync = 0)) {
+            val mergedPlain = SensitiveEntityFieldEncryptors.decrypt(merged, ctx.sensitiveSelfHealer, null)
+            val existingPlain = SensitiveEntityFieldEncryptors.decrypt(existing, ctx.sensitiveSelfHealer, null)
+            if (mergedPlain != existingPlain.copy(pendingSync = 0)) {
                 ctx.daos.libraryItemDao.insertItem(merged)
-                if (existing.documentJson != entity.documentJson) {
+                if (existingPlain.documentJson != mergedPlain.documentJson) {
                     ctx.embeddingCoordinator.enqueueDocument(entity.id)
                 }
             }
@@ -125,3 +116,39 @@ internal class DocumentSyncHandler(
         ctx.daos.libraryItemMutationDao.softDeleteByIds(listOf(id))
     }
 }
+
+private fun mergedDocument(
+    entity: LibraryItemEntity,
+    existing: LibraryItemEntity?,
+): LibraryItemEntity {
+    if (existing == null) return entity.copy(pendingSync = 0)
+    return entity.copy(
+        folderId = existing.folderId,
+        pinnedInLibrary = existing.pinnedInLibrary,
+        pinnedToHistory = existing.pinnedToHistory,
+        lastOpenedAt = existing.lastOpenedAt,
+        sizeBytes = existing.sizeBytes,
+        contentHash = existing.contentHash,
+        previewUri = existing.previewUri,
+        localUri = existing.localUri,
+        remoteUrl = existing.remoteUrl,
+        remotePreviewUrl = existing.remotePreviewUrl,
+        stagingRemoteUrl = existing.stagingRemoteUrl,
+        isInteractiveHtml = existing.isInteractiveHtml,
+        extractedText = existing.extractedText,
+        stateSchemaJson = existing.stateSchemaJson,
+        schemaVersion = existing.schemaVersion,
+        schemaHash = existing.schemaHash,
+        pendingSync = 0,
+    )
+}
+
+private fun decryptDocumentJson(
+    ctx: FirestoreSyncContext,
+    entity: LibraryItemEntity,
+): String? =
+    LibraryLegacyAadRegistry.decryptField(
+        healer = ctx.sensitiveSelfHealer,
+        binding = RoomFieldBinding(LibraryLegacyAadRegistry.ITEM_OWNER, "documentJson", entity.id),
+        value = entity.documentJson,
+    )

@@ -44,10 +44,21 @@ interface LibraryItemMutationDao {
         openedAt: Long,
     )
 
-    @Query("UPDATE library_items SET target_format = :targetFormat, pending_sync = 1, updated_at = :timestamp WHERE id = :itemId")
+    @Query(
+        """
+        UPDATE library_items
+        SET target_format = :targetFormat,
+            mime_type = :mimeType,
+            modified_at = :timestamp,
+            pending_sync = 1,
+            updated_at = :timestamp
+        WHERE id = :itemId
+        """,
+    )
     suspend fun updateTargetFormat(
         itemId: String,
         targetFormat: MimeType,
+        mimeType: String,
         timestamp: Long = System.currentTimeMillis(),
     )
 

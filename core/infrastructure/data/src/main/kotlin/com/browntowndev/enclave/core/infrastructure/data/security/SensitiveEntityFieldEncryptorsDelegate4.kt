@@ -47,7 +47,16 @@ internal class SensitiveEntityFieldEncryptorsDelegate4 {
     fun encrypt(
         entity: LibraryFolderEntity,
         healer: SensitivePersistenceSelfHealer,
-    ): LibraryFolderEntity = entity.copy(name = healer.repair("LibraryFolderEntity", "name", entity.id, entity.name))
+    ): LibraryFolderEntity =
+        entity.copy(
+            name =
+                healer.repair(
+                    owner = LibraryLegacyAadRegistry.FOLDER_OWNER,
+                    field = "name",
+                    entityId = entity.id,
+                    value = entity.name,
+                ),
+        )
 
     fun decrypt(
         entity: LibraryFolderEntity,
@@ -56,13 +65,11 @@ internal class SensitiveEntityFieldEncryptorsDelegate4 {
     ): LibraryFolderEntity =
         entity.copy(
             name =
-                healer.decryptWithLegacy(
-                    owner = "LibraryFolderEntity",
-                    field = "name",
-                    entityId = entity.id,
+                LibraryLegacyAadRegistry.decryptField(
+                    healer = healer,
+                    binding = RoomFieldBinding(LibraryLegacyAadRegistry.FOLDER_OWNER, "name", entity.id),
                     value = entity.name,
-                    legacyOwnersAndFields = listOf("StudioAlbumEntity" to "name"),
                     readRepairs = readRepairs,
-                ),
+                ) ?: "",
         )
 }

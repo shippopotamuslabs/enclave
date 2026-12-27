@@ -3,6 +3,8 @@ package com.browntowndev.enclave.core.infrastructure.data.security
 import com.browntowndev.enclave.core.infrastructure.data.FakeEnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatEntity
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryFolderEntity
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageCommittedInferencePromptEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileCorpusConversationEntity
@@ -439,5 +441,104 @@ class SensitiveRoomReadRepairApplierTest {
                 "PCENC:v1:aes-gcm:prompt",
                 database.messageCommittedInferencePromptDao().getByMessageId(messageId)?.inferenceContent,
             )
+        }
+
+    @Test
+    fun `apply writes library folder and item repairs respecting markForSync`() =
+        runTest {
+            val folderDao = database.libraryFolderDao()
+            val itemDao = database.libraryItemDao()
+            folderDao.upsertFolder(
+                id = "folder-legacy",
+                name = "old-folder",
+                segment = "MEDIA",
+                createdAt = 100L,
+                updatedAt = 500L,
+                pendingSync = 0,
+                deleted = false,
+            )
+            folderDao.upsertFolder(
+                id = "folder-plain",
+                name = "plain-folder",
+                segment = "MEDIA",
+                createdAt = 100L,
+                updatedAt = 500L,
+                pendingSync = 0,
+                deleted = false,
+            )
+            itemDao.insertItem(
+                LibraryItemEntity(
+                    id = "item-legacy",
+                    title = "old-title",
+                    mimeType = "application/pdf",
+                    segment = "DOCUMENTS",
+                    sourceKind = "DOCGEN",
+                    documentJson = "old-json",
+                    createdAt = 100L,
+                    modifiedAt = 500L,
+                    updatedAt = 500L,
+                    pendingSync = 0,
+                ),
+            )
+            itemDao.insertItem(
+                LibraryItemEntity(
+                    id = "item-plain",
+                    title = "plain-title",
+                    mimeType = "application/pdf",
+                    segment = "DOCUMENTS",
+                    sourceKind = "DOCGEN",
+                    createdAt = 100L,
+                    modifiedAt = 500L,
+                    updatedAt = 500L,
+                    pendingSync = 0,
+                ),
+            )
+
+            applier.apply(
+                listOf(
+                    SensitiveRoomReadRepair(
+                        ref = SensitiveFieldRef("LibraryFolderEntity", "name", PersistenceBoundary.ROOM),
+                        entityId = "folder-legacy",
+                        encryptedValue = "PCENC:v1:aes-gcm:folder-legacy",
+                        markForSync = false,
+                    ),
+                    SensitiveRoomReadRepair(
+                        ref = SensitiveFieldRef("LibraryFolderEntity", "name", PersistenceBoundary.ROOM),
+                        entityId = "folder-plain",
+                        encryptedValue = "PCENC:v1:aes-gcm:folder-plain",
+                        markForSync = true,
+                    ),
+                    SensitiveRoomReadRepair(
+                        ref = SensitiveFieldRef("LibraryItemEntity", "documentJson", PersistenceBoundary.ROOM),
+                        entityId = "item-legacy",
+                        encryptedValue = "PCENC:v1:aes-gcm:json",
+                        markForSync = false,
+                    ),
+                    SensitiveRoomReadRepair(
+                        ref = SensitiveFieldRef("LibraryItemEntity", "title", PersistenceBoundary.ROOM),
+                        entityId = "item-plain",
+                        encryptedValue = "PCENC:v1:aes-gcm:title",
+                        markForSync = true,
+                    ),
+                ),
+            )
+
+            val legacyFolder = folderDao.getFolderById("folder-legacy")
+            assertEquals("PCENC:v1:aes-gcm:folder-legacy", legacyFolder?.name)
+            assertEquals(0, legacyFolder?.pendingSync)
+            assertEquals(500L, legacyFolder?.updatedAt)
+
+            val plainFolder = folderDao.getFolderById("folder-plain")
+            assertEquals("PCENC:v1:aes-gcm:folder-plain", plainFolder?.name)
+            assertEquals(1, plainFolder?.pendingSync)
+
+            val legacyItem = itemDao.getItemById("item-legacy")
+            assertEquals("PCENC:v1:aes-gcm:json", legacyItem?.documentJson)
+            assertEquals(0, legacyItem?.pendingSync)
+            assertEquals(500L, legacyItem?.updatedAt)
+
+            val plainItem = itemDao.getItemById("item-plain")
+            assertEquals("PCENC:v1:aes-gcm:title", plainItem?.title)
+            assertEquals(1, plainItem?.pendingSync)
         }
 }

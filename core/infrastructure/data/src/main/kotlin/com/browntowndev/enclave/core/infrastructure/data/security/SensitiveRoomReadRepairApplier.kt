@@ -95,8 +95,6 @@ class SensitiveRoomReadRepairApplier
                 "LocalModelConfigurationEntity" to configDelegate::applyLocalModelConfiguration,
                 "TtsProviderEntity" to configDelegate::applyTtsProvider,
                 "MediaProviderEntity" to configDelegate::applyMediaProvider,
-                "LibraryFolderEntity" to configDelegate::applyLibraryFolder,
-                "LibraryItemEntity" to configDelegate::applyLibraryItem,
                 "ProfileCorpusConversationEntity" to configDelegate::applyProfileCorpusConversation,
                 "ProfileCorpusMessageEntity" to configDelegate::applyProfileCorpusMessage,
                 "ProfileFindingsEntity" to configDelegate::applyProfileFindings,
@@ -113,7 +111,14 @@ class SensitiveRoomReadRepairApplier
                 val owner = group.first().ref.owner
                 val entityId = group.first().entityId
                 val fields = group.associate { it.ref.field to it.encryptedValue }
-                ownerAppliers[owner]?.invoke(entityId, fields)
+                val markForSync = group.any { it.markForSync }
+                when (owner) {
+                    LibraryLegacyAadRegistry.FOLDER_OWNER ->
+                        configDelegate.applyLibraryFolder(entityId, fields, markForSync)
+                    LibraryLegacyAadRegistry.ITEM_OWNER ->
+                        configDelegate.applyLibraryItem(entityId, fields, markForSync)
+                    else -> ownerAppliers[owner]?.invoke(entityId, fields)
+                }
             }
         }
     }

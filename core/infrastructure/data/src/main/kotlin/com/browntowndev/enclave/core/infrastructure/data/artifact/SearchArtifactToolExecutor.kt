@@ -6,8 +6,8 @@ import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.core.infrastructure.data.local.ArtifactBlockEmbeddingDao
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemDao
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
-import com.browntowndev.enclave.core.infrastructure.data.security.PersistenceBoundary
-import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveFieldRef
+import com.browntowndev.enclave.core.infrastructure.data.security.LibraryLegacyAadRegistry
+import com.browntowndev.enclave.core.infrastructure.data.security.RoomFieldBinding
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
 import com.browntowndev.enclave.core.infrastructure.data.toolarguments.ToolArgumentsCodec
 import com.browntowndev.enclave.domain.model.inference.SearchArtifactParams
@@ -98,10 +98,9 @@ open class SearchArtifactToolExecutor
         ): List<JsonObject> {
             val rawJson = entity.documentJson ?: return emptyList()
             val decrypted =
-                healer.decryptForReadWithLegacyFallback(
-                    ref = SensitiveFieldRef("LibraryItemEntity", "documentJson", PersistenceBoundary.ROOM),
-                    legacyRefs = listOf(SensitiveFieldRef("DocumentEntity", "json", PersistenceBoundary.ROOM)),
-                    entityId = artifactId,
+                LibraryLegacyAadRegistry.decryptField(
+                    healer = healer,
+                    binding = RoomFieldBinding(LibraryLegacyAadRegistry.ITEM_OWNER, "documentJson", artifactId),
                     value = rawJson,
                 ) ?: return emptyList()
             val doc: JsonObject = json.parseToJsonElement(decrypted) as JsonObject

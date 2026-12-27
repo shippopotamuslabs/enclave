@@ -86,7 +86,7 @@ class SetLibraryItemPinnedUseCase
             itemId: String,
             pinned: Boolean,
         ) {
-            itemPort.setPinned(itemId, LibraryPinTarget.LIBRARY, pinned)
+            itemPort.setPinned(itemId = itemId, target = LibraryPinTarget.LIBRARY, pinned = pinned)
         }
     }
 
@@ -99,7 +99,7 @@ class SetLibraryItemPinnedToHistoryUseCase
             itemId: String,
             pinned: Boolean,
         ) {
-            itemPort.setPinned(itemId, LibraryPinTarget.HISTORY, pinned)
+            itemPort.setPinned(itemId = itemId, target = LibraryPinTarget.HISTORY, pinned = pinned)
         }
     }
 

@@ -432,7 +432,6 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
                     StudioMediaCloudSyncAdapter(
                         appContext,
                         database.libraryItemSyncDao(),
-                        localEncryption,
                         EncryptedMediaFileStore(cryptoManager),
                         testSensitiveSelfHealer(localEncryption, loggingPort),
                     ),

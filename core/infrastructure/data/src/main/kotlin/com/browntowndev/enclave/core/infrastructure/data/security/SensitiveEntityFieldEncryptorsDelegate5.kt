@@ -36,91 +36,45 @@ internal class SensitiveEntityFieldEncryptorsDelegate5 {
         entity: LibraryItemEntity,
         healer: SensitivePersistenceSelfHealer,
         readRepairs: MutableList<SensitiveRoomReadRepair>?,
-    ): LibraryItemEntity =
-        entity.copy(
-            title =
-                healer.decryptWithLegacy(
-                    LIBRARY_ITEM_OWNER,
-                    "title",
-                    entity.id,
-                    entity.title,
-                    listOf("DocumentEntity" to "title", "StudioMediaEntity" to "prompt"),
-                    readRepairs,
-                ),
-            localUri =
-                healer.decryptWithLegacy(
-                    LIBRARY_ITEM_OWNER,
-                    "localUri",
-                    entity.id,
-                    entity.localUri,
-                    listOf("StudioMediaEntity" to "mediaUri"),
-                    readRepairs,
-                ),
+    ): LibraryItemEntity {
+        val d = { field: String, value: String? ->
+            LibraryLegacyAadRegistry.decryptField(
+                healer = healer,
+                binding = RoomFieldBinding(LIBRARY_ITEM_OWNER, field, entity.id),
+                value = value,
+                readRepairs = readRepairs,
+            )
+        }
+        return entity.copy(
+            title = d("title", entity.title) ?: "",
+            localUri = d("localUri", entity.localUri) ?: "",
             previewUri = healer.decryptNullable(LIBRARY_ITEM_OWNER, "previewUri", entity.id, entity.previewUri, readRepairs),
-            remoteUrl =
-                healer.decryptNullableWithLegacy(
-                    LIBRARY_ITEM_OWNER,
-                    "remoteUrl",
-                    entity.id,
-                    entity.remoteUrl,
-                    listOf("StudioMediaEntity" to "remoteUrl"),
-                    readRepairs,
-                ),
-            remotePreviewUrl =
-                healer.decryptNullableWithLegacy(
-                    LIBRARY_ITEM_OWNER,
-                    "remotePreviewUrl",
-                    entity.id,
-                    entity.remotePreviewUrl,
-                    listOf("StudioMediaEntity" to "remoteThumbnailUrl"),
-                    readRepairs,
-                ),
-            stagingRemoteUrl =
-                healer.decryptNullableWithLegacy(
-                    LIBRARY_ITEM_OWNER,
-                    "stagingRemoteUrl",
-                    entity.id,
-                    entity.stagingRemoteUrl,
-                    listOf("StudioMediaEntity" to "stagingRemoteUrl"),
-                    readRepairs,
-                ),
-            prompt =
-                healer.decryptNullableWithLegacy(
-                    LIBRARY_ITEM_OWNER,
-                    "prompt",
-                    entity.id,
-                    entity.prompt,
-                    listOf("StudioMediaEntity" to "prompt"),
-                    readRepairs,
-                ),
+            remoteUrl = d("remoteUrl", entity.remoteUrl),
+            remotePreviewUrl = d("remotePreviewUrl", entity.remotePreviewUrl),
+            stagingRemoteUrl = d("stagingRemoteUrl", entity.stagingRemoteUrl),
+            prompt = d("prompt", entity.prompt),
         )
+    }
 
     private fun decryptDocumentFields(
         entity: LibraryItemEntity,
         healer: SensitivePersistenceSelfHealer,
         readRepairs: MutableList<SensitiveRoomReadRepair>?,
-    ): LibraryItemEntity =
-        entity.copy(
-            documentJson =
-                healer.decryptNullableWithLegacy(
-                    LIBRARY_ITEM_OWNER,
-                    "documentJson",
-                    entity.id,
-                    entity.documentJson,
-                    listOf("DocumentEntity" to "json"),
-                    readRepairs,
-                ),
-            author =
-                healer.decryptNullableWithLegacy(
-                    LIBRARY_ITEM_OWNER,
-                    "author",
-                    entity.id,
-                    entity.author,
-                    listOf("DocumentEntity" to "author"),
-                    readRepairs,
-                ),
+    ): LibraryItemEntity {
+        val d = { field: String, value: String? ->
+            LibraryLegacyAadRegistry.decryptField(
+                healer = healer,
+                binding = RoomFieldBinding(LIBRARY_ITEM_OWNER, field, entity.id),
+                value = value,
+                readRepairs = readRepairs,
+            )
+        }
+        return entity.copy(
+            documentJson = d("documentJson", entity.documentJson),
+            author = d("author", entity.author),
             extractedText = healer.decryptNullable(LIBRARY_ITEM_OWNER, "extractedText", entity.id, entity.extractedText, readRepairs),
         )
+    }
 
     fun encrypt(
         entity: ProfileCorpusConversationEntity,
@@ -155,6 +109,6 @@ internal class SensitiveEntityFieldEncryptorsDelegate5 {
         )
 
     private companion object {
-        const val LIBRARY_ITEM_OWNER = "LibraryItemEntity"
+        const val LIBRARY_ITEM_OWNER = LibraryLegacyAadRegistry.ITEM_OWNER
     }
 }

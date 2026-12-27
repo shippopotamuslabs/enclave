@@ -75,7 +75,16 @@ class LibraryFolderRepositoryImpl
                     updatedAt = now,
                     pendingSync = 1,
                 )
-            libraryFolderDao.insertFolder(SensitiveEntityFieldEncryptors.encrypt(plain, healer))
+            val encrypted = SensitiveEntityFieldEncryptors.encrypt(plain, healer)
+            libraryFolderDao.upsertFolder(
+                id = encrypted.id,
+                name = encrypted.name,
+                segment = encrypted.segment,
+                createdAt = encrypted.createdAt,
+                updatedAt = encrypted.updatedAt,
+                pendingSync = encrypted.pendingSync,
+                deleted = encrypted.deleted,
+            )
             syncTrigger.trigger()
             return plain.toDomain()
         }
@@ -93,16 +102,15 @@ class LibraryFolderRepositoryImpl
                     existing.copy(name = trimmed, updatedAt = now, pendingSync = 1),
                     healer,
                 )
-            libraryFolderDao.upsertFolder(
-                id = renamed.id,
-                name = renamed.name,
-                segment = renamed.segment,
-                createdAt = renamed.createdAt,
-                updatedAt = renamed.updatedAt,
-                pendingSync = renamed.pendingSync,
-                deleted = renamed.deleted,
-            )
-            syncTrigger.trigger()
+            val rowsUpdated =
+                libraryFolderDao.updateFolderName(
+                    id = renamed.id,
+                    name = renamed.name,
+                    timestamp = renamed.updatedAt,
+                )
+            if (rowsUpdated > 0) {
+                syncTrigger.trigger()
+            }
         }
 
         override suspend fun deleteFolder(id: String) {

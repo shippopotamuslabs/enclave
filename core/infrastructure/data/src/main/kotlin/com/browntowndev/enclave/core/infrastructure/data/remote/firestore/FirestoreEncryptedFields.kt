@@ -1,8 +1,9 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 
 import com.browntowndev.enclave.core.infrastructure.data.remote.FirestoreSensitiveFieldRefMapping
+import com.browntowndev.enclave.core.infrastructure.data.security.LibraryLegacyAadRegistry
 import com.browntowndev.enclave.core.infrastructure.data.security.PersistenceBoundary
-import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveFieldRef
+import com.browntowndev.enclave.core.infrastructure.data.security.RoomFieldBinding
 import com.google.firebase.firestore.DocumentSnapshot
 
 internal fun String.encryptedForFirestore(
@@ -18,32 +19,25 @@ internal fun String.encryptedForFirestore(
         sourceSide = "ROOM",
     ) ?: this
 
-/**
- * Decrypts a field stored in Room under [roomOwner]/[roomField] (falling back to legacy AADs if
- * provided) and re-encrypts it under the Firestore collection's wire AAD so existing remote
- * documents stay compatible.
- */
-@Suppress("LongParameterList")
 internal fun String.reencryptForFirestore(
     ctx: FirestoreSyncContext,
-    roomOwner: String,
-    roomField: String,
-    legacyRoomRefs: List<Pair<String, String>>,
+    binding: RoomFieldBinding,
     collectionPath: String,
-    entityId: String,
     firestoreSnakeField: String,
 ): String {
     val plaintext =
-        ctx.sensitiveSelfHealer.decryptForReadWithLegacyFallback(
-            ref = SensitiveFieldRef(roomOwner, roomField, PersistenceBoundary.ROOM),
-            legacyRefs = legacyRoomRefs.map { (o, f) -> SensitiveFieldRef(o, f, PersistenceBoundary.ROOM) },
-            entityId = entityId,
+        LibraryLegacyAadRegistry.decryptField(
+            healer = ctx.sensitiveSelfHealer,
+            binding = binding,
             value = this,
-            sourceSide = "ROOM",
-        ) ?: return this
+            sourceSide = PersistenceBoundary.ROOM.name,
+        ) ?: throw IllegalStateException(
+            "Failed to decrypt Room field ${binding.owner}.${binding.field} " +
+                "for entity=${binding.entityId} before upload to $collectionPath.$firestoreSnakeField",
+        )
     return ctx.sensitiveSelfHealer.requireEncrypted(
         ref = FirestoreSensitiveFieldRefMapping.sensitiveFieldRef(collectionPath, firestoreSnakeField),
-        entityId = entityId,
+        entityId = binding.entityId,
         value = plaintext,
         sourceSide = "ROOM",
     ) ?: plaintext
@@ -66,29 +60,18 @@ internal fun DocumentSnapshot.getEncryptedField(
     return getBlob(field)?.toBytes()?.takeIf { it.isNotEmpty() }?.decodeToString()
 }
 
-/**
- * Reads a Firestore-encrypted field and re-encrypts it under the Room [roomOwner]/[roomField] AAD
- * so synced rows written to Room match local persistence encryption.
- */
-internal fun DocumentSnapshot.getEncryptedFieldForRoom(
+internal fun DocumentSnapshot.getDecryptedFirestoreField(
     ctx: FirestoreSyncContext,
     field: String,
-    roomOwner: String,
-    roomField: String,
-): String? {
+): DecryptedFirestoreField {
     val collectionPath = reference.parent.id
-    val raw = getEncryptedField(ctx, field) ?: return null
+    val raw = getEncryptedField(ctx, field) ?: return DecryptedFirestoreField.Absent
     val plaintext =
         ctx.sensitiveSelfHealer.decryptForRead(
             ref = FirestoreSensitiveFieldRefMapping.sensitiveFieldRef(collectionPath, field),
             entityId = id,
             value = raw,
             sourceSide = "FIRESTORE",
-        ) ?: return null
-    return ctx.sensitiveSelfHealer.requireEncrypted(
-        ref = SensitiveFieldRef(roomOwner, roomField, PersistenceBoundary.ROOM),
-        entityId = id,
-        value = plaintext,
-        sourceSide = "FIRESTORE",
-    ) ?: plaintext
+        ) ?: return DecryptedFirestoreField.Failed
+    return DecryptedFirestoreField.Value(plaintext)
 }

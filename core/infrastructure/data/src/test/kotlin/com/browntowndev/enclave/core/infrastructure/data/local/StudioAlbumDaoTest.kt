@@ -21,14 +21,14 @@ class StudioAlbumDaoTest : InMemoryEnclaveDatabaseTest() {
             val folderDao = database.libraryFolderDao()
             val itemDao = database.libraryItemDao()
             val albumId = "album-1"
-            folderDao.insertFolder(
-                LibraryFolderEntity(
-                    id = albumId,
-                    name = "Before",
-                    segment = "MEDIA",
-                    createdAt = 1L,
-                    updatedAt = 1L,
-                ),
+            folderDao.upsertFolder(
+                id = albumId,
+                name = "Before",
+                segment = "MEDIA",
+                createdAt = 1L,
+                updatedAt = 1L,
+                pendingSync = 0,
+                deleted = false,
             )
             listOf("media-1", "media-2", "media-3").forEach { mediaId ->
                 itemDao.insertItem(

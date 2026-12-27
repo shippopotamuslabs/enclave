@@ -292,7 +292,7 @@ class FakeLibraryItemDao(
     var getItemByIdOverride: LibraryItemEntity? = null
 
     override fun observeItems(segment: String?): Flow<List<LibraryItemEntity>> =
-        flowOf(entities.values.filter { segment == null || it.segment == segment })
+        flowOf(entities.values.filter { !it.deleted && (segment == null || it.segment == segment) })
 
     override fun observeItemsInFolder(
         segment: String,
@@ -300,17 +300,17 @@ class FakeLibraryItemDao(
     ): Flow<List<LibraryItemEntity>> =
         flowOf(
             entities.values.filter {
-                it.segment == segment && ((folderId == null && it.folderId == null) || it.folderId == folderId)
+                !it.deleted && it.segment == segment && ((folderId == null && it.folderId == null) || it.folderId == folderId)
             },
         )
 
     override fun observeDocgenItemsByChatId(chatId: ChatId): Flow<List<LibraryItemEntity>> =
-        flowOf(entities.values.filter { it.sourceKind == "DOCGEN" && it.chatId == chatId })
+        flowOf(entities.values.filter { !it.deleted && it.sourceKind == "DOCGEN" && it.chatId == chatId })
 
     override fun observeDocgenItemsByMessageId(messageId: MessageId): Flow<List<LibraryItemEntity>> =
-        flowOf(entities.values.filter { it.sourceKind == "DOCGEN" && it.messageId == messageId })
+        flowOf(entities.values.filter { !it.deleted && it.sourceKind == "DOCGEN" && it.messageId == messageId })
 
-    override suspend fun getItemById(id: String): LibraryItemEntity? = getItemByIdOverride ?: entities[id]
+    override suspend fun getItemById(id: String): LibraryItemEntity? = getItemByIdOverride ?: entities[id]?.takeIf { !it.deleted }
 
     override suspend fun findBySessionAndContentHash(
         sessionId: String,
@@ -332,11 +332,13 @@ class FakeLibraryItemDao(
         entities[item.id] = item
     }
 
-    override suspend fun getAllActiveIdsBySegment(segment: String): List<String> =
-        entities.values.filter { !it.deleted && it.segment == segment }.map { it.id }
-
-    override suspend fun getAllActiveDocgenIds(): List<String> =
-        entities.values.filter { !it.deleted && it.sourceKind == "DOCGEN" }.map { it.id }
+    override suspend fun getAllActiveIdsBySegmentAndSource(
+        segment: String,
+        sourceKind: String,
+    ): List<String> =
+        entities.values
+            .filter { !it.deleted && it.segment == segment && it.sourceKind == sourceKind }
+            .map { it.id }
 }
 
 /** Recording in-memory [LibraryItemMutationDao] fake. [callLog] may be shared with [FakeLibraryFolderDao] to assert call order. */
@@ -347,7 +349,7 @@ class FakeLibraryItemMutationDao(
     val clearFolderCalls = mutableListOf<Pair<String, Long>>()
     val setPinnedCalls = mutableListOf<Triple<String, String, Pair<Boolean, Long>>>()
     val updateLastOpenedAtCalls = mutableListOf<Pair<String, Long>>()
-    val updateTargetFormatCalls = mutableListOf<Triple<String, MimeType, Long>>()
+    val updateTargetFormatCalls = mutableListOf<Triple<String, MimeType, String>>()
     val softDeleteByIdsCalls = mutableListOf<Pair<List<String>, Long>>()
     val softDeleteDocgenByMessageIdCalls = mutableListOf<Pair<MessageId, Long>>()
     val softDeleteDocgenByChatIdCalls = mutableListOf<Pair<ChatId, Long>>()
@@ -392,10 +394,11 @@ class FakeLibraryItemMutationDao(
     override suspend fun updateTargetFormat(
         itemId: String,
         targetFormat: MimeType,
+        mimeType: String,
         timestamp: Long,
     ) {
         callLog += "updateTargetFormat"
-        updateTargetFormatCalls += Triple(itemId, targetFormat, timestamp)
+        updateTargetFormatCalls += Triple(itemId, targetFormat, mimeType)
     }
 
     override suspend fun softDeleteByIds(
@@ -473,15 +476,25 @@ class FakeLibraryItemSyncDao : LibraryItemSyncDao {
         markSyncedCalls += ids
     }
 
-    override suspend fun getBySyncStatus(syncStatus: String): List<LibraryItemEntity> =
+    override suspend fun getBySyncStatus(
+        syncStatus: String,
+        segment: String,
+        sourceKind: String,
+    ): List<LibraryItemEntity> =
         when (syncStatus) {
             "PENDING_UPLOAD" -> pendingUploadEntities
             "FAILED" -> failedUploadEntities
             "UPLOADED" -> uploadedEntities
             else -> emptyList()
-        }
+        }.filter { !it.deleted && it.segment == segment && it.sourceKind == sourceKind }
 
-    override suspend fun getPendingDeletions(): List<LibraryItemEntity> = pendingDeletionEntities
+    override suspend fun getPendingDeletions(
+        segment: String,
+        sourceKind: String,
+    ): List<LibraryItemEntity> =
+        pendingDeletionEntities.filter {
+            it.deleted && it.segment == segment && it.sourceKind == sourceKind
+        }
 
     override suspend fun markCloudDeleted(id: String) {
         markCloudDeletedCalls += id
@@ -515,22 +528,16 @@ class FakeLibraryFolderDao(
     private val callLog: MutableList<String> = mutableListOf(),
 ) : LibraryFolderDao {
     val entities = linkedMapOf<String, LibraryFolderEntity>()
-    val insertCalls = mutableListOf<LibraryFolderEntity>()
     val upsertCalls = mutableListOf<LibraryFolderEntity>()
+    val updateNameCalls = mutableListOf<Triple<String, String, Long>>()
     val softDeleteCalls = mutableListOf<Pair<String, Long>>()
 
     override fun observeFolders(segment: String?): Flow<List<LibraryFolderEntity>> =
-        flowOf(entities.values.filter { segment == null || it.segment == segment })
+        flowOf(entities.values.filter { !it.deleted && (segment == null || it.segment == segment) })
 
-    override suspend fun getFolderById(id: String): LibraryFolderEntity? = entities[id]
+    override suspend fun getFolderById(id: String): LibraryFolderEntity? = entities[id]?.takeIf { !it.deleted }
 
     override suspend fun existsByIdIncludingDeleted(id: String): Boolean = entities.containsKey(id)
-
-    override suspend fun insertFolder(folder: LibraryFolderEntity) {
-        callLog += "insertFolder"
-        insertCalls += folder
-        entities[folder.id] = folder
-    }
 
     override suspend fun upsertFolder(
         id: String,
@@ -554,6 +561,18 @@ class FakeLibraryFolderDao(
             )
         upsertCalls += entity
         entities[id] = entity
+    }
+
+    override suspend fun updateFolderName(
+        id: String,
+        name: String,
+        timestamp: Long,
+    ): Int {
+        callLog += "updateFolderName"
+        val existing = entities[id]?.takeIf { !it.deleted } ?: return 0
+        updateNameCalls += Triple(id, name, timestamp)
+        entities[id] = existing.copy(name = name, pendingSync = 1, updatedAt = timestamp)
+        return 1
     }
 
     override suspend fun softDeleteById(

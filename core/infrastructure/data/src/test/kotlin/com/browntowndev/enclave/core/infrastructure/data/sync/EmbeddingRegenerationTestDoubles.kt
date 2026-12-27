@@ -26,11 +26,7 @@ import kotlinx.coroutines.flow.flowOf
 import java.util.UUID
 import java.util.concurrent.Executor
 
-/**
- * In-memory [EmbeddingDao] fake (ENC-28). The vec0 virtual-table raw queries cannot
- * run without the sqlite-vec native extension, so they are recorded as no-ops;
- * embedding metadata (a plain Room table in production) is kept in a real map.
- */
+/** In-memory [EmbeddingDao] fake. Vec0 virtual-table raw queries are recorded as no-ops; metadata uses a plain map. */
 class FakeEmbeddingDao : EmbeddingDao {
     val metadata = mutableMapOf<String, EmbeddingEntity>()
 
@@ -69,7 +65,7 @@ class FakeEmbeddingDao : EmbeddingDao {
     }
 }
 
-/** In-memory [LibraryItemDao] fake (ENC-28, migrated ENC-1084), backed by an item map. */
+/** In-memory [LibraryItemDao] fake backed by an item map. */
 class FakeLibraryItemDao : LibraryItemDao {
     val items = mutableMapOf<String, LibraryItemEntity>()
 
@@ -107,14 +103,16 @@ class FakeLibraryItemDao : LibraryItemDao {
         items[item.id] = item
     }
 
-    override suspend fun getAllActiveIdsBySegment(segment: String): List<String> =
-        items.values.filter { it.segment == segment && !it.deleted }.map { it.id }
-
-    override suspend fun getAllActiveDocgenIds(): List<String> =
-        items.values.filter { it.sourceKind == "DOCGEN" && !it.deleted }.map { it.id }
+    override suspend fun getAllActiveIdsBySegmentAndSource(
+        segment: String,
+        sourceKind: String,
+    ): List<String> =
+        items.values
+            .filter { it.segment == segment && it.sourceKind == sourceKind && !it.deleted }
+            .map { it.id }
 }
 
-/** In-memory [ArtifactBlockEmbeddingDao] fake (ENC-1084). */
+/** In-memory [ArtifactBlockEmbeddingDao] fake. */
 class FakeArtifactBlockEmbeddingDao : ArtifactBlockEmbeddingDao {
     /** Raw-query SQL strings passed to the block-embedding writers, in call order. */
     val blockEmbeddingWrites = mutableListOf<String>()

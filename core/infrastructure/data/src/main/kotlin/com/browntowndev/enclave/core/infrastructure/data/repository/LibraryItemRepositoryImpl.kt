@@ -73,7 +73,11 @@ class LibraryItemRepositoryImpl
             folderId: String?,
         ) {
             if (itemIds.isEmpty()) return
-            libraryItemMutationDao.updateFolderForItems(itemIds, folderId, clock.currentTimeMillis())
+            libraryItemMutationDao.updateFolderForItems(
+                itemIds = itemIds,
+                folderId = folderId,
+                timestamp = clock.currentTimeMillis(),
+            )
             syncTrigger.trigger()
         }
 
@@ -82,7 +86,12 @@ class LibraryItemRepositoryImpl
             target: LibraryPinTarget,
             pinned: Boolean,
         ) {
-            libraryItemMutationDao.setPinned(itemId, target.name, pinned, clock.currentTimeMillis())
+            libraryItemMutationDao.setPinned(
+                itemId = itemId,
+                pinTarget = target.name,
+                pinned = pinned,
+                timestamp = clock.currentTimeMillis(),
+            )
             syncTrigger.trigger()
         }
 

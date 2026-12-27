@@ -835,7 +835,7 @@ class FakeLibraryItemStore {
     }
 }
 
-class FakeLibraryItemDao(
+open class FakeLibraryItemDao(
     val store: FakeLibraryItemStore = FakeLibraryItemStore(),
 ) : LibraryItemDao {
     override fun observeItems(segment: String?): Flow<List<LibraryItemEntity>> =
@@ -895,14 +895,12 @@ class FakeLibraryItemDao(
         store.put(item)
     }
 
-    override suspend fun getAllActiveIdsBySegment(segment: String): List<String> =
+    override suspend fun getAllActiveIdsBySegmentAndSource(
+        segment: String,
+        sourceKind: String,
+    ): List<String> =
         store.itemsById.values
-            .filter { !it.deleted && it.segment == segment }
-            .map { it.id }
-
-    override suspend fun getAllActiveDocgenIds(): List<String> =
-        store.itemsById.values
-            .filter { !it.deleted && it.sourceKind == "DOCGEN" }
+            .filter { !it.deleted && it.segment == segment && it.sourceKind == sourceKind }
             .map { it.id }
 }
 
@@ -959,10 +957,19 @@ class FakeLibraryItemMutationDao(
     override suspend fun updateTargetFormat(
         itemId: String,
         targetFormat: MimeType,
+        mimeType: String,
         timestamp: Long,
     ) {
         store.itemsById[itemId]?.let {
-            store.put(it.copy(targetFormat = targetFormat, pendingSync = 1, updatedAt = timestamp))
+            store.put(
+                it.copy(
+                    targetFormat = targetFormat,
+                    mimeType = mimeType,
+                    modifiedAt = timestamp,
+                    pendingSync = 1,
+                    updatedAt = timestamp,
+                ),
+            )
         }
     }
 
@@ -1051,12 +1058,28 @@ class FakeLibraryItemSyncDao(
         }
     }
 
-    override suspend fun getBySyncStatus(syncStatus: String): List<LibraryItemEntity> =
-        store.itemsById.values.filter { it.syncStatus == syncStatus && !it.deleted }
-
-    override suspend fun getPendingDeletions(): List<LibraryItemEntity> =
+    override suspend fun getBySyncStatus(
+        syncStatus: String,
+        segment: String,
+        sourceKind: String,
+    ): List<LibraryItemEntity> =
         store.itemsById.values.filter {
-            it.deleted && it.syncStatus != "DELETED" && it.syncStatus != "LOCAL_ONLY"
+            it.syncStatus == syncStatus &&
+                it.segment == segment &&
+                it.sourceKind == sourceKind &&
+                !it.deleted
+        }
+
+    override suspend fun getPendingDeletions(
+        segment: String,
+        sourceKind: String,
+    ): List<LibraryItemEntity> =
+        store.itemsById.values.filter {
+            it.deleted &&
+                it.segment == segment &&
+                it.sourceKind == sourceKind &&
+                it.syncStatus != "DELETED" &&
+                it.syncStatus != "LOCAL_ONLY"
         }
 
     override suspend fun markCloudDeleted(id: String) {
@@ -1590,8 +1613,6 @@ class FakeLibraryFolderDao : LibraryFolderDao {
 
     override suspend fun existsByIdIncludingDeleted(id: String): Boolean = foldersById.containsKey(id)
 
-    override suspend fun insertFolder(folder: LibraryFolderEntity) = put(folder)
-
     override suspend fun upsertFolder(
         id: String,
         name: String,
@@ -1619,6 +1640,16 @@ class FakeLibraryFolderDao : LibraryFolderDao {
                 deleted = deleted,
             )
         put(next)
+    }
+
+    override suspend fun updateFolderName(
+        id: String,
+        name: String,
+        timestamp: Long,
+    ): Int {
+        val existing = foldersById[id]?.takeUnless { it.deleted } ?: return 0
+        put(existing.copy(name = name, pendingSync = 1, updatedAt = timestamp))
+        return 1
     }
 
     override suspend fun softDeleteById(

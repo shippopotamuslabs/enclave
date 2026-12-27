@@ -10,10 +10,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 
-/**
- * Library folder and item repository bindings (ENC-1084).
- * Split from [DataModelRepositoryModule] to keep each module under Detekt TooManyFunctions.
- */
+/** Hilt bindings for library folder and item repositories. */
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class DataLibraryRepositoryModule {

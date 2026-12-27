@@ -3,9 +3,12 @@ package com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handl
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryFolderEntity
 import com.browntowndev.enclave.core.infrastructure.data.remote.EntitySyncAdapter
 import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
+import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.DecryptedFirestoreField
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncContext
-import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.getEncryptedFieldForRoom
+import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.getDecryptedFirestoreField
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.reencryptForFirestore
+import com.browntowndev.enclave.core.infrastructure.data.security.LibraryLegacyAadRegistry
+import com.browntowndev.enclave.core.infrastructure.data.security.RoomFieldBinding
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
 import com.google.firebase.firestore.DocumentSnapshot
 
@@ -37,28 +40,33 @@ internal class StudioAlbumSyncHandler(
             "name" to
                 local.name.reencryptForFirestore(
                     ctx = ctx,
-                    roomOwner = "LibraryFolderEntity",
-                    roomField = "name",
-                    legacyRoomRefs = listOf("StudioAlbumEntity" to "name"),
+                    binding = RoomFieldBinding(LibraryLegacyAadRegistry.FOLDER_OWNER, "name", local.id),
                     collectionPath = collectionPath,
-                    entityId = local.id,
                     firestoreSnakeField = "name",
                 ),
             "updated_at" to local.updatedAt,
             "deleted" to local.deleted,
         )
 
-    override fun fromFirestore(doc: DocumentSnapshot): LibraryFolderEntity {
+    override fun fromFirestore(doc: DocumentSnapshot): LibraryFolderEntity? {
+        val name =
+            when (val field = doc.getDecryptedFirestoreField(ctx, "name")) {
+                is DecryptedFirestoreField.Value -> field.plaintext
+                DecryptedFirestoreField.Absent -> ""
+                DecryptedFirestoreField.Failed -> return null
+            }
         val updatedAt = doc.getLong("updated_at") ?: 0L
-        return LibraryFolderEntity(
-            id = doc.id,
-            name = doc.getEncryptedFieldForRoom(ctx, "name", "LibraryFolderEntity", "name") ?: "",
-            segment = "MEDIA",
-            createdAt = updatedAt,
-            updatedAt = updatedAt,
-            deleted = doc.getBoolean("deleted") ?: false,
-            pendingSync = 0,
-        )
+        val plain =
+            LibraryFolderEntity(
+                id = doc.id,
+                name = name,
+                segment = "MEDIA",
+                createdAt = updatedAt,
+                updatedAt = updatedAt,
+                deleted = doc.getBoolean("deleted") ?: false,
+                pendingSync = 0,
+            )
+        return SensitiveEntityFieldEncryptors.encrypt(plain, ctx.sensitiveSelfHealer)
     }
 
     override suspend fun upsertLocal(

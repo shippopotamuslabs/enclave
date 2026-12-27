@@ -9,8 +9,8 @@ import com.browntowndev.enclave.core.infrastructure.data.local.EmbeddingEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MemoriesDao
 import com.browntowndev.enclave.core.infrastructure.data.local.dao.message.MessageDao
-import com.browntowndev.enclave.core.infrastructure.data.security.PersistenceBoundary
-import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveFieldRef
+import com.browntowndev.enclave.core.infrastructure.data.security.LibraryLegacyAadRegistry
+import com.browntowndev.enclave.core.infrastructure.data.security.RoomFieldBinding
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.util.ArtifactBlockUtil
@@ -22,7 +22,7 @@ import java.nio.ByteOrder
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** [EmbeddingRegenerationStorePort] adapter over Room DAOs (ENC-522, migrated ENC-1084). */
+/** [EmbeddingRegenerationStorePort] adapter backed by Room DAOs. */
 @Singleton
 class EmbeddingRegenerationStoreAdapter
     // Hilt DI constructor: each parameter is a distinct DAO/port dependency.
@@ -45,7 +45,8 @@ class EmbeddingRegenerationStoreAdapter
 
         override suspend fun allMemoryIds(): List<String> = memoriesDao.getAllIds()
 
-        override suspend fun allDocumentIds(): List<String> = libraryItemDao.getAllActiveDocgenIds()
+        override suspend fun allDocumentIds(): List<String> =
+            libraryItemDao.getAllActiveIdsBySegmentAndSource(segment = "DOCUMENTS", sourceKind = "DOCGEN")
 
         override suspend fun embeddingHash(entityId: String): String? = embeddingDao.getEmbeddingMetadata(entityId)?.contentHash
 
@@ -81,10 +82,9 @@ class EmbeddingRegenerationStoreAdapter
             val entity = libraryItemDao.getItemById(id) ?: return null
             val rawJson = entity.documentJson ?: return null
             val jsonText =
-                healer.decryptForReadWithLegacyFallback(
-                    ref = SensitiveFieldRef("LibraryItemEntity", "documentJson", PersistenceBoundary.ROOM),
-                    legacyRefs = listOf(SensitiveFieldRef("DocumentEntity", "json", PersistenceBoundary.ROOM)),
-                    entityId = id,
+                LibraryLegacyAadRegistry.decryptField(
+                    healer = healer,
+                    binding = RoomFieldBinding(LibraryLegacyAadRegistry.ITEM_OWNER, "documentJson", id),
                     value = rawJson,
                 ) ?: return null
             val doc = json.parseToJsonElement(jsonText) as JsonObject

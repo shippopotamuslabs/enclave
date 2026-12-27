@@ -70,7 +70,7 @@ class DocumentDaoSyncClaimTest : InMemoryEnclaveDatabaseTest() {
 
             // Claim for upload, then a newer edit lands while the upload is in flight.
             libraryItemSyncDao.claimPendingBySegmentAndSource("DOCUMENTS", "DOCGEN")
-            libraryItemMutationDao.updateTargetFormat(documentId, MimeType.PDF)
+            libraryItemMutationDao.updateTargetFormat(documentId, MimeType.PDF, MimeType.PDF.value)
 
             // Acknowledging the older upload must not clear the newer edit.
             libraryItemSyncDao.markSynced(listOf(documentId))

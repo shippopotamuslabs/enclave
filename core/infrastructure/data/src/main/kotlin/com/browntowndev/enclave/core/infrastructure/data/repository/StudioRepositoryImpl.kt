@@ -269,7 +269,7 @@ class StudioRepositoryImpl
         override suspend fun deleteAllMedia() {
             val purgeCutoffMillis = System.currentTimeMillis()
             transactionProvider.runInTransaction {
-                cleanupDao.deleteLibraryItemsBySegment("MEDIA")
+                cleanupDao.deleteLibraryItemsBySourceKind("STUDIO_MEDIA")
                 cleanupDao.deleteLibraryFoldersBySegment("MEDIA")
             }
             syncTrigger.triggerCloudMediaPurge(purgeCutoffMillis)
@@ -280,7 +280,7 @@ class StudioRepositoryImpl
             val out =
                 libraryItemDao
                     .getItemById(id)
-                    ?.takeIf { it.segment == "MEDIA" }
+                    ?.takeIf { it.segment == "MEDIA" && it.sourceKind == "STUDIO_MEDIA" }
                     ?.toStudioMediaDomain(repairs)
             readRepairApplier.apply(repairs)
             return out
@@ -290,8 +290,7 @@ class StudioRepositoryImpl
             val repairs = mutableListOf<SensitiveRoomReadRepair>()
             val out =
                 libraryItemSyncDao
-                    .getBySyncStatus("UPLOADED")
-                    .filter { it.segment == "MEDIA" }
+                    .getBySyncStatus(syncStatus = "UPLOADED", segment = "MEDIA", sourceKind = "STUDIO_MEDIA")
                     .map { it.toStudioMediaDomain(repairs) }
                     .filter { asset -> !asset.remoteUrl.isNullOrBlank() && !localFileExists(asset.localUri) }
             readRepairApplier.apply(repairs)

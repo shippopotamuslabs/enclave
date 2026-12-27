@@ -1,8 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.local
 
 import androidx.room.Dao
-import androidx.room.Insert
-import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
 
@@ -16,9 +14,6 @@ interface LibraryFolderDao {
 
     @Query("SELECT EXISTS(SELECT 1 FROM library_folders WHERE id = :id)")
     suspend fun existsByIdIncludingDeleted(id: String): Boolean
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertFolder(folder: LibraryFolderEntity)
 
     /**
      * Upserts a folder without triggering `ON DELETE SET NULL` on child `library_items.folder_id`
@@ -36,6 +31,7 @@ interface LibraryFolderDao {
             deleted = excluded.deleted
         """,
     )
+    // Room @Query upsert binds all table columns directly without introducing a wrapper type.
     @Suppress("LongParameterList")
     suspend fun upsertFolder(
         id: String,
@@ -46,6 +42,19 @@ interface LibraryFolderDao {
         pendingSync: Int,
         deleted: Boolean,
     )
+
+    @Query(
+        """
+        UPDATE library_folders
+        SET name = :name, pending_sync = 1, updated_at = :timestamp
+        WHERE id = :id AND deleted = 0
+        """,
+    )
+    suspend fun updateFolderName(
+        id: String,
+        name: String,
+        timestamp: Long = System.currentTimeMillis(),
+    ): Int
 
     @Query("UPDATE library_folders SET deleted = 1, pending_sync = 1, updated_at = :timestamp WHERE id = :id")
     suspend fun softDeleteById(

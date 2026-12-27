@@ -18,6 +18,7 @@ import com.browntowndev.enclave.core.infrastructure.data.FakeFirestoreSyncPlaceh
 import com.browntowndev.enclave.core.infrastructure.data.FakeLibraryFolderDao
 import com.browntowndev.enclave.core.infrastructure.data.FakeLibraryItemDao
 import com.browntowndev.enclave.core.infrastructure.data.FakeLibraryItemMutationDao
+import com.browntowndev.enclave.core.infrastructure.data.FakeLibraryItemStore
 import com.browntowndev.enclave.core.infrastructure.data.FakeLibraryItemSyncDao
 import com.browntowndev.enclave.core.infrastructure.data.FakeLiveVoiceProviderDao
 import com.browntowndev.enclave.core.infrastructure.data.FakeLocalModelConfigurationsDao
@@ -209,8 +210,10 @@ internal fun createTestFirestoreDataSource(
     defaultModelsDao: DefaultModelsDao = FakeDefaultModelsDao(),
     utilityModelsDao: UtilityModelsDao = FakeUtilityModelsDao(),
     libraryItemDao: LibraryItemDao = FakeLibraryItemDao(),
-    libraryItemMutationDao: LibraryItemMutationDao = FakeLibraryItemMutationDao(),
-    libraryItemSyncDao: LibraryItemSyncDao = FakeLibraryItemSyncDao(),
+    libraryItemMutationDao: LibraryItemMutationDao =
+        FakeLibraryItemMutationDao((libraryItemDao as? FakeLibraryItemDao)?.store ?: FakeLibraryItemStore()),
+    libraryItemSyncDao: LibraryItemSyncDao =
+        FakeLibraryItemSyncDao((libraryItemDao as? FakeLibraryItemDao)?.store ?: FakeLibraryItemStore()),
     libraryFolderDao: LibraryFolderDao = FakeLibraryFolderDao(),
     messageFileDao: MessageFileDao = FakeMessageFileDao(),
     messageVisionAnalysisDao: MessageVisionAnalysisDao = FakeMessageVisionAnalysisDao(),
@@ -323,9 +326,6 @@ internal fun createTestFirestoreDataSource(
                     messageTranscriptSegmentDao = messageTranscriptSegmentDao,
                     messageInferenceTelemetryDao = messageInferenceTelemetryDao,
                     webSearchSourceDao = webSearchSourceDao,
-                    libraryItemDao = libraryItemDao,
-                    libraryItemMutationDao = libraryItemMutationDao,
-                    libraryItemSyncDao = libraryItemSyncDao,
                     embeddingDao = embeddingDao,
                     firestoreSyncPlaceholderDao = firestoreSyncPlaceholderDao,
                 ),
@@ -473,8 +473,10 @@ internal fun testFirestoreSyncDaos(
     localModelConfigurationsDao: LocalModelConfigurationsDao = FakeLocalModelConfigurationsDao(),
     defaultModelsDao: DefaultModelsDao = FakeDefaultModelsDao(),
     libraryItemDao: LibraryItemDao = FakeLibraryItemDao(),
-    libraryItemMutationDao: LibraryItemMutationDao = FakeLibraryItemMutationDao(),
-    libraryItemSyncDao: LibraryItemSyncDao = FakeLibraryItemSyncDao(),
+    libraryItemMutationDao: LibraryItemMutationDao =
+        FakeLibraryItemMutationDao((libraryItemDao as? FakeLibraryItemDao)?.store ?: FakeLibraryItemStore()),
+    libraryItemSyncDao: LibraryItemSyncDao =
+        FakeLibraryItemSyncDao((libraryItemDao as? FakeLibraryItemDao)?.store ?: FakeLibraryItemStore()),
     libraryFolderDao: LibraryFolderDao = FakeLibraryFolderDao(),
     messageFileDao: MessageFileDao = FakeMessageFileDao(),
     messageVisionAnalysisDao: MessageVisionAnalysisDao = FakeMessageVisionAnalysisDao(),
@@ -494,9 +496,6 @@ internal fun testFirestoreSyncDaos(
                 messageTranscriptSegmentDao = messageTranscriptSegmentDao,
                 messageInferenceTelemetryDao = messageInferenceTelemetryDao,
                 webSearchSourceDao = webSearchSourceDao,
-                libraryItemDao = libraryItemDao,
-                libraryItemMutationDao = libraryItemMutationDao,
-                libraryItemSyncDao = libraryItemSyncDao,
                 embeddingDao = embeddingDao,
                 firestoreSyncPlaceholderDao = firestoreSyncPlaceholderDao,
             ),

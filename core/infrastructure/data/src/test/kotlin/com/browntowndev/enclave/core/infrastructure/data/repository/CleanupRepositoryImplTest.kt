@@ -352,14 +352,30 @@ class CleanupRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
                     mimeType = "application/json",
                     segment = "DOCUMENTS",
                     sourceKind = "DOCGEN",
+                    syncStatus = "UPLOADED",
                     messageId = MessageId("msg-1"),
                     documentJson = "{}",
+                ),
+            )
+            database.libraryItemDao().insertItem(
+                LibraryItemEntity(
+                    id = "cac-1",
+                    title = "CAC Doc",
+                    mimeType = "text/html",
+                    segment = "DOCUMENTS",
+                    sourceKind = "CAC",
+                    sessionId = "sess-1",
                 ),
             )
 
             cleanupRepository.deleteAllArtifacts()
 
             assertNull(database.libraryItemDao().getItemById("doc-1"))
+            // Hard-delete leaves no tombstone row in SQLite that sync could re-upload.
+            assertTrue(
+                database.libraryItemSyncDao().getPendingDeletions(segment = "DOCUMENTS", sourceKind = "DOCGEN").isEmpty(),
+            )
+            assertEquals("cac-1", database.libraryItemDao().getItemById("cac-1")?.id)
             assertEquals(1, syncTrigger.triggerCloudArtifactsPurgeCalls)
             // Neither clearUserData nor clearUserContent ran: the chat survives.
             assertEquals(

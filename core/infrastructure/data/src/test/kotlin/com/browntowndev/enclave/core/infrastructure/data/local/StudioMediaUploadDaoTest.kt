@@ -24,8 +24,14 @@ class StudioMediaUploadDaoTest : InMemoryEnclaveDatabaseTest() {
     }
 
     private suspend fun insertAlbum(albumId: String) {
-        database.libraryFolderDao().insertFolder(
-            LibraryFolderEntity(id = albumId, name = "Test Album", segment = "MEDIA"),
+        database.libraryFolderDao().upsertFolder(
+            id = albumId,
+            name = "Test Album",
+            segment = "MEDIA",
+            createdAt = 1L,
+            updatedAt = 1L,
+            pendingSync = 0,
+            deleted = false,
         )
     }
 

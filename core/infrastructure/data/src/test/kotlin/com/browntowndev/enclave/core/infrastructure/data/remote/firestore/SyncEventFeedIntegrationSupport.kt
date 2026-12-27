@@ -159,9 +159,6 @@ internal fun buildTestSyncContext(
                         messageTranscriptSegmentDao = FakeMessageTranscriptSegmentDao(),
                         messageInferenceTelemetryDao = FakeMessageInferenceTelemetryDao(),
                         webSearchSourceDao = recordingDao<WebSearchSourceDao>().dao,
-                        libraryItemDao = libraryItemDao,
-                        libraryItemMutationDao = libraryItemMutationDao,
-                        libraryItemSyncDao = libraryItemSyncDao,
                         embeddingDao = recordingDao<EmbeddingDao>().dao,
                         firestoreSyncPlaceholderDao = FakeFirestoreSyncPlaceholderDao(),
                     ),
@@ -227,7 +224,9 @@ internal class HandlerBackedSyncLocalStore(
                 } ?: UpsertLocalOutcome.Applied
             "studio_gallery" ->
                 studioMediaHandler?.let { handler ->
-                    handler.upsertLocal(handler.fromFirestore(snapshot), snapshot, overwrite = true)
+                    handler.fromFirestore(snapshot)?.let { entity ->
+                        handler.upsertLocal(entity, snapshot, overwrite = true)
+                    } ?: UpsertLocalOutcome.DecodeFailed("StudioMediaSyncHandler.fromFirestore returned null")
                 } ?: UpsertLocalOutcome.Applied
             else -> UpsertLocalOutcome.Applied
         }
@@ -337,11 +336,13 @@ internal class RecordingEventFeedLibraryItemDao : LibraryItemDao {
         entities[item.id] = item
     }
 
-    override suspend fun getAllActiveIdsBySegment(segment: String): List<String> =
-        entities.values.filter { it.segment == segment && !it.deleted }.map { it.id }
-
-    override suspend fun getAllActiveDocgenIds(): List<String> =
-        entities.values.filter { it.sourceKind == "DOCGEN" && !it.deleted }.map { it.id }
+    override suspend fun getAllActiveIdsBySegmentAndSource(
+        segment: String,
+        sourceKind: String,
+    ): List<String> =
+        entities.values
+            .filter { it.segment == segment && it.sourceKind == sourceKind && !it.deleted }
+            .map { it.id }
 }
 
 /** The recorded inserts of [RecordingEventFeedLibraryItemDao]. */

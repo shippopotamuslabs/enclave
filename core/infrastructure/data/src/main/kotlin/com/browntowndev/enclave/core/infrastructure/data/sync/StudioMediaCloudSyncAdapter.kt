@@ -6,9 +6,9 @@ import com.browntowndev.enclave.application.port.repository.PendingStudioMediaUp
 import com.browntowndev.enclave.application.port.repository.StudioMediaCloudSyncPort
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemSyncDao
-import com.browntowndev.enclave.core.infrastructure.data.security.AadContext
 import com.browntowndev.enclave.core.infrastructure.data.security.EncryptedMediaFileStore
-import com.browntowndev.enclave.core.infrastructure.data.security.LocalDataEncryptionService
+import com.browntowndev.enclave.core.infrastructure.data.security.LibraryLegacyAadRegistry
+import com.browntowndev.enclave.core.infrastructure.data.security.RoomFieldBinding
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -16,23 +16,24 @@ import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** [StudioMediaCloudSyncPort] adapter over Room + local encryption (ENC-522, migrated ENC-1084). */
+/** [StudioMediaCloudSyncPort] adapter backed by Room and local encryption. */
 @Singleton
 class StudioMediaCloudSyncAdapter
     @Inject
     constructor(
         @ApplicationContext private val context: Context,
         private val libraryItemSyncDao: LibraryItemSyncDao,
-        private val localEncryption: LocalDataEncryptionService,
         private val mediaStore: EncryptedMediaFileStore,
         private val healer: SensitivePersistenceSelfHealer,
     ) : StudioMediaCloudSyncPort {
         override suspend fun pendingUploads(): List<PendingStudioMediaUpload> {
-            val pending = libraryItemSyncDao.getBySyncStatus("PENDING_UPLOAD").filter { it.segment == "MEDIA" }.map { decrypt(it) }
+            val pending =
+                libraryItemSyncDao
+                    .getBySyncStatus(syncStatus = "PENDING_UPLOAD", segment = "MEDIA", sourceKind = "STUDIO_MEDIA")
+                    .map { decrypt(it) }
             val recovered =
                 libraryItemSyncDao
-                    .getBySyncStatus("FAILED")
-                    .filter { it.segment == "MEDIA" }
+                    .getBySyncStatus(syncStatus = "FAILED", segment = "MEDIA", sourceKind = "STUDIO_MEDIA")
                     .map { decrypt(it) }
                     .filter { hasLocalBytes(it.localUri) }
             return (pending + recovered).map { item ->
@@ -54,7 +55,9 @@ class StudioMediaCloudSyncAdapter
             }
 
         override suspend fun pendingDeletionIds(): List<String> =
-            libraryItemSyncDao.getPendingDeletions().filter { it.segment == "MEDIA" }.map { it.id }
+            libraryItemSyncDao
+                .getPendingDeletions(segment = "MEDIA", sourceKind = "STUDIO_MEDIA")
+                .map { it.id }
 
         override suspend fun readLocalMediaBytes(mediaUri: String): ByteArray? =
             if (mediaUri.startsWith("content://")) {
@@ -79,26 +82,26 @@ class StudioMediaCloudSyncAdapter
             id: String,
             plainUrl: String,
         ) {
-            libraryItemSyncDao.updateStagingUrl(
-                id,
-                localEncryption.encryptString(
-                    plainUrl,
-                    AadContext("LibraryItemEntity", "stagingRemoteUrl", id).toBytes(),
-                ),
-            )
+            val encrypted =
+                LibraryLegacyAadRegistry.encryptField(
+                    healer = healer,
+                    binding = RoomFieldBinding(LibraryLegacyAadRegistry.ITEM_OWNER, "stagingRemoteUrl", id),
+                    value = plainUrl,
+                )
+            libraryItemSyncDao.updateStagingUrl(id, encrypted)
         }
 
         override suspend fun markUploaded(
             id: String,
             plainRemoteUrl: String,
         ) {
-            libraryItemSyncDao.markUploaded(
-                id,
-                localEncryption.encryptString(
-                    plainRemoteUrl,
-                    AadContext("LibraryItemEntity", "remoteUrl", id).toBytes(),
-                ),
-            )
+            val encrypted =
+                LibraryLegacyAadRegistry.encryptField(
+                    healer = healer,
+                    binding = RoomFieldBinding(LibraryLegacyAadRegistry.ITEM_OWNER, "remoteUrl", id),
+                    value = plainRemoteUrl,
+                ) ?: plainRemoteUrl
+            libraryItemSyncDao.markUploaded(id, encrypted)
         }
 
         override suspend fun markCloudDeleted(id: String) {

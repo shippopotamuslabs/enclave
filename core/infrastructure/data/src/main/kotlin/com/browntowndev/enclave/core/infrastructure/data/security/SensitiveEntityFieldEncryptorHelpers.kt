@@ -51,37 +51,3 @@ internal fun SensitivePersistenceSelfHealer.decryptNullable(
         value = value,
         readRepairs = readRepairs,
     )
-
-@Suppress("LongParameterList")
-internal fun SensitivePersistenceSelfHealer.decryptWithLegacy(
-    owner: String,
-    field: String,
-    entityId: String,
-    value: String,
-    legacyOwnersAndFields: List<Pair<String, String>>,
-    readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
-): String =
-    decryptForReadWithLegacyFallback(
-        ref = SensitiveFieldRef(owner, field, PersistenceBoundary.ROOM),
-        legacyRefs = legacyOwnersAndFields.map { (o, f) -> SensitiveFieldRef(o, f, PersistenceBoundary.ROOM) },
-        entityId = entityId,
-        value = value,
-        readRepairs = readRepairs,
-    ) ?: ""
-
-@Suppress("LongParameterList")
-internal fun SensitivePersistenceSelfHealer.decryptNullableWithLegacy(
-    owner: String,
-    field: String,
-    entityId: String,
-    value: String?,
-    legacyOwnersAndFields: List<Pair<String, String>>,
-    readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
-): String? =
-    decryptForReadWithLegacyFallback(
-        ref = SensitiveFieldRef(owner, field, PersistenceBoundary.ROOM),
-        legacyRefs = legacyOwnersAndFields.map { (o, f) -> SensitiveFieldRef(o, f, PersistenceBoundary.ROOM) },
-        entityId = entityId,
-        value = value,
-        readRepairs = readRepairs,
-    )

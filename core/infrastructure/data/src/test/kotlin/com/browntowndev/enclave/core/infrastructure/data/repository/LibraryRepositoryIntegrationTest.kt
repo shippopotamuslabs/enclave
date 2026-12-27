@@ -4,13 +4,14 @@ import app.cash.turbine.test
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.local.InMemoryEnclaveDatabaseExtension
 import com.browntowndev.enclave.core.infrastructure.data.local.InMemoryEnclaveDatabaseTest
-import com.browntowndev.enclave.core.infrastructure.data.local.LibraryFolderEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
+import com.browntowndev.enclave.core.infrastructure.data.local.messageDao
 import com.browntowndev.enclave.core.infrastructure.data.security.AadContext
 import com.browntowndev.enclave.core.infrastructure.data.security.LocalDataEncryptionService
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceLockedException
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveRoomReadRepair
+import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveRoomReadRepairApplier
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveRoomRepairSink
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTransactionProvider
@@ -149,14 +150,14 @@ class LibraryRepositoryIntegrationTest : InMemoryEnclaveDatabaseTest() {
     fun legacyAadRows_decryptAndEmitRoomReadRepairsToNewAad() =
         runTest {
             val folderId = "legacy-album-1"
-            database.libraryFolderDao().insertFolder(
-                LibraryFolderEntity(
-                    id = folderId,
-                    name = encryption.encryptString("Vacation", AadContext("StudioAlbumEntity", "name", folderId).toBytes()),
-                    segment = "MEDIA",
-                    createdAt = 1_000L,
-                    updatedAt = 1_000L,
-                ),
+            database.libraryFolderDao().upsertFolder(
+                id = folderId,
+                name = encryption.encryptString("Vacation", AadContext("StudioAlbumEntity", "name", folderId).toBytes()),
+                segment = "MEDIA",
+                createdAt = 1_000L,
+                updatedAt = 1_000L,
+                pendingSync = 0,
+                deleted = false,
             )
             val mediaId = "legacy-media-1"
             database.libraryItemDao().insertItem(
@@ -173,6 +174,7 @@ class LibraryRepositoryIntegrationTest : InMemoryEnclaveDatabaseTest() {
                     createdAt = 1_000L,
                     modifiedAt = 1_000L,
                     updatedAt = 1_000L,
+                    pendingSync = 0,
                 ),
             )
             val docId = "legacy-doc-1"
@@ -188,6 +190,7 @@ class LibraryRepositoryIntegrationTest : InMemoryEnclaveDatabaseTest() {
                     createdAt = 1_000L,
                     modifiedAt = 1_000L,
                     updatedAt = 1_000L,
+                    pendingSync = 0,
                 ),
             )
 
@@ -203,6 +206,7 @@ class LibraryRepositoryIntegrationTest : InMemoryEnclaveDatabaseTest() {
             assertTrue(recordedRepairs.any { it.ref.owner == "LibraryFolderEntity" && it.ref.field == "name" && it.entityId == folderId })
             assertTrue(recordedRepairs.any { it.ref.owner == "LibraryItemEntity" && it.ref.field == "localUri" && it.entityId == mediaId })
             assertTrue(recordedRepairs.any { it.ref.owner == "LibraryItemEntity" && it.ref.field == "documentJson" && it.entityId == docId })
+            assertTrue(recordedRepairs.all { !it.markForSync }, "Expected legacy AAD repairs not to re-mark rows for sync")
 
             // Verify repaired envelopes now decrypt strictly under the new primary AAD.
             val repairedDocJson =
@@ -214,7 +218,81 @@ class LibraryRepositoryIntegrationTest : InMemoryEnclaveDatabaseTest() {
                     AadContext("LibraryItemEntity", "documentJson", docId).toBytes(),
                 ),
             )
+
+            // Apply through real applier and confirm pendingSync/updatedAt are preserved.
+            realReadRepairApplier().apply(recordedRepairs)
+            assertEquals(0, database.libraryFolderDao().getFolderById(folderId)?.pendingSync)
+            assertEquals(1_000L, database.libraryFolderDao().getFolderById(folderId)?.updatedAt)
+            assertEquals(0, database.libraryItemDao().getItemById(mediaId)?.pendingSync)
+            assertEquals(1_000L, database.libraryItemDao().getItemById(mediaId)?.updatedAt)
+            assertEquals(0, database.libraryItemDao().getItemById(docId)?.pendingSync)
+            assertEquals(1_000L, database.libraryItemDao().getItemById(docId)?.updatedAt)
         }
+
+    @Test
+    fun itemMoveDeleteObserveAndUpsertPreserveStagingRemoteUrl() =
+        runTest {
+            val folder = folderRepository.createFolder("Projects", LibrarySegment.DOCUMENTS)
+            val docId = "doc-stage"
+            val stagingCipher =
+                encryption.encryptString(
+                    "https://staging.example/doc-stage",
+                    AadContext("LibraryItemEntity", "stagingRemoteUrl", docId).toBytes(),
+                )
+            database.libraryItemDao().insertItem(
+                LibraryItemEntity(
+                    id = docId,
+                    title = encryption.encryptString("Initial", AadContext("LibraryItemEntity", "title", docId).toBytes()),
+                    mimeType = "application/pdf",
+                    segment = "DOCUMENTS",
+                    sourceKind = "DOCGEN",
+                    stagingRemoteUrl = stagingCipher,
+                    createdAt = 1_000L,
+                    modifiedAt = 1_000L,
+                    updatedAt = 1_000L,
+                ),
+            )
+
+            itemRepository.upsertItem(
+                sampleItem(docId, LibrarySegment.DOCUMENTS, LibrarySourceKind.DOCGEN, folderId = null),
+            )
+            assertEquals(stagingCipher, database.libraryItemDao().getItemById(docId)?.stagingRemoteUrl)
+
+            itemRepository.moveItemsToFolder(listOf(docId), folder.id)
+            itemRepository.observeItemsInFolder(LibrarySegment.DOCUMENTS, folder.id).test {
+                assertEquals(listOf(docId), awaitItem().map { it.id })
+                cancelAndIgnoreRemainingEvents()
+            }
+
+            itemRepository.upsertItem(sampleItem("m-all", LibrarySegment.MEDIA, LibrarySourceKind.STUDIO_MEDIA))
+            itemRepository.observeAllItems().test {
+                assertEquals(setOf(docId, "m-all"), awaitItem().map { it.id }.toSet())
+                cancelAndIgnoreRemainingEvents()
+            }
+
+            itemRepository.deleteItems(listOf(docId))
+            assertNull(itemRepository.getItemById(docId))
+        }
+
+    private fun realReadRepairApplier(): SensitiveRoomReadRepairApplier =
+        SensitiveRoomReadRepairApplier(
+            chatDao = database.chatDao(),
+            messageDao = database.messageDao(),
+            messageFileDao = database.messageFileDao(),
+            chatSummaryDao = database.chatSummaryDao(),
+            memoriesDao = database.memoriesDao(),
+            messageVisionAnalysisDao = database.messageVisionAnalysisDao(),
+            webSearchSourceDao = database.webSearchSourceDao(),
+            messageTranscriptSegmentDao = database.messageTranscriptSegmentDao(),
+            libraryItemDao = database.libraryItemDao(),
+            apiCredentialsDao = database.apiCredentialsDao(),
+            apiModelConfigurationsDao = database.apiModelConfigurationsDao(),
+            localModelConfigurationsDao = database.localModelConfigurationsDao(),
+            ttsProviderDao = database.ttsProviderDao(),
+            mediaProviderDao = database.mediaProviderDao(),
+            libraryFolderDao = database.libraryFolderDao(),
+            database = database,
+        )
 
     @Test
     fun readWhenVaultLocked_failsClosed() =

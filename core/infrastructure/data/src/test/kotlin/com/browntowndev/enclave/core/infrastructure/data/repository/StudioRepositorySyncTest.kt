@@ -98,7 +98,7 @@ class StudioRepositorySyncTest {
         runTest {
             repository.createAlbum("New Album")
 
-            assertEquals(1, libraryFolderDao.insertCalls.single().pendingSync)
+            assertEquals(1, libraryFolderDao.upsertCalls.single().pendingSync)
             assertEquals(1, syncTrigger.triggerCalls)
         }
 

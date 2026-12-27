@@ -415,7 +415,15 @@ class ArtifactSyncIntegrationTest {
                     updatedAt = System.currentTimeMillis(),
                     deleted = false,
                 )
-            database.libraryFolderDao().insertFolder(entity)
+            database.libraryFolderDao().upsertFolder(
+                id = entity.id,
+                name = entity.name,
+                segment = entity.segment,
+                createdAt = entity.createdAt,
+                updatedAt = entity.updatedAt,
+                pendingSync = entity.pendingSync,
+                deleted = entity.deleted,
+            )
 
             dataSource.syncPendingChanges()
 

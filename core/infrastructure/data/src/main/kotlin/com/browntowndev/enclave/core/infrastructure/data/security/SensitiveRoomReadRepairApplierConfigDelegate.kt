@@ -3,6 +3,7 @@ import com.browntowndev.enclave.core.infrastructure.data.local.ApiModelConfigura
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryFolderDao
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemDao
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.LocalModelConfigurationsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MediaProviderDao
 import com.browntowndev.enclave.core.infrastructure.data.local.TtsProviderDao
@@ -100,46 +101,47 @@ internal class SensitiveRoomReadRepairApplierConfigDelegate(
     suspend fun applyLibraryFolder(
         entityId: String,
         fields: Map<String, String>,
+        markForSync: Boolean = true,
     ) {
         val row = libraryFolderDao.getFolderById(entityId) ?: return
         val name = fields["name"] ?: return
-        val ts = System.currentTimeMillis()
-        libraryFolderDao.upsertFolder(
-            id = row.id,
-            name = name,
-            segment = row.segment,
-            createdAt = row.createdAt,
-            updatedAt = ts,
-            pendingSync = 1,
-            deleted = row.deleted,
-        )
+        if (markForSync) {
+            libraryFolderDao.updateFolderName(
+                id = row.id,
+                name = name,
+                timestamp = System.currentTimeMillis(),
+            )
+        } else {
+            libraryFolderDao.upsertFolder(
+                id = row.id,
+                name = name,
+                segment = row.segment,
+                createdAt = row.createdAt,
+                updatedAt = row.updatedAt,
+                pendingSync = row.pendingSync,
+                deleted = row.deleted,
+            )
+        }
     }
 
-    @Suppress("CyclomaticComplexMethod")
     suspend fun applyLibraryItem(
         entityId: String,
         fields: Map<String, String>,
+        markForSync: Boolean = true,
     ) {
         val row = libraryItemDao.getItemById(entityId) ?: return
-        val ts = System.currentTimeMillis()
-        var e = row
-        for ((field, enc) in fields) {
-            e =
-                when (field) {
-                    "title" -> e.copy(title = enc, pendingSync = 1, updatedAt = ts)
-                    "localUri" -> e.copy(localUri = enc, pendingSync = 1, updatedAt = ts)
-                    "previewUri" -> e.copy(previewUri = enc, pendingSync = 1, updatedAt = ts)
-                    "remoteUrl" -> e.copy(remoteUrl = enc, pendingSync = 1, updatedAt = ts)
-                    "remotePreviewUrl" -> e.copy(remotePreviewUrl = enc, pendingSync = 1, updatedAt = ts)
-                    "stagingRemoteUrl" -> e.copy(stagingRemoteUrl = enc, pendingSync = 1, updatedAt = ts)
-                    "prompt" -> e.copy(prompt = enc, pendingSync = 1, updatedAt = ts)
-                    "documentJson" -> e.copy(documentJson = enc, pendingSync = 1, updatedAt = ts)
-                    "author" -> e.copy(author = enc, pendingSync = 1, updatedAt = ts)
-                    "extractedText" -> e.copy(extractedText = enc, pendingSync = 1, updatedAt = ts)
-                    else -> e
-                }
-        }
-        libraryItemDao.updateItem(e)
+        val updated =
+            applyLibraryItemDocumentFields(
+                applyLibraryItemMediaFields(row, fields),
+                fields,
+            )
+        val persisted =
+            if (markForSync) {
+                updated.copy(pendingSync = 1, updatedAt = System.currentTimeMillis())
+            } else {
+                updated
+            }
+        libraryItemDao.updateItem(persisted)
     }
 
     suspend fun applyProfileCorpusConversation(
@@ -192,4 +194,42 @@ internal class SensitiveRoomReadRepairApplierConfigDelegate(
         if (content == row.inferenceContent) return
         dao.insertOrUpdate(row.copy(inferenceContent = content))
     }
+}
+
+private fun applyLibraryItemMediaFields(
+    row: LibraryItemEntity,
+    fields: Map<String, String>,
+): LibraryItemEntity {
+    var e = row
+    for ((field, enc) in fields) {
+        e =
+            when (field) {
+                "title" -> e.copy(title = enc)
+                "localUri" -> e.copy(localUri = enc)
+                "previewUri" -> e.copy(previewUri = enc)
+                "remoteUrl" -> e.copy(remoteUrl = enc)
+                "remotePreviewUrl" -> e.copy(remotePreviewUrl = enc)
+                "stagingRemoteUrl" -> e.copy(stagingRemoteUrl = enc)
+                "prompt" -> e.copy(prompt = enc)
+                else -> e
+            }
+    }
+    return e
+}
+
+private fun applyLibraryItemDocumentFields(
+    row: LibraryItemEntity,
+    fields: Map<String, String>,
+): LibraryItemEntity {
+    var e = row
+    for ((field, enc) in fields) {
+        e =
+            when (field) {
+                "documentJson" -> e.copy(documentJson = enc)
+                "author" -> e.copy(author = enc)
+                "extractedText" -> e.copy(extractedText = enc)
+                else -> e
+            }
+    }
+    return e
 }

@@ -37,6 +37,7 @@ import com.browntowndev.enclave.domain.model.chat.ThinkingData
 import com.browntowndev.enclave.domain.model.chat.WebSearchSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.PipelineStep
+import com.browntowndev.enclave.domain.model.library.LibraryMimeResolver
 import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.mapLatest
@@ -252,7 +253,11 @@ class ChatRepositoryImpl
             artifactId: String,
             format: MimeType,
         ) {
-            libraryItemMutationDao.updateTargetFormat(itemId = artifactId, targetFormat = format)
+            libraryItemMutationDao.updateTargetFormat(
+                itemId = artifactId,
+                targetFormat = format,
+                mimeType = LibraryMimeResolver.mimeTypeForArtifactFormat(format),
+            )
             triggerSync()
         }
 

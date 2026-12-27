@@ -212,7 +212,15 @@ class ChatParentGuardTest {
             val skipped = handler.upsertLocal(entity, doc, overwrite = false)
             assertTrue(skipped is UpsertLocalOutcome.Skipped && itemDao.getItemById("media-1") == null, "was $skipped")
 
-            folderDao.insertFolder(LibraryFolderEntity(id = "album-1", name = "A", segment = "MEDIA"))
+            folderDao.upsertFolder(
+                id = "album-1",
+                name = "A",
+                segment = "MEDIA",
+                createdAt = 1L,
+                updatedAt = 1L,
+                pendingSync = 0,
+                deleted = false,
+            )
             val applied = handler.upsertLocal(entity, doc, overwrite = false)
             assertTrue(applied is UpsertLocalOutcome.Applied && itemDao.getItemById("media-1") != null, "was $applied")
         }

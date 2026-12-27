@@ -30,7 +30,16 @@ internal class StudioRepositoryImplAlbumDelegate(
                 updatedAt = now,
                 pendingSync = 1,
             )
-        libraryFolderDao.insertFolder(SensitiveEntityFieldEncryptors.encrypt(plain, healer))
+        val encrypted = SensitiveEntityFieldEncryptors.encrypt(plain, healer)
+        libraryFolderDao.upsertFolder(
+            id = encrypted.id,
+            name = encrypted.name,
+            segment = encrypted.segment,
+            createdAt = encrypted.createdAt,
+            updatedAt = encrypted.updatedAt,
+            pendingSync = encrypted.pendingSync,
+            deleted = encrypted.deleted,
+        )
         triggerSync()
         return id
     }
@@ -47,16 +56,15 @@ internal class StudioRepositoryImplAlbumDelegate(
                 existing.copy(name = trimmedName, pendingSync = 1, updatedAt = System.currentTimeMillis()),
                 healer,
             )
-        libraryFolderDao.upsertFolder(
-            id = renamed.id,
-            name = renamed.name,
-            segment = renamed.segment,
-            createdAt = renamed.createdAt,
-            updatedAt = renamed.updatedAt,
-            pendingSync = renamed.pendingSync,
-            deleted = renamed.deleted,
-        )
-        triggerSync()
+        val rowsUpdated =
+            libraryFolderDao.updateFolderName(
+                id = renamed.id,
+                name = renamed.name,
+                timestamp = renamed.updatedAt,
+            )
+        if (rowsUpdated > 0) {
+            triggerSync()
+        }
     }
 
     suspend fun deleteAlbum(id: String) {

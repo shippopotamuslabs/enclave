@@ -93,8 +93,14 @@ class StudioMediaDaoTest : InMemoryEnclaveDatabaseTest() {
     fun `updating media album to null succeeds`() =
         runTest {
             val albumId = "album-1"
-            database.libraryFolderDao().insertFolder(
-                LibraryFolderEntity(id = albumId, name = "Album 1", segment = "MEDIA"),
+            database.libraryFolderDao().upsertFolder(
+                id = albumId,
+                name = "Album 1",
+                segment = "MEDIA",
+                createdAt = 1L,
+                updatedAt = 1L,
+                pendingSync = 0,
+                deleted = false,
             )
 
             val media =

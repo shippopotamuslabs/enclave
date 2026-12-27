@@ -370,6 +370,48 @@ class ArtifactToolExecutorImplTest {
             )
         }
 
+    @Test
+    fun `append_blocks returns error result for non-docgen studio media item`() =
+        runTest {
+            val itemDao = LocalFakeLibraryItemDao()
+            itemDao.insertItem(
+                LibraryItemEntity(
+                    id = "media-1",
+                    title = "Photo",
+                    mimeType = "image/png",
+                    segment = "MEDIA",
+                    sourceKind = "STUDIO_MEDIA",
+                    localUri = "file:///photo.png",
+                ),
+            )
+            val cut =
+                ArtifactToolExecutor(
+                    libraryItemDao = itemDao,
+                    artifactBlockEmbeddingDao = LocalFakeArtifactBlockEmbeddingDao(),
+                    embeddingDao = FakeEmbeddingDao(),
+                    embeddingEngine = FakeEmbeddingEngine(),
+                    documentValidation = documentValidation,
+                    healer = testSensitiveSelfHealer(FakeLocalDataEncryptionService()),
+                    externalScope = TestScope(),
+                    newArtifactDocumentId = { "unused" },
+                )
+            val request =
+                ToolCallRequest(
+                    chatId = ChatId("chat-123"),
+                    userMessageId = MessageId("msg-123"),
+                    assistantMessageId = MessageId("assistant-123"),
+                    toolName = ToolDefinition.APPEND_BLOCKS.name,
+                    argumentsJson = """{"artifactId":"media-1","blocks":[{"type":"paragraph","text":"Hi"}],"isComplete":false}""",
+                    provider = "test",
+                    modelType = ModelType.FAST,
+                )
+
+            val result = cut.execute(request)
+
+            assertTrue(result.resultJson.contains("\"status\":\"error\""), "got ${result.resultJson}")
+            assertTrue(itemDao.updatedItems.isEmpty())
+        }
+
     private class LocalFakeLibraryItemDao : LibraryItemDao {
         val itemsById = LinkedHashMap<String, LibraryItemEntity>()
         val insertedItems = mutableListOf<LibraryItemEntity>()
@@ -403,9 +445,10 @@ class ArtifactToolExecutorImplTest {
             itemsById[item.id] = item
         }
 
-        override suspend fun getAllActiveIdsBySegment(segment: String): List<String> = emptyList()
-
-        override suspend fun getAllActiveDocgenIds(): List<String> = emptyList()
+        override suspend fun getAllActiveIdsBySegmentAndSource(
+            segment: String,
+            sourceKind: String,
+        ): List<String> = emptyList()
     }
 
     private class LocalFakeArtifactBlockEmbeddingDao : ArtifactBlockEmbeddingDao {

@@ -427,9 +427,11 @@ class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
                 LibraryFolderEntity(id = "42", name = "PCENC:v1:aes-gcm:Old", segment = "MEDIA", pendingSync = 0)
             repository.renameAlbum("42", "  Sunrise  ")
 
-            val inserted = libraryFolderDao.upsertCalls.single()
-            assertEquals("42", inserted.id)
-            assertEquals("PCENC:v1:aes-gcm:Sunrise", inserted.name)
+            val update = libraryFolderDao.updateNameCalls.single()
+            assertEquals("42", update.first)
+            assertEquals("PCENC:v1:aes-gcm:Sunrise", update.second)
+            assertEquals("PCENC:v1:aes-gcm:Sunrise", libraryFolderDao.entities["42"]?.name)
+            assertEquals(1, libraryFolderDao.entities["42"]?.pendingSync)
         }
 
     @Test
@@ -440,7 +442,7 @@ class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
             repository.renameAlbum("42", "   ")
 
             assertTrue(libraryFolderDao.upsertCalls.isEmpty())
-            assertTrue(libraryFolderDao.insertCalls.isEmpty())
+            assertTrue(libraryFolderDao.updateNameCalls.isEmpty())
         }
 
     @Test
