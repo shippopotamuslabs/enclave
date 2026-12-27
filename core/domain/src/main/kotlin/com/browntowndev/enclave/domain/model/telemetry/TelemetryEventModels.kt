@@ -104,8 +104,9 @@ enum class OperationErrorType(
  * sync, session start, ...), emitted at the outer boundary exactly once —
  * successes included, so failure rates have denominators (ENC-840).
  *
- * [failureClass], [errorType] and [errorMessage] are null on success and
- * carry the failure detail on failure. [operationName] is a bounded
+ * [failureClass] and [errorType] are null on success. [errorMessage]
+ * carries bounded failure detail on failure and may carry bounded
+ * success detail (e.g. a migration marker) on success. [operationName] is a bounded
  * dot-separated identifier (e.g. `model.download`); it must never carry
  * user input, URLs or paths. [errorMessage] is scrubbed before persistence
  * and again at emit; it is log-only and never reaches metric attributes.

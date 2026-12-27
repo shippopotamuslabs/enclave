@@ -8,6 +8,7 @@ import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -162,6 +163,68 @@ class ApiKeyProviderImplTest {
             assertEquals("sk-new-rotated-999", apiKeyManager.get("openrouter-rotated"))
             apiKeyManager.claimPending()
             assertTrue(apiKeyManager.getClaimedSyncAliases().isEmpty())
+        }
+
+    @Test
+    fun `hasApiKey is true for a manager-only key`() =
+        runTest {
+            val apiKeyManager = testApiKeyManager(scope = this)
+            apiKeyManager.saveFromRemote("openrouter-main", "[REDACTED]")
+            val provider =
+                ApiKeyProviderImpl(apiKeyManager, FakeApiCredentialsDao(), FakeCryptoManagerPort().apply { hasCachedKeyValue = true })
+
+            assertTrue(provider.hasApiKey("openrouter-main"))
+            assertTrue(provider.hasApiKey("  openrouter-main  "))
+        }
+
+    @Test
+    fun `hasApiKey is true for a blob-only key that decrypts to non-blank`() =
+        runTest {
+            val apiKeyManager = testApiKeyManager(scope = this)
+            val dao = FakeApiCredentialsDao()
+            dao.upsert(
+                ApiCredentialsEntity(
+                    id = ApiCredentialsId("cred-1"),
+                    displayName = "Muse Ember",
+                    provider = ApiProvider.OPENROUTER,
+                    credentialAlias = "openrouter-main",
+                    encryptedApiKey = "cipher".toByteArray(),
+                ),
+            )
+            val cryptoManager =
+                FakeCryptoManagerPort().apply {
+                    hasCachedKeyValue = true
+                    decryptResult = Result.success("[REDACTED]")
+                }
+            val provider = ApiKeyProviderImpl(apiKeyManager, dao, cryptoManager)
+
+            assertTrue(provider.hasApiKey("openrouter-main"))
+        }
+
+    @Test
+    fun `hasApiKey is false when absent, blank-aliased, or the blob does not decrypt`() =
+        runTest {
+            val apiKeyManager = testApiKeyManager(scope = this)
+            val dao = FakeApiCredentialsDao()
+            dao.upsert(
+                ApiCredentialsEntity(
+                    id = ApiCredentialsId("cred-1"),
+                    displayName = "Locked",
+                    provider = ApiProvider.OPENAI,
+                    credentialAlias = "locked-alias",
+                    encryptedApiKey = "cipher".toByteArray(),
+                ),
+            )
+            val cryptoManager =
+                FakeCryptoManagerPort().apply {
+                    hasCachedKeyValue = true
+                    decryptResult = Result.failure(IllegalStateException("corrupt"))
+                }
+            val provider = ApiKeyProviderImpl(apiKeyManager, dao, cryptoManager)
+
+            assertFalse(provider.hasApiKey("missing-alias"))
+            assertFalse(provider.hasApiKey("locked-alias"))
+            assertFalse(provider.hasApiKey("  "))
         }
 
     @Test

@@ -3,6 +3,7 @@ package com.browntowndev.enclave.feature.settings
 import com.browntowndev.enclave.application.usecase.byok.DeleteByokVaultCredentialUseCase
 import com.browntowndev.enclave.application.usecase.byok.EnrollByokVaultCredentialUseCase
 import com.browntowndev.enclave.application.usecase.byok.VaultEnrollPersistenceException
+import com.browntowndev.enclave.application.usecase.byok.VaultLegacyKeyClearException
 import com.browntowndev.enclave.application.usecase.settings.ApiPresetDraft
 import com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases
 import com.browntowndev.enclave.core.logging.LoggingPort
@@ -15,7 +16,6 @@ import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredential
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
 import com.browntowndev.enclave.domain.model.config.byokVaultCredentialId
-import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -137,9 +137,10 @@ internal class ByokVaultProvidersCoordinator(
     }
 
     /**
-     * Vault-save gate (ENC-1165): a typed key enrolls when signed in,
-     * the provider supports proxy chat, and the asset is new or
-     * already vaulted; a typed key that cannot enroll is
+     * Vault-save gate (ENC-1165): a typed key enrolls when signed in
+     * and the provider supports proxy chat (new, already vaulted, or
+     * legacy device-key rows, which migrate inline per ENC-1172); a
+     * typed key that cannot enroll is
      * [VaultedCredentialSaveOutcome.Blocked] carrying the reason
      * computed here (the parent emits and shows it); a blank key is
      * [VaultedCredentialSaveOutcome.NotApplicable] and the caller
@@ -178,8 +179,6 @@ internal class ByokVaultProvidersCoordinator(
             vaultBlockedReasonCode(
                 isSignedIn = isSignedIn,
                 provider = provider,
-                existingCredentialsId = existingCredentialsId,
-                vaultCredentialId = draftVaultValues.existingVaultCredentialId,
             )
         if (blockedCode != null) {
             return VaultedCredentialSaveOutcome.Blocked(blockedSaveReason(blockedCode, provider, rowShape))
@@ -266,32 +265,37 @@ internal class ByokVaultProvidersCoordinator(
                 apiKey = args.currentApiKey.value,
                 existingCredentialsId = args.existingCredentialsId?.let(::ApiCredentialsId),
                 baseUrl = null,
+                previousCredentialAlias = args.assetDraft.credentialAlias.takeIf { it.isNotBlank() },
             )
         } catch (e: CancellationException) {
             throw e
-        } catch (e: InferenceModelNotConfiguredException) {
-            // Alias-plus-device-key draft: the alias-first gate let
-            // the save through, then the enroll guard refused the
-            // existing device-key row. Route to the legacy blocked
-            // outcome instead of the generic enroll failure.
-            if (args.existingCredentialsId != null) {
-                val legacyBlockedReason =
-                    blockedSaveReason(
-                        VaultBlockedReason.LEGACY_DEVICE_CREDENTIAL,
-                        args.provider,
-                        args.rowShape,
-                    )
-                outcomeEmitter.emitBlockedSave(legacyBlockedReason)
-                args.onShowSnackbar(legacyBlockedReason.message)
-            } else {
-                handleSaveFailure(VaultFailureReason.ENROLL_FAILED, e, args)
-            }
-            null
         } catch (e: VaultEnrollPersistenceException) {
-            handleSaveFailure(VaultFailureReason.SAVE_FAILED, e.persistenceCause, args)
+            handleSaveFailure(
+                VaultFailureReason.SAVE_FAILED,
+                e.persistenceCause,
+                args,
+                step = migrationStep(args, VaultMigrationStep.REPOINT),
+            )
+            null
+        } catch (e: VaultLegacyKeyClearException) {
+            handleSaveFailure(
+                VaultFailureReason.SAVE_FAILED,
+                e.clearCause,
+                args,
+                step = migrationStep(args, VaultMigrationStep.LEGACY_DELETE),
+            )
             null
         } catch (e: Exception) {
-            handleSaveFailure(VaultFailureReason.ENROLL_FAILED, e, args)
+            // ENC-1172: the legacy blocked routing is gone. The enroll
+            // guard now only refuses blank keys over device-key rows,
+            // which never reach enroll, so every failure here is a
+            // generic enroll failure.
+            handleSaveFailure(
+                VaultFailureReason.ENROLL_FAILED,
+                e,
+                args,
+                step = migrationStep(args, VaultMigrationStep.ENROLL),
+            )
             null
         }
 
@@ -300,11 +304,18 @@ internal class ByokVaultProvidersCoordinator(
         reasonCode: VaultFailureReason,
         error: Throwable,
         args: SaveVaultedCredentialsNowArgs,
+        step: VaultMigrationStep? = null,
     ) {
         loggingPort.error(TAG, "Failed to store BYOK credential in vault", error)
         args.apiState.update { it.copy(vaultSaveError = byokVaultErrorMessage(error, ByokVaultOperation.STORE)) }
-        outcomeEmitter.emitSaveFailure(reasonCode, error, args.provider)
+        outcomeEmitter.emitSaveFailure(reasonCode, error, args.provider, step)
     }
+
+    /** ENC-1172: the failure step segment applies to legacy-row migrations only. */
+    private fun migrationStep(
+        args: SaveVaultedCredentialsNowArgs,
+        step: VaultMigrationStep,
+    ): VaultMigrationStep? = if (args.rowShape == VaultRowShape.LEGACY_DEVICE_CREDENTIAL) step else null
 
     private suspend fun saveVaultedCredentialsNow(
         saveVaultedCredentialsNowArgs: SaveVaultedCredentialsNowArgs,
@@ -334,6 +345,12 @@ internal class ByokVaultProvidersCoordinator(
         if (oldVaultRemovalError != null) {
             outcomeEmitter.emitDeleteFailure(oldVaultRemovalError, saveVaultedCredentialsNowArgs.provider)
             saveVaultedCredentialsNowArgs.onShowSnackbar("Stored in your vault, but the old vault key couldn't be removed.")
+        }
+        // ENC-1172: exactly one outcome per save attempt, so the
+        // migration success fires only after the post-enroll save
+        // succeeds, just before onSuccess.
+        if (saveVaultedCredentialsNowArgs.rowShape == VaultRowShape.LEGACY_DEVICE_CREDENTIAL) {
+            outcomeEmitter.emitMigrationSuccess()
         }
         saveVaultedCredentialsNowArgs.onSuccess(updatedAsset, ensured.createdPreset)
     }

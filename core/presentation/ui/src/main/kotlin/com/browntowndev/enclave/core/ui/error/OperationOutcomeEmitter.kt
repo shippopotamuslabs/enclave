@@ -62,8 +62,13 @@ class OperationOutcomeEmitter
         emit(outcome, tag, warningPrefix)
     }
 
-    /** Emits one success outcome, with no failure fields. */
-    // ENC-1168 (LongParameterList, 5 params): each parameter is a distinct outcome/warning field of the emit contract; grouping rejected: a request holder would reintroduce the deleted indirection.
+    /**
+     * Emits one success outcome. Successes carry no failure class or
+     * error type but may carry bounded detail in [detailMessage]
+     * (e.g. a migration marker), stored in the outcome's
+     * error-message field.
+     */
+    // ENC-1168 (LongParameterList, 6 params): each parameter is a distinct outcome/warning field of the emit contract, including detailMessage for bounded success detail; grouping rejected: a request holder would reintroduce the deleted indirection.
     @Suppress("LongParameterList")
     suspend fun emitSuccess(
         tag: String,
@@ -71,6 +76,7 @@ class OperationOutcomeEmitter
         operationName: String,
         startedMs: Long? = null,
         correlationId: String? = null,
+        detailMessage: String? = null,
     ) {
         val outcome =
             buildOutcome(
@@ -78,7 +84,7 @@ class OperationOutcomeEmitter
                 operationName = operationName,
                 failureClass = null,
                 errorType = null,
-                errorMessage = null,
+                errorMessage = detailMessage,
                 startedMs = startedMs,
                 correlationId = correlationId,
             )

@@ -302,6 +302,45 @@ class ApiModelRepositoryImplTest {
         }
 
     @Test
+    fun `ENC-1172 vaulted save over a legacy row clears the blob and writes no key under the vaulted alias`() =
+        runTest {
+            val credId = ApiCredentialsId("legacy-1")
+            credentialsDao.insert(
+                ApiCredentialsEntity(
+                    id = credId,
+                    displayName = "Legacy",
+                    provider = ApiProvider.OPENAI,
+                    baseUrl = "https://api.openai.com/v1",
+                    credentialAlias = "legacy-alias",
+                    encryptedApiKey = byteArrayOf(9, 9, 9),
+                ),
+            )
+            val legacyKey = "sk-device-old"
+            apiKeyManager.save("legacy-alias", legacyKey)
+
+            repo.saveCredentials(
+                ApiCredentials(
+                    id = credId,
+                    displayName = "Legacy",
+                    provider = ApiProvider.OPENAI,
+                    baseUrl = "https://api.openai.com/v1",
+                    credentialAlias = ByokVaultCredentialMarker.aliasFor("cred-1"),
+                    encryptedApiKey = null,
+                ),
+                apiKey = "",
+            )
+
+            val stored = credentialsDao.getById(credId)!!
+            assertEquals(ByokVaultCredentialMarker.aliasFor("cred-1"), stored.credentialAlias)
+            assertNull(stored.encryptedApiKey)
+            // The repository writes no key under the vaulted alias and
+            // no longer deletes the old alias key: enroll owns that
+            // delete (covered by the use-case tests).
+            assertEquals(legacyKey, apiKeyManager.get("legacy-alias"))
+            assertNull(apiKeyManager.get(ByokVaultCredentialMarker.aliasFor("cred-1")))
+        }
+
+    @Test
     fun `ENC-356 locked save with a fresh key fails closed and writes no row`() =
         runTest {
             cryptoManager.hasCachedKeyValue = false

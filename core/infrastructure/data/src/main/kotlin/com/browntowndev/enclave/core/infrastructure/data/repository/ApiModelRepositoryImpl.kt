@@ -14,6 +14,7 @@ import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveRoomR
 import com.browntowndev.enclave.core.infrastructure.data.sync.CloudSyncTrigger
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
+import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
 import com.browntowndev.enclave.domain.model.config.credentialIdentity
 import com.browntowndev.enclave.domain.model.config.matchesIdentity
 import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
@@ -93,12 +94,6 @@ class ApiModelRepositoryImpl
             val storedBaseUrl =
                 credentials.baseUrl?.trim()?.takeIf { it.isNotBlank() }
                     ?: credentials.provider.defaultBaseUrl().orEmpty()
-            val sourceApiKey =
-                domainDelegate.resolveApiKey(
-                    apiKey = apiKey,
-                    sourceCredentialAlias = sourceCredentialAlias,
-                    fallbackAlias = existingEntity?.credentialAlias,
-                )
             // ENC-356 slice D: the persisted id is resolved first so the encrypted key
             // blob can bind to this credential.
             val now = System.currentTimeMillis()
@@ -108,15 +103,36 @@ class ApiModelRepositoryImpl
                 } else {
                     credentials.id
                 }
-
-            val encryptedKeyPayload =
-                delegate.encryptApiKeyPayload(
-                    sourceApiKey = sourceApiKey,
-                    persistedId = persistedId,
-                    existingEntity = existingEntity,
-                )
-
             val credentialAlias = credentials.credentialAlias.trim().ifBlank { "api-${persistedId.value}" }
+            // ENC-1172: a vaulted alias row never carries a device key.
+            // Without this, the fallback resolution below re-encrypts a
+            // legacy row's device key and copies it under the vaulted
+            // alias during migration.
+            val isVaultedAlias =
+                ByokVaultCredentialMarker.vaultCredentialIdFromAlias(credentialAlias) != null
+            val sourceApiKey =
+                if (isVaultedAlias) {
+                    null
+                } else {
+                    domainDelegate.resolveApiKey(
+                        apiKey = apiKey,
+                        sourceCredentialAlias = sourceCredentialAlias,
+                        fallbackAlias = existingEntity?.credentialAlias,
+                    )
+                }
+            // A null source keeps the existing blob, so a vaulted row
+            // must drop it explicitly instead of calling the delegate.
+            val encryptedKeyPayload =
+                if (isVaultedAlias) {
+                    null
+                } else {
+                    delegate.encryptApiKeyPayload(
+                        sourceApiKey = sourceApiKey,
+                        persistedId = persistedId,
+                        existingEntity = existingEntity,
+                    )
+                }
+
             delegate.persistCredentialEntity(
                 credentials = credentials,
                 persistedId = persistedId,
@@ -131,10 +147,11 @@ class ApiModelRepositoryImpl
                     "Failed to resolve persisted API credentials for id $persistedId"
                 }
 
-            delegate.saveApiKeyToManager(
+            delegate.saveApiKeyForSave(
                 credentialAlias = credentialAlias,
                 apiKey = apiKey,
                 sourceApiKey = sourceApiKey,
+                isVaultedAlias = isVaultedAlias,
             )
 
             delegate.triggerSync()

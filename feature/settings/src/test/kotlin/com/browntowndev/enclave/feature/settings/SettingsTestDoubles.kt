@@ -670,6 +670,7 @@ class FakeEnrollByokVaultCredentialUseCase(
         val apiKey: String,
         val existingCredentialsId: ApiCredentialsId?,
         val baseUrl: String?,
+        val previousCredentialAlias: String? = null,
     )
 
     val calls = mutableListOf<Args>()
@@ -681,8 +682,9 @@ class FakeEnrollByokVaultCredentialUseCase(
         apiKey: String,
         existingCredentialsId: ApiCredentialsId?,
         baseUrl: String?,
+        previousCredentialAlias: String?,
     ): ByokVaultCredential {
-        calls += Args(provider, label, apiKey, existingCredentialsId, baseUrl)
+        calls += Args(provider, label, apiKey, existingCredentialsId, baseUrl, previousCredentialAlias)
         failure?.let { throw it }
         return result
     }

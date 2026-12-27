@@ -20,22 +20,19 @@ internal const val BYOK_VAULT_TEST_CONNECTION_NOTE =
  * ENC-1165: vault enrollment is the only credential save path for
  * proxy-chat providers (no toggle, no device-key save). Derived
  * from the code-only gate [vaultBlockedReasonCode]: true exactly
- * when no blocked branch applies (signed in, a proxy-chat-capable
- * provider, and a new or already-vaulted asset), without building a
+ * when no blocked branch applies (signed in and a
+ * proxy-chat-capable provider; new, vaulted, and legacy rows all
+ * enroll, ENC-1172), without building a
  * [BlockedSaveReason]. The screen uses it only to disable the
  * custom base-URL field (the proxy drives canonical endpoints).
  */
 internal fun byokVaultEnrollmentApplies(
     isSignedIn: Boolean,
     provider: ApiProvider,
-    credentialsId: String,
-    vaultCredentialId: String?,
 ): Boolean =
     vaultBlockedReasonCode(
         isSignedIn = isSignedIn,
         provider = provider,
-        existingCredentialsId = credentialsId.takeIf { it.isNotEmpty() },
-        vaultCredentialId = vaultCredentialId,
     ) == null
 
 /** ENC-1168: the one vault log tag, defined here and referenced by the vault coordinator. */
@@ -78,23 +75,22 @@ internal fun ApiModelAssetUi.draftVaultValues(): DraftVaultValues {
 
 /**
  * Code-only gate for a typed-key save (ENC-1168): the blocked branch
- * code in gate order (signed out, unsupported provider, legacy
- * device-key row), or null when the save is in scope for vault
- * enrollment. This function is the single owner of the gate
- * conditions and constructs no [BlockedSaveReason]: the coordinator
- * gate builds one from the returned code at save time, and
+ * code in gate order (signed out, unsupported provider), or null
+ * when the save is in scope for vault enrollment. A typed key over
+ * a legacy device-key row is in scope (ENC-1172): it enrolls and
+ * migrates the row inline instead of asking for delete-and-re-add.
+ * This function is the single owner of the gate conditions and
+ * constructs no [BlockedSaveReason]: the coordinator gate builds
+ * one from the returned code at save time, and
  * [byokVaultEnrollmentApplies] derives from the null check alone.
  */
 internal fun vaultBlockedReasonCode(
     isSignedIn: Boolean,
     provider: ApiProvider,
-    existingCredentialsId: String?,
-    vaultCredentialId: String?,
 ): VaultBlockedReason? =
     when {
         !isSignedIn -> VaultBlockedReason.AUTH_UNAUTHENTICATED
         !provider.supportsByokVaultProxyChat -> VaultBlockedReason.PROVIDER_UNSUPPORTED
-        existingCredentialsId != null && vaultCredentialId == null -> VaultBlockedReason.LEGACY_DEVICE_CREDENTIAL
         else -> null
     }
 
@@ -115,8 +111,6 @@ internal fun blockedSaveReason(
                 "Sign in to store your provider key in your vault."
             VaultBlockedReason.PROVIDER_UNSUPPORTED ->
                 "${provider.displayName} cloud chat is not available through Enclave functions yet."
-            VaultBlockedReason.LEGACY_DEVICE_CREDENTIAL ->
-                "Delete this credential and re-add it to store the key in your vault."
             VaultBlockedReason.DEVICE_KEY_RETIRED ->
                 "Keys stored on this device can no longer be used. Store the key in your vault instead."
         }

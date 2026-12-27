@@ -3,10 +3,12 @@ package com.browntowndev.enclave.feature.settings
 import com.browntowndev.enclave.application.usecase.settings.ApiProviderDraftSaveResult
 import com.browntowndev.enclave.application.usecase.settings.ModelDeletionTarget
 import com.browntowndev.enclave.application.usecase.settings.PreparedModelDeletion
+import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
 import com.browntowndev.enclave.core.testing.FakeApiModelPort
 import com.browntowndev.enclave.core.testing.FakeByokVaultPort
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
+import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
@@ -32,14 +34,12 @@ import org.junit.jupiter.api.extension.ExtendWith
 @ExtendWith(MainDispatcherRule::class)
 class ByokVaultSettingsTest : ByokVaultTestSupport {
     @Test
-    fun `vault enrollment applies requires sign-in, proxy provider, and a new or vaulted asset`() {
-        assertTrue(byokVaultEnrollmentApplies(true, ApiProvider.OPENAI, "", null))
-        assertTrue(byokVaultEnrollmentApplies(true, ApiProvider.OPENAI, "local-1", "cred-1"))
-        assertFalse(byokVaultEnrollmentApplies(false, ApiProvider.OPENAI, "", null))
-        assertFalse(byokVaultEnrollmentApplies(true, ApiProvider.ANTHROPIC, "", null))
-        assertFalse(byokVaultEnrollmentApplies(true, ApiProvider.GOOGLE, "", null))
-        assertFalse(byokVaultEnrollmentApplies(true, ApiProvider.FAL, "", null))
-        assertFalse(byokVaultEnrollmentApplies(true, ApiProvider.OPENAI, "local-1", null))
+    fun `vault enrollment applies requires sign-in and a proxy provider`() {
+        assertTrue(byokVaultEnrollmentApplies(true, ApiProvider.OPENAI))
+        assertFalse(byokVaultEnrollmentApplies(false, ApiProvider.OPENAI))
+        assertFalse(byokVaultEnrollmentApplies(true, ApiProvider.ANTHROPIC))
+        assertFalse(byokVaultEnrollmentApplies(true, ApiProvider.GOOGLE))
+        assertFalse(byokVaultEnrollmentApplies(true, ApiProvider.FAL))
     }
 
     @Test
@@ -159,12 +159,28 @@ class ByokVaultSettingsTest : ByokVaultTestSupport {
         }
 
     @Test
-    fun `typed-key save on an existing device-key row is blocked with no enroll and no local save`() =
+    fun `typed-key save on an existing device-key row migrates the row into the vault`() =
         runTest {
             val apiProviderUseCases = FakeSettingsApiProviderUseCases()
             val vaultPort = FakeByokVaultPort()
             val repository = FakeApiModelPort()
-            val coordinator = coordinator(apiProviderUseCases, vaultPort, repository)
+            repository.seedCredentials(
+                listOf(
+                    ApiCredentials(
+                        id = ApiCredentialsId("local-3"),
+                        displayName = "Main",
+                        provider = ApiProvider.OPENAI,
+                        credentialAlias = "api-local-3",
+                        encryptedApiKey = byteArrayOf(1, 2, 3),
+                    ),
+                ),
+            )
+            val keyProvider =
+                FakeApiKeyProvider().apply { saveApiKey("api-local-3", "sk-device-old") }
+            apiProviderUseCases.getApiModelAssets.flow =
+                MutableStateFlow(listOf(domainAsset("local-3", ByokVaultCredentialMarker.aliasFor("cred-1"))))
+            val coordinator =
+                coordinator(apiProviderUseCases, vaultPort, repository, keyProvider = keyProvider)
             val apiState =
                 MutableStateFlow(
                     ApiProvidersTransientState(assetDraft = draftUi(credentialsId = "local-3")),
@@ -182,13 +198,14 @@ class ByokVaultSettingsTest : ByokVaultTestSupport {
             )
             advanceUntilIdle()
 
-            assertFalse(succeeded)
-            assertEquals(
-                "Delete this credential and re-add it to store the key in your vault.",
-                snackbar,
-            )
-            assertTrue(vaultPort.enrollCalls.isEmpty())
+            assertTrue(succeeded)
+            assertNull(snackbar)
+            assertEquals(1, vaultPort.enrollCalls.size)
             assertTrue(apiProviderUseCases.saveApiProviderDraft.calls.isEmpty())
+            val persisted = repository.getCredentialsById(ApiCredentialsId("local-3"))
+            assertEquals(ByokVaultCredentialMarker.aliasFor("cred-1"), persisted?.credentialAlias)
+            assertNull(persisted?.encryptedApiKey)
+            assertNull(keyProvider.getApiKey("api-local-3"))
         }
 
     @Test
@@ -410,11 +427,13 @@ class ByokVaultSettingsTest : ByokVaultTestSupport {
         }
 
     @Test
-    fun `typed-key save on an existing device-key row leaves the row unchanged`() =
+    fun `typed-key save on an existing device-key row migrates the row in place`() =
         runTest {
             val apiProviderUseCases = FakeSettingsApiProviderUseCases()
             val vaultPort = FakeByokVaultPort()
             val repository = seededVaultRepository()
+            apiProviderUseCases.getApiModelAssets.flow =
+                MutableStateFlow(listOf(domainAsset("local-9", ByokVaultCredentialMarker.aliasFor("cred-1"))))
             val coordinator = coordinator(apiProviderUseCases, vaultPort, repository)
             val apiState =
                 MutableStateFlow(
@@ -435,15 +454,17 @@ class ByokVaultSettingsTest : ByokVaultTestSupport {
             )
             advanceUntilIdle()
 
-            assertFalse(succeeded)
-            assertEquals(
-                "Delete this credential and re-add it to store the key in your vault.",
-                snackbar,
-            )
-            assertTrue(vaultPort.enrollCalls.isEmpty())
+            assertTrue(succeeded)
+            assertNull(snackbar)
+            assertEquals(1, vaultPort.enrollCalls.size)
             assertTrue(vaultPort.deleteCalls.isEmpty())
             assertTrue(apiProviderUseCases.saveApiProviderDraft.calls.isEmpty())
             assertEquals(1, repository.getAllCredentials().size)
+            assertEquals(ApiCredentialsId("local-9"), repository.getAllCredentials().single().id)
+            assertEquals(
+                ByokVaultCredentialMarker.aliasFor("cred-1"),
+                repository.getAllCredentials().single().credentialAlias,
+            )
         }
 
     @Test

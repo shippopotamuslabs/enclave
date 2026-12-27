@@ -8,10 +8,16 @@ import com.browntowndev.enclave.domain.model.inference.ApiProvider
 interface ApiKeyProviderPort {
     suspend fun getApiKey(credentialAlias: String): String?
 
+    /** True iff a key is present under [credentialAlias], without returning the secret (ENC-1172). */
+    suspend fun hasApiKey(credentialAlias: String): Boolean
+
     fun saveApiKey(
         credentialAlias: String,
         apiKey: String,
     )
+
+    /** Removes any key stored under [credentialAlias] (ENC-1172 legacy migration). */
+    fun deleteApiKey(credentialAlias: String)
 }
 
 /**

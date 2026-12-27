@@ -123,7 +123,9 @@ and on failure a `FailureClassification` plus a bounded `OperationErrorType`
 code (`error.type`). Log severity is derived, never caller-chosen: success
 `INFO`, expected failure `WARN`, exceptional failure `ERROR` — expected
 failures never page. The log record also carries scrubbed `error.message`
-(log-only), optional `latency.ms` / `retry.attempt` / `is.terminal`, and the
+(log-only; on success it may carry bounded success detail such as a
+migration marker, while the failure class/type stay failure-only),
+optional `latency.ms` / `retry.attempt` / `is.terminal`, and the
 correlation attributes below. Persistence reuses the existing outbox entity
 (new `OPERATION_OUTCOME` kind inside the existing payload column; no schema
 change) with the usual consent drop at persist and redaction before storage.
@@ -132,7 +134,9 @@ Each outcome also increments the `enclave.operation.outcomes` counter
 (`OtelTelemetryEmitter.OPERATION_OUTCOMES_INSTRUMENT`) with a strict metric
 attribute allowlist: `operation.name`, `operation.outcome`, and on failure
 only `enclave.failure.class` and `error.type`. Successes omit the failure
-attributes rather than inventing sentinel values. `error.message`, session,
+attributes rather than inventing sentinel values, and bounded success
+detail in `error.message` is log-only, never a counter dimension.
+`error.message`, session,
 correlation and install values, URLs and paths never appear on metric
 attributes (cardinality guard in `OtelTelemetryEmitterTest`).
 

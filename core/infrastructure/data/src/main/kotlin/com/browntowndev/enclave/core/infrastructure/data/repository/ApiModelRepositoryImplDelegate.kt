@@ -123,4 +123,20 @@ internal class ApiModelRepositoryImplDelegate(
             }
         }
     }
+
+    /**
+     * ENC-1172 manager write for a credentials save: a vaulted row
+     * never stores a device key. Deleting the legacy row's old-alias
+     * key is owned solely by the enroll use case, never here.
+     */
+    suspend fun saveApiKeyForSave(
+        credentialAlias: String,
+        apiKey: String,
+        sourceApiKey: String?,
+        isVaultedAlias: Boolean,
+    ) {
+        if (!isVaultedAlias) {
+            saveApiKeyToManager(credentialAlias, apiKey, sourceApiKey)
+        }
+    }
 }
