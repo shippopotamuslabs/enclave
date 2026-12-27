@@ -41,6 +41,23 @@ class ByokVaultCredentialUseCasesTest {
         }
 
     @Test
+    fun `enroll persistence failure after a successful enroll throws VaultEnrollPersistenceException`() =
+        runTest {
+            val repository = FakeApiModelPort()
+            val failure = IllegalStateException("db boom")
+            repository.saveCredentialsFailure = failure
+            val vaultPort = FakeByokVaultPort()
+            val useCase = EnrollByokVaultCredentialUseCaseImpl(vaultPort, repository, FakeApiKeyProvider())
+
+            val thrown = runCatching { useCase(ApiProvider.OPENAI, "Main", "sk-test") }.exceptionOrNull()
+
+            assertTrue(thrown is VaultEnrollPersistenceException, "$thrown")
+            assertEquals(failure, (thrown as VaultEnrollPersistenceException).persistenceCause)
+            assertEquals(failure, thrown.cause)
+            assertEquals(1, vaultPort.enrollCalls.size)
+        }
+
+    @Test
     fun `delete removes only the server credential and never touches local rows`() =
         runTest {
             val repository = FakeApiModelPort()

@@ -35,7 +35,13 @@ class ViewModelErrorHandlerImplTest {
         testClock = TestClock()
         telemetryPort = FakeTelemetryEventPort()
         applicationScope = TestScope()
-        errorHandler = ViewModelErrorHandlerImpl(loggingPort, testClock, EmitOperationOutcomeUseCase(telemetryPort), applicationScope)
+        errorHandler =
+            ViewModelErrorHandlerImpl(
+                loggingPort,
+                testClock,
+                OperationOutcomeEmitter(EmitOperationOutcomeUseCase(telemetryPort), testClock, loggingPort),
+                applicationScope,
+            )
     }
 
     @Test

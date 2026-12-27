@@ -6,7 +6,6 @@ import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRe
 import com.browntowndev.enclave.application.usecase.settings.ApiProviderDraft
 import com.browntowndev.enclave.application.usecase.settings.ModelDeletionTarget
 import com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
@@ -15,6 +14,7 @@ import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
 import com.browntowndev.enclave.core.ui.component.assignment.toApiPresetDraft
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.core.ui.component.byok.ApiConnectionTestStatus
+import com.browntowndev.enclave.core.ui.error.OperationOutcomeEmitter
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
@@ -55,7 +55,7 @@ private const val OPERATION_PROVIDERS_API_MODELS_FETCH = "settings.providers.api
 // ENC-943 (TooManyFunctions, 20 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
 @Suppress("LargeClass", "TooManyFunctions")
 internal class ByokProvidersCoordinator
-    // ENC-943 (LongParameterList, 9 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-943 (LongParameterList, 8 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
     @Suppress("LongParameterList")
     @Inject
     constructor(
@@ -64,7 +64,7 @@ internal class ByokProvidersCoordinator
         private val apiModelAssetUiMapper: ApiModelAssetUiMapper,
         private val errorHandler: ViewModelErrorHandler,
         internal val loggingPort: LoggingPort,
-        private val emitOperationOutcomeUseCase: EmitOperationOutcomeUseCase,
+        private val operationOutcomeEmitter: OperationOutcomeEmitter,
         private val clock: Clock,
         private val enrollByokVaultCredentialUseCase: EnrollByokVaultCredentialUseCase,
         internal val deleteByokVaultCredentialUseCase: DeleteByokVaultCredentialUseCase,
@@ -73,9 +73,15 @@ internal class ByokProvidersCoordinator
         // constructed manually here and declare no @Inject constructor.
         private val openRouterSheetCoordinator =
             OpenRouterProvidersSheetCoordinator(
-                loggingPort = loggingPort,
-                emitOperationOutcomeUseCase = emitOperationOutcomeUseCase,
+                operationOutcomeEmitter = operationOutcomeEmitter,
                 clock = clock,
+            )
+
+        // ENC-1168: the one vault outcome emitter, constructed here
+        // and shared with the vault sub-coordinator.
+        private val vaultOutcomeEmitter =
+            ByokVaultOutcomeEmitter(
+                operationOutcomeEmitter = operationOutcomeEmitter,
             )
 
         private val vaultCoordinator =
@@ -85,6 +91,7 @@ internal class ByokProvidersCoordinator
                 loggingPort = loggingPort,
                 enrollByokVaultCredentialUseCase = enrollByokVaultCredentialUseCase,
                 deleteByokVaultCredentialUseCase = deleteByokVaultCredentialUseCase,
+                outcomeEmitter = vaultOutcomeEmitter,
             )
 
         fun onShowByokSheet(
@@ -266,25 +273,28 @@ internal class ByokProvidersCoordinator
             )
         }
 
-        // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-        @Suppress("LongParameterList")
         fun onDeleteVaultedApiModelAsset(
             scope: CoroutineScope,
             deletionState: MutableStateFlow<DeletionTransientState>,
-            id: ApiCredentialsId,
-            vaultCredentialId: String,
+            request: VaultDeleteRequest,
             onShowSnackbar: (String) -> Unit,
             onSuccess: () -> Unit = {},
         ) {
+            // ENC-1168: the provider was resolved synchronously at
+            // the entry point (sheet confirm or editor) before
+            // prepareDeletion (and its execute step) can delete the
+            // local row, so the vault delete failure outcome still
+            // carries the provider segment.
+            val provider = request.provider
             deletionHelper.prepareDeletion(
                 scope = scope,
                 deletionState = deletionState,
-                target = ModelDeletionTarget.ApiProvider(id),
+                target = ModelDeletionTarget.ApiProvider(request.credentialsId),
                 failureMessage = "Failed to delete API provider",
                 userMessage = "Failed to delete provider",
                 onImmediateSuccess = onSuccess,
                 afterExecute = {
-                    vaultCoordinator.deleteVaultCredential(vaultCredentialId, onShowSnackbar)
+                    vaultCoordinator.deleteVaultCredential(request.vaultCredentialId, provider, onShowSnackbar)
                 },
             )
         }
@@ -300,25 +310,27 @@ internal class ByokProvidersCoordinator
             isSignedIn: Boolean = false,
         ) {
             val assetDraft = apiState.value.assetDraft ?: return
-            when (
-                val outcome =
-                    vaultCoordinator.onSaveVaultedCredentialsIfWanted(
-                        scope = scope,
-                        apiState = apiState,
-                        currentApiKey = currentApiKey,
-                        assetDraft = assetDraft,
-                        isSignedIn = isSignedIn,
-                        onSuccess = onSuccess,
-                        onShowSnackbar = onShowSnackbar,
-                    )
-            ) {
-                VaultedCredentialSaveOutcome.Handled -> return
-                is VaultedCredentialSaveOutcome.Blocked -> {
-                    onShowSnackbar(outcome.message)
-                    return
+            val outcome =
+                vaultCoordinator.onSaveVaultedCredentialsIfWanted(
+                    scope = scope,
+                    apiState = apiState,
+                    currentApiKey = currentApiKey,
+                    assetDraft = assetDraft,
+                    isSignedIn = isSignedIn,
+                    onSuccess = onSuccess,
+                    onShowSnackbar = onShowSnackbar,
+                )
+            val notApplicable =
+                when (outcome) {
+                    VaultedCredentialSaveOutcome.Handled -> return
+                    is VaultedCredentialSaveOutcome.Blocked -> {
+                        // ENC-1168: exactly one blocked outcome per blocked
+                        // save, emitted here alongside the snackbar.
+                        enqueueBlockedSave(scope, outcome.reason, onShowSnackbar)
+                        return
+                    }
+                    is VaultedCredentialSaveOutcome.NotApplicable -> outcome
                 }
-                VaultedCredentialSaveOutcome.NotApplicable -> Unit
-            }
             // Blank-key salvage (ENC-1165): a blank-key edit of an existing
             // row (credential unchanged) and sharing an already vaulted
             // credential selected as the reusable source (the new row
@@ -333,13 +345,11 @@ internal class ByokProvidersCoordinator
                         .vaultCredentialIdFromAlias(it) != null
                 }
             if (sourceCredentialAlias != null && sharedVaultAlias == null) {
-                onShowSnackbar(
-                    if (!isSignedIn) {
-                        "Sign in to store your provider key in your vault."
-                    } else {
-                        "Keys stored on this device can no longer be used. Store the key in your vault instead."
-                    },
-                )
+                // Salvage blocked branch (ENC-1168): its two sub-branches
+                // only via the shared gate codes; emission converges
+                // here with the gate-blocked path above.
+                val blockedReason = salvageBlockedReason(isSignedIn, notApplicable.provider, notApplicable.rowShape)
+                enqueueBlockedSave(scope, blockedReason, onShowSnackbar)
                 return
             }
 
@@ -355,6 +365,21 @@ internal class ByokProvidersCoordinator
                         onShowSnackbar = onShowSnackbar,
                     ),
             )
+        }
+
+        /**
+         * The one blocked-save emission pair (ENC-1168): enqueue the
+         * blocked outcome on [scope], then show the snackbar copy
+         * synchronously after the enqueue, for both the gate-blocked
+         * and salvage-blocked sites.
+         */
+        private fun enqueueBlockedSave(
+            scope: CoroutineScope,
+            blocked: BlockedSaveReason,
+            onShowSnackbar: (String) -> Unit,
+        ) {
+            scope.launch { vaultOutcomeEmitter.emitBlockedSave(blocked) }
+            onShowSnackbar(blocked.message)
         }
 
         private fun launchSaveApiCredentials(launchSaveApiCredentialsArgs: LaunchSaveApiCredentialsArgs) {
@@ -686,17 +711,6 @@ internal class ByokProvidersCoordinator
                     }
                 }
             }
-        }
-
-        /**
-         * Emits the single operation outcome for one OpenRouter endpoints
-         * fetch (ENC-843). This launch has no error-handler above it (the
-         * failure is already surfaced as sheet state), so the outcome is
-         * emitted here exactly once per attempt; emission failure
-         * degrades to a local warning and never breaks the sheet flow.
-         */
-        private companion object {
-            const val OPERATION_NAME = "settings.provider.openrouter.endpoints"
         }
     }
 

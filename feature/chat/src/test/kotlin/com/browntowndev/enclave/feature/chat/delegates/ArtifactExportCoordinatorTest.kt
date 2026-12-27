@@ -6,6 +6,7 @@ import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
+import com.browntowndev.enclave.core.ui.error.OperationOutcomeEmitter
 import com.browntowndev.enclave.domain.model.artifact.ArtifactExportOutcome
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -46,7 +47,12 @@ class ArtifactExportCoordinatorTest {
                 UpdateArtifactExportPreferenceUseCase(FakeChatPort()),
             exportArtifactDocumentsUseCase = exportUseCase,
             loggingPort = loggingPort,
-            emitOperationOutcomeUseCase = EmitOperationOutcomeUseCase(telemetryEventPort),
+            operationOutcomeEmitter =
+                OperationOutcomeEmitter(
+                    EmitOperationOutcomeUseCase(telemetryEventPort),
+                    SystemClock(),
+                    loggingPort,
+                ),
             clock = SystemClock(),
         )
 

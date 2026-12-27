@@ -1,22 +1,17 @@
 package com.browntowndev.enclave.core.ui.error
 
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
+import com.browntowndev.enclave.application.qualifier.ApplicationScope
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
-import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
-import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
-import com.browntowndev.enclave.application.qualifier.ApplicationScope
 import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.telemetry.CorrelationIdGenerator
-import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
-import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -29,7 +24,7 @@ class ViewModelErrorHandlerImpl
     constructor(
         private val loggingPort: LoggingPort,
         private val clock: Clock,
-        private val emitOperationOutcomeUseCase: EmitOperationOutcomeUseCase,
+        private val operationOutcomeEmitter: OperationOutcomeEmitter,
         @param:ApplicationScope private val applicationScope: CoroutineScope,
     ) : ViewModelErrorHandler {
         private val _errorEvents = Channel<String>(Channel.BUFFERED)
@@ -103,38 +98,24 @@ class ViewModelErrorHandlerImpl
             devMessage: String?,
             correlationId: String,
         ) {
-            val outcome =
-                OperationOutcome(
-                    eventId = UUID.randomUUID().toString(),
-                    timestampMs = clock.currentTimeMillis(),
-                    operationName = request.operationName,
-                    outcome = OperationOutcomeKind.FAILURE,
-                    failureClass = request.classification,
-                    errorType = request.errorType ?: OperationErrorType.UNKNOWN,
-                    errorMessage = devMessage,
-                    correlationId = correlationId,
-                )
+            val handledAtMs = clock.currentTimeMillis()
             try {
                 applicationScope.launch {
-                    try {
-                        emitOperationOutcomeUseCase(outcome)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (t: Throwable) {
-                        logEmitFailure(t)
-                    }
+                    operationOutcomeEmitter.emitFailure(
+                        tag = TAG,
+                        warningPrefix = "Failed to emit operation outcome telemetry",
+                        operationName = request.operationName,
+                        failureClass = request.classification,
+                        errorType = request.errorType ?: OperationErrorType.UNKNOWN,
+                        errorMessage = devMessage,
+                        correlationId = correlationId,
+                        timestampMs = handledAtMs,
+                    )
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (t: Throwable) {
-                logEmitFailure(t)
+            } catch (e: Throwable) {
+                loggingPort.warning(TAG, "Failed to launch operation outcome emission: ${e::class.simpleName}")
             }
-        }
-
-        private fun logEmitFailure(throwable: Throwable) {
-            loggingPort.warning(
-                TAG,
-                "Failed to emit operation outcome telemetry: ${TelemetryPiiScrubber.scrub(throwable.message).orEmpty()}",
-            )
         }
     }

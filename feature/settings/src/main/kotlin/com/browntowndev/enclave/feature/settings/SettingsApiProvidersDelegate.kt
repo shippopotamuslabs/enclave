@@ -115,20 +115,16 @@ internal class SettingsApiProvidersDelegate
             isSignedIn: Boolean = false,
         ) = byokCoordinator.onSaveApiCredentials(scope, apiState, currentApiKey, onSuccess, onShowSnackbar, isSignedIn)
 
-        // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-        @Suppress("LongParameterList")
         fun onDeleteVaultedApiModelAsset(
             scope: CoroutineScope,
             deletionState: MutableStateFlow<DeletionTransientState>,
-            id: ApiCredentialsId,
-            vaultCredentialId: String,
+            request: VaultDeleteRequest,
             onShowSnackbar: (String) -> Unit,
             onSuccess: () -> Unit = {},
         ) = byokCoordinator.onDeleteVaultedApiModelAsset(
             scope,
             deletionState,
-            id,
-            vaultCredentialId,
+            request,
             onShowSnackbar,
             onSuccess,
         )

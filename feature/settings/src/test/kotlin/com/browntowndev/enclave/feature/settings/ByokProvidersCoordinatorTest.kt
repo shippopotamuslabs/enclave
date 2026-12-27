@@ -19,6 +19,7 @@ import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
+import com.browntowndev.enclave.domain.util.SystemClock
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -57,9 +58,7 @@ class ByokProvidersCoordinatorTest {
                 apiModelAssetUiMapper = ApiModelAssetUiMapper(),
                 errorHandler = errorHandler,
                 loggingPort = loggingPort,
-                emitOperationOutcomeUseCase =
-                    com.browntowndev.enclave.application.usecase.telemetry
-                        .EmitOperationOutcomeUseCase(telemetryEventPort),
+                operationOutcomeEmitter = fakeOperationOutcomeEmitter(telemetryEventPort, SystemClock()),
                 clock =
                     com.browntowndev.enclave.domain.util
                         .SystemClock(),

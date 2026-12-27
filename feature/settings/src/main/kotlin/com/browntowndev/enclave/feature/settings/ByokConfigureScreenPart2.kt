@@ -31,7 +31,7 @@ internal data class ByokCredentialsSectionArgs(
     val onApiKeyChange: (String) -> Unit,
     val onSelectReusableApiCredential: (String?) -> Unit,
     val onTestApiProviderConnection: () -> Unit,
-    val onDeleteVaultCredential: (String) -> Unit,
+    val onDeleteVaultCredential: (VaultDeleteRequest) -> Unit,
 )
 
 internal fun byokConfigureDerived(uiState: SettingsUiState): ByokConfigureDerived {

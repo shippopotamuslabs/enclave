@@ -324,14 +324,12 @@ internal class SettingsViewModel
         fun onSelectApiModelConfig(config: ApiModelConfigUi?) = apiProvidersDelegate.onSelectApiModelConfig(byokState.apiState, config)
 
         fun onDeleteVaultedApiModelAsset(
-            id: ApiCredentialsId,
-            vaultCredentialId: String,
+            request: VaultDeleteRequest,
             onSuccess: () -> Unit = {},
         ) = apiProvidersDelegate.onDeleteVaultedApiModelAsset(
             viewModelScope,
             byokState.deletionState,
-            id,
-            vaultCredentialId,
+            request,
             { byokState.snackbarChannel.trySend(it) },
             onSuccess,
         )

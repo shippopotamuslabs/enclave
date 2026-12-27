@@ -2,6 +2,7 @@ package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.application.usecase.byok.DeleteByokVaultCredentialUseCase
 import com.browntowndev.enclave.application.usecase.byok.EnrollByokVaultCredentialUseCase
+import com.browntowndev.enclave.application.usecase.byok.VaultEnrollPersistenceException
 import com.browntowndev.enclave.application.usecase.settings.ApiPresetDraft
 import com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases
 import com.browntowndev.enclave.core.logging.LoggingPort
@@ -11,9 +12,10 @@ import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.core.ui.component.byok.ApiConnectionTestStatus
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
+import com.browntowndev.enclave.domain.model.config.ByokVaultCredential
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
 import com.browntowndev.enclave.domain.model.config.byokVaultCredentialId
-import com.browntowndev.enclave.domain.model.config.supportsByokVaultProxyChat
+import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -27,37 +29,76 @@ private data class SaveVaultedCredentialsNowArgs(
     val currentApiKey: MutableStateFlow<String>,
     val assetDraft: ApiModelAssetUi,
     val provider: ApiProvider,
+    val rowShape: VaultRowShape,
     val existingCredentialsId: String?,
+    val existingVaultCredentialId: String?,
     val onSuccess: (ApiModelAssetUi, ApiModelConfigUi?) -> Unit,
     val onShowSnackbar: (String) -> Unit,
 )
 
 /**
- * Outcome of the vault-save gate (ENC-1165 review F10): the enroll
- * predicate and its blocked-save reasons are computed once, where the
- * predicate lives, instead of the parent re-deriving them.
+ * Outcome of the vault-save gate (ENC-1165 review F10): [blockedSaveReason]
+ * in ByokVaultUi.kt owns the gate conditions and computes
+ * the blocked reason once here; the parent never re-derives them.
  */
 internal sealed interface VaultedCredentialSaveOutcome {
     /** The vault enroll branch owns this save. */
     data object Handled : VaultedCredentialSaveOutcome
 
-    /** Blank key: no enrollment applies; the parent handles the save. */
-    data object NotApplicable : VaultedCredentialSaveOutcome
+    /** Blank key: no enrollment applies; the parent handles the save and reuses the carried [provider] and [rowShape] for its salvage branch. */
+    data class NotApplicable(
+        val provider: ApiProvider,
+        val rowShape: VaultRowShape,
+    ) : VaultedCredentialSaveOutcome
 
-    /** Typed key that cannot enroll; [message] is the snackbar copy. */
+    /** Typed key that cannot enroll; [reason] carries the snackbar copy and telemetry codes. */
     data class Blocked(
-        val message: String,
+        val reason: BlockedSaveReason,
     ) : VaultedCredentialSaveOutcome
 }
 
+/**
+ * One vault-delete request (ENC-1168): built once at each entry
+ * point (sheet confirm or editor), resolved there, and threaded
+ * unchanged to the coordinator. [provider] is the provider resolved
+ * at click time (before the local row was deleted); null when no
+ * held asset matched (editor path only; the sheet path always
+ * carries the tapped asset's provider).
+ */
+internal data class VaultDeleteRequest(
+    val credentialsId: ApiCredentialsId,
+    val vaultCredentialId: String,
+    val provider: ApiProvider?,
+)
+
+/**
+ * Click-time vault-delete provider lookup: from the
+ * candidates the caller captured from the already-collected asset
+ * state (the selected asset, then its draft). A credentials-id
+ * match wins over a vault-marker match. Null when no held asset
+ * matches.
+ */
+internal fun resolveVaultDeleteProvider(
+    candidates: List<ApiModelAssetUi>,
+    credentialsId: String,
+    vaultCredentialId: String,
+): ApiProvider? =
+    candidates.firstOrNull { it.credentialsId == credentialsId }?.provider?.toDomain()
+        ?: candidates.firstOrNull {
+            it.draftVaultValues().existingVaultCredentialId == vaultCredentialId
+        }?.provider?.toDomain()
+
 // ByokProvidersCoordinator is the composition root that constructs this
 // sub-coordinator manually, so it declares no @Inject constructor.
+// ENC-943 (LongParameterList, 6 params): each parameter is a distinct port/use case.
+@Suppress("LongParameterList")
 internal class ByokVaultProvidersCoordinator(
     private val apiProviderUseCases: SettingsApiProviderUseCases,
     private val apiModelAssetUiMapper: ApiModelAssetUiMapper,
     private val loggingPort: LoggingPort,
     private val enrollByokVaultCredentialUseCase: EnrollByokVaultCredentialUseCase,
     private val deleteByokVaultCredentialUseCase: DeleteByokVaultCredentialUseCase,
+    private val outcomeEmitter: ByokVaultOutcomeEmitter,
 ) {
     /**
      * Server vault delete run inside the deletion execute step (after
@@ -67,15 +108,15 @@ internal class ByokVaultProvidersCoordinator(
      */
     suspend fun deleteVaultCredential(
         vaultCredentialId: String,
+        provider: ApiProvider?,
         onShowSnackbar: (String) -> Unit,
     ): Boolean {
+        // One snapshot at the start (ENC-1168) for the still-referenced check.
+        val assets = apiProviderUseCases.getApiModelAssets().first()
         // F4: another row may still share this vault marker (blank-key
         // saves share it); the server credential must survive for it.
         val stillReferenced =
-            apiProviderUseCases
-                .getApiModelAssets()
-                .first()
-                .any { it.credentials.byokVaultCredentialId == vaultCredentialId }
+            assets.any { it.credentials.byokVaultCredentialId == vaultCredentialId }
         if (stillReferenced) return true
         return try {
             deleteByokVaultCredentialUseCase(vaultCredentialId)
@@ -85,6 +126,12 @@ internal class ByokVaultProvidersCoordinator(
         } catch (e: Exception) {
             loggingPort.error(TAG, "Failed to delete BYOK vault credential", e)
             onShowSnackbar(byokVaultErrorMessage(e, ByokVaultOperation.DELETE))
+            // The provider (resolved at click time, before the local
+            // row was deleted) is the only source: the start snapshot
+            // cannot resolve further (stillReferenced already proved
+            // the marker absent from it). The segment is omitted when
+            // no provider resolved.
+            outcomeEmitter.emitDeleteFailure(e, provider)
             false
         }
     }
@@ -93,8 +140,8 @@ internal class ByokVaultProvidersCoordinator(
      * Vault-save gate (ENC-1165): a typed key enrolls when signed in,
      * the provider supports proxy chat, and the asset is new or
      * already vaulted; a typed key that cannot enroll is
-     * [VaultedCredentialSaveOutcome.Blocked] with the snackbar copy
-     * computed here; a blank key is
+     * [VaultedCredentialSaveOutcome.Blocked] carrying the reason
+     * computed here (the parent emits and shows it); a blank key is
      * [VaultedCredentialSaveOutcome.NotApplicable] and the caller
      * handles the blank-key edit / vault-marker sharing salvage.
      */
@@ -109,28 +156,33 @@ internal class ByokVaultProvidersCoordinator(
         onSuccess: (ApiModelAssetUi, ApiModelConfigUi?) -> Unit,
         onShowSnackbar: (String) -> Unit,
     ): VaultedCredentialSaveOutcome {
-        if (currentApiKey.value.isBlank()) {
-            return VaultedCredentialSaveOutcome.NotApplicable
-        }
         val provider = assetDraft.provider.toDomain()
         val existingCredentialsId = assetDraft.credentialsId.takeIf { it.isNotEmpty() }
-        val wanted =
-            isSignedIn &&
-                provider.supportsByokVaultProxyChat &&
-                (existingCredentialsId == null || assetDraft.byokVaultCredentialId != null)
-        if (!wanted) {
-            return VaultedCredentialSaveOutcome.Blocked(
-                when {
-                    !isSignedIn ->
-                        "Sign in to store your provider key in your vault."
-                    !provider.supportsByokVaultProxyChat ->
-                        "${provider.displayName} cloud chat is not available through Enclave functions yet."
-                    existingCredentialsId != null && assetDraft.byokVaultCredentialId == null ->
-                        "Delete this credential and re-add it to store the key in your vault."
-                    else ->
-                        "Keys stored on this device can no longer be used. Store the key in your vault instead."
-                },
+        val draftVaultValues = assetDraft.draftVaultValues()
+        val rowShape =
+            vaultSaveRowShapeCode(
+                existingCredentialsId = existingCredentialsId,
+                isVaulted = draftVaultValues.isVaulted,
             )
+        if (currentApiKey.value.isBlank()) {
+            return VaultedCredentialSaveOutcome.NotApplicable(provider = provider, rowShape = rowShape)
+        }
+        // One owner (ENC-1168): the code-only gate defines refusal;
+        // its absence is the wanted/in-scope predicate. The reason
+        // (copy plus codes) is built from the code here, at save time.
+        // The alias-derived id wins: the mapper clears
+        // byokVaultCredentialId for non-proxy providers while the raw
+        // vaulted:<id> alias survives a provider switch, so a vaulted
+        // draft must not read as a legacy device-key row.
+        val blockedCode =
+            vaultBlockedReasonCode(
+                isSignedIn = isSignedIn,
+                provider = provider,
+                existingCredentialsId = existingCredentialsId,
+                vaultCredentialId = draftVaultValues.existingVaultCredentialId,
+            )
+        if (blockedCode != null) {
+            return VaultedCredentialSaveOutcome.Blocked(blockedSaveReason(blockedCode, provider, rowShape))
         }
         onSaveVaultedCredentials(
             scope = scope,
@@ -138,7 +190,9 @@ internal class ByokVaultProvidersCoordinator(
             currentApiKey = currentApiKey,
             assetDraft = assetDraft,
             provider = provider,
+            rowShape = rowShape,
             existingCredentialsId = existingCredentialsId,
+            existingVaultCredentialId = draftVaultValues.existingVaultCredentialId,
             onSuccess = onSuccess,
             onShowSnackbar = onShowSnackbar,
         )
@@ -160,48 +214,104 @@ internal class ByokVaultProvidersCoordinator(
         currentApiKey: MutableStateFlow<String>,
         assetDraft: ApiModelAssetUi,
         provider: ApiProvider,
+        rowShape: VaultRowShape,
         existingCredentialsId: String?,
+        existingVaultCredentialId: String?,
         onSuccess: (ApiModelAssetUi, ApiModelConfigUi?) -> Unit,
         onShowSnackbar: (String) -> Unit,
     ) {
         scope.launch {
-            try {
-                saveVaultedCredentialsNow(
-                    saveVaultedCredentialsNowArgs =
-                        SaveVaultedCredentialsNowArgs(
-                            apiState = apiState,
-                            currentApiKey = currentApiKey,
-                            assetDraft = assetDraft,
-                            provider = provider,
-                            existingCredentialsId = existingCredentialsId,
-                            onSuccess = onSuccess,
-                            onShowSnackbar = onShowSnackbar,
-                        ),
+            val args =
+                SaveVaultedCredentialsNowArgs(
+                    apiState = apiState,
+                    currentApiKey = currentApiKey,
+                    assetDraft = assetDraft,
+                    provider = provider,
+                    rowShape = rowShape,
+                    existingCredentialsId = existingCredentialsId,
+                    existingVaultCredentialId = existingVaultCredentialId,
+                    onSuccess = onSuccess,
+                    onShowSnackbar = onShowSnackbar,
                 )
+            val metadata = enrollVaultCredentialOrNull(args) ?: return@launch
+            try {
+                saveVaultedCredentialsNow(args, metadata)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                loggingPort.error(TAG, "Failed to store BYOK credential in vault", e)
-                apiState.update { it.copy(vaultSaveError = byokVaultErrorMessage(e, ByokVaultOperation.STORE)) }
+                handleSaveFailure(VaultFailureReason.SAVE_FAILED, e, args)
             }
         }
     }
 
-    private suspend fun saveVaultedCredentialsNow(saveVaultedCredentialsNowArgs: SaveVaultedCredentialsNowArgs) {
-        // The vault proxy drives the provider's canonical
-        // endpoint only, so a custom base URL is never
-        // forwarded (null enrolls the canonical base) — and
-        // custom headers are not forwarded by the proxy either.
-        val metadata =
+    // ENC-1168: enroll failures carry vault_enroll_failed;
+    // once enroll returns, post-enroll steps carry
+    // vault_save_failed. The phase is encoded by the try
+    // structure itself, so exactly one handler emits exactly
+    // once. A persistence failure thrown by the enroll invoke
+    // carries SAVE_FAILED with its unwrapped cause as the error.
+    // Returns the enrolled metadata, or null when the failure was
+    // already handled here.
+    private suspend fun enrollVaultCredentialOrNull(
+        args: SaveVaultedCredentialsNowArgs,
+    ): ByokVaultCredential? =
+        try {
+            // The vault proxy drives the provider's canonical
+            // endpoint only, so a custom base URL is never forwarded
+            // (null enrolls the canonical base) — and custom headers
+            // are not forwarded by the proxy either.
             enrollByokVaultCredentialUseCase(
-                provider = saveVaultedCredentialsNowArgs.provider,
-                label = saveVaultedCredentialsNowArgs.assetDraft.displayName,
-                apiKey = saveVaultedCredentialsNowArgs.currentApiKey.value,
-                existingCredentialsId = saveVaultedCredentialsNowArgs.existingCredentialsId?.let(::ApiCredentialsId),
+                provider = args.provider,
+                label = args.assetDraft.displayName,
+                apiKey = args.currentApiKey.value,
+                existingCredentialsId = args.existingCredentialsId?.let(::ApiCredentialsId),
                 baseUrl = null,
             )
-        val oldVaultRemovalFailed =
-            removePreviousVaultCredential(saveVaultedCredentialsNowArgs.assetDraft.byokVaultCredentialId, metadata.id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: InferenceModelNotConfiguredException) {
+            // Alias-plus-device-key draft: the alias-first gate let
+            // the save through, then the enroll guard refused the
+            // existing device-key row. Route to the legacy blocked
+            // outcome instead of the generic enroll failure.
+            if (args.existingCredentialsId != null) {
+                val legacyBlockedReason =
+                    blockedSaveReason(
+                        VaultBlockedReason.LEGACY_DEVICE_CREDENTIAL,
+                        args.provider,
+                        args.rowShape,
+                    )
+                outcomeEmitter.emitBlockedSave(legacyBlockedReason)
+                args.onShowSnackbar(legacyBlockedReason.message)
+            } else {
+                handleSaveFailure(VaultFailureReason.ENROLL_FAILED, e, args)
+            }
+            null
+        } catch (e: VaultEnrollPersistenceException) {
+            handleSaveFailure(VaultFailureReason.SAVE_FAILED, e.persistenceCause, args)
+            null
+        } catch (e: Exception) {
+            handleSaveFailure(VaultFailureReason.ENROLL_FAILED, e, args)
+            null
+        }
+
+    /** The one save-failure handling body (ENC-1168): log, sheet error, outcome. */
+    private suspend fun handleSaveFailure(
+        reasonCode: VaultFailureReason,
+        error: Throwable,
+        args: SaveVaultedCredentialsNowArgs,
+    ) {
+        loggingPort.error(TAG, "Failed to store BYOK credential in vault", error)
+        args.apiState.update { it.copy(vaultSaveError = byokVaultErrorMessage(error, ByokVaultOperation.STORE)) }
+        outcomeEmitter.emitSaveFailure(reasonCode, error, args.provider)
+    }
+
+    private suspend fun saveVaultedCredentialsNow(
+        saveVaultedCredentialsNowArgs: SaveVaultedCredentialsNowArgs,
+        metadata: ByokVaultCredential,
+    ) {
+        val oldVaultRemovalError =
+            removePreviousVaultCredential(saveVaultedCredentialsNowArgs.existingVaultCredentialId, metadata.id)
         val assets = apiProviderUseCases.getApiModelAssets().first()
         val persistedAsset = findPersistedVaultAsset(assets, metadata.id, saveVaultedCredentialsNowArgs.existingCredentialsId)
         val ensured =
@@ -221,7 +331,8 @@ internal class ByokVaultProvidersCoordinator(
                 vaultSaveError = null,
             )
         }
-        if (oldVaultRemovalFailed) {
+        if (oldVaultRemovalError != null) {
+            outcomeEmitter.emitDeleteFailure(oldVaultRemovalError, saveVaultedCredentialsNowArgs.provider)
             saveVaultedCredentialsNowArgs.onShowSnackbar("Stored in your vault, but the old vault key couldn't be removed.")
         }
         saveVaultedCredentialsNowArgs.onSuccess(updatedAsset, ensured.createdPreset)
@@ -230,9 +341,9 @@ internal class ByokVaultProvidersCoordinator(
     private suspend fun removePreviousVaultCredential(
         previousVaultId: String?,
         enrolledId: String,
-    ): Boolean {
-        if (previousVaultId == null || previousVaultId == enrolledId) return false
-        return deleteVaultCredentialBestEffort(
+    ): Throwable? {
+        if (previousVaultId == null || previousVaultId == enrolledId) return null
+        return deleteVaultCredentialBestEffortCapturing(
             deleteByokVaultCredentialUseCase = deleteByokVaultCredentialUseCase,
             loggingPort = loggingPort,
             tag = TAG,
@@ -301,6 +412,7 @@ internal class ByokVaultProvidersCoordinator(
     }
 
     private companion object {
-        const val TAG = "ByokVaultProvidersCoordinator"
+        const val TAG = BYOK_VAULT_LOG_TAG
     }
 }
+

@@ -33,6 +33,9 @@ class FakeApiModelPort : ApiModelPort {
     /** When set, [saveCredentials] returns this id instead of the credentials' own id. */
     var saveCredentialsResultId: ApiCredentialsId? = null
 
+    /** When set, [saveCredentials] records the call then throws this failure (ENC-1168). */
+    var saveCredentialsFailure: Throwable? = null
+
     /** Extra aliases unioned into [getAllCredentialAliases], e.g. aliases held by soft-deleted credentials (ENC-28). */
     var additionalCredentialAliases: Set<String> = emptySet()
 
@@ -69,6 +72,7 @@ class FakeApiModelPort : ApiModelPort {
         sourceCredentialAlias: String?,
     ): ApiCredentialsId {
         saveCredentialsCalls += SaveCredentialsCall(credentials, apiKey, sourceCredentialAlias)
+        saveCredentialsFailure?.let { throw it }
         // When a result id is forced, the stored row carries it too, mirroring a
         // repository that assigns the id on insert (ENC-28).
         val effectiveId = saveCredentialsResultId ?: credentials.id

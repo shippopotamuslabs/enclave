@@ -11,7 +11,17 @@ import com.browntowndev.enclave.domain.model.config.supportsByokVaultProxyChat
 import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
+import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
+
+/**
+ * The server enroll succeeded but persisting the local credential row
+ * failed (ENC-1168): signals a post-enroll persistence failure so the
+ * caller reports a save failure, not an enroll failure.
+ */
+class VaultEnrollPersistenceException(
+    val persistenceCause: Throwable,
+) : Exception("Vault enrollment succeeded but persisting the local credential failed.", persistenceCause)
 
 /**
  * Enrolls a provider key into the server BYOK vault (ENC-1159) and
@@ -82,19 +92,25 @@ class EnrollByokVaultCredentialUseCaseImpl
             // With an existing id this updates that row in place (presets
             // stay linked); the guard above has already rejected rows
             // that carry a device key.
-            apiModelRepository.saveCredentials(
-                credentials =
-                    ApiCredentials(
-                        id = existingCredentialsId ?: ApiCredentialsId(""),
-                        displayName = metadata.label.ifBlank { provider.displayName },
-                        provider = provider,
-                        baseUrl = baseUrl?.takeIf { it.isNotBlank() } ?: provider.defaultBaseUrl(),
-                        credentialAlias =
-                            ByokVaultCredentialMarker.aliasFor(metadata.id),
-                        encryptedApiKey = null,
-                    ),
-                apiKey = "",
-            )
+            try {
+                apiModelRepository.saveCredentials(
+                    credentials =
+                        ApiCredentials(
+                            id = existingCredentialsId ?: ApiCredentialsId(""),
+                            displayName = metadata.label.ifBlank { provider.displayName },
+                            provider = provider,
+                            baseUrl = baseUrl?.takeIf { it.isNotBlank() } ?: provider.defaultBaseUrl(),
+                            credentialAlias =
+                                ByokVaultCredentialMarker.aliasFor(metadata.id),
+                            encryptedApiKey = null,
+                        ),
+                    apiKey = "",
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                throw VaultEnrollPersistenceException(e)
+            }
             return metadata
         }
     }
