@@ -19,8 +19,9 @@ import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.feature.chat.ArtifactCardUiModel
 import com.browntowndev.enclave.feature.chat.ChatMessage
 import com.browntowndev.enclave.feature.chat.IndicatorState
-import com.browntowndev.enclave.feature.chat.ToolCallBannerUi
+import com.browntowndev.enclave.feature.chat.TranscriptSegmentUi
 import com.browntowndev.enclave.feature.chat.components.detailbottomsheet.ThinkingDetailsBottomSheet
+import com.browntowndev.enclave.feature.chat.components.toolcalls.ToolCallsBottomSheet
 import com.browntowndev.enclave.feature.chat.components.messagelist.liveThinkingTextForSheet
 
 @Suppress("LongParameterList")
@@ -34,7 +35,7 @@ internal fun AssistantResponseFinalMessage(
     isPlayingTts: Boolean,
     isLoadingTts: Boolean,
     isPausedTts: Boolean,
-    toolCallBanner: ToolCallBannerUi?,
+    onOpenToolCallsSheet: (TranscriptSegmentUi.ToolCallsRow) -> Unit,
     trailingStatusIndicator: @Composable (() -> Unit)?,
     onPlayAudio: (String) -> Unit,
     onPauseAudio: () -> Unit,
@@ -51,7 +52,7 @@ internal fun AssistantResponseFinalMessage(
         contentText = contentText,
         isStreaming = isStreaming,
         isPreview = isPreview,
-        toolCallBanner = toolCallBanner,
+        onOpenToolCallsSheet = onOpenToolCallsSheet,
         trailingStatusIndicator = trailingStatusIndicator,
         onOpenThinkingSheet = openThinkingSheet,
     )
@@ -64,7 +65,7 @@ internal fun AssistantResponseFinalMessage(
 
     FinalMessageMediaSection(message = message, onNavigateToStudio = onNavigateToStudio)
 
-    val isComplete = assistantResponseIsComplete(message = message, toolCallBanner = toolCallBanner, isPreview = isPreview)
+    val isComplete = assistantResponseIsComplete(message = message, isPreview = isPreview)
 
     AssistantResponseActionRow(
         message = message,
@@ -165,12 +166,10 @@ private fun FinalMessageMediaSection(
 
 private fun assistantResponseIsComplete(
     message: ChatMessage,
-    toolCallBanner: ToolCallBannerUi?,
     isPreview: Boolean,
 ): Boolean =
     (
         message.indicatorState is IndicatorState.Complete ||
             message.indicatorState is IndicatorState.None ||
             isPreview
-    ) &&
-        toolCallBanner == null
+    )

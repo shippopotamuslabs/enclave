@@ -29,7 +29,10 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun EnclaveStagedSheet(content: @Composable ColumnScope.() -> Unit) {
+fun EnclaveStagedSheet(
+    sheetShape: androidx.compose.ui.graphics.Shape? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val spec = EnclaveThemeAccessor.spec
     Box(
         modifier =
@@ -50,7 +53,7 @@ fun EnclaveStagedSheet(content: @Composable ColumnScope.() -> Unit) {
                     .background(BottomSheetDefaults.ScrimColor),
         )
         Surface(
-            shape = spec.shapes.sheetShape,
+            shape = sheetShape ?: spec.shapes.sheetShape,
             color = spec.colors.surfaceRaised,
             modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter),
         ) {

@@ -104,14 +104,12 @@ internal fun ChatViewModel.buildChatUiCombineInputsFlow(): Flow<ChatUiCombineInp
 
 internal fun ChatViewModel.buildTtsPlaybackFlow(): Flow<TtsPlaybackState> {
     return combine(
-        toolExecutionBannerCoordinator.activeToolCallBanner,
         hasTtsProviderAssignedFlow,
         ttsController.isPlayingTts,
         ttsController.isLoadingTts,
         ttsController.isPausedTts,
-    ) { activeToolCallBanner, hasTtsProviderAssigned, isPlayingTts, isLoadingTts, isPausedTts ->
+    ) { hasTtsProviderAssigned, isPlayingTts, isLoadingTts, isPausedTts ->
         TtsPlaybackState(
-            activeToolCallBanner = activeToolCallBanner,
             hasTtsProviderAssigned = hasTtsProviderAssigned,
             isPlayingTts = isPlayingTts,
             isLoadingTts = isLoadingTts,
@@ -261,21 +259,5 @@ internal fun ChatViewModel.observeTurnAndToolEvents() {
             }
         }.launchIn(vmScope)
 
-    toolExecutionBannerCoordinator.start(
-        scope = vmScope,
-        currentChatId = { inferenceOrchestrator.currentChatId.value },
-        initialChatId = initialChatId,
-        activeTurnKey = { activeTurnKeyFlow.value },
-        onExtractingUrl = { url -> markWebSearchSourceExtracted(url) },
-    )
 }
 
-private fun ChatViewModel.markWebSearchSourceExtracted(url: String) {
-    val key = activeTurnKeyFlow.value ?: return
-    vmScope.launch {
-        markWebSearchSourcesExtracted(
-            key = key,
-            urls = listOf(url),
-        )
-    }
-}

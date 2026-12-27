@@ -104,8 +104,6 @@ internal fun androidx.compose.foundation.layout.ColumnScope.ChatMessageArea(
             topContentPadding = MessageListTopContentPadding + topPadding,
             messages = uiState.messages,
             hasActiveIndicator = uiState.hasActiveIndicator,
-            activeToolCallBanner = uiState.activeToolCallBanner,
-            activeIndicatorMessageId = uiState.activeIndicatorMessageId,
             hasTtsProviderAssigned = uiState.hasTtsProviderAssigned,
             isPlayingTts = uiState.isPlayingTts,
             isLoadingTts = uiState.isLoadingTts,

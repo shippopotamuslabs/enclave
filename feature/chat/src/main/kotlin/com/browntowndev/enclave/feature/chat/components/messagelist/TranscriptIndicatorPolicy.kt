@@ -37,12 +37,6 @@ internal fun transcriptLayoutShowsTrailingStatusIndicator(
     }
 
 /**
- * Active tool calls belong inside the live thinking row when one exists. Otherwise they stay
- * after the latest transcript segment so completed thought/answer text does not move.
- */
-internal fun showsTrailingActiveToolCall(hasStreamingThinkingSegment: Boolean): Boolean = !hasStreamingThinkingSegment
-
-/**
  * Aggregate "Thought for …" header above the assistant body is omitted when transcript segments
  * already carry per-chunk headers.
  */

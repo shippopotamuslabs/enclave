@@ -118,6 +118,7 @@ class LiveVoiceCoordinatorTest {
                 requestOutboundToolConfirmationUseCase = RequestOutboundToolConfirmationUseCase(DenyOutboundToolConfirmationPort),
                 parseWebSearchResultUseCase = ParseWebSearchResultUseCase(),
                 activeChatIdOwner = activeChatIdOwner,
+                toolExecutionBannerCoordinator = ToolExecutionBannerCoordinator(),
             )
     }
 
@@ -539,6 +540,7 @@ class LiveVoiceCoordinatorTest {
                     requestOutboundToolConfirmationUseCase = RequestOutboundToolConfirmationUseCase(DenyOutboundToolConfirmationPort),
                     parseWebSearchResultUseCase = ParseWebSearchResultUseCase(),
                     activeChatIdOwner = activeChatIdOwner,
+                    toolExecutionBannerCoordinator = ToolExecutionBannerCoordinator(),
                 )
 
             coordinator.start(scope, chatId = null)
@@ -1220,7 +1222,7 @@ class LiveVoiceCoordinatorTest {
             )
             started.await()
             val listening = coordinator.state.value as LiveVoiceUiState.Listening
-            assertEquals("Executing tool", listening.activeToolCallBanner?.label)
+            assertEquals("Memories", listening.activeToolCallBanner?.label)
 
             gate.complete(Unit)
             advanceUntilIdle()
@@ -1248,7 +1250,7 @@ class LiveVoiceCoordinatorTest {
             started.await()
             val listening = coordinator.state.value as LiveVoiceUiState.Listening
             assertEquals(ToolCallBannerKind.SEARCH, listening.activeToolCallBanner?.kind)
-            assertEquals("Searching the web...", listening.activeToolCallBanner?.label)
+            assertEquals("Web search", listening.activeToolCallBanner?.label)
 
             gate.complete(Unit)
             advanceUntilIdle()
@@ -1540,6 +1542,7 @@ class LiveVoiceCoordinatorTest {
                     requestOutboundToolConfirmationUseCase = RequestOutboundToolConfirmationUseCase(confirmationPort),
                     parseWebSearchResultUseCase = ParseWebSearchResultUseCase(),
                     activeChatIdOwner = activeChatIdOwner,
+                    toolExecutionBannerCoordinator = ToolExecutionBannerCoordinator(),
                 )
             toolExecutorPort.resultJson = """{"ok":true}"""
             startActiveCoordinator()

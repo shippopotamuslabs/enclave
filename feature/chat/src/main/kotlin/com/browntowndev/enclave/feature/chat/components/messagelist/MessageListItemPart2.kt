@@ -10,7 +10,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.feature.chat.ChatModeUi
 import com.browntowndev.enclave.feature.chat.IndicatorState
-import com.browntowndev.enclave.feature.chat.ToolCallBannerUi
 import com.browntowndev.enclave.feature.chat.components.EngineLoadingIndicator
 import com.browntowndev.enclave.feature.chat.components.GeneratingIndicator
 import com.browntowndev.enclave.feature.chat.components.ProcessingIndicator
@@ -21,20 +20,6 @@ internal fun MessageListIndicatorBody(
     messageListIndicatorBodyArgs: MessageListIndicatorBodyArgs,
     onToggleThinkingSheet: () -> Unit,
 ) {
-    if (messageListIndicatorBodyArgs.activeToolCallBanner != null) {
-        if (!shouldShowActiveToolCallBanner(messageListIndicatorBodyArgs.placement)) {
-            return
-        }
-        ActiveToolCallIndicator(
-            indicatorState = messageListIndicatorBodyArgs.indicatorState,
-            activeToolCallBanner = messageListIndicatorBodyArgs.activeToolCallBanner,
-            elapsedSeconds = messageListIndicatorBodyArgs.elapsedSeconds,
-            isThinkingSheetVisible = messageListIndicatorBodyArgs.isThinkingSheetVisible,
-            onToggleThinkingSheet = onToggleThinkingSheet,
-        )
-        return
-    }
-
     when (messageListIndicatorBodyArgs.indicatorState) {
         is IndicatorState.EngineLoading ->
             EngineLoadingIndicatorSection(
@@ -79,10 +64,6 @@ internal fun MessageListIndicatorBody(
         is IndicatorState.None, null -> Unit
     }
 }
-
-internal fun shouldShowActiveToolCallBanner(placement: MessageListIndicatorPlacement): Boolean =
-    !((placement is MessageListIndicatorPlacement.TranscriptTrailing) &&
-        !showsTrailingActiveToolCall(placement.hasStreamingThinkingSegment))
 
 internal data class ThinkingDisplayState(
     val elapsedSeconds: Int,
@@ -192,25 +173,6 @@ internal fun ProcessingIndicatorSection(
     }
 }
 
-@Composable
-internal fun ActiveToolCallIndicator(
-    indicatorState: IndicatorState?,
-    activeToolCallBanner: ToolCallBannerUi,
-    elapsedSeconds: Int,
-    isThinkingSheetVisible: Boolean,
-    onToggleThinkingSheet: () -> Unit,
-) {
-    if (indicatorState is IndicatorState.Thinking) {
-        ThinkingIndicator(
-            elapsedSeconds = elapsedSeconds,
-            isExpanded = isThinkingSheetVisible,
-            toolCallBanner = activeToolCallBanner,
-            onToggleDetails = onToggleThinkingSheet,
-        )
-    } else {
-        ProcessingIndicator(toolCallBanner = activeToolCallBanner)
-    }
-}
 
 internal data class GeneratingIndicatorSectionArgs(
     val indicatorState: IndicatorState.Generating,

@@ -78,7 +78,6 @@ class ChatUiStateReducerSessionTest {
             dbMessages = dbMessages,
             activeTurnKey = null,
             activeTurnSnapshot = null,
-            activeToolCallBanner = null,
             hasTtsProviderAssigned = false,
             isPlayingTts = false,
             studioMediaMap = emptyMap(),

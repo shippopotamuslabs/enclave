@@ -111,9 +111,13 @@ class ChatMessageUiMapperTranscriptTest {
 
         val ui = mapper.map(message, displayNames)
 
-        assertEquals(2, ui.transcriptSegments.size)
+        assertEquals(3, ui.transcriptSegments.size)
         assertEquals(0, (ui.transcriptSegments[0] as TranscriptSegmentUi.ThinkingBlock).ordinal)
-        assertEquals(2, (ui.transcriptSegments[1] as TranscriptSegmentUi.AnswerBlock).ordinal)
+        val wave = ui.transcriptSegments[1] as TranscriptSegmentUi.ToolCallsRow
+        assertEquals(1, wave.ordinal)
+        assertEquals("Performed 1 tool call", wave.label)
+        assertEquals(1, wave.calls.size)
+        assertEquals(2, (ui.transcriptSegments[2] as TranscriptSegmentUi.AnswerBlock).ordinal)
     }
 
     private fun assistantMessage(

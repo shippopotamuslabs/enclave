@@ -368,19 +368,34 @@ class GenerateChatResponseUseCaseImageToolTest {
         }
 
     @Test
-    fun `persisted assistant content strips image tool traces`() =
+    fun `mined image tool call persists as segment with no tool markup in text`() =
         runTest {
             val inferenceFactory = FakeInferenceFactory()
             val inferenceService =
                 FakeInferenceService(ModelType.DEFAULT).apply {
                     setEmittedEvents(
                         listOf(
-                            InferenceEvent.PartialResponse(
-                                chunk = """,{"name":"attached_image_inspect","arguments":{"question":"What color is the bicycle?"}},""",
+                            InferenceEvent.ToolCallsStarted(
+                                calls =
+                                    listOf(
+                                        com.browntowndev.enclave.domain.model.inference.AgentToolCall(
+                                            callId = "c1",
+                                            name = "attached_image_inspect",
+                                            argumentsJson = """{"question":"What color is the bicycle?"}""",
+                                        ),
+                                    ),
+                                modelType = ModelType.DEFAULT,
+                            ),
+                            InferenceEvent.ToolCallFinished(
+                                callId = "c1",
+                                toolName = "attached_image_inspect",
+                                resultJson = """{"analysis":"It is red."}""",
+                                softFailure = false,
+                                truncated = false,
                                 modelType = ModelType.DEFAULT,
                             ),
                             InferenceEvent.PartialResponse(
-                                chunk = "<tool_result>{\"analysis\":\"It is red.\"}</tool_result>Based on the image, the bicycle is red.",
+                                chunk = "Based on the image, the bicycle is red.",
                                 modelType = ModelType.DEFAULT,
                             ),
                             InferenceEvent.Finished(ModelType.DEFAULT),
@@ -435,6 +450,14 @@ class GenerateChatResponseUseCaseImageToolTest {
             assertFalse(persisted.contains("attached_image_inspect"))
             assertFalse(persisted.contains("<tool_result>"))
             assertTrue(persisted.contains("Based on the image, the bicycle is red."))
+            val segments =
+                chatRepository.messages().single { it.id == MessageId("2") }.transcriptSegments
+            assertTrue(
+                segments.any { segment ->
+                    segment is com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment.ToolCalls &&
+                        segment.calls.any { it.toolName == "attached_image_inspect" }
+                },
+            )
         }
 
     @Test

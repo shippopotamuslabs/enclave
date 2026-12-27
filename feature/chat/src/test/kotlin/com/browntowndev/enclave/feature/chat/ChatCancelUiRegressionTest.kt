@@ -118,7 +118,6 @@ class ChatCancelUiRegressionTest {
             dbMessages = dbMessages,
             activeTurnKey = activeTurnKey,
             activeTurnSnapshot = activeSnapshot,
-            activeToolCallBanner = null,
             hasTtsProviderAssigned = false,
             isPlayingTts = false,
             studioMediaMap = emptyMap(),

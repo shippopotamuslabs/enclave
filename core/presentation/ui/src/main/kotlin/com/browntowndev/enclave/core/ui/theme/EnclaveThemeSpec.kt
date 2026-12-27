@@ -106,7 +106,17 @@ data class EnclaveShapes(
      * `textMuted` role at both call sites.
      */
     val sheetHandleShape: Shape,
-)
+) {
+    /** Tool-call summary row and icon tile corner (ENC-1197 mockup spec: 10.dp). */
+    val toolCallCorner: Dp = 10.dp
+
+    /** Tool-call summary row shape (ENC-1197): all corners at [toolCallCorner]. */
+    val toolCallRowShape: Shape = RoundedCornerShape(toolCallCorner)
+
+    /** Tool-calls sheet shape (ENC-1197): 24.dp top corners, square bottom. */
+    val toolCallSheetShape: Shape =
+        RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 0.dp, bottomEnd = 0.dp)
+}
 
 /** Locked §2 user-bubble shape (ENC-419): current values. */
 private val LockedUserBubbleShape: Shape =
@@ -324,6 +334,42 @@ data class EnclaveTypography(
     /** Settings stat-row label letter-spacing (ENC-782 preserve-mode): 0.8.sp. */
     val statLabelLetterSpacing: TextUnit
         get() = 0.8.sp
+
+    /** Tool-call summary row label (ENC-1197): 13.sp Medium. */
+    val toolCallRowLabel: TextStyle
+        get() = bodyMedium.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium)
+
+    /** Tool-calls sheet header (ENC-1197): 16.sp Semibold. */
+    val toolCallSheetTitle: TextStyle
+        get() = titleMedium.copy(fontWeight = FontWeight.SemiBold)
+
+    /** Tool-call card title (ENC-1197): 14.sp Semibold. */
+    val toolCallCardTitle: TextStyle
+        get() = titleSmall.copy(fontWeight = FontWeight.SemiBold)
+
+    /** Tool-call card one-line summary (ENC-1197): bodySmall role as-is. */
+    val toolCallCardSummary: TextStyle
+        get() = bodySmall
+
+    /** Tool-call status chip label (ENC-1197): 10.sp Medium. */
+    val toolCallChipLabel: TextStyle
+        get() = labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Medium)
+
+    /** Tool-call duration (ENC-1197): 11.sp tabular figures. */
+    val toolCallDuration: TextStyle
+        get() = labelSmall.copy(fontFeatureSettings = "tnum")
+
+    /** Tool-call expanded field label (ENC-1197): labelSmall role; text ships uppercase. */
+    val toolCallFieldLabel: TextStyle
+        get() = labelSmall
+
+    /** Tool-call expanded field value (ENC-1197): 13.sp. */
+    val toolCallFieldValue: TextStyle
+        get() = bodyMedium.copy(fontSize = 13.sp)
+
+    /** Tool-call raw payload block (ENC-1197): monospace 11.sp. */
+    val toolCallRawText: TextStyle
+        get() = bodySmall.copy(fontSize = 11.sp, fontFamily = FontFamily.Monospace)
 }
 
 @Immutable

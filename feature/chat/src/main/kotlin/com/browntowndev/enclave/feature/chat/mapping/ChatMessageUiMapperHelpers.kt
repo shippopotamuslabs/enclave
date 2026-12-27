@@ -14,7 +14,7 @@ internal fun mapTranscriptSegmentsToUi(message: Message): List<TranscriptSegment
     val lastThinkingIndex = segments.indexOfLast { it is MessageTranscriptSegment.Thinking }
     val lastAnswerIndex = segments.indexOfLast { it is MessageTranscriptSegment.AssistantText }
     val durationOverrides = distributeThinkingDurationFromAggregate(message, segments)
-    // ToolCalls segments are captured but render in a later slice; skip them here.
+    // ToolCalls segments render as one quiet row per wave at their ordinal (ENC-1197).
     return segments.mapIndexedNotNull { index, seg ->
         when (seg) {
             is MessageTranscriptSegment.Thinking -> {
@@ -41,7 +41,17 @@ internal fun mapTranscriptSegmentsToUi(message: Message): List<TranscriptSegment
                             index == lastAnswerIndex &&
                             message.messageState != MessageState.COMPLETE,
                 )
-            is MessageTranscriptSegment.ToolCalls -> null
+            is MessageTranscriptSegment.ToolCalls ->
+                if (seg.calls.isEmpty()) {
+                    null
+                } else {
+                    TranscriptSegmentUi.ToolCallsRow(
+                        ordinal = seg.ordinal,
+                        label = ToolCallUiMapper.waveLabel(seg.calls),
+                        isRunning = seg.calls.any { it.status == com.browntowndev.enclave.domain.model.chat.ToolCallStatus.RUNNING },
+                        calls = seg.calls.map { ToolCallUiMapper.toCardUi(it) },
+                    )
+                }
         }
     }
 }

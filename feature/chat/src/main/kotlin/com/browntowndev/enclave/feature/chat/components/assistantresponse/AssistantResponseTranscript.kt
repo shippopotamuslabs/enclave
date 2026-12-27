@@ -6,9 +6,9 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import com.browntowndev.enclave.core.ui.component.markdown.StreamableMarkdownText
 import com.browntowndev.enclave.feature.chat.ChatMessage
-import com.browntowndev.enclave.feature.chat.ToolCallBannerUi
 import com.browntowndev.enclave.feature.chat.TranscriptSegmentUi
 import com.browntowndev.enclave.feature.chat.components.messagelist.ThoughtForHeader
+import com.browntowndev.enclave.feature.chat.components.toolcalls.ToolCallSummaryRow
 import com.browntowndev.enclave.feature.chat.components.messagelist.formatThinkingDuration
 
 // ENC-943 (LongParameterList, 7 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
@@ -19,8 +19,8 @@ internal fun AssistantResponseTranscript(
     contentText: String,
     isStreaming: Boolean,
     isPreview: Boolean,
-    toolCallBanner: ToolCallBannerUi?,
     trailingStatusIndicator: @Composable (() -> Unit)?,
+    onOpenToolCallsSheet: (TranscriptSegmentUi.ToolCallsRow) -> Unit,
     onOpenThinkingSheet: (
         text: String,
         durationSeconds: Long?,
@@ -47,7 +47,7 @@ internal fun AssistantResponseTranscript(
                 segment = segment,
                 isStreaming = isStreaming,
                 isPreview = isPreview,
-                toolCallBanner = toolCallBanner,
+                onOpenToolCallsSheet = onOpenToolCallsSheet,
                 onOpenThinkingSheet = onOpenThinkingSheet,
             )
         }
@@ -61,7 +61,7 @@ private fun TranscriptSegmentRow(
     segment: TranscriptSegmentUi,
     isStreaming: Boolean,
     isPreview: Boolean,
-    toolCallBanner: ToolCallBannerUi?,
+    onOpenToolCallsSheet: (TranscriptSegmentUi.ToolCallsRow) -> Unit,
     onOpenThinkingSheet: (
         text: String,
         durationSeconds: Long?,
@@ -75,7 +75,6 @@ private fun TranscriptSegmentRow(
                 LiveThinkingTranscriptRow(
                     segment = segment,
                     isPreview = isPreview,
-                    toolCallBanner = toolCallBanner,
                 ) {
                     onOpenThinkingSheet(
                         segment.text,
@@ -100,6 +99,9 @@ private fun TranscriptSegmentRow(
                     )
                 }
             }
+        }
+        is TranscriptSegmentUi.ToolCallsRow -> {
+            ToolCallSummaryRow(row = segment, onOpenSheet = onOpenToolCallsSheet)
         }
         is TranscriptSegmentUi.AnswerBlock -> {
             StreamableMarkdownText(
