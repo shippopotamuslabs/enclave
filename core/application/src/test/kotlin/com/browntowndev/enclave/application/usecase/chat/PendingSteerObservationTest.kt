@@ -6,6 +6,7 @@ import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeExtractedUrlTracker
 import com.browntowndev.enclave.core.testing.FakeMessagePort
+import com.browntowndev.enclave.core.testing.FakeTurnSteerPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.Mode
@@ -34,7 +35,7 @@ class PendingSteerObservationTest {
     @Test
     fun `adopting a stored pending steer publishes its verbatim`() =
         runTest {
-            val port = MemoryTurnSteerPort()
+            val port = FakeTurnSteerPort()
             port.insertPending(pendingRow("restored"))
             val session = started(port)
             session.start()
@@ -44,7 +45,7 @@ class PendingSteerObservationTest {
     @Test
     fun `consume clears the pending verbatim`() =
         runTest {
-            val session = started(MemoryTurnSteerPort())
+            val session = started(FakeTurnSteerPort())
             session.start()
             val accepted = session.submitSteer("once") as SteerSubmitResult.Accepted
             assertEquals("once", session.observePendingSteer().value)
@@ -56,7 +57,7 @@ class PendingSteerObservationTest {
     @Test
     fun `retract clears the pending verbatim`() =
         runTest {
-            val session = started(MemoryTurnSteerPort())
+            val session = started(FakeTurnSteerPort())
             session.start()
             val accepted = session.submitSteer("edit me") as SteerSubmitResult.Accepted
             assertEquals(SteerPhase.RETRACTED, session.retractSteer(accepted.row.id))
@@ -66,7 +67,7 @@ class PendingSteerObservationTest {
     @Test
     fun `stop clears the pending verbatim and the handoff is a plain user message`() =
         runTest {
-            val session = started(MemoryTurnSteerPort())
+            val session = started(FakeTurnSteerPort())
             session.start()
             session.submitSteer("next turn")
             session.cancel()
@@ -82,7 +83,7 @@ class PendingSteerObservationTest {
         runTest {
             val registry = TurnSessionRegistry()
             val composer = SteerComposerUseCase(registry)
-            val session = started(MemoryTurnSteerPort())
+            val session = started(FakeTurnSteerPort())
             val seen = mutableListOf<String?>()
             val job = backgroundScope.launch { composer.observePending(chatId).collect { seen += it } }
             runCurrent()
@@ -110,8 +111,8 @@ class PendingSteerObservationTest {
             val registry = TurnSessionRegistry()
             val composer = SteerComposerUseCase(registry)
             // Distinct ports: a shared port would make the second session adopt the first row.
-            val first = started(MemoryTurnSteerPort())
-            val second = started(MemoryTurnSteerPort())
+            val first = started(FakeTurnSteerPort())
+            val second = started(FakeTurnSteerPort())
             val seen = mutableListOf<String?>()
             val job = backgroundScope.launch { composer.observePending(chatId).collect { seen += it } }
             runCurrent()
@@ -135,8 +136,8 @@ class PendingSteerObservationTest {
         runTest {
             val registry = TurnSessionRegistry()
             val composer = SteerComposerUseCase(registry)
-            val first = started(MemoryTurnSteerPort())
-            val second = started(MemoryTurnSteerPort())
+            val first = started(FakeTurnSteerPort())
+            val second = started(FakeTurnSteerPort())
             registry.register(first)
             first.start()
             first.submitSteer("first steer")
@@ -152,8 +153,8 @@ class PendingSteerObservationTest {
     fun `a fenced session does not retract its steer`() =
         runTest {
             val registry = TurnSessionRegistry()
-            val first = started(MemoryTurnSteerPort())
-            val second = started(MemoryTurnSteerPort())
+            val first = started(FakeTurnSteerPort())
+            val second = started(FakeTurnSteerPort())
             first.start()
             val accepted = first.submitSteer("keep me") as SteerSubmitResult.Accepted
             registry.register(first)
@@ -167,8 +168,8 @@ class PendingSteerObservationTest {
         runTest {
             val registry = TurnSessionRegistry()
             val composer = SteerComposerUseCase(registry)
-            val first = started(MemoryTurnSteerPort(), ActiveChatTurnKey(chatId, MessageId("assistant-a")))
-            val second = started(MemoryTurnSteerPort(), ActiveChatTurnKey(chatId, MessageId("assistant-b")))
+            val first = started(FakeTurnSteerPort(), ActiveChatTurnKey(chatId, MessageId("assistant-a")))
+            val second = started(FakeTurnSteerPort(), ActiveChatTurnKey(chatId, MessageId("assistant-b")))
             registry.register(first)
             registry.register(second)
             first.start()
@@ -196,7 +197,7 @@ class PendingSteerObservationTest {
         )
 
     private fun started(
-        steerPort: MemoryTurnSteerPort,
+        steerPort: FakeTurnSteerPort,
         turnKey: ActiveChatTurnKey = key,
     ): TurnSession {
         val factory =

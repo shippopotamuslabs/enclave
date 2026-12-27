@@ -6,6 +6,7 @@ import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeExtractedUrlTracker
 import com.browntowndev.enclave.core.testing.FakeMessagePort
+import com.browntowndev.enclave.core.testing.FakeTurnSteerPort
 import com.browntowndev.enclave.core.testing.TestClock
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
@@ -36,7 +37,7 @@ class ReconcileDeadTurnsSteerTest {
         runTest {
             val steerId = SteerId("steer-1")
             val verbatim = "still here\nplease"
-            val port = MemoryTurnSteerPort()
+            val port = FakeTurnSteerPort()
             assertTrue(port.insertPending(pendingRow(steerId, verbatim)))
             val messages = FakeMessagePort()
             val useCase = useCase(port, messages)
@@ -65,7 +66,7 @@ class ReconcileDeadTurnsSteerTest {
     @Test
     fun `reconcile leaves a pending steer owned by a live session pending`() =
         runTest {
-            val port = MemoryTurnSteerPort()
+            val port = FakeTurnSteerPort()
             val messages = FakeMessagePort()
             val chatPort = FakeChatPort()
             val registry = TurnSessionRegistry()
@@ -122,7 +123,7 @@ class ReconcileDeadTurnsSteerTest {
         runTest {
             val otherChat = ChatId("other")
             val steerId = SteerId("steer-other")
-            val port = MemoryTurnSteerPort()
+            val port = FakeTurnSteerPort()
             assertTrue(
                 port.insertPending(
                     pendingRow(
@@ -149,7 +150,7 @@ class ReconcileDeadTurnsSteerTest {
             val otherChat = ChatId("other")
             val steerId = SteerId("steer-other")
             val verbatim = "belongs elsewhere"
-            val port = MemoryTurnSteerPort()
+            val port = FakeTurnSteerPort()
             assertTrue(
                 port.insertPending(
                     pendingRow(
@@ -190,7 +191,7 @@ class ReconcileDeadTurnsSteerTest {
         )
 
     private fun useCase(
-        port: MemoryTurnSteerPort,
+        port: FakeTurnSteerPort,
         messages: FakeMessagePort,
     ): ReconcileDeadTurnsUseCase =
         ReconcileDeadTurnsUseCase(

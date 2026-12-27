@@ -14,6 +14,9 @@ class FakeTurnSteerPort : TurnSteerPort {
     private val mutex = Mutex()
     private val rows = mutableMapOf<SteerId, SteerRow>()
 
+    /** When set, the next write throws this and does not change a row. */
+    var failNextWrite: Throwable? = null
+
     override suspend fun insertPending(row: SteerRow): Boolean =
         mutex.withLock {
             val occupied =
@@ -22,6 +25,7 @@ class FakeTurnSteerPort : TurnSteerPort {
                         existing.phase == SteerPhase.PENDING
                 }
             if (occupied) return false
+            failIfArmed()
             rows[row.id] = row
             true
         }
@@ -33,6 +37,7 @@ class FakeTurnSteerPort : TurnSteerPort {
         mutex.withLock {
             val current = rows[row.id] ?: return false
             if (current.phase != from) return false
+            failIfArmed()
             rows[row.id] = row
             true
         }
@@ -41,6 +46,12 @@ class FakeTurnSteerPort : TurnSteerPort {
 
     override suspend fun pending(): List<SteerRow> =
         mutex.withLock { rows.values.filter { it.phase == SteerPhase.PENDING } }
+
+    private fun failIfArmed() {
+        val failure = failNextWrite ?: return
+        failNextWrite = null
+        throw failure
+    }
 }
 
 /** Records each plain user message written for a degraded steer. */

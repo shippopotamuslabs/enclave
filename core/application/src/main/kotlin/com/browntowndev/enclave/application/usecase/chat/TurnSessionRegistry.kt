@@ -85,7 +85,7 @@ class TurnSessionRegistry
             session.start()
             session.execute(block)
         } finally {
-            if (!session.fenced) {
+            if (!session.steerView.isFenced) {
                 stashDegradedHandoffs(session.key.chatId, session.degradedHandoffs())
             }
             remove(session.key, session)

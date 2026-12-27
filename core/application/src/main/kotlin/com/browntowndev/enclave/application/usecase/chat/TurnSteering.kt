@@ -15,9 +15,12 @@ import com.browntowndev.enclave.domain.model.chat.SteerRowText
 import com.browntowndev.enclave.domain.model.chat.SteerSubmitResult
 import com.browntowndev.enclave.domain.model.chat.SteeringEnvelope
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
 
 internal class TurnSteering(
     private val steerPort: TurnSteerPort,
@@ -119,6 +122,7 @@ internal class TurnSteering(
 
     suspend fun degradeIfPending(): DegradedSteerHandoff? {
         val current = slot ?: return null
+        if (current.phase != SteerPhase.PENDING) return null
         val ready = degradeStoredSteer(steerPort, handoff, current) ?: return null
         publish(current.copy(phase = SteerPhase.DEGRADED_TO_NEXT_TURN))
         synchronized(handoffsLock) { handoffs += ready }
@@ -126,29 +130,94 @@ internal class TurnSteering(
     }
 }
 
+/** Typed diagnostic for a failed turn-end degrade: the settle committed, the steer stays pending. */
+data class SteerHandoffFailure(
+    val steerId: SteerId?,
+    val cause: Throwable,
+)
+
 /** Model-facing session messages for steers consumed in this turn, in order. */
 fun TurnSession.sessionSteerMessages(): List<ChatMessage> =
-    hooks.steering.consumedSteers().map { steer ->
+    steerView.steering.consumedSteers().map { steer ->
         ChatMessage(role = Role.USER, content = steer.modelFacingText)
     }
 
+/**
+ * Degrades one stored steer into a plain user message (ENC-1223).
+ *
+ * Claim first, then save. The PENDING -> DEGRADED transition is the only
+ * cross-session claim: a replacement session adopts only PENDING rows, so
+ * once this call claims the row no replacement can consume it mid-save, and
+ * when the row was already consumed the claim fails and no plain message is
+ * saved — never plain message plus consumed envelope. The save stays
+ * retryable two ways. A failed save rolls this call's claim back to PENDING,
+ * so the existing pending paths retry it; a process death between claim and
+ * save leaves the DEGRADED row carrying the verbatim, and presenting that row
+ * resumes the save. The production writer keys the plain message by steer
+ * id, so a resumed save cannot insert a second row.
+ */
 internal suspend fun degradeStoredSteer(
     steerPort: TurnSteerPort,
     handoff: SteerHandoffPort,
     row: SteerRow,
 ): DegradedSteerHandoff? {
-    if (row.phase != SteerPhase.PENDING) return null
-    handoff.savePlainUserMessage(
-        chatId = row.chatId,
-        steerId = row.id,
-        verbatim = row.verbatim,
-    )
+    if (row.phase != SteerPhase.PENDING && row.phase != SteerPhase.DEGRADED_TO_NEXT_TURN) return null
     val degraded = row.copy(phase = SteerPhase.DEGRADED_TO_NEXT_TURN)
-    if (!steerPort.transition(degraded, SteerPhase.PENDING)) return null
+    var claimedByThisCall = false
+    if (row.phase == SteerPhase.PENDING) {
+        if (steerPort.transition(degraded, SteerPhase.PENDING)) {
+            claimedByThisCall = true
+        } else {
+            // Another actor moved the row. Only a DEGRADED claim is resumable:
+            // its owner may have died before saving. CONSUMED or RETRACTED
+            // means no plain message is saved.
+            val loaded = steerPort.load(row.id) ?: return null
+            if (loaded.phase != SteerPhase.DEGRADED_TO_NEXT_TURN) return null
+        }
+    }
+    try {
+        handoff.savePlainUserMessage(
+            chatId = row.chatId,
+            steerId = row.id,
+            verbatim = row.verbatim,
+        )
+    } catch (error: CancellationException) {
+        rollbackClaim(steerPort, row, claimedByThisCall, error)
+        throw error
+    } catch (error: Exception) {
+        rollbackClaim(steerPort, row, claimedByThisCall, error)
+        throw error
+    }
     return DegradedSteerHandoff(
         id = degraded.id,
         plainUserText = degraded.verbatim,
         userMessageId = degraded.id.toMessageId(),
         sendImmediately = true,
     )
+}
+
+/**
+ * Returns this call's claim to PENDING after a failed save, best effort under
+ * NonCancellable. A failed rollback leaves the DEGRADED row, which the resume
+ * branch above can still save from; the rollback failure rides as suppressed.
+ */
+private suspend fun rollbackClaim(
+    steerPort: TurnSteerPort,
+    row: SteerRow,
+    claimedByThisCall: Boolean,
+    cause: Throwable,
+) {
+    if (!claimedByThisCall) return
+    try {
+        withContext(NonCancellable) {
+            steerPort.transition(row.copy(phase = SteerPhase.PENDING), SteerPhase.DEGRADED_TO_NEXT_TURN)
+        }
+    } catch (error: CancellationException) {
+        // NonCancellable makes this near-impossible; propagate it unchanged.
+        // The DEGRADED row stays resumable either way.
+        throw error
+    } catch (rollbackError: Throwable) {
+        // The caller is already failing with the save failure: never mask it.
+        if (rollbackError !== cause) cause.addSuppressed(rollbackError)
+    }
 }

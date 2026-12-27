@@ -89,7 +89,7 @@ fun TurnSessionRegistry.acknowledgeDegradedHandoff(
 private fun unfencedSessions(
     sessions: Collection<TurnSession>,
     chatId: ChatId,
-): List<TurnSession> = sessions.filter { session -> session.key.chatId == chatId && !session.fenced }
+): List<TurnSession> = sessions.filter { session -> session.key.chatId == chatId && !session.steerView.isFenced }
 
 private fun steerCandidates(
     sessions: Collection<TurnSession>,
@@ -102,6 +102,6 @@ private fun steerCandidates(
         )
 
 private fun TurnSession.isSteerable(chatId: ChatId): Boolean {
-    if (key.chatId != chatId || fenced) return false
+    if (key.chatId != chatId || steerView.isFenced) return false
     return phasesSnapshot().values.any { phase -> phase is TurnPhase.Active }
 }

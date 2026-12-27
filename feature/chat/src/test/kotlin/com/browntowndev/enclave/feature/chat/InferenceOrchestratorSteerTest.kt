@@ -3,7 +3,7 @@ package com.browntowndev.enclave.feature.chat
 import androidx.lifecycle.SavedStateHandle
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.application.port.repository.SettingsData
-import com.browntowndev.enclave.application.usecase.chat.MemoryTurnSteerPort
+import com.browntowndev.enclave.core.testing.FakeTurnSteerPort
 import com.browntowndev.enclave.application.usecase.chat.SteerComposerUseCase
 import com.browntowndev.enclave.application.usecase.chat.consumePendingAtBoundary
 import com.browntowndev.enclave.application.usecase.chat.consumedSteers
@@ -206,7 +206,7 @@ class InferenceOrchestratorSteerTest {
         activate: Boolean = false,
     ): LiveTurn {
         val chatId = ChatId("chat")
-        val port = MemoryTurnSteerPort()
+        val port = FakeTurnSteerPort()
         val registry = TurnSessionRegistry()
         val messagePort = FakeMessagePort()
         val factory = TurnSessionFactory(
@@ -291,7 +291,7 @@ private data class LiveTurn(
     val orchestrator: InferenceOrchestrator,
     val chatUseCases: FakeChatUseCases,
     val cancel: FakeCancelInferenceUseCase,
-    val port: MemoryTurnSteerPort,
+    val port: FakeTurnSteerPort,
     val registry: TurnSessionRegistry,
     val session: TurnSession,
     val settings: FakeChatSettingsUseCases,
