@@ -117,6 +117,28 @@ private val mediaRecord =
         resultJson = """{"image":"content://media/1"}""",
     )
 
+private val videoRecord =
+    tcRecord(
+        callId = "c-video",
+        toolName = "generate_video",
+        durationMs = 5200L,
+        summary = "Generated video: \"a kite over the sea\"",
+        detailJson = """{"type":"video","count":1,"prompt":"a kite over the sea"}""",
+        argumentsJson = """{"prompt":"a kite over the sea"}""",
+        resultJson = """{"video":"content://media/2"}""",
+    )
+
+private val musicRecord =
+    tcRecord(
+        callId = "c-music",
+        toolName = "generate_music",
+        durationMs = 6100L,
+        summary = "Generated music: \"calm piano loop\"",
+        detailJson = """{"type":"music","count":1,"prompt":"calm piano loop"}""",
+        argumentsJson = """{"prompt":"calm piano loop"}""",
+        resultJson = """{"audio":"content://media/3"}""",
+    )
+
 private val codingRecord =
     tcRecord(
         callId = "c-coding",
@@ -510,6 +532,42 @@ fun ToolCallsRowCancelledTonalDarkPreview() {
 }
 
 @PreviewTest
+@Preview(name = "ToolCalls Row Running Failed Tonal Light", showBackground = true)
+@Composable
+fun ToolCallsRowRunningFailedTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        ToolCallRowSample(wave = waveOf(runningRecord, failedRecord))
+    }
+}
+
+@PreviewTest
+@Preview(name = "ToolCalls Row Running Failed Tonal Dark", showBackground = true)
+@Composable
+fun ToolCallsRowRunningFailedTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        ToolCallRowSample(wave = waveOf(runningRecord, failedRecord))
+    }
+}
+
+@PreviewTest
+@Preview(name = "ToolCalls Row Mixed Cancelled Tonal Light", showBackground = true)
+@Composable
+fun ToolCallsRowMixedCancelledTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        ToolCallRowSample(wave = waveOf(webSearchRecord, cancelledRecord))
+    }
+}
+
+@PreviewTest
+@Preview(name = "ToolCalls Row Mixed Cancelled Tonal Dark", showBackground = true)
+@Composable
+fun ToolCallsRowMixedCancelledTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        ToolCallRowSample(wave = waveOf(webSearchRecord, cancelledRecord))
+    }
+}
+
+@PreviewTest
 @Preview(name = "ToolCalls Reloaded Row Tonal Light", showBackground = true)
 @Composable
 fun ToolCallsReloadedRowTonalLightPreview() {
@@ -658,6 +716,42 @@ fun ToolCallsFamilyMediaTonalLightPreview() {
 fun ToolCallsFamilyMediaTonalDarkPreview() {
     EnclaveTheme(darkTheme = true) {
         ToolCallsSheetSample(wave = waveOf(mediaRecord))
+    }
+}
+
+@PreviewTest
+@Preview(name = "ToolCalls Family Media Video Tonal Light", showBackground = true)
+@Composable
+fun ToolCallsFamilyMediaVideoTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        ToolCallsSheetSample(wave = waveOf(videoRecord))
+    }
+}
+
+@PreviewTest
+@Preview(name = "ToolCalls Family Media Video Tonal Dark", showBackground = true)
+@Composable
+fun ToolCallsFamilyMediaVideoTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        ToolCallsSheetSample(wave = waveOf(videoRecord))
+    }
+}
+
+@PreviewTest
+@Preview(name = "ToolCalls Family Media Music Tonal Light", showBackground = true)
+@Composable
+fun ToolCallsFamilyMediaMusicTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        ToolCallsSheetSample(wave = waveOf(musicRecord))
+    }
+}
+
+@PreviewTest
+@Preview(name = "ToolCalls Family Media Music Tonal Dark", showBackground = true)
+@Composable
+fun ToolCallsFamilyMediaMusicTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        ToolCallsSheetSample(wave = waveOf(musicRecord))
     }
 }
 

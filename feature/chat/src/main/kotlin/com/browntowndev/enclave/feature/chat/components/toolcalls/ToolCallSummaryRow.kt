@@ -73,10 +73,15 @@ internal fun ToolCallSummaryRow(
         )
         // Mixed waves surface failures on the row (ENC-1197 golden review):
         // chip mirrors the sheet's Failed status chip. All-failed waves
-        // already say so in the label; running waves keep prior behaviour.
-        if (!row.isRunning && row.failedCount > 0 && row.failedCount < row.calls.size) {
+        // already say so in the label. A terminal failure stays visible
+        // while a sibling still runs.
+        if (row.failedCount > 0 && row.failedCount < row.calls.size) {
             Spacer(modifier = Modifier.width(8.dp))
-            ToolCallRowFailureChip(failedCount = row.failedCount)
+            ToolCallPillChip(
+                label = if (row.failedCount == 1) "1 failed" else "${row.failedCount} failed",
+                containerColor = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+            )
             Spacer(modifier = Modifier.width(8.dp))
         }
         Icon(
@@ -88,22 +93,4 @@ internal fun ToolCallSummaryRow(
     }
 }
 
-/** Error-tinted "M failed" chip mirroring the sheet's Failed status chip (ENC-1197 golden review). */
-@Composable
-private fun ToolCallRowFailureChip(failedCount: Int) {
-    val shapes = EnclaveThemeAccessor.shapes
-    Row(
-        modifier =
-            Modifier
-                .clip(shapes.pillShape)
-                .background(MaterialTheme.colorScheme.errorContainer, shapes.pillShape)
-                .padding(horizontal = 6.dp, vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = if (failedCount == 1) "1 failed" else "$failedCount failed",
-            style = EnclaveThemeAccessor.spec.typography.toolCallChipLabel,
-            color = MaterialTheme.colorScheme.onErrorContainer,
-        )
-    }
-}
+

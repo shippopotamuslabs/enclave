@@ -100,8 +100,49 @@ class ToolCallUiMapperTest {
             ),
         )
         assertEquals(
-            "Performed 1 tool call",
+            "1 tool call interrupted",
             ToolCallUiMapper.waveLabel(listOf(record(status = ToolCallStatus.INTERRUPTED))),
+        )
+        assertEquals(
+            "2 tool calls interrupted",
+            ToolCallUiMapper.waveLabel(
+                listOf(
+                    record(status = ToolCallStatus.INTERRUPTED),
+                    record(status = ToolCallStatus.INTERRUPTED),
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun `label grammar mixed stopped wave names the stopped part`() {
+        assertEquals(
+            "Performed 1 of 2 tool calls, 1 cancelled",
+            ToolCallUiMapper.waveLabel(
+                listOf(record(), record(status = ToolCallStatus.CANCELLED)),
+            ),
+        )
+        assertEquals(
+            "Performed 1 of 2 tool calls, 1 interrupted",
+            ToolCallUiMapper.waveLabel(
+                listOf(record(), record(status = ToolCallStatus.INTERRUPTED)),
+            ),
+        )
+        assertEquals(
+            "2 tool calls, 1 cancelled",
+            ToolCallUiMapper.waveLabel(
+                listOf(record(status = ToolCallStatus.FAILED), record(status = ToolCallStatus.CANCELLED)),
+            ),
+        )
+        assertEquals(
+            "3 tool calls, 1 cancelled, 1 interrupted",
+            ToolCallUiMapper.waveLabel(
+                listOf(
+                    record(status = ToolCallStatus.FAILED),
+                    record(status = ToolCallStatus.CANCELLED),
+                    record(status = ToolCallStatus.INTERRUPTED),
+                ),
+            ),
         )
     }
 

@@ -29,17 +29,23 @@ object ToolCallUiMapper {
 
     /**
      * Row label grammar (ENC-1197, golden review Dec 27): running beats
-     * terminal; all-failed and all-cancelled name their outcome; a mixed
+     * terminal; all-failed, all-cancelled, and all-interrupted name their
+     * outcome; a mixed wave with stopped calls names the stopped part
+     * instead of claiming every call performed; a mixed completed/failed
      * wave keeps "Performed" and surfaces its failures via
      * [waveFailedCount] on the row chip instead.
      */
     fun waveLabel(calls: List<ToolCallRecord>): String {
         val count = calls.size
         val noun = if (count == 1) "tool call" else "tool calls"
+        val cancelled = calls.count { it.status == ToolCallStatus.CANCELLED }
+        val interrupted = calls.count { it.status == ToolCallStatus.INTERRUPTED }
         return when {
             calls.any { it.status == ToolCallStatus.RUNNING } -> "Running $count $noun"
             count > 0 && calls.all { it.status == ToolCallStatus.FAILED } -> "$count $noun failed"
-            count > 0 && calls.all { it.status == ToolCallStatus.CANCELLED } -> "$count $noun cancelled"
+            count > 0 && cancelled == count -> "$count $noun cancelled"
+            count > 0 && interrupted == count -> "$count $noun interrupted"
+            cancelled + interrupted > 0 -> mixedStoppedLabel(calls, count, noun, cancelled, interrupted)
             else -> "Performed $count $noun"
         }
     }
@@ -194,4 +200,20 @@ fun toolBannerUiFor(toolName: String): com.browntowndev.enclave.feature.chat.Too
             else -> com.browntowndev.enclave.feature.chat.ToolCallBannerKind.GENERIC
         }
     return com.browntowndev.enclave.feature.chat.ToolCallBannerUi(kind = kind, label = visual.title)
+}
+
+private fun mixedStoppedLabel(
+    calls: List<ToolCallRecord>,
+    count: Int,
+    noun: String,
+    cancelled: Int,
+    interrupted: Int,
+): String {
+    val performed = calls.count { it.status == ToolCallStatus.COMPLETED }
+    val head = if (performed > 0) "Performed $performed of $count $noun" else "$count $noun"
+    val stopped = buildList {
+        if (cancelled > 0) add("$cancelled cancelled")
+        if (interrupted > 0) add("$interrupted interrupted")
+    }
+    return head + ", " + stopped.joinToString(", ")
 }

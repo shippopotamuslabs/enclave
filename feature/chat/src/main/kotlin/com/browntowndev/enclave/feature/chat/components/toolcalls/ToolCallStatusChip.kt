@@ -21,7 +21,6 @@ import com.browntowndev.enclave.feature.chat.ToolCallStatusUi
 @Composable
 internal fun ToolCallStatusChip(status: ToolCallStatusUi) {
     val colors = EnclaveThemeAccessor.colors
-    val shapes = EnclaveThemeAccessor.shapes
     val background: Color
     val foreground: Color
     val label: String
@@ -52,18 +51,35 @@ internal fun ToolCallStatusChip(status: ToolCallStatusUi) {
             label = "Interrupted"
         }
     }
+    ToolCallPillChip(
+        label = label,
+        containerColor = background,
+        contentColor = foreground,
+        showSpinner = status == ToolCallStatusUi.RUNNING,
+    )
+}
+
+/** Shared pill chip for the sheet status chip and the summary-row failure chip (ENC-1197). */
+@Composable
+internal fun ToolCallPillChip(
+    label: String,
+    containerColor: Color,
+    contentColor: Color,
+    showSpinner: Boolean = false,
+) {
+    val shapes = EnclaveThemeAccessor.shapes
     Row(
         modifier =
             Modifier
                 .clip(shapes.pillShape)
-                .background(background, shapes.pillShape)
+                .background(containerColor, shapes.pillShape)
                 .padding(horizontal = 6.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (status == ToolCallStatusUi.RUNNING) {
+        if (showSpinner) {
             EnclaveCircularProgressIndicator(
                 modifier = Modifier.size(10.dp),
-                color = foreground,
+                color = contentColor,
                 strokeWidth = 1.5.dp,
             )
             Spacer(modifier = Modifier.width(4.dp))
@@ -71,7 +87,7 @@ internal fun ToolCallStatusChip(status: ToolCallStatusUi) {
         Text(
             text = label,
             style = EnclaveThemeAccessor.spec.typography.toolCallChipLabel,
-            color = foreground,
+            color = contentColor,
         )
     }
 }
