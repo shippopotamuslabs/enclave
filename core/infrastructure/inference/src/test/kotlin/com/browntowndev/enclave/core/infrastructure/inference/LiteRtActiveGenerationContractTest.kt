@@ -55,7 +55,7 @@ class LiteRtActiveGenerationContractTest {
         manager.endGenerationRequest(request1)
 
         assertEquals(request2, manager.currentRequestId)
-        assertFalse(manager.isCurrentGenerationCancelled)
+        assertFalse(manager.isCurrentGenerationCancelled())
         assertEquals(0, manager.cancellationEpoch.get())
     }
 
@@ -68,7 +68,7 @@ class LiteRtActiveGenerationContractTest {
         manager.endGenerationRequest(request1)
 
         assertEquals(request2, manager.currentRequestId)
-        assertFalse(manager.isCurrentGenerationCancelled)
+        assertFalse(manager.isCurrentGenerationCancelled())
     }
 
     @Test

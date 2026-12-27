@@ -404,6 +404,9 @@ class FakeConversationManager : ConversationManagerPort, CompletedNativeToolTurn
     var closeEngineCount = 0
     var cancelCurrentGenerationCount = 0
     var cancelProcessCount = 0
+
+    /** Mirrors the production gate latch: set by manager cancels, cleared on begin/prepare. */
+    var generationCancelled = false
     private var nextRequestId = 0
     private val nativeToolTurnRecorder = NativeToolTurnRecorder()
 
@@ -421,6 +424,8 @@ class FakeConversationManager : ConversationManagerPort, CompletedNativeToolTurn
         onLoadingStarted: suspend () -> Unit,
     ): OnDeviceConversationPort {
         getConversationCalls += modelType
+        // Mirror production: preparing a conversation clears the cancellation latch.
+        generationCancelled = false
         getConversationFailure?.let { throw it }
         return conversation
     }
@@ -445,6 +450,7 @@ class FakeConversationManager : ConversationManagerPort, CompletedNativeToolTurn
     override fun beginGenerationRequest(): Int {
         // Mirror production: a new generation starts with an empty turn record.
         nativeToolTurnRecorder.reset()
+        generationCancelled = false
         return ++nextRequestId
     }
 
@@ -452,12 +458,16 @@ class FakeConversationManager : ConversationManagerPort, CompletedNativeToolTurn
         endedRequestIds += requestId
     }
 
+    override fun isCurrentGenerationCancelled(): Boolean = generationCancelled
+
     override fun cancelCurrentGeneration() {
         cancelCurrentGenerationCount++
+        generationCancelled = true
     }
 
     override fun cancelProcess() {
         cancelProcessCount++
+        generationCancelled = true
     }
 }
 

@@ -179,7 +179,17 @@ internal class LiteRtTurnRunner(
 
     private suspend fun flushed(turn: LiteRtOpenTurn, resume: Boolean): Boolean {
         flushRemainingBuffer(turn.scope, turn.state, turn.targetModelType)
-        if (resume) turn.state.isThinking = false
+        if (resume) {
+            turn.state.isThinking = false
+            // ENC-1243: a user stop latched on the manager must abort the steer
+            // handoff, not resume it. The steer's own port cancel never latches
+            // the manager, and resume must not reach getConversation past the
+            // stop, where preparing the conversation would clear the latch.
+            // The steer stays pending because resume never consumed it.
+            if (conversationManager.isCurrentGenerationCancelled()) {
+                throw CancellationException("LiteRT steer handoff aborted: user stop cancelled the generation")
+            }
+        }
         return resume
     }
 

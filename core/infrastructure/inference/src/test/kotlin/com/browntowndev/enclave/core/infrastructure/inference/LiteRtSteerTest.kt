@@ -45,6 +45,7 @@ import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.google.ai.edge.litertlm.Content as LiteRtContent
 import com.google.ai.edge.litertlm.Role as LiteRtRole
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -132,6 +133,54 @@ class LiteRtSteerTest {
         assertTrue(harness.session.sessionSteerMessages().isEmpty())
         assertTrue(harness.outcomes.isEmpty())
         assertEquals(0, harness.manager.cancelProcessCount)
+    }
+
+    @Test
+    fun `user stop latched during steer handoff rethrows cancellation and leaves steer pending`() = runTest {
+        val harness = harness()
+        harness.conversation.responseFlows += harness.chunkConvertingSteerInterrupt("Hi<", userStop = true)
+        harness.conversation.responseFlows += flowOf(ConversationResponse(text = "Go"))
+        harness.session.submitSteer(STEER_A)
+        val events = mutableListOf<InferenceEvent>()
+        var cancelled = false
+        try {
+            harness.collectInto("Hello", events)
+        } catch (_: CancellationException) {
+            cancelled = true
+        }
+        assertTrue(cancelled)
+        assertTrue(events.any { it is InferenceEvent.Finished })
+        assertTrue(events.none { it is InferenceEvent.Error })
+        assertTrue(events.none { it is InferenceEvent.AnswerStreamBoundary })
+        // No resume continuation and no recreate past the stop.
+        assertEquals(listOf("Hello"), harness.conversation.sentMessages)
+        assertTrue(harness.manager.historyCalls.isEmpty())
+        assertEquals(0, harness.manager.closeConversationCount)
+        assertEquals(1, harness.manager.getConversationCalls.size)
+        // The latch was not cleared past the stop by preparing a conversation.
+        assertTrue(harness.manager.isCurrentGenerationCancelled())
+        assertEquals(1, harness.conversation.cancelProcessCount)
+        // The steer stays pending: resume never consumed it.
+        assertEquals(STEER_A, harness.session.pendingSteer()?.verbatim)
+        assertTrue(harness.session.sessionSteerMessages().isEmpty())
+        assertTrue(harness.outcomes.isEmpty())
+    }
+
+    @Test
+    fun `steer own cancel surfacing as CancellationException still resumes the turn`() = runTest {
+        val harness = harness()
+        harness.conversation.responseFlows += harness.chunkConvertingSteerInterrupt("Hi<", userStop = false)
+        harness.conversation.responseFlows += flowOf(ConversationResponse(text = "Go"))
+        harness.session.submitSteer(STEER_A)
+        val events = harness.collect("Hello")
+        val envelope = SteeringEnvelope.modelFacing(STEER_A)
+        assertEquals(listOf("Hello", envelope), harness.conversation.sentMessages)
+        assertEquals(listOf("earlier", "Hello", "Hi<"), harness.manager.historyCalls.last().map { it.content })
+        assertTrue(events.any { it is InferenceEvent.AnswerStreamBoundary })
+        assertTrue(events.none { it is InferenceEvent.Error })
+        assertNull(harness.session.pendingSteer())
+        assertFalse(harness.manager.isCurrentGenerationCancelled())
+        assertEquals(LITERT_STEER_FULL_PREFILL, harness.outcomes.single().errorMessage)
     }
 
     @Test
@@ -532,8 +581,33 @@ class LiteRtSteerTest {
         while (conversation.cancelProcessCount == seenCancels) yield()
     }
 
+    /**
+     * Emits one chunk, then converts the collector's steer interrupt into the
+     * CancellationException the native producer surfaces for a port cancel
+     * (ENC-1243). With [userStop], the manager latch is set first, as a user
+     * stop racing the handoff would (manager cancelProcess + cancel, per
+     * OnDeviceInferenceCancellationImpl).
+     */
+    private fun Harness.chunkConvertingSteerInterrupt(text: String, userStop: Boolean): Flow<ConversationResponse> = flow {
+        try {
+            emit(ConversationResponse(text = text))
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
+            if (userStop) {
+                manager.cancelProcess()
+                manager.cancelCurrentGeneration()
+            }
+            throw CancellationException("native process cancelled")
+        }
+    }
+
     private suspend fun Harness.collect(prompt: String): List<InferenceEvent> {
         val events = mutableListOf<InferenceEvent>()
+        collectInto(prompt, events)
+        return events
+    }
+
+    private suspend fun Harness.collectInto(prompt: String, events: MutableList<InferenceEvent>) {
         service.sendPrompt(prompt, options, false).collect { event ->
             events += event
             val state = when (event) {
@@ -545,7 +619,6 @@ class LiteRtSteerTest {
             }
             if (state != null) session.applyGenerationState(state)
         }
-        return events
     }
 
     private suspend fun Harness.snapshot(): MessageSnapshot = snapshots.getSnapshot(key)!!.messages.getValue(assistantId)

@@ -69,6 +69,13 @@ interface ConversationManagerPort {
     fun endGenerationRequest(requestId: Int)
 
     /**
+     * True while a user stop has latched cancellation for the in-flight generation
+     * request. A steer's own cancel on the conversation port does not latch this.
+     * The latch clears when a new request begins or a conversation is prepared.
+     */
+    fun isCurrentGenerationCancelled(): Boolean
+
+    /**
      * Cancels the current ongoing generation.
      * This signals the underlying tool executor to abort any ongoing or pending tool calls
      * to safely interrupt the native engine.
