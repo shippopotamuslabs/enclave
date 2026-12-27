@@ -343,9 +343,12 @@ class FakeChatPort(
             transcriptSegments = snapshot.transcriptSegments,
         )
 
+    // Mirrors the production delegate: persistTurnMessages stores content
+    // sanitized through MessagePersistenceMapper.fromSnapshot.
     private fun MessageSnapshot.contentValue(): Content =
         Content(
-            text = content,
+            text = com.browntowndev.enclave.application.port.repository.MessagePersistenceMapper
+                .sanitizePersistedContent(content),
             pipelineStep = pipelineStep,
             webSearchSources = webSearchSources,
             artifacts = artifacts,

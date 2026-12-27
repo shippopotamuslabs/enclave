@@ -430,9 +430,7 @@ class GenerateChatResponseUseCaseImageToolTest {
             ).toList()
 
             val persisted =
-                chatRepository.persistAllMessageDataCalls
-                    .single { it.messageId == MessageId("2") }
-                    .content
+                chatRepository.messages().single { it.id == MessageId("2") }.content.text
             assertFalse(persisted.contains("attached_image_inspect"))
             assertFalse(persisted.contains("<tool_result>"))
             assertTrue(persisted.contains("Based on the image, the bicycle is red."))

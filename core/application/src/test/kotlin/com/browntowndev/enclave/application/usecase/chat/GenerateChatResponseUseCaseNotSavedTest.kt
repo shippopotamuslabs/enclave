@@ -36,9 +36,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
-import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
-import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.Test
 
 class GenerateChatResponseUseCaseNotSavedTest {
@@ -49,7 +47,7 @@ class GenerateChatResponseUseCaseNotSavedTest {
     @Test
     fun `persist failure emits completed but not saved terminal snapshot`() =
         runTest {
-            val chatRepository = FakeChatPort().apply { persistAllMessageDataFailure = IllegalStateException("db write failed") }
+            val chatRepository = FakeChatPort().apply { persistTurnMessagesFailure = IllegalStateException("db write failed") }
             val snapshotPort = FakeActiveChatTurnSnapshotPort()
             val useCase =
                 createUseCase(
@@ -64,7 +62,7 @@ class GenerateChatResponseUseCaseNotSavedTest {
             assertTrue(finalSnapshot.isComplete)
             assertEquals("final chunk", finalSnapshot.content)
             assertNull(finalSnapshot.failureErrorCategory)
-            assertTrue(chatRepository.persistAllMessageDataCalls.any { it.messageId == assistantMessageId })
+            assertTrue(chatRepository.persistTurnMessagesCalls.flatten().any { it.messageId == assistantMessageId })
             assertTrue(
                 snapshotPort.publishes.last().second.messages.getValue(assistantMessageId).completedButNotSaved,
             )
@@ -89,7 +87,7 @@ class GenerateChatResponseUseCaseNotSavedTest {
             assertTrue(finalSnapshot.isComplete)
             assertEquals("final chunk", finalSnapshot.content)
             assertTrue(
-                chatRepository.persistAllMessageDataCalls.any {
+                chatRepository.persistTurnMessagesCalls.flatten().any {
                     it.messageId == assistantMessageId && it.content == "final chunk"
                 },
             )
@@ -111,7 +109,7 @@ class GenerateChatResponseUseCaseNotSavedTest {
             assertFalse(finalSnapshot.completedButNotSaved)
             assertTrue(finalSnapshot.isComplete)
             assertTrue(
-                chatRepository.persistAllMessageDataCalls.any {
+                chatRepository.persistTurnMessagesCalls.flatten().any {
                     it.messageId == assistantMessageId && it.content == "final chunk"
                 },
             )
@@ -121,7 +119,7 @@ class GenerateChatResponseUseCaseNotSavedTest {
     @OptIn(ExperimentalCoroutinesApi::class)
     fun `cancellation during persist propagates unchanged`() =
         runTest {
-            val chatRepository = FakeChatPort().apply { persistAllMessageDataFailure = CancellationException("cancelled") }
+            val chatRepository = FakeChatPort().apply { persistTurnMessagesFailure = CancellationException("cancelled") }
             val useCase =
                 createUseCase(
                     chatRepository = chatRepository,
@@ -138,7 +136,7 @@ class GenerateChatResponseUseCaseNotSavedTest {
     @Test
     fun `failed turn persist failure keeps failure semantics without not-saved flag`() =
         runTest {
-            val chatRepository = FakeChatPort().apply { persistAllMessageDataFailure = IllegalStateException("db write failed") }
+            val chatRepository = FakeChatPort().apply { persistTurnMessagesFailure = IllegalStateException("db write failed") }
             val useCase =
                 createUseCase(
                     chatRepository = chatRepository,
@@ -187,14 +185,14 @@ class GenerateChatResponseUseCaseNotSavedTest {
             assertEquals("final chunk", finalSnapshot.content)
             assertFalse(finalSnapshot.completedButNotSaved)
             assertTrue(
-                chatRepository.persistAllMessageDataCalls.any {
+                chatRepository.persistTurnMessagesCalls.flatten().any {
                     it.messageId == assistantMessageId && it.content == "final chunk"
                 },
             )
         }
 
     @Test
-    fun `embedding Error propagates unchanged instead of reporting not saved`() =
+    fun `embedding Error degrades after commit instead of failing the finished turn`() =
         runTest {
             val chatRepository = FakeChatPort()
             val error = FatalTestError(9)
@@ -206,11 +204,17 @@ class GenerateChatResponseUseCaseNotSavedTest {
                     snapshotPort = FakeActiveChatTurnSnapshotPort(),
                 )
 
-            val thrown = assertThrows<FatalTestError> { useCase.invokeFast().toList() }
-            assertSame(error, thrown)
+            // Session parity: the Finished settle already committed and
+            // published before post-persist embedding runs, so the deferred
+            // Error degrades in place (same as the service driver) instead
+            // of propagating as a turn failure.
+            val emissions = useCase.invokeFast().toList()
+            assertFalse(
+                emissions.last().messages.getValue(assistantMessageId).completedButNotSaved,
+            )
             // The DB write already happened before embedding failed.
             assertTrue(
-                chatRepository.persistAllMessageDataCalls.any {
+                chatRepository.persistTurnMessagesCalls.flatten().any {
                     it.messageId == assistantMessageId && it.content == "final chunk"
                 },
             )

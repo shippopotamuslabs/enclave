@@ -77,7 +77,9 @@ class GenerateChatResponseUseCaseBackgroundServicePersistenceTest {
                 )
             val publishedSnapshots = activeChatTurnSnapshotPort.published.map { it.second }
 
-            assertEquals(emissions, publishedSnapshots)
+            // The session publishes its start snapshot first; every later
+            // publish mirrors the flow emission for that state.
+            assertEquals(emissions, publishedSnapshots.drop(1))
             assertTrue(activeChatTurnSnapshotPort.published.all { it.first == key })
             assertEquals(
                 "final chunk",

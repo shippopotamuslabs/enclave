@@ -146,17 +146,6 @@ internal class ChatGenerationAccumulatorManager(
         }
     }
 
-    suspend fun markIncompleteAsCancelled() {
-        if (_messages.isEmpty()) {
-            getOrCreateAccumulator(defaultModelTypeForMode(mode))
-        }
-
-        _messages.values.filter { !it.isComplete }.forEach { accumulator ->
-            accumulator.isComplete = true
-            accumulator.currentState = MessageState.COMPLETE
-        }
-    }
-
     /**
      * Marks web search sources as extracted for the given URLs across all accumulators.
      * Called when the extract tool completes so the UI reflects the read status immediately.
