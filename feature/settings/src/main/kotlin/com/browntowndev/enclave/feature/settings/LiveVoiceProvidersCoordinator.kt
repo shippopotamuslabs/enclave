@@ -51,9 +51,8 @@ internal class LiveVoiceProvidersCoordinator
                     labels =
                         ProviderAssetLabels(
                             fetch =
-                                ProviderAssetLabel(
+                                FetchLabel(
                                     "settings.providers.liveVoice.models.fetch",
-                                    "Failed to fetch Live Voice provider models",
                                     "Failed to fetch models",
                                 ),
                             defaultUpdate =

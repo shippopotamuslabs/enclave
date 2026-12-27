@@ -45,7 +45,7 @@ internal const val VAULT_SAVE_OPERATION = "settings.provider.vault_save"
 internal const val VAULT_DELETE_OPERATION = "settings.provider.vault_delete"
 
 /** Bounded telemetry segment for a provider: the lowercased enum name. */
-private fun ApiProvider.telemetryCode(): String = name.lowercase(Locale.ROOT)
+internal fun ApiProvider.telemetryCode(): String = name.lowercase(Locale.ROOT)
 
 /**
  * Bounded blocked-save detail (ENC-1168). Fixed order:

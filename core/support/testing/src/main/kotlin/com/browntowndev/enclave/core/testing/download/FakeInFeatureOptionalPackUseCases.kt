@@ -29,6 +29,10 @@ class FakeInFeatureOptionalPackUseCases {
     val declineCalls = mutableListOf<String>()
     val repairCalls = mutableListOf<InFeatureOptionalPackPrompt>()
     val unassignCalls = mutableListOf<InFeatureOptionalPackPrompt>()
+    var startDownloadFailure: Throwable? = null
+    var declineFailure: Throwable? = null
+    var repairFailure: Throwable? = null
+    var unassignFailure: Throwable? = null
 
     private val defaultModelPort = FakeDefaultModelPort()
     private val decisionPort = FakeOptionalPackDecisionPort()
@@ -87,22 +91,22 @@ class FakeInFeatureOptionalPackUseCases {
         ) {
             override suspend fun startDownload(prompt: InFeatureOptionalPackPrompt): Result<Unit> {
                 startDownloadCalls += prompt
-                return Result.success(Unit)
+                return startDownloadFailure?.let { Result.failure(it) } ?: Result.success(Unit)
             }
 
             override suspend fun declineOffer(packId: String): Result<Unit> {
                 declineCalls += packId
-                return Result.success(Unit)
+                return declineFailure?.let { Result.failure(it) } ?: Result.success(Unit)
             }
 
             override suspend fun repairPack(prompt: InFeatureOptionalPackPrompt): Result<Unit> {
                 repairCalls += prompt
-                return Result.success(Unit)
+                return repairFailure?.let { Result.failure(it) } ?: Result.success(Unit)
             }
 
             override suspend fun unassignBrokenPack(prompt: InFeatureOptionalPackPrompt): Result<Unit> {
                 unassignCalls += prompt
-                return Result.success(Unit)
+                return unassignFailure?.let { Result.failure(it) } ?: Result.success(Unit)
             }
         }
 

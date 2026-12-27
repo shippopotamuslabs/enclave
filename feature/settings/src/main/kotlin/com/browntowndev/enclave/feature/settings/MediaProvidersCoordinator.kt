@@ -150,9 +150,8 @@ internal class MediaProvidersCoordinator
                     labels =
                         ProviderAssetLabels(
                             fetch =
-                                ProviderAssetLabel(
+                                FetchLabel(
                                     "settings.providers.media.models.fetch",
-                                    "Failed to fetch media provider models",
                                     "Failed to fetch models",
                                 ),
                             defaultUpdate =

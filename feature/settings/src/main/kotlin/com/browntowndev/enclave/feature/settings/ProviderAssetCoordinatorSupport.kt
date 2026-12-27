@@ -9,6 +9,7 @@ import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -20,8 +21,14 @@ internal data class ProviderAssetLabel(
     val userMessage: String,
 )
 
+/** Fetch label: discovery failures derive their devMessage from the provider, so no devMessage is carried. */
+internal data class FetchLabel(
+    val operation: String,
+    val userMessage: String,
+)
+
 internal data class ProviderAssetLabels(
-    val fetch: ProviderAssetLabel,
+    val fetch: FetchLabel,
     val defaultUpdate: ProviderAssetLabel,
     val save: ProviderAssetLabel,
     val delete: ProviderAssetLabel,
@@ -83,9 +90,10 @@ internal class ProviderAssetCoordinatorSupport<A, ID>(
         val credentialAlias = state.value.resolveCredentialAlias(draft)
         if (currentApiKey.value.isBlank() && credentialAlias == null) return
         state.update { it.withDiscovering(true) }
-        scope.launch(handler(ops.labels.fetch)) {
+        scope.launch {
+            var provider: ApiProvider? = null
             try {
-                val provider = draft.provider.toDomain()
+                provider = draft.provider.toDomain()
                 val result =
                     fetchDiscoveredApiModels(
                         apiProviderUseCases = apiProviderUseCases,
@@ -100,6 +108,15 @@ internal class ProviderAssetCoordinatorSupport<A, ID>(
                     )
                 val models = ops.filterModels(result.models, provider, draft)
                 state.update { it.withDiscovered(models, result.scope, result.isTruncated) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                errorHandler.handleModelDiscoveryFailure(
+                    operationName = ops.labels.fetch.operation,
+                    userMessage = ops.labels.fetch.userMessage,
+                    cause = e,
+                    provider = provider,
+                )
             } finally {
                 state.update { it.withDiscovering(false) }
             }

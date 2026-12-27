@@ -63,9 +63,8 @@ internal class TtsProvidersCoordinator
                     labels =
                         ProviderAssetLabels(
                             fetch =
-                                ProviderAssetLabel(
+                                FetchLabel(
                                     "settings.providers.tts.models.fetch",
-                                    "Failed to fetch TTS provider models",
                                     "Failed to fetch models",
                                 ),
                             defaultUpdate =

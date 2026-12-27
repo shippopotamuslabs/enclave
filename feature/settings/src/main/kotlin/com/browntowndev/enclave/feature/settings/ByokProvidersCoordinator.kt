@@ -22,6 +22,7 @@ import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.util.Clock
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -33,7 +34,6 @@ private data class LaunchDiscoveryFetchArgs(
     val apiState: MutableStateFlow<ApiProvidersTransientState>,
     val requestProvider: () -> ApiModelDiscoveryRequest,
     val operation: String,
-    val devMessage: String,
     val userMessage: String,
     val toggleDiscovering: Boolean,
     val filterModels: (List<DiscoveredApiModel>) -> List<DiscoveredApiModel>,
@@ -265,7 +265,6 @@ internal class ByokProvidersCoordinator
                             )
                         },
                         operation = OPERATION_PROVIDERS_API_MODELS_FETCH,
-                        devMessage = "Failed to fetch provider models",
                         userMessage = "Failed to fetch models",
                         toggleDiscovering = true,
                         filterModels = { it.filterChatModels() },
@@ -626,7 +625,6 @@ internal class ByokProvidersCoordinator
                             )
                         },
                         operation = "settings.providers.api.modelDetails.fetch",
-                        devMessage = "Failed to fetch xAI model details",
                         userMessage = "Failed to fetch model details",
                         toggleDiscovering = false,
                         filterModels = { it },
@@ -664,7 +662,6 @@ internal class ByokProvidersCoordinator
                             )
                         },
                         operation = OPERATION_PROVIDERS_API_MODELS_FETCH,
-                        devMessage = "Failed to fetch provider models on re-entry",
                         userMessage = "Failed to fetch models",
                         toggleDiscovering = true,
                         filterModels = { it },
@@ -683,19 +680,15 @@ internal class ByokProvidersCoordinator
             if (launchDiscoveryFetchArgs.toggleDiscovering) {
                 launchDiscoveryFetchArgs.apiState.update { it.copy(isDiscoveringApiModels = true) }
             }
-            launchDiscoveryFetchArgs.scope.launch(
-                errorHandler.coroutineExceptionHandler(
-                    launchDiscoveryFetchArgs.operation,
-                    launchDiscoveryFetchArgs.devMessage,
-                    launchDiscoveryFetchArgs.userMessage,
-                    classification = FailureClassification.EXPECTED,
-                ),
-            ) {
+            launchDiscoveryFetchArgs.scope.launch {
+                var provider: ApiProvider? = null
                 try {
+                    val request = launchDiscoveryFetchArgs.requestProvider()
+                    provider = request.provider
                     val result =
                         fetchDiscoveredApiModels(
                             apiProviderUseCases = apiProviderUseCases,
-                            request = launchDiscoveryFetchArgs.requestProvider(),
+                            request = request,
                         )
                     launchDiscoveryFetchArgs.apiState.update { state ->
                         state.copy(
@@ -705,6 +698,15 @@ internal class ByokProvidersCoordinator
                             presetDraft = state.normalizeVisionCapability(state.presetDraft, result.models),
                         )
                     }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    errorHandler.handleModelDiscoveryFailure(
+                        operationName = launchDiscoveryFetchArgs.operation,
+                        userMessage = launchDiscoveryFetchArgs.userMessage,
+                        cause = e,
+                        provider = provider,
+                    )
                 } finally {
                     if (launchDiscoveryFetchArgs.toggleDiscovering) {
                         launchDiscoveryFetchArgs.apiState.update { it.copy(isDiscoveringApiModels = false) }

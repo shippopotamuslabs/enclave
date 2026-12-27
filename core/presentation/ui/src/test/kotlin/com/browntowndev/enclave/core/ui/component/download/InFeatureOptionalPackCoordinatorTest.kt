@@ -13,6 +13,9 @@ import com.browntowndev.enclave.domain.model.download.InFeatureOptionalPackPromp
 import com.browntowndev.enclave.domain.model.download.InFeaturePackOfferKind
 import com.browntowndev.enclave.domain.model.download.PackRepairEvidence
 import com.browntowndev.enclave.domain.model.download.PackRepairReason
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandlerImpl
+import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
@@ -22,6 +25,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -72,11 +76,22 @@ class InFeatureOptionalPackCoordinatorTest {
             },
     )
 
-    private fun coordinator(useCases: InFeatureOptionalPackUseCases): InFeatureOptionalPackCoordinator =
+    private fun coordinator(
+        useCases: InFeatureOptionalPackUseCases,
+        handler: ViewModelErrorHandler = FakeViewModelErrorHandler(),
+    ): InFeatureOptionalPackCoordinator =
         InFeatureOptionalPackCoordinator(
             optionalPackUseCases = useCases,
-            errorHandler = FakeViewModelErrorHandler(),
+            errorHandler = handler,
             operationOutcomeEmitter = fakeOperationOutcomeEmitter(telemetryPort = telemetryPort, clock = clock, loggingPort = loggingPort),
+        )
+
+    private fun realHandler(appScope: TestScope): ViewModelErrorHandlerImpl =
+        ViewModelErrorHandlerImpl(
+            loggingPort,
+            clock,
+            fakeOperationOutcomeEmitter(telemetryPort = telemetryPort, clock = clock, loggingPort = loggingPort),
+            appScope,
         )
 
     private fun TestScope.startWithFlow(
@@ -201,6 +216,147 @@ class InFeatureOptionalPackCoordinatorTest {
             assertEquals(1, telemetryPort.emittedOperationOutcomes.size)
             assertEquals(OperationErrorType.SHA256_MISMATCH, telemetryPort.emittedOperationOutcomes.single().errorType)
             assertTrue(coordinator.prompt.value?.isDownloadInProgress == true)
+        }
+
+    @Test
+    fun `repair failure with hash evidence emits bounded sha mismatch outcome`() =
+        runTest {
+            val appScope = TestScope()
+            val fake = FakeInFeatureOptionalPackUseCases()
+            val coordinator =
+                coordinator(fake.bundleWithFlow(fake.promptFlow), realHandler(appScope)).also {
+                    it.start(backgroundScope, FeaturePackScope.CHAT, "chat")
+                }
+            fake.promptFlow.value = repairPrompt()
+            runCurrent()
+            fake.repairFailure = IllegalStateException("boom")
+            telemetryPort.emittedOperationOutcomes.clear()
+
+            coordinator.onRepair(this)
+            advanceUntilIdle()
+            appScope.advanceUntilIdle()
+
+            val outcome = telemetryPort.emittedOperationOutcomes.single()
+            assertEquals("chat.optional_pack.repair", outcome.operationName)
+            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(OperationErrorType.SHA256_MISMATCH, outcome.errorType)
+            assertEquals("pack_action_failed;pack=asset:gemma-4.litertlm;action=repair", outcome.errorMessage)
+        }
+
+    @Test
+    fun `repair failure from provided inference maps http status over hash evidence`() =
+        runTest {
+            val appScope = TestScope()
+            val fake = FakeInFeatureOptionalPackUseCases()
+            val coordinator =
+                coordinator(fake.bundleWithFlow(fake.promptFlow), realHandler(appScope)).also {
+                    it.start(backgroundScope, FeaturePackScope.CHAT, "chat")
+                }
+            fake.promptFlow.value = repairPrompt()
+            runCurrent()
+            fake.repairFailure = ProvidedInferenceException.Upstream(500, "x")
+            telemetryPort.emittedOperationOutcomes.clear()
+
+            coordinator.onRepair(this)
+            advanceUntilIdle()
+            appScope.advanceUntilIdle()
+
+            val outcome = telemetryPort.emittedOperationOutcomes.single()
+            assertEquals(OperationErrorType.HTTP_5XX, outcome.errorType)
+            assertEquals("pack_action_failed;pack=asset:gemma-4.litertlm;action=repair", outcome.errorMessage)
+        }
+
+    @Test
+    fun `repair failure from stream-ended provided inference falls through to hash evidence`() =
+        runTest {
+            val appScope = TestScope()
+            val fake = FakeInFeatureOptionalPackUseCases()
+            val coordinator =
+                coordinator(fake.bundleWithFlow(fake.promptFlow), realHandler(appScope)).also {
+                    it.start(backgroundScope, FeaturePackScope.CHAT, "chat")
+                }
+            fake.promptFlow.value = repairPrompt()
+            runCurrent()
+            fake.repairFailure = ProvidedInferenceException.StreamEndedUnexpectedly()
+            telemetryPort.emittedOperationOutcomes.clear()
+
+            coordinator.onRepair(this)
+            advanceUntilIdle()
+            appScope.advanceUntilIdle()
+
+            val outcome = telemetryPort.emittedOperationOutcomes.single()
+            assertEquals(OperationErrorType.SHA256_MISMATCH, outcome.errorType)
+            assertEquals("pack_action_failed;pack=asset:gemma-4.litertlm;action=repair", outcome.errorMessage)
+        }
+
+    @Test
+    fun `download failure with hash evidence emits resource not found outcome`() =
+        runTest {
+            val appScope = TestScope()
+            val fake = FakeInFeatureOptionalPackUseCases()
+            val coordinator =
+                coordinator(fake.bundleWithFlow(fake.promptFlow), realHandler(appScope)).also {
+                    it.start(backgroundScope, FeaturePackScope.CHAT, "chat")
+                }
+            fake.promptFlow.value = repairPrompt()
+            runCurrent()
+            fake.startDownloadFailure = IllegalStateException("boom")
+            telemetryPort.emittedOperationOutcomes.clear()
+
+            coordinator.onDownload(this)
+            advanceUntilIdle()
+            appScope.advanceUntilIdle()
+
+            val outcome = telemetryPort.emittedOperationOutcomes.single()
+            assertEquals(OperationErrorType.RESOURCE_NOT_FOUND, outcome.errorType)
+            assertEquals("pack_action_failed;pack=asset:gemma-4.litertlm;action=download", outcome.errorMessage)
+        }
+
+    @Test
+    fun `unassign failure without hash evidence emits resource not found outcome`() =
+        runTest {
+            val appScope = TestScope()
+            val fake = FakeInFeatureOptionalPackUseCases()
+            val coordinator =
+                coordinator(fake.bundleWithFlow(fake.promptFlow), realHandler(appScope)).also {
+                    it.start(backgroundScope, FeaturePackScope.CHAT, "chat")
+                }
+            fake.promptFlow.value =
+                repairPrompt(reason = PackRepairReason.FILES_MISSING_OR_INVALID, errorMessage = null)
+            runCurrent()
+            fake.unassignFailure = IllegalStateException("boom")
+            telemetryPort.emittedOperationOutcomes.clear()
+
+            coordinator.onUnassign(this)
+            advanceUntilIdle()
+            appScope.advanceUntilIdle()
+
+            val outcome = telemetryPort.emittedOperationOutcomes.single()
+            assertEquals("chat.optional_pack.unassign", outcome.operationName)
+            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(OperationErrorType.RESOURCE_NOT_FOUND, outcome.errorType)
+            assertEquals("pack_action_failed;pack=asset:gemma-4.litertlm;action=unassign", outcome.errorMessage)
+        }
+
+    @Test
+    fun `pack action cancellation emits no outcome`() =
+        runTest {
+            val appScope = TestScope()
+            val fake = FakeInFeatureOptionalPackUseCases()
+            val coordinator =
+                coordinator(fake.bundleWithFlow(fake.promptFlow), realHandler(appScope)).also {
+                    it.start(backgroundScope, FeaturePackScope.CHAT, "chat")
+                }
+            fake.promptFlow.value = repairPrompt()
+            runCurrent()
+            fake.repairFailure = CancellationException("cancelled")
+            telemetryPort.emittedOperationOutcomes.clear()
+
+            coordinator.onRepair(this)
+            advanceUntilIdle()
+            appScope.advanceUntilIdle()
+
+            assertTrue(telemetryPort.emittedOperationOutcomes.isEmpty())
         }
 
     @Test
