@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
-import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
+import java.util.stream.Stream
+
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -8,7 +9,8 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.MethodSource
-import java.util.stream.Stream
+
+import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 
 class TurnPhaseTransitionTest {
     @Test
@@ -204,6 +206,7 @@ class TurnPhaseTransitionTest {
                     TurnPhaseEvent.Interrupt,
                     TurnPhaseEvent.CompleteButNotSaved,
                 )
+
         @JvmStatic
         private fun forwardOrSameStageMoves(): Stream<Arguments> =
             TurnStage.entries.flatMap { from ->

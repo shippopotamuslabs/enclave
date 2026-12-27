@@ -5,15 +5,10 @@ import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 /**
  * Stage of an active assistant turn (ENC-1194 slice A).
  *
- * Exactly these four values exist, in progression order: a turn loads its
- * engine, processes the request, may think, then generates answer text.
- * There is deliberately no tool-execution stage: tool calls happen inside a
- * model step and never move the turn phase. Declaration order is the
- * progression order; [TurnPhaseTransitions] compares by it.
- *
- * The order mirrors the canonical emission order of the existing
- * generation states (EngineLoading, then Processing, then ThinkingLive,
- * then GeneratingText in `MessageGenerationState`).
+ * Declaration order is the progression order and is load-bearing:
+ * [TurnPhaseTransitions] compares stages by it (via `ordinal`).
+ * There is deliberately no tool-execution stage: tool calls happen
+ * inside a model step and never move the turn phase.
  */
 enum class TurnStage {
     LOADING,
@@ -167,12 +162,15 @@ sealed interface TurnPhaseTransition {
  * [TurnPhase], with no state and no I/O.
  *
  * Stage progression follows the existing accumulator semantics: canonical
- * generation states advance LOADING, PROCESSING, THINKING, GENERATING, and
- * `applyProcessing` already refuses to pull a THINKING or GENERATING
- * message back to PROCESSING. A regression is therefore dropped (and
- * observable), never applied. One known producer quirk this exposes: the
- * image path emits an upfront `Processing` before the service emits
- * `EngineLoading`; that `EngineLoading` arrives as a regression and drops.
+ * generation states advance LOADING, PROCESSING, THINKING, GENERATING.
+ * `applyProcessing` refuses to pull a THINKING message back to PROCESSING,
+ * always. It refuses to pull a GENERATING message back only when content
+ * or thinking exists; an empty GENERATING message (no content and no
+ * thinking) resets to PROCESSING. Slice B must consciously map that
+ * empty-reset case. Otherwise a regression is dropped (and observable),
+ * never applied. One known producer quirk this exposes: the image path
+ * emits an upfront `Processing` before the service emits `EngineLoading`;
+ * that `EngineLoading` arrives as a regression and drops.
  *
  * The first terminal event wins. A `Finished` turn whose save then fails
  * must be settled with `CompleteButNotSaved` as its one terminal event
