@@ -9,6 +9,7 @@ import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageSnapshot
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Tag
@@ -25,7 +26,7 @@ class ActiveChatTurnStoreMergeCharacterizationTest {
     @Tag("characterization")
     fun `mergeDistinct empty receiver and empty incoming stays empty`() =
         runTest {
-            val store = ActiveChatTurnStore()
+            val store = ActiveChatTurnStore(FakeLoggingPort())
             store.publish(key, AccumulatedMessages(messages = mapOf(MessageId("A") to snapshot(content = "A"))))
             store.publish(key, AccumulatedMessages(messages = mapOf(MessageId("A") to snapshot(content = "A plus"))))
 
@@ -36,7 +37,7 @@ class ActiveChatTurnStoreMergeCharacterizationTest {
     @Tag("characterization")
     fun `mergeDistinct empty incoming keeps receiver values`() =
         runTest {
-            val store = ActiveChatTurnStore()
+            val store = ActiveChatTurnStore(FakeLoggingPort())
             store.publish(
                 key,
                 AccumulatedMessages(
@@ -56,7 +57,7 @@ class ActiveChatTurnStoreMergeCharacterizationTest {
     @Tag("characterization")
     fun `mergeDistinct empty receiver takes incoming values`() =
         runTest {
-            val store = ActiveChatTurnStore()
+            val store = ActiveChatTurnStore(FakeLoggingPort())
             store.publish(key, AccumulatedMessages(messages = mapOf(MessageId("A") to snapshot(content = "A"))))
             store.publish(
                 key,
@@ -79,7 +80,7 @@ class ActiveChatTurnStoreMergeCharacterizationTest {
     @Tag("characterization")
     fun `mergeDistinct disjoint lists keep receiver first then incoming`() =
         runTest {
-            val store = ActiveChatTurnStore()
+            val store = ActiveChatTurnStore(FakeLoggingPort())
             store.publish(
                 key,
                 AccumulatedMessages(
@@ -106,7 +107,7 @@ class ActiveChatTurnStoreMergeCharacterizationTest {
     @Tag("characterization")
     fun `mergeDistinct overlapping lists keep first seen order without repeats`() =
         runTest {
-            val store = ActiveChatTurnStore()
+            val store = ActiveChatTurnStore(FakeLoggingPort())
             store.publish(
                 key,
                 AccumulatedMessages(
@@ -132,7 +133,7 @@ class ActiveChatTurnStoreMergeCharacterizationTest {
     @Test
     fun `media quadruple stays aligned when types repeat across uris`() =
         runTest {
-            val store = ActiveChatTurnStore()
+            val store = ActiveChatTurnStore(FakeLoggingPort())
             store.publish(
                 key,
                 AccumulatedMessages(
@@ -175,7 +176,7 @@ class ActiveChatTurnStoreMergeCharacterizationTest {
     @Test
     fun `mergeDistinct duplicates within incoming are removed`() =
         runTest {
-            val store = ActiveChatTurnStore()
+            val store = ActiveChatTurnStore(FakeLoggingPort())
             store.publish(
                 key,
                 AccumulatedMessages(
@@ -201,7 +202,7 @@ class ActiveChatTurnStoreMergeCharacterizationTest {
     @Test
     fun `mergeDistinct duplicates within receiver are removed`() =
         runTest {
-            val store = ActiveChatTurnStore()
+            val store = ActiveChatTurnStore(FakeLoggingPort())
             store.publish(
                 key,
                 AccumulatedMessages(
@@ -228,7 +229,7 @@ class ActiveChatTurnStoreMergeCharacterizationTest {
     @Tag("characterization")
     fun `artifacts empty incoming keeps receiver values`() =
         runTest {
-            val store = ActiveChatTurnStore()
+            val store = ActiveChatTurnStore(FakeLoggingPort())
             val artifact = artifact("artifact-1", "content")
             store.publish(
                 key,
@@ -248,7 +249,7 @@ class ActiveChatTurnStoreMergeCharacterizationTest {
     @Tag("characterization")
     fun `artifacts merged equal to receiver keeps receiver values`() =
         runTest {
-            val store = ActiveChatTurnStore()
+            val store = ActiveChatTurnStore(FakeLoggingPort())
             val artifact = artifact("artifact-1", "content")
             store.publish(
                 key,
@@ -280,7 +281,7 @@ class ActiveChatTurnStoreMergeCharacterizationTest {
     @Tag("characterization")
     fun `artifacts merged equal to incoming takes incoming values`() =
         runTest {
-            val store = ActiveChatTurnStore()
+            val store = ActiveChatTurnStore(FakeLoggingPort())
             val artifact = artifact("artifact-1", "content")
             store.publish(key, AccumulatedMessages(messages = mapOf(MessageId("A") to snapshot(content = "A"))))
             store.publish(
@@ -300,7 +301,7 @@ class ActiveChatTurnStoreMergeCharacterizationTest {
     @Tag("characterization")
     fun `artifacts disjoint artifact ids are unioned in order`() =
         runTest {
-            val store = ActiveChatTurnStore()
+            val store = ActiveChatTurnStore(FakeLoggingPort())
             val first = artifact("artifact-1", "content one")
             val second = artifact("artifact-2", "content two")
             store.publish(

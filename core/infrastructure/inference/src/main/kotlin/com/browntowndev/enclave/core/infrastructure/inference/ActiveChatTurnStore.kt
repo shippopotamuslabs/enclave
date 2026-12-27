@@ -31,8 +31,7 @@ import javax.inject.Singleton
 class ActiveChatTurnStore
     @Inject
     constructor(
-        private val loggingPort: com.browntowndev.enclave.core.logging.LoggingPort =
-            com.browntowndev.enclave.core.logging.NoOpLoggingPort,
+        private val loggingPort: com.browntowndev.enclave.core.logging.LoggingPort,
     ) : ActiveChatTurnSnapshotPort {
         private val entries = ConcurrentHashMap<ActiveChatTurnKey, Entry>()
         private val entryKeysVersion = MutableStateFlow(0)

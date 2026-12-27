@@ -30,7 +30,7 @@ class ActiveChatTurnStoreTest {
     @Test
     fun `publish then observe replays latest snapshot to late observer`() =
         runTest {
-            val store = ActiveChatTurnStore()
+            val store = ActiveChatTurnStore(FakeLoggingPort())
             val snapshot = accumulated("streaming answer")
 
             store.publish(key, snapshot)
@@ -41,7 +41,7 @@ class ActiveChatTurnStoreTest {
     @Test
     fun `publish replaces current snapshot without content heuristics`() =
         runTest {
-            val store = ActiveChatTurnStore()
+            val store = ActiveChatTurnStore(FakeLoggingPort())
 
             store.publish(key, accumulated("longer answer"))
             store.publish(key, accumulated("short"))
@@ -59,7 +59,7 @@ class ActiveChatTurnStoreTest {
     @Test
     fun `terminal publish replaces current snapshot without hybridizing content and state`() =
         runTest {
-            val store = ActiveChatTurnStore()
+            val store = ActiveChatTurnStore(FakeLoggingPort())
 
             store.publish(key, accumulated("longer partial answer", MessageState.GENERATING))
             store.publish(key, accumulated("short", MessageState.COMPLETE))
@@ -73,7 +73,7 @@ class ActiveChatTurnStoreTest {
     @Test
     fun `richer snapshot after premature complete replaces truncated complete content`() =
         runTest {
-            val store = ActiveChatTurnStore()
+            val store = ActiveChatTurnStore(FakeLoggingPort())
 
             store.publish(key, accumulated("want de", MessageState.GENERATING))
             store.publish(key, accumulated("want de", MessageState.COMPLETE))
@@ -88,7 +88,7 @@ class ActiveChatTurnStoreTest {
     @Test
     fun `same length non-prefix snapshot replaces current snapshot`() =
         runTest {
-            val store = ActiveChatTurnStore()
+            val store = ActiveChatTurnStore(FakeLoggingPort())
 
             store.publish(key, accumulated("abcde"))
             store.publish(key, accumulated("vwxyz"))
@@ -106,7 +106,7 @@ class ActiveChatTurnStoreTest {
     @Test
     fun `equal length snapshot with additional source metadata is accepted`() =
         runTest {
-            val store = ActiveChatTurnStore()
+            val store = ActiveChatTurnStore(FakeLoggingPort())
             val source =
                 WebSearchSource(
                     messageId = MessageId("assistant"),
@@ -131,7 +131,7 @@ class ActiveChatTurnStoreTest {
     @Test
     fun `markWebSearchSourcesExtracted updates active snapshot explicitly`() =
         runTest {
-            val store = ActiveChatTurnStore()
+            val store = ActiveChatTurnStore(FakeLoggingPort())
             val source =
                 WebSearchSource(
                     messageId = MessageId("assistant"),
@@ -164,7 +164,7 @@ class ActiveChatTurnStoreTest {
     @Test
     fun `clear emits null and removes snapshot`() =
         runTest {
-            val store = ActiveChatTurnStore()
+            val store = ActiveChatTurnStore(FakeLoggingPort())
             val observed = mutableListOf<AccumulatedMessages?>()
             val collectJob =
                 launch {
@@ -228,7 +228,7 @@ class ActiveChatTurnStoreTest {
     @Test
     fun `observe survives retire and sees republish on recreated entry`() =
         runTest {
-            val store = ActiveChatTurnStore()
+            val store = ActiveChatTurnStore(FakeLoggingPort())
             val observed = mutableListOf<AccumulatedMessages?>()
             val collectJob =
                 launch {
@@ -252,7 +252,7 @@ class ActiveChatTurnStoreTest {
     @Test
     fun `attachArtifact appends multiple artifacts for same message`() =
         runTest {
-            val store = ActiveChatTurnStore()
+            val store = ActiveChatTurnStore(FakeLoggingPort())
             val artifact1 = artifact("title 1")
             val artifact2 = artifact("title 2")
 
@@ -276,7 +276,7 @@ class ActiveChatTurnStoreTest {
     @Test
     fun `attachArtifact before first publish creates snapshot and is preserved by publish`() =
         runTest {
-            val store = ActiveChatTurnStore()
+            val store = ActiveChatTurnStore(FakeLoggingPort())
             val artifact = artifact("prepublish artifact")
 
             store.attachArtifact(key, key.assistantMessageId, artifact)
@@ -291,7 +291,7 @@ class ActiveChatTurnStoreTest {
     @Test
     fun `attachMedia before first publish creates snapshot and is preserved by publish`() =
         runTest {
-            val store = ActiveChatTurnStore()
+            val store = ActiveChatTurnStore(FakeLoggingPort())
 
             store.attachMedia(
                 key = key,
@@ -313,7 +313,7 @@ class ActiveChatTurnStoreTest {
     @Test
     fun `publish preserves existing artifacts during snapshot merge`() =
         runTest {
-            val store = ActiveChatTurnStore()
+            val store = ActiveChatTurnStore(FakeLoggingPort())
             val artifact = artifact("persisted artifact")
 
             // Publish first to establish the snapshot
@@ -335,7 +335,7 @@ class ActiveChatTurnStoreTest {
     @Test
     fun `clear removes all artifacts along with snapshot`() =
         runTest {
-            val store = ActiveChatTurnStore()
+            val store = ActiveChatTurnStore(FakeLoggingPort())
             store.publish(key, accumulated("to be cleared"))
             store.attachArtifact(key, key.assistantMessageId, artifact("to be cleared"))
 
