@@ -69,6 +69,7 @@ private fun waveOf(
         label = ToolCallUiMapper.waveLabel(records.toList()),
         isRunning = records.any { it.status == ToolCallStatus.RUNNING },
         calls = records.map { ToolCallUiMapper.toCardUi(it) },
+        failedCount = ToolCallUiMapper.waveFailedCount(records.toList()),
     )
 
 private val webSearchRecord =
@@ -145,6 +146,50 @@ private val memoryRecord =
         summary = "Chat history: trip plan",
         argumentsJson = """{"queries":["trip plan","flights"]}""",
         resultJson = """{"matches":2}""",
+    )
+
+private val discoveryRecord =
+    tcRecord(
+        callId = "c-discovery",
+        toolName = "tool_discovery_tool",
+        durationMs = 350L,
+        summary = "Tool discovery: image generation",
+        detailJson = """{"query":"generate an image","matched":2,"tools":["generate_image","generate_video"]}""",
+        argumentsJson = """{"query":"generate an image"}""",
+        resultJson = """{"tools":["generate_image","generate_video"]}""",
+    )
+
+private val contextRecord =
+    tcRecord(
+        callId = "c-context",
+        toolName = "read_context_reference",
+        status = ToolCallStatus.FAILED,
+        durationMs = 180L,
+        summary = "Context reference: failed - reference not found",
+        argumentsJson = """{"referenceId":"onboarding-flow"}""",
+        resultJson = """{"error":"not found"}""",
+        failureMessage = "Context reference not found: onboarding-flow",
+    )
+
+private val visionRecord =
+    tcRecord(
+        callId = "c-vision",
+        toolName = "attached_image_inspect",
+        durationMs = 2100L,
+        summary = "Attached image: golden retriever puppy",
+        detailJson = """{"imageName":"IMG_2041.jpg","question":"What breed is this dog?"}""",
+        argumentsJson = """{"question":"What breed is this dog?"}""",
+        resultJson = """{"description":"A golden retriever puppy sitting on grass."}""",
+    )
+
+private val xCompanionRecord =
+    tcRecord(
+        callId = "c-xcompanion",
+        toolName = "x_user_tweets",
+        durationMs = 950L,
+        summary = "X user posts: sean - 2 posts",
+        argumentsJson = """{"username":"sean","maxResults":10}""",
+        resultJson = """{"tweets":[{"text":"Shipping the tool-call sheet today.","likes":42},{"text":"Golden review fix pass next.","likes":7}]}""",
     )
 
 private val genericRecord =
@@ -667,6 +712,78 @@ fun ToolCallsFamilyMemoryTonalLightPreview() {
 fun ToolCallsFamilyMemoryTonalDarkPreview() {
     EnclaveTheme(darkTheme = true) {
         ToolCallsSheetSample(wave = waveOf(memoryRecord))
+    }
+}
+
+@PreviewTest
+@Preview(name = "ToolCalls Family Discovery Tonal Light", showBackground = true)
+@Composable
+fun ToolCallsFamilyDiscoveryTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        ToolCallsSheetSample(wave = waveOf(discoveryRecord))
+    }
+}
+
+@PreviewTest
+@Preview(name = "ToolCalls Family Discovery Tonal Dark", showBackground = true)
+@Composable
+fun ToolCallsFamilyDiscoveryTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        ToolCallsSheetSample(wave = waveOf(discoveryRecord))
+    }
+}
+
+@PreviewTest
+@Preview(name = "ToolCalls Family Context Tonal Light", showBackground = true)
+@Composable
+fun ToolCallsFamilyContextTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        ToolCallsSheetSample(wave = waveOf(contextRecord))
+    }
+}
+
+@PreviewTest
+@Preview(name = "ToolCalls Family Context Tonal Dark", showBackground = true)
+@Composable
+fun ToolCallsFamilyContextTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        ToolCallsSheetSample(wave = waveOf(contextRecord))
+    }
+}
+
+@PreviewTest
+@Preview(name = "ToolCalls Family Vision Tonal Light", showBackground = true)
+@Composable
+fun ToolCallsFamilyVisionTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        ToolCallsSheetSample(wave = waveOf(visionRecord))
+    }
+}
+
+@PreviewTest
+@Preview(name = "ToolCalls Family Vision Tonal Dark", showBackground = true)
+@Composable
+fun ToolCallsFamilyVisionTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        ToolCallsSheetSample(wave = waveOf(visionRecord))
+    }
+}
+
+@PreviewTest
+@Preview(name = "ToolCalls Family XCompanion Tonal Light", showBackground = true)
+@Composable
+fun ToolCallsFamilyXCompanionTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        ToolCallsSheetSample(wave = waveOf(xCompanionRecord))
+    }
+}
+
+@PreviewTest
+@Preview(name = "ToolCalls Family XCompanion Tonal Dark", showBackground = true)
+@Composable
+fun ToolCallsFamilyXCompanionTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        ToolCallsSheetSample(wave = waveOf(xCompanionRecord))
     }
 }
 

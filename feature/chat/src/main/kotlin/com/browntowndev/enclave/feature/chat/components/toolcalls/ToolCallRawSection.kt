@@ -38,14 +38,19 @@ internal fun ToolCallRawSection(
     initiallyOpen: Boolean,
 ) {
     val colors = EnclaveThemeAccessor.colors
+    val shapes = EnclaveThemeAccessor.shapes
     val typography = EnclaveThemeAccessor.spec.typography
     var isOpen by remember(card.callId) { mutableStateOf(initiallyOpen) }
+    // Toggle on its own full-width sunken block (ENC-1197 golden review):
+    // same surface treatment as the open ARGUMENTS / RESULT blocks below.
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
+                .clip(RoundedCornerShape(shapes.smallCorner))
+                .background(colors.surfaceSunken, RoundedCornerShape(shapes.smallCorner))
                 .clickable { isOpen = !isOpen }
-                .padding(vertical = 4.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -62,6 +67,7 @@ internal fun ToolCallRawSection(
         )
     }
     if (isOpen) {
+        Spacer(modifier = Modifier.height(8.dp))
         ToolCallSectionLabel(text = "ARGUMENTS")
         Spacer(modifier = Modifier.height(4.dp))
         ToolCallRawBlock(text = card.argumentsJson, truncated = card.argumentsTruncated)

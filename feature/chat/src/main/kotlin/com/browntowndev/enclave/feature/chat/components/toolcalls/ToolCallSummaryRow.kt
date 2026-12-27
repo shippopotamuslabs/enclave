@@ -12,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -70,11 +71,39 @@ internal fun ToolCallSummaryRow(
             color = colors.textMuted,
             modifier = Modifier.weight(1f),
         )
+        // Mixed waves surface failures on the row (ENC-1197 golden review):
+        // chip mirrors the sheet's Failed status chip. All-failed waves
+        // already say so in the label; running waves keep prior behaviour.
+        if (!row.isRunning && row.failedCount > 0 && row.failedCount < row.calls.size) {
+            Spacer(modifier = Modifier.width(8.dp))
+            ToolCallRowFailureChip(failedCount = row.failedCount)
+            Spacer(modifier = Modifier.width(8.dp))
+        }
         Icon(
             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
             contentDescription = "Show tool calls",
             tint = colors.textMuted,
             modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+/** Error-tinted "M failed" chip mirroring the sheet's Failed status chip (ENC-1197 golden review). */
+@Composable
+private fun ToolCallRowFailureChip(failedCount: Int) {
+    val shapes = EnclaveThemeAccessor.shapes
+    Row(
+        modifier =
+            Modifier
+                .clip(shapes.pillShape)
+                .background(MaterialTheme.colorScheme.errorContainer, shapes.pillShape)
+                .padding(horizontal = 6.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = if (failedCount == 1) "1 failed" else "$failedCount failed",
+            style = EnclaveThemeAccessor.spec.typography.toolCallChipLabel,
+            color = MaterialTheme.colorScheme.onErrorContainer,
         )
     }
 }

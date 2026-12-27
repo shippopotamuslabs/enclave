@@ -27,17 +27,26 @@ object ToolCallUiMapper {
     private const val MAX_DETAIL_FIELDS = 8
     private const val MAX_FIELD_VALUE_CHARS = 600
 
-    /** Row label grammar (ENC-1197): running beats terminal; all-failed wins over performed. */
+    /**
+     * Row label grammar (ENC-1197, golden review Dec 27): running beats
+     * terminal; all-failed and all-cancelled name their outcome; a mixed
+     * wave keeps "Performed" and surfaces its failures via
+     * [waveFailedCount] on the row chip instead.
+     */
     fun waveLabel(calls: List<ToolCallRecord>): String {
         val count = calls.size
         val noun = if (count == 1) "tool call" else "tool calls"
         return when {
             calls.any { it.status == ToolCallStatus.RUNNING } -> "Running $count $noun"
-            count > 0 && calls.all { it.status == ToolCallStatus.FAILED } ->
-                "$count ${if (count == 1) "tool call" else "tool calls"} failed"
+            count > 0 && calls.all { it.status == ToolCallStatus.FAILED } -> "$count $noun failed"
+            count > 0 && calls.all { it.status == ToolCallStatus.CANCELLED } -> "$count $noun cancelled"
             else -> "Performed $count $noun"
         }
     }
+
+    /** Failed-call count for the summary-row failure chip (ENC-1197 golden review); 0 means no chip. */
+    fun waveFailedCount(calls: List<ToolCallRecord>): Int =
+        calls.count { it.status == ToolCallStatus.FAILED }
 
     fun toCardUi(record: ToolCallRecord): ToolCallCardUi {
         val visual = ToolVisuals.forToolName(record.toolName)

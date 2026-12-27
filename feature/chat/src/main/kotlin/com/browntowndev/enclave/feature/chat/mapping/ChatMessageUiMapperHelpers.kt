@@ -50,6 +50,7 @@ internal fun mapTranscriptSegmentsToUi(message: Message): List<TranscriptSegment
                         label = ToolCallUiMapper.waveLabel(seg.calls),
                         isRunning = seg.calls.any { it.status == com.browntowndev.enclave.domain.model.chat.ToolCallStatus.RUNNING },
                         calls = seg.calls.map { ToolCallUiMapper.toCardUi(it) },
+                        failedCount = ToolCallUiMapper.waveFailedCount(seg.calls),
                     )
                 }
         }

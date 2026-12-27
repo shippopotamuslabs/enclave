@@ -202,6 +202,8 @@ sealed class TranscriptSegmentUi {
         val label: String,
         val isRunning: Boolean,
         val calls: List<ToolCallCardUi>,
+        /** Failed calls in this wave; drives the row's "M failed" chip on mixed waves (ENC-1197 golden review). */
+        val failedCount: Int = 0,
     ) : TranscriptSegmentUi()
 }
 

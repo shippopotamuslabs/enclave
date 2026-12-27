@@ -79,7 +79,7 @@ class ToolCallUiMapperTest {
     }
 
     @Test
-    fun `label grammar mixed wave keeps performed and cancelled wave performs`() {
+    fun `label grammar mixed wave keeps performed and cancelled wave names outcome`() {
         assertEquals(
             "Performed 2 tool calls",
             ToolCallUiMapper.waveLabel(
@@ -87,12 +87,51 @@ class ToolCallUiMapperTest {
             ),
         )
         assertEquals(
-            "Performed 1 tool call",
+            "1 tool call cancelled",
             ToolCallUiMapper.waveLabel(listOf(record(status = ToolCallStatus.CANCELLED))),
+        )
+        assertEquals(
+            "2 tool calls cancelled",
+            ToolCallUiMapper.waveLabel(
+                listOf(
+                    record(status = ToolCallStatus.CANCELLED),
+                    record(status = ToolCallStatus.CANCELLED),
+                ),
+            ),
         )
         assertEquals(
             "Performed 1 tool call",
             ToolCallUiMapper.waveLabel(listOf(record(status = ToolCallStatus.INTERRUPTED))),
+        )
+    }
+
+    @Test
+    fun `wave failed count drives the mixed-wave row chip`() {
+        assertEquals(0, ToolCallUiMapper.waveFailedCount(listOf(record(), record())))
+        assertEquals(
+            1,
+            ToolCallUiMapper.waveFailedCount(
+                listOf(record(), record(status = ToolCallStatus.FAILED)),
+            ),
+        )
+        assertEquals(
+            2,
+            ToolCallUiMapper.waveFailedCount(
+                listOf(
+                    record(status = ToolCallStatus.FAILED),
+                    record(status = ToolCallStatus.FAILED),
+                ),
+            ),
+        )
+        // Running waves keep the existing label even with a failure present.
+        assertEquals(
+            "Running 2 tool calls",
+            ToolCallUiMapper.waveLabel(
+                listOf(
+                    record(status = ToolCallStatus.RUNNING),
+                    record(status = ToolCallStatus.FAILED),
+                ),
+            ),
         )
     }
 

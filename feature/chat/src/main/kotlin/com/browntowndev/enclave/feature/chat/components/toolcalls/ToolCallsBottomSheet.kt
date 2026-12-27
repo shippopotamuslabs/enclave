@@ -234,30 +234,50 @@ private fun ToolCallCardTrailing(card: ToolCallCardUi) {
     }
 }
 
+/**
+ * Expanded detail (ENC-1197 golden review): fields, result rows, and the
+ * extract preview group on one sunken sub-surface inside the card
+ * (`surfaceSunken`), so the card reads card → detail panel → raw block.
+ * The Raw toggle sits below the panel on its own sunken block.
+ */
 @Composable
 private fun ToolCallCardExpandedDetail(
     card: ToolCallCardUi,
     rawInitiallyOpen: Boolean,
 ) {
     val colors = EnclaveThemeAccessor.colors
+    val shapes = EnclaveThemeAccessor.shapes
     val typography = EnclaveThemeAccessor.spec.typography
     Column(modifier = Modifier.fillMaxWidth()) {
         Spacer(modifier = Modifier.height(12.dp))
-        card.fields.forEach { field ->
-            ToolCallSectionLabel(text = field.label.uppercase())
-            Text(
-                text = field.value,
-                style = typography.toolCallFieldValue,
-                color = colors.textPrimary,
-            )
+        if (card.fields.isNotEmpty() || card.rows.isNotEmpty() || card.previewText != null) {
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(shapes.smallCorner))
+                        .background(colors.surfaceSunken, RoundedCornerShape(shapes.smallCorner))
+                        .padding(12.dp),
+            ) {
+                card.fields.forEach { field ->
+                    ToolCallSectionLabel(text = field.label.uppercase())
+                    Text(
+                        text = field.value,
+                        style = typography.toolCallFieldValue,
+                        color = colors.textPrimary,
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+                ToolCallCardRows(card = card)
+                ToolCallCardPreview(card = card)
+            }
             Spacer(modifier = Modifier.height(8.dp))
         }
-        ToolCallCardRows(card = card)
-        ToolCallCardPreview(card = card)
         ToolCallRawSection(card = card, initiallyOpen = rawInitiallyOpen)
     }
 }
 
+/** Each result is its own row on the sunken panel: title primary, domain muted below it. */
 @Composable
 private fun ToolCallCardRows(card: ToolCallCardUi) {
     if (card.rows.isEmpty()) return
@@ -265,7 +285,8 @@ private fun ToolCallCardRows(card: ToolCallCardUi) {
     val typography = EnclaveThemeAccessor.spec.typography
     ToolCallSectionLabel(text = "RESULTS")
     Spacer(modifier = Modifier.height(4.dp))
-    card.rows.forEach { row ->
+    card.rows.forEachIndexed { index, row ->
+        if (index > 0) Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = row.title,
             style = typography.toolCallFieldValue,
@@ -282,25 +303,21 @@ private fun ToolCallCardRows(card: ToolCallCardUi) {
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Spacer(modifier = Modifier.height(6.dp))
     }
+    Spacer(modifier = Modifier.height(8.dp))
 }
 
 @Composable
 private fun ToolCallCardPreview(card: ToolCallCardUi) {
     val preview = card.previewText ?: return
     val colors = EnclaveThemeAccessor.colors
-    val shapes = EnclaveThemeAccessor.shapes
     val typography = EnclaveThemeAccessor.spec.typography
     ToolCallSectionLabel(text = "PREVIEW")
     Spacer(modifier = Modifier.height(4.dp))
-    ToolCallSunkenBlock(boundedScroll = false) {
-        Text(
-            text = preview,
-            style = typography.bodySmall,
-            color = colors.textPrimary,
-        )
-    }
-    Spacer(modifier = Modifier.height(8.dp))
+    Text(
+        text = preview,
+        style = typography.bodySmall,
+        color = colors.textPrimary,
+    )
 }
 
