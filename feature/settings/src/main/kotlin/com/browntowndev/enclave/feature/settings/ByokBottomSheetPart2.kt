@@ -132,10 +132,9 @@ internal fun ByokAssetListView(
                         onClick = { onSelectAsset(asset) },
                         trailingContent = {
                             ByokProviderOverflowMenu(
-                                asset = asset,
                                 contentDescription = "Provider options",
                                 onEditAsset = { onEditAsset(asset) },
-                                onRequestDeleteAsset = onRequestDeleteAsset,
+                                onRequestDeleteAsset = { onRequestDeleteAsset(asset) },
                             )
                         },
                     )
@@ -176,10 +175,9 @@ internal fun ByokConfigListView(
             onBackClick = onBack,
             trailingContent = {
                 ByokProviderOverflowMenu(
-                    asset = asset,
                     contentDescription = "Options",
                     onEditAsset = onEditAsset,
-                    onRequestDeleteAsset = onRequestDeleteAsset,
+                    onRequestDeleteAsset = { onRequestDeleteAsset(asset) },
                 )
             },
         )
@@ -208,10 +206,9 @@ private fun byokPresetSubtitle(asset: ApiModelAssetUi): String =
 
 @Composable
 private fun ByokProviderOverflowMenu(
-    asset: ApiModelAssetUi,
     contentDescription: String,
     onEditAsset: () -> Unit,
-    onRequestDeleteAsset: (ApiModelAssetUi) -> Unit,
+    onRequestDeleteAsset: () -> Unit,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
 
@@ -239,7 +236,7 @@ private fun ByokProviderOverflowMenu(
                 leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
                 onClick = {
                     menuExpanded = false
-                    onRequestDeleteAsset(asset)
+                    onRequestDeleteAsset()
                 },
             )
         }
