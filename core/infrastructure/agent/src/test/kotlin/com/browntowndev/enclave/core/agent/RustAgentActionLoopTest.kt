@@ -98,10 +98,31 @@ class RustAgentActionLoopTest {
 
             val events = collectLoop(host)
 
-            assertEquals(1, events.filterIsInstance<AgentLoopEvent.ToolCallExecuted>().size)
+            assertEquals(1, events.filterIsInstance<AgentLoopEvent.ToolCallsStarted>().size)
+            assertEquals(1, events.filterIsInstance<AgentLoopEvent.ToolCallFinished>().size)
             val failed = events.last() as AgentLoopEvent.Failed
             assertTrue(failed.message.contains("Failed to submit tool results"), failed.message)
             verify(exactly = 1) { engine.nextAction(session) }
+        }
+
+    @Test
+    fun toolExecutionFailureEmitsStartedWithoutFinished() =
+        runTest {
+            every { engine.nextAction(session) } returns FfiAgentAction.ExecuteTools(
+                listOf(FfiToolCallRecord(callId = "c1", name = "web_search", argumentsJson = "{}", repairMetadata = null)),
+            )
+            val host =
+                recordingHost(onTools = { throw IllegalStateException("executor exploded") })
+
+            val events = mutableListOf<AgentLoopEvent>()
+            runCatching {
+                kotlinx.coroutines.flow.channelFlow {
+                    with(actionLoop) { runActionLoop(engine, session, host, config()) }
+                }.collect { events += it }
+            }
+
+            assertEquals(1, events.filterIsInstance<AgentLoopEvent.ToolCallsStarted>().size)
+            assertEquals(0, events.filterIsInstance<AgentLoopEvent.ToolCallFinished>().size)
         }
 
     private suspend fun collectLoop(host: AgentLoopHostCallbacks): List<AgentLoopEvent> =

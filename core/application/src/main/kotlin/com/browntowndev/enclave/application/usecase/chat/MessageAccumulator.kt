@@ -6,12 +6,18 @@ import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageSnapshot
 import com.browntowndev.enclave.domain.model.chat.MessageState
+import com.browntowndev.enclave.domain.model.chat.MAX_TOOL_CALL_JSON_CHARS
 import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
+import com.browntowndev.enclave.domain.model.chat.ToolCallRecord
+import com.browntowndev.enclave.domain.model.chat.ToolCallStatus
 import com.browntowndev.enclave.domain.model.chat.WebSearchSource
+import com.browntowndev.enclave.domain.model.inference.AgentToolCall
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.PipelineStep
 import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry
 import com.browntowndev.enclave.domain.util.Clock
+import com.browntowndev.enclave.domain.util.ToolResultSummarizer
+import com.browntowndev.enclave.domain.util.ToolResultSummary
 
 // ENC-943 (LargeClass, 384 lines): Large cohesive implementation/facade over delegated logic.; grouping rejected: splitting would scatter one lifecycle across classes.
 // ENC-943 (TooManyFunctions, 18 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
@@ -38,6 +44,14 @@ internal class MessageAccumulator(
     val telemetryRows: MutableList<TurnTelemetry> = mutableListOf(),
     private val transcriptSegmentsMutable: MutableList<MutableTranscriptSegment> = mutableListOf(),
     private val clock: Clock,
+    private val summarizeToolResult: (
+        toolName: String,
+        argumentsJson: String,
+        resultJson: String,
+        softFailure: Boolean,
+    ) -> ToolResultSummary = { toolName, argumentsJson, resultJson, softFailure ->
+        ToolResultSummarizer.summarize(toolName, argumentsJson, resultJson, softFailure)
+    },
 ) {
     private val webSearchSourcesList = SnapshotMutableList(webSearchSources)
     private val artifactsList = SnapshotMutableList(artifacts)
@@ -172,6 +186,14 @@ internal class MessageAccumulator(
                             text = StringBuilder(seg.text),
                         ),
                     )
+                is MessageTranscriptSegment.ToolCalls ->
+                    transcriptSegmentsMutable.add(
+                        MutableTranscriptSegment(
+                            kind = TranscriptSegmentKind.TOOL_CALLS,
+                            text = StringBuilder(),
+                            toolCalls = seg.calls.toMutableList(),
+                        ),
+                    )
             }
         }
         markTranscriptSegmentsDirty()
@@ -193,7 +215,10 @@ internal class MessageAccumulator(
 
         val startsNewThinkingWaveAfterAnswer =
             transcriptSegmentsMutable.isNotEmpty() &&
-                transcriptSegmentsMutable.last().kind == TranscriptSegmentKind.ASSISTANT_TEXT
+                (
+                    transcriptSegmentsMutable.last().kind == TranscriptSegmentKind.ASSISTANT_TEXT ||
+                        transcriptSegmentsMutable.last().kind == TranscriptSegmentKind.TOOL_CALLS
+                )
         val startsFreshThinkingAfterRetry =
             consumeRetryBoundaryFor(TranscriptSegmentKind.THINKING)
         val startsNewThinkingSegment =
@@ -262,6 +287,14 @@ internal class MessageAccumulator(
                     ),
                 )
             }
+            transcriptSegmentsMutable.last().kind == TranscriptSegmentKind.TOOL_CALLS -> {
+                transcriptSegmentsMutable.add(
+                    MutableTranscriptSegment(
+                        kind = TranscriptSegmentKind.ASSISTANT_TEXT,
+                        text = StringBuilder(chunk),
+                    ),
+                )
+            }
             shouldStartNewAnswerSegment -> {
                 transcriptSegmentsMutable.add(
                     MutableTranscriptSegment(
@@ -272,6 +305,89 @@ internal class MessageAccumulator(
             }
             else -> transcriptSegmentsMutable.last().text.append(chunk)
         }
+        markTranscriptSegmentsDirty()
+        markScalarDirty()
+    }
+
+    /**
+     * Opens one ToolCalls segment for a whole ExecuteTools batch, in engine order.
+     * Closes any open Thinking segment first, like [appendContent]. Adjacent batches
+     * always open adjacent segments; batches are never merged.
+     */
+    fun appendToolCallsStarted(calls: List<AgentToolCall>) {
+        if (calls.isEmpty()) return
+        pendingRetrySegmentBoundary = false
+        pendingAnswerStreamBoundary = false
+        if (thinkingStartTime != null && thinkingEndTime == null) {
+            thinkingEndTime = clock.currentTimeMillis()
+        }
+        if (transcriptSegmentsMutable.lastOrNull()?.kind == TranscriptSegmentKind.THINKING) {
+            finalizeOpenThinkingSegment()
+        }
+        val now = clock.currentTimeMillis()
+        val records =
+            calls.map { call ->
+                val overCap = call.argumentsJson.length > MAX_TOOL_CALL_JSON_CHARS
+                ToolCallRecord(
+                    callId = call.callId,
+                    toolName = call.name,
+                    status = ToolCallStatus.RUNNING,
+                    startedAtMs = now,
+                    argumentsJson = if (overCap) call.argumentsJson.take(MAX_TOOL_CALL_JSON_CHARS) else call.argumentsJson,
+                    argumentsTruncated = overCap,
+                )
+            }
+        transcriptSegmentsMutable.add(
+            MutableTranscriptSegment(
+                kind = TranscriptSegmentKind.TOOL_CALLS,
+                text = StringBuilder(),
+                toolCalls = records.toMutableList(),
+            ),
+        )
+        markTranscriptSegmentsDirty()
+        markScalarDirty()
+    }
+
+    /**
+     * Completes the RUNNING record for [callId] wherever its batch segment sits.
+     * A soft failure (or an error result) lands as FAILED with a failure message;
+     * the summary and detail are computed from the whole result and kept whole,
+     * while the stored result is capped at [MAX_TOOL_CALL_JSON_CHARS].
+     * Unknown call ids are ignored.
+     */
+    fun finishToolCall(
+        callId: String,
+        toolName: String,
+        resultJson: String,
+        softFailure: Boolean,
+        truncated: Boolean,
+        durationMs: Long?,
+    ) {
+        val segment =
+            transcriptSegmentsMutable.lastOrNull { seg ->
+                seg.kind == TranscriptSegmentKind.TOOL_CALLS && seg.toolCalls.any { it.callId == callId }
+            } ?: return
+        val index = segment.toolCalls.indexOfFirst { it.callId == callId }
+        if (index < 0) return
+        val record = segment.toolCalls[index]
+        val summarized =
+            ToolResultSummarizer.summarizeSafely(
+                toolName = toolName,
+                argumentsJson = record.argumentsJson,
+                resultJson = resultJson,
+                softFailure = softFailure,
+            ) { summarizeToolResult(toolName, record.argumentsJson, resultJson, softFailure) }
+        val overCap = resultJson.length > MAX_TOOL_CALL_JSON_CHARS
+        segment.toolCalls[index] =
+            record.copy(
+                status = if (softFailure || summarized.failureMessage != null) ToolCallStatus.FAILED else ToolCallStatus.COMPLETED,
+                durationMs = durationMs,
+                summary = summarized.summary,
+                detailJson = summarized.detailJson,
+                resultJson = if (overCap) resultJson.take(MAX_TOOL_CALL_JSON_CHARS) else resultJson,
+                resultTruncated = truncated || overCap,
+                failureMessage = summarized.failureMessage,
+            )
         markTranscriptSegmentsDirty()
         markScalarDirty()
     }
@@ -388,6 +504,11 @@ internal class MessageAccumulator(
                         ordinal = index,
                         text = seg.text.toString(),
                     )
+                TranscriptSegmentKind.TOOL_CALLS ->
+                    MessageTranscriptSegment.ToolCalls(
+                        ordinal = index,
+                        calls = seg.toolCalls.toList(),
+                    )
             }
         }
 
@@ -454,6 +575,7 @@ internal class MessageAccumulator(
 internal enum class TranscriptSegmentKind {
     THINKING,
     ASSISTANT_TEXT,
+    TOOL_CALLS,
 }
 
 internal data class MutableTranscriptSegment(
@@ -463,6 +585,7 @@ internal data class MutableTranscriptSegment(
     var thinkingEndMs: Long? = null,
     /** From DB restore when wall-clock bounds are missing but denormalized seconds were stored. */
     var restoredDurationSeconds: Long? = null,
+    var toolCalls: MutableList<ToolCallRecord> = mutableListOf(),
 )
 
 private class SnapshotMutableList<T>(

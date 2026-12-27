@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.application.port.inference
 
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
+import com.browntowndev.enclave.domain.model.inference.AgentToolCall
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.coroutines.flow.Flow
@@ -142,6 +143,23 @@ sealed interface InferenceEvent {
         val trigger: String,
         val summaryRef: String?,
         val historyRef: String?,
+        val modelType: ModelType,
+    ) : InferenceEvent
+
+    /** One ExecuteTools batch is about to execute, in engine order. */
+    data class ToolCallsStarted(
+        val calls: List<AgentToolCall>,
+        val modelType: ModelType,
+    ) : InferenceEvent
+
+    /** One call in a started batch finished with [resultJson]. */
+    data class ToolCallFinished(
+        val callId: String,
+        val toolName: String,
+        val resultJson: String,
+        val softFailure: Boolean,
+        val truncated: Boolean,
+        val durationMs: Long? = null,
         val modelType: ModelType,
     ) : InferenceEvent
 

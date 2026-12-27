@@ -165,9 +165,16 @@ class AgentEngineActionDriverTest {
 
             assertEquals(2, host.submittedModelResponses)
             assertEquals(1, host.executedToolBatches)
-            val toolEvent = events.filterIsInstance<AgentLoopEvent.ToolCallExecuted>().single()
+            val started = events.filterIsInstance<AgentLoopEvent.ToolCallsStarted>().single()
+            assertEquals(listOf("call-1"), started.calls.map { it.callId })
+            val toolEvent = events.filterIsInstance<AgentLoopEvent.ToolCallFinished>().single()
+            assertEquals("call-1", toolEvent.callId)
             assertEquals("web_search", toolEvent.toolName)
             assertEquals("""{"ok":true}""", toolEvent.resultJson)
+            assertTrue(
+                events.indexOf(started) < events.indexOf(toolEvent),
+                "ToolCallsStarted must precede ToolCallFinished",
+            )
             assertEquals(AgentLoopEvent.Finished, events.last())
         }
 

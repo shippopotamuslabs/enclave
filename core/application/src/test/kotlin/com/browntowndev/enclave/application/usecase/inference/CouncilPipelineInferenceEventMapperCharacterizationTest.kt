@@ -2,6 +2,7 @@ package com.browntowndev.enclave.application.usecase.inference
 
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
+import com.browntowndev.enclave.domain.model.inference.AgentToolCall
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.PipelineStep
 import kotlinx.coroutines.CancellationException
@@ -128,6 +129,46 @@ class CouncilPipelineInferenceEventMapperCharacterizationTest {
                 states,
             )
             assertEquals(states, forwardedStates)
+        }
+
+    @Test
+    fun `tool batch events emit step states for the step message`() =
+        runTest {
+            val calls = listOf(AgentToolCall("c1", "web_search", """{"query":"cats"}"""))
+
+            handle(
+                event = InferenceEvent.ToolCallsStarted(calls = calls, modelType = ModelType.MAIN),
+                step = PipelineStep.SYNTHESIS,
+            )
+            handle(
+                event =
+                    InferenceEvent.ToolCallFinished(
+                        callId = "c1",
+                        toolName = "web_search",
+                        resultJson = """{"results":[]}""",
+                        softFailure = false,
+                        truncated = false,
+                        durationMs = 9L,
+                        modelType = ModelType.MAIN,
+                    ),
+                step = PipelineStep.SYNTHESIS,
+            )
+
+            assertEquals(
+                listOf(
+                    MessageGenerationState.ToolCallsStarted(calls, ModelType.MAIN),
+                    MessageGenerationState.ToolCallFinished(
+                        callId = "c1",
+                        toolName = "web_search",
+                        resultJson = """{"results":[]}""",
+                        softFailure = false,
+                        truncated = false,
+                        durationMs = 9L,
+                        modelType = ModelType.MAIN,
+                    ),
+                ),
+                forwardedStates,
+            )
         }
 
     @Test

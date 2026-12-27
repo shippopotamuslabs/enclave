@@ -45,6 +45,8 @@ internal class ChatGenerationAccumulatorManager(
             is MessageGenerationState.AnswerStreamBoundary,
             is MessageGenerationState.GeneratingText,
             is MessageGenerationState.WebSearchSourcesAttached,
+            is MessageGenerationState.ToolCallsStarted,
+            is MessageGenerationState.ToolCallFinished,
             -> streamHandlers.reduceStreamState(state)
 
             else -> completionHandlers.reduceCompletionState(state)

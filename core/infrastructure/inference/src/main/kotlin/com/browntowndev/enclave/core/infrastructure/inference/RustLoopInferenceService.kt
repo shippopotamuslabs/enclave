@@ -271,7 +271,20 @@ class RustLoopInferenceService(
             is AgentLoopEvent.TextToken ->
                 handleTextTokenLoopEvent(scope = scope, event = event, context = context)
             is AgentLoopEvent.ThinkingToken -> scope.send(InferenceEvent.Thinking(event.text, modelType))
-            is AgentLoopEvent.ToolCallExecuted -> Unit
+            is AgentLoopEvent.ToolCallsStarted ->
+                scope.send(InferenceEvent.ToolCallsStarted(event.calls, modelType))
+            is AgentLoopEvent.ToolCallFinished ->
+                scope.send(
+                    InferenceEvent.ToolCallFinished(
+                        callId = event.callId,
+                        toolName = event.toolName,
+                        resultJson = event.resultJson,
+                        softFailure = event.softFailure,
+                        truncated = event.truncated,
+                        durationMs = event.durationMs,
+                        modelType = modelType,
+                    ),
+                )
             is AgentLoopEvent.TurnCompleted -> Unit
             is AgentLoopEvent.CompactionApplied ->
                 scope.send(

@@ -90,6 +90,23 @@ internal fun mapContentEvent(event: InferenceEvent): MessageGenerationState? =
                 modelType = event.modelType,
             )
 
+        is InferenceEvent.ToolCallsStarted ->
+            MessageGenerationState.ToolCallsStarted(
+                calls = event.calls,
+                modelType = event.modelType,
+            )
+
+        is InferenceEvent.ToolCallFinished ->
+            MessageGenerationState.ToolCallFinished(
+                callId = event.callId,
+                toolName = event.toolName,
+                resultJson = event.resultJson,
+                softFailure = event.softFailure,
+                truncated = event.truncated,
+                durationMs = event.durationMs,
+                modelType = event.modelType,
+            )
+
         else -> null
     }
 

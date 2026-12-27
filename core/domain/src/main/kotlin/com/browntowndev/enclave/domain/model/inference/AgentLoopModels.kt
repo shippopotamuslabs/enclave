@@ -355,6 +355,8 @@ data class AgentToolResult(
     val truncated: Boolean,
     val softFailure: Boolean,
     val activatedToolNames: List<String> = emptyList(),
+    /** Wall-clock execution time measured per call in the tool dispatch; null when unmeasured. */
+    val durationMs: Long? = null,
 )
 
 data class AgentSummaryRequest(

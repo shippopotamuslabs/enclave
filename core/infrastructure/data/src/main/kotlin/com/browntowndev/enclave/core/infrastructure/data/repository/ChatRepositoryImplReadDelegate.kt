@@ -13,6 +13,8 @@ import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntit
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveRoomReadRepair
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveRoomReadRepairApplier
+import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.logging.NoOpLoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageState
@@ -20,6 +22,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.mapLatest
 
+// ENC-1195 (LongParameterList, 7 params): Cohesive read-delegate inputs; grouping rejected: the delegate is constructed once by ChatRepositoryImpl with named ports.
+@Suppress("LongParameterList")
 internal class ChatRepositoryImplReadDelegate(
     private val messageDao: MessageDao,
     private val messageTranscriptSegmentDao: MessageTranscriptSegmentDao,
@@ -27,6 +31,7 @@ internal class ChatRepositoryImplReadDelegate(
     private val documentDao: DocumentDao,
     private val healer: SensitivePersistenceSelfHealer,
     private val readRepairApplier: SensitiveRoomReadRepairApplier,
+    private val loggingPort: LoggingPort = NoOpLoggingPort,
 ) {
     internal data class ChatStreamFrame(
         val messages: List<MessageWithFiles>,
@@ -54,8 +59,8 @@ internal class ChatRepositoryImplReadDelegate(
             val segmentsByMessageId =
                 segmentRowsByMessageId
                     .mapValues { (_, rows) ->
-                        rows.sortedBy { it.ordinal }.map { seg ->
-                            SensitiveEntityFieldEncryptors.decrypt(seg, healer, repairs).toDomain()
+                        rows.sortedBy { it.ordinal }.mapNotNull { seg ->
+                            SensitiveEntityFieldEncryptors.decrypt(seg, healer, repairs).toDomain(loggingPort)
                         }
                     }
             val out =

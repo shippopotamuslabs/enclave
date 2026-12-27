@@ -58,4 +58,5 @@ data class MessageTranscriptSegmentEntity(
 object MessageTranscriptKindEntity {
     const val THINKING = "THINKING"
     const val ASSISTANT_TEXT = "ASSISTANT_TEXT"
+    const val TOOL_CALLS = "TOOL_CALLS"
 }

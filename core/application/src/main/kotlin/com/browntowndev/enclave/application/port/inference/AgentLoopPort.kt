@@ -6,6 +6,7 @@ import com.browntowndev.enclave.domain.model.inference.AgentContextReference
 import com.browntowndev.enclave.domain.model.inference.AgentLoopConfig
 import com.browntowndev.enclave.domain.model.inference.AgentLoopHostCallbacks
 import com.browntowndev.enclave.domain.model.inference.AgentLoopSessionContext
+import com.browntowndev.enclave.domain.model.inference.AgentToolCall
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -63,9 +64,19 @@ sealed interface AgentLoopEvent {
         val text: String,
     ) : AgentLoopEvent
 
-    data class ToolCallExecuted(
+    /** One ExecuteTools batch is about to execute, in engine order. */
+    data class ToolCallsStarted(
+        val calls: List<AgentToolCall>,
+    ) : AgentLoopEvent
+
+    /** One call in a started batch finished with [resultJson]. */
+    data class ToolCallFinished(
+        val callId: String,
         val toolName: String,
         val resultJson: String,
+        val softFailure: Boolean,
+        val truncated: Boolean,
+        val durationMs: Long? = null,
     ) : AgentLoopEvent
 
     data class CompactionApplied(

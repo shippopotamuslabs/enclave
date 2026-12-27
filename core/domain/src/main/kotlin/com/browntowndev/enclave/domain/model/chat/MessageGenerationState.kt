@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.domain.model.chat
 
+import com.browntowndev.enclave.domain.model.inference.AgentToolCall
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.PipelineStep
 import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry
@@ -97,6 +98,23 @@ sealed interface MessageGenerationState {
         val mediaIds: List<String> = emptyList(),
         val mediaTypes: List<String> = emptyList(),
         val prompts: List<String> = emptyList(),
+        override val modelType: ModelType,
+    ) : MessageGenerationState
+
+    /** One ExecuteTools batch started; the accumulator opens one ToolCalls segment for it. */
+    data class ToolCallsStarted(
+        val calls: List<AgentToolCall>,
+        override val modelType: ModelType,
+    ) : MessageGenerationState
+
+    /** One tool call in a started batch finished; the accumulator completes its record by callId. */
+    data class ToolCallFinished(
+        val callId: String,
+        val toolName: String,
+        val resultJson: String,
+        val softFailure: Boolean,
+        val truncated: Boolean,
+        val durationMs: Long? = null,
         override val modelType: ModelType,
     ) : MessageGenerationState
 

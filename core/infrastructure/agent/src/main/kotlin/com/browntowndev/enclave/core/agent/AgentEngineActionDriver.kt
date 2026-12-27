@@ -63,9 +63,19 @@ class AgentEngineActionDriver {
                                     argumentsJson = it.argumentsJson,
                                 )
                             }
+                        emit(AgentLoopEvent.ToolCallsStarted(calls))
                         val results = host.executeTools(calls)
                         calls.zip(results).forEach { (call, result) ->
-                            emit(AgentLoopEvent.ToolCallExecuted(call.name, result.resultJson))
+                            emit(
+                                AgentLoopEvent.ToolCallFinished(
+                                    callId = call.callId,
+                                    toolName = call.name,
+                                    resultJson = result.resultJson,
+                                    softFailure = result.softFailure,
+                                    truncated = result.truncated,
+                                    durationMs = result.durationMs,
+                                ),
+                            )
                         }
                     }
                     is FfiAgentAction.Finished -> {

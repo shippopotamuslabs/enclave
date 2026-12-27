@@ -14,7 +14,8 @@ internal fun mapTranscriptSegmentsToUi(message: Message): List<TranscriptSegment
     val lastThinkingIndex = segments.indexOfLast { it is MessageTranscriptSegment.Thinking }
     val lastAnswerIndex = segments.indexOfLast { it is MessageTranscriptSegment.AssistantText }
     val durationOverrides = distributeThinkingDurationFromAggregate(message, segments)
-    return segments.mapIndexed { index, seg ->
+    // ToolCalls segments are captured but render in a later slice; skip them here.
+    return segments.mapIndexedNotNull { index, seg ->
         when (seg) {
             is MessageTranscriptSegment.Thinking -> {
                 val durationSeconds =
@@ -40,6 +41,7 @@ internal fun mapTranscriptSegmentsToUi(message: Message): List<TranscriptSegment
                             index == lastAnswerIndex &&
                             message.messageState != MessageState.COMPLETE,
                 )
+            is MessageTranscriptSegment.ToolCalls -> null
         }
     }
 }
