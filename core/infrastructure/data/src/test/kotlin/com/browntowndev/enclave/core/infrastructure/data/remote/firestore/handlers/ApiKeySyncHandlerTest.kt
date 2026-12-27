@@ -9,6 +9,7 @@ import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FakePr
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.testApiKeyManager
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.testSyncContext
 import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
+import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceLockedException
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.google.firebase.firestore.Blob
 import com.google.firebase.firestore.DocumentSnapshot
@@ -16,6 +17,7 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
@@ -83,6 +85,7 @@ class ApiKeySyncHandlerTest {
         runTest {
             val cryptoManager =
                 FakeCryptoManagerPort().apply {
+                    hasCachedKeyValue = true
                     decryptResult = Result.success("cac-secret")
                 }
             val apiKeyManager = testApiKeyManager(scope = this)
@@ -135,6 +138,7 @@ class ApiKeySyncHandlerTest {
         runTest {
             val cryptoManager =
                 FakeCryptoManagerPort().apply {
+                    hasCachedKeyValue = true
                     decryptResult = Result.success("vaulted:cred-tavily-1")
                 }
             val apiKeyManager = testApiKeyManager(scope = this)
@@ -160,6 +164,7 @@ class ApiKeySyncHandlerTest {
     fun `fromFirestore returns device key for non-enrolled alias`() {
         val cryptoManager =
             FakeCryptoManagerPort().apply {
+                hasCachedKeyValue = true
                 decryptResult = Result.success("media-secret")
             }
         val handler =
@@ -173,6 +178,55 @@ class ApiKeySyncHandlerTest {
         val result = handler.fromFirestore(mockApiKeyDocument("media-main"))
 
         assertEquals("media-main" to "media-secret", result)
+    }
+
+    @Test
+    fun `fromFirestore throws SensitivePersistenceLockedException when vault is locked`() {
+        val cryptoManager =
+            FakeCryptoManagerPort().apply {
+                hasCachedKeyValue = false
+                decryptResult = Result.failure(IllegalStateException("No DEK cached"))
+            }
+        val handler =
+            ApiKeySyncHandler(
+                testSyncContext(
+                    apiKeyManager = testApiKeyManager(),
+                    cryptoManager = cryptoManager,
+                ),
+            )
+
+        assertThrows(SensitivePersistenceLockedException::class.java) {
+            handler.fromFirestore(mockApiKeyDocument("media-main"))
+        }
+    }
+
+    @Test
+    fun `fromFirestore throws SensitivePersistenceLockedException when vault locks during decrypt`() {
+        val delegate =
+            com.browntowndev.enclave.core.testing.FakeCryptoManagerPort().apply {
+                hasCachedKeyValue = true
+            }
+        val cryptoManager =
+            object : com.browntowndev.enclave.application.port.security.CryptoManagerPort by delegate {
+                override fun decrypt(
+                    ciphertext: ByteArray,
+                    aad: ByteArray?,
+                ): Result<String> {
+                    delegate.hasCachedKeyValue = false
+                    return Result.failure(IllegalStateException("No DEK cached"))
+                }
+            }
+        val handler =
+            ApiKeySyncHandler(
+                testSyncContext(
+                    apiKeyManager = testApiKeyManager(),
+                    cryptoManager = cryptoManager,
+                ),
+            )
+
+        assertThrows(SensitivePersistenceLockedException::class.java) {
+            handler.fromFirestore(mockApiKeyDocument("media-main"))
+        }
     }
 
     private fun mockApiKeyDocument(alias: String): DocumentSnapshot {

@@ -1483,4 +1483,71 @@ class FirestoreDataSourceTest {
             aad: ByteArray,
         ): String = stored.removePrefix("PCENC:v1:aes-gcm:")
     }
+
+    @Test
+    fun `completedReplayPageResult persists cursor when post-recovery page advances past skipped events`() =
+        runTest {
+            val stateStore =
+                object : com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncStateStore() {
+                    var sequence: Long = 4L
+
+                    override suspend fun lastAppliedSequence(userId: String): Long = sequence
+
+                    override suspend fun setLastAppliedSequence(
+                        userId: String,
+                        sequence: Long,
+                    ) {
+                        this.sequence = sequence
+                    }
+                }
+
+            val result =
+                completedReplayPageResult(
+                    syncStateStore = stateStore,
+                    userId = "alice",
+                    lastApplied = 4L,
+                    retriedAfterRecovery = true,
+                    pageIsNotEmpty = true,
+                    eventsApplied = 0,
+                    outcomeLastApplied = 5L,
+                    hasMore = false,
+                )
+
+            assertEquals(5L, stateStore.sequence)
+            assertEquals(0, result?.eventsApplied)
+            assertEquals(5L, result?.lastAppliedSequence)
+        }
+
+    @Test
+    fun `completedReplayPageResult returns null when post-recovery page does not advance cursor`() =
+        runTest {
+            val stateStore =
+                object : com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncStateStore() {
+                    var sequence: Long = 4L
+
+                    override suspend fun lastAppliedSequence(userId: String): Long = sequence
+
+                    override suspend fun setLastAppliedSequence(
+                        userId: String,
+                        sequence: Long,
+                    ) {
+                        this.sequence = sequence
+                    }
+                }
+
+            val result =
+                completedReplayPageResult(
+                    syncStateStore = stateStore,
+                    userId = "alice",
+                    lastApplied = 4L,
+                    retriedAfterRecovery = true,
+                    pageIsNotEmpty = true,
+                    eventsApplied = 0,
+                    outcomeLastApplied = 4L,
+                    hasMore = false,
+                )
+
+            org.junit.jupiter.api.Assertions.assertNull(result)
+            assertEquals(4L, stateStore.sequence)
+        }
 }

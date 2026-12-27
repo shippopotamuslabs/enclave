@@ -141,7 +141,6 @@ fun EnabledModelsLocalTabTonalDarkPreview() {
     }
 }
 
-
 @PreviewTest
 @Preview(name = "EnabledModels MediaTab Tonal Light", showBackground = true)
 @Composable
@@ -174,7 +173,6 @@ fun EnabledModelsMediaTabFailedTonalLightPreview() {
         }
     }
 }
-
 @PreviewTest
 @Preview(name = "EnabledModels Picker Tonal Light", showBackground = true)
 @Composable

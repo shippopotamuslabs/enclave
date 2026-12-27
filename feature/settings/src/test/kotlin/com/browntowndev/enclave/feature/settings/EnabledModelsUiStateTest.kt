@@ -1070,7 +1070,6 @@ class EnabledModelsUiStateTest {
         assertEquals(2, state.enabledCount)
         assertEquals(4, state.totalCount)
     }
-
     private val mediaCatalog =
         listOf(
             DiscoveredApiModel(

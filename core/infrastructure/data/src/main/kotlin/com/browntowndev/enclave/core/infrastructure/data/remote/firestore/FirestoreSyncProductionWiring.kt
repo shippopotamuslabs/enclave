@@ -3,6 +3,7 @@ package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 import androidx.room.withTransaction
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.remote.EntitySyncAdapter
+import com.browntowndev.enclave.core.infrastructure.data.remote.ExpectedSkipSyncAdapter
 import com.browntowndev.enclave.core.infrastructure.data.remote.FirestoreSensitiveFieldRepairer
 import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.infrastructure.data.sync.EmbeddingRegenerationCoordinator
@@ -285,9 +286,15 @@ internal class RoomFirestoreSyncLocalStore(
         val pendingSync = pendingSyncLookup.pendingSync(collectionPath, entityId)
         val entity =
             adapter.fromFirestore(snapshot)
-                ?: throw IllegalStateException(
-                    "failed to decode $collectionPath/$entityId from Firestore",
-                )
+                ?: return if ((adapter as? ExpectedSkipSyncAdapter)?.isExpectedSkip(snapshot) == true) {
+                    UpsertLocalOutcome.Skipped(
+                        reason = "skipped $collectionPath/$entityId during decode",
+                    )
+                } else {
+                    UpsertLocalOutcome.DecodeFailed(
+                        reason = "failed to decode $collectionPath/$entityId from Firestore",
+                    )
+                }
         val overwrite =
             FirestoreSyncRemoteApplyPolicy.overwriteForSameDeviceEcho(
                 pendingSync = pendingSync,

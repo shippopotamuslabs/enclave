@@ -1,10 +1,10 @@
 package com.browntowndev.enclave.application.usecase.byok
 
+import javax.inject.Inject
+import com.browntowndev.enclave.application.port.repository.ApiModelCatalogPort
+import com.browntowndev.enclave.application.port.repository.resolveCatalogCredential
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
-import com.browntowndev.enclave.application.port.repository.ApiModelCatalogPort
-import com.browntowndev.enclave.application.port.security.ApiKeyProviderPort
-import javax.inject.Inject
 
 interface FetchApiProviderModelDetailUseCase {
     suspend operator fun invoke(
@@ -20,7 +20,6 @@ class FetchApiProviderModelDetailUseCaseImpl
     @Inject
     constructor(
         private val apiModelCatalog: ApiModelCatalogPort,
-        private val apiKeyProvider: ApiKeyProviderPort,
     ) : FetchApiProviderModelDetailUseCase {
         override suspend fun invoke(
             provider: ApiProvider,
@@ -33,9 +32,8 @@ class FetchApiProviderModelDetailUseCaseImpl
                 resolveCatalogCredential(
                     currentApiKey = currentApiKey,
                     credentialAlias = credentialAlias,
-                    apiKeyProvider = apiKeyProvider,
                 )
-            require(credential.isNotBlank()) {
+            require(provider == ApiProvider.FAL || credential.isNotBlank()) {
                 "An API key is required to fetch provider model details."
             }
             return apiModelCatalog.fetchModel(

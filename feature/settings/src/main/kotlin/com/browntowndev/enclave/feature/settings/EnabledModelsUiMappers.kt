@@ -103,8 +103,8 @@ internal data class LocalEnabledModelCatalogEntry(
  * store is authoritative even when empty.
  * Search matches name, id, and lab. Lab values come from the model id prefix.
  * The headline [EnabledModelsUiState.enabledCount] /
- * [EnabledModelsUiState.totalCount] span Provided, BYOK, and Local rows
- * (unfiltered), so the headline moves with every subsection toggle;
+ * [EnabledModelsUiState.totalCount] span Provided, BYOK, Local, and Media
+ * rows (unfiltered), so the headline moves with every subsection toggle;
  * per-subsection counts stay separate.
  */
 internal fun buildEnabledModelsUiState(
@@ -170,8 +170,8 @@ internal fun buildEnabledModelsUiState(
         enabledOnly = transient.enabledOnly,
         sortOption = transient.sortOption,
         models = filtered.sortedByEnabledModelsSort(transient.sortOption).map { it.ui },
-        // Headline counts span all three subsections (unfiltered), so the
-        // headline moves with BYOK/Local toggles as well as Provided ones.
+        // Headline counts span all subsections (unfiltered), so the
+        // headline moves with BYOK/Local/Media toggles as well as Provided ones.
         enabledCount = providedEnabledCount + byokEnabledCount + localEnabledCount + mediaEnabledCount,
         totalCount = rows.size + byokSortableRows.size + localSortableRows.size + mediaSortableRows.size,
         providedEnabledCount = providedEnabledCount,

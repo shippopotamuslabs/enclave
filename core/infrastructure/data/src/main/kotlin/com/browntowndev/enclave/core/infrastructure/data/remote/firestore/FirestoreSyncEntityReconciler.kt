@@ -87,10 +87,13 @@ internal open class FirestoreSyncEntityReconciler(
             // credentials parent is gone). Both are recorded as skipped in the
             // same log shape and reconciliation continues, so a single poison
             // doc cannot abort the remaining collections or the tombstone sweep
-            // on every sync. Every other failure — network re-fetch, repair
-            // write-back, decode, missing source document — is systemic or
-            // transient and must propagate, because the recovery caller advances
-            // the feed cursor once reconciliation returns normally.
+            // on every sync. A null handler decode returns either an expected
+            // UpsertLocalOutcome.Skipped or an unexpected UpsertLocalOutcome.DecodeFailed
+            // from RoomFirestoreSyncLocalStore; this boundary reports each once.
+            // Every other failure — network re-fetch, repair write-back, missing source
+            // document — is systemic or transient and must propagate, because the
+            // recovery caller advances the feed cursor once reconciliation returns
+            // normally.
             try {
                 val outcome =
                     localStore.withTransaction {
@@ -103,11 +106,15 @@ internal open class FirestoreSyncEntityReconciler(
                     }
                 when (outcome) {
                     UpsertLocalOutcome.Applied -> applied += 1
-                    is UpsertLocalOutcome.Skipped -> {
+                    is UpsertLocalOutcome.Skipped,
+                    is UpsertLocalOutcome.DecodeFailed,
+                    -> {
                         skipped += 1
-                        loggingPort.warning(
-                            FirestoreSyncContext.TAG,
-                            "Skipping $collectionPath doc ${document.id} during reconciliation: ${outcome.reason}",
+                        loggingPort.reportUpsertOutcome(
+                            collectionPath = collectionPath,
+                            entityId = document.id,
+                            phase = "reconciliation",
+                            outcome = outcome,
                         )
                     }
                 }

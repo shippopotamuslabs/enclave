@@ -201,7 +201,6 @@ internal fun EnabledModelsList(
                     )
                 }
             }
-
             EnabledModelsSourceTabUi.LOCAL ->
                 SourceModelsTab(
                     state = state,
