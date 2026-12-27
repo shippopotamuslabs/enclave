@@ -3,8 +3,13 @@ package com.browntowndev.enclave.feature.studio
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -61,6 +66,7 @@ class LibraryScreenTest {
                     onMediaItemMeasured = { _, _ -> },
                     onDeleteMedia = {},
                     onMoveMedia = { _, _ -> },
+                    onSelectSegment = {},
                 )
             }
         }
@@ -106,6 +112,7 @@ class LibraryScreenTest {
                     onMediaItemMeasured = { _, _ -> },
                     onDeleteMedia = {},
                     onMoveMedia = { _, _ -> },
+                    onSelectSegment = {},
                 )
             }
         }
@@ -165,22 +172,38 @@ class LibraryScreenTest {
             }
         }
 
+        val mediaTab = hasText("Media") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+        val documentsTab = hasText("Documents") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+
         composeExtension.onNodeWithText("Library").assertIsDisplayed()
+        composeExtension.onNode(mediaTab).assertIsSelected()
         composeExtension.onNodeWithContentDescription("Add album").assertIsDisplayed()
 
         composeExtension.onNodeWithText("Other Album").performTouchInput { longClick() }
         composeExtension.onNodeWithText("1 Selected").assertIsDisplayed()
 
-        composeExtension.onNodeWithText("Documents").performClick()
+        composeExtension.onNode(documentsTab).performClick()
         composeExtension.waitUntil(timeoutMillis = 5_000) {
             composeExtension
                 .onAllNodesWithContentDescription("Add album")
                 .fetchSemanticsNodes()
                 .isEmpty()
         }
+        composeExtension.onNode(documentsTab).assertIsSelected()
         composeExtension.onNodeWithText("Library").assertIsDisplayed()
         composeExtension.onNodeWithText("Documents you create or receive will appear here.").assertIsDisplayed()
         composeExtension.onAllNodesWithContentDescription("Delete").assertCountEquals(0)
         composeExtension.onAllNodesWithContentDescription("Add album").assertCountEquals(0)
+
+        composeExtension.onNode(mediaTab).performClick()
+        composeExtension.waitUntil(timeoutMillis = 5_000) {
+            composeExtension
+                .onAllNodesWithContentDescription("Add album")
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+        composeExtension.onNode(mediaTab).assertIsSelected()
+        composeExtension.onAllNodesWithContentDescription("Delete").assertCountEquals(0)
+        composeExtension.onNodeWithText("1 Selected").assertDoesNotExist()
     }
 }

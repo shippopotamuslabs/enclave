@@ -1,7 +1,9 @@
 package com.browntowndev.enclave.feature.studio
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,35 +24,41 @@ private const val SEGMENT_CROSSFADE_DURATION_MS = 180
 
 @Composable
 internal fun LibraryScreenBody(args: LibraryScreenBodyArgs) {
-    if (args.state.selectedAlbumId != null) {
-        LibraryAnimatedBody(
-            LibraryAnimatedBodyArgs(
-                state = args.state,
-                derived = args.derived,
-                albums = args.uiState.albums,
-                topPadding = args.topPadding,
-                onMediaItemMeasured = args.onMediaItemMeasured,
-                onMediaClick = args.onMediaClick,
-            ),
-        )
-        return
+    Box(modifier = Modifier.fillMaxSize()) {
+        AnimatedContent(
+            targetState = args.derived.selectedAlbum,
+            label = "album_transition",
+            contentKey = { it?.id ?: "root" },
+            transitionSpec = { libraryAlbumTransition(targetState) },
+        ) { targetAlbum ->
+            if (targetAlbum != null) {
+                AlbumItemGrid(
+                    albumItemGridArgs =
+                        AlbumItemGridArgs(
+                            album = targetAlbum,
+                            selectedMediaItemIds = args.selectedMediaItemIds,
+                            videoThumbnails = args.derived.frames,
+                            onMediaItemMeasured = args.onMediaItemMeasured,
+                            onMediaItemClick = { itemId -> args.onMediaClick(targetAlbum.id, itemId) },
+                            onMediaItemSelectionToggled = args.onMediaItemSelectionToggled,
+                            topPadding = args.topPadding,
+                        ),
+                )
+            } else {
+                LibraryRootBody(args = args)
+            }
+        }
     }
+}
+
+@Composable
+private fun LibraryRootBody(args: LibraryScreenBodyArgs) {
+    val segments = LibrarySegmentUi.entries
     Column(modifier = Modifier.fillMaxSize().padding(top = args.topPadding + ShippopotamusSpacing.s8)) {
         EnclaveSegmentedControl(
-            options =
-                listOf(
-                    EnclaveSegmentOption(label = "Media", icon = Icons.Default.PhotoLibrary),
-                    EnclaveSegmentOption(label = "Documents", icon = Icons.Default.Description),
-                ),
-            selectedIndex = if (args.uiState.selectedSegment == LibrarySegmentUi.MEDIA) 0 else 1,
-            onOptionSelected = { index ->
-                val target = if (index == 0) LibrarySegmentUi.MEDIA else LibrarySegmentUi.DOCUMENTS
-                if (target != args.uiState.selectedSegment) {
-                    args.state.clearSelection()
-                    args.state.selectedAlbumId = null
-                    args.onSelectSegment(target)
-                }
-            },
+            options = segments.map { it.toSegmentOption() },
+            selectedIndex = segments.indexOf(args.uiState.selectedSegment).coerceAtLeast(0),
+            onOptionSelected = { index -> segments.getOrNull(index)?.let(args.onSelectSegment) },
             modifier = Modifier.fillMaxWidth().padding(horizontal = ShippopotamusSpacing.s16),
         )
         Spacer(modifier = Modifier.height(ShippopotamusSpacing.s16))
@@ -63,6 +71,7 @@ private fun LibrarySegmentCrossfade(
     args: LibraryScreenBodyArgs,
     modifier: Modifier = Modifier,
 ) {
+    val isMediaActive = args.uiState.selectedSegment == LibrarySegmentUi.MEDIA
     Crossfade(
         targetState = args.uiState.selectedSegment,
         animationSpec = tween(durationMillis = SEGMENT_CROSSFADE_DURATION_MS),
@@ -70,18 +79,36 @@ private fun LibrarySegmentCrossfade(
         modifier = modifier,
     ) { segment ->
         when (segment) {
-            LibrarySegmentUi.MEDIA ->
-                LibraryAnimatedBody(
-                    LibraryAnimatedBodyArgs(
-                        state = args.state,
-                        derived = args.derived,
-                        albums = args.uiState.albums,
-                        topPadding = 0.dp,
-                        onMediaItemMeasured = args.onMediaItemMeasured,
-                        onMediaClick = args.onMediaClick,
-                    ),
-                )
+            LibrarySegmentUi.MEDIA -> LibraryRootMediaContent(args = args, isInteractive = isMediaActive)
             LibrarySegmentUi.DOCUMENTS -> LibraryDocumentsPlaceholder(isLoading = args.uiState.isLoading)
         }
     }
 }
+
+@Composable
+private fun LibraryRootMediaContent(
+    args: LibraryScreenBodyArgs,
+    isInteractive: Boolean,
+) {
+    if (args.derived.isPreparingLibrary) {
+        AlbumSkeletonGrid(topPadding = 0.dp)
+        return
+    }
+    AlbumGrid(
+        albumGridArgs =
+            AlbumGridArgs(
+                albums = args.uiState.albums,
+                selectedAlbumIds = args.selectedAlbumIds,
+                videoThumbnails = args.derived.frames,
+                onAlbumClick = { albumId -> if (isInteractive) args.onAlbumClick(albumId) },
+                onAlbumSelectionToggled = { albumId -> if (isInteractive) args.onAlbumSelectionToggled(albumId) },
+                topPadding = 0.dp,
+            ),
+    )
+}
+
+private fun LibrarySegmentUi.toSegmentOption(): EnclaveSegmentOption =
+    when (this) {
+        LibrarySegmentUi.MEDIA -> EnclaveSegmentOption(label = "Media", icon = Icons.Default.PhotoLibrary)
+        LibrarySegmentUi.DOCUMENTS -> EnclaveSegmentOption(label = "Documents", icon = Icons.Default.Description)
+    }

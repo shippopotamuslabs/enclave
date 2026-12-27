@@ -28,13 +28,25 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.EnclaveShimmer
 import com.browntowndev.enclave.core.ui.component.EnclaveSkeletonBox
-import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSurface
 import com.browntowndev.enclave.core.ui.component.rememberEnclaveShimmer
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 
 private const val SKELETON_TITLE_WIDTH_FRACTION = 0.72f
 private const val SKELETON_SUBTITLE_WIDTH_FRACTION = 0.44f
+
+internal val ALBUM_GRID_HORIZONTAL_SPACING = ShippopotamusSpacing.s4
+internal val ALBUM_GRID_VERTICAL_SPACING = ShippopotamusSpacing.s16
+
+@Composable
+internal fun albumGridContentPadding(topPadding: Dp): PaddingValues =
+    PaddingValues(
+        start = EnclaveThemeAccessor.screenHorizontalPadding,
+        top = ShippopotamusSpacing.s4 + topPadding,
+        end = EnclaveThemeAccessor.screenHorizontalPadding,
+        bottom = EnclaveThemeAccessor.screenHorizontalPadding,
+    )
 
 @Composable
 internal fun AlbumSkeletonGrid(
@@ -51,15 +63,9 @@ internal fun AlbumSkeletonGrid(
     LazyVerticalGrid(
         columns = GridCells.Fixed(ALBUM_GRID_COLUMNS),
         modifier = modifier.fillMaxSize(),
-        contentPadding =
-            PaddingValues(
-                start = ShippopotamusSpacing.s16,
-                top = ShippopotamusSpacing.s4 + topPadding,
-                end = ShippopotamusSpacing.s16,
-                bottom = ShippopotamusSpacing.s16,
-            ),
-        horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s12),
-        verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
+        contentPadding = albumGridContentPadding(topPadding),
+        horizontalArrangement = Arrangement.spacedBy(ALBUM_GRID_HORIZONTAL_SPACING),
+        verticalArrangement = Arrangement.spacedBy(ALBUM_GRID_VERTICAL_SPACING),
     ) {
         items(count = 6, key = { index -> "album-skeleton-$index" }, contentType = { "album_skeleton" }) {
             AlbumSkeletonItem(shimmer = shimmer)
@@ -120,33 +126,36 @@ internal fun LibraryDocumentsPlaceholder(
                 .padding(horizontal = ShippopotamusSpacing.s16),
         contentAlignment = Alignment.Center,
     ) {
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .enclaveSurface(
-                        backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
-                        borderColor = EnclaveThemeAccessor.colors.borderSubtle,
-                        withShadow = false,
-                        shape = RoundedCornerShape(EnclaveThemeAccessor.shapes.largeCorner),
-                    ).padding(ShippopotamusSpacing.s32),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s12),
+        EnclaveSurface(
+            modifier = Modifier.fillMaxWidth(),
+            color = EnclaveThemeAccessor.colors.surfaceRaised,
+            shape = RoundedCornerShape(EnclaveThemeAccessor.shapes.largeCorner),
+            borderColor = EnclaveThemeAccessor.colors.borderSubtle,
+            outlined = true,
         ) {
-            DocumentsEmptyIcon()
-            Text(
-                text = "Documents",
-                style = EnclaveThemeAccessor.spec.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = EnclaveThemeAccessor.colors.textPrimary,
-                textAlign = TextAlign.Center,
-            )
-            Text(
-                text = "Documents you create or receive will appear here.",
-                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-                color = EnclaveThemeAccessor.colors.textMuted,
-                textAlign = TextAlign.Center,
-            )
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(ShippopotamusSpacing.s32),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s12),
+            ) {
+                DocumentsEmptyIcon()
+                Text(
+                    text = "Documents",
+                    style = EnclaveThemeAccessor.spec.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = EnclaveThemeAccessor.colors.textPrimary,
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    text = "Documents you create or receive will appear here.",
+                    style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                    color = EnclaveThemeAccessor.colors.textMuted,
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
     }
 }

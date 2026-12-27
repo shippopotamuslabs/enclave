@@ -97,59 +97,6 @@ internal fun AnimatedContentTransitionScope<LibraryAlbumUi?>.libraryAlbumTransit
         )
     }
 
-internal data class LibraryAlbumBodyArgs(
-    val targetAlbum: LibraryAlbumUi?,
-    val isPreparingLibrary: Boolean,
-    val topPadding: androidx.compose.ui.unit.Dp,
-    val albums: List<LibraryAlbumUi>,
-    val selectedAlbumIds: Set<String>,
-    val selectedMediaItemIds: Set<String>,
-    val videoThumbnails: Map<String, Bitmap?>,
-    val onMediaItemMeasured: (String, Float) -> Unit,
-    val onMediaClick: (String, String) -> Unit,
-    val onAlbumClick: (String) -> Unit,
-    val onAlbumSelectionToggled: (String) -> Unit,
-    val onMediaItemSelectionToggled: (String) -> Unit,
-)
-
-@Composable
-internal fun LibraryAlbumBody(
-    libraryAlbumBodyArgs: LibraryAlbumBodyArgs,
-) {
-    if (libraryAlbumBodyArgs.isPreparingLibrary && libraryAlbumBodyArgs.targetAlbum == null) {
-        AlbumSkeletonGrid(
-            topPadding = libraryAlbumBodyArgs.topPadding,
-        )
-    } else if (libraryAlbumBodyArgs.targetAlbum == null) {
-        AlbumGrid(
-            albumGridArgs =
-                AlbumGridArgs(
-                    albums = libraryAlbumBodyArgs.albums,
-                    selectedAlbumIds = libraryAlbumBodyArgs.selectedAlbumIds,
-                    videoThumbnails = libraryAlbumBodyArgs.videoThumbnails,
-                    onAlbumClick = libraryAlbumBodyArgs.onAlbumClick,
-                    onAlbumSelectionToggled = libraryAlbumBodyArgs.onAlbumSelectionToggled,
-                    topPadding = libraryAlbumBodyArgs.topPadding,
-                ),
-        )
-    } else {
-        AlbumItemGrid(
-            albumItemGridArgs =
-                AlbumItemGridArgs(
-                    album = libraryAlbumBodyArgs.targetAlbum,
-                    selectedMediaItemIds = libraryAlbumBodyArgs.selectedMediaItemIds,
-                    videoThumbnails = libraryAlbumBodyArgs.videoThumbnails,
-                    onMediaItemMeasured = libraryAlbumBodyArgs.onMediaItemMeasured,
-                    onMediaItemClick = { itemId ->
-                        libraryAlbumBodyArgs.onMediaClick(libraryAlbumBodyArgs.targetAlbum.id, itemId)
-                    },
-                    onMediaItemSelectionToggled = libraryAlbumBodyArgs.onMediaItemSelectionToggled,
-                    topPadding = libraryAlbumBodyArgs.topPadding,
-                ),
-        )
-    }
-}
-
 internal data class LibraryAlbumDialogsArgs(
     val isAddAlbumDialogOpen: Boolean,
     val isRenameAlbumDialogOpen: Boolean,

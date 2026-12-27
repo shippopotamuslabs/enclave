@@ -79,33 +79,14 @@ class LibraryViewModel
                 itemAspectRatios,
                 hasImageToVideoModelFlow,
             ) { selectedSegment, media, albums, ratios, hasImageToVideoModel ->
-                val albumItems = mutableMapOf<String, MutableList<StudioMediaUi>>()
-                albumItems[DEFAULT_GALLERY_ALBUM_ID] = mutableListOf()
-                albums.forEach { albumItems[it.id] = mutableListOf() }
-
-                media.forEach { item ->
-                    val mappedItem = item.copy(aspectRatio = ratios[item.id])
-                    val albumId = item.albumId ?: DEFAULT_GALLERY_ALBUM_ID
-                    albumItems[albumId]?.add(mappedItem)
-                }
-
                 LibraryUiState(
                     selectedSegment = selectedSegment,
                     albums =
-                        listOf(
-                            LibraryAlbumUi(
-                                id = DEFAULT_GALLERY_ALBUM_ID,
-                                name = "Default Album",
-                                items = albumItems[DEFAULT_GALLERY_ALBUM_ID] ?: emptyList(),
-                            ),
-                        ) +
-                            albums.map { album ->
-                                LibraryAlbumUi(
-                                    id = album.id,
-                                    name = album.name,
-                                    items = albumItems[album.id] ?: emptyList(),
-                                )
-                            },
+                        buildLibraryAlbums(
+                            albums = albums.map { LibraryAlbumDraft(id = it.id, name = it.name) },
+                            media = media.map { it.copy(aspectRatio = ratios[it.id]) },
+                            defaultAlbumId = DEFAULT_GALLERY_ALBUM_ID,
+                        ),
                     isLoading = false,
                     hasImageToVideoModel = hasImageToVideoModel,
                 )
@@ -119,7 +100,7 @@ class LibraryViewModel
                             listOf(
                                 LibraryAlbumUi(
                                     id = DEFAULT_GALLERY_ALBUM_ID,
-                                    name = "Default Album",
+                                    name = DEFAULT_ALBUM_NAME,
                                     items = emptyList(),
                                 ),
                             ),

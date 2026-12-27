@@ -2,9 +2,8 @@ package com.browntowndev.enclave.feature.studio
 
 import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -50,21 +49,17 @@ fun LibraryScreen(
     onMediaItemMeasured: (String, Float) -> Unit,
     onDeleteMedia: (Set<String>) -> Unit,
     onMoveMedia: (Set<String>, String) -> Unit,
+    onSelectSegment: (LibrarySegmentUi) -> Unit,
     modifier: Modifier = Modifier,
-    onSelectSegment: (LibrarySegmentUi) -> Unit = {},
 ) {
-    val state =
-        LibraryScreenState(
-            rememberSaveable { mutableStateOf(false) },
-            rememberSaveable { mutableStateOf(false) },
-            rememberSaveable { mutableStateOf<String?>(null) },
-            rememberSaveable { mutableStateOf(emptySet<String>()) },
-            rememberSaveable { mutableStateOf(emptySet<String>()) },
-            rememberSaveable { mutableStateOf(false) },
-            rememberSaveable { mutableStateOf(false) },
-            rememberSaveable { mutableStateOf(false) },
-        )
+    val state = rememberLibraryScreenState()
     val derived = rememberLibraryDerived(uiState, state.selectedAlbumId, state.selectedAlbumIds, state.selectedMediaItemIds)
+
+    LaunchedEffect(uiState.isLoading, state.selectedAlbumId, derived.selectedAlbum) {
+        if (!uiState.isLoading && state.selectedAlbumId != null && derived.selectedAlbum == null) {
+            state.selectedAlbumId = null
+        }
+    }
 
     EnclaveTabScaffold(
         modifier = modifier,
@@ -75,7 +70,7 @@ fun LibraryScreen(
                 title = derived.selectedAlbum?.name ?: "Library",
                 selectedItemCount = derived.topBarFlags.selectionCount,
                 selectedMediaItemCount = state.selectedMediaItemIds.size,
-                showAddAlbumIcon = uiState.selectedSegment == LibrarySegmentUi.MEDIA && state.selectedAlbumId == null,
+                showAddAlbumIcon = uiState.selectedSegment == LibrarySegmentUi.MEDIA && derived.selectedAlbum == null,
                 showRenameAlbumIcon = derived.topBarFlags.showRenameAlbumIcon,
                 showDeleteIcon = derived.topBarFlags.showDeleteIcon,
                 onBackClick = libraryBackAction(state, onBackClick),
@@ -89,7 +84,24 @@ fun LibraryScreen(
         },
     ) { chrome ->
         LibraryScreenBody(
-            LibraryScreenBodyArgs(uiState, state, derived, chrome.top, onMediaItemMeasured, onMediaClick, onSelectSegment),
+            LibraryScreenBodyArgs(
+                uiState = uiState,
+                derived = derived,
+                selectedAlbumIds = state.selectedAlbumIds,
+                selectedMediaItemIds = state.selectedMediaItemIds,
+                topPadding = chrome.top,
+                onMediaItemMeasured = onMediaItemMeasured,
+                onMediaClick = onMediaClick,
+                onAlbumClick = libraryAlbumClickAction(state),
+                onAlbumSelectionToggled = state::toggleAlbumSelection,
+                onMediaItemSelectionToggled = state::toggleMediaSelection,
+                onSelectSegment = { target ->
+                    if (target != uiState.selectedSegment) {
+                        state.clearSelection()
+                        onSelectSegment(target)
+                    }
+                },
+            ),
         )
     }
 
@@ -100,11 +112,15 @@ fun LibraryScreen(
 
 internal data class LibraryScreenBodyArgs(
     val uiState: LibraryUiState,
-    val state: LibraryScreenState,
     val derived: LibraryDerived,
+    val selectedAlbumIds: Set<String>,
+    val selectedMediaItemIds: Set<String>,
     val topPadding: androidx.compose.ui.unit.Dp,
     val onMediaItemMeasured: (String, Float) -> Unit,
     val onMediaClick: (String, String) -> Unit,
+    val onAlbumClick: (String) -> Unit,
+    val onAlbumSelectionToggled: (String) -> Unit,
+    val onMediaItemSelectionToggled: (String) -> Unit,
     val onSelectSegment: (LibrarySegmentUi) -> Unit,
 )
 
@@ -167,7 +183,7 @@ private fun rememberLibraryDerived(
         isPreparingLibrary = uiState.isLoading || videoThumbnailCache.isLoading,
         topBarFlags =
             libraryTopBarFlags(
-                selectedAlbumId = selectedAlbumId,
+                selectedAlbumId = selectedAlbum?.id,
                 selectedAlbumIds = selectedAlbumIds,
                 selectedMediaItemIds = selectedMediaItemIds,
             ),
@@ -243,15 +259,6 @@ internal fun libraryDeleteMediaAction(
     state.selectedMediaItemIds = emptySet()
     state.showDeleteDialog = false
 }
-
-internal data class LibraryAnimatedBodyArgs(
-    val state: LibraryScreenState,
-    val derived: LibraryDerived,
-    val albums: List<LibraryAlbumUi>,
-    val topPadding: androidx.compose.ui.unit.Dp,
-    val onMediaItemMeasured: (String, Float) -> Unit,
-    val onMediaClick: (String, String) -> Unit,
-)
 
 internal data class LibraryDialogsSectionArgs(
     val state: LibraryScreenState,

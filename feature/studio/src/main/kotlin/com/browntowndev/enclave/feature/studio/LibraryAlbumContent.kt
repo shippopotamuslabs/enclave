@@ -71,15 +71,9 @@ internal fun AlbumGrid(
     LazyVerticalGrid(
         columns = GridCells.Fixed(ALBUM_GRID_COLUMNS),
         modifier = modifier.fillMaxSize(),
-        contentPadding =
-            PaddingValues(
-                start = EnclaveThemeAccessor.screenHorizontalPadding,
-                top = ShippopotamusSpacing.s4 + albumGridArgs.topPadding,
-                end = EnclaveThemeAccessor.screenHorizontalPadding,
-                bottom = EnclaveThemeAccessor.screenHorizontalPadding,
-            ),
-        horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
-        verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
+        contentPadding = albumGridContentPadding(albumGridArgs.topPadding),
+        horizontalArrangement = Arrangement.spacedBy(ALBUM_GRID_HORIZONTAL_SPACING),
+        verticalArrangement = Arrangement.spacedBy(ALBUM_GRID_VERTICAL_SPACING),
     ) {
         items(
             items = albumGridArgs.albums,

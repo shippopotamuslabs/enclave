@@ -81,20 +81,38 @@ fun LibraryDocumentsTonalGlassDarkPreview() {
 }
 
 @PreviewTest
-@Preview(name = "LibraryLoading Tonal Light", showBackground = true)
+@Preview(name = "LibraryMediaLoading Tonal Light", showBackground = true)
 @Composable
-fun LibraryLoadingTonalLightPreview() {
+fun LibraryMediaLoadingTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        LibraryGlassScene(selectedSegment = LibrarySegmentUi.MEDIA, isLoading = true, useHost = false)
+    }
+}
+
+@PreviewTest
+@Preview(name = "LibraryMediaLoading Tonal Dark", showBackground = true)
+@Composable
+fun LibraryMediaLoadingTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        LibraryGlassScene(selectedSegment = LibrarySegmentUi.MEDIA, isLoading = true, useHost = false)
+    }
+}
+
+@PreviewTest
+@Preview(name = "LibraryDocumentsLoading Tonal Light", showBackground = true)
+@Composable
+fun LibraryDocumentsLoadingTonalLightPreview() {
     EnclaveTheme(darkTheme = false) {
         LibraryGlassScene(selectedSegment = LibrarySegmentUi.DOCUMENTS, isLoading = true, useHost = false)
     }
 }
 
 @PreviewTest
-@Preview(name = "LibraryLoading Tonal Dark", showBackground = true)
+@Preview(name = "LibraryDocumentsLoading Tonal Dark", showBackground = true)
 @Composable
-fun LibraryLoadingTonalDarkPreview() {
+fun LibraryDocumentsLoadingTonalDarkPreview() {
     EnclaveTheme(darkTheme = true) {
-        LibraryGlassScene(selectedSegment = LibrarySegmentUi.MEDIA, isLoading = true, useHost = false)
+        LibraryGlassScene(selectedSegment = LibrarySegmentUi.DOCUMENTS, isLoading = true, useHost = false)
     }
 }
 

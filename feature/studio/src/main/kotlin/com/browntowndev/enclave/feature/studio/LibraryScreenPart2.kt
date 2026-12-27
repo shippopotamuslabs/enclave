@@ -1,11 +1,9 @@
 package com.browntowndev.enclave.feature.studio
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Modifier
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.browntowndev.enclave.application.port.repository.DEFAULT_GALLERY_ALBUM_ID
 import com.browntowndev.enclave.core.ui.model.AlbumMediaTypeUi
 
@@ -19,40 +17,17 @@ private fun libraryDeleteAlbumsAction(
 }
 
 @Composable
-internal fun LibraryAnimatedBody(
-    libraryAnimatedBodyArgs: LibraryAnimatedBodyArgs,
-) {
-    Box(
-        modifier =
-            Modifier
-                .fillMaxSize(),
-    ) {
-        AnimatedContent(
-            targetState = libraryAnimatedBodyArgs.derived.selectedAlbum,
-            label = "album_transition",
-            contentKey = { it?.id ?: "root" },
-            transitionSpec = { libraryAlbumTransition(targetState) },
-        ) { targetAlbum ->
-            LibraryAlbumBody(
-                libraryAlbumBodyArgs =
-                    LibraryAlbumBodyArgs(
-                        targetAlbum = targetAlbum,
-                        isPreparingLibrary = libraryAnimatedBodyArgs.derived.isPreparingLibrary,
-                        topPadding = libraryAnimatedBodyArgs.topPadding,
-                        albums = libraryAnimatedBodyArgs.albums,
-                        selectedAlbumIds = libraryAnimatedBodyArgs.state.selectedAlbumIds,
-                        selectedMediaItemIds = libraryAnimatedBodyArgs.state.selectedMediaItemIds,
-                        videoThumbnails = libraryAnimatedBodyArgs.derived.frames,
-                        onMediaItemMeasured = libraryAnimatedBodyArgs.onMediaItemMeasured,
-                        onMediaClick = libraryAnimatedBodyArgs.onMediaClick,
-                        onAlbumClick = libraryAlbumClickAction(libraryAnimatedBodyArgs.state),
-                        onAlbumSelectionToggled = libraryAnimatedBodyArgs.state::toggleAlbumSelection,
-                        onMediaItemSelectionToggled = libraryAnimatedBodyArgs.state::toggleMediaSelection,
-                    ),
-            )
-        }
-    }
-}
+internal fun rememberLibraryScreenState(): LibraryScreenState =
+    LibraryScreenState(
+        isAddAlbumDialogOpenState = rememberSaveable { mutableStateOf(false) },
+        isRenameAlbumDialogOpenState = rememberSaveable { mutableStateOf(false) },
+        selectedAlbumIdState = rememberSaveable { mutableStateOf<String?>(null) },
+        selectedAlbumIdsState = rememberSaveable { mutableStateOf(emptySet<String>()) },
+        selectedMediaItemIdsState = rememberSaveable { mutableStateOf(emptySet<String>()) },
+        showMoveBottomSheetState = rememberSaveable { mutableStateOf(false) },
+        showDeleteDialogState = rememberSaveable { mutableStateOf(false) },
+        showDeleteAlbumsDialogState = rememberSaveable { mutableStateOf(false) },
+    )
 
 @Composable
 internal fun LibraryDialogsSection(
