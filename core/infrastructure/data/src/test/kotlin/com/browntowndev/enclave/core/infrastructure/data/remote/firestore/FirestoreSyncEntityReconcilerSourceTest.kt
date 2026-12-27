@@ -8,14 +8,9 @@ import android.database.sqlite.SQLiteConstraintException
 import com.browntowndev.enclave.core.infrastructure.data.remote.EntitySyncAdapter
 import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.google.android.gms.tasks.Tasks
-import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.QuerySnapshot
-import com.google.firebase.firestore.SnapshotMetadata
-import com.google.firebase.firestore.Source
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
@@ -34,15 +29,7 @@ class FirestoreSyncEntityReconcilerSourceTest {
     private fun snapshotOf(
         documents: List<DocumentSnapshot>,
         fromCache: Boolean = false,
-    ): QuerySnapshot {
-        val metadata = mockk<SnapshotMetadata>(relaxed = true)
-        every { metadata.isFromCache } returns fromCache
-        val snapshot = mockk<QuerySnapshot>(relaxed = true)
-        every { snapshot.metadata } returns metadata
-        every { snapshot.documents } returns documents
-        every { snapshot.size() } returns documents.size
-        return snapshot
-    }
+    ): QuerySnapshot = firestoreQuerySnapshotOf(documents = documents, fromCache = fromCache)
 
     private fun document(
         id: String,
@@ -63,11 +50,7 @@ class FirestoreSyncEntityReconcilerSourceTest {
     ): FirestoreSyncEntityReconciler {
         val firestore = mockk<FirebaseFirestore>(relaxed = true)
         snapshotsByPath.forEach { (path, snapshot) ->
-            val query = mockk<Query>(relaxed = true)
-            val collection = mockk<CollectionReference>(relaxed = true)
-            every { collection.limit(any()) } returns query
-            every { query.get(Source.SERVER) } returns Tasks.forResult(snapshot)
-            every { firestore.collection(path) } returns collection
+            every { firestore.collection(path) } returns firestoreCollectionOf(snapshot)
         }
         val adapter = mockk<EntitySyncAdapter<*>>(relaxed = true)
         return FirestoreSyncEntityReconciler(
@@ -177,6 +160,42 @@ class FirestoreSyncEntityReconcilerSourceTest {
                 },
                 "expected a skip warning naming the collection, doc, and reason, was ${loggingPort.warningCalls}",
             )
+        }
+
+    @Test
+    fun `reconciliation records one exceptional failure for DecodeFailed and continues remaining collections`() =
+        runTest {
+            val localStore = RecordingSyncLocalStore()
+            localStore.upsertOutcome = { collectionPath, _ ->
+                if (collectionPath == "api_model_configs") {
+                    UpsertLocalOutcome.DecodeFailed("failed to decode api_model_configs/bad-doc from Firestore")
+                } else {
+                    UpsertLocalOutcome.Applied
+                }
+            }
+            val loggingPort = FakeLoggingPort()
+            val reconciler =
+                reconcilerWithSnapshots(
+                    snapshotsByPath =
+                        mapOf(
+                            "users/user-1/api_credentials" to
+                                snapshotOf(listOf(document("cred-1", mapOf("provider" to "OPENAI")))),
+                            "users/user-1/api_model_configs" to
+                                snapshotOf(listOf(document("bad-doc", emptyMap()))),
+                            "users/user-1/default_models" to
+                                snapshotOf(listOf(document("default-1", emptyMap()))),
+                        ),
+                    localStore = localStore,
+                    loggingPort = loggingPort,
+                )
+
+            val result = reconciler.reconcileFromCloudEntitySources("user-1")
+
+            assertEquals(2, result.upsertsApplied)
+            assertEquals(1, result.upsertsSkipped)
+            assertEquals(1, loggingPort.exceptionalCalls.size)
+            assertTrue(loggingPort.exceptionalCalls.single().message.contains("api_model_configs/bad-doc"))
+            assertTrue(loggingPort.warningCalls.none { (_, msg) -> msg.contains("bad-doc") })
         }
 
     @Test

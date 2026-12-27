@@ -8,7 +8,12 @@ import com.browntowndev.enclave.application.usecase.settings.*
 import com.browntowndev.enclave.application.usecase.settings.SettingsMemoriesUseCasesImpl
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeEnabledModelsPort
+import com.browntowndev.enclave.core.testing.FakeApiModelCatalogPort
 import com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort
+import com.browntowndev.enclave.core.testing.FakeProvidedMediaEnabledModelsPort
+import com.browntowndev.enclave.application.port.repository.ApiModelCatalogResult
+import com.browntowndev.enclave.domain.model.config.MediaTask
+import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort
 import com.browntowndev.enclave.core.testing.FakeSetDefaultModelUseCase
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
@@ -43,6 +48,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -127,6 +133,8 @@ class ModelConfigurationViewModelTest {
     private lateinit var byokState: ByokConfigureStateHolder
     private lateinit var assignmentHolder: AssignmentStateHolder
     private lateinit var liveCatalogPort: FakeLiveProvidedCatalogPort
+    private val mediaCatalogPort = FakeApiModelCatalogPort()
+    private val mediaEnabledModelsPort = FakeProvidedMediaEnabledModelsPort()
     private lateinit var viewModel: ModelConfigurationViewModel
     private lateinit var apiAssetsFlow: MutableStateFlow<List<ApiModelAsset>>
     private var subscriptionScope: TestScope? = null
@@ -170,7 +178,23 @@ class ModelConfigurationViewModelTest {
         val updateShowSearchProviderSwitchAlertUseCase = FakeUpdateShowSearchProviderSwitchAlertUseCase()
         val observeActiveUtilityModelsUseCase = FakeObserveActiveUtilityModelsUseCase()
         val dataControlsUseCases = FakeSettingsDataControlsUseCases()
-        val enabledModelsPair = enabledModelsTestPair(enabledModelsPort, enabledModelsDefaultPort)
+        val enabledModelsPair = enabledModelsTestPair(enabledModelsPort, enabledModelsDefaultPort, providedMediaEnabledModelsPort = mediaEnabledModelsPort, providedMediaCatalogPort = mediaCatalogPort)
+        mediaCatalogPort.modelsResult =
+            ApiModelCatalogResult(
+                models =
+                    listOf(
+                        DiscoveredApiModel(
+                            id = "fal-ai/flux/schnell",
+                            name = "Flux Schnell",
+                            tasks = setOf(MediaTask.TEXT_TO_IMAGE),
+                        ),
+                        DiscoveredApiModel(
+                            id = "fal-ai/flux/dev",
+                            name = "Flux Dev",
+                            tasks = setOf(MediaTask.TEXT_TO_IMAGE),
+                        ),
+                    ),
+            )
         liveCatalogPort =
             FakeLiveProvidedCatalogPort(
                 initialCatalog = fakeProvidedCatalogPort().snapshot.value.roster,
@@ -243,6 +267,9 @@ class ModelConfigurationViewModelTest {
                         setByokModelEnabled = enabledModelsPair.setByokModelEnabled,
                         observeLocalEnabledModels = enabledModelsPair.observeLocalEnabledModels,
                         setLocalModelEnabled = enabledModelsPair.setLocalModelEnabled,
+                        observeProvidedMediaEnabledModels = enabledModelsPair.observeProvidedMediaEnabledModels,
+                        setProvidedMediaModelEnabled = enabledModelsPair.setProvidedMediaModelEnabled,
+                        observeProvidedMediaCatalog = enabledModelsPair.observeProvidedMediaCatalog,
                         observeProvidedRoster =
                             com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase(
                                 fakeProvidedCatalogPort(),
@@ -385,9 +412,9 @@ class ModelConfigurationViewModelTest {
 
             val section = viewModel.uiState.value.enabledModels
             // Headline spans Provided (5 of 6 after toggle) + the one
-            // unseeded-enabled OpenRouter BYOK row.
-            assertEquals(6, section.enabledCount)
-            assertEquals(7, section.totalCount)
+            // unseeded-enabled OpenRouter BYOK row + 2 unseeded media rows (ENC-1158).
+            assertEquals(8, section.enabledCount)
+            assertEquals(9, section.totalCount)
             assertTrue(section.models.single { it.id == "openai/gpt-5" }.isEnabled.not())
             assertTrue(section.models.single { it.id == "anthropic/claude-sonnet-4.5" }.isEnabled)
         }
@@ -414,7 +441,7 @@ class ModelConfigurationViewModelTest {
             assertEquals("settings.enabledModels.toggle", request.operationName)
             assertEquals("Failed to update enabled model", request.userMessage)
             val section = viewModel.uiState.value.enabledModels
-            assertEquals(7, section.enabledCount)
+            assertEquals(9, section.enabledCount)
             assertTrue(section.models.single { it.id == "openai/gpt-5" }.isEnabled)
             assertEquals(null, section.blockedMessage)
         }
@@ -450,6 +477,61 @@ class ModelConfigurationViewModelTest {
             advanceUntilIdle()
 
             assertEquals(null, viewModel.uiState.value.enabledModels.blockedMessage)
+        }
+
+    @Test
+    fun `source tab change updates enabled models source tab`() =
+        runTest {
+            viewModel.enabledModelsHandlers.onEnabledModelsSourceTabChange(EnabledModelsSourceTabUi.BYOK)
+            advanceUntilIdle()
+
+            assertEquals(EnabledModelsSourceTabUi.BYOK, viewModel.uiState.value.enabledModels.sourceTab)
+        }
+
+    @Test
+    fun `media toggle disables model and keeps other media model enabled`() =
+        runTest {
+            advanceUntilIdle()
+            val before = viewModel.uiState.value.enabledModels
+            assertEquals(2, before.mediaTotalCount)
+            assertEquals(2, before.mediaEnabledCount)
+            assertEquals(EnabledModelsCatalogStatusUi.LOADED, before.mediaCatalogStatus)
+
+            viewModel.enabledModelsHandlers.onToggleProvidedMediaModelEnabled(
+                modelId = "fal-ai/flux/schnell",
+                enabled = false,
+            )
+            advanceUntilIdle()
+
+            val after = viewModel.uiState.value.enabledModels
+            assertEquals(1, after.mediaEnabledCount)
+            assertFalse(after.mediaModels.single { it.id == "fal-ai/flux/schnell" }.isEnabled)
+            assertTrue(after.mediaModels.single { it.id == "fal-ai/flux/dev" }.isEnabled)
+        }
+
+    @Test
+    fun `media catalog failure shows failed status and retry reloads`() =
+        runTest {
+            advanceUntilIdle()
+            mediaCatalogPort.fetchModelsFailure = IllegalStateException("offline")
+
+            viewModel.enabledModelsHandlers.onRetryProvidedMediaCatalog()
+            advanceUntilIdle()
+
+            assertEquals(
+                EnabledModelsCatalogStatusUi.FAILED,
+                viewModel.uiState.value.enabledModels.mediaCatalogStatus,
+            )
+
+            mediaCatalogPort.fetchModelsFailure = null
+            viewModel.enabledModelsHandlers.onRetryProvidedMediaCatalog()
+            advanceUntilIdle()
+
+            assertEquals(
+                EnabledModelsCatalogStatusUi.LOADED,
+                viewModel.uiState.value.enabledModels.mediaCatalogStatus,
+            )
+            assertEquals(2, viewModel.uiState.value.enabledModels.mediaTotalCount)
         }
 
     @Test
@@ -573,6 +655,20 @@ class ModelConfigurationViewModelTest {
         }
 
     @Test
+    fun `enabled only change updates ui state`() =
+        runTest {
+            viewModel.enabledModelsHandlers.onEnabledModelsEnabledOnlyChange(true)
+            advanceUntilIdle()
+
+            assertTrue(viewModel.uiState.value.enabledModels.enabledOnly)
+
+            viewModel.enabledModelsHandlers.onEnabledModelsEnabledOnlyChange(false)
+            advanceUntilIdle()
+
+            assertTrue(!viewModel.uiState.value.enabledModels.enabledOnly)
+        }
+
+    @Test
     fun `blank model id toggle shows invalid model message`() =
         runTest {
             viewModel.enabledModelsHandlers.onToggleEnabledModel(modelId = "", enabled = true)
@@ -592,7 +688,7 @@ class ModelConfigurationViewModelTest {
 
             val section = viewModel.uiState.value.enabledModels
             assertEquals(listOf("deepseek/deepseek-chat-v3.1"), section.models.map { it.id })
-            assertEquals(7, section.enabledCount)
+            assertEquals(9, section.enabledCount)
         }
 
     @Test

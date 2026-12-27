@@ -9,6 +9,8 @@ import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.local.StudioMediaEntity
 import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handlers.ApiKeySyncHandler
+import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handlers.UtilityModelSyncHandler
+import com.browntowndev.enclave.core.infrastructure.data.remote.testFirestoreSyncDaos
 import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
@@ -22,7 +24,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
-import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
@@ -40,9 +42,9 @@ class FirestoreSyncProductionWiringTest {
     }
 
     @Test
-    fun `decode failure does not advance lastAppliedSequence`() =
+    fun `unexpected null handler decode returns DecodeFailed from localStore without logging`() =
         runTest {
-            val stateStore = TrackingSyncStateStore(initialSequence = 4)
+            val loggingPort = FakeLoggingPort()
             val adapter = FakeSyncAdapter<ChatEntity>(collectionPath = "chats", fromFirestoreResult = null)
             val snapshot = mockk<DocumentSnapshot>()
             every { snapshot.exists() } returns true
@@ -54,7 +56,6 @@ class FirestoreSyncProductionWiringTest {
             every { firestore.document("users/alice/chats/chat-bad") } returns docRef
             every { docRef.get() } returns Tasks.forResult(snapshot)
 
-            // FakeEnclaveDatabase: `withTransaction` executes its block directly.
             val localStore =
                 RoomFirestoreSyncLocalStore(
                     database = database,
@@ -63,7 +64,53 @@ class FirestoreSyncProductionWiringTest {
                     adapterLookup = mapOf("chats" to adapter),
                     repairer = FakeFirestoreSensitiveFieldRepairer(),
                     embeddingCoordinator = testEmbeddingRegenerationCoordinator(),
-                    loggingPort = FakeLoggingPort(),
+                    loggingPort = loggingPort,
+                    syncStateStore = TrackingSyncStateStore(initialSequence = 4),
+                    pendingSyncLookup = FirestoreSyncPendingSyncLookup(database),
+                )
+
+            val outcome =
+                localStore.upsert(
+                    collectionPath = "chats",
+                    entityId = "chat-bad",
+                    data = mapOf("name" to "cipher"),
+                    eventDeviceId = null,
+                )
+
+            assertTrue(outcome is UpsertLocalOutcome.DecodeFailed, "was $outcome")
+            assertTrue(
+                (outcome as UpsertLocalOutcome.DecodeFailed).reason.contains("chats/chat-bad"),
+                "was ${outcome.reason}",
+            )
+            assertEquals(0, loggingPort.exceptionalCalls.size)
+            assertEquals(0, loggingPort.warningCalls.size)
+        }
+
+    @Test
+    fun `unexpected null handler decode records one exceptional failure and advances sequence`() =
+        runTest {
+            val stateStore = TrackingSyncStateStore(initialSequence = 4)
+            val loggingPort = FakeLoggingPort()
+            val adapter = FakeSyncAdapter<ChatEntity>(collectionPath = "chats", fromFirestoreResult = null)
+            val snapshot = mockk<DocumentSnapshot>()
+            every { snapshot.exists() } returns true
+            every { snapshot.data } returns mapOf("name" to "cipher")
+            every { snapshot.getString("_sync_device_id") } returns null
+
+            val docRef = mockk<DocumentReference>()
+            val firestore = mockk<FirebaseFirestore>()
+            every { firestore.document("users/alice/chats/chat-bad") } returns docRef
+            every { docRef.get() } returns Tasks.forResult(snapshot)
+
+            val localStore =
+                RoomFirestoreSyncLocalStore(
+                    database = database,
+                    firestore = firestore,
+                    userIdProvider = { "alice" },
+                    adapterLookup = mapOf("chats" to adapter),
+                    repairer = FakeFirestoreSensitiveFieldRepairer(),
+                    embeddingCoordinator = testEmbeddingRegenerationCoordinator(),
+                    loggingPort = loggingPort,
                     syncStateStore = stateStore,
                     pendingSyncLookup = FirestoreSyncPendingSyncLookup(database),
                 )
@@ -75,34 +122,218 @@ class FirestoreSyncProductionWiringTest {
                         },
                     localStore = localStore,
                     stateStore = stateStore,
+                    loggingPort = loggingPort,
                 )
 
-            assertThrows(IllegalStateException::class.java) {
-                runTest {
-                    applier.apply(
-                        userId = "alice",
-                        event =
-                            FirestoreSyncEvent(
-                                sequence = 5,
-                                schemaVersion = 1,
-                                operation = "upsert",
-                                collectionPath = "chats",
-                                entityType = "chats",
-                                entityId = "chat-bad",
-                                entityPath = "users/alice/chats/chat-bad",
-                                sourceExists = true,
-                                sourceUpdatedAt = 1700000001000L,
-                                sourceDeleted = false,
-                                deviceId = null,
-                                clientMutationId = null,
-                                triggerEventId = "event-5",
-                                emittedAtMillis = 1700000001001L,
-                            ),
-                    )
-                }
-            }
+            val result =
+                applier.apply(
+                    userId = "alice",
+                    event =
+                        FirestoreSyncEvent(
+                            sequence = 5,
+                            schemaVersion = 1,
+                            operation = "upsert",
+                            collectionPath = "chats",
+                            entityType = "chats",
+                            entityId = "chat-bad",
+                            entityPath = "users/alice/chats/chat-bad",
+                            sourceExists = true,
+                            sourceUpdatedAt = 1700000001000L,
+                            sourceDeleted = false,
+                            deviceId = null,
+                            clientMutationId = null,
+                            triggerEventId = "event-5",
+                            emittedAtMillis = 1700000001001L,
+                        ),
+                )
 
-            assertEquals(4, stateStore.sequence)
+            assertEquals(0, result.appliedCount)
+            assertEquals(5L, result.lastAppliedSequence)
+            assertEquals(5L, stateStore.sequence)
+            assertEquals(1, loggingPort.exceptionalCalls.size)
+            val logged = loggingPort.exceptionalCalls.single()
+            assertTrue(logged.message.contains("chats/chat-bad"), "was ${logged.message}")
+            assertTrue(logged.throwable is IllegalStateException, "was ${logged.throwable}")
+        }
+
+    @Test
+    fun `retired utility_model doc skips as warning without exceptional failure and completes later collections`() =
+        runTest {
+            val loggingPort = FakeLoggingPort()
+            val syncContext = testSyncContext(daos = testFirestoreSyncDaos(), loggingPort = loggingPort)
+            val utilityHandler = UtilityModelSyncHandler(syncContext)
+            val mediaEntity = StudioMediaEntity(id = "m-1", prompt = "p", mediaUri = "u", mediaType = "IMAGE")
+            val mediaAdapter = FakeSyncAdapter<StudioMediaEntity>(collectionPath = "studio_gallery", fromFirestoreResult = mediaEntity)
+
+            val deadDoc = mockk<DocumentSnapshot>(relaxed = true)
+            every { deadDoc.id } returns "dead-classifier"
+            every { deadDoc.exists() } returns true
+            every { deadDoc.data } returns mapOf("utility_type" to "image_safety_classifier")
+            every { deadDoc.getString("utility_type") } returns "image_safety_classifier"
+            every { deadDoc.getString("_sync_device_id") } returns null
+
+            val liveDoc = mockk<DocumentSnapshot>(relaxed = true)
+            every { liveDoc.id } returns "m-1"
+            every { liveDoc.exists() } returns true
+            every { liveDoc.data } returns mapOf("media_type" to "IMAGE")
+            every { liveDoc.getString("_sync_device_id") } returns null
+
+            val deadDocRef = mockk<DocumentReference>()
+            every { deadDocRef.get() } returns Tasks.forResult(deadDoc)
+            val liveDocRef = mockk<DocumentReference>()
+            every { liveDocRef.get() } returns Tasks.forResult(liveDoc)
+
+            val firestore = mockk<FirebaseFirestore>(relaxed = true)
+            every { firestore.collection("users/alice/utility_models") } returns
+                firestoreCollectionOf(firestoreQuerySnapshotOf(listOf(deadDoc)))
+            every { firestore.collection("users/alice/studio_gallery") } returns
+                firestoreCollectionOf(firestoreQuerySnapshotOf(listOf(liveDoc)))
+            every { firestore.document("users/alice/utility_models/dead-classifier") } returns deadDocRef
+            every { firestore.document("users/alice/studio_gallery/m-1") } returns liveDocRef
+
+            val adapters =
+                mapOf(
+                    "utility_models" to utilityHandler,
+                    "studio_gallery" to mediaAdapter,
+                )
+            val localStore =
+                RoomFirestoreSyncLocalStore(
+                    database = database,
+                    firestore = firestore,
+                    userIdProvider = { "alice" },
+                    adapterLookup = adapters,
+                    repairer = FakeFirestoreSensitiveFieldRepairer(),
+                    embeddingCoordinator = testEmbeddingRegenerationCoordinator(),
+                    loggingPort = loggingPort,
+                    syncStateStore = TrackingSyncStateStore(initialSequence = 0),
+                    pendingSyncLookup = FirestoreSyncPendingSyncLookup(database),
+                )
+            val reconciler =
+                FirestoreSyncEntityReconciler(
+                    firestore = firestore,
+                    ctx = syncContext,
+                    adapterLookup = adapters,
+                    localStore = localStore,
+                    pendingSyncLookup = FirestoreSyncPendingSyncLookup(database),
+                    loggingPort = loggingPort,
+                )
+
+            val result = reconciler.reconcileFromCloudEntitySources("alice")
+
+            assertEquals(1, result.upsertsSkipped)
+            assertEquals(1, result.upsertsApplied)
+            assertEquals(0, loggingPort.exceptionalCalls.size)
+            assertEquals(0, loggingPort.debugCalls.size)
+            assertEquals(
+                1,
+                loggingPort.warningCalls.count { (_, msg) ->
+                    msg.contains("utility_models") && msg.contains("dead-classifier")
+                },
+            )
+        }
+
+    @Test
+    fun `parent decode failure stops dependent child upsert in event applier`() =
+        runTest {
+            val stateStore = TrackingSyncStateStore(initialSequence = 0)
+            val loggingPort = FakeLoggingPort()
+            val chatAdapter =
+                FakeSyncAdapter<ChatEntity>(
+                    collectionPath = "chats",
+                    fromFirestoreResult =
+                        ChatEntity(
+                            id = com.browntowndev.enclave.domain.model.chat.ChatId("c-1"),
+                            name = "Chat",
+                            created = java.util.Date(0L),
+                            lastModified = java.util.Date(0L),
+                            pinned = false,
+                        ),
+                )
+            val messageAdapter = FakeSyncAdapter<ChatEntity>(collectionPath = "messages", fromFirestoreResult = null)
+            val fileAdapter =
+                FakeSyncAdapter<StudioMediaEntity>(
+                    collectionPath = "message_files",
+                    fromFirestoreResult = StudioMediaEntity(id = "f-1", prompt = "p", mediaUri = "u", mediaType = "IMAGE"),
+                )
+
+            fun snapOf(data: Map<String, Any?>): DocumentSnapshot =
+                mockk<DocumentSnapshot>(relaxed = true).also { snap ->
+                    every { snap.exists() } returns true
+                    every { snap.data } returns data
+                    every { snap.getString("_sync_device_id") } returns null
+                }
+
+            val firestore = mockk<FirebaseFirestore>(relaxed = true)
+            every { firestore.document("users/alice/chats/c-1") } returns
+                mockk<DocumentReference>().also { every { it.get() } returns Tasks.forResult(snapOf(mapOf("name" to "Chat"))) }
+            every { firestore.document("users/alice/messages/m-1") } returns
+                mockk<DocumentReference>().also {
+                    every { it.get() } returns Tasks.forResult(snapOf(mapOf("content" to "orphan")))
+                }
+            every { firestore.document("users/alice/message_files/f-1") } returns
+                mockk<DocumentReference>().also {
+                    every { it.get() } returns Tasks.forResult(snapOf(mapOf("chat_id" to "c-1", "message_id" to "m-1")))
+                }
+
+            val applier =
+                FirestoreSyncEventApplier(
+                    sourceDocuments =
+                        object : FirestoreSyncSourceDocumentStore {
+                            override suspend fun getDocument(path: String): Map<String, Any?>? =
+                                when (path) {
+                                    "users/alice/messages/m-1" -> mapOf("chat_id" to "c-1", "content" to "orphan")
+                                    "users/alice/message_files/f-1" -> mapOf("chat_id" to "c-1", "message_id" to "m-1")
+                                    "users/alice/chats/c-1" -> mapOf("name" to "Chat")
+                                    else -> null
+                                }
+                        },
+                    localStore =
+                        RoomFirestoreSyncLocalStore(
+                            database = database,
+                            firestore = firestore,
+                            userIdProvider = { "alice" },
+                            adapterLookup =
+                                mapOf(
+                                    "chats" to chatAdapter,
+                                    "messages" to messageAdapter,
+                                    "message_files" to fileAdapter,
+                                ),
+                            repairer = FakeFirestoreSensitiveFieldRepairer(),
+                            embeddingCoordinator = testEmbeddingRegenerationCoordinator(),
+                            loggingPort = loggingPort,
+                            syncStateStore = stateStore,
+                            pendingSyncLookup = FirestoreSyncPendingSyncLookup(database),
+                        ),
+                    stateStore = stateStore,
+                    loggingPort = loggingPort,
+                )
+
+            val result =
+                applier.apply(
+                    userId = "alice",
+                    event =
+                        FirestoreSyncEvent(
+                            sequence = 1,
+                            schemaVersion = 1,
+                            operation = "upsert",
+                            collectionPath = "message_files",
+                            entityType = "message_files",
+                            entityId = "f-1",
+                            entityPath = "users/alice/message_files/f-1",
+                            sourceExists = true,
+                            sourceUpdatedAt = 1700000001000L,
+                            sourceDeleted = false,
+                            deviceId = null,
+                            clientMutationId = null,
+                            triggerEventId = "event-1",
+                            emittedAtMillis = 1700000001001L,
+                        ),
+                )
+
+            assertEquals(0, result.appliedCount)
+            assertEquals(0, fileAdapter.upsertLocalCalls.size)
+            assertEquals(1, loggingPort.exceptionalCalls.size)
+            assertTrue(loggingPort.exceptionalCalls.single().message.contains("messages/m-1"))
         }
 
     @Test
@@ -207,7 +438,10 @@ class FirestoreSyncProductionWiringTest {
     fun `ENC-557 legacy enrolled api_keys event is skipped and the sequence advances past it`() =
         runTest {
             val stateStore = TrackingSyncStateStore(initialSequence = 4)
-            val cryptoManager = FakeCryptoManagerPort()
+            val cryptoManager =
+                FakeCryptoManagerPort().apply {
+                    hasCachedKeyValue = true
+                }
             val apiKeyManager = testApiKeyManager(scope = this)
             val handler =
                 ApiKeySyncHandler(

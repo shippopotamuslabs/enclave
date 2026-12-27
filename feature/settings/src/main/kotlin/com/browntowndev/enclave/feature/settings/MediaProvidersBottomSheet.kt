@@ -98,7 +98,7 @@ internal fun MediaProvidersSheetContent(
     onDeleteAssetRequest: (MediaProviderAssetUi) -> Unit,
 ) {
     EnclaveSheetHeader(
-        title = "Media Generation Models",
+        title = "Media (BYOK)",
         subtitle = "Manage your Image and Video generation APIs.",
         onDismiss = onDismiss,
     )

@@ -2,7 +2,11 @@ package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.EnabledModelsState
+import com.browntowndev.enclave.domain.model.config.MediaTask
+import com.browntowndev.enclave.domain.model.config.ProvidedMediaCatalogLoadState
+import com.browntowndev.enclave.domain.model.config.ProvidedMediaEnabledModelsState
 import com.browntowndev.enclave.domain.model.config.ProvidedRosterModel
+import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.domain.model.inference.ModelSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -832,6 +836,113 @@ class EnabledModelsUiStateTest {
     }
 
     @Test
+    fun `enabled only hides disabled models in every subsection`() {
+        val state =
+            buildEnabledModelsUiState(
+                enabledState = EnabledModelsState(enabledModelIds = setOf("openai/gpt-5"), isSeeded = true),
+                transient = EnabledModelsTransientState(enabledOnly = true),
+                defaultModels = emptyList(),
+                catalog = catalog,
+                defaultEnabledIds = defaultEnabledIds,
+                byokState =
+                    com.browntowndev.enclave.domain.model.config.ByokEnabledModelsState(
+                        enabledConfigIds = setOf("cfg-or-1"),
+                        isSeeded = true,
+                    ),
+                byokCatalog = byokCatalog,
+                localState =
+                    com.browntowndev.enclave.domain.model.config.LocalEnabledModelsState(
+                        enabledConfigIds = setOf("loc-1"),
+                        isSeeded = true,
+                    ),
+                localCatalog = localCatalogEntries,
+            )
+
+        assertEquals(listOf("openai/gpt-5"), state.models.map { it.id })
+        assertEquals(listOf("cfg-or-1"), state.byokModels.map { it.id })
+        assertEquals(listOf("loc-1"), state.localModels.map { it.id })
+        assertTrue(state.enabledOnly)
+        // Headline counts stay unfiltered (ENC-1159).
+        assertEquals(3, state.enabledCount)
+        assertEquals(7, state.totalCount)
+    }
+
+    @Test
+    fun `enabled only off keeps every model`() {
+        val state =
+            buildEnabledModelsUiState(
+                enabledState = EnabledModelsState(enabledModelIds = setOf("openai/gpt-5"), isSeeded = true),
+                transient = EnabledModelsTransientState(enabledOnly = false),
+                defaultModels = emptyList(),
+                catalog = catalog,
+                defaultEnabledIds = defaultEnabledIds,
+                byokCatalog = byokCatalog,
+                localCatalog = localCatalogEntries,
+            )
+
+        assertEquals(3, state.models.size)
+        assertEquals(2, state.byokModels.size)
+        assertEquals(2, state.localModels.size)
+    }
+
+    @Test
+    fun `enabled only composes with search sort and source tab`() {
+        val seeded = EnabledModelsState(enabledModelIds = setOf("openai/gpt-5"), isSeeded = true)
+        val bySearch =
+            buildEnabledModelsUiState(
+                enabledState = seeded,
+                transient = EnabledModelsTransientState(searchQuery = "gemini", enabledOnly = true),
+                defaultModels = emptyList(),
+                catalog = catalog,
+                defaultEnabledIds = defaultEnabledIds,
+            )
+        assertTrue(bySearch.models.isEmpty())
+
+        val bySort =
+            buildEnabledModelsUiState(
+                enabledState =
+                    EnabledModelsState(
+                        enabledModelIds = setOf("openai/gpt-5", "google/gemini-3-flash-preview"),
+                        isSeeded = true,
+                    ),
+                transient =
+                    EnabledModelsTransientState(
+                        enabledOnly = true,
+                        sortOption = EnabledModelsSortOptionUi.PRICE_DESCENDING,
+                    ),
+                defaultModels = emptyList(),
+                catalog = catalog,
+                defaultEnabledIds = defaultEnabledIds,
+            )
+        assertEquals(
+            listOf("openai/gpt-5", "google/gemini-3-flash-preview"),
+            bySort.models.map { it.id },
+        )
+
+        val bySourceTab =
+            buildEnabledModelsUiState(
+                enabledState = seeded,
+                transient =
+                    EnabledModelsTransientState(
+                        enabledOnly = true,
+                        sourceTab = EnabledModelsSourceTabUi.BYOK,
+                    ),
+                defaultModels = emptyList(),
+                catalog = catalog,
+                defaultEnabledIds = defaultEnabledIds,
+                byokState =
+                    com.browntowndev.enclave.domain.model.config.ByokEnabledModelsState(
+                        enabledConfigIds = setOf("cfg-or-1"),
+                        isSeeded = true,
+                    ),
+                byokCatalog = byokCatalog,
+            )
+        assertEquals(EnabledModelsSourceTabUi.BYOK, bySourceTab.sourceTab)
+        assertEquals(listOf("openai/gpt-5"), bySourceTab.models.map { it.id })
+        assertEquals(listOf("cfg-or-1"), bySourceTab.byokModels.map { it.id })
+    }
+
+    @Test
     fun `sort directions apply per field`() {
         fun sortedIds(option: EnabledModelsSortOptionUi): List<String> =
             buildEnabledModelsUiState(
@@ -897,6 +1008,14 @@ class EnabledModelsUiStateTest {
             enabledModelsEmptyText(EnabledModelsUiState(availableOnly = true)),
         )
         assertEquals(
+            "No enabled models. Turn off Enabled only to see every model.",
+            enabledModelsEmptyText(EnabledModelsUiState(enabledOnly = true)),
+        )
+        assertEquals(
+            "No models match your filters.",
+            enabledModelsEmptyText(EnabledModelsUiState(enabledOnly = true, availableOnly = true)),
+        )
+        assertEquals(
             "No models from openai.",
             enabledModelsEmptyText(EnabledModelsUiState(selectedLabs = setOf("openai"))),
         )
@@ -920,5 +1039,143 @@ class EnabledModelsUiStateTest {
             "Last fetched Nov 14, 2023, 10:13 PM",
             formatEnabledModelsLastFetched(1_700_000_000_000L, java.time.ZoneId.of("UTC")),
         )
+    }
+
+    @Test
+    fun `source tab defaults to enclave cloud and preserves selected tab with provided counts`() {
+        val byokCatalog =
+            listOf(
+                ByokEnabledModelCatalogEntry(
+                    configId = "cfg-1",
+                    displayName = "My GPT",
+                    modelId = "openai/gpt-5",
+                    isMultimodal = true,
+                ),
+            )
+        val state =
+            buildEnabledModelsUiState(
+                enabledState = EnabledModelsState(enabledModelIds = setOf("openai/gpt-5"), isSeeded = true),
+                transient = EnabledModelsTransientState(sourceTab = EnabledModelsSourceTabUi.BYOK),
+                defaultModels = emptyList(),
+                catalog = catalog,
+                defaultEnabledIds = defaultEnabledIds,
+                byokCatalog = byokCatalog,
+            )
+
+        assertEquals(EnabledModelsSourceTabUi.BYOK, state.sourceTab)
+        assertEquals(1, state.providedEnabledCount)
+        assertEquals(3, state.providedTotalCount)
+        assertEquals(1, state.byokEnabledCount)
+        assertEquals(1, state.byokTotalCount)
+        assertEquals(2, state.enabledCount)
+        assertEquals(4, state.totalCount)
+    }
+    private val mediaCatalog =
+        listOf(
+            DiscoveredApiModel(
+                id = "fal-ai/flux/schnell",
+                name = "Flux Schnell",
+                tasks = setOf(MediaTask.TEXT_TO_IMAGE),
+            ),
+            DiscoveredApiModel(
+                id = "fal-ai/flux/dev",
+                name = "Flux Dev",
+                tasks = setOf(MediaTask.TEXT_TO_IMAGE, MediaTask.EDIT_IMAGE),
+            ),
+        )
+
+    private fun mediaStateOf(
+        transient: EnabledModelsTransientState = EnabledModelsTransientState(sourceTab = EnabledModelsSourceTabUi.MEDIA),
+        mediaState: ProvidedMediaEnabledModelsState = ProvidedMediaEnabledModelsState(),
+        mediaCatalogState: ProvidedMediaCatalogLoadState =
+            ProvidedMediaCatalogLoadState.Loaded(mediaCatalog),
+    ): EnabledModelsUiState =
+        buildEnabledModelsUiState(
+            enabledState = EnabledModelsState(),
+            transient = transient,
+            defaultModels = emptyList(),
+            catalog = catalog,
+            defaultEnabledIds = defaultEnabledIds,
+            mediaState = mediaState,
+            mediaCatalogState = mediaCatalogState,
+        )
+
+    @Test
+    fun `media rows count seeded state and map task labels`() {
+        val state =
+            mediaStateOf(
+                mediaState =
+                    ProvidedMediaEnabledModelsState(
+                        enabledModelIds = setOf("fal-ai/flux/dev"),
+                        isSeeded = true,
+                    ),
+            )
+
+        assertEquals(EnabledModelsCatalogStatusUi.LOADED, state.mediaCatalogStatus)
+        assertEquals(1, state.mediaEnabledCount)
+        assertEquals(2, state.mediaTotalCount)
+        assertEquals(listOf("fal-ai/flux/dev", "fal-ai/flux/schnell"), state.mediaModels.map { it.id })
+        assertEquals(
+            "Text to Image · Edit Image",
+            state.mediaModels.single { it.id == "fal-ai/flux/dev" }.capabilityLabel,
+        )
+        // Headline counts include media rows (ENC-1158).
+        assertEquals(state.enabledCount, state.providedEnabledCount + 1)
+    }
+
+    @Test
+    fun `media search and enabled-only compose with seeded state`() {
+        val seeded =
+            ProvidedMediaEnabledModelsState(
+                enabledModelIds = setOf("fal-ai/flux/dev"),
+                isSeeded = true,
+            )
+        val searched =
+            mediaStateOf(
+                transient =
+                    EnabledModelsTransientState(
+                        sourceTab = EnabledModelsSourceTabUi.MEDIA,
+                        searchQuery = "schnell",
+                    ),
+                mediaState = seeded,
+            )
+        assertEquals(listOf("fal-ai/flux/schnell"), searched.mediaModels.map { it.id })
+
+        val enabledOnly =
+            mediaStateOf(
+                transient =
+                    EnabledModelsTransientState(
+                        sourceTab = EnabledModelsSourceTabUi.MEDIA,
+                        enabledOnly = true,
+                    ),
+                mediaState = seeded,
+            )
+        assertEquals(listOf("fal-ai/flux/dev"), enabledOnly.mediaModels.map { it.id })
+    }
+
+    @Test
+    fun `media loading and failed states map with empty rows`() {
+        val loading = mediaStateOf(mediaCatalogState = ProvidedMediaCatalogLoadState.Loading)
+        assertEquals(EnabledModelsCatalogStatusUi.LOADING, loading.mediaCatalogStatus)
+        assertEquals(0, loading.mediaTotalCount)
+        assertTrue(loading.mediaModels.isEmpty())
+
+        val failed = mediaStateOf(mediaCatalogState = ProvidedMediaCatalogLoadState.Failed)
+        assertEquals(EnabledModelsCatalogStatusUi.FAILED, failed.mediaCatalogStatus)
+        assertTrue(failed.mediaModels.isEmpty())
+    }
+
+    @Test
+    fun `media name descending sort reverses alphabetical order`() {
+        val state =
+            mediaStateOf(
+                transient =
+                    EnabledModelsTransientState(
+                        sourceTab = EnabledModelsSourceTabUi.MEDIA,
+                        sortOption = EnabledModelsSortOptionUi.NAME_DESCENDING,
+                    ),
+            )
+
+        assertEquals(listOf("fal-ai/flux/schnell", "fal-ai/flux/dev"), state.mediaModels.map { it.id })
     }
 }

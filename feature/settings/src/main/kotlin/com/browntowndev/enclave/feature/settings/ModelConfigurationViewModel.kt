@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 private const val ASSIGNMENT_STATE_SHARING_TIMEOUT_MS = 5_000L
@@ -69,6 +70,8 @@ internal class ModelConfigurationViewModel
                     enabledModelsState = settingsUseCases.assignments.observeEnabledModels(),
                     byokEnabledModelsState = settingsUseCases.assignments.observeByokEnabledModels(),
                     localEnabledModelsState = settingsUseCases.assignments.observeLocalEnabledModels(),
+                    providedMediaEnabledModelsState = settingsUseCases.assignments.observeProvidedMediaEnabledModels(),
+                    providedMediaCatalogState = settingsUseCases.assignments.observeProvidedMediaCatalog.loadState,
                     providedRosterData = settingsUseCases.assignments.observeProvidedRoster(),
                     enabledModelsTransient = assignmentHolder.enabledModelsTransient,
                     searchSkillState = byokState.searchSkillState,
@@ -84,6 +87,14 @@ internal class ModelConfigurationViewModel
                 started = SharingStarted.WhileSubscribed(ASSIGNMENT_STATE_SHARING_TIMEOUT_MS),
                 initialValue = SettingsUiState(),
             )
+
+        init {
+            // Kick the live Fal catalog fetch for the Media tab (ENC-1158);
+            // failures surface as a Failed load state for the tab retry.
+            viewModelScope.launch {
+                settingsUseCases.assignments.observeProvidedMediaCatalog.refresh()
+            }
+        }
 
         fun onSetDefaultModel(
             modelType: ModelType,
@@ -116,7 +127,7 @@ internal class ModelConfigurationViewModel
  * off [ModelConfigurationViewModel] so the ViewModel stays under the
  * TooManyFunctions threshold with plain functions only.
  */
-// ENC-943 (TooManyFunctions, 11 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+// ENC-943 (TooManyFunctions, 15 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
 @Suppress("TooManyFunctions")
 internal class EnabledModelsHandlers(
     private val scope: CoroutineScope,
@@ -125,6 +136,9 @@ internal class EnabledModelsHandlers(
 ) {
     fun onModelConfigurationTabChange(tab: ModelConfigurationTabUi) =
         assignmentsDelegate.onModelConfigurationTabChange(enabledModelsTransient, tab)
+
+    fun onEnabledModelsSourceTabChange(sourceTab: EnabledModelsSourceTabUi) =
+        assignmentsDelegate.onEnabledModelsSourceTabChange(enabledModelsTransient, sourceTab)
 
     fun onEnabledModelsSearchQueryChange(query: String) =
         assignmentsDelegate.onEnabledModelsSearchQueryChange(enabledModelsTransient, query)
@@ -144,6 +158,9 @@ internal class EnabledModelsHandlers(
 
     fun onEnabledModelsAvailableOnlyChange(availableOnly: Boolean) =
         assignmentsDelegate.onEnabledModelsAvailableOnlyChange(enabledModelsTransient, availableOnly)
+
+    fun onEnabledModelsEnabledOnlyChange(enabledOnly: Boolean) =
+        assignmentsDelegate.onEnabledModelsEnabledOnlyChange(enabledModelsTransient, enabledOnly)
 
     fun onToggleEnabledModel(
         modelId: String,
@@ -174,6 +191,19 @@ internal class EnabledModelsHandlers(
         configId,
         enabled,
     )
+
+    fun onToggleProvidedMediaModelEnabled(
+        modelId: String,
+        enabled: Boolean,
+    ) = assignmentsDelegate.onToggleProvidedMediaModelEnabled(
+        scope,
+        enabledModelsTransient,
+        modelId,
+        enabled,
+    )
+
+    fun onRetryProvidedMediaCatalog() =
+        assignmentsDelegate.onRetryProvidedMediaCatalog(scope)
 
     fun onRetryEnabledModelsCatalog() =
         assignmentsDelegate.onRetryEnabledModelsCatalog(scope, enabledModelsTransient)

@@ -28,7 +28,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSectionHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetTabRow
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveThemeChip
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSegmentedControl
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveToggleRow
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
@@ -254,16 +254,10 @@ private fun SearchSkillTabContent(
     }
 }
 
-internal fun shouldShowProviderSwitchAlert(state: SearchSkillEditorUiState): Boolean {
-    val currentHasKey =
-        when (state.selectedProvider) {
-            SearchProviderUi.TAVILY -> state.tavilyKeyPresent
-            SearchProviderUi.EXA -> state.exaKeyPresent
-        }
-    return currentHasKey
-}
+internal fun shouldShowProviderSwitchAlert(state: SearchSkillEditorUiState): Boolean =
+    webSearchOverrideActive(state)
 
-private data class WebSearchTabContentArgs(
+internal data class WebSearchTabContentArgs(
     val searchState: SearchSkillEditorUiState,
     val onSearchEnabledChange: (Boolean) -> Unit,
     val onSearchProviderChange: (SearchProviderUi) -> Unit,
@@ -276,7 +270,7 @@ private data class WebSearchTabContentArgs(
 )
 
 @Composable
-private fun WebSearchTabContent(webSearchTabContentArgs: WebSearchTabContentArgs) {
+internal fun WebSearchTabContent(webSearchTabContentArgs: WebSearchTabContentArgs) {
     Column(verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16)) {
         EnclaveToggleRow(
             title = "Enable Web Search",
@@ -326,7 +320,7 @@ private data class SearchProviderSectionArgs(
 private fun SearchProviderSection(searchProviderSectionArgs: SearchProviderSectionArgs) {
     EnclaveSectionHeader(text = "Search Provider")
 
-    SearchProviderChipsRow(
+    SearchProviderSelector(
         selectedProvider = searchProviderSectionArgs.searchState.selectedProvider,
         onSearchProviderChange = searchProviderSectionArgs.onSearchProviderChange,
     )
@@ -340,38 +334,34 @@ private fun SearchProviderSection(searchProviderSectionArgs: SearchProviderSecti
         onExaApiKeyChange = searchProviderSectionArgs.onExaApiKeyChange,
         onClearExaApiKey = searchProviderSectionArgs.onClearExaApiKey,
     )
+
+    Spacer(modifier = Modifier.height(ShippopotamusSpacing.s8))
+
+    SearchKeyOverrideNote(
+        overrideActive = webSearchOverrideActive(searchProviderSectionArgs.searchState),
+        overrideCopy =
+            "Save your own ${searchProviderSectionArgs.searchState.selectedProvider.displayName} key " +
+                "to override the provided one.",
+    )
 }
 
 @Composable
-private fun SearchProviderChipsRow(
+private fun SearchProviderSelector(
     selectedProvider: SearchProviderUi,
     onSearchProviderChange: (SearchProviderUi) -> Unit,
 ) {
-    Row(
+    val providers = listOf(SearchProviderUi.TAVILY, SearchProviderUi.EXA)
+    EnclaveSegmentedControl(
+        options = listOf("Tavily", "Exa"),
+        selectedIndex = providers.indexOf(selectedProvider),
+        onOptionSelected = { index ->
+            val target = providers[index]
+            if (target != selectedProvider) {
+                onSearchProviderChange(target)
+            }
+        },
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s8),
-    ) {
-        EnclaveThemeChip(
-            text = "Tavily",
-            selected = selectedProvider == SearchProviderUi.TAVILY,
-            onClick = {
-                if (selectedProvider != SearchProviderUi.TAVILY) {
-                    onSearchProviderChange(SearchProviderUi.TAVILY)
-                }
-            },
-            modifier = Modifier.weight(1f),
-        )
-        EnclaveThemeChip(
-            text = "Exa",
-            selected = selectedProvider == SearchProviderUi.EXA,
-            onClick = {
-                if (selectedProvider != SearchProviderUi.EXA) {
-                    onSearchProviderChange(SearchProviderUi.EXA)
-                }
-            },
-            modifier = Modifier.weight(1f),
-        )
-    }
+    )
 }
 
 internal data class XSearchTabContentArgs(

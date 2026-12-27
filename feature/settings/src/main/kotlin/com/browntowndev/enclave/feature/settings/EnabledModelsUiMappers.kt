@@ -10,6 +10,10 @@ import com.browntowndev.enclave.domain.model.config.EnabledModelsPolicy
 import com.browntowndev.enclave.domain.model.config.EnabledModelsState
 import com.browntowndev.enclave.domain.model.config.LocalEnabledModelsPolicy
 import com.browntowndev.enclave.domain.model.config.LocalEnabledModelsState
+import com.browntowndev.enclave.domain.model.config.MediaTask
+import com.browntowndev.enclave.domain.model.config.ProvidedMediaCatalogLoadState
+import com.browntowndev.enclave.domain.model.config.ProvidedMediaEnabledModelsState
+import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.domain.model.config.ProvidedCatalogLoadState
 import com.browntowndev.enclave.domain.model.config.ProvidedRosterModel
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -99,8 +103,8 @@ internal data class LocalEnabledModelCatalogEntry(
  * store is authoritative even when empty.
  * Search matches name, id, and lab. Lab values come from the model id prefix.
  * The headline [EnabledModelsUiState.enabledCount] /
- * [EnabledModelsUiState.totalCount] span Provided, BYOK, and Local rows
- * (unfiltered), so the headline moves with every subsection toggle;
+ * [EnabledModelsUiState.totalCount] span Provided, BYOK, Local, and Media
+ * rows (unfiltered), so the headline moves with every subsection toggle;
  * per-subsection counts stay separate.
  */
 internal fun buildEnabledModelsUiState(
@@ -115,6 +119,8 @@ internal fun buildEnabledModelsUiState(
     localCatalog: List<LocalEnabledModelCatalogEntry> = emptyList(),
     catalogState: ProvidedCatalogLoadState = ProvidedCatalogLoadState.Loaded(catalog),
     accountPresence: AccountPresenceUi = AccountPresenceUi.NO_ACCOUNT,
+    mediaState: ProvidedMediaEnabledModelsState = ProvidedMediaEnabledModelsState(),
+    mediaCatalogState: ProvidedMediaCatalogLoadState = ProvidedMediaCatalogLoadState.Loading,
 ): EnabledModelsUiState {
     val rows = providedSortableRows(catalog, enabledState, defaultEnabledIds, defaultModels)
     val query = transient.searchQuery.trim().lowercase(Locale.US)
@@ -126,59 +132,125 @@ internal fun buildEnabledModelsUiState(
     // Provided-scoped the same way (ENC-1075): usable-provider state comes
     // from the live catalog endpoints, which only Provided rows carry, so
     // BYOK/Local rows stay visible under it. Search and sort apply to all
-    // three subsections (ENC-1045 R1).
+    // three subsections (ENC-1045 R1). Enabled-only (ENC-1159) differs:
+    // every subsection carries an enabled flag, so it filters all three.
     // Effective labs (ENC-1075): null transient means all providers;
     // a non-null set intersects the current roster, pruning stale labs.
     // An explicit empty set hides every Provided row.
     val labs = rows.map { it.ui.lab }.distinct().sorted()
     val effectiveLabs = transient.selectedLabs?.intersect(labs.toSet()) ?: labs.toSet()
     val filtered =
-        rows.filter { row ->
-            row.ui.lab in effectiveLabs &&
-                (!transient.availableOnly || row.hasUsableProvider) &&
-                rowMatchesQuery(row.ui, query)
-        }
+        rows
+            .filter { row ->
+                row.ui.lab in effectiveLabs &&
+                    (!transient.availableOnly || row.hasUsableProvider) &&
+                    rowMatchesQuery(row.ui, query)
+            }.enabledOnlyFiltered(transient.enabledOnly)
     val byokSortableRows = buildByokEnabledModelRows(byokCatalog, byokState, defaultModels)
     val localSortableRows = buildLocalEnabledModelRows(localCatalog, localState, defaultModels)
+    val mediaSortableRows =
+        buildMediaEnabledModelRows(
+            (mediaCatalogState as? ProvidedMediaCatalogLoadState.Loaded)?.models.orEmpty(),
+            mediaState,
+        )
+    val providedEnabledCount = rows.count { it.ui.isEnabled }
     val byokEnabledCount = byokSortableRows.count { it.ui.isEnabled }
     val localEnabledCount = localSortableRows.count { it.ui.isEnabled }
+    val mediaEnabledCount = mediaSortableRows.count { it.ui.isEnabled }
     return EnabledModelsUiState(
         accountPresence = accountPresence,
         tab = transient.tab,
-        catalogStatus =
-            when (catalogState) {
-                ProvidedCatalogLoadState.Loading -> EnabledModelsCatalogStatusUi.LOADING
-                ProvidedCatalogLoadState.SignedOut -> EnabledModelsCatalogStatusUi.SIGNED_OUT
-                is ProvidedCatalogLoadState.Loaded -> EnabledModelsCatalogStatusUi.LOADED
-                is ProvidedCatalogLoadState.Failed -> EnabledModelsCatalogStatusUi.FAILED
-            },
+        sourceTab = transient.sourceTab,
+        catalogStatus = providedCatalogStatusUi(catalogState),
         builtAtMillis = (catalogState as? ProvidedCatalogLoadState.Loaded)?.builtAtMillis,
         searchQuery = transient.searchQuery,
         selectedLabs = effectiveLabs,
         labs = labs,
         availableOnly = transient.availableOnly,
+        enabledOnly = transient.enabledOnly,
         sortOption = transient.sortOption,
         models = filtered.sortedByEnabledModelsSort(transient.sortOption).map { it.ui },
-        // Headline counts span all three subsections (unfiltered), so the
-        // headline moves with BYOK/Local toggles as well as Provided ones.
-        enabledCount = rows.count { it.ui.isEnabled } + byokEnabledCount + localEnabledCount,
-        totalCount = rows.size + byokSortableRows.size + localSortableRows.size,
+        // Headline counts span all subsections (unfiltered), so the
+        // headline moves with BYOK/Local/Media toggles as well as Provided ones.
+        enabledCount = providedEnabledCount + byokEnabledCount + localEnabledCount + mediaEnabledCount,
+        totalCount = rows.size + byokSortableRows.size + localSortableRows.size + mediaSortableRows.size,
+        providedEnabledCount = providedEnabledCount,
+        providedTotalCount = rows.size,
         blockedMessage = transient.blockedMessage,
-        byokModels =
-            byokSortableRows
-                .filter { rowMatchesQuery(it.ui, query) }
-                .sortedByEnabledModelsSort(transient.sortOption)
-                .map { it.ui },
-        localModels =
-            localSortableRows
-                .filter { rowMatchesQuery(it.ui, query) }
-                .sortedByEnabledModelsSort(transient.sortOption)
-                .map { it.ui },
+        byokModels = filteredSubsectionModels(byokSortableRows, transient, query),
+        localModels = filteredSubsectionModels(localSortableRows, transient, query),
         byokEnabledCount = byokEnabledCount,
         byokTotalCount = byokSortableRows.size,
         localEnabledCount = localEnabledCount,
         localTotalCount = localSortableRows.size,
+        mediaModels = filteredSubsectionModels(mediaSortableRows, transient, query),
+        mediaEnabledCount = mediaEnabledCount,
+        mediaTotalCount = mediaSortableRows.size,
+        mediaCatalogStatus = mediaCatalogStatusUi(mediaCatalogState),
     )
+}
+
+private fun providedCatalogStatusUi(state: ProvidedCatalogLoadState): EnabledModelsCatalogStatusUi =
+    when (state) {
+        ProvidedCatalogLoadState.Loading -> EnabledModelsCatalogStatusUi.LOADING
+        ProvidedCatalogLoadState.SignedOut -> EnabledModelsCatalogStatusUi.SIGNED_OUT
+        is ProvidedCatalogLoadState.Loaded -> EnabledModelsCatalogStatusUi.LOADED
+        is ProvidedCatalogLoadState.Failed -> EnabledModelsCatalogStatusUi.FAILED
+    }
+
+private fun filteredSubsectionModels(
+    rows: List<SortableEnabledModelRow>,
+    transient: EnabledModelsTransientState,
+    query: String,
+): List<EnabledModelUi> =
+    rows
+        .enabledOnlyFiltered(transient.enabledOnly)
+        .filter { rowMatchesQuery(it.ui, query) }
+        .sortedByEnabledModelsSort(transient.sortOption)
+        .map { it.ui }
+
+private fun mediaCatalogStatusUi(state: ProvidedMediaCatalogLoadState): EnabledModelsCatalogStatusUi =
+    when (state) {
+        ProvidedMediaCatalogLoadState.Loading -> EnabledModelsCatalogStatusUi.LOADING
+        is ProvidedMediaCatalogLoadState.Loaded -> EnabledModelsCatalogStatusUi.LOADED
+        ProvidedMediaCatalogLoadState.Failed -> EnabledModelsCatalogStatusUi.FAILED
+    }
+
+internal fun mediaTaskLabel(task: MediaTask): String =
+    when (task) {
+        MediaTask.TEXT_TO_IMAGE -> "Text to Image"
+        MediaTask.EDIT_IMAGE -> "Edit Image"
+        MediaTask.TEXT_TO_VIDEO -> "Text to Video"
+        MediaTask.IMAGE_TO_VIDEO -> "Image to Video"
+    }
+
+/**
+ * Provided-media subsection rows (ENC-1158): live Fal catalog models.
+ * Unseeded enables every catalog model, seeded membership is authoritative.
+ * Media rows carry no price/context/capability detail beyond the task list.
+ */
+private fun buildMediaEnabledModelRows(
+    catalog: List<DiscoveredApiModel>,
+    state: ProvidedMediaEnabledModelsState,
+): List<SortableEnabledModelRow> {
+    val effectiveIds = state.effectiveEnabledIds(catalog.map { it.id }.toSet())
+    return catalog.map { model ->
+        SortableEnabledModelRow(
+            ui =
+                EnabledModelUi(
+                    id = model.id,
+                    displayName = model.name?.takeIf { it.isNotBlank() } ?: model.id,
+                    lab = model.id.substringBefore('/').trim(),
+                    priceLabel = "",
+                    contextLabel = "",
+                    capabilityLabel =
+                        model.tasks.joinToString(" · ") { mediaTaskLabel(it) },
+                    isEnabled = model.id in effectiveIds,
+                ),
+            priceSortKey = 0.0,
+            contextSortKey = 0,
+        )
+    }
 }
 
 /**
@@ -303,6 +375,10 @@ private fun rowMatchesQuery(
         row.displayName.lowercase(Locale.US).contains(query) ||
         row.id.lowercase(Locale.US).contains(query) ||
         row.lab.lowercase(Locale.US).contains(query)
+
+/** Enabled-only filter shared by all three subsections (ENC-1159); off keeps every row. */
+private fun List<SortableEnabledModelRow>.enabledOnlyFiltered(enabledOnly: Boolean): List<SortableEnabledModelRow> =
+    if (enabledOnly) filter { it.ui.isEnabled } else this
 
 /** Applies the transient sort option to any subsection's rows (ENC-1045 R1, ENC-1075). */
 private fun List<SortableEnabledModelRow>.sortedByEnabledModelsSort(option: EnabledModelsSortOptionUi): List<SortableEnabledModelRow> {

@@ -9,6 +9,8 @@ import com.browntowndev.enclave.domain.model.config.ByokEnabledModelsState
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.EnabledModelsState
 import com.browntowndev.enclave.domain.model.config.LocalEnabledModelsState
+import com.browntowndev.enclave.domain.model.config.ProvidedMediaCatalogLoadState
+import com.browntowndev.enclave.domain.model.config.ProvidedMediaEnabledModelsState
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelId
@@ -91,6 +93,8 @@ internal object SettingsUiStateFlowCombiner {
                     providedRosterData = meta.providedRosterData,
                     byokEnabledModelsState = meta.byokEnabledModelsState,
                     localEnabledModelsState = meta.localEnabledModelsState,
+                    providedMediaEnabledModelsState = meta.providedMediaEnabledModelsState,
+                    providedMediaCatalogState = meta.providedMediaCatalogState,
                 )
             }
         }
@@ -115,12 +119,18 @@ internal object SettingsUiStateFlowCombiner {
                         providedRosterData = providedRoster,
                     )
                 },
-                byokEnabledModelsState,
-                localEnabledModelsState,
-            ) { meta, byokEnabled, localEnabled ->
+                combine(byokEnabledModelsState, localEnabledModelsState) { byok, local ->
+                    byok to local
+                },
+                combine(providedMediaEnabledModelsState, providedMediaCatalogState) { mediaState, mediaCatalog ->
+                    mediaState to mediaCatalog
+                },
+            ) { meta, byokLocal, media ->
                 meta.copy(
-                    byokEnabledModelsState = byokEnabled,
-                    localEnabledModelsState = localEnabled,
+                    byokEnabledModelsState = byokLocal.first,
+                    localEnabledModelsState = byokLocal.second,
+                    providedMediaEnabledModelsState = media.first,
+                    providedMediaCatalogState = media.second,
                 )
             }
         }
@@ -247,6 +257,8 @@ internal data class SettingsRepositoryMetaSlice(
         ProvidedRosterSnapshot(),
     val byokEnabledModelsState: ByokEnabledModelsState = ByokEnabledModelsState(),
     val localEnabledModelsState: LocalEnabledModelsState = LocalEnabledModelsState(),
+    val providedMediaEnabledModelsState: ProvidedMediaEnabledModelsState = ProvidedMediaEnabledModelsState(),
+    val providedMediaCatalogState: ProvidedMediaCatalogLoadState = ProvidedMediaCatalogLoadState.Loading,
 )
 
 internal data class SettingsRepositorySlice(
@@ -264,6 +276,8 @@ internal data class SettingsRepositorySlice(
         ProvidedRosterSnapshot(),
     val byokEnabledModelsState: ByokEnabledModelsState = ByokEnabledModelsState(),
     val localEnabledModelsState: LocalEnabledModelsState = LocalEnabledModelsState(),
+    val providedMediaEnabledModelsState: ProvidedMediaEnabledModelsState = ProvidedMediaEnabledModelsState(),
+    val providedMediaCatalogState: ProvidedMediaCatalogLoadState = ProvidedMediaCatalogLoadState.Loading,
 )
 
 internal data class SettingsEditorPrimarySlice(

@@ -315,12 +315,20 @@ class FakeApiModelCatalogPort : ApiModelCatalogPort {
     /** Model returned by [fetchModel]; defaults to the historical null. */
     var modelResult: DiscoveredApiModel? = null
 
+    /** When non-null, [fetchModels] throws this (ENC-1158 catalog-failure tests). */
+    var fetchModelsFailure: Throwable? = null
+
+    /** Optional failure thrown by [fetchModels] and [fetchModel] to simulate catalog outages. */
+    var failure: Throwable? = null
+
     override suspend fun fetchModels(
         provider: ApiProvider,
         credential: String,
         baseUrl: String?,
     ): ApiModelCatalogResult {
         fetchModelsCalls += FetchModelsCall(provider, credential, baseUrl)
+        fetchModelsFailure?.let { throw it }
+        failure?.let { throw it }
         return modelsResult
     }
 
@@ -331,6 +339,7 @@ class FakeApiModelCatalogPort : ApiModelCatalogPort {
         baseUrl: String?,
     ): DiscoveredApiModel? {
         fetchModelCalls += FetchModelCall(provider, credential, modelId, baseUrl)
+        failure?.let { throw it }
         return modelResult
     }
 
