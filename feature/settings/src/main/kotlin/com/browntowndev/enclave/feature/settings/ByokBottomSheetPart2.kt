@@ -90,11 +90,14 @@ internal fun ByokDeleteConfirmationDialog(byokDeleteConfirmationDialogArgs: Byok
     )
 }
 
+// ENC-943 (LongParameterList, 6 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+@Suppress("LongParameterList")
 @Composable
 internal fun ByokAssetListView(
     apiModels: List<ApiModelAssetUi>,
     onDismiss: () -> Unit,
     onSelectAsset: (ApiModelAssetUi) -> Unit,
+    onEditAsset: (ApiModelAssetUi) -> Unit,
     onRequestDeleteAsset: (ApiModelAssetUi) -> Unit,
     onAddAsset: () -> Unit,
 ) {
@@ -127,6 +130,13 @@ internal fun ByokAssetListView(
                         title = asset.displayName,
                         subtitle = subtitle,
                         onClick = { onSelectAsset(asset) },
+                        trailingContent = {
+                            ByokProviderOverflowMenu(
+                                contentDescription = "Provider options",
+                                onEditAsset = { onEditAsset(asset) },
+                                onRequestDeleteAsset = { onRequestDeleteAsset(asset) },
+                            )
+                        },
                     )
                 }
             }
@@ -157,8 +167,6 @@ internal fun ByokConfigListView(
 ) {
     val presetSubtitle = byokPresetSubtitle(asset)
 
-    var menuExpanded by remember { mutableStateOf(false) }
-
     Column(modifier = Modifier.fillMaxWidth()) {
         EnclaveSheetHeader(
             title = asset.displayName,
@@ -166,12 +174,10 @@ internal fun ByokConfigListView(
             onDismiss = onDismiss,
             onBackClick = onBack,
             trailingContent = {
-                ByokConfigTrailingMenu(
-                    asset = asset,
-                    menuExpanded = menuExpanded,
-                    onMenuExpandedChange = { menuExpanded = it },
+                ByokProviderOverflowMenu(
+                    contentDescription = "Options",
                     onEditAsset = onEditAsset,
-                    onRequestDeleteAsset = onRequestDeleteAsset,
+                    onRequestDeleteAsset = { onRequestDeleteAsset(asset) },
                 )
             },
         )
@@ -199,29 +205,29 @@ private fun byokPresetSubtitle(asset: ApiModelAssetUi): String =
     }
 
 @Composable
-private fun ByokConfigTrailingMenu(
-    asset: ApiModelAssetUi,
-    menuExpanded: Boolean,
-    onMenuExpandedChange: (Boolean) -> Unit,
+private fun ByokProviderOverflowMenu(
+    contentDescription: String,
     onEditAsset: () -> Unit,
-    onRequestDeleteAsset: (ApiModelAssetUi) -> Unit,
+    onRequestDeleteAsset: () -> Unit,
 ) {
+    var menuExpanded by remember { mutableStateOf(false) }
+
     Box {
         EnclaveIconButton(
-            onClick = { onMenuExpandedChange(true) },
+            onClick = { menuExpanded = true },
             icon = Icons.Default.MoreVert,
-            contentDescription = "Options",
+            contentDescription = contentDescription,
         )
         DropdownMenu(
             expanded = menuExpanded,
-            onDismissRequest = { onMenuExpandedChange(false) },
+            onDismissRequest = { menuExpanded = false },
             modifier = Modifier.enclaveMenuSurface(),
         ) {
             DropdownMenuItem(
                 text = { Text("Edit") },
                 leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
                 onClick = {
-                    onMenuExpandedChange(false)
+                    menuExpanded = false
                     onEditAsset()
                 },
             )
@@ -229,8 +235,8 @@ private fun ByokConfigTrailingMenu(
                 text = { Text("Delete") },
                 leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
                 onClick = {
-                    onMenuExpandedChange(false)
-                    onRequestDeleteAsset(asset)
+                    menuExpanded = false
+                    onRequestDeleteAsset()
                 },
             )
         }

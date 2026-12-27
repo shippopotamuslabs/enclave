@@ -35,6 +35,7 @@ internal fun SettingsProviderCard(
     subtitle: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    trailingContent: @Composable () -> Unit = {},
 ) {
     Row(
         modifier =
@@ -60,6 +61,7 @@ internal fun SettingsProviderCard(
                 color = EnclaveThemeAccessor.colors.textMuted,
             )
         }
+        trailingContent()
     }
 }
 

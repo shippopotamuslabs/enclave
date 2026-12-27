@@ -204,6 +204,7 @@ private fun ByokAssetListSample() {
             apiModels = MockSettingsData.apiModels,
             onDismiss = {},
             onSelectAsset = {},
+            onEditAsset = {},
             onRequestDeleteAsset = {},
             onAddAsset = {},
         )
