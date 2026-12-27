@@ -6,6 +6,7 @@ import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageState
+import com.browntowndev.enclave.domain.model.chat.ToolCallStatus
 import com.browntowndev.enclave.domain.model.inference.ModelType
 
 internal class ChatAccumulatorCompletionHandlers(
@@ -65,6 +66,7 @@ internal class ChatAccumulatorCompletionHandlers(
                 else -> return
             }
         getOrCreateAccumulator(modelType).apply {
+            finalizeRunningToolCalls()
             isComplete = true
             currentState = MessageState.COMPLETE
         }
@@ -72,6 +74,7 @@ internal class ChatAccumulatorCompletionHandlers(
 
     internal suspend fun onBlocked(state: MessageGenerationState.Blocked) {
         getOrCreateAccumulator(state.modelType).apply {
+            finalizeRunningToolCalls(ToolCallStatus.CANCELLED)
             // Never write blocked/error text into message content or storage.
             failureErrorCategory = ChatInferenceErrorCategory.GENERIC
             failureKind = ChatInferenceFailureKind.TOOL_BLOCKED
@@ -83,6 +86,7 @@ internal class ChatAccumulatorCompletionHandlers(
 
     internal suspend fun onFailed(state: MessageGenerationState.Failed) {
         getOrCreateAccumulator(state.modelType).apply {
+            finalizeRunningToolCalls()
             val failure = ChatInferenceErrorClassifier.classify(state.error)
             failureErrorCategory = failure.category
             failureKind = failure.kind

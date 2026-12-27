@@ -208,16 +208,21 @@ internal class RustAgentActionLoop(
                     argumentsJson = c.argumentsJson,
                 )
             }
+        send(AgentLoopEvent.ToolCallsStarted(domainCalls))
         val results =
             withContext(Dispatchers.IO) {
                 host.executeTools(domainCalls)
             }
-        domainCalls.zip(results).forEach { (call, result) ->
+        matchToolResults(domainCalls, results).forEach { (call, result) ->
             host.onToolResult(call.name, call.argumentsJson, result.resultJson)
             send(
-                AgentLoopEvent.ToolCallExecuted(
+                AgentLoopEvent.ToolCallFinished(
+                    callId = call.callId,
                     toolName = call.name,
                     resultJson = result.resultJson,
+                    softFailure = result.softFailure,
+                    truncated = result.truncated,
+                    durationMs = result.durationMs,
                 ),
             )
         }

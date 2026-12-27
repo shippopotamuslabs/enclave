@@ -18,8 +18,8 @@ object CouncilPipelineInferenceEventMapper {
             inferenceEventBus.tryEmitPipelineState(chatId, state)
             onState(state)
         }
-        // Only streamed-text lifecycle events are surfaced; engine/compaction/
-        // tool-attachment/result events are intentionally ignored here.
+        // Streamed-text lifecycle and tool-batch events are surfaced;
+        // engine/compaction/tool-attachment events are intentionally ignored here.
         when (event) {
             is InferenceEvent.Thinking -> {
                 emit(
@@ -43,6 +43,8 @@ object CouncilPipelineInferenceEventMapper {
                         CouncilPipelineStepSupport.getModelTypeForStep(step),
                     ),
                 )
+            is InferenceEvent.ToolCallsStarted, is InferenceEvent.ToolCallFinished ->
+                emitToolBatchEvent(event, step) { state -> emit(state) }
             is InferenceEvent.ModelApiRetryScheduled ->
                 emit(
                     MessageGenerationState.ModelApiRetryScheduled(
@@ -66,5 +68,30 @@ object CouncilPipelineInferenceEventMapper {
             }
             else -> Unit
         }
+    }
+
+    private suspend fun emitToolBatchEvent(
+        event: InferenceEvent,
+        step: PipelineStep,
+        emit: suspend (MessageGenerationState) -> Unit,
+    ) {
+        val modelType = CouncilPipelineStepSupport.getModelTypeForStep(step)
+        val state =
+            when (event) {
+                is InferenceEvent.ToolCallsStarted ->
+                    MessageGenerationState.ToolCallsStarted(calls = event.calls, modelType = modelType)
+                is InferenceEvent.ToolCallFinished ->
+                    MessageGenerationState.ToolCallFinished(
+                        callId = event.callId,
+                        toolName = event.toolName,
+                        resultJson = event.resultJson,
+                        softFailure = event.softFailure,
+                        truncated = event.truncated,
+                        durationMs = event.durationMs,
+                        modelType = modelType,
+                    )
+                else -> return
+            }
+        emit(state)
     }
 }

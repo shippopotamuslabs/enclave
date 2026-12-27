@@ -122,7 +122,8 @@ class RustAgentEngineAdapterTest {
                             },
                     ).toList()
 
-            assertEquals(2, events.filterIsInstance<AgentLoopEvent.ToolCallExecuted>().size)
+            assertEquals(1, events.filterIsInstance<AgentLoopEvent.ToolCallsStarted>().size)
+            assertEquals(2, events.filterIsInstance<AgentLoopEvent.ToolCallFinished>().size)
             assertTrue(events.filterIsInstance<AgentLoopEvent.TurnStarted>().isNotEmpty())
             assertEquals(AgentLoopEvent.Finished, events.last())
         }

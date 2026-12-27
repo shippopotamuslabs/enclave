@@ -14,7 +14,9 @@ import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
 import com.browntowndev.enclave.domain.model.chat.Mode
+import com.browntowndev.enclave.domain.model.chat.ToolCallStatus
 import com.browntowndev.enclave.domain.model.chat.WebSearchSource
+import com.browntowndev.enclave.domain.model.inference.AgentToolCall
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.util.telemetry.CorrelationIdGenerator
 import com.browntowndev.enclave.domain.model.inference.PipelineStep
@@ -943,4 +945,311 @@ class ChatGenerationAccumulatorManagerTest {
             assertEquals(1, snapshot.artifacts.size)
             assertEquals(full.content, snapshot.artifacts.first().content)
         }
+
+    private fun toolCallManager() =
+        ChatGenerationAccumulatorManager(
+            mode = Mode.DEFAULT,
+            chatId = ChatId("chat"),
+            userMessageId = MessageId("user"),
+            defaultAssistantMessageId = MessageId("assistant"),
+            chatRepository = FakeChatPort(),
+            clock = SystemClock(),
+        )
+
+    private fun toolCall(
+        callId: String,
+        name: String,
+        argumentsJson: String = "{}",
+    ) = AgentToolCall(callId = callId, name = name, argumentsJson = argumentsJson)
+
+    private fun finished(
+        callId: String,
+        toolName: String,
+        resultJson: String = "{}",
+        softFailure: Boolean = false,
+        truncated: Boolean = false,
+        durationMs: Long? = null,
+    ) =
+        MessageGenerationState.ToolCallFinished(
+            callId = callId,
+            toolName = toolName,
+            resultJson = resultJson,
+            softFailure = softFailure,
+            truncated = truncated,
+            durationMs = durationMs,
+            modelType = ModelType.FAST,
+        )
+
+    @Test
+    fun `interleaved thinking batch text batch text yields five ordered segments`() =
+        runTest {
+            val manager = toolCallManager()
+
+            manager.reduce(MessageGenerationState.ThinkingLive("think", ModelType.FAST))
+            manager.reduce(
+                MessageGenerationState.ToolCallsStarted(
+                    listOf(toolCall("c1", "web_search"), toolCall("c2", "web_extract")),
+                    ModelType.FAST,
+                ),
+            )
+            manager.reduce(finished("c1", "web_search", durationMs = 12L))
+            manager.reduce(finished("c2", "web_extract", durationMs = 34L))
+            manager.reduce(MessageGenerationState.GeneratingText("mid", ModelType.FAST))
+            manager.reduce(
+                MessageGenerationState.ToolCallsStarted(listOf(toolCall("c3", "generate_image")), ModelType.FAST),
+            )
+            manager.reduce(finished("c3", "generate_image"))
+            manager.reduce(MessageGenerationState.GeneratingText("end", ModelType.FAST))
+
+            val segs = manager.messages.getValue(MessageId("assistant")).toTranscriptSegments()
+            assertEquals(5, segs.size)
+            assertEquals(listOf(0, 1, 2, 3, 4), segs.map { it.ordinal })
+            val thinking = segs[0] as MessageTranscriptSegment.Thinking
+            assertEquals("think", thinking.text)
+            assertTrue(thinking.thinkingEndTime != null, "batch start closes open thinking")
+            val batch = segs[1] as MessageTranscriptSegment.ToolCalls
+            assertEquals(listOf("c1", "c2"), batch.calls.map { it.callId })
+            assertEquals(
+                listOf(ToolCallStatus.COMPLETED, ToolCallStatus.COMPLETED),
+                batch.calls.map { it.status },
+            )
+            assertEquals(listOf(12L, 34L), batch.calls.map { it.durationMs })
+            assertEquals("mid", (segs[2] as MessageTranscriptSegment.AssistantText).text)
+            val single = segs[3] as MessageTranscriptSegment.ToolCalls
+            assertEquals(listOf("c3"), single.calls.map { it.callId })
+            assertEquals("end", (segs[4] as MessageTranscriptSegment.AssistantText).text)
+        }
+
+    @Test
+    fun `soft failed tool call lands FAILED with failure message and later segments accumulate`() =
+        runTest {
+            val manager = toolCallManager()
+
+            manager.reduce(
+                MessageGenerationState.ToolCallsStarted(listOf(toolCall("c1", "web_search")), ModelType.FAST),
+            )
+            manager.reduce(
+                finished(
+                    "c1",
+                    "web_search",
+                    resultJson = """{"error":"network_unavailable","message":"No internet access."}""",
+                    softFailure = true,
+                ),
+            )
+            manager.reduce(MessageGenerationState.GeneratingText("after", ModelType.FAST))
+
+            val segs = manager.messages.getValue(MessageId("assistant")).toTranscriptSegments()
+            assertEquals(2, segs.size)
+            val record = (segs[0] as MessageTranscriptSegment.ToolCalls).calls.single()
+            assertEquals(ToolCallStatus.FAILED, record.status)
+            assertEquals("network_unavailable", record.failureMessage)
+            assertEquals("after", (segs[1] as MessageTranscriptSegment.AssistantText).text)
+        }
+
+    @Test
+    fun `tool arguments at cap stay whole and over cap truncate with flag`() =
+        runTest {
+            val manager = toolCallManager()
+            val atCap = "a".repeat(8192)
+            val overCap = "b".repeat(8193)
+
+            manager.reduce(
+                MessageGenerationState.ToolCallsStarted(
+                    listOf(
+                        toolCall("c1", "web_search", atCap),
+                        toolCall("c2", "web_search", overCap),
+                    ),
+                    ModelType.FAST,
+                ),
+            )
+
+            val calls =
+                (manager.messages.getValue(MessageId("assistant")).toTranscriptSegments().single()
+                    as MessageTranscriptSegment.ToolCalls).calls
+            assertEquals(8192, calls[0].argumentsJson.length)
+            assertFalse(calls[0].argumentsTruncated)
+            assertEquals(8192, calls[1].argumentsJson.length)
+            assertTrue(calls[1].argumentsTruncated)
+        }
+
+    @Test
+    fun `over cap result keeps summary and detail whole with resultTruncated`() =
+        runTest {
+            val manager = toolCallManager()
+            val resultJson =
+                """{"results":[{"title":"A","url":"https://example.com/a","content":"x"},""" +
+                    """{"title":"B","url":"https://example.com/b","content":"y"}],""" +
+                    """"padding":"${"p".repeat(9000)}"}"""
+
+            manager.reduce(
+                MessageGenerationState.ToolCallsStarted(
+                    listOf(toolCall("c1", "web_search", """{"query":"cats"}""")),
+                    ModelType.FAST,
+                ),
+            )
+            manager.reduce(finished("c1", "web_search", resultJson = resultJson))
+
+            val record =
+                (manager.messages.getValue(MessageId("assistant")).toTranscriptSegments().single()
+                    as MessageTranscriptSegment.ToolCalls).calls.single()
+            assertEquals(8192, record.resultJson?.length)
+            assertTrue(record.resultTruncated)
+            assertTrue(record.summary?.contains("2 results") == true, record.summary)
+            assertTrue(record.detailJson?.contains("https://example.com/a") == true, record.detailJson)
+            assertTrue(record.detailJson?.contains("https://example.com/b") == true, record.detailJson)
+        }
+
+    @Test
+    fun `tool wave survives model api retry`() =
+        runTest {
+            val manager = toolCallManager()
+
+            manager.reduce(MessageGenerationState.ThinkingLive("wave1", ModelType.FAST))
+            manager.reduce(
+                MessageGenerationState.ToolCallsStarted(listOf(toolCall("c1", "web_search")), ModelType.FAST),
+            )
+            manager.reduce(finished("c1", "web_search"))
+            manager.reduce(
+                MessageGenerationState.ModelApiRetryScheduled(
+                    attempt = 1,
+                    maxAttempts = 3,
+                    delayMs = 1_000L,
+                    modelType = ModelType.FAST,
+                ),
+            )
+            manager.reduce(MessageGenerationState.ThinkingLive("wave2", ModelType.FAST))
+            manager.reduce(MessageGenerationState.GeneratingText("text2", ModelType.FAST))
+
+            val segs = manager.messages.getValue(MessageId("assistant")).toTranscriptSegments()
+            assertEquals(4, segs.size)
+            assertEquals("wave1", (segs[0] as MessageTranscriptSegment.Thinking).text)
+            val batch = segs[1] as MessageTranscriptSegment.ToolCalls
+            assertEquals(ToolCallStatus.COMPLETED, batch.calls.single().status)
+            assertEquals("wave2", (segs[2] as MessageTranscriptSegment.Thinking).text)
+            assertEquals("text2", (segs[3] as MessageTranscriptSegment.AssistantText).text)
+            assertEquals(listOf(0, 1, 2, 3), segs.map { it.ordinal })
+        }
+
+    @Test
+    fun `adjacent tool batches never merge`() =
+        runTest {
+            val manager = toolCallManager()
+
+            manager.reduce(
+                MessageGenerationState.ToolCallsStarted(listOf(toolCall("c1", "web_search")), ModelType.FAST),
+            )
+            manager.reduce(finished("c1", "web_search"))
+            manager.reduce(
+                MessageGenerationState.ToolCallsStarted(listOf(toolCall("c2", "web_search")), ModelType.FAST),
+            )
+            manager.reduce(finished("c2", "web_search"))
+
+            val segs = manager.messages.getValue(MessageId("assistant")).toTranscriptSegments()
+            assertEquals(2, segs.size)
+            val batches = segs.filterIsInstance<MessageTranscriptSegment.ToolCalls>()
+            assertEquals(2, batches.size)
+            assertEquals(listOf("c1"), batches[0].calls.map { it.callId })
+            assertEquals(listOf("c2"), batches[1].calls.map { it.callId })
+        }
+
+    @Test
+    fun `tool calls segments survive snapshot build and restore`() =
+        runTest {
+            val manager = toolCallManager()
+
+            manager.reduce(MessageGenerationState.ThinkingLive("think", ModelType.FAST))
+            manager.reduce(
+                MessageGenerationState.ToolCallsStarted(
+                    listOf(toolCall("c1", "web_search", """{"query":"cats"}""")),
+                    ModelType.FAST,
+                ),
+            )
+            manager.reduce(finished("c1", "web_search", resultJson = """{"results":[]}""", durationMs = 7L))
+            manager.reduce(MessageGenerationState.GeneratingText("answer", ModelType.FAST))
+
+            val snapshot = manager.toMessagesState().messages.getValue(MessageId("assistant"))
+            val restored = toolCallManager()
+            restored.reconcileWithSnapshot(AccumulatedMessages(messages = mapOf(MessageId("assistant") to snapshot)))
+
+            val segs = restored.messages.getValue(MessageId("assistant")).toTranscriptSegments()
+            assertEquals(snapshot.transcriptSegments, segs)
+            val batch = segs.filterIsInstance<MessageTranscriptSegment.ToolCalls>().single()
+            assertEquals(ToolCallStatus.COMPLETED, batch.calls.single().status)
+            assertEquals(7L, batch.calls.single().durationMs)
+        }
+
+    @Test
+    fun `started call with no finish is interrupted when the turn fails`() =
+        runTest {
+            val manager = toolCallManager()
+
+            manager.reduce(
+                MessageGenerationState.ToolCallsStarted(listOf(toolCall("c1", "web_search")), ModelType.FAST),
+            )
+            manager.reduce(MessageGenerationState.Failed(IllegalStateException("boom"), ModelType.FAST))
+
+            val record =
+                (manager.messages.getValue(MessageId("assistant")).toTranscriptSegments().single()
+                    as MessageTranscriptSegment.ToolCalls).calls.single()
+            assertEquals(ToolCallStatus.INTERRUPTED, record.status)
+            assertTrue(record.failureMessage != null, record.failureMessage)
+        }
+
+    @Test
+    fun `started call with no finish is interrupted at a retry boundary`() =
+        runTest {
+            val manager = toolCallManager()
+
+            manager.reduce(
+                MessageGenerationState.ToolCallsStarted(listOf(toolCall("c1", "web_search")), ModelType.FAST),
+            )
+            manager.reduce(
+                MessageGenerationState.ModelApiRetryScheduled(
+                    attempt = 1,
+                    maxAttempts = 3,
+                    delayMs = 1_000L,
+                    modelType = ModelType.FAST,
+                ),
+            )
+
+            val record =
+                (manager.messages.getValue(MessageId("assistant")).toTranscriptSegments().single()
+                    as MessageTranscriptSegment.ToolCalls).calls.single()
+            assertEquals(ToolCallStatus.INTERRUPTED, record.status)
+        }
+
+    @Test
+    fun `started call with no finish is cancelled when the turn is blocked`() =
+        runTest {
+            val manager = toolCallManager()
+
+            manager.reduce(
+                MessageGenerationState.ToolCallsStarted(listOf(toolCall("c1", "web_search")), ModelType.FAST),
+            )
+            manager.reduce(MessageGenerationState.Blocked(reason = "blocked", modelType = ModelType.FAST))
+
+            val record =
+                (manager.messages.getValue(MessageId("assistant")).toTranscriptSegments().single()
+                    as MessageTranscriptSegment.ToolCalls).calls.single()
+            assertEquals(ToolCallStatus.CANCELLED, record.status)
+        }
+
+    @Test
+    fun `throwing summarizer degrades to generic and completes the call`() {
+        val accumulator =
+            MessageAccumulator(
+                messageId = MessageId("assistant"),
+                modelType = ModelType.FAST,
+                clock = SystemClock(),
+                summarizeToolResult = { _, _, _, _ -> throw IllegalStateException("summarizer exploded") },
+            )
+
+        accumulator.appendToolCallsStarted(listOf(toolCall("c1", "web_search", """{"query":"cats"}""")))
+        accumulator.finishToolCall("c1", "web_search", """{"results":[]}""", false, false, 5L)
+
+        val record =
+            accumulator.toTranscriptSegments().filterIsInstance<MessageTranscriptSegment.ToolCalls>().single().calls.single()
+        assertEquals(ToolCallStatus.COMPLETED, record.status)
+        assertTrue(record.summary?.contains("cats") == true, record.summary)
+    }
 }

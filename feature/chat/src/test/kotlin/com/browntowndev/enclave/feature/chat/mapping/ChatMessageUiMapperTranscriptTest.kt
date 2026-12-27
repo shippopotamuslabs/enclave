@@ -8,6 +8,8 @@ import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
 import com.browntowndev.enclave.domain.model.chat.Role
+import com.browntowndev.enclave.domain.model.chat.ToolCallRecord
+import com.browntowndev.enclave.domain.model.chat.ToolCallStatus
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.feature.chat.IndicatorState
 import com.browntowndev.enclave.feature.chat.TranscriptSegmentUi
@@ -76,6 +78,42 @@ class ChatMessageUiMapperTranscriptTest {
         val block = ui.transcriptSegments.first() as TranscriptSegmentUi.ThinkingBlock
 
         assertEquals(false, block.isStreaming)
+    }
+
+    @Test
+    fun `tool calls segment is skipped and neighbor ordinals are unchanged`() {
+        val message =
+            assistantMessage(
+                state = MessageState.COMPLETE,
+                transcript =
+                    listOf(
+                        MessageTranscriptSegment.Thinking(
+                            ordinal = 0,
+                            text = "planning",
+                            thinkingStartTime = 1L,
+                            thinkingEndTime = 2L,
+                            thinkingDurationSeconds = 1L,
+                        ),
+                        MessageTranscriptSegment.ToolCalls(
+                            ordinal = 1,
+                            calls =
+                                listOf(
+                                    ToolCallRecord(
+                                        callId = "c1",
+                                        toolName = "web_search",
+                                        status = ToolCallStatus.COMPLETED,
+                                    ),
+                                ),
+                        ),
+                        MessageTranscriptSegment.AssistantText(ordinal = 2, text = "answer"),
+                    ),
+            )
+
+        val ui = mapper.map(message, displayNames)
+
+        assertEquals(2, ui.transcriptSegments.size)
+        assertEquals(0, (ui.transcriptSegments[0] as TranscriptSegmentUi.ThinkingBlock).ordinal)
+        assertEquals(2, (ui.transcriptSegments[1] as TranscriptSegmentUi.AnswerBlock).ordinal)
     }
 
     private fun assistantMessage(

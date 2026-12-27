@@ -16,6 +16,8 @@ internal class ChatAccumulatorStreamHandlers(
             is MessageGenerationState.AnswerStreamBoundary -> onAnswerStreamBoundary(state)
             is MessageGenerationState.GeneratingText -> onGeneratingText(state)
             is MessageGenerationState.WebSearchSourcesAttached -> onWebSearchSourcesAttached(state)
+            is MessageGenerationState.ToolCallsStarted -> onToolCallsStarted(state)
+            is MessageGenerationState.ToolCallFinished -> onToolCallFinished(state)
             else -> Unit
         }
     }
@@ -49,6 +51,26 @@ internal class ChatAccumulatorStreamHandlers(
     internal suspend fun onWebSearchSourcesAttached(state: MessageGenerationState.WebSearchSourcesAttached) {
         getOrCreateAccumulator(state.modelType).apply {
             webSearchSources.addAll(state.sources)
+        }
+    }
+
+    internal suspend fun onToolCallsStarted(state: MessageGenerationState.ToolCallsStarted) {
+        getOrCreateAccumulator(state.modelType).apply {
+            appendToolCallsStarted(state.calls)
+            currentState = MessageState.PROCESSING
+        }
+    }
+
+    internal suspend fun onToolCallFinished(state: MessageGenerationState.ToolCallFinished) {
+        getOrCreateAccumulator(state.modelType).apply {
+            finishToolCall(
+                callId = state.callId,
+                toolName = state.toolName,
+                resultJson = state.resultJson,
+                softFailure = state.softFailure,
+                truncated = state.truncated,
+                durationMs = state.durationMs,
+            )
         }
     }
 }

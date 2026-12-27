@@ -208,6 +208,8 @@ class ForbiddenJsonEncodingInApplication(config: Config) : Rule(config) {
                 "/NativeToolResultFormatter.kt",
                 // Context compression over artifact/tool message JSON.
                 "/ArtifactContextCompressor.kt",
+                // Tool-result summary/detail shaping beside the parsers above (ENC-1195).
+                "/ToolResultSummarizer.kt",
             )
 
         // ENC-781a census: the designated tool-envelope facade in application.

@@ -23,6 +23,8 @@ import kotlinx.serialization.json.put
 
 private const val TAG = "RustLoopInferenceService"
 
+private const val NANOS_PER_MS = 1_000_000L
+
 private const val CONTEXT_REFERENCE_NOT_FOUND_JSON =
     """{"error":"context_reference_not_found","hint":"This tool is not a search tool. """ +
         """Use search_chat_history for past conversations, web_search for web facts, """ +
@@ -72,7 +74,22 @@ internal suspend fun codingGateResult(
             )
     }
 
+/**
+ * Runs one tool call and stamps [AgentToolResult.durationMs] with the measured
+ * wall-clock duration, on every path (routed, tool search, context reference,
+ * offline synthetic, and CAC coding gate alike).
+ */
 internal suspend fun executeOneTool(
+    call: AgentToolCall,
+    options: GenerationOptions,
+): AgentToolResult {
+    val startedNanos = System.nanoTime()
+    val result = executeOneToolInner(call, options)
+    val durationMs = (System.nanoTime() - startedNanos) / NANOS_PER_MS
+    return if (result.durationMs == null) result.copy(durationMs = durationMs) else result
+}
+
+internal suspend fun executeOneToolInner(
     call: AgentToolCall,
     options: GenerationOptions,
 ): AgentToolResult {

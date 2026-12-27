@@ -21,6 +21,8 @@ import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersi
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveRoomReadRepair
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveRoomReadRepairApplier
 import com.browntowndev.enclave.core.infrastructure.data.sync.CloudSyncTrigger
+import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.logging.NoOpLoggingPort
 import com.browntowndev.enclave.domain.model.artifact.MimeType
 import com.browntowndev.enclave.domain.model.chat.Chat
 import com.browntowndev.enclave.domain.model.chat.ChatId
@@ -58,6 +60,7 @@ class ChatRepositoryImpl
         private val messageFileDao: MessageFileDao,
         private val healer: SensitivePersistenceSelfHealer,
         private val readRepairApplier: SensitiveRoomReadRepairApplier,
+        private val loggingPort: LoggingPort = NoOpLoggingPort,
     ) : ChatPort {
         private val readDelegate =
             ChatRepositoryImplReadDelegate(
@@ -67,6 +70,7 @@ class ChatRepositoryImpl
                 documentDao = documentDao,
                 healer = healer,
                 readRepairApplier = readRepairApplier,
+                loggingPort = loggingPort,
             )
 
         private val delegate = ChatRepositoryImplDelegate(messageDao = messageDao, healer = healer, triggerSync = { triggerSync() })

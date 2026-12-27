@@ -7,6 +7,9 @@ import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageSnapshot
 import com.browntowndev.enclave.domain.model.chat.MessageState
+import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
+import com.browntowndev.enclave.domain.model.chat.ToolCallRecord
+import com.browntowndev.enclave.domain.model.chat.ToolCallStatus
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.chat.WebSearchSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -349,6 +352,42 @@ class ChatMessageProjectionTest {
                 .content.text,
         )
         assertFalse(result.handoffReady)
+    }
+
+    @Test
+    fun `complete blank message with only an empty tool calls segment is dropped`() {
+        val emptyCalls =
+            assistantMessage(content = "", state = MessageState.COMPLETE)
+                .copy(
+                    transcriptSegments =
+                        listOf(MessageTranscriptSegment.ToolCalls(ordinal = 0, calls = emptyList())),
+                )
+        val withCalls =
+            assistantMessage(content = "", state = MessageState.COMPLETE)
+                .copy(
+                    transcriptSegments =
+                        listOf(
+                            MessageTranscriptSegment.ToolCalls(
+                                ordinal = 0,
+                                calls =
+                                    listOf(
+                                        ToolCallRecord(
+                                            callId = "c1",
+                                            toolName = "web_search",
+                                            status = ToolCallStatus.COMPLETED,
+                                        ),
+                                    ),
+                            ),
+                        ),
+                )
+
+        val dropped =
+            projectChatMessages(dbMessages = listOf(emptyCalls), activeSnapshot = null, activeKey = null)
+        val kept =
+            projectChatMessages(dbMessages = listOf(withCalls), activeSnapshot = null, activeKey = null)
+
+        assertTrue(dropped.messages.isEmpty(), dropped.messages.toString())
+        assertEquals(1, kept.messages.size)
     }
 
     private fun assistantMessage(
