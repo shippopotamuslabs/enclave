@@ -432,6 +432,172 @@ describe('sharePage (ENC-345 XSS & share HTTP hardening)', () => {
         expect(imgElements[0].src).to.match(/^blob:/);
     });
 
+    it('renders Gospel design tokens in both color schemes with no retired palette (ENC-1174)', () => {
+        const html = renderSharePageHtml(
+            {
+                shareId: VALID_SHARE_ID,
+                encryptedPayload: 'AAAA',
+                iv: 'AAAAAAAAAAAAAAAA',
+                storageBucket: BUCKET_NAME,
+                deepLinkScheme: 'enclave',
+            },
+            'nonce-1174',
+        );
+
+        expect(html).to.include('@media (prefers-color-scheme: dark)');
+        expect(html).to.include('--accent-base: #5457E8');
+        expect(html).to.include('--accent-base: #7A7CFF');
+        expect(html).to.include('border-radius: 999px');
+        expect(html).to.not.include('#F4A361');
+        expect(html).to.not.include('text-transform: uppercase; border');
+        expect(html).to.include('Open in Enclave');
+    });
+
+    it('renders tables, task lists, nested lists, and labeled code blocks (ENC-1174)', async () => {
+        const key = crypto.randomBytes(32);
+        const keyUrlSafe = Buffer.from(key).toString('base64url');
+        const chat = {
+            id: VALID_SHARE_ID,
+            messages: [
+                {
+                    role: 'assistant',
+                    content: [
+                        '| Name | Value |',
+                        '| --- | --- |',
+                        '| Alpha | 1 |',
+                        '',
+                        '- [x] Finished step',
+                        '- [ ] Pending step',
+                        '',
+                        '- Outer',
+                        '  - Inner',
+                        '',
+                        '```ts',
+                        'const x = 1;',
+                        '```',
+                    ].join('\n'),
+                },
+            ],
+            media: [],
+        };
+        const encrypted = await encryptAesGcmBase64(
+            Buffer.from(JSON.stringify(chat), 'utf8'),
+            key,
+        );
+
+        const res = await handleShareHttpRequest(
+            { path: `/share/${VALID_SHARE_ID}`, query: {} },
+            {
+                getById: async () => ({
+                    id: VALID_SHARE_ID,
+                    expiresAt: Date.now() + 60_000,
+                    encryptedPayload: encrypted.cipherBase64,
+                    iv: encrypted.ivBase64,
+                }),
+            },
+            () => BUCKET_NAME,
+            { generateNonce: () => 'nonce-md' },
+        );
+
+        expect(res.status).to.equal(200);
+        const { messagesEl } = await executeServedScript(
+            res.body,
+            { search: '', hash: `#key=${keyUrlSafe}` },
+            async () => ({ ok: false, arrayBuffer: async () => new ArrayBuffer(0) }),
+        );
+
+        const tags: string[] = [];
+        const inputs: FakeElement[] = [];
+        const codeHeads: FakeElement[] = [];
+        walkElements(messagesEl, (el) => {
+            tags.push(el.tagName);
+            if (el.tagName === 'INPUT') inputs.push(el);
+            if (el.className === 'code-head') codeHeads.push(el);
+        });
+
+        expect(tags).to.include('TABLE');
+        expect(tags).to.include('TH');
+        expect(tags).to.include('TD');
+        expect(messagesEl.textContent).to.include('Alpha');
+        expect(inputs).to.have.length(2);
+        expect(inputs[0].attributes.type).to.equal('checkbox');
+        expect(inputs[0].attributes.checked).to.equal('');
+        expect(inputs[1].attributes.checked).to.equal(undefined);
+        expect(codeHeads).to.have.length(1);
+        expect(codeHeads[0].textContent).to.equal('ts');
+        expect(messagesEl.textContent).to.include('Inner');
+        expect(messagesEl.textContent).to.include('Enclave');
+    });
+
+    it('renderer edge cases: lone pipe line, odd fence info, marker switch, escaped pipes (ENC-1174)', async () => {
+        const key = crypto.randomBytes(32);
+        const keyUrlSafe = Buffer.from(key).toString('base64url');
+        const chat = {
+            id: VALID_SHARE_ID,
+            messages: [
+                {
+                    role: 'assistant',
+                    content: [
+                        '| just a pipe line, not a table',
+                        '',
+                        '```{python}',
+                        'x = 1',
+                        '```',
+                        '',
+                        '- bullet',
+                        '1. numbered',
+                        '',
+                        '| A | B |',
+                        '| --- | --- |',
+                        '| x\\|y | `a|b` |',
+                    ].join('\n'),
+                },
+            ],
+            media: [],
+        };
+        const encrypted = await encryptAesGcmBase64(
+            Buffer.from(JSON.stringify(chat), 'utf8'),
+            key,
+        );
+
+        const res = await handleShareHttpRequest(
+            { path: `/share/${VALID_SHARE_ID}`, query: {} },
+            {
+                getById: async () => ({
+                    id: VALID_SHARE_ID,
+                    expiresAt: Date.now() + 60_000,
+                    encryptedPayload: encrypted.cipherBase64,
+                    iv: encrypted.ivBase64,
+                }),
+            },
+            () => BUCKET_NAME,
+            { generateNonce: () => 'nonce-edge' },
+        );
+
+        expect(res.status).to.equal(200);
+        // Completing at all proves the paragraph fallthrough cannot hang.
+        const { messagesEl } = await executeServedScript(
+            res.body,
+            { search: '', hash: `#key=${keyUrlSafe}` },
+            async () => ({ ok: false, arrayBuffer: async () => new ArrayBuffer(0) }),
+        );
+
+        const tags: string[] = [];
+        const cells: FakeElement[] = [];
+        walkElements(messagesEl, (el) => {
+            tags.push(el.tagName);
+            if (el.tagName === 'TD') cells.push(el);
+        });
+
+        expect(messagesEl.textContent).to.include('| just a pipe line, not a table');
+        expect(tags).to.include('PRE');
+        expect(tags).to.include('UL');
+        expect(tags).to.include('OL');
+        expect(cells).to.have.length(2);
+        expect(cells[0].textContent).to.equal('x|y');
+        expect(cells[1].textContent).to.equal('a|b');
+    });
+
     it('adversarial (ENC-347): rejects ?key= in query string client-side and issues no server redirect or echo', async () => {
         const key = crypto.randomBytes(32);
         const keyUrlSafe = Buffer.from(key).toString('base64url');
@@ -472,7 +638,7 @@ describe('sharePage (ENC-345 XSS & share HTTP hardening)', () => {
 
         expect(fetchedUrls).to.have.length(0);
         expect(openBtnEl.href).to.equal('');
-        expect(messagesEl.textContent).to.include('Decryption Key Missing');
+        expect(messagesEl.textContent).to.include('Decryption key missing');
         expect(messagesEl.textContent).to.not.include('secret');
     });
 });
