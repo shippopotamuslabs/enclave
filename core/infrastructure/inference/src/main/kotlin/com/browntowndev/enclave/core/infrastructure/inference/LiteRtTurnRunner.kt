@@ -38,6 +38,8 @@ internal class LiteRtTurnState {
     }
 }
 
+// ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+@Suppress("LongParameterList")
 internal class LiteRtTurnRunner(
     private val conversationManager: ConversationManagerPort,
     private val nativeToolTurnsProvider: CompletedNativeToolTurnsProvider,
