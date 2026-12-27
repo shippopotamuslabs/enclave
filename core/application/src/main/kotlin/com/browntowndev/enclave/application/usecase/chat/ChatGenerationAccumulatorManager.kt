@@ -130,7 +130,7 @@ internal class ChatGenerationAccumulatorManager(
      */
     suspend fun markCompletedButNotSaved(): AccumulatedMessages {
         if (_messages.isEmpty()) {
-            getOrCreateAccumulator(if (mode == Mode.COUNCIL) ModelType.DRAFT_ONE else ModelType.DEFAULT)
+            getOrCreateAccumulator(defaultModelTypeForMode(mode))
         }
         flagCompletedButNotSaved()
         return toMessagesState()
@@ -148,7 +148,7 @@ internal class ChatGenerationAccumulatorManager(
 
     suspend fun markIncompleteAsCancelled() {
         if (_messages.isEmpty()) {
-            getOrCreateAccumulator(if (mode == Mode.COUNCIL) ModelType.DRAFT_ONE else ModelType.DEFAULT)
+            getOrCreateAccumulator(defaultModelTypeForMode(mode))
         }
 
         _messages.values.filter { !it.isComplete }.forEach { accumulator ->
@@ -222,6 +222,9 @@ internal fun applyProcessing(accumulator: MessageAccumulator) {
         else -> accumulator.currentState = MessageState.PROCESSING
     }
 }
+
+internal fun defaultModelTypeForMode(mode: Mode): ModelType =
+    if (mode == Mode.COUNCIL) ModelType.DRAFT_ONE else ModelType.DEFAULT
 
 internal fun getPipelineStepForModelType(modelType: ModelType): PipelineStep? =
     when (modelType) {

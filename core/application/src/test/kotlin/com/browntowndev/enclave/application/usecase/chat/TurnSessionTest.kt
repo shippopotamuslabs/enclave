@@ -22,6 +22,7 @@ import com.browntowndev.enclave.domain.model.chat.TurnPhaseTransition
 import com.browntowndev.enclave.domain.model.chat.TurnStage
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.util.SystemClock
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
@@ -294,8 +295,10 @@ class TurnSessionTest {
             assertSame(failure, thrown)
             val outcome = (session.phaseFor(assistantMessageId) as TurnPhase.Terminal).outcome as TurnOutcome.Failed
             assertEquals(TurnFailureKind.Classified(ChatInferenceFailureKind.UNKNOWN), outcome.failureKind)
-            assertEquals(TurnPhase.Active(TurnStage.LOADING), session.phaseFor(unknownId))
-            assertTrue(droppedSeen.any { it.reason == TurnPhaseDropReason.UNKNOWN_MESSAGE })
+            // No phantom phase survives for the unknown id, and the execute
+            // settle does not record a second UNKNOWN_MESSAGE drop for it.
+            assertEquals(null, session.phaseFor(unknownId))
+            assertEquals(1, droppedSeen.count { it.reason == TurnPhaseDropReason.UNKNOWN_MESSAGE })
         }
 
     @Test
@@ -443,6 +446,111 @@ class TurnSessionTest {
 
             assertEquals(1, chatPort.persistTurnMessagesCalls.size)
             assertEquals(1, chatPort.persistTurnMessagesCalls.single().size)
+        }
+
+    @Test
+    fun `fence during in-flight settle wins and the evicted session does not publish`() =
+        runTest {
+            val registry = TurnSessionRegistry()
+            val chatPort = FakeChatPort()
+            val snapshotPort = FakeActiveChatTurnSnapshotPort()
+            val sessionA = session(chatPort = chatPort, snapshotPort = snapshotPort)
+            val sessionB = session(chatPort = FakeChatPort(), snapshotPort = FakeActiveChatTurnSnapshotPort())
+            sessionA.start()
+            registry.register(sessionA)
+            // Evict A while its terminal persist is in flight: registering B
+            // for the same key fences A inside the persist call.
+            chatPort.persistTurnMessagesHook = { registry.register(sessionB) }
+
+            sessionA.execute {
+                applyGenerationState(MessageGenerationState.GeneratingText("answer", ModelType.DEFAULT))
+                applyGenerationState(MessageGenerationState.Finished(ModelType.DEFAULT))
+            }
+
+            // The fence outcome stands; the aborted settle overwrote nothing.
+            assertEquals(TurnPhase.Terminal(TurnOutcome.Cancelled), sessionA.phaseFor(assistantMessageId))
+            // Only the start and generating publishes happened; no terminal
+            // publish after eviction.
+            assertEquals(2, snapshotPort.publishes.size)
+            assertSame(sessionB, registry.sessionFor(key))
+        }
+
+    @Test
+    fun `fenced session never persists or publishes on later settle attempts`() =
+        runTest {
+            val registry = TurnSessionRegistry()
+            val chatPort = FakeChatPort()
+            val snapshotPort = FakeActiveChatTurnSnapshotPort()
+            val sessionA = session(chatPort = chatPort, snapshotPort = snapshotPort)
+            val sessionB = session(chatPort = FakeChatPort(), snapshotPort = FakeActiveChatTurnSnapshotPort())
+            sessionA.start()
+            registry.register(sessionA)
+            registry.register(sessionB)
+            val publishesAtFence = snapshotPort.publishes.size
+
+            sessionA.offer(assistantMessageId, TurnPhaseEvent.Finish)
+            sessionA.execute {
+                applyGenerationState(MessageGenerationState.GeneratingText("late", ModelType.DEFAULT))
+            }
+
+            assertEquals(TurnPhase.Terminal(TurnOutcome.Cancelled), sessionA.phaseFor(assistantMessageId))
+            assertEquals(publishesAtFence, snapshotPort.publishes.size)
+            assertEquals(0, chatPort.persistTurnMessagesCalls.size)
+        }
+
+    @Test
+    fun `settle CancellationException is suppressed onto the driver error`() =
+        runTest {
+            val snapshotPort = FakeActiveChatTurnSnapshotPort()
+            val session = session(chatPort = FakeChatPort(), snapshotPort = snapshotPort)
+            session.start()
+            val failure = IllegalStateException("driver blew up")
+            val settleCancellation = CancellationException("settle cancelled")
+
+            val thrown =
+                assertThrows<IllegalStateException> {
+                    session.execute {
+                        applyGenerationState(MessageGenerationState.GeneratingText("partial", ModelType.DEFAULT))
+                        snapshotPort.publishFailure = settleCancellation
+                        throw failure
+                    }
+                }
+
+            assertSame(failure, thrown)
+            assertEquals(1, thrown.suppressed.size)
+            // Coroutine stacktrace recovery may copy the CancellationException,
+            // so identity is not asserted; type and message are.
+            assertTrue(thrown.suppressed.single() is CancellationException)
+            assertEquals(settleCancellation.message, thrown.suppressed.single().message)
+        }
+
+    @Test
+    fun `late content-only state after terminal records an observable drop`() =
+        runTest {
+            val droppedSeen = mutableListOf<TurnPhaseTransition.Dropped>()
+            val snapshotPort = FakeActiveChatTurnSnapshotPort()
+            val session =
+                session(
+                    chatPort = FakeChatPort(),
+                    snapshotPort = snapshotPort,
+                    onDropped = { droppedSeen += it },
+                )
+            session.start()
+            session.execute {
+                applyGenerationState(MessageGenerationState.GeneratingText("answer", ModelType.DEFAULT))
+                applyGenerationState(MessageGenerationState.Finished(ModelType.DEFAULT))
+            }
+            val publishesBefore = snapshotPort.publishes.size
+
+            session.applyGenerationState(
+                MessageGenerationState.MediaAttached(listOf("content://late"), modelType = ModelType.DEFAULT),
+            )
+
+            assertEquals(TurnPhase.Terminal(TurnOutcome.Finished), session.phaseFor(assistantMessageId))
+            assertEquals(publishesBefore, snapshotPort.publishes.size)
+            val drop = droppedSeen.last()
+            assertEquals(TurnPhaseDropReason.TERMINAL_PHASE, drop.reason)
+            assertEquals(TurnPhaseEvent.ContentUpdate, drop.event)
         }
 
     private fun session(

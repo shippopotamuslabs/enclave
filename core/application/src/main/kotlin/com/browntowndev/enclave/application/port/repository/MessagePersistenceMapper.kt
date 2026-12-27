@@ -1,6 +1,7 @@
-package com.browntowndev.enclave.application.usecase.chat
+package com.browntowndev.enclave.application.port.repository
 
-import com.browntowndev.enclave.application.port.repository.ChatPort
+import com.browntowndev.enclave.application.usecase.chat.MessageAccumulator
+import com.browntowndev.enclave.application.usecase.chat.getPipelineStepForModelType
 import com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageSnapshot
@@ -35,7 +36,7 @@ internal data class PersistMessageDataRequest(
 /** The one owner of persisted-content sanitization and of the persist field mapping. */
 internal object MessagePersistenceMapper {
     fun fromSnapshot(snapshot: MessageSnapshot): PersistMessageDataRequest =
-        PersistMessageDataRequest(
+        request(
             messageId = snapshot.messageId,
             modelType = snapshot.modelType,
             thinkingStartTime = snapshot.thinkingStartTime,
@@ -56,7 +57,7 @@ internal object MessagePersistenceMapper {
         )
 
     fun fromAccumulator(accumulator: MessageAccumulator): PersistMessageDataRequest =
-        PersistMessageDataRequest(
+        request(
             messageId = accumulator.messageId,
             modelType = accumulator.modelType,
             thinkingStartTime = accumulator.thinkingStartTime ?: 0L,
@@ -74,6 +75,46 @@ internal object MessagePersistenceMapper {
             generatedMediaPrompts = accumulator.generatedMediaPrompts.toList(),
             transcriptSegments = accumulator.toTranscriptSegments(),
             telemetry = accumulator.telemetryRows.toList(),
+        )
+
+    @Suppress("LongParameterList")
+    private fun request(
+        messageId: MessageId,
+        modelType: ModelType,
+        thinkingStartTime: Long,
+        thinkingEndTime: Long,
+        thinkingDuration: Int?,
+        thinkingRaw: String?,
+        content: String,
+        messageState: MessageState,
+        pipelineStep: PipelineStep?,
+        webSearchSources: List<WebSearchSource>,
+        artifacts: List<ArtifactGenerationRequest>,
+        generatedMediaUris: List<String>,
+        generatedMediaAssetIds: List<String>,
+        generatedMediaTypes: List<String>,
+        generatedMediaPrompts: List<String>,
+        transcriptSegments: List<MessageTranscriptSegment>,
+        telemetry: List<TurnTelemetry>,
+    ): PersistMessageDataRequest =
+        PersistMessageDataRequest(
+            messageId = messageId,
+            modelType = modelType,
+            thinkingStartTime = thinkingStartTime,
+            thinkingEndTime = thinkingEndTime,
+            thinkingDuration = thinkingDuration,
+            thinkingRaw = thinkingRaw,
+            content = content,
+            messageState = messageState,
+            pipelineStep = pipelineStep,
+            webSearchSources = webSearchSources,
+            artifacts = artifacts,
+            generatedMediaUris = generatedMediaUris,
+            generatedMediaAssetIds = generatedMediaAssetIds,
+            generatedMediaTypes = generatedMediaTypes,
+            generatedMediaPrompts = generatedMediaPrompts,
+            transcriptSegments = transcriptSegments,
+            telemetry = telemetry,
         )
 
     fun sanitizePersistedContent(content: String): String {

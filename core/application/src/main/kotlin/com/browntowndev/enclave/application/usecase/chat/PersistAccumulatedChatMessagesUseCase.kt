@@ -2,7 +2,9 @@ package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.application.port.repository.ChatPort
+import com.browntowndev.enclave.application.port.repository.MessagePersistenceMapper
 import com.browntowndev.enclave.application.port.repository.MessagePort
+import com.browntowndev.enclave.application.port.repository.persistMessageData
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 
 internal class PersistAccumulatedChatMessagesUseCase(

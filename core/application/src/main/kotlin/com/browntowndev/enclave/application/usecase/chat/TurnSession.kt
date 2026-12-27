@@ -113,7 +113,14 @@ class TurnSession internal constructor(
 
     fun phasesSnapshot(): Map<MessageId, TurnPhase> = phasesByMessage.toMap()
 
-    /** Fences this session: active phases settle as cancelled and later calls do nothing. Registry use only. */
+    /**
+     * Fences this session: active phases settle as cancelled and later calls do nothing. Registry use only.
+     *
+     * This runs outside [mutex] so registration stays synchronous. An
+     * in-flight settle must therefore recheck [fenced] under the mutex
+     * immediately before it persists, commits phases, and publishes; a
+     * fenced session never overwrites the fence outcome or publishes again.
+     */
     internal fun fence() {
         fenced = true
         phasesByMessage.entries.forEach { (messageId, phase) ->
@@ -132,6 +139,7 @@ class TurnSession internal constructor(
         mutex.withLock {
             if (fenced) return@withLock
             accumulatorManager.reduce(MessageGenerationState.Processing(primaryModelType))
+            if (fenced) return@withLock
             accumulatorManager.toMessagesState().messages.keys.forEach { messageId ->
                 phasesByMessage.putIfAbsent(messageId, TurnPhase.Active(TurnStage.LOADING))
             }
@@ -147,6 +155,7 @@ class TurnSession internal constructor(
             val knownId = accumulatorManager.messageIdForModelType(state.modelType)
             if (dropIfTerminalLocked(knownId, event)) return@withLock
             accumulatorManager.reduce(state)
+            if (fenced) return@withLock
             val messageId = accumulatorManager.messageIdForModelType(state.modelType)
             if (messageId == null) {
                 recordDropLocked(unroutableDrop(event))
@@ -154,33 +163,29 @@ class TurnSession internal constructor(
                 return@withLock
             }
             phasesByMessage.putIfAbsent(messageId, TurnPhase.Active(TurnStage.LOADING))
-            if (event == null) {
-                publishLocked()
-            } else {
-                offerLocked(messageId, event)
-            }
+            offerLocked(messageId, event)
         }
     }
 
     // Invariant: a terminal accumulator never changes again. Drop before reduce mutates it.
+    // Every state maps to a real event (content-only states map to ContentUpdate),
+    // so a late state after Terminal always records its drop; nothing is silent.
     private fun dropIfTerminalLocked(
         knownId: MessageId?,
-        event: TurnPhaseEvent?,
+        event: TurnPhaseEvent,
     ): Boolean {
         if (knownId == null) return false
         phasesByMessage.putIfAbsent(knownId, TurnPhase.Active(TurnStage.LOADING))
         val phase = phasesByMessage.getValue(knownId)
         if (phase !is TurnPhase.Terminal) return false
-        if (event != null) {
-            recordDropLocked(TurnPhaseTransition.Dropped(phase, event, TurnPhaseDropReason.TERMINAL_PHASE))
-        }
+        recordDropLocked(TurnPhaseTransition.Dropped(phase, event, TurnPhaseDropReason.TERMINAL_PHASE))
         return true
     }
 
-    private fun unroutableDrop(event: TurnPhaseEvent?): TurnPhaseTransition.Dropped =
+    private fun unroutableDrop(event: TurnPhaseEvent): TurnPhaseTransition.Dropped =
         TurnPhaseTransition.Dropped(
             phase = TurnPhase.Active(TurnStage.LOADING),
-            event = event ?: TurnPhaseEvent.AdvanceTo(TurnStage.LOADING),
+            event = event,
             reason = TurnPhaseDropReason.UNKNOWN_MESSAGE,
         )
 
@@ -228,12 +233,18 @@ class TurnSession internal constructor(
             error
         }
 
-    // The settle runs NonCancellable; a CancellationException from it propagates per the cancellation contract.
+    // The settle runs NonCancellable. A settle failure, CancellationException
+    // included, is suppressed onto the driver error when it is not the driver
+    // error itself; the driver error is then rethrown unchanged, never masked.
     private suspend fun settleSuppressingOnto(driverError: Throwable) {
         try {
             settleAfterDriverLocked(driverError)
         } catch (error: CancellationException) {
-            throw error
+            if (error !== driverError) {
+                driverError.addSuppressed(error)
+            } else {
+                throw error
+            }
         } catch (settleError: Throwable) {
             if (settleError !== driverError) {
                 driverError.addSuppressed(settleError)
@@ -269,15 +280,24 @@ class TurnSession internal constructor(
         event: TurnPhaseEvent,
     ) {
         if (fenced) return
-        val current = phasesByMessage.getOrPut(messageId) { TurnPhase.Active(TurnStage.LOADING) }
+        // An id absent from the accumulator has no phase to store: compute the
+        // transition from a transient starting phase and never persist an
+        // entry for it, so no phantom Active phase survives the offer.
+        val current = phasesByMessage[messageId] ?: TurnPhase.Active(TurnStage.LOADING)
+        val known = accumulatorManager.toMessagesState().messages.containsKey(messageId)
         when (val transition = TurnPhaseTransitions.transition(current, event)) {
             is TurnPhaseTransition.Dropped -> recordDropLocked(transition)
             is TurnPhaseTransition.Applied ->
                 when (transition.phase) {
-                    is TurnPhase.Active -> {
-                        phasesByMessage[messageId] = transition.phase
-                        publishLocked()
-                    }
+                    is TurnPhase.Active ->
+                        if (known) {
+                            phasesByMessage[messageId] = transition.phase
+                            publishLocked()
+                        } else {
+                            recordDropLocked(
+                                TurnPhaseTransition.Dropped(current, event, TurnPhaseDropReason.UNKNOWN_MESSAGE),
+                            )
+                        }
 
                     is TurnPhase.Terminal -> settleTerminalLocked(mapOf(messageId to event))
                 }
@@ -285,21 +305,29 @@ class TurnSession internal constructor(
     }
 
     private suspend fun settleActiveLocked(event: TurnPhaseEvent) {
+        if (fenced) return
         val activeIds = phasesByMessage.filterValues { phase -> phase is TurnPhase.Active }.keys
         if (activeIds.isEmpty()) return
         settleTerminalLocked(activeIds.associateWith { event })
     }
 
     private suspend fun settleTerminalLocked(events: Map<MessageId, TurnPhaseEvent>) {
+        if (fenced) return
         val accumulated = accumulatorManager.toMessagesState().messages
         val candidateOutcomes = mutableMapOf<MessageId, TurnOutcome>()
+        val candidateCurrents = mutableMapOf<MessageId, TurnPhase>()
         events.forEach { (messageId, event) ->
-            val current = phasesByMessage.getOrPut(messageId) { TurnPhase.Active(TurnStage.LOADING) }
+            val current = phasesByMessage[messageId] ?: TurnPhase.Active(TurnStage.LOADING)
             candidateOutcomeLocked(messageId, event, current, accumulated)?.let { outcome ->
                 candidateOutcomes[messageId] = outcome
+                candidateCurrents[messageId] = current
             }
         }
         if (candidateOutcomes.isEmpty()) return
+        // Fence recheck before persist: after eviction this session must not
+        // persist for its key. A fence landing during the persist suspend is
+        // caught by the recheck before the phase commit below.
+        if (fenced) return
 
         // CompleteButNotSaved candidates already carry NotSaved: commit them with no persist attempt.
         val persistIds = candidateOutcomes.filterValues { outcome -> outcome !is TurnOutcome.NotSaved }.keys
@@ -320,13 +348,25 @@ class TurnSession internal constructor(
                 }.exceptionOrNull()
             }
 
+        // Fence recheck before phase commit: a fence that landed during the
+        // persist suspend already settled these phases as cancelled, and this
+        // settle must not overwrite them or publish after eviction.
+        if (fenced) return
         candidateOutcomes.forEach { (messageId, outcome) ->
             val finalOutcome =
                 when {
                     outcome is TurnOutcome.Finished && persistError != null -> TurnOutcome.NotSaved
                     else -> outcome
                 }
-            phasesByMessage[messageId] = TurnPhase.Terminal(finalOutcome)
+            val terminal = TurnPhase.Terminal(finalOutcome)
+            val current = candidateCurrents.getValue(messageId)
+            if (phasesByMessage[messageId] == null) {
+                phasesByMessage.putIfAbsent(messageId, terminal)
+            } else {
+                // Compare-and-set against the phase this outcome was computed
+                // from, so a concurrent fence outcome is never overwritten.
+                phasesByMessage.replace(messageId, current, terminal)
+            }
         }
         publishLocked()
     }
@@ -349,6 +389,10 @@ class TurnSession internal constructor(
                     terminal == null -> null
                     messageId in accumulated -> terminal.outcome
                     else -> {
+                        // No accumulator backs this id: drop any phase entry
+                        // for it so no phantom phase survives to be settled
+                        // (and dropped) a second time by a later execute settle.
+                        phasesByMessage.remove(messageId)
                         recordDropLocked(
                             TurnPhaseTransition.Dropped(current, event, TurnPhaseDropReason.UNKNOWN_MESSAGE),
                         )
@@ -364,6 +408,7 @@ class TurnSession internal constructor(
     }
 
     private suspend fun publishLocked() {
+        if (fenced) return
         snapshotPort.publish(key, projectLocked())
     }
 
@@ -423,8 +468,8 @@ private fun TurnStage.toMessageState(): MessageState =
         TurnStage.GENERATING -> MessageState.GENERATING
     }
 
-/* Non-phase states map to null: content only, caller republishes. */
-private fun MessageGenerationState.toPhaseEvent(): TurnPhaseEvent? =
+/* Non-phase states map to ContentUpdate: content only, active phases absorb it and republish. */
+private fun MessageGenerationState.toPhaseEvent(): TurnPhaseEvent =
     when (val state = this) {
         is MessageGenerationState.EngineLoading -> TurnPhaseEvent.AdvanceTo(TurnStage.LOADING)
         is MessageGenerationState.Processing -> TurnPhaseEvent.AdvanceTo(TurnStage.PROCESSING)
@@ -440,7 +485,7 @@ private fun MessageGenerationState.toPhaseEvent(): TurnPhaseEvent? =
             TurnPhaseEvent.Fail(TurnFailureKind.Classified(ChatInferenceFailureKind.TOOL_BLOCKED))
 
         is MessageGenerationState.CompletedButNotSaved -> TurnPhaseEvent.CompleteButNotSaved
-        else -> null
+        else -> TurnPhaseEvent.ContentUpdate
     }
 
 
