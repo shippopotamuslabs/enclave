@@ -38,4 +38,7 @@ class MemoryTurnSteerPort : TurnSteerPort {
 
     override suspend fun pending(): List<SteerRow> =
         mutex.withLock { rows.values.filter { it.phase == SteerPhase.PENDING } }
+
+    override suspend fun degraded(): List<SteerRow> =
+        mutex.withLock { rows.values.filter { it.phase == SteerPhase.DEGRADED_TO_NEXT_TURN } }
 }

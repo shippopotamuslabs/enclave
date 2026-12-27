@@ -18,6 +18,13 @@ interface TurnSteerPort {
     suspend fun load(id: SteerId): SteerRow?
 
     suspend fun pending(): List<SteerRow>
+
+    /**
+     * Stored rows already claimed as DEGRADED whose plain save may not have
+     * landed (a crash between claim and save). Reconcile presents these to
+     * the degrade path so the resume branch can finish the save (ENC-1223).
+     */
+    suspend fun degraded(): List<SteerRow>
 }
 
 interface SteerHandoffPort {
@@ -26,4 +33,7 @@ interface SteerHandoffPort {
         steerId: SteerId,
         verbatim: String,
     )
+
+    /** True when the plain user message for [steerId] is already saved, so a resume must not hand off again. */
+    suspend fun plainMessageExists(steerId: SteerId): Boolean
 }

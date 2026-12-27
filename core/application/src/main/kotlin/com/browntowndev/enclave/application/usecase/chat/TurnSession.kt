@@ -249,7 +249,7 @@ class TurnSession internal constructor(
 
     /** Settles every still-active message as cancelled. Other sessions are never touched. */
     suspend fun cancel() {
-        val parityPayload = mutex.withLock { handoffAfter(settleActiveLocked(TurnPhaseEvent.Cancel)).payload }
+        val parityPayload = mutex.withLock { handoffAfter(settleActiveLocked(TurnPhaseEvent.Cancel)) }
         runParityAfterLock(parityPayload)
     }
 
@@ -335,7 +335,7 @@ class TurnSession internal constructor(
                             TurnPhaseEvent.Fail(TurnFailureKind.StreamEndedWithoutTerminal),
                         )
                     },
-                    ).payload
+                    )
                 }
             runParityAfterLock(parityPayload)
         }

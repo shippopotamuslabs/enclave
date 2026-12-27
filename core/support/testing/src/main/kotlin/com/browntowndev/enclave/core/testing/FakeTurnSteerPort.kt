@@ -2,50 +2,47 @@ package com.browntowndev.enclave.core.testing
 
 import com.browntowndev.enclave.application.port.repository.SteerHandoffPort
 import com.browntowndev.enclave.application.port.repository.TurnSteerPort
+import com.browntowndev.enclave.application.usecase.chat.MemoryTurnSteerPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.SteerId
 import com.browntowndev.enclave.domain.model.chat.SteerPhase
 import com.browntowndev.enclave.domain.model.chat.SteerRow
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 
-/** In-memory [TurnSteerPort]. One pending steer per assistant message. */
+/**
+ * In-memory [TurnSteerPort] for tests. Storage delegates to the production
+ * [MemoryTurnSteerPort] so the fake tests the same semantics; this class
+ * only adds the [failNextWrite] fault hook around the two write operations.
+ */
 class FakeTurnSteerPort : TurnSteerPort {
-    private val mutex = Mutex()
-    private val rows = mutableMapOf<SteerId, SteerRow>()
+    private val delegate = MemoryTurnSteerPort()
 
-    /** When set, the next write throws this and does not change a row. */
+    /** When set, the next write that would change a row throws this instead. */
     var failNextWrite: Throwable? = null
 
-    override suspend fun insertPending(row: SteerRow): Boolean =
-        mutex.withLock {
-            val occupied =
-                rows.values.any { existing ->
-                    existing.assistantMessageId == row.assistantMessageId &&
-                        existing.phase == SteerPhase.PENDING
-                }
-            if (occupied) return false
+    override suspend fun insertPending(row: SteerRow): Boolean {
+        if (failNextWrite != null &&
+            delegate.pending().none { existing -> existing.assistantMessageId == row.assistantMessageId }
+        ) {
             failIfArmed()
-            rows[row.id] = row
-            true
         }
+        return delegate.insertPending(row)
+    }
 
     override suspend fun transition(
         row: SteerRow,
         from: SteerPhase,
-    ): Boolean =
-        mutex.withLock {
-            val current = rows[row.id] ?: return false
-            if (current.phase != from) return false
+    ): Boolean {
+        if (failNextWrite != null && delegate.load(row.id)?.phase == from) {
             failIfArmed()
-            rows[row.id] = row
-            true
         }
+        return delegate.transition(row, from)
+    }
 
-    override suspend fun load(id: SteerId): SteerRow? = mutex.withLock { rows[id] }
+    override suspend fun load(id: SteerId): SteerRow? = delegate.load(id)
 
-    override suspend fun pending(): List<SteerRow> =
-        mutex.withLock { rows.values.filter { it.phase == SteerPhase.PENDING } }
+    override suspend fun pending(): List<SteerRow> = delegate.pending()
+
+    override suspend fun degraded(): List<SteerRow> = delegate.degraded()
 
     private fun failIfArmed() {
         val failure = failNextWrite ?: return
@@ -65,4 +62,6 @@ class FakeSteerHandoffPort : SteerHandoffPort {
     ) {
         saved += Triple(chatId, steerId, verbatim)
     }
+
+    override suspend fun plainMessageExists(steerId: SteerId): Boolean = saved.any { it.second == steerId }
 }

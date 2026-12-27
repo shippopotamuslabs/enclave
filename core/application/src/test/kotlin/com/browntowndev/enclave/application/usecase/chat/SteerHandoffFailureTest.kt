@@ -32,7 +32,8 @@ import org.junit.jupiter.api.assertThrows
 
 // ENC-1223: a failed turn-end degrade is a typed partial. The settle still
 // commits, the failure stays visible with its cause through
-// steerHandoffFailures, the row stays pending for a retry, and cancellation
+// steerHandoffFailures, the claimed row stays DEGRADED and resumable, and
+// cancellation
 // still propagates with no failure recorded.
 class SteerHandoffFailureTest {
     private val chatId = ChatId("chat")
@@ -60,7 +61,9 @@ class SteerHandoffFailureTest {
             val failure = session.steerHandoffFailures().single()
             assertEquals(submitted.row.id, failure.steerId)
             assertSame(diskError, failure.cause)
-            assertEquals(SteerPhase.PENDING, port.load(submitted.row.id)?.phase)
+            // DEGRADED, not PENDING (Chomp F2/F8): no rollback to PENDING;
+            // the second cancel below resumes the claimed row.
+            assertEquals(SteerPhase.DEGRADED_TO_NEXT_TURN, port.load(submitted.row.id)?.phase)
             assertTrue(inner.messages().isEmpty())
             assertTrue(session.degradedHandoffs().isEmpty())
 
@@ -91,8 +94,10 @@ class SteerHandoffFailureTest {
             assertEquals("send next", inner.messages().single().content.text)
         }
 
+    // Leaves the row DEGRADED now, not rolled back to PENDING (Chomp F2/F8):
+    // a resume can finish the save from the claimed row.
     @Test
-    fun `cancellation during the save rethrows, records no failure, and rolls back to pending`() =
+    fun `cancellation during the save rethrows, records no failure, and leaves the row degraded`() =
         runTest {
             val port = FakeTurnSteerPort()
             val inner = FakeMessagePort()
@@ -108,7 +113,7 @@ class SteerHandoffFailureTest {
 
             assertThrows<CancellationException> { running.await() }
             assertTrue(session.steerHandoffFailures().isEmpty())
-            assertEquals(SteerPhase.PENDING, port.load(submitted.row.id)?.phase)
+            assertEquals(SteerPhase.DEGRADED_TO_NEXT_TURN, port.load(submitted.row.id)?.phase)
             assertTrue(inner.messages().isEmpty())
         }
 

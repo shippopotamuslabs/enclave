@@ -18,6 +18,8 @@ object NoopSteerHandoffWriter : SteerHandoffPort {
         steerId: SteerId,
         verbatim: String,
     ) = Unit
+
+    override suspend fun plainMessageExists(steerId: SteerId): Boolean = false
 }
 
 /** Plain user message keyed by the steer id, so a retry cannot insert a second row. */
@@ -33,7 +35,7 @@ class MessagePortSteerHandoffWriter
             verbatim: String,
         ) {
             val id = steerId.toMessageId()
-            if (messagePort.getMessageById(id) != null) return
+            if (plainMessageExists(steerId)) return
             // After the assistant's terminal createdAt stamp. +1 breaks a same-ms tie.
             val now = clock.currentTimeMillis() + 1
             messagePort.saveMessage(
@@ -48,4 +50,7 @@ class MessagePortSteerHandoffWriter
                 ),
             )
         }
+
+        override suspend fun plainMessageExists(steerId: SteerId): Boolean =
+            messagePort.getMessageById(steerId.toMessageId()) != null
     }

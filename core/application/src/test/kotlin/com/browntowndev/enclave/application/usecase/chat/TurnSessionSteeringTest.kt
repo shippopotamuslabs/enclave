@@ -569,4 +569,6 @@ private class GatedSteerPort(
     override suspend fun load(id: SteerId): SteerRow? = inner.load(id)
 
     override suspend fun pending(): List<SteerRow> = inner.pending()
+
+    override suspend fun degraded(): List<SteerRow> = inner.degraded()
 }

@@ -78,10 +78,14 @@ open class ReconcileDeadTurnsUseCase
             return reconciled
         }
 
+        // Pending rows degrade for the first time here. Degraded rows are
+        // claims whose plain save never landed (a crash between claim and
+        // save, or a failed save); presenting them resumes the save, and the
+        // degrade path hands off nothing when the plain message already
+        // exists (ENC-1223). The live-session guard applies to both.
         private suspend fun degradeOrphanSteers(chatId: ChatId?): Int {
             val ready =
-                steerPort
-                    .pending()
+                (steerPort.pending() + steerPort.degraded())
                     .filter { row -> chatId == null || row.chatId == chatId }
                     .mapNotNull { row ->
                         if (turnSessionRegistry.hasLiveSessionForMessage(row.chatId, row.assistantMessageId)) {
