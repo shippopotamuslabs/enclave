@@ -65,7 +65,6 @@ class ToolExecutionBannerCoordinatorTest {
             prompts: List<String>,
         ) = Unit
 
-        override suspend fun acknowledgeHandoff(key: ActiveChatTurnKey) = Unit
 
         override suspend fun clear(key: ActiveChatTurnKey) = Unit
 

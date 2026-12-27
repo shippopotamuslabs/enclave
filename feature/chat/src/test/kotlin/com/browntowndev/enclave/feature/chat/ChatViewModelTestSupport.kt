@@ -342,6 +342,10 @@ object ChatViewModelTestSupport {
                 parseWebSearchResultUseCase = ParseWebSearchResultUseCase(),
                 activeChatIdOwner = inferenceOrchestrator,
             )
+        val clearActiveChatTurnSnapshot =
+            com.browntowndev.enclave.application.usecase.chat.ClearActiveChatTurnSnapshotUseCase(
+                activeChatTurnSnapshotPort,
+            )
 
         return Harness(
             inferenceOrchestrator = inferenceOrchestrator,
@@ -359,12 +363,10 @@ object ChatViewModelTestSupport {
                                         com.browntowndev.enclave.application.usecase.chat.ObserveActiveChatTurnSnapshotUseCase(
                                             activeChatTurnSnapshotPort,
                                         ),
+                                    clearActiveChatTurnSnapshot = clearActiveChatTurnSnapshot,
                                     getModelDisplayNameUseCase = modelDisplayNamesUseCase,
                                 ),
-                            clearActiveChatTurnSnapshot =
-                                com.browntowndev.enclave.application.usecase.chat.ClearActiveChatTurnSnapshotUseCase(
-                                    activeChatTurnSnapshotPort,
-                                ),
+                            clearActiveChatTurnSnapshot = clearActiveChatTurnSnapshot,
                             markWebSearchSourcesExtracted =
                                 com.browntowndev.enclave.application.usecase.chat.MarkWebSearchSourcesExtractedUseCase(
                                     activeChatTurnSnapshotPort,

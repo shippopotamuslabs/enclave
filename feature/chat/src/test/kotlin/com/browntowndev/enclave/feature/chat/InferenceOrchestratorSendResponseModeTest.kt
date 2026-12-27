@@ -59,7 +59,6 @@ class InferenceOrchestratorSendResponseModeTest {
                 savedStateHandle = SavedStateHandle(),
                 stopPipelineUseCase = com.browntowndev.enclave.application.usecase.inference.StopPipelineUseCase(FakePipelineExecutorPort()),
                 applicationScope = applicationScope,
-                loggingPort = FakeLoggingPort(),
             )
     }
 

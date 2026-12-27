@@ -66,7 +66,6 @@ class InferenceOrchestratorSendTest {
                 savedStateHandle = SavedStateHandle(),
                 stopPipelineUseCase = com.browntowndev.enclave.application.usecase.inference.StopPipelineUseCase(FakePipelineExecutorPort()),
                 applicationScope = applicationScope,
-                loggingPort = FakeLoggingPort(),
             )
     }
 
@@ -205,14 +204,13 @@ class InferenceOrchestratorSendTest {
             advanceTimeBy(ChatTurnTiming.ASSISTANT_PLACEHOLDER_DELAY_MS)
             advanceUntilIdle()
 
-            val orchestratorAssistantId =
-                checkNotNull(orchestrator.requestedTurnKey.value?.assistantMessageId) {
-                    "Orchestrator must assign assistant id before generation"
-                }
             val generation = chatUseCases.generateChatResponseUseCase.calls.single()
             assertEquals("Hi", generation.prompt)
             assertEquals(MessageId("user-orch-1"), generation.userMessageId)
-            assertEquals(orchestratorAssistantId, generation.assistantMessageId)
+            assertEquals(
+                chatUseCases.submitPromptUseCase.calls.single().assistantMessageId,
+                generation.assistantMessageId,
+            )
             assertEquals(ChatId("chat-1"), generation.chatId)
             assertEquals(ChatResponseMode.Default, generation.responseMode)
         }

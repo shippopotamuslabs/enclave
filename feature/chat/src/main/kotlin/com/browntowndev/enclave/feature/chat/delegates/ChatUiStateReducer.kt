@@ -69,7 +69,6 @@ class ChatUiStateReducer
 
         data class ReduceResult(
             val uiState: ChatUiState,
-            val acknowledgedTurnKey: ActiveChatTurnKey?,
             val hapticState: HapticReducerState,
             /** ENC-1073: failure notices newly detected by this reduction. */
             val newNotices: List<com.browntowndev.enclave.feature.chat.ChatNotice> = emptyList(),
@@ -85,7 +84,6 @@ class ChatUiStateReducer
                     activeSnapshot = params.activeTurnSnapshot,
                     activeKey = params.activeTurnKey,
                 )
-            val acknowledgedTurnKey = params.activeTurnKey.takeIf { projectedMessages.handoffReady }
             val reconciledMessages =
                 reconcileGeneratedMediaUris(projectedMessages.messages, params.studioMediaMap)
             val tracked = trackIndicators(reconciledMessages, params.modelDisplayNames)
@@ -101,7 +99,6 @@ class ChatUiStateReducer
                 )
             return ReduceResult(
                 uiState = buildChatUiState(params, chatMessages, tracking, hapticResolution),
-                acknowledgedTurnKey = acknowledgedTurnKey,
                 hapticState = hapticResolution.updatedState,
                 newNotices = chatMessageProjector.drainNotices(),
             )

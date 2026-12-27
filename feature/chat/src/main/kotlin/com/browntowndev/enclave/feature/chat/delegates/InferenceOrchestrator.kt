@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
 import androidx.lifecycle.SavedStateHandle
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorRequest
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
@@ -27,7 +26,6 @@ import com.browntowndev.enclave.application.usecase.inference.ActiveChatTurnSnap
 import com.browntowndev.enclave.application.usecase.inference.CancelInferenceUseCase
 import com.browntowndev.enclave.application.usecase.inference.StopPipelineUseCase
 import com.browntowndev.enclave.application.usecase.settings.SettingsUseCases
-import com.browntowndev.enclave.feature.chat.BuildConfig
 import com.browntowndev.enclave.feature.chat.mapping.ChatInferenceErrorCopyMapper
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -75,7 +73,7 @@ private data class SendMessageNowArgs(
 @Suppress("LargeClass", "TooManyFunctions")
 @ViewModelScoped
 open class InferenceOrchestrator
-    // ENC-943 (LongParameterList, 10 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-943 (LongParameterList, 9 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
     @Suppress("LongParameterList")
     @Inject
     constructor(
@@ -88,16 +86,9 @@ open class InferenceOrchestrator
         private val savedStateHandle: SavedStateHandle,
         private val stopPipelineUseCase: StopPipelineUseCase,
         @param:ApplicationScope private val applicationScope: CoroutineScope,
-        private val loggingPort: LoggingPort,
     ) : ActiveChatIdOwner {
         private val _currentChatId = MutableStateFlow<ChatId?>(null)
         val currentChatId: StateFlow<ChatId?> = _currentChatId.asStateFlow()
-
-        private val _requestedTurnKey = MutableStateFlow<ActiveChatTurnKey?>(null)
-        val requestedTurnKey: StateFlow<ActiveChatTurnKey?> = _requestedTurnKey.asStateFlow()
-
-        private val _acknowledgedTurnKeys = MutableStateFlow<Set<ActiveChatTurnKey>>(emptySet())
-        val acknowledgedTurnKeys: StateFlow<Set<ActiveChatTurnKey>> = _acknowledgedTurnKeys.asStateFlow()
 
         private var inferenceJob: Job? = null
         private var sendJob: Job? = null
@@ -171,10 +162,6 @@ open class InferenceOrchestrator
                     chatId = userResult.chatId,
                     assistantMessageId = assistantMessageId,
                 )
-            _acknowledgedTurnKeys.updateAcknowledgedTurnKeys("sendMessage-unack") { keys ->
-                keys - turnKey
-            }
-            _requestedTurnKey.value = turnKey
             startGeneration(
                 startGenerationArgs = StartGenerationArgs(
                     input = sendMessageNowArgs.input,
@@ -330,7 +317,7 @@ open class InferenceOrchestrator
         ) {
             cancelActiveInferenceJob()
             cancelInferenceUseCase()
-            val key = _requestedTurnKey.value ?: activeTurnKey
+            val key = activeTurnKey
             key?.let {
                 scope.launch(
                     errorHandler.coroutineExceptionHandler(
@@ -345,16 +332,7 @@ open class InferenceOrchestrator
                     }
                     updateChatMessageUseCase.updateMessageState(it.assistantMessageId, MessageState.COMPLETE)
                     activeChatTurnSnapshotUseCase.clear(it)
-                    _requestedTurnKey.update { current -> if (current == it) null else current }
-                    _acknowledgedTurnKeys.updateAcknowledgedTurnKeys("stopInference") { keys -> keys + it }
                 }
-            }
-        }
-
-        fun acknowledgeTurn(key: ActiveChatTurnKey) {
-            _acknowledgedTurnKeys.updateAcknowledgedTurnKeys("acknowledgeTurn") { keys -> keys + key }
-            if (_requestedTurnKey.value == key) {
-                _requestedTurnKey.update { null }
             }
         }
 
@@ -397,30 +375,12 @@ open class InferenceOrchestrator
             if (navChatId == null) return
             if (_currentChatId.value == navChatId) return
             _currentChatId.value = navChatId
-            pruneAcknowledgedTurnKeysToActiveChat(navChatId)
-            val requestedKey = _requestedTurnKey.value
-            if (requestedKey != null && requestedKey.chatId != navChatId) {
-                _requestedTurnKey.value = null
-            }
-        }
-
-        private fun pruneAcknowledgedTurnKeysToActiveChat(activeChatId: ChatId?) {
-            _acknowledgedTurnKeys.updateAcknowledgedTurnKeys("syncActiveChatFromNavigation") { keys ->
-                when (activeChatId) {
-                    null -> emptySet()
-                    else -> keys.filter { key -> key.chatId == activeChatId }.toSet()
-                }
-            }
         }
 
         fun createNewChat() {
             cancelActiveInferenceJob()
             cancelInferenceUseCase()
-            _requestedTurnKey.value?.let { key ->
-                _acknowledgedTurnKeys.updateAcknowledgedTurnKeys("createNewChat") { keys -> keys + key }
-            }
             _currentChatId.value = null
-            _requestedTurnKey.value = null
             savedStateHandle[ChatNavArgs.CHAT_ID] = null
         }
 
@@ -451,22 +411,6 @@ open class InferenceOrchestrator
             inferenceJob = null
         }
 
-        private inline fun MutableStateFlow<Set<ActiveChatTurnKey>>.updateAcknowledgedTurnKeys(
-            via: String,
-            crossinline transform: (Set<ActiveChatTurnKey>) -> Set<ActiveChatTurnKey>,
-        ) {
-            update { keys ->
-                val newKeys = transform(keys)
-                if (BuildConfig.DEBUG) {
-                    loggingPort.debug(
-                        "InfOrch",
-                        "ackUpdate from=${keys.map { it.assistantMessageId.value.take(4) }} " +
-                            "to=${newKeys.map { it.assistantMessageId.value.take(4) }} via=$via",
-                    )
-                }
-                newKeys
-            }
-        }
 
     }
 

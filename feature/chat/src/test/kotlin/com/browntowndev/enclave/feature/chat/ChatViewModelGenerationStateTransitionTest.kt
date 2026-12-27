@@ -62,6 +62,7 @@ class ChatViewModelGenerationStateTransitionTest {
     private lateinit var inferenceOrchestrator: com.browntowndev.enclave.feature.chat.delegates.InferenceOrchestrator
     private lateinit var cancelInferenceUseCase: FakeCancelInferenceUseCase
     private lateinit var chatRepository: FakeChatPort
+    private lateinit var fakeChatUseCases: FakeChatUseCases
 
     @BeforeEach
     fun setup() {
@@ -80,6 +81,7 @@ class ChatViewModelGenerationStateTransitionTest {
                 ),
             )
         val chatUseCases = FakeChatUseCases()
+        fakeChatUseCases = chatUseCases
         // The VM reads messages through the same repository the stop path mutates, so
         // updateMessageState/updateMessageContent are visible in the getChat flow.
         chatUseCases.getChatUseCase.flowsByChatId[chatId] = chatRepository.getMessagesForChat(chatId)
@@ -173,7 +175,7 @@ class ChatViewModelGenerationStateTransitionTest {
         }
 
     @Test
-    fun `warm engine second chat shows Processing when thinking snapshot arrives before room row`() =
+    fun `warm engine second chat shows Processing for thinking snapshot over processing row`() =
         runTest {
             val indicators = collectAssistantIndicators()
 
@@ -195,9 +197,18 @@ class ChatViewModelGenerationStateTransitionTest {
             advanceUntilIdle()
 
             val sentAssistantId =
-                checkNotNull(inferenceOrchestrator.requestedTurnKey.value?.assistantMessageId) {
-                    "Expected requested turn after send pipeline"
-                }
+                fakeChatUseCases.submitPromptUseCase.calls.single().assistantMessageId
+            chatRepository.seedMessages(
+                listOf(
+                    assistantMessage(
+                        id = previousAssistantId,
+                        state = MessageState.COMPLETE,
+                        content = "previous answer",
+                        createdAt = 1L,
+                    ),
+                    assistantMessage(id = sentAssistantId, state = MessageState.PROCESSING, createdAt = 3L),
+                ),
+            )
             publishSnapshot(
                 snapshot = thinkingSnapshot("planning", sentAssistantId),
                 activeTurnKey = ActiveChatTurnKey(chatId, sentAssistantId),
@@ -206,14 +217,16 @@ class ChatViewModelGenerationStateTransitionTest {
             assertTrue(
                 viewModel.uiState.value.messages
                     .any { message -> message.id == sentAssistantId.value },
-                "Expected orphan assistant row before Room catch-up; messages=" +
+                "Expected assistant row for the thinking snapshot; messages=" +
                     viewModel.uiState.value.messages.map { message ->
                         message.id to message.indicatorState
                     },
             )
-            assertEquals(
-                IndicatorState.Processing,
-                viewModel.uiState.value.indicatorFor(sentAssistantId),
+            // ENC-1194 slice D: with the PROCESSING row in the DB, the
+            // observe key derives from it and the live THINKING snapshot
+            // renders directly (no orphan downgrade).
+            assertTrue(
+                viewModel.uiState.value.indicatorFor(sentAssistantId) is IndicatorState.Thinking,
                 "history=${indicators.history()}",
             )
 

@@ -11,6 +11,7 @@ import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotSame
@@ -27,7 +28,7 @@ class ActiveChatTurnStorePublishTest {
     @Test
     fun `publish update for B preserves prior MessageSnapshot reference for A`() =
         runTest {
-            val store = ActiveChatTurnStore()
+            val store = ActiveChatTurnStore(FakeLoggingPort())
             val messageA = snapshot(id = MessageId("A"), content = "A")
             val messageB = snapshot(id = MessageId("B"), content = "B")
 
@@ -42,7 +43,7 @@ class ActiveChatTurnStorePublishTest {
     @Test
     fun `publish with no effective terminal message changes preserves MessageSnapshot reference`() =
         runTest {
-            val store = ActiveChatTurnStore()
+            val store = ActiveChatTurnStore(FakeLoggingPort())
             val existing =
                 snapshot(
                     id = MessageId("A"),
@@ -80,7 +81,7 @@ class ActiveChatTurnStorePublishTest {
     @Test
     fun `live publish with new transcript replaces prior snapshot`() =
         runTest {
-            val store = ActiveChatTurnStore()
+            val store = ActiveChatTurnStore(FakeLoggingPort())
             val prior =
                 snapshot(
                     id = MessageId("A"),
@@ -112,7 +113,7 @@ class ActiveChatTurnStorePublishTest {
     @Test
     fun `publish with text change preserves unchanged artifact and media list values`() =
         runTest {
-            val store = ActiveChatTurnStore()
+            val store = ActiveChatTurnStore(FakeLoggingPort())
             val existing =
                 snapshot(
                     id = MessageId("A"),

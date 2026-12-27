@@ -177,8 +177,10 @@ class ChatMessageProjectorTest {
         )
     }
 
+    // Row 16 (ENC-1194 slice D): the terminal DB row wins with no
+    // acknowledgement; a memo hit after the key moves on still renders it.
     @Test
-    fun `project recomputes handoffReady on memo hit when active key changes meaning`() {
+    fun `project renders terminal db row after active key moves to a new turn`() {
         val previousAssistantId = MessageId("assistant-prev")
         val newAssistantId = MessageId("assistant-new")
         val previousKey = ActiveChatTurnKey(chatId, previousAssistantId)
@@ -198,19 +200,19 @@ class ChatMessageProjectorTest {
                         mapOf(
                             previousAssistantId to
                                 snapshot.messages.getValue(previousAssistantId).copy(
-                                    messageState = MessageState.COMPLETE,
-                                    isComplete = true,
+                                    messageState = MessageState.GENERATING,
                                 ),
                         ),
                 )
             }
 
         val first = projector.project(dbMessages, staleSnapshot, previousKey)
-        assertTrue(first.handoffReady)
-
         val second = projector.project(dbMessages, staleSnapshot, newKey)
 
-        assertFalse(second.handoffReady)
+        val projectedById = second.messages.associateBy { it.id }
+        assertEquals(MessageState.COMPLETE, projectedById.getValue(previousAssistantId).messageState)
+        assertEquals(MessageState.PROCESSING, projectedById.getValue(newAssistantId).messageState)
+        assertEquals(first.messages, second.messages)
     }
 
     @Test

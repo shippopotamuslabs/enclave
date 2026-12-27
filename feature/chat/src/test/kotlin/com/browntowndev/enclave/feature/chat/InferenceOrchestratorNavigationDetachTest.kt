@@ -65,7 +65,6 @@ class InferenceOrchestratorNavigationDetachTest {
                 savedStateHandle = SavedStateHandle(),
                 stopPipelineUseCase = com.browntowndev.enclave.application.usecase.inference.StopPipelineUseCase(FakePipelineExecutorPort()),
                 applicationScope = applicationScope,
-                loggingPort = FakeLoggingPort(),
             )
 
         mockSubmitPrompt(
