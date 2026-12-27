@@ -82,6 +82,10 @@ class FakeResponse extends EventEmitter {
         this.headers[name] = value;
     }
 
+    setHeader(name: string, value: string): void {
+        this.headers[name] = value;
+    }
+
     writeHead(status: number, headers: Record<string, string>): void {
         this.writeHeadStatus = status;
         this.writeHeadHeaders = headers;
@@ -630,6 +634,65 @@ describe('inferenceProxy (ENC-740)', () => {
                 expect(excerpt).to.include('…[truncated:');
                 res.expectNoRawKey();
             });
+        });
+
+        it('maps upstream 429 with provider_error_code rate_limited to rate_limited, forwards Retry-After, and logs rate_limited (ENC-1190)', async () => {
+            await captureWarnLogs(async (logged) => {
+                const { deps, usageEvents, ledger } = makeDeps({}, [
+                    new Response(
+                        JSON.stringify({
+                            error: {
+                                message: 'Provider returned error',
+                                code: 429,
+                                metadata: {
+                                    raw: `${VALID_MODEL} is temporarily rate-limited upstream. Please retry shortly.`,
+                                    provider_name: 'PrimeIntellect',
+                                    is_byok: false,
+                                    provider_error_code: 'rate_limited',
+                                    limit_source: 'upstream_provider_shared_pool',
+                                },
+                            },
+                        }),
+                        {
+                            status: 429,
+                            headers: { 'Content-Type': 'application/json', 'Retry-After': '17' },
+                        },
+                    ),
+                ]);
+                const res = await run(makeRequest(), deps);
+                expect(res.statusCode).to.equal(429);
+                expect(res.errorBody().error.code).to.equal('rate_limited');
+                expect(res.headers['Retry-After']).to.equal('17');
+                expect(usageEvents).to.have.lengthOf(0);
+                expect(await ledger.getHold('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
+                const upstreamLog = logged.find((entry) => entry.msg === 'inference proxy: upstream error');
+                expect(upstreamLog).to.not.equal(undefined);
+                expect(upstreamLog?.meta.branch).to.equal('provided');
+                expect(upstreamLog?.meta.code).to.equal('rate_limited');
+                expect(upstreamLog?.meta.status).to.equal(429);
+                res.expectNoRawKey();
+            });
+        });
+
+        it('keeps generic provided_upstream_error for a 429 whose provider_error_code is not rate_limited (ENC-1190)', async () => {
+            const { deps, usageEvents } = makeDeps({}, [
+                new Response(
+                    JSON.stringify({
+                        error: {
+                            message: 'Provider returned error',
+                            code: 429,
+                            metadata: { provider_error_code: 'overloaded' },
+                        },
+                    }),
+                    { status: 429, headers: { 'Content-Type': 'application/json' } },
+                ),
+            ]);
+            const res = await run(makeRequest(), deps);
+            expect(res.statusCode).to.equal(429);
+            expect(res.errorBody().error.code).to.equal('provided_upstream_error');
+            expect(res.headers['Retry-After']).to.equal(undefined);
+            expect(usageEvents).to.have.lengthOf(0);
+            res.expectNoRawKey();
         });
 
         it('redacts both initial and refreshed keys plus masked token and email patterns on retry failure (ENC-1145)', async () => {
