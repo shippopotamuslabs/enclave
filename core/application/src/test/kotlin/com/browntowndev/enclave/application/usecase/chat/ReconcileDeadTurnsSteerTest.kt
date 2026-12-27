@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
+import com.browntowndev.enclave.application.port.repository.TurnSteerPort
 import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
@@ -22,9 +23,12 @@ import com.browntowndev.enclave.domain.model.chat.SteerRowText
 import com.browntowndev.enclave.domain.model.chat.SteerSubmitResult
 import com.browntowndev.enclave.domain.model.chat.SteeringEnvelope
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -250,6 +254,133 @@ class ReconcileDeadTurnsSteerTest {
             assertTrue(useCase.degradedHandoffs.isEmpty())
         }
 
+    // ENC-1252: the ticket scenario against the ENC-1223 claim-first
+    // degrade. The liveness check has already passed when a session
+    // registers, adopts, and consumes; exactly one delivery must result.
+    @Test
+    fun `a session that registers and consumes between the liveness check and the claim saves no plain message`() =
+        runTest {
+            val steerId = SteerId("steer-race-consume")
+            val verbatim = "steer me in place"
+            val gated = ReconcileGatedSteerPort()
+            assertTrue(gated.insertPending(pendingRow(steerId, verbatim)))
+            val messages = FakeMessagePort()
+            val chatPort = FakeChatPort()
+            val registry = TurnSessionRegistry()
+            gated.gateNextClaim = true
+            val useCase =
+                ReconcileDeadTurnsUseCase(
+                    chatPort = chatPort,
+                    turnSessionRegistry = registry,
+                    steerPort = gated,
+                    steerHandoff = MessagePortSteerHandoffWriter(messages, TestClock()),
+                )
+            val reconciling = async { useCase(chatId) }
+            gated.claimEntered.await()
+
+            val session = started(gated, chatPort, messages)
+            registry.register(session)
+            session.start()
+            val consumed = session.consumePendingAtBoundary()
+            assertEquals(steerId, consumed?.id)
+            assertEquals(SteeringEnvelope.modelFacing(verbatim), consumed?.modelFacingText)
+
+            gated.releaseClaim.complete(Unit)
+
+            assertEquals(0, reconciling.await())
+            assertTrue(useCase.degradedHandoffs.isEmpty())
+            assertTrue(messages.messages().isEmpty())
+            assertEquals(SteerPhase.CONSUMED, gated.load(steerId)?.phase)
+            assertEquals(
+                listOf(SteeringEnvelope.modelFacing(verbatim)),
+                session.sessionSteerMessages().map { it.content },
+            )
+        }
+
+    // Same interleaving, claim wins: the session adopted the row into its
+    // slot before the claim landed but has not consumed yet. Its consume
+    // must lose the CAS, so only the plain message delivers.
+    @Test
+    fun `a session that adopts between the liveness check and the claim cannot also consume the envelope`() =
+        runTest {
+            val steerId = SteerId("steer-race-claim")
+            val verbatim = "degrade instead"
+            val gated = ReconcileGatedSteerPort()
+            assertTrue(gated.insertPending(pendingRow(steerId, verbatim)))
+            val messages = FakeMessagePort()
+            val chatPort = FakeChatPort()
+            val registry = TurnSessionRegistry()
+            gated.gateNextClaim = true
+            val useCase =
+                ReconcileDeadTurnsUseCase(
+                    chatPort = chatPort,
+                    turnSessionRegistry = registry,
+                    steerPort = gated,
+                    steerHandoff = MessagePortSteerHandoffWriter(messages, TestClock()),
+                )
+            val reconciling = async { useCase(chatId) }
+            gated.claimEntered.await()
+
+            val session = started(gated, chatPort, messages)
+            registry.register(session)
+            session.start()
+
+            gated.releaseClaim.complete(Unit)
+
+            assertEquals(1, reconciling.await())
+            assertEquals(verbatim, messages.messages().single().content.text)
+            assertEquals(Role.USER, messages.messages().single().role)
+            assertFalse(messages.messages().single().content.text.contains(SteeringEnvelope.MARKER))
+            assertEquals(verbatim, useCase.degradedHandoffs.single().plainUserText)
+            assertEquals(SteerPhase.DEGRADED_TO_NEXT_TURN, gated.load(steerId)?.phase)
+            assertNull(session.consumePendingAtBoundary())
+            assertTrue(session.consumedSteers().isEmpty())
+            assertTrue(session.sessionSteerMessages().isEmpty())
+            assertEquals(1, messages.messages().size)
+        }
+
+    // Degraded-row analogue: the claim already landed and reconcile is
+    // resuming the save when a session registers. Adoption reads PENDING
+    // only, so the session can never add the envelope on top of the plain
+    // message the resume saves.
+    @Test
+    fun `a session registering during a degraded resume cannot consume the row reconcile saves`() =
+        runTest {
+            val steerId = SteerId("steer-race-resume")
+            val verbatim = "claimed then raced"
+            val gated = ReconcileGatedSteerPort()
+            val row = pendingRow(steerId, verbatim)
+            assertTrue(gated.insertPending(row))
+            assertTrue(gated.transition(row.copy(phase = SteerPhase.DEGRADED_TO_NEXT_TURN), SteerPhase.PENDING))
+            val messages = FakeMessagePort()
+            val chatPort = FakeChatPort()
+            val registry = TurnSessionRegistry()
+            gated.gateNextLoad = true
+            val useCase =
+                ReconcileDeadTurnsUseCase(
+                    chatPort = chatPort,
+                    turnSessionRegistry = registry,
+                    steerPort = gated,
+                    steerHandoff = MessagePortSteerHandoffWriter(messages, TestClock()),
+                )
+            val reconciling = async { useCase(chatId) }
+            gated.loadEntered.await()
+
+            val session = started(gated, chatPort, messages)
+            registry.register(session)
+            session.start()
+
+            gated.releaseLoad.complete(Unit)
+
+            assertEquals(1, reconciling.await())
+            assertEquals(verbatim, messages.messages().single().content.text)
+            assertFalse(messages.messages().single().content.text.contains(SteeringEnvelope.MARKER))
+            assertEquals(SteerPhase.DEGRADED_TO_NEXT_TURN, gated.load(steerId)?.phase)
+            assertNull(session.consumePendingAtBoundary())
+            assertTrue(session.sessionSteerMessages().isEmpty())
+            assertEquals(1, messages.messages().size)
+        }
+
     private fun pendingRow(
         id: SteerId,
         verbatim: String,
@@ -275,4 +406,47 @@ class ReconcileDeadTurnsSteerTest {
             steerPort = port,
             steerHandoff = MessagePortSteerHandoffWriter(messages, TestClock()),
         )
+}
+
+/**
+ * [TurnSteerPort] gate for the ENC-1252 interleavings: one-shot holds the
+ * reconcile claim (the DEGRADED transition) or the resume load until the
+ * test has registered a session in between.
+ */
+private class ReconcileGatedSteerPort(
+    private val inner: FakeTurnSteerPort = FakeTurnSteerPort(),
+) : TurnSteerPort {
+    var gateNextClaim: Boolean = false
+    val claimEntered = CompletableDeferred<Unit>()
+    val releaseClaim = CompletableDeferred<Unit>()
+    var gateNextLoad: Boolean = false
+    val loadEntered = CompletableDeferred<Unit>()
+    val releaseLoad = CompletableDeferred<Unit>()
+
+    override suspend fun insertPending(row: SteerRow): Boolean = inner.insertPending(row)
+
+    override suspend fun transition(
+        row: SteerRow,
+        from: SteerPhase,
+    ): Boolean {
+        if (gateNextClaim && row.phase == SteerPhase.DEGRADED_TO_NEXT_TURN && from == SteerPhase.PENDING) {
+            gateNextClaim = false
+            claimEntered.complete(Unit)
+            releaseClaim.await()
+        }
+        return inner.transition(row, from)
+    }
+
+    override suspend fun load(id: SteerId): SteerRow? {
+        if (gateNextLoad) {
+            gateNextLoad = false
+            loadEntered.complete(Unit)
+            releaseLoad.await()
+        }
+        return inner.load(id)
+    }
+
+    override suspend fun pending(): List<SteerRow> = inner.pending()
+
+    override suspend fun degraded(): List<SteerRow> = inner.degraded()
 }
