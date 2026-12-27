@@ -257,7 +257,7 @@ class ActiveChatTurnStoreTest {
     @Test
     fun `background watcher resolves terminal snapshot even when retire races its emission`() =
         runTest {
-            val store = ActiveChatTurnStore()
+            val store = ActiveChatTurnStore(FakeLoggingPort())
             val watcher =
                 async {
                     store.observe(key).firstOrNull { snapshot ->
@@ -290,7 +290,7 @@ class ActiveChatTurnStoreTest {
     @Test
     fun `clearForMessage retires the entry holding the message under another key`() =
         runTest {
-            val store = ActiveChatTurnStore()
+            val store = ActiveChatTurnStore(FakeLoggingPort())
             val seatId = MessageId("assistant-seat")
             val seatSnapshot =
                 AccumulatedMessages(
