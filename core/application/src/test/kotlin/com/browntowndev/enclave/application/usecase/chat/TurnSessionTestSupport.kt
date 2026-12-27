@@ -13,6 +13,11 @@ import com.browntowndev.enclave.domain.model.chat.Mode
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.util.SystemClock
 
+/** Single source for the steering tests' default turn key parts. */
+internal val defaultChatId = ChatId("chat")
+internal val defaultAssistantMessageId = MessageId("assistant")
+internal val defaultTurnKey = ActiveChatTurnKey(defaultChatId, defaultAssistantMessageId)
+
 /** Shared [TurnSession] factory for the steering tests; callers invoke `TurnSession.start()`. */
 internal fun started(
     steerPort: TurnSteerPort,
@@ -20,7 +25,7 @@ internal fun started(
     messagePort: FakeMessagePort = FakeMessagePort(),
     mode: Mode = Mode.DEFAULT,
     primaryModelType: ModelType = ModelType.DEFAULT,
-    turnKey: ActiveChatTurnKey = ActiveChatTurnKey(ChatId("chat"), MessageId("assistant")),
+    turnKey: ActiveChatTurnKey = defaultTurnKey,
 ): TurnSession {
     val factory =
         TurnSessionFactory(

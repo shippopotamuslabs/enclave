@@ -19,8 +19,8 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class PendingSteerObservationTest {
-    private val chatId = ChatId("chat")
-    private val assistantMessageId = MessageId("assistant")
+    private val chatId = defaultChatId
+    private val assistantMessageId = defaultAssistantMessageId
 
     @Test
     fun `adopting a stored pending steer publishes its verbatim`() =

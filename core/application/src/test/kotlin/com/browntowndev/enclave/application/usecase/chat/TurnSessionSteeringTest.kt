@@ -3,7 +3,6 @@ package com.browntowndev.enclave.application.usecase.chat
 import com.browntowndev.enclave.application.port.repository.TurnSteerPort
 import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
-import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ConsumedSteer
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -35,8 +34,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 
 class TurnSessionSteeringTest {
-    private val chatId = ChatId("chat")
-    private val assistantMessageId = MessageId("assistant")
+    private val assistantMessageId = defaultAssistantMessageId
 
     @Test
     fun `second submit while one steer is pending is rejected and the slot still holds the first steer`() =
