@@ -1,4 +1,4 @@
-package com.browntowndev.enclave.application.usecase.chat
+package com.browntowndev.enclave.domain.model.chat
 
 import java.util.stream.Stream
 
@@ -9,8 +9,6 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.MethodSource
-
-import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 
 class TurnPhaseTransitionTest {
     @Test

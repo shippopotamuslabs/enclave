@@ -1,6 +1,4 @@
-package com.browntowndev.enclave.application.usecase.chat
-
-import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
+package com.browntowndev.enclave.domain.model.chat
 
 /**
  * Stage of an active assistant turn (ENC-1194 slice A).
@@ -20,14 +18,15 @@ enum class TurnStage {
 /**
  * Typed cause of a [TurnOutcome.Failed] outcome.
  *
- * [Classified] wraps every kind the existing [ChatInferenceErrorClassifier]
- * can produce, so a classified failure keeps its classifier kind and
+ * [Classified] wraps every kind the `ChatInferenceErrorClassifier`
+ * in `:core:application` can produce, so a classified failure keeps
+ * its classifier kind and
  * correlation identity unchanged. [StreamEndedWithoutTerminal] covers the
  * stream that ended without any terminal event: the inference seam produced
  * no classified failure, so there is no classifier kind to wrap.
  */
 sealed interface TurnFailureKind {
-    /** A failure already classified by [ChatInferenceErrorClassifier]. */
+    /** A failure already classified by `ChatInferenceErrorClassifier`. */
     data class Classified(
         val kind: ChatInferenceFailureKind,
     ) : TurnFailureKind
