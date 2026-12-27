@@ -45,6 +45,10 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -169,7 +173,64 @@ class LiteRtSteerTest {
         assertNull(harness.session.pendingSteer())
     }
 
-    private suspend fun harness(failRecreate: Boolean = false): Harness {
+    @Test
+    fun `vision steer puts the original image on the amended original turn and keeps the envelope image-free`() = runTest {
+        val harness = harness(imageUris = listOf(IMAGE_URI))
+        harness.conversation.responseFlows += harness.chunkUntilCancel("Hi", 0)
+        harness.conversation.responseFlows += flow {
+            harness.session.submitSteer(STEER_B)
+            emit(ConversationResponse(text = "Mid"))
+            while (harness.conversation.cancelProcessCount == 1) yield()
+        }
+        harness.conversation.responseFlows += flowOf(ConversationResponse(text = "End"))
+        harness.session.submitSteer(STEER_A)
+        val events = harness.collect("Hello")
+        val envelopeA = SteeringEnvelope.modelFacing(STEER_A)
+        val envelopeB = SteeringEnvelope.modelFacing(STEER_B)
+        // The first send carried the photo; both envelope sends stay image-free (ENC-1209).
+        assertEquals(listOf("Hello", envelopeA, envelopeB), harness.conversation.sentMessages)
+        assertEquals(listOf(IMAGE_URI), harness.conversation.sendMessageCalls[0].second?.imageUris)
+        assertEquals(emptyList<String>(), harness.conversation.sendMessageCalls[1].second?.imageUris)
+        assertEquals(emptyList<String>(), harness.conversation.sendMessageCalls[2].second?.imageUris)
+        // The amended original user turn carries the photo in both prefices.
+        val firstOriginal = harness.manager.historyCalls.first().single { it.content == "Hello" }
+        assertEquals(listOf(IMAGE_URI), firstOriginal.carriedImageUris())
+        val preface = harness.manager.historyCalls.last()
+        val original = preface.single { it.content == "Hello" }
+        assertEquals(listOf(IMAGE_URI), original.carriedImageUris())
+        // The envelope row committed after the first resume carries no image.
+        val envelopeRow = preface.single { it.content == envelopeA }
+        assertEquals(emptyList<String>(), envelopeRow.carriedImageUris())
+        assertEquals("null", envelopeRow.metadataJson)
+        assertEquals(listOf("Hi", "Mid", "End"), harness.snapshot().assistantTexts())
+        assertTrue(events.none { it is InferenceEvent.Error })
+        assertNull(harness.session.pendingSteer())
+    }
+
+    @Test
+    fun `text only steer preface keeps plain text rows byte identical`() = runTest {
+        val harness = harness()
+        harness.conversation.responseFlows += harness.chunkUntilCancel("Hi<", 0)
+        harness.conversation.responseFlows += flowOf(ConversationResponse(text = "Go"))
+        harness.session.submitSteer(STEER_A)
+        harness.collect("Hello")
+        assertEquals(
+            listOf(
+                ChatMessage(role = Role.USER, content = "earlier"),
+                ChatMessage(role = Role.USER, content = "Hello"),
+                ChatMessage(role = Role.ASSISTANT, content = "Hi<"),
+            ),
+            harness.manager.historyCalls.last(),
+        )
+    }
+
+    private fun ChatMessage.carriedImageUris(): List<String> {
+        val obj = runCatching { Json.parseToJsonElement(metadataJson).jsonObject }.getOrNull() ?: return emptyList()
+        val arr = runCatching { obj.getValue("image_uris").jsonArray }.getOrNull() ?: return emptyList()
+        return arr.map { it.jsonPrimitive.content }
+    }
+
+    private suspend fun harness(failRecreate: Boolean = false, imageUris: List<String> = emptyList()): Harness {
         val chatId = ChatId("chat")
         val assistantId = MessageId("assistant")
         val chatPort = FakeChatPort()
@@ -210,6 +271,7 @@ class LiteRtSteerTest {
             conversation = conversation, manager = manager, service = service,
             options = GenerationOptions(
                 reasoningBudget = 0, modelType = ModelType.FAST, chatId = chatId, assistantMessageId = assistantId,
+                imageUris = imageUris,
             ),
             outcomes = telemetry.emittedOperationOutcomes,
         )
@@ -269,5 +331,6 @@ class LiteRtSteerTest {
         const val STEER_A: String = "steer while you work"
         const val STEER_B: String = "second steer"
         const val THOUGHT_ONLY: String = "thinking it over"
+        const val IMAGE_URI: String = "content://media/original-photo"
     }
 }

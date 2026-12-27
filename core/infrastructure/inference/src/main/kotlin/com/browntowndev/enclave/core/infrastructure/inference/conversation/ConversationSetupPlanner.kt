@@ -28,6 +28,7 @@ internal class ConversationSetupPlanner(
     private val toolArgumentsCodecPort: ToolArgumentsCodecPort,
     private val loggingPort: LoggingPort,
     private val memoryDiagnostics: MemoryDiagnostics,
+    private val imageToPngBytes: suspend (String) -> ByteArray,
 ) {
     companion object {
         private const val TAG = "ConversationManagerPort"
@@ -85,9 +86,8 @@ internal fun detectConversationChanges(
 
 // ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
-internal fun buildSetupConversationConfig(
+internal suspend fun buildSetupConversationConfig(
     modelType: ModelType,
-    desiredSignature: ConversationSignature,
     resolvedSystemPrompt: String,
     targetSamplerConfig: SamplerConfig,
     options: GenerationOptions?,
@@ -126,7 +126,6 @@ internal fun buildSetupConversationConfig(
     cache.toolActivationRegistry.seedTurnPreservingDiscovered(preloadNames)
     val seededActive = cache.toolActivationRegistry.orderedActiveNames()
     return buildConversationConfig(
-        signature = desiredSignature,
         prompt =
             ConversationPromptInputs(
                 systemPrompt = resolvedSystemPrompt,
@@ -139,6 +138,7 @@ internal fun buildSetupConversationConfig(
             ),
         toolContext = toolContext,
         activeToolNames = seededActive,
+        imageToPngBytes = imageToPngBytes,
     )
 }
 

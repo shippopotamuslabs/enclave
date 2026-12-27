@@ -9,10 +9,18 @@ import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.ToolCallStrategy
 import com.browntowndev.enclave.domain.model.inference.ToolCatalogEntry
 import com.browntowndev.enclave.domain.model.inference.ToolSearchIndexSnapshot
+import com.google.ai.edge.litertlm.Content
 import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Message as LiteRtMessage
 import com.google.ai.edge.litertlm.SamplerConfig as LiteRtSamplerConfig
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 /** System prompt + history for conversation-config building (ENC-936 grouping). */
 internal data class ConversationPromptInputs(
@@ -28,6 +36,28 @@ internal data class ConversationSamplerInputs(
 
 internal object ConversationHistoryHandler {
     private const val TAG = "ConversationManagerPort"
+
+    /** metadataJson key carrying a history row's image URIs (ENC-1245 steer preface). */
+    const val IMAGE_URIS_METADATA_KEY: String = "image_uris"
+
+    fun imageUrisMetadataJson(imageUris: List<String>): String =
+        if (imageUris.isEmpty()) {
+            "null"
+        } else {
+            buildJsonObject {
+                put(
+                    IMAGE_URIS_METADATA_KEY,
+                    buildJsonArray { imageUris.forEach { add(JsonPrimitive(it)) } },
+                )
+            }.toString()
+        }
+
+    fun imageUrisFromMetadataJson(metadataJson: String): List<String> {
+        val obj =
+            runCatching { Json.parseToJsonElement(metadataJson).jsonObject }.getOrNull() ?: return emptyList()
+        val arr = runCatching { obj.getValue(IMAGE_URIS_METADATA_KEY).jsonArray }.getOrNull() ?: return emptyList()
+        return arr.map { it.jsonPrimitive.content }
+    }
 
     fun applyHistoryUpdate(
         cache: ConversationSignatureCache,
@@ -70,27 +100,41 @@ internal object ConversationHistoryHandler {
         cache.history = messages.toList()
     }
 
-    fun toInitialMessages(history: List<DomainChatMessage>): List<LiteRtMessage> =
+    suspend fun toInitialMessages(
+        history: List<DomainChatMessage>,
+        imageToPngBytes: suspend (String) -> ByteArray,
+    ): List<LiteRtMessage> =
         history.map { domainMsg ->
             when (domainMsg.role) {
-                Role.USER -> LiteRtMessage.user(domainMsg.content)
+                Role.USER -> userInitialMessage(domainMsg, imageToPngBytes)
                 Role.ASSISTANT -> LiteRtMessage.model(domainMsg.content)
                 Role.SYSTEM -> LiteRtMessage.system(domainMsg.content)
             }
         }
+
+    private suspend fun userInitialMessage(
+        domainMsg: DomainChatMessage,
+        imageToPngBytes: suspend (String) -> ByteArray,
+    ): LiteRtMessage {
+        val imageUris = imageUrisFromMetadataJson(domainMsg.metadataJson)
+        if (imageUris.isEmpty()) return LiteRtMessage.user(domainMsg.content)
+        // Mirror ConversationImpl.buildUserMessage: image first, text last, one image per request.
+        val contents = mutableListOf<Content>(Content.ImageBytes(imageToPngBytes(imageUris.first())))
+        if (domainMsg.content.isNotBlank()) contents += Content.Text(domainMsg.content)
+        return LiteRtMessage.user(Contents.of(contents))
+    }
 }
 
-@Suppress("UnusedParameter")
-internal fun buildConversationConfig(
-    @Suppress("UNUSED_PARAMETER") signature: ConversationSignature,
+internal suspend fun buildConversationConfig(
     prompt: ConversationPromptInputs,
     sampler: ConversationSamplerInputs,
     toolContext: LiteRtToolContext,
     activeToolNames: List<String>,
+    imageToPngBytes: suspend (String) -> ByteArray,
 ): ConversationConfig =
     ConversationConfig(
         systemInstruction = Contents.of(prompt.systemPrompt),
-        initialMessages = ConversationHistoryHandler.toInitialMessages(prompt.history),
+        initialMessages = ConversationHistoryHandler.toInitialMessages(prompt.history, imageToPngBytes),
         samplerConfig =
             if (sampler.activeBackendIsNpu) {
                 null

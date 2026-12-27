@@ -27,6 +27,7 @@ internal class ConversationSessionCoordinator(
             toolArgumentsCodecPort = toolArgumentsCodecPort,
             loggingPort = loggingPort,
             memoryDiagnostics = memoryDiagnostics,
+            imageToPngBytes = imageToPngBytes,
         )
     private val conversationResources =
         ConversationResourceManager(
