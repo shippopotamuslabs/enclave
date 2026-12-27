@@ -268,7 +268,7 @@ class ConversationManagerImplToolsTest {
                     toolName = "web_search",
                     argumentsJson = """{"query":"play"}""",
                     provider = "LITERT",
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
 
             val result = manager.executeToolSafelyForTest(request)
@@ -290,7 +290,7 @@ class ConversationManagerImplToolsTest {
                     toolName = ToolDefinition.SEARCH_TOOLS.name,
                     argumentsJson = """{"capability":"append_blocks","limit":"5"}""",
                     provider = "LITERT",
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
 
             val result = manager.executeToolSafelyForTest(request)

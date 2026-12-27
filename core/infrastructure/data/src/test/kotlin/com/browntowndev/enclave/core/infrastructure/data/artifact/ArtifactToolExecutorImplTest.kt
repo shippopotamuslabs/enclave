@@ -403,7 +403,7 @@ class ArtifactToolExecutorImplTest {
                     toolName = ToolDefinition.APPEND_BLOCKS.name,
                     argumentsJson = """{"artifactId":"media-1","blocks":[{"type":"paragraph","text":"Hi"}],"isComplete":false}""",
                     provider = "test",
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
 
             val result = cut.execute(request)
