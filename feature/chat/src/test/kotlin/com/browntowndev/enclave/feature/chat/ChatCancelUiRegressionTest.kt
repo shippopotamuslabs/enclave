@@ -109,7 +109,7 @@ class ChatCancelUiRegressionTest {
         ChatUiStateReducer.ReduceParams(
             settings = SettingsData(),
             inputText = "",
-            selectedMode = ChatModeUi.FAST,
+            selectedMode = ChatModeUi.DEFAULT,
             selectedImageUris = emptyList(),
             selectedFileName = null,
             speechState = SpeechState.Idle,

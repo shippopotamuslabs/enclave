@@ -48,7 +48,7 @@ class UiSelectionRepositoryImplTest {
         }
 
     @Test
-    fun selectedChatMode_decodesLegacyThinkingToDefault() =
+    fun selectedChatMode_fallsBackToDefaultForUnknownStoredThinkingValue() =
         runTest {
             val dataStore = createDataStore(backgroundScope)
             dataStore.edit { it[stringPreferencesKey("ui_selected_chat_mode")] = "THINKING" }
@@ -58,7 +58,7 @@ class UiSelectionRepositoryImplTest {
         }
 
     @Test
-    fun selectedChatMode_decodesLegacyFastToDefault() =
+    fun selectedChatMode_fallsBackToDefaultForUnknownStoredFastValue() =
         runTest {
             val dataStore = createDataStore(backgroundScope)
             dataStore.edit { it[stringPreferencesKey("ui_selected_chat_mode")] = "FAST" }

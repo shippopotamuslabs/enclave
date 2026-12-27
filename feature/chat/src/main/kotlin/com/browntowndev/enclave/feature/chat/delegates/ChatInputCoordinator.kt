@@ -38,7 +38,7 @@ class ChatInputCoordinator
         private val _selectedFileText = MutableStateFlow<String?>(null)
         val selectedFileText: StateFlow<String?> = _selectedFileText.asStateFlow()
 
-        private val _selectedMode = MutableStateFlow(ChatModeUi.FAST)
+        private val _selectedMode = MutableStateFlow(ChatModeUi.DEFAULT)
         val selectedMode: StateFlow<ChatModeUi> = _selectedMode.asStateFlow()
 
         private val _selectedModelOverride = MutableStateFlow<ChatModelOverride?>(null)

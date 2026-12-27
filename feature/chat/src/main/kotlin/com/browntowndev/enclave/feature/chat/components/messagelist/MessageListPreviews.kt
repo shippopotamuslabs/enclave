@@ -96,7 +96,7 @@ fun PreviewMessageListThinking() {
             modifier = Modifier.fillMaxSize(),
             isPreview = isPreview,
             hasActiveIndicator = true,
-            chatMode = ChatModeUi.THINKING,
+            chatMode = ChatModeUi.DEFAULT,
             messages =
                 listOf(
                     ChatMessage(
@@ -175,7 +175,7 @@ fun PreviewMessageListGenerating() {
             modifier = Modifier.fillMaxSize(),
             isPreview = isPreview,
             hasActiveIndicator = true,
-            chatMode = ChatModeUi.FAST,
+            chatMode = ChatModeUi.DEFAULT,
             messages =
                 listOf(
                     ChatMessage(

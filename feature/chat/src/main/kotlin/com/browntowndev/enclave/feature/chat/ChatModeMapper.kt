@@ -5,22 +5,20 @@ import com.browntowndev.enclave.domain.model.chat.Mode
 /**
  * Maps between presentation [ChatModeUi] and domain [Mode].
  *
- * ENC-654: the domain collapsed FAST/THINKING into [Mode.DEFAULT]. The UI
- * enum keeps its entries until the picker redesign (ENC-649); both slot
- * chips dispatch as DEFAULT, and a persisted DEFAULT shows the Fast chip.
+ * ENC-1270: the UI enum collapsed FAST/THINKING into [ChatModeUi.DEFAULT];
+ * DEFAULT dispatches as [Mode.DEFAULT].
  */
 object ChatModeMapper {
     fun ChatModeUi.toDomain(): Mode =
         when (this) {
-            ChatModeUi.FAST -> Mode.DEFAULT
-            ChatModeUi.THINKING -> Mode.DEFAULT
+            ChatModeUi.DEFAULT -> Mode.DEFAULT
             ChatModeUi.COUNCIL -> Mode.COUNCIL
             ChatModeUi.OTHER -> Mode.OTHER
         }
 
     fun Mode.toUi(): ChatModeUi =
         when (this) {
-            Mode.DEFAULT -> ChatModeUi.FAST
+            Mode.DEFAULT -> ChatModeUi.DEFAULT
             Mode.COUNCIL -> ChatModeUi.COUNCIL
             Mode.OTHER -> ChatModeUi.OTHER
         }

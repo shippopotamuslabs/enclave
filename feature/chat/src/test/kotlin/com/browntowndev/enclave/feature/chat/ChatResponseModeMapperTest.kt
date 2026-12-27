@@ -33,23 +33,11 @@ class ChatResponseModeMapperTest {
     @DisplayName("S06 — Slot modes produce slot response modes (no override field)")
     inner class SlotModeMapping {
         @Test
-        @DisplayName("S06 — FAST maps to ChatResponseMode.Default")
-        fun s06_fastMapsToFast() {
+        @DisplayName("S06 — DEFAULT maps to ChatResponseMode.Default")
+        fun s06_defaultMapsToDefault() {
             val result =
                 ChatResponseModeMapper.fromSelection(
-                    selectedMode = ChatModeUi.FAST,
-                    override = null,
-                )
-
-            assertEquals(ChatResponseMode.Default, result)
-        }
-
-        @Test
-        @DisplayName("S06 — THINKING maps to ChatResponseMode.Default")
-        fun s06_thinkingMapsToThinking() {
-            val result =
-                ChatResponseModeMapper.fromSelection(
-                    selectedMode = ChatModeUi.THINKING,
+                    selectedMode = ChatModeUi.DEFAULT,
                     override = null,
                 )
 

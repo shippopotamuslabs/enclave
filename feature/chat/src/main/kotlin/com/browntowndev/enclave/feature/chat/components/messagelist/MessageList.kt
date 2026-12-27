@@ -54,7 +54,7 @@ fun MessageList(
     isPausedTts: Boolean = false,
     isPreview: Boolean = false,
     isChatModelConfigured: Boolean = true,
-    chatMode: ChatModeUi = ChatModeUi.FAST,
+    chatMode: ChatModeUi = ChatModeUi.DEFAULT,
     onEditMessage: (String) -> Unit = { _: String -> },
     onPlayAudio: (String) -> Unit = {},
     onPauseAudio: () -> Unit = {},

@@ -161,7 +161,7 @@ class ChatViewModelSendHappyPathTest {
             val collectJob = backgroundScope.launch { viewModel.uiState.collect { } }
             runCurrent()
 
-            viewModel.onModeChange(ChatModeUi.THINKING)
+            viewModel.onModeChange(ChatModeUi.DEFAULT)
             runCurrent()
             viewModel.onInputChange("Hello crew")
             viewModel.onSendMessage()

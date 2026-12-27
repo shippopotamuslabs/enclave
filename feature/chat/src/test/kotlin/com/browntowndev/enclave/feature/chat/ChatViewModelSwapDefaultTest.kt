@@ -325,7 +325,7 @@ class ChatViewModelSwapDefaultTest {
             runCurrent()
             assertTrue(viewModel.uiState.value.pendingSwapDefaultPrompt != null)
 
-            viewModel.onModeChange(ChatModeUi.FAST)
+            viewModel.onModeChange(ChatModeUi.DEFAULT)
             runCurrent()
 
             assertNull(viewModel.uiState.value.pendingSwapDefaultPrompt)

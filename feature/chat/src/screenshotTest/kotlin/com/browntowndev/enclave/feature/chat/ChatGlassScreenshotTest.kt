@@ -114,7 +114,7 @@ private fun ChatGlassScene(useHost: Boolean) {
             )
             Column(modifier = Modifier.fillMaxSize()) {
                 ChatTopBar(
-                    selectedMode = ChatModeUi.FAST,
+                    selectedMode = ChatModeUi.DEFAULT,
                     selectedModeModelName = "Gemma 4 E4B",
                     onMenuClick = {},
                     onNewChatClick = {},

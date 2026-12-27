@@ -103,9 +103,7 @@ class ChatUiStateReducerOverrideTest {
             )
 
         assertFalse(result.uiState.modeModelNames.containsKey(ChatModeUi.OTHER))
-        assertEquals("Slot Fast Name", result.uiState.modeModelNames[ChatModeUi.FAST])
-        // ENC-654: the THINKING chip shows the same DEFAULT slot name.
-        assertEquals("Slot Fast Name", result.uiState.modeModelNames[ChatModeUi.THINKING])
+        assertEquals("Slot Fast Name", result.uiState.modeModelNames[ChatModeUi.DEFAULT])
         assertNull(result.uiState.modeModelNames[ChatModeUi.COUNCIL])
     }
 

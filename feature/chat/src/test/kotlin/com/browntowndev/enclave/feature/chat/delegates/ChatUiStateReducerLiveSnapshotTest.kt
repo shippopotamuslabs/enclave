@@ -229,7 +229,7 @@ class ChatUiStateReducerLiveSnapshotTest {
         ChatUiStateReducer.ReduceParams(
             settings = SettingsData(),
             inputText = "",
-            selectedMode = com.browntowndev.enclave.feature.chat.ChatModeUi.FAST,
+            selectedMode = com.browntowndev.enclave.feature.chat.ChatModeUi.DEFAULT,
             selectedImageUris = emptyList(),
             selectedFileName = null,
             speechState = SpeechState.Idle,

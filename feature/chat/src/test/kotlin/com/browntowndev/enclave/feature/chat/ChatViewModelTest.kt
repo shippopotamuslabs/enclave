@@ -1060,10 +1060,10 @@ class ChatViewModelTest {
         runTest {
             val uiSelectionRepository = FakeUiSelectionRepository()
             val vm = createChatViewModel(uiSelectionRepository = uiSelectionRepository)
-            vm.onModeChange(ChatModeUi.THINKING)
+            vm.onModeChange(ChatModeUi.DEFAULT)
             advanceUntilIdle()
 
-            // ENC-654: the THINKING chip persists the collapsed DEFAULT domain mode.
+            // ENC-1270: DEFAULT persists the DEFAULT domain mode.
             assertEquals(listOf(Mode.DEFAULT), uiSelectionRepository.setChatModeCalls)
         }
 }

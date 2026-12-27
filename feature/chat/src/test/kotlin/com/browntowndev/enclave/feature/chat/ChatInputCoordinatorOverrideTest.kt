@@ -58,8 +58,8 @@ class ChatInputCoordinatorOverrideTest {
         }
 
     @Test
-    @DisplayName("S09 — Override cleared on FAST mode selection")
-    fun s09_clearedOnFast() =
+    @DisplayName("S09 — Override cleared on DEFAULT mode selection")
+    fun s09_clearedOnDefault() =
         runTest {
             val override =
                 ChatModelOverride.Api(
@@ -70,28 +70,10 @@ class ChatInputCoordinatorOverrideTest {
             coordinator.onModeChange(ChatModeUi.OTHER)
             assertEquals(override, coordinator.selectedModelOverride.value)
 
-            coordinator.onModeChange(ChatModeUi.FAST)
+            coordinator.onModeChange(ChatModeUi.DEFAULT)
 
             assertNull(coordinator.selectedModelOverride.value)
-            assertEquals(ChatModeUi.FAST, coordinator.selectedMode.value)
-        }
-
-    @Test
-    @DisplayName("S10 — Override cleared on THINKING mode selection")
-    fun s10_clearedOnThinking() =
-        runTest {
-            val override =
-                ChatModelOverride.Api(
-                    configId = ApiModelConfigurationId("api-grok-beta"),
-                    displayName = "Grok Beta",
-                )
-            coordinator.onModelOverrideSelected(override)
-            coordinator.onModeChange(ChatModeUi.OTHER)
-
-            coordinator.onModeChange(ChatModeUi.THINKING)
-
-            assertNull(coordinator.selectedModelOverride.value)
-            assertEquals(ChatModeUi.THINKING, coordinator.selectedMode.value)
+            assertEquals(ChatModeUi.DEFAULT, coordinator.selectedMode.value)
         }
 
     @Test

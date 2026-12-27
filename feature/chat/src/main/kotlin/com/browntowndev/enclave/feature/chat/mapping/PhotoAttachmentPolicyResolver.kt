@@ -41,8 +41,8 @@ class PhotoAttachmentPolicyResolver
             modelOverride: ChatModelOverride?,
         ): ActiveModelConfiguration? =
             when (selectedMode) {
-                // ENC-654: both slot chips resolve the DEFAULT slot config.
-                ChatModeUi.FAST, ChatModeUi.THINKING ->
+                // ENC-1270: DEFAULT resolves the DEFAULT slot config.
+                ChatModeUi.DEFAULT ->
                     getActiveModelConfigurationUseCase.getActiveConfiguration(ModelType.DEFAULT)
                 ChatModeUi.COUNCIL -> null
                 ChatModeUi.OTHER ->
@@ -81,7 +81,7 @@ class PhotoAttachmentPolicyResolver
             apiVisionConfigured: Boolean,
         ): PhotoAttachmentPolicy =
             when (selectedMode) {
-                ChatModeUi.FAST, ChatModeUi.THINKING ->
+                ChatModeUi.DEFAULT ->
                     if (activeVisionCapable || apiVisionConfigured) {
                         enabledPolicy(maxItems)
                     } else {
