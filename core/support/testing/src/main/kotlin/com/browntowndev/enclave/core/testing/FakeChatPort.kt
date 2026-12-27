@@ -6,6 +6,7 @@ import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
+import com.browntowndev.enclave.domain.model.chat.MessageSnapshot
 import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
 import com.browntowndev.enclave.domain.model.chat.Role
@@ -283,6 +284,19 @@ class FakeChatPort(
                 webSearchSources = webSearchSources,
             )
         }
+    }
+
+    /** Every [persistTurnMessages] call (whole-turn terminal writes), in call order (ENC-1194). */
+    val persistTurnMessagesCalls = mutableListOf<List<MessageSnapshot>>()
+
+    /** When set, [persistTurnMessages] records the call then throws this (ENC-1194). */
+    var persistTurnMessagesFailure: Throwable? = null
+
+    override suspend fun persistTurnMessages(
+        messages: List<MessageSnapshot>,
+    ) {
+        persistTurnMessagesCalls += messages
+        persistTurnMessagesFailure?.let { throw it }
     }
 
     override suspend fun updateArtifactExportPreference(artifactId: String, format: MimeType) = Unit
