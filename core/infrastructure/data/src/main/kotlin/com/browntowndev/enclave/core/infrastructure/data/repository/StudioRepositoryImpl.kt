@@ -55,7 +55,7 @@ class StudioRepositoryImpl
         private val activeGenerationPersistence: ActiveStudioGenerationPersistence,
         private val mediaStore: EncryptedMediaFileStore,
         @param:ApplicationContext private val context: Context,
-        private val generateLibraryPreview: GenerateLibraryPreviewUseCase? = null,
+        private val generateLibraryPreview: GenerateLibraryPreviewUseCase,
     ) : StudioPort {
         // ENC-780: sanctioned per the rule's contract record - singleton repository owns its scope for its lifetime.
         private val repositoryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

@@ -26,13 +26,19 @@ class ChatRepositoryImplArtifactPersistTest {
     private lateinit var database: FakeEnclaveDatabase
     private lateinit var libraryItemDao: LibraryItemDao
     private lateinit var repository: ChatRepositoryImpl
+    private val previewPort = com.browntowndev.enclave.core.testing.FakeLibraryPreviewPort()
 
     @BeforeEach
     fun setup() =
         runTest {
             database = FakeEnclaveDatabase()
             libraryItemDao = database.libraryItemDao()
-            repository = database.chatRepositoryImpl(RecordingCloudSyncTrigger())
+            repository =
+                database.chatRepositoryImpl(
+                    RecordingCloudSyncTrigger(),
+                    generateLibraryPreview =
+                        com.browntowndev.enclave.application.usecase.library.GenerateLibraryPreviewUseCase(previewPort),
+                )
 
             // Parent chat + message rows required by the documents table's foreign key.
             val chatId = ChatId("chat-artifact")
@@ -49,6 +55,31 @@ class ChatRepositoryImplArtifactPersistTest {
                     createdAt = 1000L,
                 ),
             )
+        }
+
+    @Test
+    fun `persist generates ingest preview for artifact`() =
+        runTest {
+            repository.persistAllMessageData(
+                messageId = MessageId("msg-artifact-1"),
+                modelType = ModelType.DEFAULT,
+                thinkingStartTime = 0L,
+                thinkingEndTime = 0L,
+                thinkingDuration = null,
+                thinkingRaw = null,
+                content = "assistant",
+                messageState = MessageState.COMPLETE,
+                pipelineStep = null,
+                webSearchSources = emptyList(),
+                artifacts = listOf(ArtifactGenerationRequest(artifactId = "doc-preview", title = "Report", content = "{}")),
+                generatedMediaUris = emptyList(),
+                generatedMediaAssetIds = emptyList(),
+                generatedMediaTypes = emptyList(),
+                generatedMediaPrompts = emptyList(),
+                transcriptSegments = emptyList(),
+            )
+
+            assertEquals(listOf("doc-preview"), previewPort.requests.map { request -> request.item.id })
         }
 
     @Test

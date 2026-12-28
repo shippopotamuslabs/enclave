@@ -57,6 +57,26 @@ class LibraryPreviewPolicyTest {
     }
 
     @Test
+    fun kindFor_andBadge_areLocaleIndependent() {
+        val previous = java.util.Locale.getDefault()
+        try {
+            java.util.Locale.setDefault(java.util.Locale.forLanguageTag("tr"))
+            assertEquals(LibraryPreviewKind.IMAGE_THUMBNAIL, LibraryPreviewPolicy.kindFor("IMAGE/PNG", false))
+            assertEquals("PDF", LibraryPreviewPolicy.badgeLabelFor("APPLICATION/PDF"))
+        } finally {
+            java.util.Locale.setDefault(previous)
+        }
+    }
+
+    @Test
+    fun excerptFromText_neverSplitsSurrogatePair() {
+        val text = "a".repeat(LibraryPreviewPolicy.MAX_EXCERPT_CHARS - 1) + "\uD83D\uDE00" + " tail"
+        val excerpt = LibraryPreviewPolicy.excerptFromText(text)
+        assertTrue(excerpt != null && excerpt.length <= LibraryPreviewPolicy.MAX_EXCERPT_CHARS)
+        assertTrue(excerpt != null && !excerpt.last().isHighSurrogate())
+    }
+
+    @Test
     fun excerptFromText_collapsesWhitespaceAndStripsMarkdown() {
         val excerpt =
             LibraryPreviewPolicy.excerptFromText(

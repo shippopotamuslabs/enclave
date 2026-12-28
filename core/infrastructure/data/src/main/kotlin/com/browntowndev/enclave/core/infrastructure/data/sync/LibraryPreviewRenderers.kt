@@ -4,10 +4,13 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Matrix
 import android.graphics.pdf.PdfRenderer
 import android.media.MediaMetadataRetriever
 import android.os.ParcelFileDescriptor
 import android.view.View
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import kotlinx.coroutines.CompletableDeferred
@@ -29,26 +32,35 @@ private const val HTML_SNAPSHOT_TIMEOUT_MS: Long = 5_000L
 
 private const val HTML_SNAPSHOT_SETTLE_MS: Long = 250L
 
-/**
- * Decrypted staging file for renderers that need a real file (PDFium,
- * MediaMetadataRetriever). Lives in the app cache dir and is deleted by the
- * caller in a finally block; the stored preview and primary stay encrypted.
- */
-internal fun writePreviewStagingFile(
-    cacheDir: File,
-    prefix: String,
-    bytes: ByteArray,
-): File {
-    val stagingDir = File(cacheDir, "library-preview-staging").apply { mkdirs() }
-    val file = File(stagingDir, "$prefix-${java.util.UUID.randomUUID()}.bin")
-    file.writeBytes(bytes)
-    return file
+/** Decodes an image at preview resolution and re-encodes a PNG. Null when undecodable. */
+internal fun decodeImagePreviewPng(bytes: ByteArray): ByteArray? {
+    val bounds =
+        BitmapFactory.Options().apply {
+            inJustDecodeBounds = true
+        }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    val options =
+        BitmapFactory.Options().apply {
+            inSampleSize = sampleSizeFor(bounds.outWidth, bounds.outHeight)
+        }
+    val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return null
+    return bitmapToPng(scaleDown(decoded))
 }
 
-/** Decodes an image and re-encodes a downscaled PNG preview. Null when undecodable. */
-internal fun decodeImagePreviewPng(bytes: ByteArray): ByteArray? {
-    val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
-    return bitmapToPng(scaleDown(decoded))
+private fun sampleSizeFor(
+    width: Int,
+    height: Int,
+): Int {
+    var sampleSize = 1
+    var sampledWidth = width
+    var sampledHeight = height
+    while (maxOf(sampledWidth, sampledHeight) > PREVIEW_MAX_DIMENSION_PX * 2) {
+        sampleSize *= 2
+        sampledWidth /= 2
+        sampledHeight /= 2
+    }
+    return sampleSize
 }
 
 /** Extracts the first video frame as a PNG preview. Null when no frame decodes. */
@@ -80,19 +92,34 @@ internal fun pdfPagePreviewPng(
         parcelFile = ParcelFileDescriptor.open(stagingFile, ParcelFileDescriptor.MODE_READ_ONLY)
         val renderer = PdfRenderer(parcelFile)
         try {
-            if (renderer.pageCount < 1) return null
-            renderer.openPage(0).use { page ->
-                val pageBitmap =
-                    Bitmap.createBitmap(page.width.coerceAtLeast(1), page.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
-                page.render(pageBitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                bitmapToPng(scaleDown(pageBitmap))
-            }
+            renderFirstPdfPage(renderer)
         } finally {
             renderer.close()
         }
     } finally {
         parcelFile?.close()
         stagingFile.delete()
+    }
+}
+
+private fun renderFirstPdfPage(renderer: PdfRenderer): ByteArray? {
+    if (renderer.pageCount < 1) return null
+    return renderer.openPage(0).use { page ->
+        val scale =
+            minOf(
+                PREVIEW_MAX_DIMENSION_PX.toFloat() / page.width.coerceAtLeast(1).toFloat(),
+                PREVIEW_MAX_DIMENSION_PX.toFloat() / page.height.coerceAtLeast(1).toFloat(),
+                1f,
+            )
+        val pageBitmap =
+            Bitmap.createBitmap(
+                (page.width * scale).toInt().coerceAtLeast(1),
+                (page.height * scale).toInt().coerceAtLeast(1),
+                Bitmap.Config.ARGB_8888,
+            )
+        val matrix = Matrix().apply { setScale(scale, scale) }
+        page.render(pageBitmap, null, matrix, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+        bitmapToPng(pageBitmap)
     }
 }
 
@@ -108,6 +135,8 @@ internal suspend fun htmlSnapshotPreviewPng(
         val webView = WebView(context)
         try {
             webView.settings.javaScriptEnabled = true
+            webView.settings.allowFileAccess = false
+            webView.settings.allowContentAccess = false
             val finished = CompletableDeferred<Unit>()
             webView.webViewClient =
                 object : WebViewClient() {
@@ -116,6 +145,20 @@ internal suspend fun htmlSnapshotPreviewPng(
                         url: String?,
                     ) {
                         finished.complete(Unit)
+                    }
+
+                    override fun shouldOverrideUrlLoading(
+                        view: WebView?,
+                        request: WebResourceRequest?,
+                    ): Boolean = true
+
+                    override fun shouldInterceptRequest(
+                        view: WebView?,
+                        request: WebResourceRequest?,
+                    ): WebResourceResponse? {
+                        val scheme = request?.url?.scheme
+                        if (scheme == "data" || scheme == "blob") return null
+                        return WebResourceResponse("text/plain", "UTF-8", ByteArray(0).inputStream())
                     }
                 }
             webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)

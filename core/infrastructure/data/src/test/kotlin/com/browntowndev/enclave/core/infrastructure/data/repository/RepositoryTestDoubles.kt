@@ -176,6 +176,10 @@ fun EnclaveDatabase.chatRepositoryImpl(
         com.browntowndev.enclave.core.testing.FakeTransactionProvider(),
     activeChatTurnSnapshotPort: com.browntowndev.enclave.application.port.inference.ActiveChatTurnSnapshotPort =
         com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort(),
+    generateLibraryPreview: com.browntowndev.enclave.application.usecase.library.GenerateLibraryPreviewUseCase =
+        com.browntowndev.enclave.application.usecase.library.GenerateLibraryPreviewUseCase(
+            com.browntowndev.enclave.core.testing.FakeLibraryPreviewPort(),
+        ),
 ): ChatRepositoryImpl =
     ChatRepositoryImpl(
         syncTrigger = syncTrigger,
@@ -192,6 +196,7 @@ fun EnclaveDatabase.chatRepositoryImpl(
         healer = testSensitiveSelfHealer(FakeLocalDataEncryptionService()),
         readRepairApplier = realReadRepairApplier(),
         activeChatTurnSnapshotPort = activeChatTurnSnapshotPort,
+        generateLibraryPreview = generateLibraryPreview,
     )
 
 /** Real [SensitiveRoomReadRepairApplier] wired over the database's real DAOs. */

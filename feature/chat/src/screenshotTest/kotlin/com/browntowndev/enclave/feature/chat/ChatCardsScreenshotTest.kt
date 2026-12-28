@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -226,6 +227,10 @@ private fun ChatArtifactCardPreviewsSample() {
 @Composable
 private fun rememberPreviewImageLoader() {
     val context = LocalContext.current
+    val previousLoader = remember(context) { SingletonImageLoader.get(context) }
+    DisposableEffect(context, previousLoader) {
+        onDispose { SingletonImageLoader.setUnsafe(previousLoader) }
+    }
     remember(context) {
         SingletonImageLoader.setUnsafe(
             ImageLoader

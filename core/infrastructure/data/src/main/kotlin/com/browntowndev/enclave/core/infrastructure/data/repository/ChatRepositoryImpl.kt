@@ -66,7 +66,7 @@ class ChatRepositoryImpl
         private val readRepairApplier: SensitiveRoomReadRepairApplier,
         private val activeChatTurnSnapshotPort: ActiveChatTurnSnapshotPort,
         private val loggingPort: LoggingPort = NoOpLoggingPort,
-        private val generateLibraryPreview: com.browntowndev.enclave.application.usecase.library.GenerateLibraryPreviewUseCase? = null,
+        private val generateLibraryPreview: com.browntowndev.enclave.application.usecase.library.GenerateLibraryPreviewUseCase,
     ) : ChatPort {
         private val readDelegate =
             ChatRepositoryImplReadDelegate(

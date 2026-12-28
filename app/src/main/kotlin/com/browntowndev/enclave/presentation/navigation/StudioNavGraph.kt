@@ -226,6 +226,9 @@ private fun LibraryDetailRoute(
         }
     val libraryViewModel = hiltViewModel<LibraryViewModel>(libraryBackStackEntry)
     val libraryUiState by libraryViewModel.uiState.collectAsStateWithLifecycle()
+    LaunchedEffect(assetId) {
+        libraryViewModel.loadDetailPreview(assetId)
+    }
 
     FullscreenMediaSaveRoute(
         onShowSnackbar = { msg, act -> actions.onShowSnackbar(msg, act, null) },
@@ -235,6 +238,7 @@ private fun LibraryDetailRoute(
             assetId = assetId,
             albums = libraryUiState.albums,
             hasImageToVideoModel = libraryUiState.hasImageToVideoModel,
+            documentPreview = libraryUiState.detailPreview,
             onNavigateBack = actions.onNavigateBack,
             onShareMedia = libraryViewModel::shareSingleMedia,
             onSendToStudio = actions.onSendToStudioFromLibrary,

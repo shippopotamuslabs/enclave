@@ -54,6 +54,7 @@ class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
     private val libraryItemSyncDao = FakeLibraryItemSyncDao()
     private val libraryFolderDao = FakeLibraryFolderDao(callLog)
     private lateinit var syncTrigger: RecordingCloudSyncTrigger
+    private val previewPort = com.browntowndev.enclave.core.testing.FakeLibraryPreviewPort()
     private val transactionProvider = FakeTransactionProvider()
     private lateinit var context: Context
 
@@ -93,6 +94,7 @@ class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
                 activeGenerationPersistence = activeGenerationPersistence,
                 mediaStore = unlockedStore(),
                 context = context,
+                generateLibraryPreview = com.browntowndev.enclave.application.usecase.library.GenerateLibraryPreviewUseCase(previewPort),
             )
     }
 
@@ -269,6 +271,13 @@ class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
         }
 
     @Test
+    fun `saveMedia generates ingest preview`() =
+        runTest {
+            val asset = repository.saveMedia("preview bytes".toByteArray(), "prompt", "IMAGE", albumId = null)
+
+            assertTrue(previewPort.requests.map { request -> request.item.id }.contains(asset.id))
+        }
+
     fun `saveMedia with bytes saves directly to files dir`() =
         runTest {
             val bytes = "new image".toByteArray()
@@ -460,6 +469,7 @@ class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
             activeGenerationPersistence = activeGenerationPersistence,
             mediaStore = lockedStore(),
             context = context,
+            generateLibraryPreview = com.browntowndev.enclave.application.usecase.library.GenerateLibraryPreviewUseCase(previewPort),
         )
 
     @Test

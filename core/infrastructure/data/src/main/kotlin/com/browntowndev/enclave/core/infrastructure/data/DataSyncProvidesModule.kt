@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data
 
+import android.content.Context
+
 import com.browntowndev.enclave.application.port.cloud.CloudStoragePort
 import com.browntowndev.enclave.application.port.inference.EmbeddingRegenerationEnqueuePort
 import com.browntowndev.enclave.application.port.inference.EmbeddingRegenerationStorePort
@@ -11,13 +13,22 @@ import com.browntowndev.enclave.application.port.repository.MessageFileCloudSync
 import com.browntowndev.enclave.core.infrastructure.data.sync.EmbeddingRegenerationEnqueueAdapter
 import com.browntowndev.enclave.core.infrastructure.data.sync.EmbeddingRegenerationStoreAdapter
 import com.browntowndev.enclave.core.infrastructure.data.sync.FirebaseCloudStorageAdapter
+import com.browntowndev.enclave.core.docgen.generatePdf
 import com.browntowndev.enclave.core.infrastructure.data.sync.LibraryBlobDownloadSyncAdapter
 import com.browntowndev.enclave.core.infrastructure.data.sync.LibraryBlobUploadSyncAdapter
 import com.browntowndev.enclave.core.infrastructure.data.sync.LibraryPreviewAdapter
+import com.browntowndev.enclave.core.infrastructure.data.sync.LibraryPreviewRenderers
+import com.browntowndev.enclave.core.infrastructure.data.sync.decodeImagePreviewPng
+import com.browntowndev.enclave.core.infrastructure.data.sync.htmlSnapshotPreviewPng
+import com.browntowndev.enclave.core.infrastructure.data.sync.pdfPagePreviewPng
+import com.browntowndev.enclave.core.infrastructure.data.sync.videoFramePreviewPng
 import com.browntowndev.enclave.core.infrastructure.data.sync.MessageFileCloudSyncAdapter
 import dagger.Module
 import dagger.Provides
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.InstallIn
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 
@@ -42,6 +53,25 @@ object DataSyncProvidesModule {
     @Provides
     @Singleton
     fun provideLibraryPreviewPort(adapter: LibraryPreviewAdapter): LibraryPreviewPort = adapter
+
+    @Provides
+    @Singleton
+    fun provideLibraryPreviewRenderers(
+        @ApplicationContext context: Context,
+    ): LibraryPreviewRenderers {
+        val pdfPage: (ByteArray) -> ByteArray? = { bytes -> pdfPagePreviewPng(context.cacheDir, bytes) }
+        return LibraryPreviewRenderers(
+            imagePreview = ::decodeImagePreviewPng,
+            videoFrame = { bytes -> videoFramePreviewPng(context.cacheDir, bytes) },
+            pdfPage = pdfPage,
+            htmlSnapshot = { html -> htmlSnapshotPreviewPng(context, html) },
+            documentJson = { documentJson ->
+                withContext(Dispatchers.IO) {
+                    pdfPage(generatePdf(documentJson))
+                }
+            },
+        )
+    }
 
     @Provides
     @Singleton

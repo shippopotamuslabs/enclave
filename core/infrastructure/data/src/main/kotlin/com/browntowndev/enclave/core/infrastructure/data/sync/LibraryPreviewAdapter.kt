@@ -1,11 +1,10 @@
 package com.browntowndev.enclave.core.infrastructure.data.sync
 
 import android.content.Context
-import com.browntowndev.enclave.application.port.repository.LibraryCloudSyncPort
+import com.browntowndev.enclave.application.port.sync.LibraryBlobDownloadSyncPort
 import com.browntowndev.enclave.application.port.repository.LibraryPreviewOutcome
 import com.browntowndev.enclave.application.port.repository.LibraryPreviewPort
 import com.browntowndev.enclave.application.port.repository.LibraryPreviewRequest
-import com.browntowndev.enclave.core.docgen.generatePdf
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemSyncDao
 import com.browntowndev.enclave.core.infrastructure.data.security.EncryptedMediaFileStore
 import com.browntowndev.enclave.core.infrastructure.data.security.LibraryLegacyAadRegistry
@@ -20,14 +19,26 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
+ * Immutable per-kind preview renderers (ENC-1089). Production instances come
+ * from `DataSyncProvidesModule`; tests inject fakes through the constructor.
+ * Each renderer returns PNG bytes, or null when the content cannot render.
+ */
+class LibraryPreviewRenderers(
+    val imagePreview: (ByteArray) -> ByteArray?,
+    val videoFrame: (ByteArray) -> ByteArray?,
+    val pdfPage: (ByteArray) -> ByteArray?,
+    val htmlSnapshot: suspend (String) -> ByteArray?,
+    val documentJson: suspend (String) -> ByteArray?,
+)
+
+/**
  * [LibraryPreviewPort] adapter (ENC-1089): the one preview-production entry
  * point. Reads the decrypted primary bytes, renders per
- * [LibraryPreviewPolicy], stores the PNG through [LibraryCloudSyncPort] (same
+ * [LibraryPreviewPolicy], stores the PNG through [LibraryBlobDownloadSyncPort] (same
  * encrypted `library_previews/` home cloud downloads use), or stores a text
  * excerpt. Locked, missing, and corrupt content yields
  * [LibraryPreviewOutcome.TypeTile]; this adapter never throws for content
@@ -35,35 +46,18 @@ import javax.inject.Singleton
  */
 @Singleton
 class LibraryPreviewAdapter
+    // ENC-943 (LongParameterList, 7 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    @Suppress("LongParameterList")
     @Inject
     constructor(
         @ApplicationContext private val context: Context,
         private val mediaStore: EncryptedMediaFileStore,
-        private val cloudSyncPort: LibraryCloudSyncPort,
+        private val cloudSyncPort: LibraryBlobDownloadSyncPort,
         private val libraryItemSyncDao: LibraryItemSyncDao,
         private val healer: SensitivePersistenceSelfHealer,
         private val loggingPort: LoggingPort,
+        private val renderers: LibraryPreviewRenderers,
     ) : LibraryPreviewPort {
-        // Renderer seams: production defaults are the Android renderers in
-        // LibraryPreviewRenderers.kt; unit tests substitute fakes.
-        internal var imagePreviewRenderer: (ByteArray) -> ByteArray? = ::decodeImagePreviewPng
-
-        internal var videoFrameRenderer: (ByteArray) -> ByteArray? = { bytes ->
-            videoFramePreviewPng(context.cacheDir, bytes)
-        }
-
-        internal var pdfPageRenderer: (ByteArray) -> ByteArray? = { bytes ->
-            pdfPagePreviewPng(context.cacheDir, bytes)
-        }
-
-        internal var htmlSnapshotRenderer: suspend (String) -> ByteArray? = { html ->
-            htmlSnapshotPreviewPng(context, html)
-        }
-
-        internal var documentJsonRenderer: suspend (String) -> ByteArray? = { documentJson ->
-            renderDocumentJsonPreview(documentJson)
-        }
-
         override suspend fun generatePreview(request: LibraryPreviewRequest): LibraryPreviewOutcome =
             try {
                 produce(request)
@@ -89,16 +83,22 @@ class LibraryPreviewAdapter
             val item = request.item
             val documentJson = item.documentJson
             if (item.localUri.isBlank() && !documentJson.isNullOrBlank()) {
-                return documentJsonRenderer(documentJson)
+                return renderers.documentJson(documentJson)
             }
             if (kind == LibraryPreviewKind.TEXT_EXCERPT || kind == LibraryPreviewKind.TYPE_TILE) return null
             val sourceBytes = request.sidecarPreviewBytes ?: readLocalBytes(item.localUri) ?: return null
             return when (kind) {
-                LibraryPreviewKind.IMAGE_THUMBNAIL -> imagePreviewRenderer(sourceBytes)
-                LibraryPreviewKind.VIDEO_FRAME -> videoFrameRenderer(sourceBytes)
-                LibraryPreviewKind.PDF_PAGE -> pdfPageRenderer(sourceBytes)
-                LibraryPreviewKind.HTML_SNAPSHOT -> htmlSnapshotRenderer(sourceBytes.toString(Charsets.UTF_8))
-                LibraryPreviewKind.TEXT_EXCERPT, LibraryPreviewKind.TYPE_TILE -> null
+                LibraryPreviewKind.IMAGE_THUMBNAIL ->
+                    withContext(Dispatchers.IO) { renderers.imagePreview(sourceBytes) }
+
+                LibraryPreviewKind.VIDEO_FRAME ->
+                    withContext(Dispatchers.IO) { renderers.videoFrame(sourceBytes) }
+
+                LibraryPreviewKind.PDF_PAGE ->
+                    withContext(Dispatchers.IO) { renderers.pdfPage(sourceBytes) }
+
+                LibraryPreviewKind.HTML_SNAPSHOT -> renderers.htmlSnapshot(sourceBytes.toString(Charsets.UTF_8))
+                else -> null
             }
         }
 
@@ -131,16 +131,7 @@ class LibraryPreviewAdapter
             libraryItemSyncDao.updateExtractedText(itemId, encrypted)
         }
 
-        private fun previewUriFor(itemId: String): String {
-            val targetFile = File(File(context.filesDir, LIBRARY_PREVIEWS_DIR), "library_preview_$itemId.png")
-            return "file://${targetFile.absolutePath}"
-        }
-
-        private suspend fun renderDocumentJsonPreview(documentJson: String): ByteArray? =
-            withContext(Dispatchers.IO) {
-                val pdfBytes = generatePdf(documentJson)
-                pdfPageRenderer(pdfBytes)
-            }
+        private fun previewUriFor(itemId: String): String = "file://${libraryPreviewFile(context.filesDir, itemId).absolutePath}"
 
         private companion object {
             const val TAG: String = "LibraryPreviewAdapter"

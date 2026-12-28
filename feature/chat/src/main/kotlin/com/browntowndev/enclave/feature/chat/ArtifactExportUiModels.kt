@@ -31,25 +31,20 @@ data class ArtifactCardUiModel(
 )
 
 fun ArtifactGenerationRequest.toArtifactCardUiModel(): ArtifactCardUiModel {
-    val resolvedMimeType = mimeType ?: LibraryMimeResolver.mimeTypeForArtifactFormat(targetFormat)
-    val badgeLabel = LibraryPreviewPolicy.badgeLabelFor(resolvedMimeType)
-    return ArtifactCardUiModel(
-        artifactId = artifactId,
-        title = title,
-        documentJson = content,
-        badgeLabel = badgeLabel,
-        subtitle =
-            if (previewUri != null || extractedText != null) {
-                "$badgeLabel • Library"
-            } else {
-                "$badgeLabel • Generated"
-            },
-        ctaLabel = "Open in Library",
-        libraryItemId = artifactId,
-        previewUri = previewUri,
-        mimeType = resolvedMimeType,
-        excerpt = extractedText,
-        previewIcon = libraryPreviewTileIconFor(resolvedMimeType),
+    val stored = storedPreview
+    val resolvedMimeType = stored?.mimeType ?: LibraryMimeResolver.mimeTypeForArtifactFormat(targetFormat)
+    return artifactCardUiModel(
+        ArtifactCardFields(
+            artifactId = artifactId,
+            title = title,
+            documentJson = content,
+            mimeType = resolvedMimeType,
+            previewUri = stored?.previewUri,
+            excerpt = stored?.extractedText,
+            // Only a row read back from a persisted LibraryItem deep-links; live
+            // generation rows keep the export wizard flow.
+            libraryItemId = if (stored != null) artifactId else null,
+        ),
     )
 }
 
@@ -57,20 +52,44 @@ fun ArtifactGenerationRequest.toArtifactCardUiModel(): ArtifactCardUiModel {
  * Library file card (ENC-1089): the same card the chat artifact uses renders a
  * [LibraryItem] directly, so docgen artifacts and CAC files share one surface.
  */
-fun LibraryItem.toArtifactCardUiModel(): ArtifactCardUiModel {
-    val badgeLabel = LibraryPreviewPolicy.badgeLabelFor(mimeType)
+fun LibraryItem.toArtifactCardUiModel(): ArtifactCardUiModel =
+    artifactCardUiModel(
+        ArtifactCardFields(
+            artifactId = id,
+            title = title,
+            documentJson = documentJson.orEmpty(),
+            mimeType = mimeType,
+            previewUri = previewUri,
+            excerpt = extractedText,
+            libraryItemId = id,
+        ),
+    )
+
+private data class ArtifactCardFields(
+    val artifactId: String,
+    val title: String,
+    val documentJson: String,
+    val mimeType: String,
+    val previewUri: String?,
+    val excerpt: String?,
+    val libraryItemId: String?,
+)
+
+private fun artifactCardUiModel(fields: ArtifactCardFields): ArtifactCardUiModel {
+    val badgeLabel = LibraryPreviewPolicy.badgeLabelFor(fields.mimeType)
+    val inLibrary = fields.libraryItemId != null
     return ArtifactCardUiModel(
-        artifactId = id,
-        title = title,
-        documentJson = documentJson.orEmpty(),
+        artifactId = fields.artifactId,
+        title = fields.title,
+        documentJson = fields.documentJson,
         badgeLabel = badgeLabel,
-        subtitle = "$badgeLabel • Library",
-        ctaLabel = "Open in Library",
-        libraryItemId = id,
-        previewUri = previewUri,
-        mimeType = mimeType,
-        excerpt = extractedText,
-        previewIcon = libraryPreviewTileIconFor(mimeType),
+        subtitle = if (inLibrary) "$badgeLabel • Library" else "$badgeLabel • Generated",
+        ctaLabel = if (inLibrary) "Open in Library" else "Export",
+        libraryItemId = fields.libraryItemId,
+        previewUri = fields.previewUri,
+        mimeType = fields.mimeType,
+        excerpt = fields.excerpt,
+        previewIcon = libraryPreviewTileIconFor(fields.mimeType),
     )
 }
 

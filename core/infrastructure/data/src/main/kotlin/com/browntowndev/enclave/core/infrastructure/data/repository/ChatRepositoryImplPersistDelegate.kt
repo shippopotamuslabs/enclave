@@ -43,7 +43,7 @@ internal class ChatRepositoryImplPersistDelegate(
     private val messageInferenceTelemetryDao: MessageInferenceTelemetryDao,
     private val healer: SensitivePersistenceSelfHealer,
     private val triggerSync: () -> Unit,
-    private val generateLibraryPreview: GenerateLibraryPreviewUseCase? = null,
+    private val generateLibraryPreview: GenerateLibraryPreviewUseCase,
 ) {
     // ENC-943 (LongParameterList, 14 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
     @Suppress("LongParameterList")
@@ -115,6 +115,19 @@ internal class ChatRepositoryImplPersistDelegate(
                 },
         )
 
+    private suspend fun previousPreviewFields(artifactId: String): Pair<String?, String?>? {
+        val existing = libraryItemDao.getItemById(artifactId) ?: return null
+        val decrypted =
+            try {
+                SensitiveEntityFieldEncryptors.decrypt(existing, healer, null)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                return null
+            }
+        return decrypted.previewUri to decrypted.extractedText
+    }
+
     suspend fun documentEntityForPersist(
         messageId: MessageId,
         artifact: com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest,
@@ -126,6 +139,9 @@ internal class ChatRepositoryImplPersistDelegate(
             }
         }
         val now = System.currentTimeMillis()
+        // Carry the previously generated preview across a REPLACE reinsert so a
+        // regeneration failure cannot wipe a good asset (ENC-1089 review).
+        val previousPreview = previousPreviewFields(artifact.artifactId)
         return SensitiveEntityFieldEncryptors.encrypt(
             LibraryItemEntity(
                 id = artifact.artifactId,
@@ -141,6 +157,8 @@ internal class ChatRepositoryImplPersistDelegate(
                 author = null,
                 targetFormat = artifact.targetFormat,
                 pendingSync = 1,
+                previewUri = previousPreview?.first,
+                extractedText = previousPreview?.second,
                 updatedAt = now,
             ),
             healer,
@@ -250,13 +268,15 @@ internal class ChatRepositoryImplPersistDelegate(
     private suspend fun generatePreviewsForArtifacts(
         artifacts: List<com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest>,
     ) {
-        val generatePreview = generateLibraryPreview ?: return
         artifacts
             .filter { artifact -> artifact.content.isNotBlank() }
             .forEach { artifact ->
-                val entity = libraryItemDao.getItemById(artifact.artifactId) ?: return@forEach
-                val item = SensitiveEntityFieldEncryptors.decrypt(entity, healer, null).toDomain()
-                generatePreview(item)
+                generateLibraryPreviewForItemId(
+                    dao = libraryItemDao,
+                    healer = healer,
+                    generatePreview = generateLibraryPreview,
+                    itemId = artifact.artifactId,
+                )
             }
     }
 

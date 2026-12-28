@@ -16,7 +16,7 @@ enum class LibraryPreviewTileIcon {
 /** Maps a MIME type to its tile icon and badge label (presentation mapping, ENC-1089). */
 fun libraryPreviewTileIconFor(mimeType: String): LibraryPreviewTileIcon =
     when {
-        mimeType.lowercase().startsWith("audio/") -> LibraryPreviewTileIcon.AUDIO
+        mimeType.lowercase(java.util.Locale.ROOT).startsWith("audio/") -> LibraryPreviewTileIcon.AUDIO
         else ->
             when (LibraryPreviewPolicy.kindFor(mimeType, hasSidecarPreview = false)) {
                 LibraryPreviewKind.IMAGE_THUMBNAIL -> LibraryPreviewTileIcon.IMAGE

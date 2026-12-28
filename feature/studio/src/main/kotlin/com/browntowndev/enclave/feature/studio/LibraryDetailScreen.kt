@@ -26,7 +26,7 @@ import com.browntowndev.enclave.core.ui.component.sheet.CustomAnimationPromptPan
 import com.browntowndev.enclave.core.ui.component.sheet.MoveToAlbumBottomSheet
 
 // ENC-943 (LongParameterList, 12 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-@Suppress("LongParameterList")
+@Suppress("LongParameterList", "LongMethod")
 @Composable
 fun LibraryDetailScreen(
     albumId: String,
@@ -40,9 +40,10 @@ fun LibraryDetailScreen(
     onAddAlbum: (String) -> Unit,
     onSaveMedia: (StudioMediaUi) -> Unit,
     hasImageToVideoModel: Boolean = false,
+    documentPreview: LibraryDocumentPreviewUi? = null,
     modifier: Modifier = Modifier,
 ) {
-    val album = rememberLibraryAlbum(albums = albums, albumId = albumId)
+    val album = rememberLibraryAlbum(albums = albums, albumId = albumId, assetId = assetId)
     val assets = album?.items ?: emptyList()
     val initialIndex = rememberLibraryInitialIndex(assets = assets, assetId = assetId)
     var showCustomPromptInput by remember { mutableStateOf(false) }
@@ -58,8 +59,18 @@ fun LibraryDetailScreen(
     FullscreenMediaDetailScaffold(
         modifier = modifier,
         onClose = onNavigateBack,
-        hasContent = assets.isNotEmpty(),
+        hasContent = assets.isNotEmpty() || documentPreview != null,
     ) { padding ->
+        if (assets.isEmpty()) {
+            // Chat deep-link to a document (ENC-1089): static preview until
+            // the ENC-1088 interactive viewer lands.
+            documentPreview?.let { preview ->
+                LibraryDocumentPreviewContent(
+                    preview = preview,
+                    modifier = Modifier.padding(padding),
+                )
+            }
+        } else {
         val pagerState = rememberLibraryDetailPagerState(initialIndex = initialIndex, assets = assets)
 
         BackHandler(enabled = showCustomPromptInput) {
@@ -93,13 +104,14 @@ fun LibraryDetailScreen(
             },
         )
 
-        LibraryDetailMoveSheet(
-            moveAssetId = pendingMoveAssetId,
-            albums = albums,
-            onDismiss = { pendingMoveAssetId = null },
-            onMoveMedia = onMoveMedia,
-            onAddAlbum = onAddAlbum,
-        )
+            LibraryDetailMoveSheet(
+                moveAssetId = pendingMoveAssetId,
+                albums = albums,
+                onDismiss = { pendingMoveAssetId = null },
+                onMoveMedia = onMoveMedia,
+                onAddAlbum = onAddAlbum,
+            )
+        }
     }
 }
 
@@ -114,9 +126,12 @@ private class LibraryDetailCallbacks(
 private fun rememberLibraryAlbum(
     albums: List<LibraryAlbumUi>,
     albumId: String,
+    assetId: String,
 ): LibraryAlbumUi? =
-    remember(albums, albumId) {
+    remember(albums, albumId, assetId) {
+        // Chat deep-links carry no album (ENC-1089): resolve by asset instead.
         albums.find { it.id == albumId }
+            ?: albums.find { album -> album.items.any { item -> item.id == assetId } }
     }
 
 @Composable

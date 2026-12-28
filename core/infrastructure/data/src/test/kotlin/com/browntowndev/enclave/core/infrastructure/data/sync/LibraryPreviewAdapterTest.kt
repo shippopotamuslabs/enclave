@@ -36,7 +36,7 @@ class LibraryPreviewAdapterTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var context: Context
     private lateinit var database: EnclaveDatabase
     private lateinit var adapter: LibraryPreviewAdapter
-    private lateinit var cloudSyncAdapter: LibraryCloudSyncAdapter
+    private lateinit var cloudSyncAdapter: LibraryBlobDownloadSyncAdapter
     private lateinit var tempDir: File
 
     private val mediaStore = EncryptedMediaFileStore(FakeLocalDataEncryptionServiceCrypto())
@@ -50,22 +50,14 @@ class LibraryPreviewAdapterTest : InMemoryEnclaveDatabaseTest() {
         File(File(context.filesDir, LIBRARY_PREVIEWS_DIR), "").deleteOnExit()
         File(context.filesDir, LIBRARY_PREVIEWS_DIR).deleteRecursively()
         cloudSyncAdapter =
-            LibraryCloudSyncAdapter(
+            LibraryBlobDownloadSyncAdapter(
                 context = context,
                 libraryItemDao = database.libraryItemDao(),
                 libraryItemSyncDao = database.libraryItemSyncDao(),
                 mediaStore = mediaStore,
                 healer = healer,
             )
-        adapter =
-            LibraryPreviewAdapter(
-                context = context,
-                mediaStore = mediaStore,
-                cloudSyncPort = cloudSyncAdapter,
-                libraryItemSyncDao = database.libraryItemSyncDao(),
-                healer = healer,
-                loggingPort = FakeLoggingPort(),
-            )
+        adapter = adapterWith()
     }
 
     @Test
@@ -74,10 +66,10 @@ class LibraryPreviewAdapterTest : InMemoryEnclaveDatabaseTest() {
             val source = encryptedSourceFile("photo.png", byteArrayOf(9, 9, 9))
             insertRow(item(id = "img-1", mimeType = "image/png", localUri = "file://${source.absolutePath}"))
             var rendererInput: ByteArray? = null
-            adapter.imagePreviewRenderer = { bytes ->
+            adapter = adapterWith(imagePreview = { bytes ->
                 rendererInput = bytes
                 PNG_BYTES
-            }
+            })
 
             val outcome = adapter.generatePreview(LibraryPreviewRequest(domainItem(id = "img-1", mimeType = "image/png", localUri = "file://${source.absolutePath}")))
 
@@ -95,10 +87,10 @@ class LibraryPreviewAdapterTest : InMemoryEnclaveDatabaseTest() {
             val source = encryptedSourceFile("doc.pdf", byteArrayOf(7, 7))
             insertRow(item(id = "pdf-1", mimeType = "application/pdf", localUri = "file://${source.absolutePath}"))
             var rendererInput: ByteArray? = null
-            adapter.pdfPageRenderer = { bytes ->
+            adapter = adapterWith(pdfPage = { bytes ->
                 rendererInput = bytes
                 PNG_BYTES
-            }
+            })
 
             val outcome =
                 adapter.generatePreview(
@@ -116,10 +108,10 @@ class LibraryPreviewAdapterTest : InMemoryEnclaveDatabaseTest() {
             val source = encryptedSourceFile("page.html", html.toByteArray())
             insertRow(item(id = "html-1", mimeType = "text/html", localUri = "file://${source.absolutePath}"))
             var rendererInput: String? = null
-            adapter.htmlSnapshotRenderer = { text ->
+            adapter = adapterWith(htmlSnapshot = { text ->
                 rendererInput = text
                 PNG_BYTES
-            }
+            })
 
             val outcome =
                 adapter.generatePreview(
@@ -138,10 +130,10 @@ class LibraryPreviewAdapterTest : InMemoryEnclaveDatabaseTest() {
             insertRow(item(id = "docx-1", mimeType = docxMime, localUri = "file://${primary.absolutePath}"))
             val sidecar = byteArrayOf(5, 5, 5, 5)
             var rendererInput: ByteArray? = null
-            adapter.pdfPageRenderer = { bytes ->
+            adapter = adapterWith(pdfPage = { bytes ->
                 rendererInput = bytes
                 PNG_BYTES
-            }
+            })
 
             val outcome =
                 adapter.generatePreview(
@@ -194,10 +186,10 @@ class LibraryPreviewAdapterTest : InMemoryEnclaveDatabaseTest() {
         runTest {
             insertRow(item(id = "docgen-1", mimeType = "application/pdf", localUri = ""))
             var rendererInput: String? = null
-            adapter.documentJsonRenderer = { json ->
+            adapter = adapterWith(documentJson = { json ->
                 rendererInput = json
                 PNG_BYTES
-            }
+            })
 
             val outcome =
                 adapter.generatePreview(
@@ -230,7 +222,7 @@ class LibraryPreviewAdapterTest : InMemoryEnclaveDatabaseTest() {
         runTest {
             val source = encryptedSourceFile("broken.png", byteArrayOf(3))
             insertRow(item(id = "img-bad", mimeType = "image/png", localUri = "file://${source.absolutePath}"))
-            adapter.imagePreviewRenderer = { null }
+            adapter = adapterWith(imagePreview = { null })
 
             val outcome =
                 adapter.generatePreview(
@@ -240,6 +232,31 @@ class LibraryPreviewAdapterTest : InMemoryEnclaveDatabaseTest() {
             assertEquals(LibraryPreviewOutcome.TypeTile, outcome)
             assertNull(decryptedRow("img-bad").previewUri)
         }
+
+
+    private fun adapterWith(
+        imagePreview: (ByteArray) -> ByteArray? = { PNG_BYTES },
+        videoFrame: (ByteArray) -> ByteArray? = { PNG_BYTES },
+        pdfPage: (ByteArray) -> ByteArray? = { PNG_BYTES },
+        htmlSnapshot: suspend (String) -> ByteArray? = { PNG_BYTES },
+        documentJson: suspend (String) -> ByteArray? = { PNG_BYTES },
+    ): LibraryPreviewAdapter =
+        LibraryPreviewAdapter(
+            context = context,
+            mediaStore = mediaStore,
+            cloudSyncPort = cloudSyncAdapter,
+            libraryItemSyncDao = database.libraryItemSyncDao(),
+            healer = healer,
+            loggingPort = FakeLoggingPort(),
+            renderers =
+                LibraryPreviewRenderers(
+                    imagePreview = imagePreview,
+                    videoFrame = videoFrame,
+                    pdfPage = pdfPage,
+                    htmlSnapshot = htmlSnapshot,
+                    documentJson = documentJson,
+                ),
+        )
 
     private fun encryptedSourceFile(
         name: String,

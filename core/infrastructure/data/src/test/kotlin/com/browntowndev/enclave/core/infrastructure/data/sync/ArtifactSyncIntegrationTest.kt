@@ -186,6 +186,7 @@ class ArtifactSyncIntegrationTest {
                 healer = testSensitiveSelfHealer(FakeLocalDataEncryptionService(), FakeLoggingPort()),
                 readRepairApplier = readRepairApplier(),
                 activeChatTurnSnapshotPort = com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort(),
+                generateLibraryPreview = com.browntowndev.enclave.application.usecase.library.GenerateLibraryPreviewUseCase(com.browntowndev.enclave.core.testing.FakeLibraryPreviewPort()),
             )
 
         dataSource =

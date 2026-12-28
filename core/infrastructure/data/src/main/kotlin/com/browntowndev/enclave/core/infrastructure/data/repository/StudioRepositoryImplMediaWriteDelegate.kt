@@ -28,7 +28,7 @@ internal class StudioRepositoryImplMediaWriteDelegate(
     private val getMediaById: suspend (String) -> StudioMediaAsset?,
     private val localPath: (String) -> String,
     private val triggerSync: () -> Unit,
-    private val generateLibraryPreview: GenerateLibraryPreviewUseCase? = null,
+    private val generateLibraryPreview: GenerateLibraryPreviewUseCase,
 ) {
     suspend fun saveMedia(
         localUri: String,
@@ -83,10 +83,12 @@ internal class StudioRepositoryImplMediaWriteDelegate(
 
     /** Ingest preview (ENC-1089) for a just-written media row; best-effort. */
     private suspend fun generatePreviewFor(itemId: String) {
-        val generatePreview = generateLibraryPreview ?: return
-        val entity = libraryItemDao.getItemById(itemId) ?: return
-        val item = SensitiveEntityFieldEncryptors.decrypt(entity, healer, null).toDomain()
-        generatePreview(item)
+        generateLibraryPreviewForItemId(
+            dao = libraryItemDao,
+            healer = healer,
+            generatePreview = generateLibraryPreview,
+            itemId = itemId,
+        )
     }
 
     suspend fun saveMedia(

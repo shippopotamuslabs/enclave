@@ -1,6 +1,10 @@
 package com.browntowndev.enclave.feature.studio
 
 import androidx.compose.runtime.Immutable
+import com.browntowndev.enclave.core.ui.component.LibraryPreviewTileIcon
+import com.browntowndev.enclave.core.ui.component.libraryPreviewBadgeLabelFor
+import com.browntowndev.enclave.core.ui.component.libraryPreviewTileIconFor
+import com.browntowndev.enclave.domain.model.library.LibraryItem
 import com.browntowndev.enclave.core.ui.model.AlbumSelectionItem
 
 @Immutable
@@ -15,6 +19,18 @@ data class LibraryUiState(
     val albums: List<LibraryAlbumUi> = emptyList(),
     val isLoading: Boolean = false,
     val hasImageToVideoModel: Boolean = false,
+    /** Deep-linked document preview (ENC-1089); the interactive viewer lands in ENC-1088. */
+    val detailPreview: LibraryDocumentPreviewUi? = null,
+)
+
+/** Static preview of one deep-linked Library document (ENC-1089). */
+@Immutable
+data class LibraryDocumentPreviewUi(
+    val title: String,
+    val previewUri: String?,
+    val badgeLabel: String,
+    val previewIcon: LibraryPreviewTileIcon,
+    val excerpt: String?,
 )
 
 @Immutable
@@ -72,3 +88,13 @@ internal fun buildLibraryAlbums(
             )
         }
 }
+
+/** Maps a stored document to its static deep-link preview (ENC-1089). */
+internal fun LibraryItem.toDocumentPreviewUi(): LibraryDocumentPreviewUi =
+    LibraryDocumentPreviewUi(
+        title = title,
+        previewUri = previewUri,
+        badgeLabel = libraryPreviewBadgeLabelFor(mimeType),
+        previewIcon = libraryPreviewTileIconFor(mimeType),
+        excerpt = extractedText,
+    )

@@ -30,8 +30,6 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveBadge
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
-import com.browntowndev.enclave.domain.model.library.LibraryPreviewKind
-import com.browntowndev.enclave.domain.model.library.LibraryPreviewPolicy
 
 /**
  * Shared Library preview surface (ENC-1089): renders the ingest preview asset
@@ -66,7 +64,7 @@ fun LibraryPreviewTile(
                 )
             }
 
-            excerpt != null -> {
+            !excerpt.isNullOrBlank() -> {
                 Text(
                     text = excerpt,
                     style = EnclaveThemeAccessor.spec.typography.bodySmall,

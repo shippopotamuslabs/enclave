@@ -9,6 +9,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
+import coil3.compose.SubcomposeAsyncImage
 import com.browntowndev.enclave.core.ui.component.VideoThumbnail
 import com.browntowndev.enclave.core.ui.model.AlbumMediaTypeUi
 
@@ -73,6 +74,7 @@ private fun AlbumMediaTileVisual(
         item.mediaType == AlbumMediaTypeUi.VIDEO -> {
             AlbumMeasuredAsyncImage(
                 model = previewUri,
+                fallbackModel = item.localUri,
                 contentDescription = item.prompt,
                 itemId = item.id,
                 onMediaItemMeasured = onMediaItemMeasured,
@@ -83,6 +85,7 @@ private fun AlbumMediaTileVisual(
         else -> {
             AlbumMeasuredAsyncImage(
                 model = previewUri ?: item.localUri,
+                fallbackModel = item.localUri,
                 contentDescription = null,
                 itemId = item.id,
                 onMediaItemMeasured = onMediaItemMeasured,
@@ -92,15 +95,28 @@ private fun AlbumMediaTileVisual(
     }
 }
 
+// ENC-943 (LongParameterList, 6 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+@Suppress("LongParameterList")
 @Composable
 private fun AlbumMeasuredAsyncImage(
     model: Any?,
+    fallbackModel: Any?,
     contentDescription: String?,
     itemId: String,
     onMediaItemMeasured: (String, Float) -> Unit,
     tileShape: androidx.compose.ui.graphics.Shape,
 ) {
-    AsyncImage(
+    fun measure(state: AsyncImagePainter.State) {
+        if (state is AsyncImagePainter.State.Success) {
+            val size = state.painter.intrinsicSize
+            if (size.width > 0 && size.height > 0) {
+                onMediaItemMeasured(itemId, size.width / size.height)
+            }
+        }
+    }
+    // A missing/corrupt preview asset falls back to the primary file instead
+    // of leaving a blank tile that never measures.
+    SubcomposeAsyncImage(
         model = model,
         contentDescription = contentDescription,
         modifier =
@@ -108,13 +124,15 @@ private fun AlbumMeasuredAsyncImage(
                 .fillMaxSize()
                 .clip(tileShape),
         contentScale = ContentScale.Crop,
-        onState = { state ->
-            if (state is AsyncImagePainter.State.Success) {
-                val size = state.painter.intrinsicSize
-                if (size.width > 0 && size.height > 0) {
-                    onMediaItemMeasured(itemId, size.width / size.height)
-                }
-            }
+        onSuccess = { state -> measure(state) },
+        error = {
+            AsyncImage(
+                model = fallbackModel,
+                contentDescription = contentDescription,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+                onState = { state -> measure(state) },
+            )
         },
     )
 }

@@ -3,6 +3,7 @@ package com.browntowndev.enclave.feature.studio
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.browntowndev.enclave.application.port.repository.DEFAULT_GALLERY_ALBUM_ID
+import com.browntowndev.enclave.application.usecase.library.GetLibraryItemByIdUseCase
 import com.browntowndev.enclave.application.usecase.studio.CreateStudioAlbumUseCase
 import com.browntowndev.enclave.application.usecase.studio.DeleteStudioAlbumUseCase
 import com.browntowndev.enclave.application.usecase.studio.DeleteStudioMediaUseCase
@@ -54,6 +55,9 @@ class LibraryViewModel
             get() = mediaDeps.deleteStudioAlbum
         private val moveStudioMediaToAlbum: MoveStudioMediaToAlbumUseCase
             get() = mediaDeps.moveStudioMediaToAlbum
+        private val getLibraryItemById: GetLibraryItemByIdUseCase
+            get() = albumDeps.getLibraryItemById
+        private val detailPreviewFlow = MutableStateFlow<LibraryDocumentPreviewUi?>(null)
         private val userAlbums = observeStudioAlbums()
         private val itemAspectRatios = MutableStateFlow<Map<String, Float>>(emptyMap())
         private val selectedSegmentFlow = MutableStateFlow(LibrarySegmentUi.MEDIA)
@@ -73,24 +77,27 @@ class LibraryViewModel
 
         val uiState: StateFlow<LibraryUiState> =
             combine(
-                selectedSegmentFlow,
-                mediaItems,
-                userAlbums,
-                itemAspectRatios,
-                hasImageToVideoModelFlow,
-            ) { selectedSegment, media, albums, ratios, hasImageToVideoModel ->
-                LibraryUiState(
-                    selectedSegment = selectedSegment,
-                    albums =
-                        buildLibraryAlbums(
-                            albums = albums.map { LibraryAlbumDraft(id = it.id, name = it.name) },
-                            media = media.map { it.copy(aspectRatio = ratios[it.id]) },
-                            defaultAlbumId = DEFAULT_GALLERY_ALBUM_ID,
-                        ),
-                    isLoading = false,
-                    hasImageToVideoModel = hasImageToVideoModel,
-                )
-            }.stateIn(
+                combine(
+                    selectedSegmentFlow,
+                    mediaItems,
+                    userAlbums,
+                    itemAspectRatios,
+                    hasImageToVideoModelFlow,
+                ) { selectedSegment, media, albums, ratios, hasImageToVideoModel ->
+                    LibraryUiState(
+                        selectedSegment = selectedSegment,
+                        albums =
+                            buildLibraryAlbums(
+                                albums = albums.map { LibraryAlbumDraft(id = it.id, name = it.name) },
+                                media = media.map { it.copy(aspectRatio = ratios[it.id]) },
+                                defaultAlbumId = DEFAULT_GALLERY_ALBUM_ID,
+                            ),
+                        isLoading = false,
+                        hasImageToVideoModel = hasImageToVideoModel,
+                    )
+                },
+                detailPreviewFlow,
+            ) { state, detailPreview -> state.copy(detailPreview = detailPreview) }.stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(5_000),
                 initialValue =
@@ -108,6 +115,19 @@ class LibraryViewModel
                     ),
             )
 
+        /** Loads the static document preview for a chat deep-link (ENC-1089). */
+        fun loadDetailPreview(itemId: String) {
+            viewModelScope.launch {
+                try {
+                    detailPreviewFlow.value = getLibraryItemById(itemId)?.toDocumentPreviewUi()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    detailPreviewFlow.value = null
+                }
+            }
+        }
+
         fun selectSegment(segment: LibrarySegmentUi) {
             selectedSegmentFlow.value = segment
         }
@@ -118,7 +138,7 @@ class LibraryViewModel
                 return
             }
 
-            launchHandled("studio.library.album.create", "studio_library_album_create_failed") {
+            launchHandled(errorHandler, "studio.library.album.create", "studio_library_album_create_failed") {
                 createStudioAlbum(trimmedName)
             }
         }
@@ -131,13 +151,13 @@ class LibraryViewModel
             if (trimmedName.isEmpty()) {
                 return
             }
-            launchHandled("studio.library.album.rename", "studio_library_album_rename_failed") {
+            launchHandled(errorHandler, "studio.library.album.rename", "studio_library_album_rename_failed") {
                 renameStudioAlbum(albumId, trimmedName)
             }
         }
 
         fun deleteMedia(mediaIds: Set<String>) {
-            launchHandled("studio.library.media.delete", "studio_library_media_delete_failed") {
+            launchHandled(errorHandler, "studio.library.media.delete", "studio_library_media_delete_failed") {
                 mediaIds.forEach { id ->
                     deleteStudioMedia(id)
                 }
@@ -145,7 +165,7 @@ class LibraryViewModel
         }
 
         fun deleteAlbums(albumIds: Set<String>) {
-            launchHandled("studio.library.album.delete", "studio_library_album_delete_failed") {
+            launchHandled(errorHandler, "studio.library.album.delete", "studio_library_album_delete_failed") {
                 albumIds.forEach { id ->
                     deleteStudioAlbum(id)
                 }
@@ -153,7 +173,7 @@ class LibraryViewModel
         }
 
         fun shareMedia(mediaIds: Set<String>) {
-            launchHandled("studio.library.media.share", "studio_library_media_share_failed") {
+            launchHandled(errorHandler, "studio.library.media.share", "studio_library_media_share_failed") {
                 val uris = mutableListOf<String>()
                 val mediaList = uiState.value.albums.flatMap { it.items }
 
@@ -171,7 +191,7 @@ class LibraryViewModel
         }
 
         fun shareSingleMedia(mediaId: String) {
-            launchHandled("studio.library.media.shareSingle", "studio_library_media_share_single_failed") {
+            launchHandled(errorHandler, "studio.library.media.shareSingle", "studio_library_media_share_single_failed") {
                 val asset =
                     uiState.value.albums
                         .flatMap { it.items }
@@ -192,29 +212,8 @@ class LibraryViewModel
             mediaIds: Set<String>,
             targetAlbumId: String,
         ) {
-            launchHandled("studio.library.media.move", "studio_library_media_move_failed") {
+            launchHandled(errorHandler, "studio.library.media.move", "studio_library_media_move_failed") {
                 moveStudioMediaToAlbum(mediaIds.toList(), targetAlbumId)
-            }
-        }
-
-        private fun launchHandled(
-            operationName: String,
-            devMessage: String,
-            block: suspend () -> Unit,
-        ) {
-            viewModelScope.launch {
-                try {
-                    block()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    errorHandler.handleStudioFailure(
-                        operationName = operationName,
-                        userMessage = "",
-                        cause = e,
-                        devMessage = devMessage,
-                    )
-                }
             }
         }
 

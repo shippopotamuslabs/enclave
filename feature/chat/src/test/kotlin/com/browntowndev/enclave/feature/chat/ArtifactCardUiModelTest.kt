@@ -2,24 +2,29 @@ package com.browntowndev.enclave.feature.chat
 
 import com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest
 import com.browntowndev.enclave.domain.model.artifact.MimeType
+import com.browntowndev.enclave.domain.model.artifact.StoredArtifactPreview
 import com.browntowndev.enclave.domain.model.library.LibraryItem
 import com.browntowndev.enclave.domain.model.library.LibraryProvenance
 import com.browntowndev.enclave.domain.model.library.LibrarySegment
 import com.browntowndev.enclave.domain.model.library.LibrarySourceKind
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 
 class ArtifactCardUiModelTest {
     @Test
-    fun `artifact request with preview maps badge, library link, and preview uri`() {
+    fun `stored artifact maps badge, library link, and preview uri`() {
         val card =
             ArtifactGenerationRequest(
                 artifactId = "a1",
                 targetFormat = MimeType.PDF,
                 title = "Quarterly Plan",
                 content = "{}",
-                previewUri = "file:///data/preview_a1.png",
-                mimeType = "application/pdf",
+                storedPreview =
+                    StoredArtifactPreview(
+                        mimeType = "application/pdf",
+                        previewUri = "file:///data/preview_a1.png",
+                    ),
             ).toArtifactCardUiModel()
 
         assertEquals("PDF", card.badgeLabel)
@@ -31,19 +36,39 @@ class ArtifactCardUiModelTest {
     }
 
     @Test
-    fun `artifact request without stored mime falls back to target format`() {
+    fun `live artifact without stored preview stays unlinked with export cta`() {
         val card =
             ArtifactGenerationRequest(
                 artifactId = "a2",
                 targetFormat = MimeType.WORD,
                 title = "Memo",
                 content = "{}",
-                extractedText = "Memo excerpt text.",
             ).toArtifactCardUiModel()
 
         assertEquals("DOCX", card.badgeLabel)
-        assertEquals("DOCX • Library", card.subtitle)
+        assertEquals("DOCX • Generated", card.subtitle)
+        assertEquals("Export", card.ctaLabel)
+        assertNull(card.libraryItemId)
+    }
+
+    @Test
+    fun `stored artifact excerpt maps through`() {
+        val card =
+            ArtifactGenerationRequest(
+                artifactId = "a3",
+                targetFormat = MimeType.WORD,
+                title = "Memo",
+                content = "{}",
+                storedPreview =
+                    StoredArtifactPreview(
+                        mimeType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                        extractedText = "Memo excerpt text.",
+                    ),
+            ).toArtifactCardUiModel()
+
+        assertEquals("DOCX", card.badgeLabel)
         assertEquals("Memo excerpt text.", card.excerpt)
+        assertEquals("a3", card.libraryItemId)
     }
 
     @Test

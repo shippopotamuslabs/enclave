@@ -41,6 +41,7 @@ class LibraryViewModelTest {
                     observeDefaultModelAssignments =
                         com.browntowndev.enclave.application.usecase.studio.ObserveDefaultModelAssignmentsUseCase(defaultModelRepository),
                     createStudioAlbum = com.browntowndev.enclave.application.usecase.studio.CreateStudioAlbumUseCase(repository),
+                    getLibraryItemById = com.browntowndev.enclave.application.usecase.library.GetLibraryItemByIdUseCase(com.browntowndev.enclave.core.testing.FakeLibraryItemPort()),
                 ),
             mediaDeps =
                 LibraryMediaDeps(
