@@ -9,7 +9,7 @@ import com.browntowndev.enclave.feature.chat.TranscriptSegmentUi
 internal fun mapTranscriptSegmentsToUi(message: Message): List<TranscriptSegmentUi> {
     val segments = message.transcriptSegments
     if (segments.isEmpty()) return emptyList()
-    val isMessageComplete = message.messageState == MessageState.COMPLETE
+    val isMessageComplete = message.messageState.isTerminal
     val lastThinkingIndex = segments.indexOfLast { it is MessageTranscriptSegment.Thinking }
     val lastAnswerIndex = segments.indexOfLast { it is MessageTranscriptSegment.AssistantText }
     val durationOverrides = distributeThinkingDurationFromAggregate(message, segments)
@@ -38,7 +38,7 @@ internal fun mapTranscriptSegmentsToUi(message: Message): List<TranscriptSegment
                     isStreaming =
                         !isMessageComplete &&
                             index == lastAnswerIndex &&
-                            message.messageState != MessageState.COMPLETE,
+                            !message.messageState.isTerminal,
                 )
             is MessageTranscriptSegment.ToolCalls ->
                 if (seg.calls.isEmpty()) {

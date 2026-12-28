@@ -3,10 +3,10 @@ package com.browntowndev.enclave.application.usecase.chat
 import com.browntowndev.enclave.domain.model.chat.AccumulatedMessages
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageSnapshot
-import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.TurnFailureKind
 import com.browntowndev.enclave.domain.model.chat.TurnOutcome
 import com.browntowndev.enclave.domain.model.chat.TurnPhase
+import com.browntowndev.enclave.domain.model.chat.persistedFailureKindCode
 import com.browntowndev.enclave.domain.model.chat.toMessageState
 import java.util.concurrent.ConcurrentHashMap
 
@@ -52,10 +52,11 @@ internal class TurnMessageProjector(
         val failed = outcome as? TurnOutcome.Failed
         val classifiedKind = (failed?.failureKind as? TurnFailureKind.Classified)?.kind
         return snapshot.copy(
-            messageState = MessageState.COMPLETE,
+            messageState = TurnPhase.Terminal(outcome).toMessageState(),
             isComplete = true,
             turnPhase = TurnPhase.Terminal(outcome),
             completedButNotSaved = outcome is TurnOutcome.NotSaved,
+            failureKindCode = outcome.persistedFailureKindCode(),
             failureKind = classifiedKind ?: snapshot.failureKind.takeIf { failed == null },
             failureErrorCategory =
                 classifiedKind?.let { ChatInferenceErrorClassifier.categoryForKind(it) }

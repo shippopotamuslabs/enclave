@@ -115,7 +115,15 @@ internal class ChatGenerationAccumulatorManager(
                 isComplete = snapshot.isComplete
                 currentState = snapshot.messageState
                 failureErrorCategory = snapshot.failureErrorCategory
-                failureKind = snapshot.failureKind
+                // Projector snapshots carry the kind as a code only (slice G);
+                // parse it back so a reconciled FAILED snapshot re-persists
+                // as FAILED + kind through the accumulator path.
+                failureKind =
+                    snapshot.failureKind
+                        ?: snapshot.failureKindCode?.let { code ->
+                            com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind.entries
+                                .firstOrNull { it.name.equals(code, ignoreCase = true) }
+                        }
                 failureCorrelationId = snapshot.failureCorrelationId
                 completedButNotSaved = snapshot.completedButNotSaved
             }

@@ -30,6 +30,8 @@ data class MessageSnapshot(
     val telemetryRows: List<TurnTelemetry> = emptyList(),
     val failureErrorCategory: ChatInferenceErrorCategory? = null,
     val failureKind: ChatInferenceFailureKind? = null,
+    /** Stable persisted failure-kind code for a FAILED terminal snapshot (slice G). */
+    val failureKindCode: String? = null,
     /** Short correlation reference logged with an UNKNOWN failure. */
     val failureCorrelationId: String? = null,
     /** True when generation completed but final persistence failed (messages not saved). */
@@ -40,4 +42,4 @@ data class MessageSnapshot(
 
 /** True while the turn is still streaming for this message. */
 val MessageSnapshot.isLive: Boolean
-    get() = !isComplete && messageState != MessageState.COMPLETE
+    get() = !isComplete && !messageState.isTerminal

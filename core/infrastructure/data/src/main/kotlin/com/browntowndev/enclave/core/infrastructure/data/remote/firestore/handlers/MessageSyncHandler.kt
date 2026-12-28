@@ -36,6 +36,11 @@ internal class MessageSyncHandler(
 
     override fun getEntityId(entity: MessageWithFiles): String = entity.message.id.value
 
+    // Wire compatibility (slice G): pre-G clients have no FAILED/CANCELLED
+    // enum entries; their mapper clamps unknown states to COMPLETE, so an
+    // old install displays a failed turn as a success (accepted degradation
+    // until the minimum client version covers slice G; no crash, and this
+    // client re-reads its own rows as FAILED from failure_kind + state).
     override suspend fun toFirestore(local: MessageWithFiles): Map<String, Any?> {
         val entity = local.message
         val msgData =
@@ -44,6 +49,7 @@ internal class MessageSyncHandler(
                 "content" to entity.content.encryptedForFirestore(ctx, collectionPath, entity.id.value, "content"),
                 "role" to entity.role.apiValue,
                 "message_state" to entity.messageState.apiValue,
+                "failure_kind" to entity.failureKind,
                 "updated_at" to entity.updatedAt,
                 "deleted" to entity.deleted,
             )

@@ -11,5 +11,6 @@ class MessageStateConverters {
     fun fromMessageState(messageState: MessageState): String = messageState.name
 
     @TypeConverter
-    fun toMessageState(value: String): MessageState = MessageState.valueOf(value)
+    fun toMessageState(value: String): MessageState =
+        MessageState.parseOrNull(value) ?: MessageState.PROCESSING
 }

@@ -344,11 +344,11 @@ class TurnSessionTest {
             assertEquals(TurnPhase.Terminal(TurnOutcome.Cancelled), session.phaseFor(assistantMessageId))
             val persisted = chatPort.persistTurnMessagesCalls.drop(persistCallsBefore).flatten()
             val row = persisted.single { it.messageId == assistantMessageId }
-            assertEquals(MessageState.COMPLETE, row.messageState)
+            assertEquals(MessageState.CANCELLED, row.messageState)
             assertEquals("partial answer", row.content)
             val published = snapshotPort.publishes.last().second.messages.getValue(assistantMessageId)
             assertTrue(published.isComplete)
-            assertEquals(MessageState.COMPLETE, published.messageState)
+            assertEquals(MessageState.CANCELLED, published.messageState)
         }
 
     @Test
@@ -388,7 +388,10 @@ class TurnSessionTest {
             assertEquals(2, chatPort.persistTurnMessagesCalls.single().size)
             val stored = chatPort.messages()
             assertEquals(setOf("one", "two"), stored.map { it.content.text }.toSet())
-            assertTrue(stored.all { it.messageState == MessageState.COMPLETE })
+            // No explicit finish: the settle is StreamEndedWithoutTerminal,
+            // which durably persists FAILED + TRANSPORT_FAILURE (slice G).
+            assertTrue(stored.all { it.messageState == MessageState.FAILED })
+            assertTrue(stored.all { it.failureKind == "TRANSPORT_FAILURE" })
         }
 
     @Test

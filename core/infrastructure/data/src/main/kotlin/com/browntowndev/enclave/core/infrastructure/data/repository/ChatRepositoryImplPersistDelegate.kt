@@ -53,6 +53,7 @@ internal class ChatRepositoryImplPersistDelegate(
         thinkingRaw: String?,
         content: String,
         messageState: MessageState,
+        failureKind: String?,
         pipelineStep: PipelineStep?,
         webSearchSources: List<WebSearchSource>,
         mediaUrisJson: String?,
@@ -81,6 +82,7 @@ internal class ChatRepositoryImplPersistDelegate(
                     content,
                 ) ?: content,
             messageState = messageState,
+            failureKind = failureKind,
             pipelineStep = pipelineStep,
             webSearchSources = webSearchSources.map { SensitiveEntityFieldEncryptors.encrypt(it.toEntity(), healer) },
             mediaUrisJson =
@@ -252,6 +254,7 @@ internal class ChatRepositoryImplPersistDelegate(
                 thinkingRaw = params.thinkingRaw,
                 content = params.content,
                 messageState = params.messageState,
+                failureKind = params.failureKind,
                 pipelineStep = params.pipelineStep,
                 webSearchSources = params.webSearchSources,
                 mediaUrisJson = mediaUrisJson,

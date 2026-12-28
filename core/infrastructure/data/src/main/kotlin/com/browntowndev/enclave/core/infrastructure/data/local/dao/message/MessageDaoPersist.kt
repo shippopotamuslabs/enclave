@@ -36,7 +36,7 @@ class MessageDaoPersist
             commands.updateThinkingRaw(messageId, payload.thinkingRaw, timestamp)
             commands.updateMessageContentText(messageId, payload.content, timestamp)
             commands.updateMessagePipelineStep(messageId, payload.pipelineStep, timestamp)
-            commands.updateMessageState(messageId, payload.messageState, timestamp)
+            commands.updateMessageStateAndFailureKind(messageId, payload.messageState, payload.failureKind, timestamp)
             commands.updateMessageMedia(
                 id = messageId,
                 mediaUrisJson = payload.mediaUrisJson,
@@ -48,7 +48,7 @@ class MessageDaoPersist
             if (payload.webSearchSources.isNotEmpty()) {
                 syncCommands.insertWebSearchSources(payload.webSearchSources)
             }
-            if (payload.messageState == MessageState.COMPLETE) {
+            if (payload.messageState.isTerminal) {
                 commands.updateMessageCreatedAt(messageId, System.currentTimeMillis())
             }
         }

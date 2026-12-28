@@ -254,6 +254,17 @@ object EnclaveDatabaseMigrations {
             }
         }
 
+    // ENC-1194 slice G (developer-authorized schema v13): durable terminal
+    // outcomes. message gains one nullable failure_kind column (stable
+    // failure-kind code for FAILED rows); existing rows keep their state
+    // and read failure_kind as NULL.
+    val MIGRATION_12_13 =
+        object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE message ADD COLUMN failure_kind TEXT")
+            }
+        }
+
     /** Canonical ordered migration chain; DataModule and certification tests both derive from this list. */
     val ALL_MIGRATIONS: List<Migration> =
         listOf(
@@ -268,6 +279,7 @@ object EnclaveDatabaseMigrations {
             MIGRATION_9_10,
             MIGRATION_10_11,
             MIGRATION_11_12,
+            MIGRATION_12_13,
         )
 
     /** Current schema version, derived from the chain tail (never hand-maintained separately). */

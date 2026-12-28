@@ -75,7 +75,8 @@ class ReconcileDeadTurnsUseCaseTest {
 
             assertEquals(1, reconciled)
             val row = chatPort.messages().single { it.id == primaryId }
-            assertEquals(MessageState.COMPLETE, row.messageState)
+            assertEquals(MessageState.FAILED, row.messageState)
+            assertEquals("INTERRUPTED", row.failureKind)
             assertEquals("kept text", row.content.text)
         }
 
@@ -103,7 +104,7 @@ class ReconcileDeadTurnsUseCaseTest {
 
             assertEquals(2, reconciled)
             assertEquals(
-                listOf(primaryId to MessageState.COMPLETE, seatId to MessageState.COMPLETE),
+                listOf(primaryId to MessageState.FAILED, seatId to MessageState.FAILED),
                 chatPort.updateMessageStateCalls,
             )
             assertEquals(
@@ -122,7 +123,7 @@ class ReconcileDeadTurnsUseCaseTest {
             val useCase = ReconcileDeadTurnsUseCase(chatPort, TurnSessionRegistry())
 
             assertEquals(1, useCase(chatId))
-            assertEquals(MessageState.COMPLETE, chatPort.messages().single().messageState)
+            assertEquals(MessageState.FAILED, chatPort.messages().single().messageState)
         }
 
     @Test
@@ -134,7 +135,7 @@ class ReconcileDeadTurnsUseCaseTest {
 
             assertEquals(1, useCase(chatId))
             assertEquals(
-                listOf(primaryId to MessageState.COMPLETE),
+                listOf(primaryId to MessageState.FAILED),
                 chatPort.updateMessageStateCalls,
             )
         }
@@ -178,7 +179,7 @@ class ReconcileDeadTurnsUseCaseTest {
             val reconciled = useCase(chatId)
 
             assertEquals(1, reconciled)
-            assertEquals(listOf(seatId to MessageState.COMPLETE), chatPort.updateMessageStateCalls)
+            assertEquals(listOf(seatId to MessageState.FAILED), chatPort.updateMessageStateCalls)
         }
 
     @Test
@@ -191,7 +192,7 @@ class ReconcileDeadTurnsUseCaseTest {
             // registers for the row before the reconciler finishes.
             var registered = false
             chatPort.updateMessageStateHook = { _, state ->
-                if (state == MessageState.COMPLETE && !registered) {
+                if (state == MessageState.FAILED && !registered) {
                     registered = true
                     liveSession(chatPort, registry)
                 }
@@ -206,9 +207,25 @@ class ReconcileDeadTurnsUseCaseTest {
                 chatPort.messages().single { it.id == primaryId }.messageState,
             )
             assertEquals(
-                listOf(primaryId to MessageState.COMPLETE, primaryId to MessageState.PROCESSING),
+                listOf(primaryId to MessageState.FAILED, primaryId to MessageState.PROCESSING),
                 chatPort.updateMessageStateCalls,
             )
+        }
+
+    @Test
+    fun `durable FAILED and CANCELLED rows are never touched`() =
+        runTest {
+            val chatPort = FakeChatPort()
+            chatPort.seedMessages(
+                listOf(
+                    assistant(primaryId, MessageState.FAILED),
+                    assistant(seatId, MessageState.CANCELLED),
+                ),
+            )
+            val useCase = ReconcileDeadTurnsUseCase(chatPort, TurnSessionRegistry())
+
+            assertEquals(0, useCase(chatId))
+            assertTrue(chatPort.updateMessageStateCalls.isEmpty())
         }
 
     @Test

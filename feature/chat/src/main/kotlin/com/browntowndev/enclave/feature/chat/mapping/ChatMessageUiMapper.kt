@@ -80,7 +80,7 @@ class ChatMessageUiMapper
                             imageUris = message.content.imageUris,
                             webSearchSources = message.webSearchSources.toUiList(),
                             artifacts =
-                                if (message.messageState == MessageState.COMPLETE) {
+                                if (message.messageState.isTerminal) {
                                     message.content.artifacts.map { it.toArtifactCardUiModel() }
                                 } else {
                                     emptyList()

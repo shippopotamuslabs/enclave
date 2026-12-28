@@ -56,6 +56,8 @@ data class MessageEntity(
     val thinkingEndTime: Long? = null,
     @ColumnInfo(name = "message_state")
     val messageState: MessageState = MessageState.PROCESSING,
+    @ColumnInfo(name = "failure_kind")
+    val failureKind: String? = null,
     @ColumnInfo(name = "created_at")
     val createdAt: Long? = null,
     @ColumnInfo(name = "model_type")

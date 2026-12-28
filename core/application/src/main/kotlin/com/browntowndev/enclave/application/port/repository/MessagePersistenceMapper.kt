@@ -7,7 +7,10 @@ import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageSnapshot
 import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
+import com.browntowndev.enclave.domain.model.chat.TurnPhase
 import com.browntowndev.enclave.domain.model.chat.WebSearchSource
+import com.browntowndev.enclave.domain.model.chat.persistedFailureKindCode
+import com.browntowndev.enclave.domain.model.chat.persistedMessageState
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.PipelineStep
 import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry
@@ -36,6 +39,8 @@ data class PersistMessageDataRequest(
     val generatedMediaPrompts: List<String>,
     val transcriptSegments: List<MessageTranscriptSegment>,
     val telemetry: List<TurnTelemetry>,
+    /** Stable failure-kind code for a FAILED row (slice G); null otherwise. */
+    val failureKind: String? = null,
 )
 
 /**
@@ -55,7 +60,7 @@ object MessagePersistenceMapper {
             thinkingDuration = snapshot.thinkingDurationSeconds.toInt(),
             thinkingRaw = snapshot.thinkingRaw.ifBlank { null },
             content = sanitizePersistedContent(snapshot.content),
-            messageState = snapshot.messageState,
+            messageState = snapshot.persistedMessageState(),
             pipelineStep = snapshot.pipelineStep,
             webSearchSources = snapshot.webSearchSources,
             artifacts = snapshot.artifacts,
@@ -65,10 +70,21 @@ object MessagePersistenceMapper {
             generatedMediaPrompts = snapshot.generatedMediaPrompts,
             transcriptSegments = snapshot.transcriptSegments,
             telemetry = snapshot.telemetryRows,
+            failureKind = snapshot.persistedFailureKind(),
         )
 
-    internal fun fromAccumulator(accumulator: MessageAccumulator): PersistMessageDataRequest =
-        request(
+    internal fun fromAccumulator(accumulator: MessageAccumulator): PersistMessageDataRequest {
+        // Same persist-point derivation as the snapshot path (slice G): a
+        // failed/blocked accumulator carries isComplete + failureKind with
+        // currentState COMPLETE; it must persist FAILED + kind, never a
+        // success masquerade (handoff-terminal path).
+        val persistedState =
+            if (accumulator.isComplete && accumulator.failureKind != null) {
+                MessageState.FAILED
+            } else {
+                accumulator.currentState
+            }
+        return request(
             messageId = accumulator.messageId,
             modelType = accumulator.modelType,
             thinkingStartTime = accumulator.thinkingStartTime ?: 0L,
@@ -76,7 +92,7 @@ object MessagePersistenceMapper {
             thinkingDuration = accumulator.thinkingDurationSeconds.toInt(),
             thinkingRaw = accumulator.thinkingRaw.toString().ifBlank { null },
             content = sanitizePersistedContent(accumulator.content.toString()),
-            messageState = accumulator.currentState,
+            messageState = persistedState,
             pipelineStep = getPipelineStepForModelType(accumulator.modelType),
             webSearchSources = accumulator.webSearchSources.toList(),
             artifacts = accumulator.artifacts.toList(),
@@ -86,7 +102,29 @@ object MessagePersistenceMapper {
             generatedMediaPrompts = accumulator.generatedMediaPrompts.toList(),
             transcriptSegments = accumulator.toTranscriptSegments(),
             telemetry = accumulator.telemetryRows.toList(),
+            failureKind =
+                if (persistedState == MessageState.FAILED) accumulator.failureKind?.name else null,
         )
+    }
+
+    /**
+     * The one persist-point derivation (slice G): a terminal snapshot's
+     * outcome owns the durable state and failure-kind code. NotSaved never
+     * persists as COMPLETE — it stays PROCESSING for the reconciler. A
+     * snapshot without a stamped terminal phase keeps its messageState.
+     */
+    private fun MessageSnapshot.persistedFailureKind(): String? =
+        when (val phase = turnPhase) {
+            is TurnPhase.Terminal -> phase.outcome.persistedFailureKindCode()
+            null -> failureKindCode ?: failureKind?.name
+            is TurnPhase.Active -> null
+        }
+
+    private fun MessageSnapshot.persistedMessageState(): MessageState =
+        when (val phase = turnPhase) {
+            is TurnPhase.Terminal -> phase.outcome.persistedMessageState()
+            else -> messageState
+        }
 
     @Suppress("LongParameterList")
     private fun request(
@@ -107,6 +145,7 @@ object MessagePersistenceMapper {
         generatedMediaPrompts: List<String>,
         transcriptSegments: List<MessageTranscriptSegment>,
         telemetry: List<TurnTelemetry>,
+        failureKind: String? = null,
     ): PersistMessageDataRequest =
         PersistMessageDataRequest(
             messageId = messageId,
@@ -126,6 +165,7 @@ object MessagePersistenceMapper {
             generatedMediaPrompts = generatedMediaPrompts,
             transcriptSegments = transcriptSegments,
             telemetry = telemetry,
+            failureKind = failureKind,
         )
 
     fun sanitizePersistedContent(content: String): String = content.trim().take(MAX_PERSIST_CONTENT_CHARS)
@@ -152,5 +192,6 @@ internal suspend fun ChatPort.persistMessageData(request: PersistMessageDataRequ
         generatedMediaPrompts = request.generatedMediaPrompts,
         transcriptSegments = request.transcriptSegments,
         telemetry = request.telemetry,
+        failureKind = request.failureKind,
     )
 }

@@ -58,6 +58,7 @@ interface ChatPort {
     suspend fun updateMessageState(
         messageId: MessageId,
         messageState: MessageState,
+        failureKind: String?,
     )
 
     /**
@@ -214,6 +215,7 @@ interface ChatPort {
         generatedMediaPrompts: List<String> = emptyList(),
         transcriptSegments: List<MessageTranscriptSegment> = emptyList(),
         telemetry: List<TurnTelemetry> = emptyList(),
+        failureKind: String? = null,
     )
 
     /**

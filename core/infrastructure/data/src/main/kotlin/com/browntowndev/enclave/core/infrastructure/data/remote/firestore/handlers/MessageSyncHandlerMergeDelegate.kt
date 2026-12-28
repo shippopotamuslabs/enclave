@@ -42,7 +42,7 @@ internal class MessageSyncHandlerMergeDelegate(
         entity: MessageWithFiles,
         existing: MessageWithFiles?,
     ): UpsertLocalOutcome? {
-        if (existing == null || existing.message.messageState == MessageState.COMPLETE) return null
+        if (existing == null || existing.message.messageState.isTerminal) return null
         ctx.loggingPort.debug(
             FirestoreSyncContext.TAG,
             "Message ${entity.message.id.value} local in transient state " +

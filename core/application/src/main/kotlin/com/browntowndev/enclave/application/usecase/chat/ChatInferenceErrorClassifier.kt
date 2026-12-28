@@ -202,6 +202,7 @@ object ChatInferenceErrorClassifier {
             ChatInferenceFailureKind.PROVIDER_UNAVAILABLE_RETRY_EXHAUSTED to ChatInferenceErrorCategory.PROVIDER_UNAVAILABLE,
             ChatInferenceFailureKind.NETWORK_OFFLINE to ChatInferenceErrorCategory.TRANSPORT_FAILURE,
             ChatInferenceFailureKind.TRANSPORT_FAILURE to ChatInferenceErrorCategory.TRANSPORT_FAILURE,
+            ChatInferenceFailureKind.INTERRUPTED to ChatInferenceErrorCategory.GENERIC,
             ChatInferenceFailureKind.INVALID_REQUEST to ChatInferenceErrorCategory.INVALID_REQUEST,
             ChatInferenceFailureKind.AGENT_LIMIT to ChatInferenceErrorCategory.AGENT_LIMIT,
             ChatInferenceFailureKind.TOKEN_LIMIT to ChatInferenceErrorCategory.TOKEN_LIMIT,

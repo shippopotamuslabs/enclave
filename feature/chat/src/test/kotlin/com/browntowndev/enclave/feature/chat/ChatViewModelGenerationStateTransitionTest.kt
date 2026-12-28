@@ -419,7 +419,7 @@ class ChatViewModelGenerationStateTransitionTest {
             advanceUntilIdle()
             assertTrue(
                 chatRepository.updateMessageStateCalls.contains(
-                    assistantMessageId to MessageState.COMPLETE,
+                    assistantMessageId to MessageState.FAILED,
                 ),
             )
             assertFalse(

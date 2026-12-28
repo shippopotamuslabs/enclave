@@ -36,6 +36,11 @@ data class Message(
     val webSearchSources: List<WebSearchSource> = emptyList(),
     val transcriptSegments: List<MessageTranscriptSegment> = emptyList(),
     val updatedAt: Long? = null,
+    /**
+     * Stable failure-kind code for a FAILED row (slice G), e.g. a
+     * `ChatInferenceFailureKind` name. Null for every non-FAILED row.
+     */
+    val failureKind: String? = null,
 ) {
     /**
      * Computed duration in seconds from timestamps.

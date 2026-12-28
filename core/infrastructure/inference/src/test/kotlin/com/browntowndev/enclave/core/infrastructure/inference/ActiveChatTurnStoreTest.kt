@@ -224,6 +224,62 @@ class ActiveChatTurnStoreTest {
             assertEquals(2, logging.warningCalls.size)
         }
 
+    // Slice G chomp: FAILED/CANCELLED are terminal too — a late live
+    // publish must not regress them, and attaches must drop.
+    @Test
+    fun `late publish for failed key is dropped and logged`() =
+        runTest {
+            val logging = FakeLoggingPort()
+            val store = ActiveChatTurnStore(logging)
+            store.publish(key, accumulated("partial", state = MessageState.FAILED))
+
+            store.publish(key, accumulated("late", state = MessageState.GENERATING))
+
+            val message = store.snapshotValue(key)?.messages?.get(key.assistantMessageId)
+            assertEquals("partial", message?.content)
+            assertEquals(MessageState.FAILED, message?.messageState)
+            assertEquals(1, logging.warningCalls.count { it.second.contains("publish") })
+        }
+
+    @Test
+    fun `late publish for cancelled key is dropped and logged`() =
+        runTest {
+            val logging = FakeLoggingPort()
+            val store = ActiveChatTurnStore(logging)
+            store.publish(key, accumulated("cancelled", state = MessageState.CANCELLED))
+
+            store.publish(key, accumulated("late", state = MessageState.GENERATING))
+
+            val message = store.snapshotValue(key)?.messages?.get(key.assistantMessageId)
+            assertEquals("cancelled", message?.content)
+            assertEquals(MessageState.CANCELLED, message?.messageState)
+            assertEquals(1, logging.warningCalls.count { it.second.contains("publish") })
+        }
+
+    @Test
+    fun `attach for failed key is dropped and logged`() =
+        runTest {
+            val logging = FakeLoggingPort()
+            val store = ActiveChatTurnStore(logging)
+            store.publish(key, accumulated("partial", state = MessageState.FAILED))
+
+            store.attachArtifact(key, key.assistantMessageId, artifact("late"))
+            store.attachMedia(
+                key = key,
+                assistantMessageId = key.assistantMessageId,
+                mediaUris = listOf("content://late"),
+                mediaIds = listOf("media-late"),
+                mediaTypes = listOf("image"),
+                prompts = listOf("late"),
+            )
+
+            val message = store.snapshotValue(key)?.messages?.get(key.assistantMessageId)
+            assertEquals("partial", message?.content)
+            assertEquals(0, message?.artifacts?.size)
+            assertEquals(0, message?.generatedMediaUris?.size)
+            assertEquals(2, logging.warningCalls.size)
+        }
+
     // ENC-1194 chomp: a collector started before retire must re-resolve
     // to the recreated entry and see the terminal publish, not suspend
     // forever on the detached entry flow.

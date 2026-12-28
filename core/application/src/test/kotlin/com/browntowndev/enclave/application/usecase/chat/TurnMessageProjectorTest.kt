@@ -52,7 +52,8 @@ class TurnMessageProjectorTest {
             val projected = projector.projectMessage(assistantId, TurnPhase.Terminal(outcome))
 
             assertEquals(TurnPhase.Terminal(outcome), projected?.turnPhase)
-            assertEquals(MessageState.COMPLETE, projected?.messageState)
+            assertEquals(MessageState.FAILED, projected?.messageState)
+            assertEquals("BUSY", projected?.failureKindCode)
             assertTrue(projected?.isComplete == true)
             assertEquals(ChatInferenceFailureKind.BUSY, projected?.failureKind)
             assertEquals(ChatInferenceErrorCategory.BUSY, projected?.failureErrorCategory)
@@ -69,8 +70,34 @@ class TurnMessageProjectorTest {
             val projected = projector.projectMessage(assistantId, TurnPhase.Terminal(outcome))
 
             assertEquals(TurnPhase.Terminal(outcome), projected?.turnPhase)
-            assertEquals(MessageState.COMPLETE, projected?.messageState)
+            assertEquals(MessageState.FAILED, projected?.messageState)
+            assertEquals("TRANSPORT_FAILURE", projected?.failureKindCode)
             assertNull(projected?.failureKind)
+        }
+
+    @Test
+    fun `terminal cancelled stamps CANCELLED without failure code`() =
+        runTest {
+            val projector = projectorWithLiveSnapshot()
+
+            val projected =
+                projector.projectMessage(assistantId, TurnPhase.Terminal(TurnOutcome.Cancelled))
+
+            assertEquals(MessageState.CANCELLED, projected?.messageState)
+            assertNull(projected?.failureKindCode)
+            assertTrue(projected?.isComplete == true)
+        }
+
+    @Test
+    fun `terminal interrupted stamps FAILED with interrupted code - never complete`() =
+        runTest {
+            val projector = projectorWithLiveSnapshot()
+
+            val projected =
+                projector.projectMessage(assistantId, TurnPhase.Terminal(TurnOutcome.Interrupted))
+
+            assertEquals(MessageState.FAILED, projected?.messageState)
+            assertEquals("INTERRUPTED", projected?.failureKindCode)
         }
 
     @Test

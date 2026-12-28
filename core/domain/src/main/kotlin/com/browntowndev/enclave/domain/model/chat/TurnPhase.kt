@@ -105,35 +105,96 @@ fun TurnStage.toMessageState(): MessageState =
         TurnStage.GENERATING -> MessageState.GENERATING
     }
 
-/** Persisted [MessageState] for a [phase]; terminal phases read COMPLETE. */
+/**
+ * Stable persisted code for a [TurnFailureKind] (slice G): the classified
+ * kind's enum name, or TRANSPORT_FAILURE for a stream that ended without a
+ * terminal event (the classifier maps stream-end loss to TRANSPORT_FAILURE).
+ */
+fun TurnFailureKind.stableCode(): String =
+    when (this) {
+        is TurnFailureKind.Classified -> kind.name
+        TurnFailureKind.StreamEndedWithoutTerminal -> ChatInferenceFailureKind.TRANSPORT_FAILURE.name
+    }
+
+/**
+ * Durable [MessageState] for a terminal [TurnOutcome] (slice G):
+ * Finished-&gt;COMPLETE, Failed-&gt;FAILED, Cancelled-&gt;CANCELLED,
+ * Interrupted-&gt;FAILED (a dead turn must never read back as success).
+ * NotSaved is non-durable by definition: it maps to PROCESSING so the row
+ * stays reconciler-owned; the persist path never writes a NotSaved row.
+ */
+fun TurnOutcome.persistedMessageState(): MessageState =
+    when (this) {
+        TurnOutcome.Finished -> MessageState.COMPLETE
+        is TurnOutcome.Failed -> MessageState.FAILED
+        TurnOutcome.Cancelled -> MessageState.CANCELLED
+        TurnOutcome.Interrupted -> MessageState.FAILED
+        TurnOutcome.NotSaved -> MessageState.PROCESSING
+    }
+
+/**
+ * Stable persisted failure-kind code for a [TurnOutcome] (slice G), or null
+ * when the outcome carries no failure. Interrupted persists as INTERRUPTED
+ * so a dead turn stays distinguishable from a transport failure durably
+ * (chomp fix; stored as a string, older readers parse it as UNKNOWN).
+ */
+fun TurnOutcome.persistedFailureKindCode(): String? =
+    when (this) {
+        is TurnOutcome.Failed -> failureKind.stableCode()
+        TurnOutcome.Interrupted -> ChatInferenceFailureKind.INTERRUPTED.name
+        else -> null
+    }
+
+/** Parses a persisted failure-kind code; unknown codes read as [ChatInferenceFailureKind.UNKNOWN]. */
+fun failureKindFromCode(code: String?): ChatInferenceFailureKind =
+    ChatInferenceFailureKind.entries.firstOrNull { it.name.equals(code, ignoreCase = true) }
+        ?: ChatInferenceFailureKind.UNKNOWN
+
+/**
+ * In-memory [MessageState] for a [phase]. Terminal phases read COMPLETE
+ * except Failed/Interrupted, which read FAILED, and Cancelled, which reads
+ * CANCELLED (slice G); NotSaved reads COMPLETE in memory only (its row is
+ * never persisted — see [TurnOutcome.persistedMessageState]).
+ */
 fun TurnPhase.toMessageState(): MessageState =
     when (this) {
         is TurnPhase.Active -> stage.toMessageState()
-        is TurnPhase.Terminal -> MessageState.COMPLETE
+        is TurnPhase.Terminal ->
+            when (val outcome = outcome) {
+                TurnOutcome.NotSaved -> MessageState.COMPLETE
+                else -> outcome.persistedMessageState()
+            }
     }
 
-/** Turn phase read from a persisted [MessageState]; COMPLETE is terminal. */
-fun MessageState.toTurnPhase(): TurnPhase =
+/** Turn phase read from a persisted [MessageState]; terminal states are terminal. */
+fun MessageState.toTurnPhase(failureKindCode: String? = null): TurnPhase =
     when (this) {
         MessageState.ENGINE_LOADING -> TurnPhase.Active(TurnStage.LOADING)
         MessageState.PROCESSING -> TurnPhase.Active(TurnStage.PROCESSING)
         MessageState.THINKING -> TurnPhase.Active(TurnStage.THINKING)
         MessageState.GENERATING -> TurnPhase.Active(TurnStage.GENERATING)
         MessageState.COMPLETE -> TurnPhase.Terminal(TurnOutcome.Finished)
+        MessageState.FAILED ->
+            TurnPhase.Terminal(
+                TurnOutcome.Failed(TurnFailureKind.Classified(failureKindFromCode(failureKindCode))),
+            )
+        MessageState.CANCELLED -> TurnPhase.Terminal(TurnOutcome.Cancelled)
     }
 
 /**
  * Effective phase for a row: the stamped [stamped] phase wins, except a
- * COMPLETE row is terminal and never renders as generating.
+ * durable terminal row (COMPLETE/FAILED/CANCELLED) is terminal and never
+ * renders as generating.
  */
 fun resolvedTurnPhase(
     stamped: TurnPhase?,
     state: MessageState,
+    failureKindCode: String? = null,
 ): TurnPhase =
-    if (state == MessageState.COMPLETE && stamped !is TurnPhase.Terminal) {
-        TurnPhase.Terminal(TurnOutcome.Finished)
+    if (state.isTerminal && stamped !is TurnPhase.Terminal) {
+        state.toTurnPhase(failureKindCode)
     } else {
-        stamped ?: state.toTurnPhase()
+        stamped ?: state.toTurnPhase(failureKindCode)
     }
 
 /**

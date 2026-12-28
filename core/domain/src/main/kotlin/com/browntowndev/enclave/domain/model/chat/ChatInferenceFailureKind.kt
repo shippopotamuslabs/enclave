@@ -23,6 +23,8 @@ enum class ChatInferenceFailureKind {
     PROVIDER_UNAVAILABLE_RETRY_EXHAUSTED,
     NETWORK_OFFLINE,
     TRANSPORT_FAILURE,
+    /** The turn was cut short by interruption (process or stream loss), slice G chomp. */
+    INTERRUPTED,
     INVALID_REQUEST,
     AGENT_LIMIT,
     TOKEN_LIMIT,
