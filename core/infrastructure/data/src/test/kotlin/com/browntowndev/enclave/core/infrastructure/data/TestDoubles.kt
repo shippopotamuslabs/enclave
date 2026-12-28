@@ -3,6 +3,8 @@
 
 package com.browntowndev.enclave.core.infrastructure.data
 
+import com.browntowndev.enclave.domain.util.SystemClock
+import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.room.DatabaseConfiguration
@@ -91,6 +93,8 @@ import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
 import com.browntowndev.enclave.core.infrastructure.data.sync.CloudSyncTrigger
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
+import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.domain.model.artifact.MimeType
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -346,7 +350,7 @@ fun inertWorkManager(): WorkManager = mockk(relaxed = true)
 /** No-op [CloudSyncTrigger] recording which trigger entry points fired. */
 class FakeCloudSyncTrigger(
     workManager: WorkManager = inertWorkManager(),
-) : CloudSyncTrigger(workManager, FakeLoggingPort(), FakeEntitlementPort()) {
+) : CloudSyncTrigger(workManager, FakeLoggingPort(), FakeEntitlementPort(), SyncExpectedFailureEmitter(EmitOperationOutcomeUseCase(FakeTelemetryEventPort()), FakeLoggingPort(), SystemClock()), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)) {
     var triggerCallCount = 0
     var triggerMetadataCallCount = 0
     var triggerMediaCallCount = 0

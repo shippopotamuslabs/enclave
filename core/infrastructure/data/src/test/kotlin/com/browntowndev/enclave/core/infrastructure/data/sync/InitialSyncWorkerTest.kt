@@ -1,5 +1,8 @@
 package com.browntowndev.enclave.core.infrastructure.data.sync
 
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
@@ -64,7 +67,7 @@ class InitialSyncWorkerTest {
         val entitlementPort = FakeEntitlementPort(EntitlementState.Entitled())
         startCloudSyncListeningUseCase = StartCloudSyncListeningUseCase(cloudSyncPort, entitlementPort)
         cloudSyncTrigger =
-            CloudSyncTrigger(workManager, loggingPort, FakeEntitlementPort(EntitlementState.Entitled())) {
+            CloudSyncTrigger(workManager, loggingPort, FakeEntitlementPort(EntitlementState.Entitled()), SyncExpectedFailureEmitter(EmitOperationOutcomeUseCase(telemetryEventPort), loggingPort, SystemClock()), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)) {
                 currentUid
             }
     }

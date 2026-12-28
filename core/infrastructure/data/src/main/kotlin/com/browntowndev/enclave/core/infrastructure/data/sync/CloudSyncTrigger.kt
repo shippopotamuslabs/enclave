@@ -7,7 +7,9 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import com.browntowndev.enclave.application.port.repository.EntitlementPort
+import com.browntowndev.enclave.application.qualifier.ApplicationScope
 import com.browntowndev.enclave.core.logging.LoggingPort
+import kotlinx.coroutines.CoroutineScope
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -18,6 +20,8 @@ open class CloudSyncTrigger
         private val workManager: WorkManager,
         private val loggingPort: LoggingPort,
         private val entitlementPort: EntitlementPort,
+        private val emitter: SyncExpectedFailureEmitter,
+        @ApplicationScope private val scope: CoroutineScope,
         private val userIdProvider: () -> String? = { null },
     ) {
         private val delegate =
@@ -26,6 +30,8 @@ open class CloudSyncTrigger
                 loggingPort = loggingPort,
                 entitlementPort = entitlementPort,
                 userIdProvider = userIdProvider,
+                emitter = emitter,
+                scope = scope,
             )
 
         companion object {
@@ -36,10 +42,11 @@ open class CloudSyncTrigger
             const val WORK_MEDIA_DOWNLOAD = "enclave_media_download"
             const val WORK_INITIAL_SYNC = "initial_sync_work"
             const val WORK_EMBEDDING_REGEN = "enclave_embedding_regen"
+            const val WORK_ALL_TRIGGER = "all"
         }
 
         open fun trigger() {
-            if (delegate.isSubscriptionBlocked()) return
+            if (delegate.isSubscriptionBlocked(WORK_ALL_TRIGGER)) return
             triggerMetadata()
             triggerMedia()
             triggerMediaDownload()
@@ -47,8 +54,8 @@ open class CloudSyncTrigger
         }
 
         open fun triggerMetadata() {
-            if (delegate.isSubscriptionBlocked()) return
-            val originUid = delegate.requireOriginUid() ?: return
+            if (delegate.isSubscriptionBlocked(WORK_SYNC)) return
+            val originUid = delegate.requireOriginUid(WORK_SYNC) ?: return
             loggingPort.debug(TAG, "Enqueuing $WORK_SYNC (APPEND_OR_REPLACE)")
             workManager.enqueueUniqueWork(
                 WORK_SYNC,
@@ -65,8 +72,8 @@ open class CloudSyncTrigger
         }
 
         open fun triggerMedia() {
-            if (delegate.isSubscriptionBlocked()) return
-            val originUid = delegate.requireOriginUid() ?: return
+            if (delegate.isSubscriptionBlocked(WORK_MEDIA_SYNC)) return
+            val originUid = delegate.requireOriginUid(WORK_MEDIA_SYNC) ?: return
             loggingPort.debug(TAG, "Enqueuing $WORK_MEDIA_SYNC (REPLACE)")
             workManager.enqueueUniqueWork(
                 WORK_MEDIA_SYNC,
@@ -83,8 +90,8 @@ open class CloudSyncTrigger
         }
 
         open fun triggerMediaDownload() {
-            if (delegate.isSubscriptionBlocked()) return
-            val originUid = delegate.requireOriginUid() ?: return
+            if (delegate.isSubscriptionBlocked(WORK_MEDIA_DOWNLOAD)) return
+            val originUid = delegate.requireOriginUid(WORK_MEDIA_DOWNLOAD) ?: return
             loggingPort.debug(TAG, "Enqueuing $WORK_MEDIA_DOWNLOAD (KEEP)")
             workManager.enqueueUniqueWork(
                 WORK_MEDIA_DOWNLOAD,
@@ -101,8 +108,8 @@ open class CloudSyncTrigger
         }
 
         open fun triggerFiles() {
-            if (delegate.isSubscriptionBlocked()) return
-            val originUid = delegate.requireOriginUid() ?: return
+            if (delegate.isSubscriptionBlocked(WORK_FILE_SYNC)) return
+            val originUid = delegate.requireOriginUid(WORK_FILE_SYNC) ?: return
             loggingPort.debug(TAG, "Enqueuing $WORK_FILE_SYNC (REPLACE)")
             workManager.enqueueUniqueWork(
                 WORK_FILE_SYNC,

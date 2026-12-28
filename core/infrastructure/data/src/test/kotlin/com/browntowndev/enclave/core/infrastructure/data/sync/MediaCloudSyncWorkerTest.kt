@@ -2,6 +2,9 @@
 
 package com.browntowndev.enclave.core.infrastructure.data.sync
 
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
@@ -81,7 +84,9 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
                 WorkManager.getInstance(context),
                 loggingPort,
                 FakeEntitlementPort(EntitlementState.Entitled()),
-                userIdProvider,
+                SyncExpectedFailureEmitter(EmitOperationOutcomeUseCase(telemetryEventPort), loggingPort, SystemClock()),
+                CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+                userIdProvider = userIdProvider,
             )
         database =
             currentInMemoryEnclaveDatabase()
