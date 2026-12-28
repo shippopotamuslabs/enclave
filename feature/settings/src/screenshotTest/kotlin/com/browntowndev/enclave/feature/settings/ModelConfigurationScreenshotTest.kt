@@ -11,6 +11,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.domain.model.config.EnabledModelsState
+import java.time.ZoneOffset
 
 /**
  * ENC-437 goldens for the model-configure (per type) detail screen and
@@ -361,6 +362,8 @@ private fun EnabledModelsVariantSample(state: EnabledModelsUiState) {
         EnabledModelsScreen(
             state = state,
             onNavigateBack = {},
+            // UTC keeps the Last fetched line identical in every recording zone.
+            lastFetchedZone = ZoneOffset.UTC,
         )
     }
 }
@@ -422,6 +425,7 @@ private fun EnabledModelsSample(
         EnabledModelsScreen(
             state = enabled,
             onNavigateBack = {},
+            lastFetchedZone = ZoneOffset.UTC,
         )
     }
 }

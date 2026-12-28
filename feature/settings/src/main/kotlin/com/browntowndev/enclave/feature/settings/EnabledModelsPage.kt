@@ -14,6 +14,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveChevronCard
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
+import java.time.ZoneId
 
 @Composable
 internal fun EnabledModelsRoute(
@@ -51,7 +52,7 @@ internal fun EnabledModelsRoute(
     )
 }
 
-// ENC-943 (LongParameterList, 14 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-943 (LongParameterList, 15 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -73,6 +74,7 @@ fun EnabledModelsScreen(
     onRetryEnabledModelsCatalog: () -> Unit = {},
     onRefreshEnabledModelsCatalog: () -> Unit = {},
     onOpenProvidedModel: (String) -> Unit = {},
+    lastFetchedZone: ZoneId = ZoneId.systemDefault(),
 ) {
     EnclaveTabScaffold(
         horizontalPadding = EnclaveThemeAccessor.screenHorizontalPadding,
@@ -103,6 +105,7 @@ fun EnabledModelsScreen(
             onOpenProvidedModel = onOpenProvidedModel,
             onRetryCatalog = onRetryEnabledModelsCatalog,
             onRefreshCatalog = onRefreshEnabledModelsCatalog,
+            lastFetchedZone = lastFetchedZone,
             modifier = Modifier.weight(1f),
         )
     }
