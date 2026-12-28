@@ -237,7 +237,12 @@ class InferenceOrchestratorSteerTest {
             cancelInferenceUseCase = cancel,
             activeChatTurnSnapshotUseCase = ActiveChatTurnSnapshotUseCase(FakeActiveChatTurnSnapshotPort()),
             requestTurnCancelUseCase = com.browntowndev.enclave.application.usecase.chat.RequestTurnCancelUseCase(registry),
-            reconcileDeadTurnsUseCase = com.browntowndev.enclave.application.usecase.chat.ReconcileDeadTurnsUseCase(FakeChatPort(), registry, com.browntowndev.enclave.application.usecase.chat.MemoryTurnSteerPort(), com.browntowndev.enclave.application.usecase.chat.NoopSteerHandoffWriter),
+            reconcileDeadTurnsUseCase = com.browntowndev.enclave.application.usecase.chat.ReconcileDeadTurnsUseCase(
+                FakeChatPort(),
+                registry,
+                port,
+                com.browntowndev.enclave.application.usecase.chat.MessagePortSteerHandoffWriter(messagePort, SystemClock()),
+            ),
             errorHandler = FakeViewModelErrorHandler(),
             savedStateHandle = SavedStateHandle(),
             loggingPort = NoOpLoggingPort,

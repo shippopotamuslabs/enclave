@@ -65,7 +65,12 @@ class InferenceOrchestratorStopTest {
                 cancelInferenceUseCase = cancelInferenceUseCase,
                 activeChatTurnSnapshotUseCase = com.browntowndev.enclave.application.usecase.inference.ActiveChatTurnSnapshotUseCase(turnStore),
                 requestTurnCancelUseCase = com.browntowndev.enclave.application.usecase.chat.RequestTurnCancelUseCase(turnSessionRegistry),
-                reconcileDeadTurnsUseCase = com.browntowndev.enclave.application.usecase.chat.ReconcileDeadTurnsUseCase(chatRepository, turnSessionRegistry, com.browntowndev.enclave.application.usecase.chat.MemoryTurnSteerPort(), com.browntowndev.enclave.application.usecase.chat.NoopSteerHandoffWriter),
+                reconcileDeadTurnsUseCase = com.browntowndev.enclave.application.usecase.chat.ReconcileDeadTurnsUseCase(
+                    chatRepository,
+                    turnSessionRegistry,
+                    com.browntowndev.enclave.application.usecase.chat.MemoryTurnSteerPort(),
+                    com.browntowndev.enclave.application.usecase.chat.NoopSteerHandoffWriter,
+                ),
                 errorHandler = errorHandler,
                 savedStateHandle = SavedStateHandle(),
                 loggingPort = com.browntowndev.enclave.core.logging.NoOpLoggingPort,
