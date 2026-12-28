@@ -267,7 +267,7 @@ class ByokLocalEnabledModelsUseCasesTest {
                     seed(
                         listOf(
                             DefaultModelAssignment.fromTarget(
-                                ModelType.FAST,
+                                ModelType.DEFAULT,
                                 DefaultModelTarget.Local(LocalModelConfigurationId("loc-1")),
                             ),
                         ),
@@ -277,7 +277,7 @@ class ByokLocalEnabledModelsUseCasesTest {
                 SetLocalModelEnabledUseCase(LocalEnabledModelsGuard(port), defaultPort, FakeLocalModelPort())
 
             assertEquals(
-                SetLocalModelEnabledOutcome.BlockedByActiveAssignments(setOf(ModelType.FAST)),
+                SetLocalModelEnabledOutcome.BlockedByActiveAssignments(setOf(ModelType.DEFAULT)),
                 setEnabled("loc-1", enabled = false),
             )
             assertTrue(port.getState().isEnabled("loc-1"))

@@ -160,7 +160,7 @@ class ChatUiStateReducerTurnPhaseTest {
             content = Content(text = content),
             messageState = state,
             createdAt = createdAt,
-            modelType = ModelType.THINKING,
+            modelType = ModelType.DEFAULT,
         )
 
     private fun liveSnapshot(
@@ -170,7 +170,7 @@ class ChatUiStateReducerTurnPhaseTest {
     ): MessageSnapshot =
         MessageSnapshot(
             messageId = id,
-            modelType = ModelType.THINKING,
+            modelType = ModelType.DEFAULT,
             content = content,
             thinkingRaw = "",
             messageState = MessageState.GENERATING,

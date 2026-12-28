@@ -261,7 +261,7 @@ class RustLoopInferenceServiceTest {
                     toolArgumentsCodecPort =
                         com.browntowndev.enclave.core.testing
                             .FakeToolArgumentsCodecPort(),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                     chatId = null,
                     userMessageId = null,
                     toolLoop = liteRtLoop,
@@ -285,7 +285,7 @@ class RustLoopInferenceServiceTest {
                         toolName = "tool_discovery_tool",
                         argumentsJson = """{"capability":"append_blocks"}""",
                         provider = "LITERT",
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                     ),
                     turnContext = liteRtTurnContext,
                 )
@@ -1222,13 +1222,13 @@ class RustLoopInferenceServiceTest {
                     override fun sendPrompt(
                         prompt: String,
                         closeConversation: Boolean,
-                    ) = flowOf(InferenceEvent.Finished(ModelType.THINKING))
+                    ) = flowOf(InferenceEvent.Finished(ModelType.DEFAULT))
 
                     override fun sendPrompt(
                         prompt: String,
                         options: GenerationOptions,
                         closeConversation: Boolean,
-                    ) = flowOf(InferenceEvent.Finished(ModelType.THINKING))
+                    ) = flowOf(InferenceEvent.Finished(ModelType.DEFAULT))
 
                     override suspend fun setHistory(messages: List<ChatMessage>) {}
 
@@ -1702,7 +1702,7 @@ class RustLoopInferenceServiceTest {
         runTest {
             val summaryService =
                 RecordingInferenceService(
-                    events = listOf(InferenceEvent.PartialResponse("summary text", ModelType.THINKING)),
+                    events = listOf(InferenceEvent.PartialResponse("summary text", ModelType.DEFAULT)),
                 )
             val factory = RecordingInferenceFactory(summaryService)
             lateinit var summary: AgentSummaryResult
@@ -1738,7 +1738,7 @@ class RustLoopInferenceServiceTest {
 
             service.sendPrompt("summarize").toList()
 
-            assertEquals(ModelType.THINKING, factory.requestedModelType)
+            assertEquals(ModelType.DEFAULT, factory.requestedModelType)
             assertEquals("summary text", summary.summaryText)
         }
 
@@ -2276,13 +2276,13 @@ class RustLoopInferenceServiceTest {
                     override fun sendPrompt(
                         prompt: String,
                         closeConversation: Boolean,
-                    ) = flowOf(InferenceEvent.Finished(ModelType.THINKING))
+                    ) = flowOf(InferenceEvent.Finished(ModelType.DEFAULT))
 
                     override fun sendPrompt(
                         prompt: String,
                         options: GenerationOptions,
                         closeConversation: Boolean,
-                    ) = flowOf(InferenceEvent.Finished(ModelType.THINKING))
+                    ) = flowOf(InferenceEvent.Finished(ModelType.DEFAULT))
 
                     override suspend fun setHistory(messages: List<ChatMessage>) {}
 
@@ -2422,7 +2422,7 @@ class RustLoopInferenceServiceTest {
             toolExecutor = toolExecutor,
             loggingPort = loggingPort,
             provider = provider,
-            modelType = ModelType.THINKING,
+            modelType = ModelType.DEFAULT,
             inferenceFactoryProvider = inferenceFactoryProvider,
             rollingSummarizer = RollingSummarizer(JTokkitTokenCounter),
             resolveCompactionSummaryModel = resolveCompactionSummaryModel,
@@ -2545,13 +2545,13 @@ class RustLoopInferenceServiceTest {
         override fun sendPrompt(
             prompt: String,
             closeConversation: Boolean,
-        ): Flow<InferenceEvent> = flowOf(InferenceEvent.Finished(ModelType.THINKING))
+        ): Flow<InferenceEvent> = flowOf(InferenceEvent.Finished(ModelType.DEFAULT))
 
         override fun sendPrompt(
             prompt: String,
             options: GenerationOptions,
             closeConversation: Boolean,
-        ): Flow<InferenceEvent> = flowOf(InferenceEvent.Finished(ModelType.THINKING))
+        ): Flow<InferenceEvent> = flowOf(InferenceEvent.Finished(ModelType.DEFAULT))
 
         override suspend fun setHistory(messages: List<ChatMessage>) {}
 

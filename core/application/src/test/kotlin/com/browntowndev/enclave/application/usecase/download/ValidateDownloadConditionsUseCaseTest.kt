@@ -148,7 +148,7 @@ class ValidateDownloadConditionsUseCaseTest {
             val missingModels =
                 listOf(
                     createLocalModelAsset(ModelType.MAIN, "abc123"),
-                    createLocalModelAsset(ModelType.FAST, "def456"),
+                    createLocalModelAsset(ModelType.DEFAULT, "def456"),
                 )
 
             // When

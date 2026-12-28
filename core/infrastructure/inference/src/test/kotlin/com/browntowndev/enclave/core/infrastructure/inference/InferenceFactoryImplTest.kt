@@ -119,9 +119,9 @@ class InferenceFactoryImplTest {
     fun `withInferenceService reuses local service when same SHA-256 model requested by different ModelType`() =
         runTest {
             val assignmentFast =
-                DefaultModelAssignment(modelType = ModelType.FAST, localConfigId = LocalModelConfigurationId("config-fast"))
+                DefaultModelAssignment(modelType = ModelType.DEFAULT, localConfigId = LocalModelConfigurationId("config-fast"))
             val assignmentThinking =
-                DefaultModelAssignment(modelType = ModelType.THINKING, localConfigId = LocalModelConfigurationId("config-thinking"))
+                DefaultModelAssignment(modelType = ModelType.MAIN, localConfigId = LocalModelConfigurationId("config-thinking"))
 
             // Same model binary (same SHA-256 and extension) but different configs — should still share the engine
             val assetFast =
@@ -159,8 +159,8 @@ class InferenceFactoryImplTest {
             localModelRepository.seedAssetForConfig(LocalModelConfigurationId("config-fast"), assetFast)
             localModelRepository.seedAssetForConfig(LocalModelConfigurationId("config-thinking"), assetThinking)
 
-            val first = factory.withInferenceService(ModelType.FAST) { it }
-            val second = factory.withInferenceService(ModelType.THINKING) { it }
+            val first = factory.withInferenceService(ModelType.DEFAULT) { it }
+            val second = factory.withInferenceService(ModelType.MAIN) { it }
 
             assertEquals(first, second)
         }
@@ -168,9 +168,9 @@ class InferenceFactoryImplTest {
     @Test
     fun `withInferenceService unloads previous local engine when different local model requested`() =
         runTest {
-            val assignmentFast = DefaultModelAssignment(modelType = ModelType.FAST, localConfigId = LocalModelConfigurationId("config-1"))
+            val assignmentFast = DefaultModelAssignment(modelType = ModelType.DEFAULT, localConfigId = LocalModelConfigurationId("config-1"))
             val assignmentThinking =
-                DefaultModelAssignment(modelType = ModelType.THINKING, localConfigId = LocalModelConfigurationId("config-2"))
+                DefaultModelAssignment(modelType = ModelType.MAIN, localConfigId = LocalModelConfigurationId("config-2"))
 
             val asset1 =
                 com.browntowndev.enclave.domain.model.config.LocalModelAsset(
@@ -207,8 +207,8 @@ class InferenceFactoryImplTest {
             localModelRepository.seedAssetForConfig(LocalModelConfigurationId("config-1"), asset1)
             localModelRepository.seedAssetForConfig(LocalModelConfigurationId("config-2"), asset2)
 
-            val first = factory.withInferenceService(ModelType.FAST) { it }
-            val second = factory.withInferenceService(ModelType.THINKING) { it }
+            val first = factory.withInferenceService(ModelType.DEFAULT) { it }
+            val second = factory.withInferenceService(ModelType.MAIN) { it }
 
             assertNotSame(first, second)
         }
@@ -216,7 +216,7 @@ class InferenceFactoryImplTest {
     @Test
     fun `withInferenceService recreates API service when preset model changes under same config`() =
         runTest {
-            val assignment = DefaultModelAssignment(modelType = ModelType.THINKING, apiConfigId = ApiModelConfigurationId("7"))
+            val assignment = DefaultModelAssignment(modelType = ModelType.MAIN, apiConfigId = ApiModelConfigurationId("7"))
             var config =
                 apiModelConfiguration(
                     id = ApiModelConfigurationId("7"),
@@ -235,11 +235,11 @@ class InferenceFactoryImplTest {
             apiModelRepository.seedConfigurations(listOf(config))
             apiModelRepository.seedCredentials(listOf(credentials))
 
-            val first = factory.withInferenceService(ModelType.THINKING) { it }
+            val first = factory.withInferenceService(ModelType.MAIN) { it }
 
             config = config.copy(modelId = "gpt-5")
             apiModelRepository.seedConfigurations(listOf(config))
-            val second = factory.withInferenceService(ModelType.THINKING) { it }
+            val second = factory.withInferenceService(ModelType.MAIN) { it }
 
             assertNotSame(first, second)
         }
@@ -247,8 +247,8 @@ class InferenceFactoryImplTest {
     @Test
     fun `withInferenceService unloads local engine when switching to API model if no other role uses it`() =
         runTest {
-            val localAssignment = DefaultModelAssignment(modelType = ModelType.FAST, localConfigId = LocalModelConfigurationId("config-1"))
-            val apiAssignment = DefaultModelAssignment(modelType = ModelType.FAST, apiConfigId = ApiModelConfigurationId("7"))
+            val localAssignment = DefaultModelAssignment(modelType = ModelType.DEFAULT, localConfigId = LocalModelConfigurationId("config-1"))
+            val apiAssignment = DefaultModelAssignment(modelType = ModelType.DEFAULT, apiConfigId = ApiModelConfigurationId("7"))
 
             val asset =
                 com.browntowndev.enclave.domain.model.config.LocalModelAsset(
@@ -283,14 +283,14 @@ class InferenceFactoryImplTest {
             defaultModelRepository.seed(localAssignment)
             localModelRepository.seedAssetForConfig(LocalModelConfigurationId("config-1"), asset)
 
-            val localService = factory.withInferenceService(ModelType.FAST) { it }
+            val localService = factory.withInferenceService(ModelType.DEFAULT) { it }
 
-            // Then switch FAST to API model
+            // Then switch DEFAULT to API model
             defaultModelRepository.seed(apiAssignment)
             apiModelRepository.seedConfigurations(listOf(config))
             apiModelRepository.seedCredentials(listOf(credentials))
 
-            val apiService = factory.withInferenceService(ModelType.FAST) { it }
+            val apiService = factory.withInferenceService(ModelType.DEFAULT) { it }
 
             assertNotSame(localService, apiService)
         }
@@ -299,10 +299,10 @@ class InferenceFactoryImplTest {
     fun `withInferenceService keeps local engine when switching one role to API model if another role still uses it`() =
         runTest {
             val localAssignmentFast =
-                DefaultModelAssignment(modelType = ModelType.FAST, localConfigId = LocalModelConfigurationId("config-fast"))
+                DefaultModelAssignment(modelType = ModelType.DEFAULT, localConfigId = LocalModelConfigurationId("config-fast"))
             val localAssignmentThinking =
-                DefaultModelAssignment(modelType = ModelType.THINKING, localConfigId = LocalModelConfigurationId("config-thinking"))
-            val apiAssignmentThinking = DefaultModelAssignment(modelType = ModelType.THINKING, apiConfigId = ApiModelConfigurationId("7"))
+                DefaultModelAssignment(modelType = ModelType.MAIN, localConfigId = LocalModelConfigurationId("config-thinking"))
+            val apiAssignmentThinking = DefaultModelAssignment(modelType = ModelType.MAIN, apiConfigId = ApiModelConfigurationId("7"))
 
             // Same SHA-256 but different configs — should share the engine
             val assetFast =
@@ -349,14 +349,14 @@ class InferenceFactoryImplTest {
                     encryptedApiKey = null,
                 )
 
-            // Load local model for both FAST and THINKING
+            // Load local model for both DEFAULT and MAIN
             defaultModelRepository.seed(localAssignmentFast)
             defaultModelRepository.seed(localAssignmentThinking)
             localModelRepository.seedAssetForConfig(LocalModelConfigurationId("config-fast"), assetFast)
             localModelRepository.seedAssetForConfig(LocalModelConfigurationId("config-thinking"), assetThinking)
 
-            val localServiceFast = factory.withInferenceService(ModelType.FAST) { it }
-            val localServiceThinking = factory.withInferenceService(ModelType.THINKING) { it }
+            val localServiceFast = factory.withInferenceService(ModelType.DEFAULT) { it }
+            val localServiceThinking = factory.withInferenceService(ModelType.MAIN) { it }
 
             assertEquals(localServiceFast, localServiceThinking) // They share the same instance
 
@@ -365,19 +365,19 @@ class InferenceFactoryImplTest {
             apiModelRepository.seedConfigurations(listOf(config))
             apiModelRepository.seedCredentials(listOf(credentials))
 
-            val apiServiceThinking = factory.withInferenceService(ModelType.THINKING) { it }
+            val apiServiceThinking = factory.withInferenceService(ModelType.MAIN) { it }
 
             assertNotSame(localServiceFast, apiServiceThinking)
 
-            // FAST should still return the same local instance
-            val localServiceFastAfterSwitch = factory.withInferenceService(ModelType.FAST) { it }
+            // DEFAULT should still return the same local instance
+            val localServiceFastAfterSwitch = factory.withInferenceService(ModelType.DEFAULT) { it }
             assertEquals(localServiceFast, localServiceFastAfterSwitch)
         }
 
     @Test
     fun `withInferenceService injects EmbeddingEnginePort into RustLoop search coordinator`() =
         runTest {
-            val assignment = DefaultModelAssignment(modelType = ModelType.THINKING, apiConfigId = ApiModelConfigurationId("9"))
+            val assignment = DefaultModelAssignment(modelType = ModelType.MAIN, apiConfigId = ApiModelConfigurationId("9"))
             val config =
                 apiModelConfiguration(
                     id = ApiModelConfigurationId("9"),
@@ -398,7 +398,7 @@ class InferenceFactoryImplTest {
             apiModelRepository.seedConfigurations(listOf(config))
             apiModelRepository.seedCredentials(listOf(credentials))
 
-            val service = factory.withInferenceService(ModelType.THINKING) { it }
+            val service = factory.withInferenceService(ModelType.MAIN) { it }
 
             assertTrue(service is RustLoopInferenceService)
             val coordinatorField =
@@ -416,7 +416,7 @@ class InferenceFactoryImplTest {
             val configId = ApiModelConfigurationId("fal-config")
             val credsId = ApiCredentialsId("fal-creds")
             defaultModelRepository.seed(
-                DefaultModelAssignment(modelType = ModelType.THINKING, apiConfigId = configId),
+                DefaultModelAssignment(modelType = ModelType.MAIN, apiConfigId = configId),
             )
             apiModelRepository.seedConfigurations(
                 listOf(
@@ -441,7 +441,7 @@ class InferenceFactoryImplTest {
 
             val thrown =
                 runCatching {
-                    factory.withInferenceService(ModelType.THINKING) { it }
+                    factory.withInferenceService(ModelType.MAIN) { it }
                 }.exceptionOrNull()
 
             assertTrue(thrown is InferenceModelNotConfiguredException, "$thrown")
@@ -480,7 +480,7 @@ class InferenceFactoryImplTest {
             val configId = ApiModelConfigurationId("vault-config")
             val credsId = ApiCredentialsId("vault-creds")
             defaultModelRepository.seed(
-                DefaultModelAssignment(modelType = ModelType.THINKING, apiConfigId = configId),
+                DefaultModelAssignment(modelType = ModelType.MAIN, apiConfigId = configId),
             )
             apiModelRepository.seedConfigurations(
                 listOf(
@@ -502,16 +502,16 @@ class InferenceFactoryImplTest {
                 )
             apiModelRepository.seedCredentials(listOf(vaultedCreds("cred-1")))
 
-            val first = factory.withInferenceService(ModelType.THINKING) { it }
+            val first = factory.withInferenceService(ModelType.MAIN) { it }
             assertEquals("cred-1", vaultCredentialIdOf(first))
 
             apiModelRepository.seedCredentials(listOf(vaultedCreds("cred-2")))
-            val second = factory.withInferenceService(ModelType.THINKING) { it }
+            val second = factory.withInferenceService(ModelType.MAIN) { it }
 
             assertNotSame(first, second)
             assertEquals("cred-2", vaultCredentialIdOf(second))
 
-            val third = factory.withInferenceService(ModelType.THINKING) { it }
+            val third = factory.withInferenceService(ModelType.MAIN) { it }
             assertSame(second, third)
         }
 
@@ -643,7 +643,7 @@ class InferenceFactoryImplTest {
 
             val thrown =
                 runCatching {
-                    factory.withInferenceService(ModelType.FAST) { it }
+                    factory.withInferenceService(ModelType.DEFAULT) { it }
                 }.exceptionOrNull()
 
             assertTrue(thrown is InferenceIOException)
@@ -656,27 +656,27 @@ class InferenceFactoryImplTest {
         runTest {
             val thrown =
                 runCatching {
-                    factory.withInferenceService(ModelType.FAST) { it }
+                    factory.withInferenceService(ModelType.DEFAULT) { it }
                 }.exceptionOrNull()
 
             assertTrue(thrown is InferenceModelNotConfiguredException, "expected InferenceModelNotConfiguredException but was $thrown")
-            assertEquals("No default assignment for FAST", thrown?.message)
+            assertEquals("No default assignment for DEFAULT", thrown?.message)
         }
 
     @Test
     fun `withInferenceService fails explicitly when assignment has no local or API config`() =
         runTest {
             defaultModelRepository.seed(
-                DefaultModelAssignment(modelType = ModelType.FAST),
+                DefaultModelAssignment(modelType = ModelType.DEFAULT),
             )
 
             val thrown =
                 runCatching {
-                    factory.withInferenceService(ModelType.FAST) { it }
+                    factory.withInferenceService(ModelType.DEFAULT) { it }
                 }.exceptionOrNull()
 
             assertTrue(thrown is InferenceModelNotConfiguredException, "expected InferenceModelNotConfiguredException but was $thrown")
-            assertEquals("No local or API config assigned for FAST", thrown?.message)
+            assertEquals("No local or API config assigned for DEFAULT", thrown?.message)
         }
 
     @Test
@@ -694,14 +694,14 @@ class InferenceFactoryImplTest {
             apiModelRepository.seedConfigurations(listOf(apiConfig))
             defaultModelRepository.seed(
                 DefaultModelAssignment(
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                     apiConfigId = apiConfig.id,
                 ),
             )
 
             val thrown =
                 runCatching {
-                    factory.withInferenceService(ModelType.FAST) { it }
+                    factory.withInferenceService(ModelType.DEFAULT) { it }
                 }.exceptionOrNull()
 
             assertTrue(thrown is InferenceModelNotConfiguredException, "expected InferenceModelNotConfiguredException but was $thrown")
@@ -724,18 +724,18 @@ class InferenceFactoryImplTest {
         runTest {
             defaultModelRepository.seed(
                 DefaultModelAssignment(
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                     apiConfigId = ApiModelConfigurationId("missing-api-config"),
                 ),
             )
 
             val thrown =
                 runCatching {
-                    factory.withInferenceService(ModelType.FAST) { it }
+                    factory.withInferenceService(ModelType.DEFAULT) { it }
                 }.exceptionOrNull()
 
             assertTrue(thrown is InferenceModelNotConfiguredException, "expected InferenceModelNotConfiguredException but was $thrown")
-            assertEquals("Assigned API model configuration for FAST could not be found.", thrown?.message)
+            assertEquals("Assigned API model configuration for DEFAULT could not be found.", thrown?.message)
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
             assertEquals("inference.assignment_resolve", outcome.operationName)
             assertEquals(OperationErrorType.RESOURCE_NOT_FOUND, outcome.errorType)
@@ -772,13 +772,13 @@ class InferenceFactoryImplTest {
             )
             defaultModelRepository.seed(
                 DefaultModelAssignment(
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                     localConfigId = localConfigId,
                     apiConfigId = apiConfig.id,
                 ),
             )
 
-            val service = factory.withInferenceService(ModelType.FAST) { it }
+            val service = factory.withInferenceService(ModelType.DEFAULT) { it }
 
             assertTrue(service is RustLoopInferenceService)
             assertTrue(telemetryEventPort.emittedOperationOutcomes.isEmpty())
@@ -833,18 +833,18 @@ class InferenceFactoryImplTest {
             val localConfigId = LocalModelConfigurationId("missing-asset-config")
             defaultModelRepository.seed(
                 DefaultModelAssignment(
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                     localConfigId = localConfigId,
                 ),
             )
 
             val thrown =
                 runCatching {
-                    factory.withInferenceService(ModelType.FAST) { it }
+                    factory.withInferenceService(ModelType.DEFAULT) { it }
                 }.exceptionOrNull()
 
             assertTrue(thrown is InferenceModelNotConfiguredException, "expected InferenceModelNotConfiguredException but was $thrown")
-            assertEquals("No asset found for config $localConfigId (FAST)", thrown?.message)
+            assertEquals("No asset found for config $localConfigId (DEFAULT)", thrown?.message)
         }
 
     @Test
@@ -886,8 +886,8 @@ class InferenceFactoryImplTest {
         runTest {
             seedApiAssignment()
 
-            val first = factory.withInferenceService(ModelType.THINKING) { it }
-            val second = factory.withInferenceService(ModelType.THINKING) { it }
+            val first = factory.withInferenceService(ModelType.MAIN) { it }
+            val second = factory.withInferenceService(ModelType.MAIN) { it }
 
             assertSame(first, second)
         }
@@ -899,15 +899,15 @@ class InferenceFactoryImplTest {
             val configId1 = LocalModelConfigurationId("config-1")
             val configId2 = LocalModelConfigurationId("config-2")
 
-            defaultModelRepository.seed(DefaultModelAssignment(modelType = ModelType.FAST, localConfigId = configId1))
+            defaultModelRepository.seed(DefaultModelAssignment(modelType = ModelType.DEFAULT, localConfigId = configId1))
             localModelRepository.seedAssetForConfig(configId1, localAsset(sha256 = "11111"))
 
-            val first = factory.withInferenceService(ModelType.FAST) { it }
+            val first = factory.withInferenceService(ModelType.DEFAULT) { it }
             val unloadsAfterFirst = llamaEngine.unloadCount
 
-            defaultModelRepository.seed(DefaultModelAssignment(modelType = ModelType.FAST, localConfigId = configId2))
+            defaultModelRepository.seed(DefaultModelAssignment(modelType = ModelType.DEFAULT, localConfigId = configId2))
             localModelRepository.seedAssetForConfig(configId2, localAsset(sha256 = "22222", fileName = "model2.gguf", id = "2"))
-            val second = factory.withInferenceService(ModelType.FAST) { it }
+            val second = factory.withInferenceService(ModelType.DEFAULT) { it }
 
             assertNotSame(first, second)
             assertEquals(unloadsAfterFirst + 1, llamaEngine.unloadCount)
@@ -920,13 +920,13 @@ class InferenceFactoryImplTest {
             val configFast = LocalModelConfigurationId("config-fast")
             val configThinking = LocalModelConfigurationId("config-thinking")
 
-            defaultModelRepository.seed(DefaultModelAssignment(modelType = ModelType.FAST, localConfigId = configFast))
-            defaultModelRepository.seed(DefaultModelAssignment(modelType = ModelType.THINKING, localConfigId = configThinking))
+            defaultModelRepository.seed(DefaultModelAssignment(modelType = ModelType.DEFAULT, localConfigId = configFast))
+            defaultModelRepository.seed(DefaultModelAssignment(modelType = ModelType.MAIN, localConfigId = configThinking))
             localModelRepository.seedAssetForConfig(configFast, localAsset(sha256 = "12345"))
             localModelRepository.seedAssetForConfig(configThinking, localAsset(sha256 = "12345"))
 
-            val fast = factory.withInferenceService(ModelType.FAST) { it }
-            val thinking = factory.withInferenceService(ModelType.THINKING) { it }
+            val fast = factory.withInferenceService(ModelType.DEFAULT) { it }
+            val thinking = factory.withInferenceService(ModelType.MAIN) { it }
             assertSame(fast, thinking)
             val unloadsBeforeSwitch = llamaEngine.unloadCount
 
@@ -939,11 +939,11 @@ class InferenceFactoryImplTest {
                     ),
             )
 
-            val apiService = factory.withInferenceService(ModelType.THINKING) { it }
+            val apiService = factory.withInferenceService(ModelType.MAIN) { it }
 
             assertNotSame(fast, apiService)
             assertEquals(unloadsBeforeSwitch, llamaEngine.unloadCount)
-            assertSame(fast, factory.withInferenceService(ModelType.FAST) { it })
+            assertSame(fast, factory.withInferenceService(ModelType.DEFAULT) { it })
         }
 
     @Test
@@ -953,14 +953,14 @@ class InferenceFactoryImplTest {
             val localConfigId = LocalModelConfigurationId("missing-asset-config")
             defaultModelRepository.seed(
                 DefaultModelAssignment(
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                     localConfigId = localConfigId,
                 ),
             )
 
             val thrown =
                 runCatching {
-                    factory.withInferenceService(ModelType.FAST) { it }
+                    factory.withInferenceService(ModelType.DEFAULT) { it }
                 }.exceptionOrNull()
 
             assertTrue(thrown is InferenceModelNotConfiguredException, "expected InferenceModelNotConfiguredException but was $thrown")
@@ -977,7 +977,7 @@ class InferenceFactoryImplTest {
 
             val thrown =
                 runCatching {
-                    factory.withInferenceService(ModelType.FAST) {
+                    factory.withInferenceService(ModelType.DEFAULT) {
                         blockRan = true
                     }
                 }.exceptionOrNull()
@@ -1021,11 +1021,11 @@ class InferenceFactoryImplTest {
         runTest {
             val configId = LocalModelConfigurationId("config-llama-reuse")
 
-            defaultModelRepository.seed(DefaultModelAssignment(modelType = ModelType.FAST, localConfigId = configId))
+            defaultModelRepository.seed(DefaultModelAssignment(modelType = ModelType.DEFAULT, localConfigId = configId))
             localModelRepository.seedAssetForConfig(configId, localAsset(sha256 = "aaaaa"))
 
-            val first = factory.withInferenceService(ModelType.FAST) { it }
-            val second = factory.withInferenceService(ModelType.FAST) { it }
+            val first = factory.withInferenceService(ModelType.DEFAULT) { it }
+            val second = factory.withInferenceService(ModelType.DEFAULT) { it }
 
             assertSame(first, second)
         }
@@ -1036,20 +1036,20 @@ class InferenceFactoryImplTest {
         runTest {
             val configId = LocalModelConfigurationId("config-litert")
 
-            defaultModelRepository.seed(DefaultModelAssignment(modelType = ModelType.FAST, localConfigId = configId))
+            defaultModelRepository.seed(DefaultModelAssignment(modelType = ModelType.DEFAULT, localConfigId = configId))
             localModelRepository.seedAssetForConfig(
                 configId,
                 localAsset(sha256 = "bbbbb", fileName = "model.tflite", id = "3"),
             )
 
-            val service = factory.withInferenceService(ModelType.FAST) { it }
+            val service = factory.withInferenceService(ModelType.DEFAULT) { it }
 
             assertTrue(service is LiteRtInferenceServiceImpl)
             assertFalse(service is RustLoopInferenceService)
         }
 
     private suspend fun seedApiAssignment(
-        modelType: ModelType = ModelType.THINKING,
+        modelType: ModelType = ModelType.MAIN,
         config: ApiModelConfiguration =
             apiModelConfiguration(
                 id = ApiModelConfigurationId("7"),

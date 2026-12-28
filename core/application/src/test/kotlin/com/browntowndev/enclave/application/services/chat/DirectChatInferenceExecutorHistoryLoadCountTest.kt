@@ -99,10 +99,10 @@ class DirectChatInferenceExecutorHistoryLoadCountTest {
                 )
             val factory = FakeInferenceFactory()
             val service =
-                FakeInferenceService(ModelType.FAST).apply {
-                    setEmittedEvents(listOf(InferenceEvent.Finished(ModelType.FAST)))
+                FakeInferenceService(ModelType.DEFAULT).apply {
+                    setEmittedEvents(listOf(InferenceEvent.Finished(ModelType.DEFAULT)))
                 }
-            factory.serviceMap[ModelType.FAST] = service
+            factory.serviceMap[ModelType.DEFAULT] = service
             val capabilities = GetProviderCapabilitiesUseCase()
             val executor =
                 DirectChatInferenceExecutor(
@@ -132,7 +132,7 @@ class DirectChatInferenceExecutorHistoryLoadCountTest {
                     assistantMessageId = MessageId("a1"),
                     chatId = chatId,
                     userHasImage = false,
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                     backgroundInferenceEnabled = false,
                 ).toList()
 
@@ -212,7 +212,7 @@ class DirectChatInferenceExecutorHistoryLoadCountTest {
                 chatId = chatId,
                 userMessageId = currentUser.id,
                 assistantMessageId = MessageId("assistant"),
-                modelType = ModelType.FAST,
+                modelType = ModelType.DEFAULT,
                 historyMessages = listOf(priorWithImage, currentUser),
             )
 

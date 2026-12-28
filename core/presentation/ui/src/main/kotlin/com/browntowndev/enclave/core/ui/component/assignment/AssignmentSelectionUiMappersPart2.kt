@@ -44,11 +44,7 @@ fun com.browntowndev.enclave.domain.model.inference.ModelType.toAssignmentUi(): 
         com.browntowndev.enclave.domain.model.inference.ModelType.DRAFT_ONE -> AssignmentModelTypeUi.DRAFT_ONE
         com.browntowndev.enclave.domain.model.inference.ModelType.DRAFT_TWO -> AssignmentModelTypeUi.DRAFT_TWO
         com.browntowndev.enclave.domain.model.inference.ModelType.MAIN -> AssignmentModelTypeUi.MAIN
-        // Legacy FAST/THINKING values converge on the single DEFAULT slot (ENC-649).
-        com.browntowndev.enclave.domain.model.inference.ModelType.DEFAULT,
-        com.browntowndev.enclave.domain.model.inference.ModelType.FAST,
-        com.browntowndev.enclave.domain.model.inference.ModelType.THINKING,
-        -> AssignmentModelTypeUi.DEFAULT
+        com.browntowndev.enclave.domain.model.inference.ModelType.DEFAULT -> AssignmentModelTypeUi.DEFAULT
         com.browntowndev.enclave.domain.model.inference.ModelType.FINAL_SYNTHESIS -> AssignmentModelTypeUi.FINAL_SYNTHESIS
         else -> toAssignmentUiMedia()
     }

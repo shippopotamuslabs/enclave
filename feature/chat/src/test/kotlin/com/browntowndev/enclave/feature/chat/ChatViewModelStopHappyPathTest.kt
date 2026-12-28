@@ -113,7 +113,7 @@ class ChatViewModelStopHappyPathTest {
                         role = Role.ASSISTANT,
                         content = Content(text = ""),
                         messageState = MessageState.PROCESSING,
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                         createdAt = 2L,
                     ),
                 )
@@ -128,7 +128,7 @@ class ChatViewModelStopHappyPathTest {
                             assistantMessageId to
                                 MessageSnapshot(
                                     messageId = assistantMessageId,
-                                    modelType = ModelType.FAST,
+                                    modelType = ModelType.DEFAULT,
                                     content = "Stopped mid-stream",
                                     thinkingRaw = "",
                                     thinkingDurationSeconds = 0L,
@@ -150,7 +150,7 @@ class ChatViewModelStopHappyPathTest {
                     argumentsJson = "{}",
                     chatId = chatId,
                     userMessageId = userMessageId,
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 ),
             )
             advanceUntilIdle()

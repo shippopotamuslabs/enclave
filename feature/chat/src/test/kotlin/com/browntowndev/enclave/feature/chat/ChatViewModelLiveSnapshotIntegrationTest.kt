@@ -57,7 +57,7 @@ class ChatViewModelLiveSnapshotIntegrationTest {
                     assistantId to
                         MessageSnapshot(
                             messageId = assistantId,
-                            modelType = ModelType.THINKING,
+                            modelType = ModelType.DEFAULT,
                             content = "",
                             thinkingRaw = text,
                             messageState = MessageState.THINKING,

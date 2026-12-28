@@ -45,7 +45,7 @@ class LiteRtInferenceServiceImplTelemetryTest {
                 nativeToolTurnsProvider = conversationManager,
                 processThinkingTokens = ProcessThinkingTokensUseCase(),
                 toolExecutionEventPort = toolExecutionEventPort,
-                modelType = ModelType.FAST,
+                modelType = ModelType.DEFAULT,
                 loggingPort = FakeLoggingPort(),
                 telemetrySupport = telemetrySupport,
             )
@@ -72,7 +72,7 @@ class LiteRtInferenceServiceImplTelemetryTest {
             val options =
                 GenerationOptions(
                     reasoningBudget = 1024,
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                     modelId = "test-litert",
                     chatId = ChatId("chat-1"),
                     assistantMessageId = MessageId("assistant-1"),
@@ -118,7 +118,7 @@ class LiteRtInferenceServiceImplTelemetryTest {
             val options =
                 GenerationOptions(
                     reasoningBudget = 0,
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                     modelId = "test-litert",
                     chatId = ChatId("chat-1"),
                     assistantMessageId = MessageId("assistant-1"),
@@ -141,7 +141,7 @@ class LiteRtInferenceServiceImplTelemetryTest {
             val options =
                 GenerationOptions(
                     reasoningBudget = 0,
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                     modelId = "test-litert",
                     chatId = ChatId("chat-1"),
                     assistantMessageId = MessageId("assistant-1"),

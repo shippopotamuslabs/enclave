@@ -45,10 +45,10 @@ class ChatGenerationAccumulatorManagerTest {
                     chatRepository = FakeChatPort(),
                     clock = SystemClock(),)
 
-            manager.reduce(MessageGenerationState.Processing(ModelType.FAST))
-            manager.reduce(MessageGenerationState.ThinkingLive("thinking", ModelType.FAST))
-            val result = manager.reduce(MessageGenerationState.GeneratingText("answer", ModelType.FAST))
-            manager.reduce(MessageGenerationState.Finished(ModelType.FAST))
+            manager.reduce(MessageGenerationState.Processing(ModelType.DEFAULT))
+            manager.reduce(MessageGenerationState.ThinkingLive("thinking", ModelType.DEFAULT))
+            val result = manager.reduce(MessageGenerationState.GeneratingText("answer", ModelType.DEFAULT))
+            manager.reduce(MessageGenerationState.Finished(ModelType.DEFAULT))
 
             val snapshot = result.messages.getValue(MessageId("assistant"))
             assertEquals(MessageState.GENERATING, snapshot.messageState)
@@ -93,14 +93,14 @@ class ChatGenerationAccumulatorManagerTest {
                     chatRepository = FakeChatPort(),
                     clock = SystemClock(),)
 
-            manager.reduce(MessageGenerationState.GeneratingText("partial doc", ModelType.FAST))
+            manager.reduce(MessageGenerationState.GeneratingText("partial doc", ModelType.DEFAULT))
             val cleared =
                 manager.reduce(
                     MessageGenerationState.ModelApiRetryScheduled(
                         attempt = 1,
                         maxAttempts = 3,
                         delayMs = 1_000L,
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                     ),
                 )
 
@@ -128,11 +128,11 @@ class ChatGenerationAccumulatorManagerTest {
                     chatRepository = FakeChatPort(),
                     clock = SystemClock(),)
 
-            manager.reduce(MessageGenerationState.GeneratingText("partial", ModelType.FAST))
+            manager.reduce(MessageGenerationState.GeneratingText("partial", ModelType.DEFAULT))
             manager.reduce(
                 MessageGenerationState.TelemetryCaptured(
                     telemetry = TelemetryTestFixtures.telOpenAi1,
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 ),
             )
             val cleared =
@@ -141,7 +141,7 @@ class ChatGenerationAccumulatorManagerTest {
                         attempt = 1,
                         maxAttempts = 3,
                         delayMs = 1_000L,
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                     ),
                 )
 
@@ -167,18 +167,18 @@ class ChatGenerationAccumulatorManagerTest {
                     chatRepository = FakeChatPort(),
                     clock = SystemClock(),)
 
-            manager.reduce(MessageGenerationState.ThinkingLive("wave1", ModelType.FAST))
-            manager.reduce(MessageGenerationState.GeneratingText("text1", ModelType.FAST))
+            manager.reduce(MessageGenerationState.ThinkingLive("wave1", ModelType.DEFAULT))
+            manager.reduce(MessageGenerationState.GeneratingText("text1", ModelType.DEFAULT))
             manager.reduce(
                 MessageGenerationState.ModelApiRetryScheduled(
                     attempt = 1,
                     maxAttempts = 3,
                     delayMs = 1_000L,
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 ),
             )
-            manager.reduce(MessageGenerationState.ThinkingLive("wave2", ModelType.FAST))
-            manager.reduce(MessageGenerationState.GeneratingText("text2", ModelType.FAST))
+            manager.reduce(MessageGenerationState.ThinkingLive("wave2", ModelType.DEFAULT))
+            manager.reduce(MessageGenerationState.GeneratingText("text2", ModelType.DEFAULT))
 
             val segs = manager.messages.getValue(MessageId("assistant")).toTranscriptSegments()
             assertEquals(4, segs.size)
@@ -201,16 +201,16 @@ class ChatGenerationAccumulatorManagerTest {
                     chatRepository = FakeChatPort(),
                     clock = SystemClock(),)
 
-            manager.reduce(MessageGenerationState.ThinkingLive("before", ModelType.FAST))
+            manager.reduce(MessageGenerationState.ThinkingLive("before", ModelType.DEFAULT))
             manager.reduce(
                 MessageGenerationState.ModelApiRetryScheduled(
                     attempt = 1,
                     maxAttempts = 3,
                     delayMs = 1_000L,
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 ),
             )
-            manager.reduce(MessageGenerationState.ThinkingLive("after", ModelType.FAST))
+            manager.reduce(MessageGenerationState.ThinkingLive("after", ModelType.DEFAULT))
 
             val segs = manager.messages.getValue(MessageId("assistant")).toTranscriptSegments()
             assertEquals(2, segs.size)
@@ -230,16 +230,16 @@ class ChatGenerationAccumulatorManagerTest {
                     chatRepository = FakeChatPort(),
                     clock = SystemClock(),)
 
-            manager.reduce(MessageGenerationState.GeneratingText("before", ModelType.FAST))
+            manager.reduce(MessageGenerationState.GeneratingText("before", ModelType.DEFAULT))
             manager.reduce(
                 MessageGenerationState.ModelApiRetryScheduled(
                     attempt = 1,
                     maxAttempts = 3,
                     delayMs = 1_000L,
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 ),
             )
-            manager.reduce(MessageGenerationState.GeneratingText("after", ModelType.FAST))
+            manager.reduce(MessageGenerationState.GeneratingText("after", ModelType.DEFAULT))
 
             val segs = manager.messages.getValue(MessageId("assistant")).toTranscriptSegments()
             assertEquals(2, segs.size)
@@ -259,11 +259,11 @@ class ChatGenerationAccumulatorManagerTest {
                     chatRepository = FakeChatPort(),
                     clock = SystemClock(),)
 
-            manager.reduce(MessageGenerationState.GeneratingText("answer", ModelType.FAST))
+            manager.reduce(MessageGenerationState.GeneratingText("answer", ModelType.DEFAULT))
             manager.reduce(
                 MessageGenerationState.TelemetryCaptured(
                     telemetry = TelemetryTestFixtures.telOpenAi1,
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 ),
             )
 
@@ -314,15 +314,15 @@ class ChatGenerationAccumulatorManagerTest {
                     chatRepository = FakeChatPort(),
                     clock = SystemClock(),)
 
-            manager.reduce(MessageGenerationState.Processing(ModelType.FAST))
-            manager.reduce(MessageGenerationState.ThinkingLive("cot1", ModelType.FAST))
-            manager.reduce(MessageGenerationState.GeneratingText("answer1", ModelType.FAST))
+            manager.reduce(MessageGenerationState.Processing(ModelType.DEFAULT))
+            manager.reduce(MessageGenerationState.ThinkingLive("cot1", ModelType.DEFAULT))
+            manager.reduce(MessageGenerationState.GeneratingText("answer1", ModelType.DEFAULT))
 
             val acc = manager.messages.getValue(MessageId("assistant"))
             assertTrue(acc.thinkingEndTime != null, "First answer segment should close thinking window")
             assertEquals(MessageState.GENERATING, acc.currentState)
 
-            manager.reduce(MessageGenerationState.ThinkingLive("cot2", ModelType.FAST))
+            manager.reduce(MessageGenerationState.ThinkingLive("cot2", ModelType.DEFAULT))
 
             assertNull(acc.thinkingEndTime, "New CoT wave must reset end time so duration/timer are not stale")
             assertEquals(MessageState.THINKING, acc.currentState)
@@ -342,9 +342,9 @@ class ChatGenerationAccumulatorManagerTest {
                     chatRepository = FakeChatPort(),
                     clock = SystemClock(),)
 
-            manager.reduce(MessageGenerationState.GeneratingText("Before tools.", ModelType.FAST))
-            manager.reduce(MessageGenerationState.AnswerStreamBoundary(ModelType.FAST))
-            manager.reduce(MessageGenerationState.GeneratingText("After tools.", ModelType.FAST))
+            manager.reduce(MessageGenerationState.GeneratingText("Before tools.", ModelType.DEFAULT))
+            manager.reduce(MessageGenerationState.AnswerStreamBoundary(ModelType.DEFAULT))
+            manager.reduce(MessageGenerationState.GeneratingText("After tools.", ModelType.DEFAULT))
 
             val snapshot = manager.toMessagesState().messages.getValue(MessageId("assistant"))
             assertEquals("Before tools.\n\nAfter tools.", snapshot.content)
@@ -368,8 +368,8 @@ class ChatGenerationAccumulatorManagerTest {
                     chatRepository = FakeChatPort(),
                     clock = SystemClock(),)
 
-            manager.reduce(MessageGenerationState.AnswerStreamBoundary(ModelType.FAST))
-            manager.reduce(MessageGenerationState.GeneratingText("Hello", ModelType.FAST))
+            manager.reduce(MessageGenerationState.AnswerStreamBoundary(ModelType.DEFAULT))
+            manager.reduce(MessageGenerationState.GeneratingText("Hello", ModelType.DEFAULT))
 
             val snapshot = manager.toMessagesState().messages.getValue(MessageId("assistant"))
             assertEquals("Hello", snapshot.content)
@@ -389,9 +389,9 @@ class ChatGenerationAccumulatorManagerTest {
                     clock = SystemClock(),
                 )
 
-            manager.reduce(MessageGenerationState.ThinkingLive("because", ModelType.FAST))
-            manager.reduce(MessageGenerationState.AnswerStreamBoundary(ModelType.FAST))
-            manager.reduce(MessageGenerationState.ThinkingLive("more", ModelType.FAST))
+            manager.reduce(MessageGenerationState.ThinkingLive("because", ModelType.DEFAULT))
+            manager.reduce(MessageGenerationState.AnswerStreamBoundary(ModelType.DEFAULT))
+            manager.reduce(MessageGenerationState.ThinkingLive("more", ModelType.DEFAULT))
 
             val segments =
                 manager.messages.getValue(MessageId("assistant")).toTranscriptSegments()
@@ -415,10 +415,10 @@ class ChatGenerationAccumulatorManagerTest {
                     chatRepository = FakeChatPort(),
                     clock = SystemClock(),)
 
-            manager.reduce(MessageGenerationState.GeneratingText("First", ModelType.FAST))
-            manager.reduce(MessageGenerationState.AnswerStreamBoundary(ModelType.FAST))
-            manager.reduce(MessageGenerationState.ThinkingLive("more thought", ModelType.FAST))
-            manager.reduce(MessageGenerationState.GeneratingText("Second", ModelType.FAST))
+            manager.reduce(MessageGenerationState.GeneratingText("First", ModelType.DEFAULT))
+            manager.reduce(MessageGenerationState.AnswerStreamBoundary(ModelType.DEFAULT))
+            manager.reduce(MessageGenerationState.ThinkingLive("more thought", ModelType.DEFAULT))
+            manager.reduce(MessageGenerationState.GeneratingText("Second", ModelType.DEFAULT))
 
             val snapshot = manager.toMessagesState().messages.getValue(MessageId("assistant"))
             assertEquals("FirstSecond", snapshot.content)
@@ -437,11 +437,11 @@ class ChatGenerationAccumulatorManagerTest {
                     chatRepository = FakeChatPort(),
                     clock = SystemClock(),)
 
-            manager.reduce(MessageGenerationState.Processing(ModelType.FAST))
-            manager.reduce(MessageGenerationState.ThinkingLive("a", ModelType.FAST))
-            manager.reduce(MessageGenerationState.GeneratingText("1", ModelType.FAST))
-            manager.reduce(MessageGenerationState.ThinkingLive("b", ModelType.FAST))
-            manager.reduce(MessageGenerationState.GeneratingText("2", ModelType.FAST))
+            manager.reduce(MessageGenerationState.Processing(ModelType.DEFAULT))
+            manager.reduce(MessageGenerationState.ThinkingLive("a", ModelType.DEFAULT))
+            manager.reduce(MessageGenerationState.GeneratingText("1", ModelType.DEFAULT))
+            manager.reduce(MessageGenerationState.ThinkingLive("b", ModelType.DEFAULT))
+            manager.reduce(MessageGenerationState.GeneratingText("2", ModelType.DEFAULT))
 
             val segs = manager.messages.getValue(MessageId("assistant")).toTranscriptSegments()
             assertEquals(4, segs.size)
@@ -471,7 +471,7 @@ class ChatGenerationAccumulatorManagerTest {
 
             val snapshot =
                 manager
-                    .reduce(MessageGenerationState.ThinkingLive("still thinking", ModelType.FAST))
+                    .reduce(MessageGenerationState.ThinkingLive("still thinking", ModelType.DEFAULT))
                     .messages
                     .getValue(MessageId("assistant"))
             val thinking = snapshot.transcriptSegments.single() as MessageTranscriptSegment.Thinking
@@ -497,7 +497,7 @@ class ChatGenerationAccumulatorManagerTest {
 
             val snapshot =
                 manager
-                    .reduce(MessageGenerationState.Processing(ModelType.FAST))
+                    .reduce(MessageGenerationState.Processing(ModelType.DEFAULT))
                     .messages
                     .getValue(MessageId("assistant"))
 
@@ -516,13 +516,13 @@ class ChatGenerationAccumulatorManagerTest {
                     chatRepository = FakeChatPort(),
                     clock = SystemClock(),)
 
-            manager.reduce(MessageGenerationState.Processing(ModelType.FAST))
+            manager.reduce(MessageGenerationState.Processing(ModelType.DEFAULT))
             val accumulator = manager.messages.getValue(MessageId("assistant"))
             accumulator.currentState = MessageState.GENERATING
 
             val snapshot =
                 manager
-                    .reduce(MessageGenerationState.Processing(ModelType.FAST))
+                    .reduce(MessageGenerationState.Processing(ModelType.DEFAULT))
                     .messages
                     .getValue(MessageId("assistant"))
 
@@ -541,10 +541,10 @@ class ChatGenerationAccumulatorManagerTest {
                     chatRepository = FakeChatPort(),
                     clock = SystemClock(),)
 
-            manager.reduce(MessageGenerationState.ThinkingLive("hmm", ModelType.FAST))
+            manager.reduce(MessageGenerationState.ThinkingLive("hmm", ModelType.DEFAULT))
             val afterProcessing =
                 manager
-                    .reduce(MessageGenerationState.Processing(ModelType.FAST))
+                    .reduce(MessageGenerationState.Processing(ModelType.DEFAULT))
                     .messages
                     .getValue(MessageId("assistant"))
 
@@ -655,7 +655,7 @@ class ChatGenerationAccumulatorManagerTest {
 
             val beforeTelemetry =
                 manager
-                    .reduce(MessageGenerationState.GeneratingText("answer", ModelType.FAST))
+                    .reduce(MessageGenerationState.GeneratingText("answer", ModelType.DEFAULT))
                     .messages
                     .getValue(MessageId("assistant"))
 
@@ -664,7 +664,7 @@ class ChatGenerationAccumulatorManagerTest {
                     .reduce(
                         MessageGenerationState.TelemetryCaptured(
                             telemetry = TelemetryTestFixtures.telOpenAi1,
-                            modelType = ModelType.FAST,
+                            modelType = ModelType.DEFAULT,
                         ),
                     ).messages
                     .getValue(MessageId("assistant"))
@@ -673,7 +673,7 @@ class ChatGenerationAccumulatorManagerTest {
                     .reduce(
                         MessageGenerationState.TelemetryCaptured(
                             telemetry = TelemetryTestFixtures.telAgent2,
-                            modelType = ModelType.FAST,
+                            modelType = ModelType.DEFAULT,
                         ),
                     ).messages
                     .getValue(MessageId("assistant"))
@@ -702,7 +702,7 @@ class ChatGenerationAccumulatorManagerTest {
                 manager.reduce(
                     MessageGenerationState.Failed(
                         error = InferenceBusyException(),
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                     ),
                 )
 
@@ -916,8 +916,8 @@ class ChatGenerationAccumulatorManagerTest {
                     extracted = false,
                 )
 
-            manager.reduce(MessageGenerationState.MediaAttached(listOf(source1.url, source2.url), modelType = ModelType.FAST))
-            manager.reduce(MessageGenerationState.WebSearchSourcesAttached(listOf(source1, source2), ModelType.FAST))
+            manager.reduce(MessageGenerationState.MediaAttached(listOf(source1.url, source2.url), modelType = ModelType.DEFAULT))
+            manager.reduce(MessageGenerationState.WebSearchSourcesAttached(listOf(source1, source2), ModelType.DEFAULT))
 
             // Before marking, both should have extracted=false
             val snapshotBefore = manager.toMessagesState().messages.getValue(MessageId("assistant"))
@@ -965,8 +965,8 @@ class ChatGenerationAccumulatorManagerTest {
                     targetFormat = MimeType.PDF,
                 )
 
-            manager.reduce(MessageGenerationState.ArtifactsAttached(listOf(placeholder), ModelType.FAST))
-            manager.reduce(MessageGenerationState.ArtifactsAttached(listOf(full), ModelType.FAST))
+            manager.reduce(MessageGenerationState.ArtifactsAttached(listOf(placeholder), ModelType.DEFAULT))
+            manager.reduce(MessageGenerationState.ArtifactsAttached(listOf(full), ModelType.DEFAULT))
 
             val snapshot = manager.toMessagesState().messages.getValue(MessageId("assistant"))
             assertEquals(1, snapshot.artifacts.size)
@@ -1004,7 +1004,7 @@ class ChatGenerationAccumulatorManagerTest {
             softFailure = softFailure,
             truncated = truncated,
             durationMs = durationMs,
-            modelType = ModelType.FAST,
+            modelType = ModelType.DEFAULT,
         )
 
     @Test
@@ -1012,21 +1012,21 @@ class ChatGenerationAccumulatorManagerTest {
         runTest {
             val manager = toolCallManager()
 
-            manager.reduce(MessageGenerationState.ThinkingLive("think", ModelType.FAST))
+            manager.reduce(MessageGenerationState.ThinkingLive("think", ModelType.DEFAULT))
             manager.reduce(
                 MessageGenerationState.ToolCallsStarted(
                     listOf(toolCall("c1", "web_search"), toolCall("c2", "web_extract")),
-                    ModelType.FAST,
+                    ModelType.DEFAULT,
                 ),
             )
             manager.reduce(finished("c1", "web_search", durationMs = 12L))
             manager.reduce(finished("c2", "web_extract", durationMs = 34L))
-            manager.reduce(MessageGenerationState.GeneratingText("mid", ModelType.FAST))
+            manager.reduce(MessageGenerationState.GeneratingText("mid", ModelType.DEFAULT))
             manager.reduce(
-                MessageGenerationState.ToolCallsStarted(listOf(toolCall("c3", "generate_image")), ModelType.FAST),
+                MessageGenerationState.ToolCallsStarted(listOf(toolCall("c3", "generate_image")), ModelType.DEFAULT),
             )
             manager.reduce(finished("c3", "generate_image"))
-            manager.reduce(MessageGenerationState.GeneratingText("end", ModelType.FAST))
+            manager.reduce(MessageGenerationState.GeneratingText("end", ModelType.DEFAULT))
 
             val segs = manager.messages.getValue(MessageId("assistant")).toTranscriptSegments()
             assertEquals(5, segs.size)
@@ -1053,7 +1053,7 @@ class ChatGenerationAccumulatorManagerTest {
             val manager = toolCallManager()
 
             manager.reduce(
-                MessageGenerationState.ToolCallsStarted(listOf(toolCall("c1", "web_search")), ModelType.FAST),
+                MessageGenerationState.ToolCallsStarted(listOf(toolCall("c1", "web_search")), ModelType.DEFAULT),
             )
             manager.reduce(
                 finished(
@@ -1063,7 +1063,7 @@ class ChatGenerationAccumulatorManagerTest {
                     softFailure = true,
                 ),
             )
-            manager.reduce(MessageGenerationState.GeneratingText("after", ModelType.FAST))
+            manager.reduce(MessageGenerationState.GeneratingText("after", ModelType.DEFAULT))
 
             val segs = manager.messages.getValue(MessageId("assistant")).toTranscriptSegments()
             assertEquals(2, segs.size)
@@ -1089,7 +1089,7 @@ class ChatGenerationAccumulatorManagerTest {
             manager.reduce(
                 MessageGenerationState.ToolCallsStarted(
                     listOf(toolCall("c1", "run_command", """{"command":"ls"}""")),
-                    ModelType.FAST,
+                    ModelType.DEFAULT,
                 ),
             )
             val cacResultJson =
@@ -1123,7 +1123,7 @@ class ChatGenerationAccumulatorManagerTest {
             manager.reduce(
                 MessageGenerationState.ToolCallsStarted(
                     listOf(toolCall("c1", "tool_discovery_tool", """{"query":"generate image"}""")),
-                    ModelType.FAST,
+                    ModelType.DEFAULT,
                 ),
             )
             val discoveryResultJson =
@@ -1156,7 +1156,7 @@ class ChatGenerationAccumulatorManagerTest {
             manager.reduce(
                 MessageGenerationState.ToolCallsStarted(
                     listOf(toolCall("c1", "read_context_reference", """{"reference_id":"ref-1"}""")),
-                    ModelType.FAST,
+                    ModelType.DEFAULT,
                 ),
             )
             // The dispatcher returns the referenced content verbatim (plain
@@ -1187,7 +1187,7 @@ class ChatGenerationAccumulatorManagerTest {
             manager.reduce(
                 MessageGenerationState.ToolCallsStarted(
                     listOf(toolCall("c1", "web_search", """{"query":"cats"}""")),
-                    ModelType.FAST,
+                    ModelType.DEFAULT,
                 ),
             )
             val offlineResultJson =
@@ -1226,7 +1226,7 @@ class ChatGenerationAccumulatorManagerTest {
                         toolCall("c1", "web_search", atCap),
                         toolCall("c2", "web_search", overCap),
                     ),
-                    ModelType.FAST,
+                    ModelType.DEFAULT,
                 ),
             )
 
@@ -1251,7 +1251,7 @@ class ChatGenerationAccumulatorManagerTest {
             manager.reduce(
                 MessageGenerationState.ToolCallsStarted(
                     listOf(toolCall("c1", "web_search", """{"query":"cats"}""")),
-                    ModelType.FAST,
+                    ModelType.DEFAULT,
                 ),
             )
             manager.reduce(finished("c1", "web_search", resultJson = resultJson))
@@ -1271,9 +1271,9 @@ class ChatGenerationAccumulatorManagerTest {
         runTest {
             val manager = toolCallManager()
 
-            manager.reduce(MessageGenerationState.ThinkingLive("wave1", ModelType.FAST))
+            manager.reduce(MessageGenerationState.ThinkingLive("wave1", ModelType.DEFAULT))
             manager.reduce(
-                MessageGenerationState.ToolCallsStarted(listOf(toolCall("c1", "web_search")), ModelType.FAST),
+                MessageGenerationState.ToolCallsStarted(listOf(toolCall("c1", "web_search")), ModelType.DEFAULT),
             )
             manager.reduce(finished("c1", "web_search"))
             manager.reduce(
@@ -1281,11 +1281,11 @@ class ChatGenerationAccumulatorManagerTest {
                     attempt = 1,
                     maxAttempts = 3,
                     delayMs = 1_000L,
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 ),
             )
-            manager.reduce(MessageGenerationState.ThinkingLive("wave2", ModelType.FAST))
-            manager.reduce(MessageGenerationState.GeneratingText("text2", ModelType.FAST))
+            manager.reduce(MessageGenerationState.ThinkingLive("wave2", ModelType.DEFAULT))
+            manager.reduce(MessageGenerationState.GeneratingText("text2", ModelType.DEFAULT))
 
             val segs = manager.messages.getValue(MessageId("assistant")).toTranscriptSegments()
             assertEquals(4, segs.size)
@@ -1303,11 +1303,11 @@ class ChatGenerationAccumulatorManagerTest {
             val manager = toolCallManager()
 
             manager.reduce(
-                MessageGenerationState.ToolCallsStarted(listOf(toolCall("c1", "web_search")), ModelType.FAST),
+                MessageGenerationState.ToolCallsStarted(listOf(toolCall("c1", "web_search")), ModelType.DEFAULT),
             )
             manager.reduce(finished("c1", "web_search"))
             manager.reduce(
-                MessageGenerationState.ToolCallsStarted(listOf(toolCall("c2", "web_search")), ModelType.FAST),
+                MessageGenerationState.ToolCallsStarted(listOf(toolCall("c2", "web_search")), ModelType.DEFAULT),
             )
             manager.reduce(finished("c2", "web_search"))
 
@@ -1324,15 +1324,15 @@ class ChatGenerationAccumulatorManagerTest {
         runTest {
             val manager = toolCallManager()
 
-            manager.reduce(MessageGenerationState.ThinkingLive("think", ModelType.FAST))
+            manager.reduce(MessageGenerationState.ThinkingLive("think", ModelType.DEFAULT))
             manager.reduce(
                 MessageGenerationState.ToolCallsStarted(
                     listOf(toolCall("c1", "web_search", """{"query":"cats"}""")),
-                    ModelType.FAST,
+                    ModelType.DEFAULT,
                 ),
             )
             manager.reduce(finished("c1", "web_search", resultJson = """{"results":[]}""", durationMs = 7L))
-            manager.reduce(MessageGenerationState.GeneratingText("answer", ModelType.FAST))
+            manager.reduce(MessageGenerationState.GeneratingText("answer", ModelType.DEFAULT))
 
             val snapshot = manager.toMessagesState().messages.getValue(MessageId("assistant"))
             val restored = toolCallManager()
@@ -1351,9 +1351,9 @@ class ChatGenerationAccumulatorManagerTest {
             val manager = toolCallManager()
 
             manager.reduce(
-                MessageGenerationState.ToolCallsStarted(listOf(toolCall("c1", "web_search")), ModelType.FAST),
+                MessageGenerationState.ToolCallsStarted(listOf(toolCall("c1", "web_search")), ModelType.DEFAULT),
             )
-            manager.reduce(MessageGenerationState.Failed(IllegalStateException("boom"), ModelType.FAST))
+            manager.reduce(MessageGenerationState.Failed(IllegalStateException("boom"), ModelType.DEFAULT))
 
             val record =
                 (manager.messages.getValue(MessageId("assistant")).toTranscriptSegments().single()
@@ -1368,14 +1368,14 @@ class ChatGenerationAccumulatorManagerTest {
             val manager = toolCallManager()
 
             manager.reduce(
-                MessageGenerationState.ToolCallsStarted(listOf(toolCall("c1", "web_search")), ModelType.FAST),
+                MessageGenerationState.ToolCallsStarted(listOf(toolCall("c1", "web_search")), ModelType.DEFAULT),
             )
             manager.reduce(
                 MessageGenerationState.ModelApiRetryScheduled(
                     attempt = 1,
                     maxAttempts = 3,
                     delayMs = 1_000L,
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 ),
             )
 
@@ -1391,9 +1391,9 @@ class ChatGenerationAccumulatorManagerTest {
             val manager = toolCallManager()
 
             manager.reduce(
-                MessageGenerationState.ToolCallsStarted(listOf(toolCall("c1", "web_search")), ModelType.FAST),
+                MessageGenerationState.ToolCallsStarted(listOf(toolCall("c1", "web_search")), ModelType.DEFAULT),
             )
-            manager.reduce(MessageGenerationState.Blocked(reason = "blocked", modelType = ModelType.FAST))
+            manager.reduce(MessageGenerationState.Blocked(reason = "blocked", modelType = ModelType.DEFAULT))
 
             val record =
                 (manager.messages.getValue(MessageId("assistant")).toTranscriptSegments().single()
@@ -1406,7 +1406,7 @@ class ChatGenerationAccumulatorManagerTest {
         val accumulator =
             MessageAccumulator(
                 messageId = MessageId("assistant"),
-                modelType = ModelType.FAST,
+                modelType = ModelType.DEFAULT,
                 clock = SystemClock(),
                 summarizeToolResult = { _, _, _, _ -> throw IllegalStateException("summarizer exploded") },
             )

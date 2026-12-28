@@ -57,7 +57,7 @@ class ConversationManagerImplRegressionTest {
                         toolName = "web_search",
                         argumentsJson = """{"query":"latest android tool calling"}""",
                         provider = "LITERT",
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                     ),
                     manager.defaultTurnContextForTest(),
                 )
@@ -77,7 +77,7 @@ class ConversationManagerImplRegressionTest {
                     toolName = "web_search",
                     argumentsJson = """{"query":"latest android tool calling"}""",
                     provider = "LITERT",
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
 
             manager.beginGenerationRequest()
@@ -103,7 +103,7 @@ class ConversationManagerImplRegressionTest {
                         toolName = "search_chat",
                         argumentsJson = """{"chat_id":"chat-1","query":"error"}""",
                         provider = "LITERT",
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                     ),
                 )
 

@@ -10,12 +10,12 @@ import org.junit.jupiter.api.Test
 class ChatInferenceDecryptFailureMapperTest {
     @Test
     fun `maps decrypt failure to failed state with internal diagnostic message`() {
-        val state = ChatInferenceDecryptFailureMapper.toFailedState(ModelType.FAST)
+        val state = ChatInferenceDecryptFailureMapper.toFailedState(ModelType.DEFAULT)
 
         assertTrue(state is MessageGenerationState.Failed)
         val failed = state as MessageGenerationState.Failed
         assertTrue(failed.error is ActiveModelConfigurationDecryptException)
         assertEquals("Failed to decrypt model configuration", failed.error.message)
-        assertEquals(ModelType.FAST, failed.modelType)
+        assertEquals(ModelType.DEFAULT, failed.modelType)
     }
 }

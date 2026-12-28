@@ -215,7 +215,7 @@ class FakeChatPort : ChatPort {
             persistedMessageData.lastOrNull { it.messageId == messageId }
                 ?: PersistedMessageData(
                     messageId = messageId,
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                     thinkingStartTime = 0L,
                     thinkingEndTime = 0L,
                     thinkingDuration = null,

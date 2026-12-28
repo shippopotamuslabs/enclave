@@ -26,13 +26,13 @@ class ResolveCompactionSummaryModelUseCaseTest {
         runTest {
             val useCase =
                 useCase(
-                    fastConfig = apiFastConfig(contextWindow = 200_000),
+                    defaultConfig = apiDefaultConfig(contextWindow = 200_000),
                 )
             val messages = listOf(ChatMessage(Role.USER, "x".repeat(1_000)))
 
             assertEquals(
                 ModelType.DEFAULT,
-                useCase.invoke(ModelType.THINKING, messages, summaryOutputTokenReserve = 1024),
+                useCase.invoke(ModelType.DEFAULT, messages, summaryOutputTokenReserve = 1024),
             )
         }
 
@@ -41,64 +41,64 @@ class ResolveCompactionSummaryModelUseCaseTest {
         runTest {
             val useCase =
                 useCase(
-                    fastConfig = localFastConfig(contextWindow = 200_000),
+                    defaultConfig = localDefaultConfig(contextWindow = 200_000),
                 )
 
             assertEquals(
-                ModelType.THINKING,
-                useCase.invoke(ModelType.THINKING, listOf(ChatMessage(Role.USER, "hello"))),
+                ModelType.MAIN,
+                useCase.invoke(ModelType.MAIN, listOf(ChatMessage(Role.USER, "hello"))),
             )
         }
 
     @Test
-    fun `uses active turn when hosted FAST window is too small`() =
+    fun `uses active turn when hosted DEFAULT window is too small`() =
         runTest {
             val useCase =
                 useCase(
-                    fastConfig = apiFastConfig(contextWindow = 2_000),
+                    defaultConfig = apiDefaultConfig(contextWindow = 2_000),
                 )
             val messages = listOf(ChatMessage(Role.USER, "x".repeat(2_000)))
 
             assertEquals(
-                ModelType.THINKING,
-                useCase.invoke(ModelType.THINKING, messages, summaryOutputTokenReserve = 1024),
+                ModelType.MAIN,
+                useCase.invoke(ModelType.MAIN, messages, summaryOutputTokenReserve = 1024),
             )
         }
 
     @Test
-    fun `uses active turn when FAST is not configured`() =
+    fun `uses active turn when DEFAULT is not configured`() =
         runTest {
-            val useCase = useCase(fastConfig = null)
+            val useCase = useCase(defaultConfig = null)
 
             assertEquals(
-                ModelType.DEFAULT,
-                useCase.invoke(ModelType.DEFAULT, listOf(ChatMessage(Role.USER, "hello"))),
+                ModelType.MAIN,
+                useCase.invoke(ModelType.MAIN, listOf(ChatMessage(Role.USER, "hello"))),
             )
         }
 
     @Test
-    fun `uses active turn when hosted FAST has unknown context window`() =
+    fun `uses active turn when hosted DEFAULT has unknown context window`() =
         runTest {
-            val useCase = useCase(fastConfig = apiFastConfig(contextWindow = null))
+            val useCase = useCase(defaultConfig = apiDefaultConfig(contextWindow = null))
 
             assertEquals(
-                ModelType.THINKING,
-                useCase.invoke(ModelType.THINKING, listOf(ChatMessage(Role.USER, "hello"))),
+                ModelType.MAIN,
+                useCase.invoke(ModelType.MAIN, listOf(ChatMessage(Role.USER, "hello"))),
             )
         }
 
-    private fun useCase(fastConfig: ActiveModelConfiguration?): ResolveCompactionSummaryModelUseCase {
+    private fun useCase(defaultConfig: ActiveModelConfiguration?): ResolveCompactionSummaryModelUseCase {
         val activeModelProvider = FakeActiveModelProvider()
-        activeModelProvider.configurationsByType[ModelType.DEFAULT] = fastConfig
+        activeModelProvider.configurationsByType[ModelType.DEFAULT] = defaultConfig
         return ResolveCompactionSummaryModelUseCase(activeModelProvider, tokenCounter)
     }
 
-    private fun apiFastConfig(contextWindow: Int?): ActiveModelConfiguration =
+    private fun apiDefaultConfig(contextWindow: Int?): ActiveModelConfiguration =
         ActiveModelConfiguration(
-            id = ApiModelConfigurationId("api-fast"),
+            id = ApiModelConfigurationId("api-default"),
             isLocal = false,
-            name = "Fast API",
-            modelId = "gpt-fast",
+            name = "Default API",
+            modelId = "gpt-default",
             systemPrompt = null,
             contextWindow = contextWindow,
             thinkingEnabled = false,
@@ -110,10 +110,10 @@ class ResolveCompactionSummaryModelUseCaseTest {
             repetitionPenalty = null,
         )
 
-    private fun localFastConfig(contextWindow: Int): ActiveModelConfiguration =
-        apiFastConfig(contextWindow).copy(
-            id = LocalModelConfigurationId("local-fast"),
+    private fun localDefaultConfig(contextWindow: Int): ActiveModelConfiguration =
+        apiDefaultConfig(contextWindow).copy(
+            id = LocalModelConfigurationId("local-default"),
             isLocal = true,
-            name = "Fast Local",
+            name = "Default Local",
         )
 }

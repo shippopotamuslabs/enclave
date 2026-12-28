@@ -149,7 +149,7 @@ class ChatInferenceRequestPreparerXSearchPreRetrievalTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
 
             val executed = toolExecutor.executedRequests.single()
@@ -180,7 +180,7 @@ class ChatInferenceRequestPreparerXSearchPreRetrievalTest {
                 chatId = ChatId("chat"),
                 userMessageId = MessageId("user"),
                 assistantMessageId = MessageId("assistant"),
-                modelType = ModelType.FAST,
+                modelType = ModelType.DEFAULT,
             )
 
             val executed = toolExecutor.executedRequests.single()
@@ -212,7 +212,7 @@ class ChatInferenceRequestPreparerXSearchPreRetrievalTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
 
             val executed = toolExecutor.executedRequests.single()
@@ -247,7 +247,7 @@ class ChatInferenceRequestPreparerXSearchPreRetrievalTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
 
             assertTrue(toolExecutor.executedRequests.isEmpty())
@@ -267,7 +267,7 @@ class ChatInferenceRequestPreparerXSearchPreRetrievalTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
 
             assertTrue(toolExecutor.executedRequests.isEmpty())
@@ -307,7 +307,7 @@ class ChatInferenceRequestPreparerXSearchPreRetrievalTest {
                 chatId = ChatId("chat"),
                 userMessageId = MessageId("user"),
                 assistantMessageId = MessageId("assistant"),
-                modelType = ModelType.FAST,
+                modelType = ModelType.DEFAULT,
             )
 
             // Should not execute thread fetch

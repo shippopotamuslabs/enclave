@@ -77,7 +77,7 @@ class ConversationManagerImplPolicyBridgeTest {
             toolName = "web_search",
             argumentsJson = """{"query":"latest android tool calling"}""",
             provider = "LITERT",
-            modelType = ModelType.FAST,
+            modelType = ModelType.DEFAULT,
         )
 
     private class FakeAgentPolicyPort(

@@ -17,7 +17,7 @@ class ConversationSignatureTest {
             buildConversationSignature(
                 model =
                     ConversationModelRef(
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                         configId = LocalModelConfigurationId("cfg-1"),
                     ),
                 sampling =
@@ -51,7 +51,7 @@ class ConversationSignatureTest {
             buildConversationSignature(
                 model =
                     ConversationModelRef(
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                         configId = LocalModelConfigurationId("cfg-1"),
                     ),
                 sampling =
@@ -77,7 +77,7 @@ class ConversationSignatureTest {
             buildConversationSignature(
                 model =
                     ConversationModelRef(
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                         configId = LocalModelConfigurationId("cfg-1"),
                     ),
                 sampling =

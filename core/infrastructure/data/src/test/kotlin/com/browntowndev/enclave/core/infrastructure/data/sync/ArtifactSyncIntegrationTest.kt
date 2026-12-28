@@ -258,7 +258,7 @@ class ArtifactSyncIntegrationTest {
             // 1. Persist artifact via repository -> documents table.
             repository.persistAllMessageData(
                 messageId = messageId,
-                modelType = ModelType.FAST,
+                modelType = ModelType.DEFAULT,
                 thinkingStartTime = 0L,
                 thinkingEndTime = 0L,
                 thinkingDuration = 0,

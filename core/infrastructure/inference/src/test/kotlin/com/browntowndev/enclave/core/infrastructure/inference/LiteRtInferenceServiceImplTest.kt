@@ -42,7 +42,7 @@ class LiteRtInferenceServiceImplTest {
                 nativeToolTurnsProvider = conversationManager,
                 processThinkingTokens = processThinkingTokens,
                 toolExecutionEventPort = toolExecutionEventPort,
-                modelType = ModelType.FAST,
+                modelType = ModelType.DEFAULT,
                 loggingPort = FakeLoggingPort(),
             )
     }
@@ -98,7 +98,7 @@ class LiteRtInferenceServiceImplTest {
                     assistantMessageId =
                         com.browntowndev.enclave.domain.model.chat
                             .MessageId("msg-2"),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
 
             // When

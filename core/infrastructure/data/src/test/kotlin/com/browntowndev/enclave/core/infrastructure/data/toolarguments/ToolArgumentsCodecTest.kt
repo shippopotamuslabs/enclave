@@ -87,7 +87,7 @@ class ToolArgumentsCodecTest {
                 toolName = ToolDefinition.WEB_SEARCH.name,
                 argumentsJson = """{"query": "ignored"}""",
                 provider = "OPENAI",
-                modelType = ModelType.FAST,
+                modelType = ModelType.DEFAULT,
                 parameters = supplied,
             )
 
@@ -101,7 +101,7 @@ class ToolArgumentsCodecTest {
                 toolName = ToolDefinition.WEB_SEARCH.name,
                 argumentsJson = """{"query": "from json"}""",
                 provider = "OPENAI",
-                modelType = ModelType.FAST,
+                modelType = ModelType.DEFAULT,
                 chatId = ChatId("chat-1"),
             )
 

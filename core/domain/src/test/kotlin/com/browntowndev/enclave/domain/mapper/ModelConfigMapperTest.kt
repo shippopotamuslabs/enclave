@@ -29,7 +29,7 @@ class ModelConfigMapperTest {
                             repetitionPenalty = 1.05,
                             maxTokens = 2048,
                             contextWindow = 8192,
-                            defaultAssignments = listOf(ModelType.FAST),
+                            defaultAssignments = listOf(ModelType.DEFAULT),
                         ),
                     ),
             )

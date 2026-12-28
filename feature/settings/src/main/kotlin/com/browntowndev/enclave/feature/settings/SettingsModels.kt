@@ -637,8 +637,7 @@ internal val ModelType.displayLabel: String
     get() =
         when (this) {
             ModelType.MAIN -> "Synthesis"
-            // Legacy FAST/THINKING rows converge on the Default slot (ENC-649/ENC-1270).
-            ModelType.DEFAULT, ModelType.FAST, ModelType.THINKING -> "Default"
+            ModelType.DEFAULT -> "Default"
             ModelType.VISION -> "Vision (API)"
             ModelType.TTS -> "Text-to-Speech"
             ModelType.LIVE_VOICE -> "Live Voice"
@@ -657,7 +656,7 @@ internal val ModelType.description: String
     get() =
         when (this) {
             ModelType.MAIN -> "The primary model responsible for synthesizing the draft content into a cohesive response."
-            ModelType.DEFAULT, ModelType.FAST, ModelType.THINKING ->
+            ModelType.DEFAULT ->
                 "A lightweight, efficient model for quick, non-reasoning responses."
             ModelType.VISION -> "A dedicated API vision model that acts as the chat's eyes for image inspection."
             ModelType.TTS -> "Synthesize text responses into natural-sounding speech."

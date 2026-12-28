@@ -105,7 +105,7 @@ class ChatInferenceRequestPreparerTurnContextCharacterizationTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
 
             assertEquals(
@@ -149,7 +149,7 @@ class ChatInferenceRequestPreparerTurnContextCharacterizationTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
 
             assertTrue(request.options.imageUris.isEmpty())
@@ -204,7 +204,7 @@ class ChatInferenceRequestPreparerTurnContextCharacterizationTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
 
             val catalogNames = request.options.toolCatalog.map { it.name }
@@ -244,7 +244,7 @@ class ChatInferenceRequestPreparerTurnContextCharacterizationTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
 
             val catalogNames = request.options.toolCatalog.map { it.name }
@@ -278,7 +278,7 @@ class ChatInferenceRequestPreparerTurnContextCharacterizationTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                     historyMessages = listOf(currentUser),
                 )
 

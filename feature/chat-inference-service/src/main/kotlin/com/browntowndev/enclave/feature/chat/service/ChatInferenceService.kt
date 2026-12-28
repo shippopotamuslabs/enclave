@@ -306,8 +306,8 @@ class ChatInferenceService : Service() {
         }
     }
 
-    // ENC-654: every single-model slot (including legacy FAST/THINKING
-    // extras) collapses to the default mode; overrides map to OTHER.
+    // ENC-654: every single-model slot collapses to the default mode;
+    // overrides map to OTHER.
     private fun inferenceMode(modelOverride: ChatModelOverride?): Mode =
         if (modelOverride != null) Mode.OTHER else Mode.DEFAULT
 
@@ -385,10 +385,7 @@ class ChatInferenceService : Service() {
 
     private fun decodeModelTypeExtra(encoded: String?): ModelType {
         val name = encoded ?: return ModelType.DEFAULT
-        return when (name) {
-            ModelType.FAST.name, ModelType.THINKING.name -> ModelType.DEFAULT
-            else -> ModelType.valueOf(name)
-        }
+        return runCatching { ModelType.valueOf(name) }.getOrDefault(ModelType.DEFAULT)
     }
 
     private fun createOngoingNotification(chatId: ChatId): Notification {

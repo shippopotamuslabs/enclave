@@ -118,7 +118,7 @@ class CacCodingToolExecutorTest {
             toolName = toolName,
             argumentsJson = "{}",
             provider = "test",
-            modelType = ModelType.FAST,
+            modelType = ModelType.DEFAULT,
             chatId = ChatId(CHAT_ID),
             parameters = params,
         )

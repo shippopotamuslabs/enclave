@@ -534,7 +534,7 @@ class ChatViewModelGenerationStateTransitionTest {
             thinkingStartTime = thinkingStartTime,
             createdAt = createdAt,
             updatedAt = updatedAt,
-            modelType = ModelType.THINKING,
+            modelType = ModelType.DEFAULT,
         )
 
     private fun thinkingSnapshot(
@@ -571,7 +571,7 @@ class ChatViewModelGenerationStateTransitionTest {
                     targetAssistantId to
                         MessageSnapshot(
                             messageId = targetAssistantId,
-                            modelType = ModelType.THINKING,
+                            modelType = ModelType.DEFAULT,
                             content = content,
                             thinkingRaw = thinkingRaw,
                             thinkingDurationSeconds = thinkingDurationSeconds,

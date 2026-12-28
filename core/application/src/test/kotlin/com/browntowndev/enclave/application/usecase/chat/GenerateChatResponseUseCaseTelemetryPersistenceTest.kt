@@ -31,10 +31,10 @@ class GenerateChatResponseUseCaseTelemetryPersistenceTest {
             manager.reduce(
                 MessageGenerationState.TelemetryCaptured(
                     telemetry = TelemetryTestFixtures.telOpenAi1,
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 ),
             )
-            manager.reduce(MessageGenerationState.Finished(ModelType.FAST))
+            manager.reduce(MessageGenerationState.Finished(ModelType.DEFAULT))
 
             PersistAccumulatedChatMessagesUseCase(
                 chatRepository = chatRepository,

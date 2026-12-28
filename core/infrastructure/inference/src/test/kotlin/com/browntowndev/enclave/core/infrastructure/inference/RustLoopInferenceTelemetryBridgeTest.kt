@@ -22,7 +22,7 @@ class RustLoopInferenceTelemetryBridgeTest {
         val event =
             InferenceEvent.TelemetryCaptured(
                 telemetry = turnResult.telemetry!!,
-                modelType = ModelType.FAST,
+                modelType = ModelType.DEFAULT,
             )
 
         assertTrue(event is InferenceEvent.TelemetryCaptured)

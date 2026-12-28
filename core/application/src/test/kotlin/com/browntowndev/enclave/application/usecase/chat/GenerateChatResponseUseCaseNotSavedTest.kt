@@ -143,11 +143,11 @@ class GenerateChatResponseUseCaseNotSavedTest {
                     snapshotPort = FakeActiveChatTurnSnapshotPort(),
                     executorFlow =
                         flow {
-                            emit(MessageGenerationState.GeneratingText("partial", ModelType.FAST))
+                            emit(MessageGenerationState.GeneratingText("partial", ModelType.DEFAULT))
                             emit(
                                 MessageGenerationState.Failed(
                                     IllegalStateException("provider failed"),
-                                    ModelType.FAST,
+                                    ModelType.DEFAULT,
                                 ),
                             )
                         },
@@ -236,8 +236,8 @@ class GenerateChatResponseUseCaseNotSavedTest {
         embeddingEngine: FakeEmbeddingEngine = FakeEmbeddingEngine(),
         executorFlow: Flow<MessageGenerationState> =
             flow {
-                emit(MessageGenerationState.GeneratingText("final chunk", ModelType.FAST))
-                emit(MessageGenerationState.Finished(ModelType.FAST))
+                emit(MessageGenerationState.GeneratingText("final chunk", ModelType.DEFAULT))
+                emit(MessageGenerationState.Finished(ModelType.DEFAULT))
             },
     ): GenerateChatResponseUseCase {
         val messageRepository =

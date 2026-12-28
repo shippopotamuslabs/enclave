@@ -112,7 +112,7 @@ class LlamaInferenceServiceImplToolTest {
             localModelRepository = localModelRepository,
             activeModelProvider = activeModelProvider,
             files = FakeLlamaInferenceFiles(),
-            modelType = ModelType.FAST,
+            modelType = ModelType.DEFAULT,
             toolEnvelopeParserPort = fakePort,
             toolStreamGatePort = FakeToolStreamGatePort(),
             modelIntegrityVerifier = com.browntowndev.enclave.core.testing.FakeModelFileIntegrityVerifier(),
@@ -175,7 +175,7 @@ class LlamaInferenceServiceImplToolTest {
             allowToolCall = true,
             onTextToken = {},
             onThinkingToken = {},
-            options = GenerationOptions(reasoningBudget = 0, modelType = ModelType.FAST),
+            options = GenerationOptions(reasoningBudget = 0, modelType = ModelType.DEFAULT),
         )
     }
 
@@ -204,7 +204,7 @@ class LlamaInferenceServiceImplToolTest {
                     allowToolCall = true,
                     onTextToken = {},
                     onThinkingToken = {},
-                    options = GenerationOptions(reasoningBudget = 0, modelType = ModelType.FAST),
+                    options = GenerationOptions(reasoningBudget = 0, modelType = ModelType.DEFAULT),
                 )
 
             assertEquals(toolText, result.assistantText)
@@ -238,7 +238,7 @@ class LlamaInferenceServiceImplToolTest {
                     allowToolCall = true,
                     onTextToken = {},
                     onThinkingToken = {},
-                    options = GenerationOptions(reasoningBudget = 0, modelType = ModelType.FAST),
+                    options = GenerationOptions(reasoningBudget = 0, modelType = ModelType.DEFAULT),
                 )
 
             assertEquals(toolText, result.assistantText)
@@ -269,7 +269,7 @@ class LlamaInferenceServiceImplToolTest {
                     allowToolCall = true,
                     onTextToken = {},
                     onThinkingToken = {},
-                    options = GenerationOptions(reasoningBudget = 0, modelType = ModelType.FAST),
+                    options = GenerationOptions(reasoningBudget = 0, modelType = ModelType.DEFAULT),
                 )
 
             assertEquals(AgentFinishReason.Stop, result.finishReason)
@@ -303,7 +303,7 @@ class LlamaInferenceServiceImplToolTest {
                     allowToolCall = true,
                     onTextToken = {},
                     onThinkingToken = {},
-                    options = GenerationOptions(reasoningBudget = 0, modelType = ModelType.FAST),
+                    options = GenerationOptions(reasoningBudget = 0, modelType = ModelType.DEFAULT),
                 )
 
             assertEquals(toolText, result.assistantText)
@@ -334,7 +334,7 @@ class LlamaInferenceServiceImplToolTest {
                     allowToolCall = true,
                     onTextToken = {},
                     onThinkingToken = {},
-                    options = GenerationOptions(reasoningBudget = 0, modelType = ModelType.FAST),
+                    options = GenerationOptions(reasoningBudget = 0, modelType = ModelType.DEFAULT),
                 )
 
             assertEquals(emptyList<AgentRawToolCall>(), result.toolCalls)
@@ -367,7 +367,7 @@ class LlamaInferenceServiceImplToolTest {
                     allowToolCall = true,
                     onTextToken = {},
                     onThinkingToken = {},
-                    options = GenerationOptions(reasoningBudget = 0, modelType = ModelType.FAST),
+                    options = GenerationOptions(reasoningBudget = 0, modelType = ModelType.DEFAULT),
                 )
 
             assertEquals(emptyList<AgentRawToolCall>(), result.toolCalls)

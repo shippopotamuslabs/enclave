@@ -26,7 +26,7 @@ class InferenceEventBusTest {
     @Test
     fun `observeChatRequest replays state emitted before observer subscribes`() =
         runTest {
-            bus.emitChatState(key, MessageGenerationState.Finished(ModelType.FAST))
+            bus.emitChatState(key, MessageGenerationState.Finished(ModelType.DEFAULT))
 
             val result = bus.observeChatRequest(key).first()
 
@@ -36,7 +36,7 @@ class InferenceEventBusTest {
     @Test
     fun `openChatRequest starts a fresh stream for an existing key`() =
         runTest {
-            bus.emitChatState(key, MessageGenerationState.Finished(ModelType.FAST))
+            bus.emitChatState(key, MessageGenerationState.Finished(ModelType.DEFAULT))
             val results = mutableListOf<MessageGenerationState>()
 
             val collectJob =
@@ -47,7 +47,7 @@ class InferenceEventBusTest {
 
             assertEquals(emptyList<MessageGenerationState>(), results)
 
-            bus.emitChatState(key, MessageGenerationState.GeneratingText("fresh", ModelType.FAST))
+            bus.emitChatState(key, MessageGenerationState.GeneratingText("fresh", ModelType.DEFAULT))
             testScheduler.advanceUntilIdle()
 
             assertEquals(1, results.size)
@@ -58,7 +58,7 @@ class InferenceEventBusTest {
     @Test
     fun `clearChatRequest removes stale replay cache`() =
         runTest {
-            bus.emitChatState(key, MessageGenerationState.Finished(ModelType.FAST))
+            bus.emitChatState(key, MessageGenerationState.Finished(ModelType.DEFAULT))
             bus.clearChatRequest(key)
             val results = mutableListOf<MessageGenerationState>()
 
@@ -118,7 +118,7 @@ class InferenceEventBusTest {
                 }
             testScheduler.advanceUntilIdle()
 
-            bus.emitChatState(key, MessageGenerationState.GeneratingText("non-terminal", ModelType.FAST))
+            bus.emitChatState(key, MessageGenerationState.GeneratingText("non-terminal", ModelType.DEFAULT))
             testScheduler.advanceUntilIdle()
 
             collectJob.cancel()

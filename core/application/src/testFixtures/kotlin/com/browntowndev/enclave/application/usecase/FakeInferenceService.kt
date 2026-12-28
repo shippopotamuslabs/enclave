@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.flow
  * Allows controlling inference events and verifying interactions.
  */
 class FakeInferenceService(
-    private val modelType: ModelType = ModelType.FAST,
+    private val modelType: ModelType = ModelType.DEFAULT,
 ) : LlmInferencePort {
     private var shouldThrowOnSendPrompt = false
     private var shouldThrowOnSetHistory = false
@@ -90,7 +90,7 @@ class FakeInferenceService(
     fun configureCompletedResponse(
         finalResponse: String,
         rawFullThought: String? = null,
-        modelType: ModelType = ModelType.FAST,
+        modelType: ModelType = ModelType.DEFAULT,
     ) {
         // This method should be overridden in test setup
     }

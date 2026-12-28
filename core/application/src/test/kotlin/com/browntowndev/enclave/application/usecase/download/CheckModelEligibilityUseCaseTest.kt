@@ -248,8 +248,8 @@ class CheckModelEligibilityUseCaseTest {
                 newModels =
                     mapOf(
                         ModelType.VISION to asset1,
-                        ModelType.FAST to asset2,
-                        ModelType.THINKING to asset3,
+                        ModelType.DEFAULT to asset2,
+                        ModelType.MAIN to asset3,
                     ),
                 scanResult = scanResult,
             )

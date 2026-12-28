@@ -191,7 +191,7 @@ class GenerateChatResponseUseCaseBackgroundServicePersistenceTest {
                         flowOf(
                             MessageGenerationState.Failed(
                                 IllegalStateException("service start failed"),
-                                ModelType.FAST,
+                                ModelType.DEFAULT,
                             ),
                         )
                 }
@@ -231,7 +231,7 @@ class GenerateChatResponseUseCaseBackgroundServicePersistenceTest {
                 ChatInferenceFailureKind.UNKNOWN.name,
                 chatRepository.persistAllMessageDataCalls[persistedIndex].failureKind,
             )
-            assertEquals(ModelType.FAST, chatRepository.persistAllMessageDataModelTypes[persistedIndex])
+            assertEquals(ModelType.DEFAULT, chatRepository.persistAllMessageDataModelTypes[persistedIndex])
             assertNull(chatRepository.persistAllMessageDataThinkingRaw[persistedIndex])
         }
 
@@ -259,7 +259,7 @@ class GenerateChatResponseUseCaseBackgroundServicePersistenceTest {
                             assistantMessageId to
                                 MessageSnapshot(
                                     messageId = assistantMessageId,
-                                    modelType = ModelType.FAST,
+                                    modelType = ModelType.DEFAULT,
                                     content = "",
                                     thinkingRaw = "",
                                     artifacts = listOf(artifact),
@@ -277,7 +277,7 @@ class GenerateChatResponseUseCaseBackgroundServicePersistenceTest {
                         flowOf(
                             MessageGenerationState.Failed(
                                 IllegalStateException("service start failed"),
-                                ModelType.FAST,
+                                ModelType.DEFAULT,
                             ),
                         )
                 }
@@ -336,7 +336,7 @@ class GenerateChatResponseUseCaseBackgroundServicePersistenceTest {
                 FakeChatInferenceExecutorPort().apply {
                     flow =
                         flow {
-                            emit(MessageGenerationState.GeneratingText("partial", ModelType.FAST))
+                            emit(MessageGenerationState.GeneratingText("partial", ModelType.DEFAULT))
                             awaitCancellation()
                         }
                 }
@@ -433,8 +433,8 @@ class GenerateChatResponseUseCaseBackgroundServicePersistenceTest {
         FakeChatInferenceExecutorPort().apply {
             flow =
                 flow {
-                    emit(MessageGenerationState.GeneratingText(text, ModelType.FAST))
-                    emit(MessageGenerationState.Finished(ModelType.FAST))
+                    emit(MessageGenerationState.GeneratingText(text, ModelType.DEFAULT))
+                    emit(MessageGenerationState.Finished(ModelType.DEFAULT))
                 }
         }
 

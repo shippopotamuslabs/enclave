@@ -163,7 +163,7 @@ class CompositeToolExecutorTest {
                     toolName = ToolDefinition.WEB_SEARCH.name,
                     argumentsJson = "{\"query\": \"test\"}",
                     provider = "tavily",
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
             val expectedResult = ToolExecutionResult(toolName = request.toolName, resultJson = "{\"status\": \"ok\"}")
             searchToolExecutor.script.nextResult = expectedResult
@@ -192,7 +192,7 @@ class CompositeToolExecutorTest {
                     toolName = ToolDefinition.WEB_SEARCH.name,
                     argumentsJson = "{\"query\": \"test\"}",
                     provider = "tavily",
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
             val errorMessage = "API error"
             searchToolExecutor.script.nextFailure = IOException(errorMessage)
@@ -225,7 +225,7 @@ class CompositeToolExecutorTest {
                     toolName = ToolDefinition.ATTACHED_IMAGE_INSPECT.name,
                     argumentsJson = "{}",
                     provider = "tavily",
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
             imageInspectToolExecutor.script.nextFailure = SocketTimeoutException("timed out")
 
@@ -241,7 +241,7 @@ class CompositeToolExecutorTest {
             assertEquals("timed out", outcome.errorMessage)
             assertEquals(OperationErrorType.NETWORK_TIMEOUT, outcome.errorType)
             assertEquals("tavily", outcome.provider)
-            assertEquals(ModelType.FAST.name, outcome.modelId)
+            assertEquals(ModelType.DEFAULT.name, outcome.modelId)
         }
 
     // ENC-1186: a soft failure emits WARNING with the code's bounded type.
@@ -255,7 +255,7 @@ class CompositeToolExecutorTest {
                     toolName = ToolDefinition.MANAGE_MEMORIES.name,
                     argumentsJson = "{}",
                     provider = "tavily",
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
             manageMemoriesToolExecutor.script.nextResult =
                 ToolExecutionResult(
@@ -283,7 +283,7 @@ class CompositeToolExecutorTest {
                     toolName = ToolDefinition.ATTACHED_IMAGE_INSPECT.name,
                     argumentsJson = "{}",
                     provider = "tavily",
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
             imageInspectToolExecutor.script.nextResult =
                 ToolExecutionResult(toolName = request.toolName, resultJson = """{"status":"ok"}""")
@@ -306,7 +306,7 @@ class CompositeToolExecutorTest {
                     toolName = ToolDefinition.START_ARTIFACT.name,
                     argumentsJson = """{"title":"My Doc","author":"Ann"}""",
                     provider = "test",
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
             artifactToolExecutor.script.nextResult = ToolExecutionResult(toolName = request.toolName, resultJson = "{}")
 
@@ -330,7 +330,7 @@ class CompositeToolExecutorTest {
                     toolName = ToolDefinition.WEB_EXTRACT.name,
                     argumentsJson = "{\"urls\":[\"https://example.com\"]}",
                     provider = "tavily",
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
             val expectedResult = ToolExecutionResult(toolName = request.toolName, resultJson = "{\"status\": \"ok\"}")
             extractToolExecutor.script.nextResult = expectedResult
@@ -354,7 +354,7 @@ class CompositeToolExecutorTest {
                     toolName = ToolDefinition.WEB_EXTRACT.name,
                     argumentsJson = "{\"urls\":[\"https://example.com\"]}",
                     provider = "tavily",
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
             val expectedResult = ToolExecutionResult(toolName = request.toolName, resultJson = "{\"status\": \"ok\"}")
             extractToolExecutor.script.nextResult = expectedResult
@@ -383,7 +383,7 @@ class CompositeToolExecutorTest {
                     toolName = ToolDefinition.X_SEARCH.name,
                     argumentsJson = "{\"query\":\"test\"}",
                     provider = "x",
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
             val expectedResult = ToolExecutionResult(toolName = request.toolName, resultJson = "{\"status\": \"success\"}")
             xSearchToolExecutor.script.nextResult = expectedResult
@@ -407,7 +407,7 @@ class CompositeToolExecutorTest {
                     toolName = ToolDefinition.GENERATE_IMAGE.name,
                     argumentsJson = "{\"prompt\":\"test\"}",
                     provider = "replicate",
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
             val expectedResult = ToolExecutionResult(toolName = request.toolName, resultJson = "{\"status\": \"success\"}")
             mediaToolExecutor.script.nextResult = expectedResult
@@ -467,7 +467,7 @@ class CompositeToolExecutorTest {
                         toolName = tool.name,
                         argumentsJson = routedCodingArgs[tool.name] ?: "{}",
                         provider = "test",
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                         chatId = ChatId("chat-1"),
                     )
 
@@ -562,7 +562,7 @@ class CompositeToolExecutorTest {
                     toolName = ToolDefinition.RUN_COMMAND.name,
                     argumentsJson = "{\"command\": \"ls\"}",
                     provider = "test",
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                     chatId = ChatId("chat-1"),
                 )
             val result = compositeToolExecutor.execute(request)
@@ -614,7 +614,7 @@ class CompositeToolExecutorTest {
                     toolName = ToolDefinition.LIST_PROCESSES.name,
                     argumentsJson = "{}",
                     provider = "test",
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                     chatId = ChatId("chat-1"),
                 )
             val result = compositeToolExecutor.execute(request)
@@ -658,7 +658,7 @@ class CompositeToolExecutorTest {
                     toolName = ToolDefinition.SET_CODING_TODOS.name,
                     argumentsJson = "{\"todos\":[\"write tests\",\"ship it\"]}",
                     provider = "test",
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                     chatId = ChatId("chat-1"),
                 )
             val result = compositeToolExecutor.execute(request)
@@ -712,7 +712,7 @@ class CompositeToolExecutorTest {
                     toolName = ToolDefinition.SET_CODING_TODOS.name,
                     argumentsJson = "{\"todos\":[\"write tests\"]}",
                     provider = "test",
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                     chatId = ChatId("chat-1"),
                 )
             val result = compositeToolExecutor.execute(request)
@@ -749,7 +749,7 @@ class CompositeToolExecutorTest {
                     toolName = ToolDefinition.LIST_CODING_ENVIRONMENTS.name,
                     argumentsJson = "{}",
                     provider = "test",
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                     chatId = ChatId("chat-1"),
                 )
             val result = compositeToolExecutor.execute(request)
@@ -767,12 +767,12 @@ class CompositeToolExecutorTest {
             // ENC-1165: X thread/trending/user-tweets/mention lookups have no
             // Provided function and soft-fail as unsupported (no direct calls).
             val getThreadRequest =
-                ToolCallRequest(toolName = "x_get_thread", argumentsJson = "{}", provider = "x", modelType = ModelType.FAST)
-            val trendingRequest = ToolCallRequest(toolName = "x_trending", argumentsJson = "{}", provider = "x", modelType = ModelType.FAST)
+                ToolCallRequest(toolName = "x_get_thread", argumentsJson = "{}", provider = "x", modelType = ModelType.DEFAULT)
+            val trendingRequest = ToolCallRequest(toolName = "x_trending", argumentsJson = "{}", provider = "x", modelType = ModelType.DEFAULT)
             val userTweetsRequest =
-                ToolCallRequest(toolName = "x_user_tweets", argumentsJson = "{}", provider = "x", modelType = ModelType.FAST)
+                ToolCallRequest(toolName = "x_user_tweets", argumentsJson = "{}", provider = "x", modelType = ModelType.DEFAULT)
             val mentionSearchRequest =
-                ToolCallRequest(toolName = "x_mention_search", argumentsJson = "{}", provider = "x", modelType = ModelType.FAST)
+                ToolCallRequest(toolName = "x_mention_search", argumentsJson = "{}", provider = "x", modelType = ModelType.DEFAULT)
 
             assertTrue(compositeToolExecutor.execute(getThreadRequest).resultJson.contains("\"unsupported\""))
             assertTrue(compositeToolExecutor.execute(trendingRequest).resultJson.contains("\"unsupported\""))

@@ -186,7 +186,7 @@ class ChatViewModelSendHappyPathTest {
                         role = Role.ASSISTANT,
                         content = Content(text = ""),
                         messageState = MessageState.PROCESSING,
-                        modelType = ModelType.THINKING,
+                        modelType = ModelType.DEFAULT,
                         createdAt = 101L,
                     ),
                 )

@@ -154,7 +154,6 @@ class FinalizeDownloadAssetSyncerTest {
 
             val assignment = defaultModelPort.getDefault(ModelType.DEFAULT)
             assertEquals(configId, assignment?.localConfigId)
-            @Suppress("DEPRECATION")
-            assertNull(defaultModelPort.getDefault(ModelType.THINKING))
+            assertNull(defaultModelPort.getDefault(ModelType.MAIN))
         }
 }

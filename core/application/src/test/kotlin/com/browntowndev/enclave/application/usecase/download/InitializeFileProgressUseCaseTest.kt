@@ -180,7 +180,7 @@ class InitializeFileProgressUseCaseTest {
 
         val fastAsset =
             createLocalModelAsset(
-                modelType = ModelType.FAST,
+                modelType = ModelType.DEFAULT,
                 localFileName = "shared.litertlm",
                 sha256 = "abc123",
                 sizeInBytes = 1000000L,
@@ -197,7 +197,7 @@ class InitializeFileProgressUseCaseTest {
         val allModels =
             mapOf(
                 ModelType.MAIN to mainAsset,
-                ModelType.FAST to fastAsset,
+                ModelType.DEFAULT to fastAsset,
             )
 
         // When
@@ -215,7 +215,7 @@ class InitializeFileProgressUseCaseTest {
             result.fileProgressList
                 .first()
                 .modelTypes
-                .contains(ModelType.FAST),
+                .contains(ModelType.DEFAULT),
         )
     }
 

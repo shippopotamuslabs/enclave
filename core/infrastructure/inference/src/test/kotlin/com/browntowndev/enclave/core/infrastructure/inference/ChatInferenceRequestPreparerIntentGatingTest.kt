@@ -59,7 +59,7 @@ class ChatInferenceRequestPreparerIntentGatingTest {
                         chatId = ChatId("chat"),
                         userMessageId = MessageId("user"),
                         assistantMessageId = MessageId("assistant"),
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                     )
 
             // search_x_recent is preloaded on par with web_search whenever X search is configured,
@@ -96,7 +96,7 @@ class ChatInferenceRequestPreparerIntentGatingTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
 
             assertFalse(request.options.activeTools.any { it.name == "search_x_recent" })
@@ -117,7 +117,7 @@ class ChatInferenceRequestPreparerIntentGatingTest {
                         chatId = ChatId("chat"),
                         userMessageId = MessageId("user"),
                         assistantMessageId = MessageId("assistant"),
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                     )
 
             val activeNames = request.options.activeTools.map { it.name }
@@ -155,7 +155,7 @@ class ChatInferenceRequestPreparerIntentGatingTest {
                         chatId = ChatId("chat"),
                         userMessageId = MessageId("user"),
                         assistantMessageId = MessageId("assistant"),
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                     )
 
             val activeNames = request.options.activeTools.map { it.name }
@@ -182,7 +182,7 @@ class ChatInferenceRequestPreparerIntentGatingTest {
                         chatId = ChatId("chat"),
                         userMessageId = MessageId("user"),
                         assistantMessageId = MessageId("assistant"),
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                     )
 
             assertTrue(request.options.activeTools.any { it.name == "start_artifact" })
@@ -206,7 +206,7 @@ class ChatInferenceRequestPreparerIntentGatingTest {
                         chatId = ChatId("chat"),
                         userMessageId = MessageId("user"),
                         assistantMessageId = MessageId("assistant"),
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                     )
 
             // X exposure is no longer gated on the search-intent classifier: search_x_recent is
@@ -238,7 +238,7 @@ class ChatInferenceRequestPreparerIntentGatingTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
 
             // X search is configured by its own toggle + key (isXSearchSkillConfigured), independent
@@ -270,7 +270,7 @@ class ChatInferenceRequestPreparerIntentGatingTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
 
             val catalogNames = request.options.toolCatalog.map { it.name }
@@ -304,7 +304,7 @@ class ChatInferenceRequestPreparerIntentGatingTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
 
             assertFalse(request.options.toolCatalog.any { it.name == "search_x_recent" })
@@ -340,7 +340,7 @@ class ChatInferenceRequestPreparerIntentGatingTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
 
             assertTrue(request.options.activeTools.any { it.name == "web_search" })
@@ -365,7 +365,7 @@ class ChatInferenceRequestPreparerIntentGatingTest {
                         chatId = ChatId("chat"),
                         userMessageId = MessageId("user"),
                         assistantMessageId = MessageId("assistant"),
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                     )
 
             // search_x_recent is preloaded last (eligibleTools orders X tools after web/artifact),
@@ -391,7 +391,7 @@ class ChatInferenceRequestPreparerIntentGatingTest {
                         chatId = ChatId("chat"),
                         userMessageId = MessageId("user"),
                         assistantMessageId = MessageId("assistant"),
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                     )
 
             val activeNames = request.options.activeTools.map { it.name }
@@ -437,7 +437,7 @@ class ChatInferenceRequestPreparerIntentGatingTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
 
             assertEquals(ToolCallStrategy.LITE_RT_NATIVE, request.options.toolCallStrategy)
@@ -466,7 +466,7 @@ class ChatInferenceRequestPreparerIntentGatingTest {
                         chatId = ChatId("chat"),
                         userMessageId = MessageId("user"),
                         assistantMessageId = MessageId("assistant"),
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                     )
 
             val activeNames = request.options.activeTools.map { it.name }
@@ -492,7 +492,7 @@ class ChatInferenceRequestPreparerIntentGatingTest {
                         chatId = ChatId("chat"),
                         userMessageId = MessageId("user"),
                         assistantMessageId = MessageId("assistant"),
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                     )
 
             assertFalse(request.options.toolCatalog.any { it.name in ToolDefinition.CODING_TOOL_NAMES })
@@ -515,7 +515,7 @@ class ChatInferenceRequestPreparerIntentGatingTest {
                         chatId = ChatId("chat"),
                         userMessageId = MessageId("user"),
                         assistantMessageId = MessageId("assistant"),
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                     )
 
             assertFalse(request.options.activeTools.any { it.name in ToolDefinition.CODING_TOOL_NAMES })

@@ -55,7 +55,7 @@ class ManageMemoriesToolExecutorTest {
             toolName = "manage_memories",
             argumentsJson = argsJson,
             provider = "OPENAI",
-            modelType = ModelType.FAST,
+            modelType = ModelType.DEFAULT,
         )
     }
 
@@ -151,7 +151,7 @@ class ManageMemoriesToolExecutorTest {
                     toolName = "wrong_tool",
                     argumentsJson = "{}",
                     provider = "OPENAI",
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
             assertThrows(IllegalArgumentException::class.java) {
                 kotlinx.coroutines.runBlocking {

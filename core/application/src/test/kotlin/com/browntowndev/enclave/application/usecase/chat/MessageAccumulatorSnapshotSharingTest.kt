@@ -52,7 +52,7 @@ class MessageAccumulatorSnapshotSharingTest {
         val accumulator =
             MessageAccumulator(
                 messageId = MessageId("assistant"),
-                modelType = ModelType.FAST,
+                modelType = ModelType.DEFAULT,
                 clock = SystemClock(),
             )
         accumulator.appendContent("first")
@@ -71,7 +71,7 @@ class MessageAccumulatorSnapshotSharingTest {
         val restored =
             MessageAccumulator(
                 messageId = MessageId("assistant"),
-                modelType = ModelType.FAST,
+                modelType = ModelType.DEFAULT,
                 clock = SystemClock(),
             )
         restored.restoreTranscriptSegments(segments)
@@ -81,7 +81,7 @@ class MessageAccumulatorSnapshotSharingTest {
     private fun populatedAccumulator(): MessageAccumulator =
         MessageAccumulator(
             messageId = MessageId("assistant"),
-            modelType = ModelType.FAST,
+            modelType = ModelType.DEFAULT,
             clock = SystemClock(),
         ).apply {
             webSearchSources.add(

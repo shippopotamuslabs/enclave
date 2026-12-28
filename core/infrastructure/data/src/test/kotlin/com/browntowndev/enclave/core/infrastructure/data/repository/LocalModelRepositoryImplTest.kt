@@ -94,7 +94,7 @@ class LocalModelRepositoryImplTest {
                     topK = 40,
                     repetitionPenalty = 1.1,
                     systemPrompt = "sys",
-                    defaultAssignments = listOf(ModelType.FAST),
+                    defaultAssignments = listOf(ModelType.DEFAULT),
                 )
             val asset = LocalModelAsset(metadata = metadata, configurations = listOf(config))
 

@@ -72,8 +72,8 @@ class ConversationManagerImplLifecycleTest {
             registerAsset(configId, "model.bin")
 
             // When
-            val conv1 = manager.getConversation(ModelType.FAST, null, onLoadingStarted = {})
-            val conv2 = manager.getConversation(ModelType.FAST, null, onLoadingStarted = {})
+            val conv1 = manager.getConversation(ModelType.DEFAULT, null, onLoadingStarted = {})
+            val conv2 = manager.getConversation(ModelType.DEFAULT, null, onLoadingStarted = {})
 
             // Then
             assertSame(conv1, conv2)
@@ -90,11 +90,11 @@ class ConversationManagerImplLifecycleTest {
             registerAsset(configId, "model.bin")
 
             // When
-            manager.getConversation(ModelType.FAST, null, onLoadingStarted = {})
+            manager.getConversation(ModelType.DEFAULT, null, onLoadingStarted = {})
 
             // Change signature by providing different options
             val options = GenerationOptions(reasoningBudget = 0, temperature = 0.5f)
-            manager.getConversation(ModelType.FAST, options, onLoadingStarted = {})
+            manager.getConversation(ModelType.DEFAULT, options, onLoadingStarted = {})
 
             // Then
             // Conversation should be recreated, but Engine should be reused
@@ -112,7 +112,7 @@ class ConversationManagerImplLifecycleTest {
             registerAsset(configId1, "model1.bin")
 
             // First call
-            manager.getConversation(ModelType.FAST, null, onLoadingStarted = {})
+            manager.getConversation(ModelType.DEFAULT, null, onLoadingStarted = {})
 
             // Change model path
             val configId2 = LocalModelConfigurationId("config-2")
@@ -120,7 +120,7 @@ class ConversationManagerImplLifecycleTest {
             registerAsset(configId2, "model2.bin")
 
             // When
-            manager.getConversation(ModelType.FAST, null, onLoadingStarted = {})
+            manager.getConversation(ModelType.DEFAULT, null, onLoadingStarted = {})
 
             // Then
             verify(exactly = 2) { mockEngine.initialize() }

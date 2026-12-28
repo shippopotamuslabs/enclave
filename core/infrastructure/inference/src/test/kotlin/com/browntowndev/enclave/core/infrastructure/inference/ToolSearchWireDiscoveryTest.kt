@@ -382,7 +382,7 @@ class ToolSearchWireDiscoveryTest {
             toolExecutor = toolExecutor,
             loggingPort = logger,
             provider = "OPENAI",
-            modelType = ModelType.THINKING,
+            modelType = ModelType.DEFAULT,
             inferenceFactoryProvider = Provider { FakeInferenceFactory() },
             rollingSummarizer = RollingSummarizer(JTokkitTokenCounter),
             resolveCompactionSummaryModel =
@@ -476,13 +476,13 @@ class ToolSearchWireDiscoveryTest {
         override fun sendPrompt(
             prompt: String,
             closeConversation: Boolean,
-        ): Flow<InferenceEvent> = flowOf(InferenceEvent.Finished(ModelType.THINKING))
+        ): Flow<InferenceEvent> = flowOf(InferenceEvent.Finished(ModelType.DEFAULT))
 
         override fun sendPrompt(
             prompt: String,
             options: GenerationOptions,
             closeConversation: Boolean,
-        ): Flow<InferenceEvent> = flowOf(InferenceEvent.Finished(ModelType.THINKING))
+        ): Flow<InferenceEvent> = flowOf(InferenceEvent.Finished(ModelType.DEFAULT))
 
         override suspend fun setHistory(messages: List<ChatMessage>) {}
 

@@ -124,7 +124,7 @@ class GenerateChatResponseOverrideBehaviorTest {
                 assertEquals(ApiModelConfigurationId("api-grok-beta"), resolvedConfig.id)
 
                 // Resolution must go through the override seam, never the FAST slot.
-                assertEquals(0, activeModelProvider.requestedModelTypes.count { it == ModelType.FAST })
+                assertEquals(0, activeModelProvider.requestedModelTypes.count { it == ModelType.DEFAULT })
                 assertTrue(activeModelProvider.requestedOverrides.contains(override))
             }
     }
@@ -212,7 +212,7 @@ class GenerateChatResponseOverrideBehaviorTest {
                 assertTrue(resolvedConfig.isLocal)
 
                 // Resolution must go through the override seam, never the FAST slot.
-                assertEquals(0, activeModelProvider.requestedModelTypes.count { it == ModelType.FAST })
+                assertEquals(0, activeModelProvider.requestedModelTypes.count { it == ModelType.DEFAULT })
                 assertTrue(activeModelProvider.requestedOverrides.contains(override))
             }
     }

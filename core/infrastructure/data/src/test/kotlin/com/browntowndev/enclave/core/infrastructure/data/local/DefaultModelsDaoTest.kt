@@ -63,13 +63,13 @@ class DefaultModelsDaoTest : InMemoryEnclaveDatabaseTest() {
             )
             dao.upsert(
                 DefaultModelEntity(
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                     localConfigId = configId,
                     apiConfigId = null,
                 ),
             )
 
-            val view = dao.observeAllWithDetails().first().single { it.modelType == ModelType.FAST }
+            val view = dao.observeAllWithDetails().first().single { it.modelType == ModelType.DEFAULT }
 
             assertEquals("Gemma 4 E4B", view.localAssetName)
             assertEquals("Fast", encryption.decryptString(view.localPresetName!!))

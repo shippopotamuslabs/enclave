@@ -116,7 +116,7 @@ class LlamaInferenceServiceImplTelemetryTest {
                     localModelRepository = localModelRepository,
                     activeModelProvider = activeModelProvider,
                     files = FakeLlamaInferenceFiles(),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                     toolEnvelopeParserPort = FakeToolEnvelopeParserPort(),
                     toolStreamGatePort = FakeToolStreamGatePort(),
                     telemetrySupport = telemetrySupport,
@@ -138,7 +138,7 @@ class LlamaInferenceServiceImplTelemetryTest {
                     options =
                         GenerationOptions(
                             reasoningBudget = 0,
-                            modelType = ModelType.FAST,
+                            modelType = ModelType.DEFAULT,
                             modelId = "test-llama",
                             chatId = ChatId("chat-1"),
                             assistantMessageId = MessageId("assistant-1"),

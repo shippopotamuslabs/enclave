@@ -323,7 +323,7 @@ class DownloadViewModelActionsTest {
                     bytesDownloaded = 500,
                     totalBytes = 1000,
                     status = FileStatus.DOWNLOADING,
-                    modelTypes = listOf(ModelType.FAST),
+                    modelTypes = listOf(ModelType.DEFAULT),
                 )
             downloadStateFlow.value =
                 downloadStateFlow.value.copy(
@@ -336,7 +336,7 @@ class DownloadViewModelActionsTest {
 
             assertEquals(1, viewModel.uiState.value.files.size)
             assertEquals(
-                "Fast",
+                "Default",
                 viewModel.uiState.value.files[0]
                     .displayName,
             )

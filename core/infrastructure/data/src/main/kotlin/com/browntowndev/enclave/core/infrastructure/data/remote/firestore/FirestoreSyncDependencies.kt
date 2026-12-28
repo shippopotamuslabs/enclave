@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
-import com.browntowndev.enclave.application.usecase.settings.CaptureLegacyThinkingTargetUseCase
 import com.browntowndev.enclave.core.infrastructure.data.remote.FirestoreSensitiveFieldRepairer
 import com.browntowndev.enclave.core.infrastructure.data.repository.SettingsRepositoryImpl
 import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
@@ -31,7 +30,6 @@ internal class FirestoreSyncDependencies(
     val purgeInProgress: AtomicBoolean = AtomicBoolean(false),
     val searchToolSettingsSyncQueue: SearchToolSettingsSyncQueue? = null,
     val settingsRepository: SettingsRepositoryImpl? = null,
-    val legacyThinkingCapture: CaptureLegacyThinkingTargetUseCase? = null,
 ) {
     // ENC-943 (LongParameterList, 15 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
     @Suppress("LongParameterList")
@@ -50,7 +48,6 @@ internal class FirestoreSyncDependencies(
         purgeInProgress: AtomicBoolean = AtomicBoolean(false),
         searchToolSettingsSyncQueue: SearchToolSettingsSyncQueue? = null,
         settingsRepository: SettingsRepositoryImpl? = null,
-        legacyThinkingCapture: CaptureLegacyThinkingTargetUseCase? = null,
     ) : this(
         firestoreProvider = { firestore },
         daos = daos,
@@ -66,7 +63,6 @@ internal class FirestoreSyncDependencies(
         purgeInProgress = purgeInProgress,
         searchToolSettingsSyncQueue = searchToolSettingsSyncQueue,
         settingsRepository = settingsRepository,
-        legacyThinkingCapture = legacyThinkingCapture,
     )
 
     val firestore: FirebaseFirestore
@@ -88,6 +84,5 @@ internal class FirestoreSyncDependencies(
             purgeInProgress = purgeInProgress,
             searchToolSettingsSyncQueue = searchToolSettingsSyncQueue,
             settingsRepository = settingsRepository,
-            legacyThinkingCapture = legacyThinkingCapture,
         )
 }

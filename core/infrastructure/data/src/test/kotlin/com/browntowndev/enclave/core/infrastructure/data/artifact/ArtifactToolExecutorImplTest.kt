@@ -52,7 +52,7 @@ class ArtifactToolExecutorImplTest {
                     toolName = ToolDefinition.START_ARTIFACT.name,
                     argumentsJson = """{"title":"Report"}""",
                     provider = "test",
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
             val result = cut.execute(request)
             assertTrue(result.resultJson.contains("\"status\":\"success\""))
@@ -88,7 +88,7 @@ class ArtifactToolExecutorImplTest {
                     toolName = ToolDefinition.START_ARTIFACT.name,
                     argumentsJson = """{"title":"Report","targetFormat":"WORD"}""",
                     provider = "test",
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
             val result = cut.execute(request)
             assertTrue(result.resultJson.contains("TOOL_ARGUMENTS_VIOLATION"))
@@ -135,7 +135,7 @@ class ArtifactToolExecutorImplTest {
                     toolName = ToolDefinition.APPEND_BLOCKS.name,
                     argumentsJson = """{"artifactId":"aid","blocks":[{"type":"heading","text":"x"}],"isComplete":false}""",
                     provider = "test",
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
             val result = cut.execute(request)
             assertTrue(result.resultJson.contains("DOCUMENT_SCHEMA_VIOLATION"))
@@ -184,7 +184,7 @@ class ArtifactToolExecutorImplTest {
                     argumentsJson =
                         """{"artifactId":"aid","blocks":[{"type":"paragraph","text":"first"},{"type":"paragraph","text":"second"}],"isComplete":false}""",
                     provider = "test",
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
             val result = cut.execute(request)
             assertTrue(result.resultJson.contains("\"status\":\"success\""))
@@ -230,7 +230,7 @@ class ArtifactToolExecutorImplTest {
                     argumentsJson =
                         """{"artifactId":"aid","blocks":[{"type":"paragraph","text":"hi"}],"isComplete":false}""",
                     provider = "test",
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
             val result = cut.execute(request)
             assertTrue(result.resultJson.contains("isComplete"), "incomplete result must mention isComplete")
@@ -285,7 +285,7 @@ class ArtifactToolExecutorImplTest {
                     argumentsJson =
                         """{"artifactId":"aid","blocks":[{"type":"paragraph","text":"hi"}],"isComplete":true}""",
                     provider = "test",
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
             val result = cut.execute(request)
             assertTrue(result.resultJson.contains("\"isComplete\":true"))
@@ -329,7 +329,7 @@ class ArtifactToolExecutorImplTest {
                     argumentsJson =
                         """{"artifactId":"art-exec-1","blocks":[{"type":"paragraph","text":"Valid"}],"isComplete":false}""",
                     provider = "test",
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
 
             val result = cut.execute(request)
@@ -361,7 +361,7 @@ class ArtifactToolExecutorImplTest {
                     toolName = ToolDefinition.START_ARTIFACT.name,
                     argumentsJson = """{"title":"Report"}""",
                     provider = "test",
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
             cut.execute(request)
             assertEquals(
@@ -403,7 +403,7 @@ class ArtifactToolExecutorImplTest {
                     toolName = ToolDefinition.APPEND_BLOCKS.name,
                     argumentsJson = """{"artifactId":"media-1","blocks":[{"type":"paragraph","text":"Hi"}],"isComplete":false}""",
                     provider = "test",
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
 
             val result = cut.execute(request)

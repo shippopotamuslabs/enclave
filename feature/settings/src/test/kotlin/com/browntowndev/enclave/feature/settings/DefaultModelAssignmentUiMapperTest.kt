@@ -13,7 +13,7 @@ class DefaultModelAssignmentUiMapperTest {
     fun `shows unlock vault message when assignment exists but display name is unreadable`() {
         val assignment =
             DefaultModelAssignment(
-                modelType = ModelType.FAST,
+                modelType = ModelType.DEFAULT,
                 apiConfigId = ApiModelConfigurationId("cfg-1"),
                 displayName = null,
             )
@@ -25,7 +25,7 @@ class DefaultModelAssignmentUiMapperTest {
 
     @Test
     fun `shows none assigned when slot is empty`() {
-        val assignment = DefaultModelAssignment(modelType = ModelType.FAST)
+        val assignment = DefaultModelAssignment(modelType = ModelType.DEFAULT)
 
         val ui = assignment.toUi()
 
@@ -39,7 +39,7 @@ class DefaultModelAssignmentUiMapperTest {
     fun `shows unlock vault message when preset name is unreadable`() {
         val assignment =
             DefaultModelAssignment(
-                modelType = ModelType.FAST,
+                modelType = ModelType.DEFAULT,
                 apiConfigId = ApiModelConfigurationId("cfg-1"),
                 displayName = "OpenAI Primary",
                 presetName = null,
@@ -156,23 +156,5 @@ class DefaultModelAssignmentUiMapperTest {
         assertEquals("eve", display.modelName)
     }
 
-    @Test
-    fun `legacy fast and thinking assignments converge on the default ui slot`() {
-        val fast =
-            DefaultModelAssignment(
-                modelType = ModelType.FAST,
-                displayName = "Legacy Fast",
-            ).toUi()
-        val thinking =
-            DefaultModelAssignment(
-                modelType = ModelType.THINKING,
-                displayName = "Legacy Thinking",
-            ).toUi()
 
-        assertEquals(ModelTypeUi.DEFAULT, fast.modelType)
-        assertEquals(ModelTypeUi.DEFAULT, thinking.modelType)
-        assertEquals("Default", fast.displayLabel)
-        assertEquals("Default", thinking.displayLabel)
-        assertEquals(ModelType.DEFAULT, ModelTypeUi.DEFAULT.toDomain())
-    }
 }

@@ -36,7 +36,7 @@ class ChatInferenceServiceExecutorTest {
                         assistantMessageId = MessageId("a1"),
                         chatId = ChatId("chat-1"),
                         userHasImage = false,
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                         backgroundInferenceEnabled = true,
                     ).toList()
 
@@ -49,7 +49,7 @@ class ChatInferenceServiceExecutorTest {
                         assistantMessageId = MessageId("a1"),
                         chatId = ChatId("chat-1"),
                         userHasImage = false,
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                         modelOverride = null,
                     ),
                 ),
@@ -70,7 +70,7 @@ class ChatInferenceServiceExecutorTest {
                         assistantMessageId = MessageId("a1"),
                         chatId = ChatId("chat-1"),
                         userHasImage = false,
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                         backgroundInferenceEnabled = true,
                     ).toList()
 

@@ -773,7 +773,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                     toolName = ToolDefinition.WEB_EXTRACT.name,
                     argumentsJson = """{"urls":["https://example.com"]}""",
                     provider = "test",
-                    modelType = com.browntowndev.enclave.domain.model.inference.ModelType.FAST,
+                    modelType = com.browntowndev.enclave.domain.model.inference.ModelType.DEFAULT,
                 )
             executor.execute(request)
             assertTrue(
@@ -795,7 +795,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                     toolName = ToolDefinition.WEB_EXTRACT.name,
                     argumentsJson = """{"urls":["https://example.com"]}""",
                     provider = "test",
-                    modelType = com.browntowndev.enclave.domain.model.inference.ModelType.FAST,
+                    modelType = com.browntowndev.enclave.domain.model.inference.ModelType.DEFAULT,
                 )
             try {
                 executor.execute(request)
@@ -836,7 +836,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                     toolName = ToolDefinition.WEB_SEARCH.name,
                     argumentsJson = """{"query":"kotlin"}""",
                     provider = "test",
-                    modelType = com.browntowndev.enclave.domain.model.inference.ModelType.FAST,
+                    modelType = com.browntowndev.enclave.domain.model.inference.ModelType.DEFAULT,
                 ),
             )
             assertTrue(
@@ -870,7 +870,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                     toolName = ToolDefinition.WEB_SEARCH.name,
                     argumentsJson = """{"query":"kotlin"}""",
                     provider = "test",
-                    modelType = com.browntowndev.enclave.domain.model.inference.ModelType.FAST,
+                    modelType = com.browntowndev.enclave.domain.model.inference.ModelType.DEFAULT,
                 ),
             )
             assertTrue(

@@ -13,7 +13,7 @@ class DirectChatInferenceExecutorTelemetryTest {
         val event =
             InferenceEvent.TelemetryCaptured(
                 telemetry = TelemetryTestFixtures.telOpenAi1,
-                modelType = ModelType.FAST,
+                modelType = ModelType.DEFAULT,
             )
         val state =
             MessageGenerationState.TelemetryCaptured(

@@ -178,7 +178,7 @@ class EnabledModelsUseCasesTest {
                 FakeDefaultModelPort().apply {
                     seed(
                         listOf(
-                            DefaultModelAssignment.fromTarget(ModelType.FAST, DefaultModelTarget.Provided("openai/gpt-5")),
+                            DefaultModelAssignment.fromTarget(ModelType.DEFAULT, DefaultModelTarget.Provided("openai/gpt-5")),
                             DefaultModelAssignment.fromTarget(ModelType.MAIN, DefaultModelTarget.Provided("openai/gpt-5")),
                         ),
                     )
@@ -186,7 +186,7 @@ class EnabledModelsUseCasesTest {
             val setEnabled = SetModelEnabledUseCase(EnabledModelsGuard(enabledPort), defaultPort)
 
             assertEquals(
-                SetEnabledModelOutcome.BlockedByActiveAssignments(setOf(ModelType.FAST, ModelType.MAIN)),
+                SetEnabledModelOutcome.BlockedByActiveAssignments(setOf(ModelType.DEFAULT, ModelType.MAIN)),
                 setEnabled("openai/gpt-5", enabled = false),
             )
             assertTrue("openai/gpt-5" in enabledPort.getState().enabledModelIds)

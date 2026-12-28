@@ -42,7 +42,7 @@ class GetMessageContextToolExecutorTest {
             toolName = ToolDefinition.GET_MESSAGE_CONTEXT.name,
             argumentsJson = argumentsJson,
             provider = "OPENAI",
-            modelType = ModelType.FAST,
+            modelType = ModelType.DEFAULT,
             chatId = ChatId("chat-1"),
             userMessageId = null,
         )

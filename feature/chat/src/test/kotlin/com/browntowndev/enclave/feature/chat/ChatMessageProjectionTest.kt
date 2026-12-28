@@ -516,7 +516,7 @@ class ChatMessageProjectionTest {
     ): MessageSnapshot =
         MessageSnapshot(
             messageId = assistantMessageId,
-            modelType = ModelType.FAST,
+            modelType = ModelType.DEFAULT,
             content = content,
             thinkingRaw = "",
             messageState = state,

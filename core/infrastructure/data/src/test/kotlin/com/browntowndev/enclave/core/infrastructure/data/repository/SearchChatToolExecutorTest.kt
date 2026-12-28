@@ -50,7 +50,7 @@ class SearchChatToolExecutorTest {
             toolName = ToolDefinition.SEARCH_CHAT.name,
             argumentsJson = """{"chat_id":"$chatId","query":"database migration"}""",
             provider = "OPENAI",
-            modelType = ModelType.FAST,
+            modelType = ModelType.DEFAULT,
             chatId = ChatId(chatId),
             userMessageId = null,
         )

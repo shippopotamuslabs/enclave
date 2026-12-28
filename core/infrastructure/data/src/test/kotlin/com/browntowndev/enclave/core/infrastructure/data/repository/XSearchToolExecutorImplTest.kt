@@ -55,7 +55,7 @@ class XSearchToolExecutorImplTest {
             toolName = "search_x_recent",
             argumentsJson = """{"query":"AI news"}""",
             provider = "OPENAI",
-            modelType = ModelType.FAST,
+            modelType = ModelType.DEFAULT,
         )
 
     @Test
@@ -105,7 +105,7 @@ class XSearchToolExecutorImplTest {
                         toolName = "web_search",
                         argumentsJson = """{"query":"test"}""",
                         provider = "OPENAI",
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                     ),
                 )
             }

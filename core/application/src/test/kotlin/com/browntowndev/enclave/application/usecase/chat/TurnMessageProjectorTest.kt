@@ -152,7 +152,7 @@ class TurnMessageProjectorTest {
                 chatRepository = FakeChatPort(),
                 clock = SystemClock(),
             )
-        manager.reduce(MessageGenerationState.GeneratingText("answer", ModelType.FAST))
+        manager.reduce(MessageGenerationState.GeneratingText("answer", ModelType.DEFAULT))
         return manager
     }
 

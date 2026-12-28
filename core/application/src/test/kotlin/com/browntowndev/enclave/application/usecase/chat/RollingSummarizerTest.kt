@@ -111,7 +111,7 @@ class RollingSummarizerTest {
                 val service = FakeInferenceServiceForRollingSummarizer()
                 service.emitEvents(
                     listOf(
-                        InferenceEvent.PartialResponse("Summary of the conversation.", ModelType.FAST),
+                        InferenceEvent.PartialResponse("Summary of the conversation.", ModelType.DEFAULT),
                     ),
                 )
                 val summarizer = RollingSummarizer(JTokkitTokenCounter)
@@ -138,7 +138,7 @@ class RollingSummarizerTest {
                 val service = FakeInferenceServiceForRollingSummarizer()
                 service.emitEvents(
                     listOf(
-                        InferenceEvent.PartialResponse("A brief summary.", ModelType.FAST),
+                        InferenceEvent.PartialResponse("A brief summary.", ModelType.DEFAULT),
                     ),
                 )
                 val summarizer = RollingSummarizer(JTokkitTokenCounter)
@@ -193,7 +193,7 @@ class RollingSummarizerTest {
                 val service = FakeInferenceServiceForRollingSummarizer()
                 service.emitEvents(
                     listOf(
-                        InferenceEvent.PartialResponse("Summary result.", ModelType.FAST),
+                        InferenceEvent.PartialResponse("Summary result.", ModelType.DEFAULT),
                     ),
                 )
                 val tokenCounter = JTokkitTokenCounter

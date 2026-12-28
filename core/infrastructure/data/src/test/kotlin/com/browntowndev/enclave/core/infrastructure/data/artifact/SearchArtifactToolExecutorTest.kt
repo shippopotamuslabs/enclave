@@ -67,7 +67,7 @@ class SearchArtifactToolExecutorTest {
                                 ),
                             ),
                         provider = "test",
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                     ),
                 )
 
@@ -94,7 +94,7 @@ class SearchArtifactToolExecutorTest {
                                 ),
                             ),
                         provider = "test",
-                        modelType = ModelType.FAST,
+                        modelType = ModelType.DEFAULT,
                     ),
                 )
 
@@ -121,7 +121,7 @@ class SearchArtifactToolExecutorTest {
                             ),
                         ),
                     provider = "test",
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 ),
             )
 

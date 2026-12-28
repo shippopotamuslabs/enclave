@@ -100,7 +100,7 @@ class MessageDaoSortingPersistTest {
             dao.persistAllMessageData(
                 MessagePersistPayload(
                     messageId = assistantMessageId,
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                     thinkingStartTime = 0L,
                     thinkingEndTime = 0L,
                     thinkingDuration = null,

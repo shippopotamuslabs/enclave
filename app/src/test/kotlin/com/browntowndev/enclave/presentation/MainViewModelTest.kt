@@ -187,7 +187,7 @@ class MainViewModelTest {
             // StateFlow never re-emits, so the reading must be retained.
             fixture.fakeDefaultModelPort.seed(
                 DefaultModelAssignment(
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                     source = ModelSource.PROVIDED,
                     providedModelId = "provided-fast",
                 ),
