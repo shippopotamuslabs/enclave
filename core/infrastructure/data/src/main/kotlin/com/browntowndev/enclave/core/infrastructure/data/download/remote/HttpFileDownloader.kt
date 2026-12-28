@@ -2,7 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.data.download.remote
 
 import com.browntowndev.enclave.application.port.download.FileDownloaderPort
 import com.browntowndev.enclave.core.infrastructure.data.download.DownloadMetaFile
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.download.DownloadedModelPath
 import com.browntowndev.enclave.domain.model.download.ModelDownloadDir
 import com.browntowndev.enclave.domain.model.download.ModelFileName
@@ -23,20 +23,17 @@ class HttpFileDownloader
     @Inject
     constructor(
         private val okHttpClient: OkHttpClient,
-        private val logger: LoggingPort,
     ) : FileDownloaderPort {
         private val requestDelegate = HttpFileDownloaderRequestDelegate(okHttpClient = okHttpClient)
         private val resumeDelegate =
             HttpFileDownloaderResumeDelegate(
-                logger = logger,
                 downloadWithRetry = { request, config, targetDir, progressCallback ->
                     downloadWithRetry(request, config, targetDir, progressCallback)
                 },
             )
-        private val streamDelegate = HttpFileDownloaderStreamDelegate(logger = logger)
+        private val streamDelegate = HttpFileDownloaderStreamDelegate()
         private val delegate =
             HttpFileDownloaderDelegate(
-                logger = logger,
                 requestDelegate = requestDelegate,
                 resumeDelegate = resumeDelegate,
                 streamDelegate = streamDelegate,
@@ -78,16 +75,15 @@ class HttpFileDownloader
                 )
 
                 requestDelegate.executeWithTrustedRedirects(request).use { response ->
-                    resumeDelegate.requireSuccessfulResponse(response, filename, "Download retry failed")
+                    resumeDelegate.requireSuccessfulResponse(response)
 
                     val body =
                         response.body ?: run {
-                            logger.error(TAG, "Download retry failed for $filename: Empty response body")
                             throw FileDownloadException("Empty response body")
                         }
 
                     val actualTotalSize = resumeDelegate.resolveActualTotalSize(response, config)
-                    logger.info(TAG, "[SIZE] Non-resume path - Using: $actualTotalSize")
+                    DebugLog.i(TAG, "[SIZE] Non-resume path - Using: $actualTotalSize")
 
                     val digest = MessageDigest.getInstance("SHA-256")
 
@@ -217,14 +213,11 @@ internal fun finalizeDownloadedFile(
 
 internal fun resolveDownloadBodyAndSize(
     response: Response,
-    filename: String,
     config: FileDownloaderPort.FileDownloadConfig,
-    log: DownloadLog,
     parseTotal: (String?) -> Long?,
 ): Pair<ResponseBody, Long> {
     val body =
         response.body ?: run {
-            log.loggingPort.error(log.tag, "Download failed for $filename: Empty response body")
             throw FileDownloadException("Empty response body")
         }
 
@@ -234,7 +227,7 @@ internal fun resolveDownloadBodyAndSize(
     val contentRangeTotal = parseTotal(response.header("Content-Range"))
 
     val actualTotalSize = contentRangeTotal ?: serverContentLength ?: config.expectedSizeBytes
-    log.loggingPort.info(log.tag, "[SIZE] Server Content-Length: $serverContentLength bytes")
-    log.loggingPort.info(log.tag, "[SIZE] Using $actualTotalSize bytes for progress")
+    DebugLog.i(TAG, "[SIZE] Server Content-Length: $serverContentLength bytes")
+    DebugLog.i(TAG, "[SIZE] Using $actualTotalSize bytes for progress")
     return body to actualTotalSize
 }

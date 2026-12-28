@@ -6,6 +6,7 @@ import com.browntowndev.enclave.core.infrastructure.data.remote.ExpectedSkipSync
 import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.*
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.mappers.*
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.chat.*
 import com.browntowndev.enclave.domain.model.inference.*
 import com.google.firebase.firestore.DocumentSnapshot
@@ -78,7 +79,7 @@ internal class DefaultModelSyncHandler(
         if (existing == null || entity.updatedAt >= existing.updatedAt) {
             ctx.daos.defaultModelsDao.upsert(entity.copy(pendingSync = 0))
         } else {
-            ctx.loggingPort.debug(
+            DebugLog.d(
                 FirestoreSyncContext.TAG,
                 "DefaultModel ${entity.modelType.name} local is newer or same age, skipping remote update",
             )
@@ -91,7 +92,7 @@ internal class DefaultModelSyncHandler(
         // instead of throwing on valueOf.
         val modelType =
             resolveDefaultModelType(id) ?: run {
-                ctx.loggingPort.warning(
+                DebugLog.w(
                     FirestoreSyncContext.TAG,
                     "Skipping DefaultModel delete for unknown document id $id",
                 )

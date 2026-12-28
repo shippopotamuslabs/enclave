@@ -549,7 +549,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                     context,
                     params,
                     UploadTelemetryUseCase(
-                        TelemetryUploadAdapter(dao, otlp, loggingPort, fixedTestClock),
+                        TelemetryUploadAdapter(dao, otlp, fixedTestClock),
                         FakeEntitlementPort(),
                         FakeAutomaticErrorTrackingGate(enabled = true),
                     ),
@@ -591,7 +591,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                     context,
                     params,
                     UploadTelemetryUseCase(
-                        TelemetryUploadAdapter(dao, otlp, loggingPort, fixedTestClock),
+                        TelemetryUploadAdapter(dao, otlp, fixedTestClock),
                         FakeEntitlementPort(),
                         FakeAutomaticErrorTrackingGate(enabled = true),
                     ),
@@ -624,7 +624,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                     context,
                     params,
                     UploadTelemetryUseCase(
-                        TelemetryUploadAdapter(dao, otlp, loggingPort, fixedTestClock),
+                        TelemetryUploadAdapter(dao, otlp, fixedTestClock),
                         FakeEntitlementPort(),
                         FakeAutomaticErrorTrackingGate(enabled = true),
                     ),
@@ -655,7 +655,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                     context,
                     params,
                     UploadTelemetryUseCase(
-                        TelemetryUploadAdapter(dao, otlp, loggingPort, fixedTestClock),
+                        TelemetryUploadAdapter(dao, otlp, fixedTestClock),
                         FakeEntitlementPort(),
                         FakeAutomaticErrorTrackingGate(enabled = true),
                     ),
@@ -1385,7 +1385,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                     context,
                     params,
                     UploadTelemetryUseCase(
-                        TelemetryUploadAdapter(dao, otlp, FakeLoggingPort(), fixedTestClock),
+                        TelemetryUploadAdapter(dao, otlp, fixedTestClock),
                         FakeEntitlementPort(EntitlementState.NotEntitled),
                         FakeAutomaticErrorTrackingGate(enabled = true),
                     ),
@@ -1476,7 +1476,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                     context,
                     params,
                     UploadTelemetryUseCase(
-                        TelemetryUploadAdapter(dao, otlp, FakeLoggingPort(), fixedTestClock),
+                        TelemetryUploadAdapter(dao, otlp, fixedTestClock),
                         FakeEntitlementPort(EntitlementState.Entitled()),
                         FakeAutomaticErrorTrackingGate(enabled = false),
                     ),

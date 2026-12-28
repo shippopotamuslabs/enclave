@@ -5,7 +5,7 @@ import com.browntowndev.enclave.application.port.download.ModelDownloadOrchestra
 import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentPort
 import com.browntowndev.enclave.application.usecase.download.InitializeFileProgressUseCase
 import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
 import com.browntowndev.enclave.domain.model.download.DownloadProgressUpdate
 import com.browntowndev.enclave.domain.model.download.DownloadState
@@ -38,7 +38,6 @@ class ModelDownloadOrchestratorDeps
         val deviceEnvironmentRepository: DeviceEnvironmentPort,
         val initializeFileProgress: InitializeFileProgressUseCase,
         val workScheduler: DownloadWorkScheduler,
-        val logger: LoggingPort,
         val speedTracker: DownloadSpeedTrackerPort,
     )
 
@@ -65,7 +64,6 @@ class ModelDownloadOrchestratorImpl
 
         private val delegate =
             ModelDownloadOrchestratorImplDelegate(
-                logger = deps.logger,
                 workScheduler = deps.workScheduler,
                 stateManager = stateManager,
                 emitter = emitter,
@@ -102,7 +100,7 @@ class ModelDownloadOrchestratorImpl
             startupModelsResult = result
 
             val modelsCount = result.modelsToDownload.size
-            deps.logger.info(
+            DebugLog.i(
                 MODEL_DOWNLOAD_ORCHESTRATOR_TAG,
                 "Orchestrator initialized from startup result ($modelsCount models to download)",
             )
@@ -160,13 +158,13 @@ class ModelDownloadOrchestratorImpl
             startupModelsResult = modelsResult
 
             val sessionId = deps.sessionManager.createNewSession()
-            deps.logger.debug(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, "Starting download session with pre-computed result: $sessionId")
+            DebugLog.d(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, "Starting download session with pre-computed result: $sessionId")
 
             val modelsToDownload = modelsResult.modelsToDownload
             val scan = modelsResult.scanResult
 
             if (modelsToDownload.isEmpty()) {
-                deps.logger.info(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, "No models to download - returning READY")
+                DebugLog.i(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, "No models to download - returning READY")
                 stateManager.updateStatus(DownloadStatus.READY)
                 return true
             }
@@ -177,7 +175,7 @@ class ModelDownloadOrchestratorImpl
             // updated WiFi state during app startup, blocking downloads that should start.
             if (!deps.deviceEnvironmentRepository.hasRequiredStorage()) {
                 val errorMsg = ModelConfig.INSUFFICIENT_STORAGE_MESSAGE
-                deps.logger.info(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, "Validation failed - $errorMsg")
+                DebugLog.i(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, "Validation failed - $errorMsg")
                 val initResult =
                     deps.initializeFileProgress(
                         scan,
@@ -195,7 +193,7 @@ class ModelDownloadOrchestratorImpl
             }
 
             requestedWifiOnly = wifiOnly
-            deps.logger.info(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, "Starting downloads for ${modelsToDownload.size} models (wifiOnly=$wifiOnly)")
+            DebugLog.i(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, "Starting downloads for ${modelsToDownload.size} models (wifiOnly=$wifiOnly)")
             speedTracker.clearAll()
 
             val initResult =
@@ -225,10 +223,10 @@ class ModelDownloadOrchestratorImpl
             val shouldTrace = (now - lastTraceTimeMs) >= TRACE_THROTTLE_MS
 
             if (shouldTrace) {
-                deps.logger.debug(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, "[TRACE] updateFromProgressUpdate: status=${update.status}")
+                DebugLog.d(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, "[TRACE] updateFromProgressUpdate: status=${update.status}")
                 lastTraceTimeMs = now
                 update.currentDownloads?.forEach { dl ->
-                    deps.logger.debug(
+                    DebugLog.d(
                         MODEL_DOWNLOAD_ORCHESTRATOR_TAG,
                         "[TRACE] File: ${dl.filename}, bytes=${dl.bytesDownloaded}/${dl.totalBytes}, status=${dl.status}",
                     )
@@ -242,18 +240,18 @@ class ModelDownloadOrchestratorImpl
         }
 
         override fun pauseDownloads() {
-            deps.logger.info(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, "Pausing downloads")
+            DebugLog.i(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, "Pausing downloads")
             deps.workScheduler.cancel()
             stateManager.updateStatus(DownloadStatus.PAUSED)
         }
 
         override suspend fun resumeDownloads() {
-            deps.logger.info(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, "Resuming downloads (wifiOnly=$requestedWifiOnly)")
+            DebugLog.i(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, "Resuming downloads (wifiOnly=$requestedWifiOnly)")
             startDownloads(wifiOnly = requestedWifiOnly)
         }
 
         override suspend fun cancelDownloads() {
-            deps.logger.info(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, "Cancelling downloads and cleaning up")
+            DebugLog.i(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, "Cancelling downloads and cleaning up")
             deps.workScheduler.cancel()
             deps.workScheduler.cleanupTempFiles()
             speedTracker.clearAll()
@@ -271,7 +269,7 @@ class ModelDownloadOrchestratorImpl
             // If startupModelsResult is null (edge case), set error and return
             // This can happen if the download screen was opened without proper initialization
             if (startupModelsResult == null) {
-                deps.logger.warning(
+                DebugLog.w(
                     MODEL_DOWNLOAD_ORCHESTRATOR_TAG,
                     "retryFailed called but startupModelsResult is null - setting error state",
                 )
@@ -292,7 +290,7 @@ class ModelDownloadOrchestratorImpl
             stateManager.updateState { copy(waitingForUnmeteredNetwork = false) }
             // If startupModelsResult is null (edge case), set error and return
             if (startupModelsResult == null) {
-                deps.logger.warning(
+                DebugLog.w(
                     MODEL_DOWNLOAD_ORCHESTRATOR_TAG,
                     "downloadOnMobileData called but startupModelsResult is null - setting error state",
                 )

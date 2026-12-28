@@ -6,6 +6,7 @@ import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutco
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.*
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.mappers.*
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.chat.*
 import com.browntowndev.enclave.domain.model.config.*
 import com.browntowndev.enclave.domain.model.inference.*
@@ -106,7 +107,7 @@ internal class LocalModelConfigSyncHandler(
             val newEntity = entityWithResolvedModel.copy(id = existing?.id ?: entityWithResolvedModel.id, pendingSync = 0)
             ctx.daos.localModelConfigurationsDao.upsert(newEntity)
         } else {
-            ctx.loggingPort.debug(
+            DebugLog.d(
                 FirestoreSyncContext.TAG,
                 "LocalModelConfig ${entity.id.value} local is newer or same age, skipping remote update",
             )

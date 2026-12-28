@@ -1,5 +1,5 @@
 package com.browntowndev.enclave.core.infrastructure.data.download
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.download.DownloadKey
 import com.browntowndev.enclave.domain.model.download.DownloadProgressUpdate
 import com.browntowndev.enclave.domain.model.download.DownloadStatus
@@ -8,7 +8,6 @@ import com.browntowndev.enclave.domain.model.download.FileStatus
 import com.browntowndev.enclave.domain.util.formatEta
 
 internal class WorkProgressParserRunningDelegate(
-    private val logger: LoggingPort,
     private val parseFileProgress: (String) -> FileProgress?,
 ) {
     /** Aggregate progress values read from worker progress data (ENC-936 grouping). */
@@ -108,7 +107,7 @@ internal class WorkProgressParserRunningDelegate(
         val parsedFiles =
             filesData.mapNotNull { file ->
                 parseFileProgress(file).also { parsed ->
-                    if (parsed == null) logger.warning(WORK_PROGRESS_PARSER_TAG, "Failed to parse file progress: $file")
+                    if (parsed == null) DebugLog.w(WORK_PROGRESS_PARSER_TAG, "Failed to parse file progress: $file")
                 }
             }
         return parsedFiles
@@ -128,7 +127,7 @@ internal class WorkProgressParserRunningDelegate(
         return if (existing != null) {
             parsed.copy(modelTypes = existing.modelTypes)
         } else {
-            logger.warning(
+            DebugLog.w(
                 WORK_PROGRESS_PARSER_TAG,
                 "No existing FileProgress found for SHA256: ${parsed.sha256}. UI roles may be missing.",
             )

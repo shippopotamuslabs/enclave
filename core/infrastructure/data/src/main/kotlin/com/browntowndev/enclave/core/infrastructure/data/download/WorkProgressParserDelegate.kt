@@ -1,5 +1,5 @@
 package com.browntowndev.enclave.core.infrastructure.data.download
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.download.DownloadProgressUpdate
 import com.browntowndev.enclave.domain.model.download.DownloadStatus
 import com.browntowndev.enclave.domain.model.download.FileProgress
@@ -7,7 +7,6 @@ import com.browntowndev.enclave.domain.model.download.FileStatus
 
 internal class WorkProgressParserDelegate(
     private val sessionManager: DownloadSessionState,
-    private val logger: LoggingPort,
     private val succeededDelegate: WorkProgressParserSucceededDelegate,
     private val runningDelegate: WorkProgressParserRunningDelegate,
 ) {
@@ -39,7 +38,7 @@ internal class WorkProgressParserDelegate(
     fun parseCancelled(workInfo: ObservedDownloadWork): DownloadProgressUpdate? {
         val workSessionId = workInfo.outputData.getString(DownloadWorkKeys.KEY_SESSION_ID)
         return if (sessionManager.isSessionStale(workSessionId)) {
-            logger.warning(WORK_PROGRESS_PARSER_TAG, "Ignoring stale CANCELLED: workSessionId=$workSessionId")
+            DebugLog.w(WORK_PROGRESS_PARSER_TAG, "Ignoring stale CANCELLED: workSessionId=$workSessionId")
             null
         } else {
             DownloadProgressUpdate(status = DownloadStatus.PAUSED)
@@ -56,12 +55,12 @@ internal class WorkProgressParserDelegate(
     ): DownloadProgressUpdate? {
         val workSessionId = workInfo.outputData.getString(DownloadWorkKeys.KEY_SESSION_ID)
         if (sessionManager.isSessionStale(workSessionId)) {
-            logger.warning(WORK_PROGRESS_PARSER_TAG, "Ignoring stale SUCCEEDED download worker: sessionId=$workSessionId")
+            DebugLog.w(WORK_PROGRESS_PARSER_TAG, "Ignoring stale SUCCEEDED download worker: sessionId=$workSessionId")
             return null
         }
         // Download worker succeeded but finalizer hasn't run yet.
         // Preserve current progress but don't emit READY.
-        logger.debug(
+        DebugLog.d(
             WORK_PROGRESS_PARSER_TAG,
             "Download worker SUCCEEDED (intermediate) – waiting for finalizer, sessionId=$workSessionId",
         )

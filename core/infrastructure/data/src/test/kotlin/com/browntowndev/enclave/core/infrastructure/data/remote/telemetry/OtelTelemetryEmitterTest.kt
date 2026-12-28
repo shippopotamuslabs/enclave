@@ -3,7 +3,7 @@ package com.browntowndev.enclave.core.infrastructure.data.remote.telemetry
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationContext
 import com.browntowndev.enclave.core.infrastructure.data.local.TelemetryEventEntity
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.toEntity
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.withRecordingDebugLog
 import com.browntowndev.enclave.core.testing.FakeTelemetryCorrelationProvider
 import com.browntowndev.enclave.domain.model.telemetry.CorrelationId
 import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
@@ -63,7 +63,6 @@ class OtelTelemetryEmitterTest {
     private val capturedLogs = mutableListOf<CapturedLog>()
     private val capturedMetrics = mutableListOf<CapturedMetric>()
     private val capturedCounters = mutableListOf<CapturedCounter>()
-    private val loggingPort = FakeLoggingPort()
 
     private val correlationProvider =
         FakeTelemetryCorrelationProvider(
@@ -192,11 +191,9 @@ class OtelTelemetryEmitterTest {
         val tokenCache =
             FirebaseIdTokenCache(
                 FirebaseIdTokenProvider { token },
-                FakeLoggingPort(),
             )
         return OtelTelemetryEmitter(
             tokenCache = tokenCache,
-            loggingPort = loggingPort,
             correlationProvider = correlationProvider,
             loggerProvider = { fakeLogger() },
             meterProvider = { fakeMeter() },
@@ -300,15 +297,17 @@ class OtelTelemetryEmitterTest {
                     modelId = null,
                 )
 
-            val result = emitter().emitBatch(listOf(legacy, tool.toEntity()))
+            withRecordingDebugLog { logging ->
+                val result = emitter().emitBatch(listOf(legacy, tool.toEntity()))
 
-            assertTrue(result.isSuccess)
-            assertEquals(1, capturedLogs.size)
-            assertEquals("TOOL_OUTCOME", capturedLogs.single().body)
-            assertEquals(
-                listOf("OtelTelemetryEmitter" to "Dropping legacy telemetry event EXCEPTION_RECORD"),
-                loggingPort.warningCalls,
-            )
+                assertTrue(result.isSuccess)
+                assertEquals(1, capturedLogs.size)
+                assertEquals("TOOL_OUTCOME", capturedLogs.single().body)
+                assertEquals(
+                    listOf("OtelTelemetryEmitter" to "Dropping legacy telemetry event EXCEPTION_RECORD"),
+                    logging.warningCalls,
+                )
+            }
         }
 
     @Test
@@ -387,12 +386,10 @@ class OtelTelemetryEmitterTest {
             val tokenCache =
                 FirebaseIdTokenCache(
                     FirebaseIdTokenProvider { "fresh-token" },
-                    FakeLoggingPort(),
                 )
             val otelEmitter =
                 OtelTelemetryEmitter(
                     tokenCache = tokenCache,
-                    loggingPort = FakeLoggingPort(),
                     correlationProvider = correlationProvider,
                     loggerProvider = { fakeLogger() },
                     meterProvider = { fakeMeter() },
@@ -719,27 +716,27 @@ class OtelTelemetryEmitterTest {
                         refreshCalls++
                         "token"
                     },
-                    FakeLoggingPort(),
                 )
             val failingEmitter =
                 OtelTelemetryEmitter(
                     tokenCache = tokenCache,
-                    loggingPort = loggingPort,
                     correlationProvider = correlationProvider,
                     loggerProvider = { fakeLogger() },
                     meterProvider = { throw IllegalStateException("meter boom") },
                 )
 
-            val result =
-                failingEmitter.recordOutboxDropped(
-                    count = 2,
-                    reason = OutboxDropReason.STALE_PAST_LOKI_HORIZON,
-                    refreshToken = false,
-                )
+            withRecordingDebugLog { logging ->
+                val result =
+                    failingEmitter.recordOutboxDropped(
+                        count = 2,
+                        reason = OutboxDropReason.STALE_PAST_LOKI_HORIZON,
+                        refreshToken = false,
+                    )
 
-            assertTrue(result.isFailure)
-            assertEquals(0, refreshCalls)
-            assertTrue(loggingPort.warningCalls.isEmpty())
+                assertTrue(result.isFailure)
+                assertEquals(0, refreshCalls)
+                assertTrue(logging.warningCalls.isEmpty())
+            }
         }
 
     @Test

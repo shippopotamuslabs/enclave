@@ -19,7 +19,6 @@ import com.browntowndev.enclave.core.infrastructure.data.local.MessageWithFiles
 import com.browntowndev.enclave.core.infrastructure.data.security.LocalDataEncryptionService
 import com.browntowndev.enclave.core.infrastructure.data.sync.SearchToolSettingsSyncQueue
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -67,7 +66,6 @@ class FirestoreDataSourceTest {
     private val apiCredentialsDao = FakeApiCredentialsDao()
     private val apiKeyManager = FakeApiKeyManager()
     private val cryptoManager = FakeCryptoManagerPort()
-    private val loggingPort = FakeLoggingPort()
     private val testDispatcher = UnconfinedTestDispatcher()
     private val testScope = TestScope(testDispatcher)
     private val embeddingDao = FakeEmbeddingDao()
@@ -95,7 +93,6 @@ class FirestoreDataSourceTest {
                 localEncryption = FakeLocalDataEncryptionService(),
                 apiKeyManager = apiKeyManager,
                 cryptoManager = cryptoManager,
-                loggingPort = loggingPort,
                 externalScope = testScope,
                 userIdProvider = { "test-user-id" },
             )
@@ -125,7 +122,6 @@ class FirestoreDataSourceTest {
                         chatDao = chatDao,
                         messageDao = messageDao,
                         cryptoManager = cryptoManager,
-                        loggingPort = loggingPort,
                         externalScope = testScope,
                         userIdProvider = { null },
                         apiCredentialsDao = apiCredentialsDao,
@@ -216,7 +212,6 @@ class FirestoreDataSourceTest {
                         chatDao = chatDao,
                         messageDao = messageDao,
                         cryptoManager = cryptoManager,
-                        loggingPort = loggingPort,
                         externalScope = testScope,
                         userIdProvider = { null },
                         apiCredentialsDao = apiCredentialsDao,
@@ -313,7 +308,6 @@ class FirestoreDataSourceTest {
                         localEncryption = FakeLocalDataEncryptionService(),
                         apiKeyManager = apiKeyManager,
                         cryptoManager = cryptoManager,
-                        loggingPort = loggingPort,
                         externalScope = testScope,
                         userIdProvider = { "test-user-id" },
                     )
@@ -356,7 +350,6 @@ class FirestoreDataSourceTest {
                         localEncryption = FakeLocalDataEncryptionService(),
                         apiKeyManager = apiKeyManager,
                         cryptoManager = cryptoManager,
-                        loggingPort = loggingPort,
                         externalScope = testScope,
                         userIdProvider = { "test-user-id" },
                     )
@@ -1203,7 +1196,7 @@ class FirestoreDataSourceTest {
                             ),
                         syncEventApplier = eventDispatcher,
                         syncStateStore = stateStore,
-                        feedIntegrityRecovery = testFeedIntegrityRecovery(stateStore, loggingPort),
+                        feedIntegrityRecovery = testFeedIntegrityRecovery(stateStore),
                         searchToolSettingsSyncQueue =
                             SearchToolSettingsSyncQueue(
                                 dataStore =

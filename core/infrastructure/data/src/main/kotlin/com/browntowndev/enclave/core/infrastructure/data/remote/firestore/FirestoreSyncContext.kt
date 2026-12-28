@@ -12,7 +12,7 @@ import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersi
 import com.browntowndev.enclave.core.infrastructure.data.sync.EmbeddingRegenerationCoordinator
 import com.browntowndev.enclave.core.infrastructure.data.sync.SearchToolSettingsSyncQueue
 import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageState
@@ -29,7 +29,6 @@ internal class FirestoreSyncContext(
     val sensitiveSelfHealer: SensitivePersistenceSelfHealer,
     val firestoreSensitiveFieldRepairer: FirestoreSensitiveFieldRepairer,
     val cryptoManager: CryptoManagerPort,
-    val loggingPort: LoggingPort,
     val emitter: SyncExpectedFailureEmitter,
     val apiKeyManager: ApiKeyManager,
     val embeddingCoordinator: EmbeddingRegenerationCoordinator,
@@ -50,7 +49,6 @@ internal class FirestoreSyncContext(
         sensitiveSelfHealer: SensitivePersistenceSelfHealer,
         firestoreSensitiveFieldRepairer: FirestoreSensitiveFieldRepairer,
         cryptoManager: CryptoManagerPort,
-        loggingPort: LoggingPort,
         emitter: SyncExpectedFailureEmitter,
         apiKeyManager: ApiKeyManager,
         embeddingCoordinator: EmbeddingRegenerationCoordinator,
@@ -65,7 +63,6 @@ internal class FirestoreSyncContext(
         sensitiveSelfHealer = sensitiveSelfHealer,
         firestoreSensitiveFieldRepairer = firestoreSensitiveFieldRepairer,
         cryptoManager = cryptoManager,
-        loggingPort = loggingPort,
         emitter = emitter,
         apiKeyManager = apiKeyManager,
         embeddingCoordinator = embeddingCoordinator,
@@ -127,7 +124,7 @@ internal class FirestoreSyncContext(
         if (purgeInProgress.get()) return
         val removed = daos.chatDao.deleteOrphanedPlaceholders()
         if (removed > 0) {
-            loggingPort.debug(TAG, "Removed $removed orphaned placeholder chat(s)")
+            DebugLog.d(TAG, "Removed $removed orphaned placeholder chat(s)")
         }
     }
 }

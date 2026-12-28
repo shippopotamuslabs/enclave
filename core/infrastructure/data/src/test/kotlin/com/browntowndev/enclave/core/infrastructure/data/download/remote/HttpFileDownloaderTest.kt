@@ -126,7 +126,7 @@ class HttpFileDownloaderTest {
                     handlerFailure?.let { throw it }
                     handler(chain.request())
                 }.build()
-        httpFileDownloader = HttpFileDownloader(client, FakeLoggingPort())
+        httpFileDownloader = HttpFileDownloader(client)
     }
 
     // ============ getServerFileSize Tests ============
