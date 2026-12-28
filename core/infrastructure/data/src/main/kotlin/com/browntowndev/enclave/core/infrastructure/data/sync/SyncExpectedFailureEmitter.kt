@@ -19,7 +19,7 @@ import javax.inject.Singleton
  * propagates emitting nothing.
  */
 @Singleton
-internal class SyncExpectedFailureEmitter
+class SyncExpectedFailureEmitter
     @Inject
     constructor(
         private val emitOperationOutcomeUseCase: EmitOperationOutcomeUseCase,
