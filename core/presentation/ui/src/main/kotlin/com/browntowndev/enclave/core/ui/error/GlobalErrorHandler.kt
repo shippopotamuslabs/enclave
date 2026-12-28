@@ -82,6 +82,7 @@ class GlobalErrorHandler : CoroutineExceptionHandler {
                 errorHandler.handleExceptional(
                     operationName = "app.uncaught",
                     cause = exception,
+                    errorType = discoveryOrLocalFailureErrorType(exception),
                 )
             } catch (e: Exception) {
                 logFallback("Failed to route global exception to error handler", e)
