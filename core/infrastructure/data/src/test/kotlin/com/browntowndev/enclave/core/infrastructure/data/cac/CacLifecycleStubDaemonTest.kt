@@ -53,15 +53,13 @@ class CacLifecycleStubDaemonTest {
         server = StubCacServer()
         settingsPort = FakeSettingsPort()
         settingsPort.seed(SettingsData())
-        val sessionPort =
-            CacSessionPortImpl(
-                CacMcpClient(server.okHttpClient),
-                CacEndpointResolver(
-                    FirebaseIdTokenProvider { TEST_ID_TOKEN },
-                    CacGatewayUrlProvider { TEST_GATEWAY_URL },
-                    CacDaemonOverrideProvider { null },
-                ),
+        val resolver =
+            CacEndpointResolver(
+                FirebaseIdTokenProvider { TEST_ID_TOKEN },
+                CacGatewayUrlProvider { TEST_GATEWAY_URL },
+                CacDaemonOverrideProvider { null },
             )
+        val sessionPort = CacSessionPortImpl(CacMcpClient(server.okHttpClient, resolver), resolver)
         store = CacChatBindingStore(dao)
         manager =
             CacSessionLifecycleService(

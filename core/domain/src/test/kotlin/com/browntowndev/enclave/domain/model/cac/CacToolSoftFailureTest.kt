@@ -24,11 +24,39 @@ class CacToolSoftFailureTest {
     }
 
     @Test
-    fun `unauthorized maps to cac unauthorized naming sign-in`() {
+    fun `unauthorized maps to cac unauthorized naming the rejected session`() {
         val failure = cacSoftFailureFor(CacRemoteException.Unauthorized)
 
         assertEquals("cac_unauthorized", failure.code.code)
-        assertTrue(failure.message.contains("sign in again"))
+        assertTrue(failure.message.contains("rejected the app's session"))
+        assertFalse(failure.message.lowercase().contains("sign in"))
+    }
+
+    @Test
+    fun `no soft-failure message instructs a nonexistent action`() {
+        val forbidden =
+            listOf(
+                "sign in again",
+                "sign-in again",
+                "sign in to cac",
+                "sign in to remote coding",
+                "sign into cac",
+                "reconnect to cac",
+                "reconnect the daemon",
+            )
+        val failures =
+            CacToolErrorCode.entries.map { CacToolSoftFailure(it) } +
+                listOf(
+                    cacSoftFailureFor(CacRemoteException.SessionGone("session-1")),
+                    cacSoftFailureFor(CacRemoteException.TransportIo()),
+                    cacSoftFailureFor(CacRemoteException.Unreachable()),
+                )
+        for (failure in failures) {
+            val lower = failure.message.lowercase()
+            for (phrase in forbidden) {
+                assertFalse(lower.contains(phrase), "${failure.code.code} message must not contain '$phrase': ${failure.message}")
+            }
+        }
     }
 
     @Test

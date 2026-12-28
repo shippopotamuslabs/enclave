@@ -9,6 +9,9 @@ import kotlinx.coroutines.tasks.await
  */
 fun interface FirebaseIdTokenProvider {
     suspend fun idToken(): String?
+
+    /** Force-refreshed token for the 401 retry path (ENC-1312); defaults to the cached read. */
+    suspend fun freshIdToken(): String? = idToken()
 }
 
 class FirebaseAuthIdTokenProvider(
@@ -17,5 +20,10 @@ class FirebaseAuthIdTokenProvider(
     override suspend fun idToken(): String? {
         val user = firebaseAuth.currentUser ?: return null
         return user.getIdToken(false).await().token
+    }
+
+    override suspend fun freshIdToken(): String? {
+        val user = firebaseAuth.currentUser ?: return null
+        return user.getIdToken(true).await().token
     }
 }

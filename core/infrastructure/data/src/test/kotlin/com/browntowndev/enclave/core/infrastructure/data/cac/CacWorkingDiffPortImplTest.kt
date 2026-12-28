@@ -82,6 +82,7 @@ class CacWorkingDiffPortImplTest {
     fun daemonErrors_areNeverACleanTree() =
         runTest {
             server.enqueue(StubResponse(401, """{"error":"unauthorized: dashboard auth required"}"""))
+            server.enqueue(StubResponse(401, """{"error":"unauthorized: dashboard auth required"}"""))
             assertEquals(
                 CacWorkingDiffResult.Failure(CacConnectionDiagnostic.UNAUTHORIZED, OperationErrorType.AUTH_UNAUTHENTICATED),
                 port.fetchWorkingDiff(CacWorkingDiffFixtures.SESSION_ID),

@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.data.cac
 
 import com.browntowndev.enclave.application.qualifier.CacHttpClient
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
+import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
@@ -127,6 +128,7 @@ class CacMcpClient
     @Inject
     constructor(
         @param:CacHttpClient private val okHttpClient: OkHttpClient,
+        private val endpointResolver: CacEndpointResolver,
     ) {
         private val delegate = CacMcpClientDelegate(okHttpClient = okHttpClient)
 
@@ -144,7 +146,7 @@ class CacMcpClient
             callTimeoutMs: Long? = null,
         ): String {
             require(toolName in ALLOWED_TOOLS) { "CAC tool not allowlisted: $toolName" }
-            return delegate.executeAllowedTool(endpoint, toolName, arguments, callTimeoutMs)
+            return executeWithSingleAuthRetry(endpoint, toolName, arguments, callTimeoutMs)
         }
 
         /**
@@ -159,8 +161,33 @@ class CacMcpClient
             callTimeoutMs: Long? = null,
         ): String {
             require(toolName in ENV_SETUP_TOOLS) { "CAC environment setup tool not allowlisted: $toolName" }
-            return delegate.executeAllowedTool(endpoint, toolName, arguments, callTimeoutMs)
+            return executeWithSingleAuthRetry(endpoint, toolName, arguments, callTimeoutMs)
         }
+
+        /**
+         * ENC-1312: on a 401, force-refresh the Firebase ID token via
+         * [CacEndpointResolver] and retry the call exactly once. No
+         * refresh path (debug override, signed out) rethrows the
+         * original [CacRemoteException.Unauthorized] unchanged.
+         */
+        private suspend fun executeWithSingleAuthRetry(
+            endpoint: CacEndpoint,
+            toolName: String,
+            arguments: JsonObject,
+            callTimeoutMs: Long?,
+        ): String =
+            try {
+                delegate.executeAllowedTool(endpoint, toolName, arguments, callTimeoutMs)
+            } catch (error: CacRemoteException.Unauthorized) {
+                val refreshed =
+                    try {
+                        endpointResolver.refreshedGatewayEndpoint()
+                    } catch (_: CacRemoteException) {
+                        throw error
+                    }
+                if (refreshed == null) throw error
+                delegate.executeAllowedTool(refreshed, toolName, arguments, callTimeoutMs)
+            }
 
         /**
          * Performs a fresh MCP handshake for [endpoint] (ENC-387 connection
