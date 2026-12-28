@@ -7,16 +7,20 @@ import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.core.testing.FakeAllowedExtractUrlStore
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
+import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.error.UpstreamProviderException
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.settings.SearchProvider
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.net.SocketTimeoutException
 import kotlin.test.assertFailsWith
 
 /**
@@ -30,9 +34,11 @@ class SearchToolExecutorImplTest {
         settings: SettingsData,
         provided: FakeProvidedSearchRepository = FakeProvidedSearchRepository(),
         allowedStore: FakeAllowedExtractUrlStore = FakeAllowedExtractUrlStore(),
+        telemetryPort: FakeTelemetryEventPort = FakeTelemetryEventPort(),
     ): Pair<SearchToolExecutorImpl, FakeProvidedSearchRepository> =
         SearchToolExecutorImpl(
             loggingPort = FakeLoggingPort(),
+            telemetryEventPort = telemetryPort,
             settingsRepository = FakeSettingsPort(settings),
             allowedExtractUrlStore = allowedStore,
             providedSearchRepository = provided,
@@ -247,5 +253,93 @@ class SearchToolExecutorImplTest {
                 """{"success":false,"error":"allowance_exhausted","message":"Monthly allowance exhausted."}""",
                 result.resultJson,
             )
+        }
+
+    // ENC-1186: a proxy network failure emits WARNING with the bounded type
+    // plus the provider/model context the request already carries.
+    @Test
+    fun `execute emits failure telemetry with bounded error type and provider context`() =
+        runTest {
+            val telemetryPort = FakeTelemetryEventPort()
+            val (executor, provided) =
+                executor(
+                    SettingsData(searchEnabled = true, searchProvider = SearchProvider.TAVILY),
+                    telemetryPort = telemetryPort,
+                )
+            provided.failure = UpstreamProviderException("Connection timed out")
+
+            executor.execute(webSearchRequest("""{"query":"test"}"""))
+
+            val outcome = telemetryPort.emittedToolOutcomes.single()
+            assertEquals(false, outcome.success)
+            assertEquals(TelemetrySeverity.WARNING, outcome.severity)
+            assertEquals("Connection timed out", outcome.errorMessage)
+            assertEquals(OperationErrorType.NETWORK_OFFLINE, outcome.errorType)
+            assertEquals("OPENAI", outcome.provider)
+            assertEquals(ModelType.FAST.name, outcome.modelId)
+        }
+
+    @Test
+    fun `execute emits timeout telemetry when the upstream cause is a socket timeout`() =
+        runTest {
+            val telemetryPort = FakeTelemetryEventPort()
+            val (executor, provided) =
+                executor(
+                    SettingsData(searchEnabled = true, searchProvider = SearchProvider.TAVILY),
+                    telemetryPort = telemetryPort,
+                )
+            provided.failure =
+                UpstreamProviderException("Connection timed out", SocketTimeoutException("timed out"))
+
+            executor.execute(webSearchRequest("""{"query":"test"}"""))
+
+            assertEquals(
+                OperationErrorType.NETWORK_TIMEOUT,
+                telemetryPort.emittedToolOutcomes.single().errorType,
+            )
+        }
+
+    @Test
+    fun `execute emits rate limited telemetry for a proxy rate limit failure`() =
+        runTest {
+            val telemetryPort = FakeTelemetryEventPort()
+            val (executor, provided) =
+                executor(
+                    SettingsData(searchEnabled = true, searchProvider = SearchProvider.TAVILY),
+                    telemetryPort = telemetryPort,
+                )
+            provided.failure =
+                ProvidedSearchProxyException(
+                    ProvidedSearchProxyException.CODE_RATE_LIMITED,
+                    "Rate limit exceeded.",
+                )
+
+            executor.execute(webSearchRequest("""{"query":"test"}"""))
+
+            val outcome = telemetryPort.emittedToolOutcomes.single()
+            assertEquals(false, outcome.success)
+            assertEquals(OperationErrorType.RATE_LIMITED, outcome.errorType)
+            assertEquals("OPENAI", outcome.provider)
+        }
+
+    // ENC-1186: the success emit stays unchanged (no error type, no context).
+    @Test
+    fun `execute emits success telemetry without error type`() =
+        runTest {
+            val telemetryPort = FakeTelemetryEventPort()
+            val (executor, provided) =
+                executor(
+                    SettingsData(searchEnabled = true, searchProvider = SearchProvider.TAVILY),
+                    telemetryPort = telemetryPort,
+                )
+            provided.tavilyResult = """{"query":"enclave","results":[]}"""
+
+            executor.execute(webSearchRequest("""{"query":"enclave"}"""))
+
+            val outcome = telemetryPort.emittedToolOutcomes.single()
+            assertEquals(true, outcome.success)
+            assertEquals(null, outcome.errorType)
+            assertEquals(null, outcome.provider)
+            assertEquals(null, outcome.modelId)
         }
 }
