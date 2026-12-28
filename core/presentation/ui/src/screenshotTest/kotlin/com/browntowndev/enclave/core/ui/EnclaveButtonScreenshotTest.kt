@@ -27,6 +27,24 @@ fun EnclavePrimaryButtonTonalDarkPreview() {
 }
 
 @PreviewTest
+@Preview(name = "PrimaryButton Disabled Tonal Light", showBackground = true)
+@Composable
+fun EnclavePrimaryButtonDisabledTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclavePrimaryButton(text = "Continue", onClick = {}, enabled = false)
+    }
+}
+
+@PreviewTest
+@Preview(name = "PrimaryButton Disabled Tonal Dark", showBackground = true)
+@Composable
+fun EnclavePrimaryButtonDisabledTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclavePrimaryButton(text = "Continue", onClick = {}, enabled = false)
+    }
+}
+
+@PreviewTest
 @Preview(name = "SecondaryButton Tonal Light", showBackground = true)
 @Composable
 fun EnclaveSecondaryButtonTonalLightPreview() {

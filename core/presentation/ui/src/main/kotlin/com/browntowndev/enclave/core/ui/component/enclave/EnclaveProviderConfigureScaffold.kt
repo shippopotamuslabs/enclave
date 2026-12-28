@@ -121,7 +121,7 @@ private fun ProviderConfigureSaveButton(
                     .fillMaxWidth()
                     .navigationBarsPadding()
                     .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding)
-                    .padding(bottom = 20.dp)
+                    .padding(bottom = ShippopotamusSpacing.s24)
                     .then(
                         if (saveButtonTestTag != null) {
                             Modifier.testTag(saveButtonTestTag)
@@ -137,7 +137,7 @@ private fun ProviderConfigureSaveButton(
                         .align(Alignment.CenterStart)
                         .padding(
                             start = EnclaveThemeAccessor.screenHorizontalPadding + 16.dp,
-                            bottom = 20.dp,
+                            bottom = ShippopotamusSpacing.s24,
                         )
                         .size(20.dp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

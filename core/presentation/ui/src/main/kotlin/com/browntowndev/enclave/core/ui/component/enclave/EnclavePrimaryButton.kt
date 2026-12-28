@@ -28,8 +28,8 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 /**
  * Primary CTA on the Material 3 [Button] primitive (ENC-1062): spec pill
  * shape, caller [backgroundColor]/[contentColor] fed through
- * [ButtonDefaults.buttonColors] (the `surfaceVariant`/`onSurfaceVariant`
- * pair renders while disabled), the former 52dp minimum height and
+ * [ButtonDefaults.buttonColors] (while disabled, the accent pair at
+ * reduced alpha renders: ENC-1167), the former 52dp minimum height and
  * 16dp/14dp content padding, and the primitive's state layers in place of
  * the press morph. [withShadow] is retained for source compatibility; the
  * Tonal filled treatment draws no border or hard shadow, so it has no
@@ -135,8 +135,12 @@ private fun EnclavePrimaryButtonSurface(
             ButtonDefaults.buttonColors(
                 containerColor = backgroundColor,
                 contentColor = contentColor,
-                disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                // ENC-1167: disabled reads as a faded accent button, not flat
+                // gray. Container at 0.38 alpha keeps the accent tint visible
+                // in Light and Dark; content at 0.62 keeps the label legible
+                // over that tint (Material's 0.38 content would wash out).
+                disabledContainerColor = backgroundColor.copy(alpha = 0.38f),
+                disabledContentColor = contentColor.copy(alpha = 0.62f),
             ),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         content = content,
