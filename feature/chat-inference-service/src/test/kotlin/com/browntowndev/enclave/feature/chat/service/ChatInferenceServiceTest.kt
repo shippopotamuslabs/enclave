@@ -17,6 +17,7 @@ import com.browntowndev.enclave.application.usecase.chat.TurnSessionFactory
 import com.browntowndev.enclave.application.usecase.chat.TurnSessionRegistry
 import com.browntowndev.enclave.application.services.chat.DirectChatInferenceExecutor
 import com.browntowndev.enclave.core.testing.FakeMonotonicToolActivationPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.application.usecase.inference.InferenceLockManagerImpl
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
 import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
@@ -42,6 +43,7 @@ import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageSnapshot
 import com.browntowndev.enclave.domain.model.chat.MessageState
+import com.browntowndev.enclave.domain.model.telemetry.SpanKind
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.error.ActiveModelConfigurationDecryptException
@@ -95,6 +97,7 @@ class ChatInferenceServiceTest {
     private val testDispatcher = StandardTestDispatcher()
 
     private val inferenceFactory = FakeInferenceFactory()
+    private val telemetry = FakeTelemetry()
     private val llm = inferenceFactory.llm
     private val activeModelProvider = FakeActiveModelProvider()
     private val messageRepository = FakeMessagePort()
@@ -164,6 +167,7 @@ class ChatInferenceServiceTest {
                 clock = SystemClock(),)
         service.turnSessionFactory = turnSessionFactory
         service.turnSessionRegistry = turnSessionRegistry
+        service.telemetry = telemetry
         service.cancelChatInferenceUseCase = CancelChatInferenceUseCase(NoopOnDeviceInferenceCancellationPort, inferenceLockManager)
 
         val scopeField = ChatInferenceService::class.java.getDeclaredField("serviceScope")
@@ -255,6 +259,8 @@ class ChatInferenceServiceTest {
             // write landed in the repository the projector reads from.
             val stored = chatRepository.messages().single { it.id == MessageId("a1") }
             assertEquals(MessageState.COMPLETE, stored.messageState)
+            // ENC-1294: the turn ran inside one AGENT_TURN span.
+            assertEquals(listOf(SpanKind.AGENT_TURN), telemetry.tracedSpans.map { it.kind })
         }
 
     @Test

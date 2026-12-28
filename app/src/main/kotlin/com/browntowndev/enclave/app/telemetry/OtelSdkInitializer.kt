@@ -13,6 +13,9 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import io.opentelemetry.android.Incubating
 import io.opentelemetry.android.agent.OpenTelemetryRumInitializer
 import io.opentelemetry.api.GlobalOpenTelemetry
+import io.opentelemetry.api.common.AttributeKey
+import io.opentelemetry.api.common.Attributes
+import io.opentelemetry.sdk.trace.samplers.Sampler
 import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -35,8 +38,14 @@ import javax.inject.Singleton
  *
  * Automatic RUM instrumentations stay disabled: outcome telemetry is
  * emitted explicitly by the app's telemetry pipeline (outer layers only),
- * exception capture remains Crashlytics per the emission canon, and
- * traces are a non-goal for now.
+ * and exception capture remains Crashlytics per the emission canon.
+ * Tracing is enabled for explicit `Telemetry.trace` spans only (ENC-1294):
+ * finished spans persist through the same SDK disk buffer and export to
+ * the proxy `/v1/traces` path under the same consent/entitlement header
+ * gate as logs and metrics. Sampling is head-based at the client
+ * ([Sampler.alwaysOn]); the proxy does not sample. Every signal carries
+ * the single [TELEMETRY_SERVICE_NAME] `service.name` resource value so
+ * Tempo traces correlate with Loki logs by service and trace id.
  */
 @Singleton
 class OtelSdkInitializer
@@ -60,7 +69,7 @@ class OtelSdkInitializer
             try {
                 val rum =
                     OpenTelemetryRumInitializer.initialize(context) {
-                        disableTracing()
+                        configureServiceNameAndSampling()
                         httpExport {
                             baseUrl = otlpProxyBaseUrl(projectId)
                             headerSupplier {
@@ -119,6 +128,22 @@ class OtelSdkInitializer
             private const val TAG = "OtelSdkInitializer"
         }
     }
+
+/** The single `service.name` value stamped on every exported signal. */
+internal const val TELEMETRY_SERVICE_NAME = "enclave"
+
+@OptIn(Incubating::class)
+private fun io.opentelemetry.android.agent.dsl.OpenTelemetryConfiguration.configureServiceNameAndSampling() {
+    resource {
+        putAll(telemetryServiceNameAttributes())
+    }
+    sampler {
+        trace { Sampler.alwaysOn() }
+    }
+}
+
+internal fun telemetryServiceNameAttributes(): Attributes =
+    Attributes.of(AttributeKey.stringKey("service.name"), TELEMETRY_SERVICE_NAME)
 
 internal enum class OtelExportHeaderReason(
     val code: String,

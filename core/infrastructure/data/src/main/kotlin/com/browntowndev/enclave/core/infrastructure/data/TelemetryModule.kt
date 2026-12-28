@@ -9,6 +9,7 @@ import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.Fireba
 import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.FirebaseIdTokenCache
 import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.FirebaseIdTokenProvider
 import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.OtelTelemetryEmitter
+import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.OtelTelemetrySpanRecorder
 import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.TelemetryOtelEmitter
 import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.TelemetryOtlpClient
 import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.TelemetryOtlpClientImpl
@@ -16,6 +17,7 @@ import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.Teleme
 import com.browntowndev.enclave.core.infrastructure.data.sync.TelemetryUploadScheduler
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.AutomaticErrorTrackingGateImpl
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetryImpl
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetrySpanRecorder
 import com.google.firebase.auth.FirebaseAuth
 import dagger.Binds
 import dagger.Module
@@ -57,6 +59,10 @@ object TelemetryModule {
     @Provides
     @Singleton
     fun provideTelemetryUploadPort(adapter: TelemetryUploadAdapter): TelemetryUploadPort = adapter
+
+    @Provides
+    @Singleton
+    fun provideTelemetrySpanRecorder(): TelemetrySpanRecorder = OtelTelemetrySpanRecorder()
 }
 
 @Module

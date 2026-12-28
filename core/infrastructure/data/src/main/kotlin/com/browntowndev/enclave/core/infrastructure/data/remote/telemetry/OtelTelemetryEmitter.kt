@@ -14,16 +14,24 @@ import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.redact
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.redactOperationOutcome
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.redactProviderMetric
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.redactToolOutcome
+import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.traceStamp
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.StartedTelemetrySpan
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetrySpanRecorder
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetryTraceParent
 import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
+import com.browntowndev.enclave.domain.model.telemetry.OutcomeFailureReason
 import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
+import com.browntowndev.enclave.domain.model.telemetry.SpanAttribute
+import com.browntowndev.enclave.domain.model.telemetry.SpanKind
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryEvent
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 import com.browntowndev.enclave.domain.model.telemetry.ToolOutcome
+import com.browntowndev.enclave.domain.model.telemetry.TraceSpan
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import io.opentelemetry.api.GlobalOpenTelemetry
 import io.opentelemetry.api.common.AttributeKey
@@ -34,6 +42,14 @@ import io.opentelemetry.api.logs.Severity
 import io.opentelemetry.api.metrics.DoubleHistogram
 import io.opentelemetry.api.metrics.LongCounter
 import io.opentelemetry.api.metrics.Meter
+import io.opentelemetry.api.trace.Span
+import io.opentelemetry.api.trace.SpanContext
+import io.opentelemetry.api.trace.SpanKind as OtelSpanKind
+import io.opentelemetry.api.trace.StatusCode
+import io.opentelemetry.api.trace.TraceFlags
+import io.opentelemetry.api.trace.TraceState
+import io.opentelemetry.api.trace.TracerProvider
+import io.opentelemetry.context.Context
 import kotlinx.coroutines.CancellationException
 import java.io.IOException
 import java.time.Instant
@@ -245,6 +261,23 @@ internal class OtelTelemetryEmitterHelpersDelegate {
                 AttributeKey.stringKey(TelemetryCorrelationAttributes.INSTALL_ID_HASH),
                 scrub(correlation.installIdHash),
             ).put(AttributeKey.stringKey(TelemetryCorrelationAttributes.APP_VERSION), scrub(correlation.appVersion))
+            .applyTraceStamp(entity)
+
+    /**
+     * ENC-1294: rows emitted inside a `Telemetry.trace` block carry the
+     * span's ids as `trace_id`/`span_id` structured metadata so Loki
+     * records correlate with Tempo spans by trace. Log-only: metric
+     * attributes stay on their strict allowlist.
+     */
+    private fun AttributesBuilder.applyTraceStamp(entity: TelemetryEventEntity): AttributesBuilder {
+        // Ids are validated lowercase hex (see TelemetryEventMappers.traceStamp);
+        // scrubbing them would redact all-digit span ids as card numbers.
+        entity.traceStamp()?.let { stamp ->
+            put(AttributeKey.stringKey("trace_id"), stamp.traceId)
+            put(AttributeKey.stringKey("span_id"), stamp.spanId)
+        }
+        return this
+    }
 
     @Suppress("MagicNumber")
     fun severityNumber(severity: TelemetrySeverity): Severity =
@@ -490,3 +523,101 @@ internal class OtelTelemetryEmitterEmitDelegate(
         return scrubbedFailureResult(error)
     }
 }
+
+/**
+ * Production [TelemetrySpanRecorder] backed by the OpenTelemetry SDK
+ * tracer (ENC-1294). Lives here so `io.opentelemetry.*` imports stay
+ * inside the allowlisted emitter/bootstrap files; callers only ever see
+ * the sealed [TraceSpan] vocabulary. Finished spans persist through the
+ * SDK disk buffer and export via `otelProxy` `/v1/traces`. Expected
+ * failures are marked with bounded attributes only — exceptions are
+ * never recorded on the span.
+ */
+internal class OtelTelemetrySpanRecorder(
+    private val tracerProvider: () -> TracerProvider = {
+        GlobalOpenTelemetry.getTracerProvider()
+    },
+) : TelemetrySpanRecorder {
+    override fun start(
+        span: TraceSpan,
+        parent: TelemetryTraceParent?,
+    ): StartedTelemetrySpan {
+        val builder =
+            tracerProvider()
+                .get(OtelTelemetryEmitter.INSTRUMENTATION_SCOPE_NAME)
+                .spanBuilder(span.kind.wireName)
+                .setSpanKind(span.kind.toOtelSpanKind())
+        if (parent != null) {
+            val parentContext =
+                SpanContext.create(parent.traceId, parent.spanId, TraceFlags.getSampled(), TraceState.getDefault())
+            builder.setParent(Context.root().with(Span.wrap(parentContext)))
+        }
+        val otelSpan = builder.startSpan()
+        val hasOutcomeAttribute = span.attributes.any { it is SpanAttribute.Outcome }
+        span.attributes.forEach { attribute -> otelSpan.setSpanAttribute(attribute) }
+        return OtelStartedTelemetrySpan(otelSpan = otelSpan, hasOutcomeAttribute = hasOutcomeAttribute)
+    }
+
+    private fun Span.setSpanAttribute(attribute: SpanAttribute) {
+        when (attribute) {
+            is SpanAttribute.Operation ->
+                setAttribute(AttributeKey.stringKey("operation.name"), scrub(attribute.name.value))
+            is SpanAttribute.Provider ->
+                setAttribute(AttributeKey.stringKey("provider"), scrub(attribute.name.value))
+            is SpanAttribute.Model ->
+                setAttribute(AttributeKey.stringKey("model.id"), scrub(attribute.id.value))
+            is SpanAttribute.Outcome ->
+                setAttribute(AttributeKey.stringKey("operation.outcome"), attribute.kind.code)
+            is SpanAttribute.ErrorType ->
+                setAttribute(AttributeKey.stringKey("error.type"), attribute.type.code)
+            is SpanAttribute.LatencyMs ->
+                setAttribute(AttributeKey.longKey("latency.ms"), attribute.value)
+            is SpanAttribute.RetryAttempt ->
+                setAttribute(AttributeKey.longKey("retry.attempt"), attribute.value.toLong())
+            is SpanAttribute.TokenCount ->
+                setAttribute(AttributeKey.longKey("token.count"), attribute.value.toLong())
+            is SpanAttribute.IsTerminal ->
+                setAttribute(AttributeKey.booleanKey("is.terminal"), attribute.value)
+        }
+    }
+
+    private fun scrub(value: String?): String = TelemetryPiiScrubber.scrub(value).orEmpty()
+}
+
+private class OtelStartedTelemetrySpan(
+    private val otelSpan: Span,
+    private val hasOutcomeAttribute: Boolean,
+) : StartedTelemetrySpan {
+    override val traceId: String = otelSpan.spanContext.traceId
+    override val spanId: String = otelSpan.spanContext.spanId
+
+    private var failed = false
+
+    override fun markFailure(reason: OutcomeFailureReason) {
+        if (failed) return
+        failed = true
+        otelSpan.setAttribute(AttributeKey.stringKey("operation.outcome"), OperationOutcomeKind.FAILURE.code)
+        otelSpan.setAttribute(AttributeKey.stringKey("error.type"), reason.errorType.code)
+        otelSpan.setStatus(StatusCode.ERROR)
+    }
+
+    override fun end() {
+        if (!failed && !hasOutcomeAttribute) {
+            otelSpan.setAttribute(AttributeKey.stringKey("operation.outcome"), OperationOutcomeKind.SUCCESS.code)
+        }
+        otelSpan.end()
+    }
+
+    override fun endCancelled() {
+        // Cancellation is neither success nor failure: end without an
+        // outcome stamp (a prior in-block failure mark still stands).
+        otelSpan.end()
+    }
+}
+
+private fun SpanKind.toOtelSpanKind(): OtelSpanKind =
+    when (this) {
+        SpanKind.AGENT_TURN -> OtelSpanKind.INTERNAL
+        SpanKind.PROXY_REQUEST -> OtelSpanKind.CLIENT
+        SpanKind.OUTBOX_FLUSH -> OtelSpanKind.INTERNAL
+    }

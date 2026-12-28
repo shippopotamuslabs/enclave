@@ -70,11 +70,18 @@ established by the ENC-310 audit**:
 That is the standard Grafana Cloud OTLP-to-Mimir sanitization: dots become
 underscores, and a monotonic counter gains a `_total` suffix. Loki panels
 assume the same sanitization for structured metadata (`correlation_id`,
-`session_id`, `enclave_event_type`). The Loki stream selector is
-`{service_name=~".+"}` (any service) everywhere in this directory: no code
-sets a `service.name` resource value, so no concrete stream label value is
-established yet; pin one only after observing the actual stream labels in
-live traffic.
+`session_id`, `enclave_event_type`). Since ENC-1294 the client sets one
+consistent `service.name` resource value — `enclave`
+(`TELEMETRY_SERVICE_NAME` in `OtelSdkInitializer`) — on every signal, so
+the any-service `{service_name=~".+"}` fallback is retired client-side:
+pin selectors to `{service_name="enclave"}` once live traffic confirms
+the stream label. Trace correlation (ENC-1294): `Telemetry.trace` spans
+(`agent.turn`, `proxy.request`, `outbox.flush`) export to Tempo via
+`/v1/traces` with the same `service.name`; log records emitted inside a
+traced block carry `trace_id`/`span_id` structured metadata, so a Tempo
+trace (service name + trace id) joins its Loki records by `trace_id`.
+Sampling is head-based at the client (every consented span is sampled);
+the proxy does not sample.
 
 Conflicts with [`enc-310-grafana-otlp-audit.md`](../enc-310-grafana-otlp-audit.md):
 the audit (2026-12-09) predates the OTel SDK migration and the ENC-840
@@ -281,8 +288,9 @@ open.*
    `operation.name`, `operation.outcome`, `enclave.failure.class`,
    `error.type`, `session.id`,
    `enclave.install.id_hash`, `app.version` visible. If nothing returns,
-   check the stream selector in Explore → Logs (adjust
-   `{service_name=~".+"}` to the actual stream labels once observed) and,
+   check the stream selector in Explore → Logs (the client now sends
+   `service.name=enclave`, so pin `{service_name="enclave"}` to the
+   observed stream label) and,
    if attributes are not structured metadata, switch the panel to the
    line-filter fallback in its description.
 5. **Session lookup.** Paste a known `session.id` into `session_id` and
@@ -296,6 +304,11 @@ open.*
    notifications routed to a real pager.
 7. **ENC-281 sequencing guard.** Confirm Crashlytics alerts are still live
    and untouched by this import (see below).
+8. **Trace correlation.** In Explore → Traces (Tempo), search
+   `service.name="enclave"` for a chat turn, a proxy request, and an
+   outbox flush span; open one trace and confirm its `trace_id` returns
+   the turn's outcome records in Loki (`{service_name="enclave"} |
+   trace_id="<id>"`).
 
 ## ENC-281 sequencing and routing recommendation
 

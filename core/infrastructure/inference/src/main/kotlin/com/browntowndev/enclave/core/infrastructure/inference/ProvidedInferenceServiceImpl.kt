@@ -4,6 +4,7 @@ import com.browntowndev.enclave.application.port.inference.ProvidedEndpointsPort
 import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
 import com.browntowndev.enclave.application.port.repository.NoopProvidedModelRoutingPort
 import com.browntowndev.enclave.application.port.repository.ProvidedModelRoutingPort
+import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.config.OpenRouterRoutingConfiguration
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
@@ -36,9 +37,10 @@ internal class ProvidedInferenceServiceImpl(
     private val modelType: ModelType,
     tokenPort: ProvidedInferenceTokenPort,
     endpointPort: ProvidedEndpointsPort,
+    telemetry: Telemetry,
     okHttpClient: OkHttpClient = OkHttpClient(),
     private val providedModelRoutingPort: ProvidedModelRoutingPort = NoopProvidedModelRoutingPort,
-) : ProvidedProxyInferenceServiceBase(tokenPort, endpointPort, okHttpClient) {
+) : ProvidedProxyInferenceServiceBase(tokenPort, endpointPort, okHttpClient, telemetry) {
     override val logTag: String get() = TAG
 
     override val unsupportedSendPromptName: String get() = "ProvidedInferenceServiceImpl"

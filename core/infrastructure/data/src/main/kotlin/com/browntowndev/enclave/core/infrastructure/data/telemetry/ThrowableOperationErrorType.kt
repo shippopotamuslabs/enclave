@@ -1,7 +1,8 @@
 package com.browntowndev.enclave.core.infrastructure.data.telemetry
 
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
-import com.browntowndev.enclave.domain.model.telemetry.typedSignalOperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.outcomeFailureReason
 
 /**
  * The causal chain of this throwable (this, then each cause), stopping
@@ -27,5 +28,14 @@ internal fun Throwable?.causeChain(): Sequence<Throwable> =
  * Anything else is [OperationErrorType.UNKNOWN]. Download-specific
  * message classification stays in `DownloadHttpErrors`.
  */
-internal fun Throwable?.genericOperationErrorType(): OperationErrorType =
-    typedSignalOperationErrorType(this) ?: OperationErrorType.UNKNOWN
+internal fun Throwable?.genericOperationErrorType(): OperationErrorType = outcomeFailureReason().errorType
+
+/**
+ * Retry-outcome normalization (ENC-1294): expected (handled) failures
+ * keep their typed reason; anything else becomes
+ * [OperationErrorType.TRANSIENT_RETRY] so a scheduled retry never reads
+ * as an exceptional failure. Shared by the retry outcome record and the
+ * span marker so the two signals cannot disagree.
+ */
+internal fun OperationErrorType.expectedOrTransientRetry(): OperationErrorType =
+    if (failureClass == FailureClassification.EXPECTED) this else OperationErrorType.TRANSIENT_RETRY

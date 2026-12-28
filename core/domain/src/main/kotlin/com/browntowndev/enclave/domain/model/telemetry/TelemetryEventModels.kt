@@ -164,6 +164,16 @@ enum class OperationErrorType(
     }
 }
 
+/**
+ * Maps a throwable's typed network/storage signal (see
+ * [typedSignalOperationErrorType]) onto a span failure reason, falling
+ * back to [OperationErrorType.UNKNOWN] so a missing signal fails closed
+ * (ENC-1294). Single home for the fallback rule: span marking in
+ * `TelemetryImpl`/adopters and worker classification share it.
+ */
+fun Throwable?.outcomeFailureReason(): OutcomeFailureReason =
+    OutcomeFailureReason(typedSignalOperationErrorType(this) ?: OperationErrorType.UNKNOWN)
+
 private const val NO_SPACE_LEFT_MARKER = "No space left"
 
 /**

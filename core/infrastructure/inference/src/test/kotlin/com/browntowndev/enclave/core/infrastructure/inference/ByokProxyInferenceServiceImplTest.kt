@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.browntowndev.enclave.core.testing.FakeProvidedEndpointsPort
 import com.browntowndev.enclave.core.testing.FakeProvidedInferenceTokenPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
 import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
@@ -59,6 +60,7 @@ class ByokProxyInferenceServiceImplTest {
             modelType = ModelType.MAIN,
             tokenPort = FakeProvidedInferenceTokenPort(token),
             endpointPort = FakeProvidedEndpointsPort(),
+            telemetry = FakeTelemetry(),
             okHttpClient = OkHttpClient.Builder().addInterceptor(interceptor).build(),
         )
     }

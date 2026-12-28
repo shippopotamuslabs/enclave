@@ -40,10 +40,27 @@ ENC-281, and exceptional records live in Crashlytics via the router
 (see below). Rows persisted under the legacy kind before that deletion
 are consumed and dropped at upload (skipped with a local warning; the
 upload worker still deletes them) so they never wedge a batch.
-Every record carries event id/type attributes; traces are not
-emitted yet (Phase-2 `TraceSpan` contracts exist; tracing stays disabled in the
-SDK until a later slice). Severity is never reclassified in
-export: expected failures are outcome values, not crashes or alerts.
+Every record carries event id/type attributes. Traces are emitted
+since ENC-1294: `Telemetry.trace` starts a typed span from a sealed
+`TraceSpan` (`SpanKind` `agent.turn`/`proxy.request`/`outbox.flush` plus
+strictly typed `SpanAttribute`s — no raw strings, no exceptions), installs
+its ids as a coroutine-context element so `emit` inside the block stamps
+`trace_id`/`span_id` structured metadata onto the outbox row (and thus the
+exported log record), and ends the span on block completion. Expected
+failures mark the span through `markActiveTraceFailure` with a bounded
+`OutcomeFailureReason` (wrapping `OperationErrorType`); thrown failures are
+marked with the typed signal derived from the causal chain and rethrown
+unchanged. Finished spans persist through the SDK disk buffer behind the
+same consent gate as logs/metrics (`TelemetryImpl` starts no span while
+opted out; the header supplier withholds `Authorization`) and export to
+`otelProxy` `/v1/traces`. Sampling is head-based at the client
+(`Sampler.alwaysOn` in `OtelSdkInitializer`): every span created under
+consent is sampled; the proxy does not sample (ENC-1293) and only drops
+stale spans. Every signal carries the single `service.name` resource
+value `TELEMETRY_SERVICE_NAME` (`enclave`, `OtelSdkInitializer`), so Tempo
+traces correlate with Loki logs by service name and `trace_id`. Severity
+is never reclassified in export: expected failures are outcome values,
+not crashes or alerts.
 
 ## Consent, entitlement, redaction
 
@@ -57,6 +74,10 @@ export: expected failures are outcome values, not crashes or alerts.
 - **Redaction before persistence and again at emit.** `TelemetryPiiScrubber`
   runs when the outbox entity is encoded (all event kinds) and the OTel
   emitter scrubs every string attribute and payload before the SDK.
+  Sole sanctioned exception (ENC-1294): `trace_id`/`span_id` log
+  attributes are pattern-validated lowercase hex emitted unscrubbed —
+  the scrubber would redact all-digit span ids as card numbers, and the
+  hex charset carries no user data. Span attributes stay scrubbed.
   Transport/emit failure logs are scrubbed; tokens/payloads are never logged.
   Scrubbed classes include API keys/token formats, bearer values, emails,
   card numbers, and home/user paths.
@@ -125,7 +146,7 @@ sources outside the allowlist and the bootstrap file; test sources are skipped.
 | Facade | Legal emit |
 |---|---|
 | `DebugLog` | Operational local log only (`d`/`i`/`w`/`e` never leave Logcat; never a substitute for a recorded outcome) |
-| `Telemetry` | Outcome emission to the outbox (`InferenceOutcome`, `ToolOutcome`, `OperationOutcome`, `ProviderMetric`) — no exception write path |
+| `Telemetry` | Outcome emission to the outbox (`InferenceOutcome`, `ToolOutcome`, `OperationOutcome`, `ProviderMetric`) plus typed spans via `trace` (ENC-1294) — no exception write path |
 | `CrashBoundary` | Approved outer boundaries only (`:core:crash-boundary` -> `CrashBoundaryImpl` in `:app`): unexpected failure recording in Crashlytics |
 | `CrashCollectionConsentPort` | Runtime Crashlytics collection consent toggle (deletes unsent queued reports when disabled) |
 
@@ -200,13 +221,23 @@ as Crashlytics custom keys on the `CrashBoundary.recordUnexpected` path only
 TelemetryUploadWorker (Room outbox, batches of 100)
   -> OtelTelemetryEmitter (OTel Android SDK, disk-buffered)
   -> POST {base}/v1/logs | /v1/metrics   Authorization: Bearer <Firebase ID token>
+Telemetry.trace spans (ENC-1294; same consent gate, disk buffer, exporter)
+  -> POST {base}/v1/traces   Authorization: Bearer <Firebase ID token>
   -> otelProxy (functions/src/telemetry/otelProxy.ts)
        verifyIdToken -> assertUserEntitled -> per-user rate limit
        -> /v1/logs: drop stale records past Loki horizon (ENC-1291), forward
           filtered body (or skip if empty), emit cumulative drop counter to /v1/metrics
+       -> /v1/traces: drop stale spans past the same horizon with the same
+          cumulative bounded-enum counter (ENC-1293), forward the rest;
+          no sampling at the proxy (head-based at the client)
        -> /v1/metrics: forward body + content type unchanged
   -> Grafana Cloud OTLP   Authorization built server-side (Secret Manager)
 ```
+
+All signals carry `service.name=enclave` (`TELEMETRY_SERVICE_NAME` in
+`OtelSdkInitializer`, ENC-1294) and log records emitted inside a traced
+block carry `trace_id`/`span_id` structured metadata, so a Tempo trace
+(service name + trace id) joins its correlated Loki records.
 
 Proxy rules (covered by `otelProxy.test.ts`): POST only (405); paths ending
 `/v1/logs|traces|metrics` (404); protobuf/JSON content types (415); empty

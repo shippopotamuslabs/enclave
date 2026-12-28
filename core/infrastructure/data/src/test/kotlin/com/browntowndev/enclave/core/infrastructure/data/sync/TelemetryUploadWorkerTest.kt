@@ -12,8 +12,11 @@ import com.browntowndev.enclave.core.testing.FakeAutomaticErrorTrackingGate
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
+import com.browntowndev.enclave.domain.model.telemetry.OutcomeFailureReason
+import com.browntowndev.enclave.domain.model.telemetry.SpanKind
 import com.browntowndev.enclave.domain.util.SystemClock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
@@ -86,6 +89,9 @@ class TelemetryUploadWorkerTest {
             assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
             assertNull(outcome.effectiveFailureClass)
             assertNull(outcome.errorType)
+            // ENC-1294: the flush ran inside one OUTBOX_FLUSH span, unmarked.
+            assertEquals(listOf(SpanKind.OUTBOX_FLUSH), telemetry.tracedSpans.map { it.kind })
+            assertTrue(telemetry.markedTraceFailures.isEmpty())
         }
 
     @Test
@@ -115,6 +121,11 @@ class TelemetryUploadWorkerTest {
             assertEquals(TelemetryUploadWorker.OPERATION_NAME, outcome.operationName.value)
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
+            // ENC-1294: span marked with the same bounded reason as the record.
+            assertEquals(
+                listOf(OutcomeFailureReason(OperationErrorType.TRANSIENT_RETRY)),
+                telemetry.markedTraceFailures,
+            )
         }
 
     @Test

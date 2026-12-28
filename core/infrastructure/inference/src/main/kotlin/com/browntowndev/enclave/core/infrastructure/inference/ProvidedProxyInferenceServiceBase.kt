@@ -4,6 +4,7 @@ import com.browntowndev.enclave.application.port.inference.PROVIDED_INFERENCE_PR
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.application.port.inference.ProvidedEndpointsPort
 import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
+import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
@@ -12,6 +13,11 @@ import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
 import com.browntowndev.enclave.domain.model.inference.AgentModelTurnResult
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
+import com.browntowndev.enclave.domain.model.telemetry.OperationName
+import com.browntowndev.enclave.domain.model.telemetry.SpanAttribute
+import com.browntowndev.enclave.domain.model.telemetry.SpanKind
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryModelId
+import com.browntowndev.enclave.domain.model.telemetry.TraceSpan
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.json.JsonObject
@@ -42,6 +48,7 @@ internal abstract class ProvidedProxyInferenceServiceBase(
     protected val tokenPort: ProvidedInferenceTokenPort,
     protected val endpointPort: ProvidedEndpointsPort,
     protected val okHttpClient: OkHttpClient,
+    protected val telemetry: Telemetry,
 ) : RustCompatibleInferenceService {
     protected val sseParser = ProvidedSseParser()
 
@@ -99,48 +106,62 @@ internal abstract class ProvidedProxyInferenceServiceBase(
         options: GenerationOptions,
         onLifecycleEvent: suspend (InferenceEvent) -> Unit,
     ): AgentModelTurnResult {
-        DebugLog.d(logTag, turnDebugMessage())
-        try {
-            val idToken =
-                tokenPort.idToken()?.takeIf { it.isNotBlank() }
-                    ?: throw ProvidedInferenceException.Unauthenticated()
-            val endpoint =
-                endpointPort.url(PROVIDED_INFERENCE_PROXY_FUNCTION)?.takeIf { it.isNotBlank() }
-                    ?: throw InferenceModelNotConfiguredException(
-                        endpointNotConfiguredMessage,
+        // ENC-1294: one proxy-request span per turn; typed failures thrown
+        // below are marked on the span by Telemetry.trace with a bounded
+        // reason (no exception attached) and rethrown unchanged.
+        val span =
+            TraceSpan(
+                kind = SpanKind.PROXY_REQUEST,
+                attributes =
+                    listOf(
+                        SpanAttribute.Operation(OperationName("proxy.request")),
+                        SpanAttribute.Model(TelemetryModelId(requestModelId)),
+                    ),
+            )
+        return telemetry.trace(span) {
+            DebugLog.d(logTag, turnDebugMessage())
+            try {
+                val idToken =
+                    tokenPort.idToken()?.takeIf { it.isNotBlank() }
+                        ?: throw ProvidedInferenceException.Unauthenticated()
+                val endpoint =
+                    endpointPort.url(PROVIDED_INFERENCE_PROXY_FUNCTION)?.takeIf { it.isNotBlank() }
+                        ?: throw InferenceModelNotConfiguredException(
+                            endpointNotConfiguredMessage,
+                        )
+                validateProviderEligible()
+                val innerBody =
+                    ProvidedRequestMapper.buildRequestBody(
+                        catalogModelId = requestModelId,
+                        promptInputs =
+                            ProvidedPromptInputs(
+                                sessionMessages = sessionMessages,
+                                systemPrompt = systemPrompt,
+                                contextSidecars = contextSidecars,
+                            ),
+                        availableTools = availableTools,
+                        allowToolCall = allowToolCall,
+                        options = options,
                     )
-            validateProviderEligible()
-            val innerBody =
-                ProvidedRequestMapper.buildRequestBody(
-                    catalogModelId = requestModelId,
-                    promptInputs =
-                        ProvidedPromptInputs(
-                            sessionMessages = sessionMessages,
-                            systemPrompt = systemPrompt,
-                            contextSidecars = contextSidecars,
-                        ),
-                    availableTools = availableTools,
-                    allowToolCall = allowToolCall,
-                    options = options,
-                )
-            val body = wrapRequestBody(innerBody)
-            val request =
-                Request
-                    .Builder()
-                    .url(endpoint)
-                    .header("Authorization", "Bearer $idToken")
-                    .header("Accept", "text/event-stream")
-                    .post(body.toString().toRequestBody("application/json".toMediaType()))
-                    .build()
-            return streamTurn(request, onTextToken, onThinkingToken)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: ProvidedInferenceException) {
-            throw e
-        } catch (e: InferenceModelNotConfiguredException) {
-            throw e
-        } catch (e: IOException) {
-            throw ProvidedInferenceException.StreamEndedUnexpectedly(e)
+                val body = wrapRequestBody(innerBody)
+                val request =
+                    Request
+                        .Builder()
+                        .url(endpoint)
+                        .header("Authorization", "Bearer $idToken")
+                        .header("Accept", "text/event-stream")
+                        .post(body.toString().toRequestBody("application/json".toMediaType()))
+                        .build()
+                return@trace streamTurn(request, onTextToken, onThinkingToken)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ProvidedInferenceException) {
+                throw e
+            } catch (e: InferenceModelNotConfiguredException) {
+                throw e
+            } catch (e: IOException) {
+                throw ProvidedInferenceException.StreamEndedUnexpectedly(e)
+            }
         }
     }
 

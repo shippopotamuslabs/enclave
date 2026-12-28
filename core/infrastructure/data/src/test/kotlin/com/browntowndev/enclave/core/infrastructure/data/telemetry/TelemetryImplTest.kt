@@ -3,6 +3,7 @@ package com.browntowndev.enclave.core.infrastructure.data.telemetry
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationContext
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProviderPort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryUploadSchedulerPort
+import com.browntowndev.enclave.application.telemetry.markActiveTraceFailure
 import com.browntowndev.enclave.core.infrastructure.data.FakeTelemetryEventDao
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.TelemetryDecodeResult
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.decode
@@ -17,6 +18,7 @@ import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.OperationName
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
+import com.browntowndev.enclave.domain.model.telemetry.OutcomeFailureReason
 import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
 import com.browntowndev.enclave.domain.model.telemetry.SpanAttribute
 import com.browntowndev.enclave.domain.model.telemetry.SpanKind
@@ -35,9 +37,11 @@ import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.io.IOException
 import java.math.BigDecimal
 
 class TelemetryImplTest {
@@ -53,12 +57,14 @@ class TelemetryImplTest {
         errorTrackingEnabled: Boolean = true,
         correlationProvider: TelemetryCorrelationProviderPort = FakeTelemetryCorrelationProvider(correlation),
         scheduler: TelemetryUploadSchedulerPort? = null,
+        spanRecorder: TelemetrySpanRecorder = RecordingTelemetrySpanRecorder(),
     ): TelemetryImpl =
         TelemetryImpl(
             dao = dao,
             errorTrackingGate = FakeAutomaticErrorTrackingGate(enabled = errorTrackingEnabled),
             correlationProvider = correlationProvider,
             telemetryUploadScheduler = scheduler,
+            spanRecorder = spanRecorder,
         )
 
     private fun sampleInferenceOutcome() =
@@ -278,10 +284,131 @@ class TelemetryImplTest {
 
         val thrown =
             assertThrows(IllegalStateException::class.java) {
-                kotlinx.coroutines.test.runTest {
+                // runBlocking (not runTest): no stacktrace-recovery copy
+                // across the withContext boundary, so identity must hold.
+                kotlinx.coroutines.runBlocking {
                     subject.trace(TraceSpan(SpanKind.PROXY_REQUEST)) { throw boom }
                 }
             }
-        assertEquals(boom, thrown)
+        // Coroutines stacktrace recovery may copy across the withContext
+        // boundary in debug builds; the original must survive as cause.
+        assertTrue(thrown === boom || thrown.cause === boom, "expected boom or its recovery copy, got $thrown")
+        assertEquals(boom.javaClass, thrown.javaClass)
     }
+
+    @Test
+    fun `trace stamps trace and span ids on events emitted inside the block only`() =
+        runTest {
+            val dao = FakeTelemetryEventDao()
+            val recorder = RecordingTelemetrySpanRecorder()
+            val subject = telemetry(dao = dao, spanRecorder = recorder)
+
+            subject.emit(sampleOperationOutcome().copy(eventId = TelemetryEventId("evt-outside")))
+            subject.trace(TraceSpan(SpanKind.AGENT_TURN)) {
+                subject.emit(sampleOperationOutcome().copy(eventId = TelemetryEventId("evt-inside")))
+            }
+
+            assertEquals(2, dao.insertedEvents.size)
+            val outside = dao.insertedEvents.first { it.id == "evt-outside" }
+            val inside = dao.insertedEvents.first { it.id == "evt-inside" }
+            assertFalse(outside.payloadJson.contains("traceId"))
+            val started = recorder.startedSpans.single()
+            assertTrue(inside.payloadJson.contains("\"traceId\":\"${started.traceId}\""))
+            assertTrue(inside.payloadJson.contains("\"spanId\":\"${started.spanId}\""))
+            assertEquals(1, started.endCount)
+            assertNull(started.markedFailure)
+        }
+
+    @Test
+    fun `trace with consent off runs block untraced and persists nothing`() =
+        runTest {
+            val dao = FakeTelemetryEventDao()
+            val recorder = RecordingTelemetrySpanRecorder()
+            val subject = telemetry(dao = dao, errorTrackingEnabled = false, spanRecorder = recorder)
+
+            val result =
+                subject.trace(TraceSpan(SpanKind.OUTBOX_FLUSH)) {
+                    subject.emit(sampleOperationOutcome())
+                    7
+                }
+
+            assertEquals(7, result)
+            assertTrue(recorder.startedSpans.isEmpty())
+            assertTrue(dao.insertedEvents.isEmpty())
+        }
+
+    @Test
+    fun `trace marks thrown failures with bounded reason, ends span, and rethrows unchanged`() {
+        val recorder = RecordingTelemetrySpanRecorder()
+        val subject = telemetry(spanRecorder = recorder)
+        val boom = IOException("No space left on device")
+
+        val thrown =
+            assertThrows(IOException::class.java) {
+                kotlinx.coroutines.runBlocking {
+                    subject.trace(TraceSpan(SpanKind.PROXY_REQUEST)) { throw boom }
+                }
+            }
+
+        assertTrue(thrown === boom || thrown.cause === boom, "expected boom or its recovery copy, got $thrown")
+        val started = recorder.startedSpans.single()
+        assertEquals(OutcomeFailureReason(OperationErrorType.INSUFFICIENT_STORAGE), started.markedFailure)
+        assertEquals(1, started.endCount)
+    }
+
+    @Test
+    fun `trace records expected-failure marker from inside the block`() =
+        runTest {
+            val recorder = RecordingTelemetrySpanRecorder()
+            val subject = telemetry(spanRecorder = recorder)
+
+            val result =
+                subject.trace(TraceSpan(SpanKind.OUTBOX_FLUSH)) {
+                    markActiveTraceFailure(OutcomeFailureReason(OperationErrorType.RATE_LIMITED))
+                    "ok"
+                }
+
+            assertEquals("ok", result)
+            val started = recorder.startedSpans.single()
+            assertEquals(OutcomeFailureReason(OperationErrorType.RATE_LIMITED), started.markedFailure)
+            assertEquals(1, started.endCount)
+        }
+
+    @Test
+    fun `trace ends cancelled spans without success or failure outcome`() {
+        val recorder = RecordingTelemetrySpanRecorder()
+        val subject = telemetry(spanRecorder = recorder)
+        val boom = kotlinx.coroutines.CancellationException("cancelled")
+
+        val thrown =
+            assertThrows(kotlinx.coroutines.CancellationException::class.java) {
+                kotlinx.coroutines.runBlocking {
+                    subject.trace(TraceSpan(SpanKind.AGENT_TURN)) { throw boom }
+                }
+            }
+
+        assertTrue(thrown === boom || thrown.cause === boom, "expected boom or its recovery copy, got $thrown")
+        val started = recorder.startedSpans.single()
+        assertEquals(1, started.cancelledEndCount)
+        assertEquals(0, started.endCount)
+        assertNull(started.markedFailure)
+    }
+
+    @Test
+    fun `nested trace blocks parent child spans on the same trace`() =
+        runTest {
+            val recorder = RecordingTelemetrySpanRecorder()
+            val subject = telemetry(spanRecorder = recorder)
+
+            subject.trace(TraceSpan(SpanKind.AGENT_TURN)) {
+                subject.trace(TraceSpan(SpanKind.PROXY_REQUEST)) { Unit }
+            }
+
+            assertEquals(2, recorder.startedSpans.size)
+            val (parent, child) = recorder.startedSpans
+            assertEquals(TelemetryTraceParent(traceId = parent.traceId, spanId = parent.spanId), child.parent)
+            assertEquals(parent.traceId, child.traceId)
+            assertEquals(1, parent.endCount)
+            assertEquals(1, child.endCount)
+        }
 }
