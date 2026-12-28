@@ -15,6 +15,7 @@ import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionResult
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionState
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -127,11 +128,13 @@ class GitHubConnectionViewModel
                             // EXPECTED outcome carrying the bounded diagnostic
                             // and error type; the invalid-URL path above
                             // records through onBrowserOpenFailed instead.
-                            reportExpectedCacFailure(
+                            errorHandler.reportCacFailure(
                                 operationName = GITHUB_CONNECTION_CONNECT_OPERATION,
                                 label = "GitHub connect failed",
+                                diagnostic = result.diagnostic,
+                                errorType = result.errorType,
+                                classification = FailureClassification.EXPECTED,
                                 userMessage = GITHUB_CONNECT_FAILED_COPY,
-                                failure = result,
                             )
                             lastOpenError = IllegalStateException("Invalid GitHub connect URL")
                             showConnectFailedState()
@@ -176,11 +179,13 @@ class GitHubConnectionViewModel
                     when (val result = disconnectGitHub()) {
                         is GitHubConnectionResult.Success -> mutableUiState.value = GitHubSectionUiState.Disconnected()
                         is GitHubConnectionResult.Failure -> {
-                            reportExpectedCacFailure(
+                            errorHandler.reportCacFailure(
                                 operationName = GITHUB_CONNECTION_DISCONNECT_OPERATION,
                                 label = "GitHub disconnect failed",
+                                diagnostic = result.diagnostic,
+                                errorType = result.errorType,
+                                classification = FailureClassification.EXPECTED,
                                 userMessage = GITHUB_DISCONNECT_FAILED_COPY,
-                                failure = result,
                             )
                             mutableUiState.update { latest ->
                                 if (latest is GitHubSectionUiState.Connected && latest.accountLogin == current.accountLogin) {
@@ -204,28 +209,6 @@ class GitHubConnectionViewModel
          * cause — never a raw HTTP code, token or response body. UI state
          * is unchanged.
          */
-        /**
-         * ENC-1185: one EXPECTED outcome for a typed CAC connect/disconnect
-         * failure; the diagnostic and bounded error type ride the dev
-         * message — never a raw HTTP code, token or response body. Mirrors
-         * [reportLoadFailure]'s bounded shape at EXPECTED classification.
-         */
-        private fun reportExpectedCacFailure(
-            operationName: String,
-            label: String,
-            userMessage: String,
-            failure: GitHubConnectionResult.Failure,
-        ) {
-            val devMessage = "$label: diagnostic=${failure.diagnostic} errorType=${failure.errorType}"
-            errorHandler.handleSettingsFailure(
-                operationName = operationName,
-                userMessage = userMessage,
-                cause = IllegalStateException(devMessage),
-                devMessage = devMessage,
-                errorTypeForCause = { failure.errorType },
-            )
-        }
-
         private fun reportLoadFailure(failure: GitHubConnectionResult.Failure) {
             errorHandler.reportCacFailure(
                 GITHUB_CONNECTION_LOAD_OPERATION,
