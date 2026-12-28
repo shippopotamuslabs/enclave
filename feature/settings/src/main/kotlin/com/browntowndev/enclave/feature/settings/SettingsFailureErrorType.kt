@@ -2,6 +2,7 @@ package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.application.port.repository.ApiModelCatalogException
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.core.ui.error.discoveryFailureErrorType
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType

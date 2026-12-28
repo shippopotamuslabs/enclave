@@ -3,8 +3,8 @@ package com.browntowndev.enclave.feature.chat.delegates
 import androidx.lifecycle.SavedStateHandle
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.core.ui.error.ViewModelErrorRequest
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.feature.chat.chatCoroutineExceptionHandler
+import com.browntowndev.enclave.feature.chat.handleChatFailure
 import com.browntowndev.enclave.domain.model.chat.AccumulatedMessages
 import com.browntowndev.enclave.domain.model.chat.ChatInferenceErrorCategory
 import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
@@ -126,11 +126,10 @@ open class InferenceOrchestrator
             sendJob?.cancel()
             sendJob =
                 scope.launch(
-                errorHandler.coroutineExceptionHandler(
+                errorHandler.chatCoroutineExceptionHandler(
                     "chat.message.send",
                     "Failed to send message",
                     "Could not send message. Please try again.",
-                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 sendMessageNow(
@@ -192,14 +191,11 @@ open class InferenceOrchestrator
                 throw e
             } catch (e: Exception) {
                 _optimisticUserMessage.value = null
-                errorHandler.handleError(
-                    ViewModelErrorRequest(
-                        operationName = "chat.message.send",
-                        classification = FailureClassification.EXPECTED,
-                        userMessage = "Could not send message. Please try again.",
-                        cause = e,
-                        devMessage = "Failed to send message",
-                    ),
+                errorHandler.handleChatFailure(
+                    operationName = "chat.message.send",
+                    userMessage = "Could not send message. Please try again.",
+                    cause = e,
+                    devMessage = "Failed to send message",
                 )
                 null
             }
@@ -224,11 +220,10 @@ open class InferenceOrchestrator
         ) {
             inferenceJob =
                 applicationScope.launch(
-                    errorHandler.coroutineExceptionHandler(
+                    errorHandler.chatCoroutineExceptionHandler(
                         "chat.inference.generate",
                         "Inference failed",
                         "Failed to generate response. Please try again.",
-                        classification = FailureClassification.EXPECTED,
                     ),
                 ) {
                     val hasCompletedResponse =
@@ -281,14 +276,11 @@ open class InferenceOrchestrator
                 } else {
                     "Failed to generate response. Please try again."
                 }
-            errorHandler.handleError(
-                ViewModelErrorRequest(
-                    operationName = "chat.inference.generate",
-                    classification = FailureClassification.EXPECTED,
-                    userMessage = userMessage,
-                    cause = cause,
-                    devMessage = "Inference failed",
-                ),
+            errorHandler.handleChatFailure(
+                operationName = "chat.inference.generate",
+                userMessage = userMessage,
+                cause = cause,
+                devMessage = "Inference failed",
             )
         }
 
@@ -322,11 +314,10 @@ open class InferenceOrchestrator
             val key = activeTurnKey
             key?.let {
                 scope.launch(
-                    errorHandler.coroutineExceptionHandler(
+                    errorHandler.chatCoroutineExceptionHandler(
                         "chat.inference.stop",
                         "Failed to stop inference",
                         "Could not stop the response. Please try again.",
-                        classification = FailureClassification.EXPECTED,
                     ),
                 ) {
                     // Signal only (ENC-1194 slice E): the owning session

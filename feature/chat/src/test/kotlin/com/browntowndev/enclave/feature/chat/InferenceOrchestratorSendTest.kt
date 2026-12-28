@@ -9,6 +9,8 @@ import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatResponseMode
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageState
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.util.ChatTurnTiming
 import com.browntowndev.enclave.domain.model.chat.UserPromptResult
 import com.browntowndev.enclave.feature.chat.delegates.InferenceOrchestrator
@@ -179,6 +181,11 @@ class InferenceOrchestratorSendTest {
 
             assertNull(orchestrator.optimisticUserMessage.value)
             assertSame(exception, errorHandler.handledThrowables.single())
+            val request = errorHandler.handledRequests.single()
+            assertEquals("chat.message.send", request.operationName)
+            assertEquals(FailureClassification.EXPECTED, request.classification)
+            assertEquals(OperationErrorType.HTTP_5XX, request.errorType)
+            assertEquals("Failed to send message", request.devMessage)
             assertEquals(0, chatUseCases.createAssistantPlaceholderUseCase.calls.size)
             assertEquals(0, chatUseCases.generateChatResponseUseCase.calls.size)
         }

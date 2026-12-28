@@ -10,6 +10,7 @@ import com.browntowndev.enclave.core.ui.cac.GitHubPrViewerContentUi
 import com.browntowndev.enclave.core.ui.cac.reportCacFailure
 import com.browntowndev.enclave.core.ui.cac.toViewerUi
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.feature.chat.handleChatExceptionalFailure
 import com.browntowndev.enclave.domain.model.cac.CacAccess
 import com.browntowndev.enclave.domain.model.cac.GitHubPrResult
 import com.browntowndev.enclave.domain.model.cac.GitHubPullRequest
@@ -278,7 +279,7 @@ class GitHubPrViewerViewModel
             devMessage: String,
         ) {
             if (session.value.chatId != chatId) return
-            errorHandler.handleExceptional(
+            errorHandler.handleChatExceptionalFailure(
                 operationName = operationName,
                 cause = error,
                 devMessage = devMessage,

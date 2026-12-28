@@ -3,6 +3,7 @@ package com.browntowndev.enclave.feature.chat.delegates
 import com.browntowndev.enclave.application.usecase.share.ShareFailureException
 import com.browntowndev.enclave.application.usecase.share.ShareFailureKind
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.share.ShareOption
@@ -359,6 +360,7 @@ class ChatShareCoordinatorTest {
                 request.classification,
             )
             assertEquals("Check your internet connection and try again.", request.userMessage)
+            assertEquals(OperationErrorType.NETWORK_OFFLINE, request.errorType)
             assertEquals(cause, request.cause)
         }
 

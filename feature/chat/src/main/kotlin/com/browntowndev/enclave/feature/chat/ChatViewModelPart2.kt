@@ -2,7 +2,6 @@ package com.browntowndev.enclave.feature.chat
 
 import com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import kotlinx.coroutines.launch
 
 /**
@@ -30,11 +29,10 @@ fun ChatViewModel.onEditMessage(message: String) {
 fun ChatViewModel.onModeChange(mode: ChatModeUi) {
     chatInputCoordinator.onModeChange(mode)
     vmScope.launch(
-        errorHandler.coroutineExceptionHandler(
+        errorHandler.chatCoroutineExceptionHandler(
             "chat.attachment.policy",
             "Failed to evaluate attachment policy",
             "Could not update the selected mode.",
-            classification = FailureClassification.EXPECTED,
         ),
     ) {
         val policy =
@@ -91,11 +89,10 @@ internal fun ChatModelOverride?.toAssignmentSelection(
 
 fun ChatViewModel.onImagesSelected(uris: List<String>) {
     vmScope.launch(
-        errorHandler.coroutineExceptionHandler(
+        errorHandler.chatCoroutineExceptionHandler(
             ChatOperationNames.IMAGE_PREPARE,
             "Failed to prepare images",
             "Could not attach the selected images. Please try again.",
-            classification = FailureClassification.EXPECTED,
         ),
     ) {
         val policy =

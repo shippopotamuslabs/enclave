@@ -150,6 +150,7 @@ class GitHubPrViewerViewModelTest {
             assertEquals("chat.githubpr.list.load", request.operationName)
             assertEquals(FailureClassification.EXCEPTIONAL, request.classification)
             assertEquals("GitHub PR list load failed unexpectedly", request.devMessage)
+            assertEquals(OperationErrorType.HTTP_5XX, request.errorType)
             assertTrue(request.cause is IllegalStateException)
         }
 

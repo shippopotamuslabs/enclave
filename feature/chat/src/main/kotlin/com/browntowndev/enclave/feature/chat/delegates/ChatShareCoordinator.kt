@@ -12,6 +12,7 @@ import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.share.ShareOption
 import com.browntowndev.enclave.domain.model.share.SharedChat
+import com.browntowndev.enclave.feature.chat.chatFailureErrorType
 import com.browntowndev.enclave.feature.chat.ShareState
 import com.browntowndev.enclave.feature.chat.ShareUiEvent
 import com.browntowndev.enclave.feature.chat.mapping.ShareErrorCopyMapper
@@ -262,6 +263,7 @@ class ChatShareCoordinator
                     classification = FailureClassification.EXPECTED,
                     userMessage = copy,
                     cause = error.cause ?: error,
+                    errorType = chatFailureErrorType(error),
                 ),
             )
             _shareState.value = ShareState.Error(copy)

@@ -13,6 +13,7 @@ import com.browntowndev.enclave.domain.model.cac.CacWorkingDiffResult
 import com.browntowndev.enclave.domain.model.cac.toCacAccess
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.feature.chat.CacAccessUi
+import com.browntowndev.enclave.feature.chat.handleChatExceptionalFailure
 import com.browntowndev.enclave.feature.chat.toUi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -89,7 +90,7 @@ class CacWorkingDiffViewModel
                         throw cancelled
                     } catch (error: Exception) {
                         if (session.value.chatId == normalized) {
-                            errorHandler.handleExceptional(
+                            errorHandler.handleChatExceptionalFailure(
                                 operationName = WORKING_DIFF_LOAD_OPERATION,
                                 cause = error,
                                 devMessage = "CAC working diff load failed unexpectedly",
