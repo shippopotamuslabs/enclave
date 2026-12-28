@@ -76,7 +76,7 @@ fun MainViewModel.unlockWithBiometricCipher(cipherHandle: BiometricCipherHandle)
     if ((startupState.value as? AppStartupState.Ready)?.isUnlocking == true) return
 
     vmScope.launch(
-        errorHandler.coroutineExceptionHandler(
+        errorHandler.appCoroutineExceptionHandler(
             "vault.unlock.biometric",
             "Failed to unlock vault with biometrics",
             "Failed to unlock",

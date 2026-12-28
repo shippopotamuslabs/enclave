@@ -46,7 +46,7 @@ internal fun MainViewModel.initializeApp() {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            errorHandler.handleExceptional(
+            errorHandler.handleAppExceptionalFailure(
                 operationName = "app.initialize",
                 cause = e,
                 devMessage = "Critical failure during app initialization",
@@ -158,7 +158,7 @@ internal suspend fun MainViewModel.initializeModelsIfNeeded() {
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        errorHandler.handleExceptional(
+        errorHandler.handleAppExceptionalFailure(
             operationName = "app.initialize.models",
             cause = e,
             devMessage = "Failed to initialize models after vault unlock",
@@ -207,7 +207,7 @@ internal fun MainViewModel.checkForAppUpdate() {
 
 fun MainViewModel.loginWithGoogle() {
     vmScope.launch(
-        errorHandler.coroutineExceptionHandler(
+        errorHandler.appCoroutineExceptionHandler(
             ViewModelOperationNames.AUTH_GOOGLE_SIGNIN,
             "Failed to sign in with Google",
             "Failed to sign in",

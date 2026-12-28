@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.ui.error
 
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import kotlinx.coroutines.CancellationException
 import kotlin.coroutines.EmptyCoroutineContext
 import org.junit.jupiter.api.AfterEach
@@ -41,7 +42,20 @@ class GlobalErrorHandlerTest {
         val request = errorHandler.handledRequests.single()
         assertEquals("app.uncaught", request.operationName)
         assertEquals(FailureClassification.EXCEPTIONAL, request.classification)
+        assertEquals(OperationErrorType.HTTP_5XX, request.errorType)
         assertSame(failure, request.cause)
+    }
+
+    @Test
+    fun `attached sink maps a typed cause to its concrete error type`() {
+        GlobalErrorHandler.attach(errorHandler)
+
+        handler.handleException(EmptyCoroutineContext, java.net.SocketTimeoutException("slow"))
+
+        val request = errorHandler.handledRequests.single()
+        assertEquals("app.uncaught", request.operationName)
+        assertEquals(FailureClassification.EXCEPTIONAL, request.classification)
+        assertEquals(OperationErrorType.NETWORK_TIMEOUT, request.errorType)
     }
 
     @Test
