@@ -4,6 +4,7 @@ import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.TurnPhase
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 
@@ -15,11 +16,19 @@ internal fun TurnSessionRegistry.steerSessionFor(chatId: ChatId): TurnSession? =
 internal fun TurnSessionRegistry.liveSession(chatId: ChatId): TurnSession? =
     steerCandidates(membership.value.values, chatId).firstOrNull { session -> session.isSteerable(chatId) }
 
-/** Pending verbatim for [chatId]. Emits again when the registered session changes. */
+/** Pending verbatim for [chatId]: the lowest-id session holding a pending steer. Re-picks when any candidate changes. */
 @OptIn(ExperimentalCoroutinesApi::class)
 fun TurnSessionRegistry.observePendingText(chatId: ChatId): Flow<String?> =
     membership.flatMapLatest { snapshot ->
-        pickSteerSession(snapshot.values, chatId)?.observePendingSteer() ?: flowOf(null)
+        val candidates =
+            unfencedSessions(snapshot.values, chatId).sortedBy { session -> session.key.assistantMessageId.value }
+        if (candidates.isEmpty()) {
+            flowOf(null)
+        } else {
+            combine(candidates.map { session -> session.observePendingSteer() }) { texts ->
+                texts.firstOrNull { text -> text != null }
+            }
+        }
     }
 
 private fun pickSteerSession(
@@ -27,12 +36,16 @@ private fun pickSteerSession(
     chatId: ChatId,
 ): TurnSession? = steerCandidates(sessions, chatId).firstOrNull()
 
+private fun unfencedSessions(
+    sessions: Collection<TurnSession>,
+    chatId: ChatId,
+): List<TurnSession> = sessions.filter { session -> session.key.chatId == chatId && !session.fenced }
+
 private fun steerCandidates(
     sessions: Collection<TurnSession>,
     chatId: ChatId,
 ): List<TurnSession> =
-    sessions
-        .filter { session -> session.key.chatId == chatId && !session.fenced }
+    unfencedSessions(sessions, chatId)
         .sortedWith(
             compareBy<TurnSession> { session -> session.observePendingSteer().value == null }
                 .thenBy { session -> session.key.assistantMessageId.value },

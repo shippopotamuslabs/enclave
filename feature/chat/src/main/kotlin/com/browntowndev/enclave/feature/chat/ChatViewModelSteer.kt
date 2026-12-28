@@ -26,7 +26,7 @@ fun ChatViewModel.editPendingSteer() {
     ) {
         val chatId = inferenceOrchestrator.currentChatId.value ?: return@launch
         val text = inferenceOrchestrator.retractPendingSteer(chatId) ?: return@launch
-        onInputChange(text)
+        if (inferenceOrchestrator.currentChatId.value == chatId) onInputChange(text)
     }
 }
 

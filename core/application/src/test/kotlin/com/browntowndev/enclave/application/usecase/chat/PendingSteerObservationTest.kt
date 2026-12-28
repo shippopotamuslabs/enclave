@@ -162,6 +162,29 @@ class PendingSteerObservationTest {
             assertEquals(SteerPhase.PENDING, first.pendingSteer()?.phase)
         }
 
+    @Test
+    fun `pending on a later-registered session emits and clears`() =
+        runTest {
+            val registry = TurnSessionRegistry()
+            val composer = SteerComposerUseCase(registry)
+            val first = started(MemoryTurnSteerPort(), ActiveChatTurnKey(chatId, MessageId("assistant-a")))
+            val second = started(MemoryTurnSteerPort(), ActiveChatTurnKey(chatId, MessageId("assistant-b")))
+            registry.register(first)
+            registry.register(second)
+            first.start()
+            second.start()
+            val seen = mutableListOf<String?>()
+            val job = backgroundScope.launch { composer.observePending(chatId).collect { seen += it } }
+            runCurrent()
+            second.submitSteer("later session steer")
+            runCurrent()
+            assertEquals("later session steer", seen.last())
+            second.consumePendingAtBoundary()
+            runCurrent()
+            assertNull(seen.last())
+            job.cancel()
+        }
+
     private fun pendingRow(verbatim: String): SteerRow =
         SteerRow(
             id = SteerId("steer-$verbatim"),
@@ -172,7 +195,10 @@ class PendingSteerObservationTest {
             ordinal = SteerRowText.UNPLACED_ORDINAL,
         )
 
-    private fun started(steerPort: MemoryTurnSteerPort): TurnSession {
+    private fun started(
+        steerPort: MemoryTurnSteerPort,
+        turnKey: ActiveChatTurnKey = key,
+    ): TurnSession {
         val factory =
             TurnSessionFactory(
                 chatPort = FakeChatPort(),
@@ -185,7 +211,7 @@ class PendingSteerObservationTest {
         factory.steerPort = steerPort
         return factory.start(
             mode = Mode.DEFAULT,
-            key = key,
+            key = turnKey,
             userMessageId = MessageId("user"),
             primaryModelType = ModelType.DEFAULT,
         )

@@ -33,7 +33,7 @@ class TurnSessionRegistry
         val evicted: TurnSession?
         synchronized(publishLock) {
             evicted = sessions.put(session.key, session)
-            membershipState.value = sessions.toMap()
+            publishMembershipLocked()
         }
         if (evicted != null && evicted !== session) {
             evicted.fence()
@@ -45,7 +45,7 @@ class TurnSessionRegistry
     fun remove(key: ActiveChatTurnKey): TurnSession? =
         synchronized(publishLock) {
             val removed = sessions.remove(key)
-            membershipState.value = sessions.toMap()
+            if (removed != null) publishMembershipLocked()
             removed
         }
 
@@ -56,9 +56,13 @@ class TurnSessionRegistry
     ): Boolean =
         synchronized(publishLock) {
             val removed = sessions.remove(key, expectedSession)
-            if (removed) membershipState.value = sessions.toMap()
+            if (removed) publishMembershipLocked()
             removed
         }
+
+    private fun publishMembershipLocked() {
+        membershipState.value = sessions.toMap()
+    }
 
     fun keysSnapshot(): Set<ActiveChatTurnKey> = synchronized(publishLock) { sessions.keys.toSet() }
 

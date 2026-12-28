@@ -87,7 +87,9 @@ internal class TurnSteering(
         if (current.phase != SteerPhase.PENDING) return current.phase
         val retracted = current.copy(phase = SteerPhase.RETRACTED)
         if (!steerPort.transition(retracted, SteerPhase.PENDING)) {
-            return steerPort.load(id)?.phase
+            val loaded = steerPort.load(id)
+            publish(loaded)
+            return loaded?.phase
         }
         publish(retracted)
         return SteerPhase.RETRACTED
@@ -97,7 +99,10 @@ internal class TurnSteering(
         val current = slot ?: return null
         if (current.phase != SteerPhase.PENDING) return null
         val placed = current.copy(phase = SteerPhase.CONSUMED, ordinal = transcriptOrdinal)
-        if (!steerPort.transition(placed, SteerPhase.PENDING)) return null
+        if (!steerPort.transition(placed, SteerPhase.PENDING)) {
+            publish(steerPort.load(current.id))
+            return null
+        }
         publish(placed)
         val consumedSteer =
             ConsumedSteer(
@@ -118,6 +123,9 @@ internal class TurnSteering(
         return ready
     }
 }
+
+/** Model-facing session messages for steers consumed in this turn, in order. */
+fun TurnSession.sessionSteerMessages(): List<ChatMessage> = hooks.steering.sessionSteerMessages()
 
 internal suspend fun degradeStoredSteer(
     steerPort: TurnSteerPort,

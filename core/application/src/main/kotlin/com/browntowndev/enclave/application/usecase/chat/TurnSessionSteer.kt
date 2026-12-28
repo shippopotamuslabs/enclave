@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.application.usecase.chat
 
-import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.chat.ConsumedSteer
 import com.browntowndev.enclave.domain.model.chat.MessageSnapshot
 import com.browntowndev.enclave.domain.model.chat.DegradedSteerHandoff
@@ -42,10 +41,19 @@ suspend fun TurnSession.submitSteer(text: String): SteerSubmitResult =
         )
     }
 
-/** Retract is allowed only while the steer is pending. Otherwise the phase is unchanged. */
+/** Retracts [id] only while it is pending and this session is unfenced. Otherwise the phase is unchanged. */
 suspend fun TurnSession.retractSteer(id: SteerId): SteerPhase? =
     mutex.withLock {
         if (fenced) null else hooks.steering.retract(id)
+    }
+
+/** Retracts the pending steer in one mutex hold. Verbatim only when this call retracts it. */
+suspend fun TurnSession.retractPendingSteer(): String? =
+    mutex.withLock {
+        if (fenced) return null
+        val pending = hooks.steering.pendingRow() ?: return null
+        val phase = hooks.steering.retract(pending.id)
+        pending.verbatim.takeIf { phase == SteerPhase.RETRACTED }
     }
 
 suspend fun TurnSession.pendingSteer(): SteerRow? = mutex.withLock { hooks.steering.pendingRow() }
@@ -72,5 +80,3 @@ fun TurnSession.consumedSteers(): List<ConsumedSteer> = hooks.steering.consumedS
 
 fun TurnSession.degradedHandoffs(): List<DegradedSteerHandoff> = hooks.steering.degradedHandoffs()
 
-/** Model-facing session messages for steers consumed in this turn, in order. */
-fun TurnSession.sessionSteerMessages(): List<ChatMessage> = hooks.steering.sessionSteerMessages()
