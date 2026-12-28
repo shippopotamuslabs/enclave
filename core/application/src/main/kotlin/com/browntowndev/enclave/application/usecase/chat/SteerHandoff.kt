@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.application.port.repository.MessagePort
-import com.browntowndev.enclave.application.port.repository.SteerHandoffWriter
+import com.browntowndev.enclave.application.port.repository.SteerHandoffPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
 import com.browntowndev.enclave.domain.model.chat.Message
@@ -12,7 +12,7 @@ import com.browntowndev.enclave.domain.util.Clock
 import javax.inject.Inject
 
 /** Drops a degraded steer. Tests that do not pass a writer use this. */
-object NoopSteerHandoffWriter : SteerHandoffWriter {
+object NoopSteerHandoffWriter : SteerHandoffPort {
     override suspend fun savePlainUserMessage(
         chatId: ChatId,
         steerId: SteerId,
@@ -26,7 +26,7 @@ class MessagePortSteerHandoffWriter
     constructor(
         private val messagePort: MessagePort,
         private val clock: Clock,
-    ) : SteerHandoffWriter {
+    ) : SteerHandoffPort {
         override suspend fun savePlainUserMessage(
             chatId: ChatId,
             steerId: SteerId,

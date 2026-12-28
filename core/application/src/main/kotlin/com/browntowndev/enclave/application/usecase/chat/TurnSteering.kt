@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.application.usecase.chat
 
-import com.browntowndev.enclave.application.port.repository.SteerHandoffWriter
+import com.browntowndev.enclave.application.port.repository.SteerHandoffPort
 import com.browntowndev.enclave.application.port.repository.TurnSteerPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
@@ -18,7 +18,7 @@ import java.util.UUID
 
 internal class TurnSteering(
     private val steerPort: TurnSteerPort,
-    private val handoff: SteerHandoffWriter,
+    private val handoff: SteerHandoffPort,
     private val newSteerId: () -> SteerId = { SteerId(UUID.randomUUID().toString()) },
 ) {
     private var slot: SteerRow? = null
@@ -109,7 +109,7 @@ internal class TurnSteering(
 
 internal suspend fun degradeStoredSteer(
     steerPort: TurnSteerPort,
-    handoff: SteerHandoffWriter,
+    handoff: SteerHandoffPort,
     row: SteerRow,
 ): DegradedSteerHandoff? {
     if (row.phase != SteerPhase.PENDING) return null

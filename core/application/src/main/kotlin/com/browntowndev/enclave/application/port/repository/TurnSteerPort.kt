@@ -20,7 +20,7 @@ interface TurnSteerPort {
     suspend fun pending(): List<SteerRow>
 }
 
-interface SteerHandoffWriter {
+interface SteerHandoffPort {
     suspend fun savePlainUserMessage(
         chatId: ChatId,
         steerId: SteerId,
