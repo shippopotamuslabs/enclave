@@ -28,8 +28,8 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 /**
  * Primary CTA on the Material 3 [Button] primitive (ENC-1062): spec pill
  * shape, caller [backgroundColor]/[contentColor] fed through
- * [ButtonDefaults.buttonColors] (while disabled, the accent pair at
- * reduced alpha renders: ENC-1167), the former 52dp minimum height and
+ * [ButtonDefaults.buttonColors] (while disabled, the accent container at
+ * reduced alpha under an ink label renders: ENC-1167), the former 52dp minimum height and
  * 16dp/14dp content padding, and the primitive's state layers in place of
  * the press morph. [withShadow] is retained for source compatibility; the
  * Tonal filled treatment draws no border or hard shadow, so it has no
@@ -112,6 +112,11 @@ fun EnclavePrimaryButton(
     }
 }
 
+// ENC-1167: disabled alphas, pinned by EnclaveThemeSpecTest (final
+// composites over surfaceBase must stay >= 3:1 in Light and Dark).
+internal const val PRIMARY_BUTTON_DISABLED_CONTAINER_ALPHA = 0.38f
+internal const val PRIMARY_BUTTON_DISABLED_CONTENT_ALPHA = 0.72f
+
 // ENC-943 (LongParameterList, 6 params): shared Material contract for both icon variants.; grouping rejected: a holder would scatter the contract both variants must unpack.
 @Suppress("LongParameterList")
 @Composable
@@ -136,11 +141,18 @@ private fun EnclavePrimaryButtonSurface(
                 containerColor = backgroundColor,
                 contentColor = contentColor,
                 // ENC-1167: disabled reads as a faded accent button, not flat
-                // gray. Container at 0.38 alpha keeps the accent tint visible
-                // in Light and Dark; content at 0.62 keeps the label legible
-                // over that tint (Material's 0.38 content would wash out).
-                disabledContainerColor = backgroundColor.copy(alpha = 0.38f),
-                disabledContentColor = contentColor.copy(alpha = 0.62f),
+                // gray. The container keeps the accent at 0.38 alpha, but the
+                // label uses the opposite-polarity ink (textPrimary, the
+                // onSurface role) at 0.72 alpha: final composites over
+                // surfaceBase are Light #47485C on #B7B8F2 (4.77:1) and Dark
+                // #BABBCB on #36386B (5.71:1), above the 3:1 floor. The old
+                // onPrimary-at-0.62 pair reached only 1.50:1 in both modes.
+                disabledContainerColor =
+                    backgroundColor.copy(alpha = PRIMARY_BUTTON_DISABLED_CONTAINER_ALPHA),
+                disabledContentColor =
+                    EnclaveThemeAccessor.colors.textPrimary.copy(
+                        alpha = PRIMARY_BUTTON_DISABLED_CONTENT_ALPHA,
+                    ),
             ),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         content = content,
