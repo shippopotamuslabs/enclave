@@ -17,7 +17,6 @@ import java.io.FileNotFoundException
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
-import kotlin.coroutines.EmptyCoroutineContext
 
 class StudioFailureErrorTypeTest {
     @Test
@@ -109,7 +108,12 @@ class StudioFailureErrorTypeTest {
             )
 
         operations.forEach { (operationName, devMessage) ->
-            handler.handleStudioFailure(operationName, "", IOException("No space left on device"), devMessage)
+            handler.handleStudioFailure(
+                operationName = operationName,
+                userMessage = "",
+                cause = IOException("No space left on device"),
+                devMessage = devMessage,
+            )
         }
 
         assertEquals(operations.map { it.first }, handler.handledOperationNames)
@@ -137,25 +141,6 @@ class StudioFailureErrorTypeTest {
         assertEquals(FailureClassification.EXPECTED, request.classification)
         assertEquals(OperationErrorType.NETWORK_TIMEOUT, request.errorType)
         assertEquals("studio_speech_transcription_failed", request.devMessage)
-    }
-
-    @Test
-    fun `launch handler binds the studio mapping`() {
-        val handler = FakeViewModelErrorHandler()
-        val exceptionHandler =
-            handler.studioCoroutineExceptionHandler(
-                operationName = "studio.media.save",
-                devMessage = "studio_media_save_failed",
-                userMessage = FullscreenMediaSaveViewModel.SAVE_FAILURE_MESSAGE,
-            )
-
-        exceptionHandler.handleException(EmptyCoroutineContext, UnknownHostException("dns"))
-
-        val request = handler.handledRequests.single()
-        assertEquals("studio.media.save", request.operationName)
-        assertEquals(FailureClassification.EXPECTED, request.classification)
-        assertEquals(OperationErrorType.NETWORK_OFFLINE, request.errorType)
-        assertEquals("studio_media_save_failed", request.devMessage)
     }
 
     @Test

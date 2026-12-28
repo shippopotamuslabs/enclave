@@ -340,7 +340,7 @@ class StudioGenerationCoordinatorTest {
         assertEquals("Failed to start generation. Please try again.", coordinator.error.value)
         assertEquals(listOf("studio.generation.dispatch"), errorHandler.handledOperationNames)
         assertEquals(listOf(FailureClassification.EXPECTED), errorHandler.handledClassifications)
-        assertEquals(listOf("queue exploded"), errorHandler.handledMessages)
+        assertEquals(listOf("studio_generation_dispatch_failed"), errorHandler.handledMessages)
         assertEquals(listOf(OperationErrorType.HTTP_5XX), errorHandler.handledRequests.map { it.errorType })
         assertEquals(listOf("Failed to start generation. Please try again."), errorHandler.handledUserMessages)
     }

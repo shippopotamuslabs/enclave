@@ -151,7 +151,7 @@ class StudioGenerationCoordinator
                             userMessage = GENERATION_START_FAILED_MESSAGE,
                             cause = null,
                             errorType = OperationErrorType.HTTP_5XX,
-                            devMessage = outcome.message,
+                            devMessage = "studio_generation_dispatch_failed",
                         ),
                     )
                     _error.value = GENERATION_START_FAILED_MESSAGE

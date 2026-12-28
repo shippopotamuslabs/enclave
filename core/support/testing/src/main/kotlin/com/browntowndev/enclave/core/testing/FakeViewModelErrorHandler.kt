@@ -3,6 +3,7 @@ package com.browntowndev.enclave.core.testing
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorRequest
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -30,6 +31,9 @@ class FakeViewModelErrorHandler : ViewModelErrorHandler {
         get() = handledRequests.map { it.classification }
 
     override fun handleError(request: ViewModelErrorRequest) {
+        // Mirror ViewModelErrorHandlerImpl: a cancelled cause is dropped
+        // entirely (no record, no outcome, no UI event).
+        if (request.cause is CancellationException) return
         handledRequests += request
         _errorEvents.trySend(request.userMessage)
     }
