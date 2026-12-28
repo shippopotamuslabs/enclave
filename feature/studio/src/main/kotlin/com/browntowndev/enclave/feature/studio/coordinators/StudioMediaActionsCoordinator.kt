@@ -11,7 +11,6 @@ import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.media.AspectRatio
 import com.browntowndev.enclave.domain.model.media.GenerationQuality
 import com.browntowndev.enclave.domain.model.media.VideoGenerationSettings
-import com.browntowndev.enclave.feature.studio.STUDIO_ANIMATE_I2V_UNAVAILABLE
 import com.browntowndev.enclave.feature.studio.StudioMediaUi
 import com.browntowndev.enclave.feature.studio.buildRehydratedAssets
 import com.browntowndev.enclave.feature.studio.effectiveLocalUri
@@ -153,14 +152,11 @@ class StudioMediaActionsCoordinator
                             videoResolution = DEFAULT_VIDEO_RESOLUTION,
                         )
                 } else {
-                    if (!hasImageToVideoModel.first()) {
-                        generationCoordinator.setVideoGenerationError(
-                            sourceAssetId = assetId,
-                            message = STUDIO_ANIMATE_I2V_UNAVAILABLE,
-                        )
-                    } else {
-                        generationCoordinator.startDetailVideoGeneration(asset, customPrompt, true)
-                    }
+                    generationCoordinator.startDetailVideoGeneration(
+                        asset,
+                        customPrompt,
+                        hasImageToVideoModel.first(),
+                    )
                 }
             }
         }

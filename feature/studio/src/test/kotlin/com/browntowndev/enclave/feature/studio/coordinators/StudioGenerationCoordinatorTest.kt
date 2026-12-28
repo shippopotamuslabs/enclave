@@ -4,10 +4,14 @@ import app.cash.turbine.test
 import com.browntowndev.enclave.application.port.repository.ActiveStudioGeneration
 import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
 import com.browntowndev.enclave.application.usecase.studio.StudioGenerationSession
+import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.FakeStudioPort
+import com.browntowndev.enclave.core.testing.fakeOperationOutcomeEmitter
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
+import com.browntowndev.enclave.domain.util.SystemClock
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.media.ImageGenerationProgress
@@ -34,6 +38,7 @@ import kotlin.coroutines.coroutineContext
 @OptIn(ExperimentalCoroutinesApi::class)
 class StudioGenerationCoordinatorTest {
     private val studioRepository = FakeStudioPort()
+    private val telemetryPort = FakeTelemetryEventPort()
     private val errorHandler = FakeViewModelErrorHandler()
     private val dispatcher = FakeStudioGenerationDispatcher()
     private val ephemeralMediaFlow get() = studioRepository.ephemeralState
@@ -45,7 +50,12 @@ class StudioGenerationCoordinatorTest {
 
     @BeforeEach
     fun setup() {
-        coordinator = StudioGenerationCoordinator(StudioGenerationSession(studioRepository, dispatcher), errorHandler)
+        coordinator =
+            StudioGenerationCoordinator(
+                StudioGenerationSession(studioRepository, dispatcher),
+                errorHandler,
+                fakeOperationOutcomeEmitter(telemetryPort = telemetryPort, clock = SystemClock()),
+            )
     }
 
     @Test
@@ -123,24 +133,25 @@ class StudioGenerationCoordinatorTest {
     }
 
     @Test
-    fun startDetailVideoGeneration_passesReferenceImageUri_andSetsLoadingState() {
-        val sourceAsset =
-            StudioMediaAsset(
-                id = "source-1",
-                localUri = "file://reference.jpg",
-                prompt = "Animate this",
-                mediaType = MediaCapability.IMAGE.name,
-                createdAt = 1L,
-            )
-        coordinator.startDetailVideoGeneration(sourceAsset)
+    fun startDetailVideoGeneration_passesReferenceImageUri_andSetsLoadingState() =
+        runTest {
+            val sourceAsset =
+                StudioMediaAsset(
+                    id = "source-1",
+                    localUri = "file://reference.jpg",
+                    prompt = "Animate this",
+                    mediaType = MediaCapability.IMAGE.name,
+                    createdAt = 1L,
+                )
+            coordinator.startDetailVideoGeneration(sourceAsset)
 
-        val started = dispatcher.startedCalls.single()
-        assertEquals("Animate this", started.prompt)
-        assertEquals(MediaCapability.VIDEO, started.mediaType)
-        val settings = started.settings as VideoGenerationSettings
-        assertEquals("file://reference.jpg", settings.referenceImageUri)
-        assertEquals(VideoGenerationState.Loading("source-1"), coordinator.videoGenerationState.value)
-    }
+            val started = dispatcher.startedCalls.single()
+            assertEquals("Animate this", started.prompt)
+            assertEquals(MediaCapability.VIDEO, started.mediaType)
+            val settings = started.settings as VideoGenerationSettings
+            assertEquals("file://reference.jpg", settings.referenceImageUri)
+            assertEquals(VideoGenerationState.Loading("source-1"), coordinator.videoGenerationState.value)
+        }
 
     @Test
     fun `ST2 continual generation continues until stopGeneration`() =
@@ -189,7 +200,12 @@ class StudioGenerationCoordinatorTest {
         runTest {
             // Use the real coordinator with a recording fake dispatcher (Fakes preferred over MockK).
             val fakeContinualDispatcher = FakeStudioGenerationDispatcher()
-            val continualCoordinator = StudioGenerationCoordinator(StudioGenerationSession(studioRepository, fakeContinualDispatcher), FakeViewModelErrorHandler())
+            val continualCoordinator =
+                StudioGenerationCoordinator(
+                    StudioGenerationSession(studioRepository, fakeContinualDispatcher),
+                    FakeViewModelErrorHandler(),
+                    fakeOperationOutcomeEmitter(telemetryPort = FakeTelemetryEventPort(), clock = SystemClock()),
+                )
             continualCoordinator.startObservers(this)
 
             val override = StudioModelOverride.MediaProvider(MediaProviderId("fal-1"), "Fal Aura")
@@ -353,14 +369,13 @@ class StudioGenerationCoordinatorTest {
             generationErrorFlow.value = "fal image generation failed: timeout"
             advanceUntilIdle()
 
-            val request = errorHandler.handledRequests.single()
-            assertEquals("studio.generation.runtime", request.operationName)
-            assertEquals(FailureClassification.EXPECTED, request.classification)
-            assertEquals(OperationErrorType.HTTP_5XX, request.errorType)
-            assertEquals("studio_generation_failed", request.devMessage)
-            // Literal expected copy: the mapper extracts "timeout" from the
-            // fal failure prefix (see observeGenerationError_mapsNonModerationFailureAsError).
-            assertEquals("timeout", request.userMessage)
+            val outcome = telemetryPort.emittedOperationOutcomes.single()
+            assertEquals("studio.generation.runtime", outcome.operationName)
+            assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
+            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(OperationErrorType.HTTP_5XX, outcome.errorType)
+            assertEquals("studio_generation_failed", outcome.errorMessage)
+            assertTrue(errorHandler.handledRequests.isEmpty())
             assertEquals("timeout", coordinator.error.value)
 
             coroutineContext[Job]?.cancelChildren(CancellationException("test complete"))
@@ -386,12 +401,13 @@ class StudioGenerationCoordinatorTest {
                 "(fal queue result failed: 422 Output video has sensitive content.)"
             advanceUntilIdle()
 
-            val request = errorHandler.handledRequests.single()
-            assertEquals("studio.generation.runtime", request.operationName)
-            assertEquals(FailureClassification.EXPECTED, request.classification)
-            assertEquals(OperationErrorType.VALIDATION_FAILED, request.errorType)
-            assertEquals("studio_generation_moderation_blocked", request.devMessage)
-            assertEquals("Media failed moderation.", request.userMessage)
+            val outcome = telemetryPort.emittedOperationOutcomes.single()
+            assertEquals("studio.generation.runtime", outcome.operationName)
+            assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
+            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(OperationErrorType.VALIDATION_FAILED, outcome.errorType)
+            assertEquals("studio_generation_moderation_blocked", outcome.errorMessage)
+            assertTrue(errorHandler.handledRequests.isEmpty())
             assertNull(coordinator.error.value)
 
             coroutineContext[Job]?.cancelChildren(CancellationException("test complete"))
@@ -404,10 +420,8 @@ class StudioGenerationCoordinatorTest {
 
             generationErrorFlow.value = "fal image generation failed: timeout"
             advanceUntilIdle()
-            assertEquals(1, errorHandler.handledRequests.size)
+            assertEquals(1, telemetryPort.emittedOperationOutcomes.size)
 
-            // Repeat renders of the same attempt (same string, then a
-            // different string) record nothing more.
             generationErrorFlow.value = null
             advanceUntilIdle()
             generationErrorFlow.value = "fal image generation failed: timeout"
@@ -415,8 +429,12 @@ class StudioGenerationCoordinatorTest {
             generationErrorFlow.value = "fal image generation failed: queue exploded"
             advanceUntilIdle()
 
-            assertEquals(1, errorHandler.handledRequests.size)
-            assertEquals(listOf("studio_generation_failed"), errorHandler.handledMessages)
+            assertEquals(1, telemetryPort.emittedOperationOutcomes.size)
+            assertEquals(
+                listOf("studio_generation_failed"),
+                telemetryPort.emittedOperationOutcomes.map { it.errorMessage },
+            )
+            assertTrue(errorHandler.handledRequests.isEmpty())
 
             coroutineContext[Job]?.cancelChildren(CancellationException("test complete"))
         }
@@ -435,9 +453,8 @@ class StudioGenerationCoordinatorTest {
 
             generationErrorFlow.value = "fal image generation failed: timeout"
             advanceUntilIdle()
-            assertEquals(1, errorHandler.handledRequests.size)
+            assertEquals(1, telemetryPort.emittedOperationOutcomes.size)
 
-            // The attempt ends and a new attempt starts, re-arming the recorder.
             activeGenerationFlow.value = null
             generationErrorFlow.value = null
             advanceUntilIdle()
@@ -452,61 +469,63 @@ class StudioGenerationCoordinatorTest {
             generationErrorFlow.value = "fal image generation failed: timeout"
             advanceUntilIdle()
 
-            assertEquals(2, errorHandler.handledRequests.size)
+            assertEquals(2, telemetryPort.emittedOperationOutcomes.size)
             assertEquals(
                 listOf("studio_generation_failed", "studio_generation_failed"),
-                errorHandler.handledMessages,
+                telemetryPort.emittedOperationOutcomes.map { it.errorMessage },
             )
+            assertTrue(errorHandler.handledRequests.isEmpty())
 
             coroutineContext[Job]?.cancelChildren(CancellationException("test complete"))
         }
 
     @Test
-    fun startDetailVideoGeneration_missingI2vModel_recordsOneExpectedOutcome() {
-        val sourceAsset =
-            StudioMediaAsset(
-                id = "source-1",
-                localUri = "file://reference.jpg",
-                prompt = "Animate this",
-                mediaType = MediaCapability.IMAGE.name,
-                createdAt = 1L,
+    fun startDetailVideoGeneration_missingI2vModel_recordsOneExpectedOutcome() =
+        runTest {
+            val sourceAsset =
+                StudioMediaAsset(
+                    id = "source-1",
+                    localUri = "file://reference.jpg",
+                    prompt = "Animate this",
+                    mediaType = MediaCapability.IMAGE.name,
+                    createdAt = 1L,
+                )
+
+            coordinator.startDetailVideoGeneration(sourceAsset, hasImageToVideoModel = false)
+
+            assertEquals(
+                VideoGenerationState.Error(
+                    sourceAssetId = "source-1",
+                    message = "No image-to-video model is set. Choose one in Settings to animate.",
+                ),
+                coordinator.videoGenerationState.value,
             )
-
-        coordinator.startDetailVideoGeneration(sourceAsset, hasImageToVideoModel = false)
-
-        assertEquals(
-            VideoGenerationState.Error(
-                sourceAssetId = "source-1",
-                message = "No image-to-video model is set. Choose one in Settings to animate.",
-            ),
-            coordinator.videoGenerationState.value,
-        )
-        assertTrue(dispatcher.startedCalls.isEmpty())
-        val request = errorHandler.handledRequests.single()
-        assertEquals("studio.generation.detail_video", request.operationName)
-        assertEquals(FailureClassification.EXPECTED, request.classification)
-        assertEquals(OperationErrorType.RESOURCE_NOT_FOUND, request.errorType)
-        assertEquals("studio_detail_video_missing_i2v_model", request.devMessage)
-        assertEquals(
-            "No image-to-video model is set. Choose one in Settings to animate.",
-            request.userMessage,
-        )
-    }
+            assertTrue(dispatcher.startedCalls.isEmpty())
+            val outcome = telemetryPort.emittedOperationOutcomes.single()
+            assertEquals("studio.generation.detail_video", outcome.operationName)
+            assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
+            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(OperationErrorType.RESOURCE_NOT_FOUND, outcome.errorType)
+            assertEquals("studio_detail_video_missing_i2v_model", outcome.errorMessage)
+            assertTrue(errorHandler.handledRequests.isEmpty())
+        }
 
     @Test
-    fun startDetailVideoGeneration_withI2vModel_recordsNoOutcome() {
-        val sourceAsset =
-            StudioMediaAsset(
-                id = "source-1",
-                localUri = "file://reference.jpg",
-                prompt = "Animate this",
-                mediaType = MediaCapability.IMAGE.name,
-                createdAt = 1L,
-            )
+    fun startDetailVideoGeneration_withI2vModel_recordsNoOutcome() =
+        runTest {
+            val sourceAsset =
+                StudioMediaAsset(
+                    id = "source-1",
+                    localUri = "file://reference.jpg",
+                    prompt = "Animate this",
+                    mediaType = MediaCapability.IMAGE.name,
+                    createdAt = 1L,
+                )
 
-        coordinator.startDetailVideoGeneration(sourceAsset)
+            coordinator.startDetailVideoGeneration(sourceAsset)
 
-        assertEquals(VideoGenerationState.Loading("source-1"), coordinator.videoGenerationState.value)
-        assertTrue(errorHandler.handledRequests.isEmpty())
-    }
+            assertEquals(VideoGenerationState.Loading("source-1"), coordinator.videoGenerationState.value)
+            assertTrue(telemetryPort.emittedOperationOutcomes.isEmpty())
+            assertTrue(errorHandler.handledRequests.isEmpty())
+        }
 }

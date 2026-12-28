@@ -7,10 +7,16 @@ import com.browntowndev.enclave.application.usecase.studio.GetStudioMediaByIdUse
 import com.browntowndev.enclave.application.usecase.studio.RemoveEphemeralMediaUseCase
 import com.browntowndev.enclave.application.usecase.studio.ShareStudioMediaUseCase
 import com.browntowndev.enclave.application.usecase.studio.StudioGenerationSession
+import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.FakeShareMediaPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
+import com.browntowndev.enclave.core.testing.fakeOperationOutcomeEmitter
 import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.util.SystemClock
+import com.browntowndev.enclave.feature.studio.VideoGenerationState
 import com.browntowndev.enclave.feature.studio.test.FakeStudioGenerationDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -23,6 +29,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
@@ -31,8 +38,14 @@ class StudioMediaActionsCoordinatorTest {
     private val testDispatcher = UnconfinedTestDispatcher()
     private val shareMediaPort = FakeShareMediaPort()
     private val studioRepository = FakeStudioPort()
+    private val dispatcher = FakeStudioGenerationDispatcher()
+    private val telemetryPort = FakeTelemetryEventPort()
     private val generationCoordinator =
-        StudioGenerationCoordinator(StudioGenerationSession(studioRepository, FakeStudioGenerationDispatcher()), FakeViewModelErrorHandler())
+        StudioGenerationCoordinator(
+            StudioGenerationSession(studioRepository, dispatcher),
+            FakeViewModelErrorHandler(),
+            fakeOperationOutcomeEmitter(telemetryPort = telemetryPort, clock = SystemClock()),
+        )
     private val sessionMediaFlow = MutableStateFlow<List<com.browntowndev.enclave.feature.studio.StudioMediaUi>>(emptyList())
     private lateinit var promptCoordinator: StudioPromptCoordinator
     private lateinit var coordinator: StudioMediaActionsCoordinator
@@ -111,5 +124,43 @@ class StudioMediaActionsCoordinatorTest {
 
             val settings = promptCoordinator.settings.value as ImageGenerationSettings
             assertEquals(persistedUri, settings.referenceImageUri)
+        }
+
+    @Test
+    fun onAnimateMedia_autoAnimateWithoutI2vModel_recordsOutcomeAndSetsVideoError() =
+        runTest {
+            studioRepository.emitMedia(
+                listOf(
+                    StudioMediaAsset(
+                        id = "asset-1",
+                        localUri = "file://image.jpg",
+                        prompt = "Animate",
+                        mediaType = "IMAGE",
+                        createdAt = 1L,
+                    ),
+                ),
+            )
+            coordinator.attach(
+                scope = kotlinx.coroutines.CoroutineScope(testDispatcher),
+                sessionMedia = sessionMediaFlow,
+                hasImageToVideoModel = flowOf(false),
+            )
+
+            coordinator.onAnimateMedia(promptCoordinator, "asset-1", autoAnimate = true)
+            advanceUntilIdle()
+
+            assertEquals(
+                VideoGenerationState.Error(
+                    sourceAssetId = "asset-1",
+                    message = "No image-to-video model is set. Choose one in Settings to animate.",
+                ),
+                generationCoordinator.videoGenerationState.value,
+            )
+            assertTrue(dispatcher.startedCalls.isEmpty())
+            val outcome = telemetryPort.emittedOperationOutcomes.single()
+            assertEquals("studio.generation.detail_video", outcome.operationName)
+            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(OperationErrorType.RESOURCE_NOT_FOUND, outcome.errorType)
+            assertEquals("studio_detail_video_missing_i2v_model", outcome.errorMessage)
         }
 }

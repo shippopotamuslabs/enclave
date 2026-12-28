@@ -32,7 +32,10 @@ import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeShareMediaPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.core.testing.FakeTtsPlaybackController
+import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.core.testing.FakeUiSelectionRepository
+import com.browntowndev.enclave.core.testing.fakeOperationOutcomeEmitter
+import com.browntowndev.enclave.domain.util.SystemClock
 import com.browntowndev.enclave.core.ui.component.FullscreenMediaAction
 import com.browntowndev.enclave.core.ui.testing.ComposeRuleExtension
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
@@ -120,7 +123,12 @@ class StudioMediaTasksRedTest {
     fun setup() {
         Dispatchers.setMain(testDispatcher)
         studioRepository.emitMedia(listOf(referenceAsset()))
-        generationCoordinator = StudioGenerationCoordinator(StudioGenerationSession(studioRepository, dispatcher), FakeViewModelErrorHandler())
+        generationCoordinator =
+            StudioGenerationCoordinator(
+                StudioGenerationSession(studioRepository, dispatcher),
+                FakeViewModelErrorHandler(),
+                fakeOperationOutcomeEmitter(telemetryPort = FakeTelemetryEventPort(), clock = SystemClock()),
+            )
         viewModel = createViewModel()
     }
 
@@ -235,18 +243,19 @@ class StudioMediaTasksRedTest {
         }
 
     @Test
-    fun `COORD-01 coordinator blocks detail video generation without image-to-video default`() {
-        generationCoordinator.startDetailVideoGeneration(referenceAsset(), hasImageToVideoModel = false)
+    fun `COORD-01 coordinator blocks detail video generation without image-to-video default`() =
+        runTest {
+            generationCoordinator.startDetailVideoGeneration(referenceAsset(), hasImageToVideoModel = false)
 
-        assertTrue(dispatcher.startedCalls.isEmpty())
-        assertEquals(
-            VideoGenerationState.Error(
-                sourceAssetId = "asset-1",
-                message = "No image-to-video model is set. Choose one in Settings to animate.",
-            ),
-            generationCoordinator.videoGenerationState.value,
-        )
-    }
+            assertTrue(dispatcher.startedCalls.isEmpty())
+            assertEquals(
+                VideoGenerationState.Error(
+                    sourceAssetId = "asset-1",
+                    message = "No image-to-video model is set. Choose one in Settings to animate.",
+                ),
+                generationCoordinator.videoGenerationState.value,
+            )
+        }
 
     @Test
     fun `UI-01 image reference picker shown but disabled without edit model`() {

@@ -2,8 +2,11 @@ package com.browntowndev.enclave.feature.studio.coordinators
 
 import com.browntowndev.enclave.application.port.repository.ActiveStudioGeneration
 import com.browntowndev.enclave.application.usecase.studio.StudioGenerationSession
+import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.FakeStudioPort
+import com.browntowndev.enclave.core.testing.fakeOperationOutcomeEmitter
+import com.browntowndev.enclave.domain.util.SystemClock
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
 import com.browntowndev.enclave.domain.model.media.MusicGenerationSettings
@@ -16,7 +19,11 @@ import org.junit.jupiter.api.Test
 class StudioPromptCoordinatorTest {
     private val studioRepository = FakeStudioPort()
     private val generationCoordinator =
-        StudioGenerationCoordinator(StudioGenerationSession(studioRepository, FakeStudioGenerationDispatcher()), FakeViewModelErrorHandler())
+        StudioGenerationCoordinator(
+            StudioGenerationSession(studioRepository, FakeStudioGenerationDispatcher()),
+            FakeViewModelErrorHandler(),
+            fakeOperationOutcomeEmitter(telemetryPort = FakeTelemetryEventPort(), clock = SystemClock()),
+        )
 
     @Test
     fun `restoreLastMediaType sets media type and matching default settings`() {
