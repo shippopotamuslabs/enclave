@@ -38,7 +38,7 @@ class InferenceOrchestratorSessionTest {
                 cancelInferenceUseCase = FakeCancelInferenceUseCase(),
                 activeChatTurnSnapshotUseCase = com.browntowndev.enclave.application.usecase.inference.ActiveChatTurnSnapshotUseCase(FakeActiveChatTurnSnapshotPort()),
                 requestTurnCancelUseCase = com.browntowndev.enclave.application.usecase.chat.RequestTurnCancelUseCase(turnSessionRegistry),
-                reconcileDeadTurnsUseCase = com.browntowndev.enclave.application.usecase.chat.ReconcileDeadTurnsUseCase(FakeChatPort(), turnSessionRegistry),
+                reconcileDeadTurnsUseCase = com.browntowndev.enclave.application.usecase.chat.ReconcileDeadTurnsUseCase(FakeChatPort(), turnSessionRegistry, com.browntowndev.enclave.application.usecase.chat.MemoryTurnSteerPort(), com.browntowndev.enclave.application.usecase.chat.NoopSteerHandoffWriter),
                 errorHandler = errorHandler,
                 savedStateHandle = savedStateHandle,
                 loggingPort = loggingPort,
@@ -123,6 +123,8 @@ class InferenceOrchestratorSessionTest {
                 object : com.browntowndev.enclave.application.usecase.chat.ReconcileDeadTurnsUseCase(
                     FakeChatPort(),
                     turnSessionRegistry,
+                    com.browntowndev.enclave.application.usecase.chat.MemoryTurnSteerPort(),
+                    com.browntowndev.enclave.application.usecase.chat.NoopSteerHandoffWriter,
                 ) {
                     override suspend fun invoke(chatId: ChatId?): com.browntowndev.enclave.application.usecase.chat.ReconcileResult =
                         throw IllegalStateException("db down")

@@ -939,7 +939,7 @@ class RecordingInferenceOrchestrator(
         cancelInferenceUseCase = cancelInferenceUseCase,
         activeChatTurnSnapshotUseCase = com.browntowndev.enclave.application.usecase.inference.ActiveChatTurnSnapshotUseCase(activeChatTurnSnapshotPort),
         requestTurnCancelUseCase = com.browntowndev.enclave.application.usecase.chat.RequestTurnCancelUseCase(turnSessionRegistry),
-        reconcileDeadTurnsUseCase = com.browntowndev.enclave.application.usecase.chat.ReconcileDeadTurnsUseCase(chatRepository, turnSessionRegistry),
+        reconcileDeadTurnsUseCase = com.browntowndev.enclave.application.usecase.chat.ReconcileDeadTurnsUseCase(chatRepository, turnSessionRegistry, com.browntowndev.enclave.application.usecase.chat.MemoryTurnSteerPort(), com.browntowndev.enclave.application.usecase.chat.NoopSteerHandoffWriter),
         errorHandler = errorHandler,
         savedStateHandle = savedStateHandle,
         loggingPort = loggingPort,

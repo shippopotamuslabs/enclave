@@ -415,6 +415,8 @@ class ChatViewModelGenerationStateTransitionTest {
             com.browntowndev.enclave.application.usecase.chat.ReconcileDeadTurnsUseCase(
                 chatRepository,
                 com.browntowndev.enclave.application.usecase.chat.TurnSessionRegistry(),
+                com.browntowndev.enclave.application.usecase.chat.MemoryTurnSteerPort(),
+                com.browntowndev.enclave.application.usecase.chat.NoopSteerHandoffWriter,
             )(chatId)
             advanceUntilIdle()
             assertTrue(
