@@ -73,6 +73,10 @@ class ProfileBuilderViewModel
 
         private var progressJob: Job? = null
 
+        // ENC-1185: one surface failure outcome per analysis attempt;
+        // reset by startAnalysis, claimed by the recorder's runOnce.
+        private val analysisFailureRecorder = ProfileAnalysisFailureRecorder()
+
         fun onModelSelected(configId: String) {
             _uiState.update { it.copy(selectedConfigId = configId) }
         }
@@ -157,6 +161,8 @@ class ProfileBuilderViewModel
             // Double-start protection guard
             if (state.isAnalysisRunning) return
 
+            // ENC-1185: a new attempt records its own first failure signal.
+            analysisFailureRecorder.reset()
             _uiState.update {
                 it.copy(
                     isAnalysisRunning = true,
@@ -193,7 +199,6 @@ class ProfileBuilderViewModel
             progressJob =
                 observeProfileAnalysisProgress(_uiState.value.corpusRunId)
                     .onEach { progress ->
-                        val previousError = _uiState.value.analysisError
                         val progressError = progress.error
                         _uiState.update {
                             it.copy(
@@ -207,17 +212,20 @@ class ProfileBuilderViewModel
                         }
 
                         // ENC-1185: the first progress error of an attempt
-                        // records one surface EXPECTED outcome. Repeated
-                        // emissions of the same error state skip via
-                        // previousError, and the worker's own profile.analysis
-                        // outcome stays a distinct operation series.
-                        if (progressError != null && previousError == null) {
-                            errorHandler.handleSettingsFailure(
-                                operationName = "profile.analysis.progress",
-                                userMessage = progressError,
-                                cause = IllegalStateException("profile_analysis_progress_failed"),
-                                devMessage = "profile_analysis_progress_failed",
-                            )
+                        // records one surface EXPECTED outcome via the
+                        // recorder; repeated emissions of
+                        // the same error state record nothing more, and the
+                        // worker's own profile.analysis outcome stays a
+                        // distinct operation series.
+                        if (progressError != null) {
+                            analysisFailureRecorder.runOnce {
+                                errorHandler.handleSettingsFailure(
+                                    operationName = "profile.analysis.progress",
+                                    userMessage = progressError,
+                                    cause = IllegalStateException("profile_analysis_progress_failed"),
+                                    devMessage = "profile_analysis_progress_failed",
+                                )
+                            }
                         }
 
                         if (progress.isComplete) {
@@ -239,8 +247,8 @@ class ProfileBuilderViewModel
                 } else {
                     // ENC-1185: complete-but-no-profile records one surface
                     // EXPECTED outcome unless the progress-error branch
-                    // already recorded this attempt (analysisError set).
-                    if (_uiState.value.analysisError == null) {
+                    // already recorded this attempt.
+                    analysisFailureRecorder.runOnce {
                         errorHandler.handleSettingsFailure(
                             operationName = "profile.analysis.complete",
                             userMessage = "Analysis completed but no profile was generated. Please try again.",
@@ -298,6 +306,28 @@ class ProfileBuilderViewModel
             }
         }
     }
+
+/**
+ * ENC-1185: once-per-attempt gate for surface analysis failure outcomes.
+ * [runOnce] executes its block only for the first failure signal of an
+ * attempt, so the progress-error and complete-without-profile signals
+ * cannot double-record one attempt; [reset] re-arms it per attempt
+ * ([ProfileBuilderViewModel.startAnalysis]). Kept outside the ViewModel:
+ * complexity suppression on a ViewModel is allowlist-only (ENC-897).
+ */
+private class ProfileAnalysisFailureRecorder {
+    private var recorded = false
+
+    fun reset() {
+        recorded = false
+    }
+
+    fun runOnce(record: () -> Unit) {
+        if (recorded) return
+        recorded = true
+        record()
+    }
+}
 
 /**
  * Internal mutable state for [ProfileBuilderViewModel]: every

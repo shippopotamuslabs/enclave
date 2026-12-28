@@ -354,4 +354,57 @@ class ProfileBuilderViewModelTest {
             assertEquals("profile.analysis.progress", request.operationName)
             assertEquals("profile_analysis_progress_failed", request.devMessage)
         }
+
+    @Test
+    fun `progress error records once per attempt across restart (ENC-1185)`() =
+        runTest {
+            collectUiState(viewModel)
+            viewModel.onModelSelected("config-abc")
+            viewModel.startAnalysis()
+            advanceUntilIdle()
+
+            progressFlow.value =
+                ProfileAnalysisProgress(
+                    currentPass = 1,
+                    totalPasses = 4,
+                    isRunning = false,
+                    isComplete = false,
+                    error = "pass failed",
+                )
+            advanceUntilIdle()
+            assertEquals(1, errorHandler.handledRequests.count { it.operationName == "profile.analysis.progress" })
+
+            // A repeated emission within the same attempt records nothing more.
+            progressFlow.value =
+                ProfileAnalysisProgress(
+                    currentPass = 2,
+                    totalPasses = 4,
+                    isRunning = false,
+                    isComplete = false,
+                    error = "pass failed",
+                )
+            advanceUntilIdle()
+            assertEquals(1, errorHandler.handledRequests.count { it.operationName == "profile.analysis.progress" })
+
+            // Restart: the new attempt records its own progress outcome even
+            // though the stale error string is still on screen.
+            viewModel.startAnalysis()
+            advanceUntilIdle()
+
+            progressFlow.value =
+                ProfileAnalysisProgress(
+                    currentPass = 1,
+                    totalPasses = 4,
+                    isRunning = false,
+                    isComplete = false,
+                    error = "pass failed again",
+                )
+            advanceUntilIdle()
+
+            assertEquals("pass failed again", viewModel.uiState.value.analysisError)
+            assertEquals(
+                2,
+                errorHandler.handledRequests.count { it.operationName == "profile.analysis.progress" },
+            )
+        }
 }
