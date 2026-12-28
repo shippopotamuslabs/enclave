@@ -6,6 +6,7 @@ import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeExtractedUrlTracker
 import com.browntowndev.enclave.core.testing.FakeMessagePort
+import com.browntowndev.enclave.core.testing.TestClock
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
 import com.browntowndev.enclave.domain.model.chat.Message
@@ -20,7 +21,6 @@ import com.browntowndev.enclave.domain.model.chat.SteerRowText
 import com.browntowndev.enclave.domain.model.chat.SteerSubmitResult
 import com.browntowndev.enclave.domain.model.chat.SteeringEnvelope
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.util.SystemClock
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -84,7 +84,7 @@ class ReconcileDeadTurnsSteerTest {
                 TurnSessionFactory(
                     chatPort = chatPort,
                     snapshotPort = FakeActiveChatTurnSnapshotPort(),
-                    clock = SystemClock(),
+                    clock = TestClock(),
                     embeddingEngine = FakeEmbeddingEngine(),
                     messagePort = messages,
                     extractedUrlTracker = FakeExtractedUrlTracker(),
@@ -106,7 +106,7 @@ class ReconcileDeadTurnsSteerTest {
                     chatPort = chatPort,
                     turnSessionRegistry = registry,
                     steerPort = port,
-                    steerHandoff = MessagePortSteerHandoffWriter(messages, SystemClock()),
+                    steerHandoff = MessagePortSteerHandoffWriter(messages, TestClock()),
                 )
 
             assertEquals(0, useCase(chatId))
@@ -197,6 +197,6 @@ class ReconcileDeadTurnsSteerTest {
             chatPort = FakeChatPort(),
             turnSessionRegistry = TurnSessionRegistry(),
             steerPort = port,
-            steerHandoff = MessagePortSteerHandoffWriter(messages, SystemClock()),
+            steerHandoff = MessagePortSteerHandoffWriter(messages, TestClock()),
         )
 }
