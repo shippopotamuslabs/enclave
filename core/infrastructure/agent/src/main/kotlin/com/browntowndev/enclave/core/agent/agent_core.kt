@@ -776,6 +776,8 @@ internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
 
 
 
+
+
 // For large crates we prevent `MethodTooLargeException` (see #2340)
 // N.B. the name of the extension is very misleading, since it is 
 // rather `InterfaceTooLargeException`, caused by too many methods 
@@ -834,6 +836,8 @@ fun uniffi_agent_core_checksum_method_ffiagentengine_search_context_references(
 fun uniffi_agent_core_checksum_method_ffiagentengine_submit_model_response(
 ): Short
 fun uniffi_agent_core_checksum_method_ffiagentengine_submit_model_turn_failure(
+): Short
+fun uniffi_agent_core_checksum_method_ffiagentengine_submit_steer(
 ): Short
 fun uniffi_agent_core_checksum_method_ffiagentengine_submit_summary(
 ): Short
@@ -926,6 +930,8 @@ fun uniffi_agent_core_fn_method_ffiagentengine_submit_model_response(`ptr`: Poin
 ): Unit
 fun uniffi_agent_core_fn_method_ffiagentengine_submit_model_turn_failure(`ptr`: Pointer,`session`: Pointer,`report`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
+fun uniffi_agent_core_fn_method_ffiagentengine_submit_steer(`ptr`: Pointer,`session`: Pointer,`steerId`: RustBuffer.ByValue,`verbatim`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): Byte
 fun uniffi_agent_core_fn_method_ffiagentengine_submit_summary(`ptr`: Pointer,`session`: Pointer,`summary`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
 fun uniffi_agent_core_fn_method_ffiagentengine_submit_tool_results(`ptr`: Pointer,`session`: Pointer,`results`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1158,6 +1164,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_agent_core_checksum_method_ffiagentengine_submit_model_turn_failure() != 20769.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_agent_core_checksum_method_ffiagentengine_submit_steer() != 59374.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_agent_core_checksum_method_ffiagentengine_submit_summary() != 17750.toShort()) {
@@ -1635,6 +1644,11 @@ public interface FfiAgentEngineInterface {
     
     fun `submitModelTurnFailure`(`session`: FfiSession, `report`: FfiModelTurnFailureReport)
     
+    /**
+     * Queue one steer. The next built model request appends it once.
+     */
+    fun `submitSteer`(`session`: FfiSession, `steerId`: kotlin.String, `verbatim`: kotlin.String): kotlin.Boolean
+    
     fun `submitSummary`(`session`: FfiSession, `summary`: FfiSummaryResult)
     
     /**
@@ -1888,6 +1902,21 @@ open class FfiAgentEngine: Disposable, AutoCloseable, FfiAgentEngineInterface
 }
     }
     
+    
+
+    
+    /**
+     * Queue one steer. The next built model request appends it once.
+     */override fun `submitSteer`(`session`: FfiSession, `steerId`: kotlin.String, `verbatim`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithPointer {
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_agent_core_fn_method_ffiagentengine_submit_steer(
+        it, FfiConverterTypeFfiSession.lower(`session`),FfiConverterString.lower(`steerId`),FfiConverterString.lower(`verbatim`),_status)
+}
+    }
+    )
+    }
     
 
     override fun `submitSummary`(`session`: FfiSession, `summary`: FfiSummaryResult)
