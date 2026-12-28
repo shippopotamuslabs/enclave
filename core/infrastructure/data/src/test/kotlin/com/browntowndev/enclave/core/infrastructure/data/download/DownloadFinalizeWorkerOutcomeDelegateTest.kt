@@ -15,14 +15,6 @@ import org.junit.jupiter.api.Test
 import java.io.IOException
 import java.net.SocketTimeoutException
 
-/**
- * Pins the bounded failure tokens recorded by
- * [DownloadFinalizeWorkerOutcomeDelegate] (ENC-1187): the recorded
- * context is the only input to the single worker-level
- * `model.finalize` outcome, so these paths must carry the bounded
- * token plus the classified code — never the code alone and never a
- * raw message.
- */
 class DownloadFinalizeWorkerOutcomeDelegateTest {
     private val logger = FakeLoggingPort()
 
