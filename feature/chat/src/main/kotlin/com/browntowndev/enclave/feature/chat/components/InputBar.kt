@@ -25,7 +25,7 @@ import com.browntowndev.enclave.feature.chat.isActiveVoiceInput
 import com.browntowndev.enclave.feature.chat.toSpeechState
 
 @OptIn(ExperimentalMaterial3Api::class)
-// ENC-943 (LongParameterList, 25 params): Compose hoisting: parameters are this composable's state/callback surface; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-943 (LongParameterList, 26 params): Compose hoisting: parameters are this composable's state/callback surface; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 // ENC-943 (UnusedParameter): selectedMode/onModeChange are accepted for call-site compatibility and ignored by this composable variant; grouping rejected: extraction would scatter this cohesive declaration.
 @Suppress("LongParameterList", "UnusedParameter")
 @Composable
@@ -54,6 +54,7 @@ fun InputBar(
     onClearFile: () -> Unit,
     onMicClick: () -> Unit,
     onLiveVoiceClick: () -> Unit = {},
+    pendingSteer: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     var isExpanded by remember { mutableStateOf(false) }
@@ -107,6 +108,7 @@ fun InputBar(
             focusRequester = focusRequester,
             attachmentAction = attachmentAction,
         ),
+        pendingSteer = pendingSteer,
         modifier = modifier,
     )
 }
@@ -153,6 +155,7 @@ private data class InputBarUniversalArgs(
 @Composable
 private fun InputBarUniversal(
     inputBarUniversalArgs: InputBarUniversalArgs,
+    pendingSteer: (@Composable () -> Unit)?,
     modifier: Modifier,
 ) {
     UniversalInputBar(
@@ -166,6 +169,7 @@ private fun InputBarUniversal(
                 onClick = { inputBarUniversalArgs.focusRequester.requestFocus() },
             ),
         attachmentContent = {
+            pendingSteer?.invoke()
             InputBarAttachmentContent(
                 inputBarAttachmentContentArgs = InputBarAttachmentContentArgs(
                     isSpeechIdle = inputBarUniversalArgs.fieldState.isSpeechIdle,

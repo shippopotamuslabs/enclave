@@ -153,7 +153,7 @@ internal fun ChatViewModel.buildUiStateWithoutPendingConfirmation(): Flow<ChatUi
                 pendingSwap = pendingSwap,
             )
         }
-    return combine(baseInputs, seatInputs) { base, pending ->
+    return combine(baseInputs, seatInputs, pendingSteerTextFlow()) { base, pending, steerText ->
         val selectedModelOverrideSelection =
             chatInputCoordinator.selectedModelOverride.value.toAssignmentSelection(base.sheetAssets)
         base.reduceResult.uiState.copy(
@@ -177,6 +177,7 @@ internal fun ChatViewModel.buildUiStateWithoutPendingConfirmation(): Flow<ChatUi
                     )
                 },
             pendingSwapDefaultPrompt = pending.pendingSwap?.toPromptUi(),
+            pendingSteerText = steerText,
         )
     }
 }

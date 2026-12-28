@@ -1,8 +1,10 @@
 package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.chat.SteerPhase
 import com.browntowndev.enclave.domain.model.chat.SteerSubmitResult
 import javax.inject.Inject
+import kotlinx.coroutines.flow.Flow
 
 /** Composer-facing steer slot. A missing live session means the send is a normal turn. */
 open class SteerComposerUseCase
@@ -22,6 +24,16 @@ open class SteerComposerUseCase
                 SteerSubmitResult.RejectedNotActive -> null
                 else -> SteerDuringTurn.KeptDraft
             }
+        }
+
+        open fun observePending(chatId: ChatId): Flow<String?> = registry.observePendingText(chatId)
+
+        /** Retracts the live pending steer. The verbatim comes back only when the retract lands. */
+        open suspend fun retractPending(chatId: ChatId): String? {
+            val session = registry.steerSessionFor(chatId) ?: return null
+            val pending = session.pendingSteer() ?: return null
+            val phase = session.retractSteer(pending.id)
+            return pending.verbatim.takeIf { phase == SteerPhase.RETRACTED }
         }
 
         companion object {

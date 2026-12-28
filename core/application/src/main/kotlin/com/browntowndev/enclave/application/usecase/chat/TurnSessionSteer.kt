@@ -11,6 +11,7 @@ import com.browntowndev.enclave.domain.model.chat.SteerRowText
 import com.browntowndev.enclave.domain.model.chat.SteerSubmitResult
 import com.browntowndev.enclave.domain.model.chat.TurnPhase
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.withLock
 
 internal suspend fun TurnSession.handoffAfter(payload: List<MessageSnapshot>): List<MessageSnapshot> {
@@ -42,9 +43,15 @@ suspend fun TurnSession.submitSteer(text: String): SteerSubmitResult =
     }
 
 /** Retract is allowed only while the steer is pending. Otherwise the phase is unchanged. */
-suspend fun TurnSession.retractSteer(id: SteerId): SteerPhase? = mutex.withLock { hooks.steering.retract(id) }
+suspend fun TurnSession.retractSteer(id: SteerId): SteerPhase? =
+    mutex.withLock {
+        if (fenced) null else hooks.steering.retract(id)
+    }
 
 suspend fun TurnSession.pendingSteer(): SteerRow? = mutex.withLock { hooks.steering.pendingRow() }
+
+/** Verbatim while a steer is pending. Null after consume, retract, or degrade. */
+fun TurnSession.observePendingSteer(): StateFlow<String?> = hooks.steering.pendingText
 
 /** Consumes the pending steer once. The assistant prefix is not edited. */
 suspend fun TurnSession.consumePendingAtBoundary(expectedId: SteerId? = null): ConsumedSteer? =

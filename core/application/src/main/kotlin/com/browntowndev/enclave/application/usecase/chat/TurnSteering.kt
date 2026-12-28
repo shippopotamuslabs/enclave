@@ -15,6 +15,9 @@ import com.browntowndev.enclave.domain.model.chat.SteerRowText
 import com.browntowndev.enclave.domain.model.chat.SteerSubmitResult
 import com.browntowndev.enclave.domain.model.chat.SteeringEnvelope
 import java.util.UUID
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 internal class TurnSteering(
     private val steerPort: TurnSteerPort,
@@ -22,8 +25,15 @@ internal class TurnSteering(
     private val newSteerId: () -> SteerId = { SteerId(UUID.randomUUID().toString()) },
 ) {
     private var slot: SteerRow? = null
+    private val pendingTextState = MutableStateFlow<String?>(null)
+    internal val pendingText: StateFlow<String?> = pendingTextState.asStateFlow()
     private val consumed = mutableListOf<ConsumedSteer>()
     private val handoffs = mutableListOf<DegradedSteerHandoff>()
+
+    private fun publish(next: SteerRow?) {
+        slot = next
+        pendingTextState.value = next?.takeIf { it.phase == SteerPhase.PENDING }?.verbatim
+    }
 
     fun consumedSteers(): List<ConsumedSteer> = consumed.toList()
 
@@ -37,7 +47,7 @@ internal class TurnSteering(
 
     suspend fun adoptPending(assistantMessageId: MessageId) {
         if (slot != null) return
-        slot = steerPort.pending().firstOrNull { it.assistantMessageId == assistantMessageId }
+        publish(steerPort.pending().firstOrNull { it.assistantMessageId == assistantMessageId })
     }
 
     suspend fun submit(
@@ -67,7 +77,7 @@ internal class TurnSteering(
                 SteerSubmitResult.RejectedOccupied(current)
             }
         }
-        slot = row
+        publish(row)
         return SteerSubmitResult.Accepted(row)
     }
 
@@ -79,7 +89,7 @@ internal class TurnSteering(
         if (!steerPort.transition(retracted, SteerPhase.PENDING)) {
             return steerPort.load(id)?.phase
         }
-        slot = retracted
+        publish(retracted)
         return SteerPhase.RETRACTED
     }
 
@@ -88,7 +98,7 @@ internal class TurnSteering(
         if (current.phase != SteerPhase.PENDING) return null
         val placed = current.copy(phase = SteerPhase.CONSUMED, ordinal = transcriptOrdinal)
         if (!steerPort.transition(placed, SteerPhase.PENDING)) return null
-        slot = placed
+        publish(placed)
         val consumedSteer =
             ConsumedSteer(
                 id = placed.id,
@@ -103,7 +113,7 @@ internal class TurnSteering(
     suspend fun degradeIfPending(): DegradedSteerHandoff? {
         val current = slot ?: return null
         val ready = degradeStoredSteer(steerPort, handoff, current) ?: return null
-        slot = current.copy(phase = SteerPhase.DEGRADED_TO_NEXT_TURN)
+        publish(current.copy(phase = SteerPhase.DEGRADED_TO_NEXT_TURN))
         handoffs += ready
         return ready
     }

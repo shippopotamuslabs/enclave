@@ -278,6 +278,8 @@ data class ChatUiState(
     val pendingSwapDefaultPrompt: ChatSwapDefaultPromptUi? = null,
     /** ENC-1073: queued chat-level failure notices for the snackbar host, in arrival order. */
     val pendingNotices: List<ChatNotice> = emptyList(),
+    /** Verbatim of the steer waiting on the active turn. Null once it is consumed, retracted, or degraded. */
+    val pendingSteerText: String? = null,
 ) {
     val codingEnvironmentMenu: CodingEnvironmentMenuUi?
         get() = if (isReadOnly) null else cacSession.codingEnvironmentMenu

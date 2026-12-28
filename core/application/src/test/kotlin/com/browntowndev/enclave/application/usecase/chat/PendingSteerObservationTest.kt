@@ -1,0 +1,193 @@
+package com.browntowndev.enclave.application.usecase.chat
+
+import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
+import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
+import com.browntowndev.enclave.core.testing.FakeChatPort
+import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
+import com.browntowndev.enclave.core.testing.FakeExtractedUrlTracker
+import com.browntowndev.enclave.core.testing.FakeMessagePort
+import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.chat.MessageId
+import com.browntowndev.enclave.domain.model.chat.Mode
+import com.browntowndev.enclave.domain.model.chat.SteerId
+import com.browntowndev.enclave.domain.model.chat.SteerPhase
+import com.browntowndev.enclave.domain.model.chat.SteerRow
+import com.browntowndev.enclave.domain.model.chat.SteerRowText
+import com.browntowndev.enclave.domain.model.chat.SteerSubmitResult
+import com.browntowndev.enclave.domain.model.chat.SteeringEnvelope
+import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.util.SystemClock
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+
+class PendingSteerObservationTest {
+    private val chatId = ChatId("chat")
+    private val assistantMessageId = MessageId("assistant")
+    private val key = ActiveChatTurnKey(chatId, assistantMessageId)
+
+    @Test
+    fun `adopting a stored pending steer publishes its verbatim`() =
+        runTest {
+            val port = MemoryTurnSteerPort()
+            port.insertPending(pendingRow("restored"))
+            val session = started(port)
+            session.start()
+            assertEquals("restored", session.observePendingSteer().value)
+        }
+
+    @Test
+    fun `consume clears the pending verbatim`() =
+        runTest {
+            val session = started(MemoryTurnSteerPort())
+            session.start()
+            val accepted = session.submitSteer("once") as SteerSubmitResult.Accepted
+            assertEquals("once", session.observePendingSteer().value)
+            session.consumePendingAtBoundary()
+            assertNull(session.observePendingSteer().value)
+            assertEquals(accepted.row.id, session.consumedSteers().single().id)
+        }
+
+    @Test
+    fun `retract clears the pending verbatim`() =
+        runTest {
+            val session = started(MemoryTurnSteerPort())
+            session.start()
+            val accepted = session.submitSteer("edit me") as SteerSubmitResult.Accepted
+            assertEquals(SteerPhase.RETRACTED, session.retractSteer(accepted.row.id))
+            assertNull(session.observePendingSteer().value)
+        }
+
+    @Test
+    fun `stop clears the pending verbatim and the handoff is a plain user message`() =
+        runTest {
+            val session = started(MemoryTurnSteerPort())
+            session.start()
+            session.submitSteer("next turn")
+            session.cancel()
+            assertNull(session.observePendingSteer().value)
+            val handoff = session.degradedHandoffs().single()
+            assertEquals("next turn", handoff.plainUserText)
+            assertTrue(handoff.sendImmediately)
+            assertFalse(handoff.plainUserText.contains(SteeringEnvelope.MARKER))
+        }
+
+    @Test
+    fun `the composer sees pending text for the registered chat and retracts it once`() =
+        runTest {
+            val registry = TurnSessionRegistry()
+            val composer = SteerComposerUseCase(registry)
+            val session = started(MemoryTurnSteerPort())
+            val seen = mutableListOf<String?>()
+            val job = backgroundScope.launch { composer.observePending(chatId).collect { seen += it } }
+            runCurrent()
+            registry.register(session)
+            session.start()
+            runCurrent()
+            session.submitSteer("keep the prefix")
+            runCurrent()
+            assertEquals("keep the prefix", seen.last())
+            val other = mutableListOf<String?>()
+            val otherJob = backgroundScope.launch { composer.observePending(ChatId("other")).collect { other += it } }
+            runCurrent()
+            assertTrue(other.all { it == null })
+            assertEquals("keep the prefix", composer.retractPending(chatId))
+            runCurrent()
+            assertNull(seen.last())
+            assertNull(composer.retractPending(chatId))
+            otherJob.cancel()
+            job.cancel()
+        }
+
+    @Test
+    fun `same key eviction switches pending observation to the new session`() =
+        runTest {
+            val registry = TurnSessionRegistry()
+            val composer = SteerComposerUseCase(registry)
+            // Distinct ports: a shared port would make the second session adopt the first row.
+            val first = started(MemoryTurnSteerPort())
+            val second = started(MemoryTurnSteerPort())
+            val seen = mutableListOf<String?>()
+            val job = backgroundScope.launch { composer.observePending(chatId).collect { seen += it } }
+            runCurrent()
+            registry.register(first)
+            first.start()
+            runCurrent()
+            first.submitSteer("first steer")
+            runCurrent()
+            assertEquals("first steer", seen.last())
+            registry.register(second)
+            second.start()
+            runCurrent()
+            second.submitSteer("second steer")
+            runCurrent()
+            assertEquals("second steer", seen.last())
+            job.cancel()
+        }
+
+    @Test
+    fun `retract after eviction acts on the observed session`() =
+        runTest {
+            val registry = TurnSessionRegistry()
+            val composer = SteerComposerUseCase(registry)
+            val first = started(MemoryTurnSteerPort())
+            val second = started(MemoryTurnSteerPort())
+            registry.register(first)
+            first.start()
+            first.submitSteer("first steer")
+            registry.register(second)
+            second.start()
+            second.submitSteer("second steer")
+            assertEquals("second steer", composer.retractPending(chatId))
+            assertEquals(SteerPhase.PENDING, first.pendingSteer()?.phase)
+            assertNull(second.observePendingSteer().value)
+        }
+
+    @Test
+    fun `a fenced session does not retract its steer`() =
+        runTest {
+            val registry = TurnSessionRegistry()
+            val first = started(MemoryTurnSteerPort())
+            val second = started(MemoryTurnSteerPort())
+            first.start()
+            val accepted = first.submitSteer("keep me") as SteerSubmitResult.Accepted
+            registry.register(first)
+            registry.register(second)
+            assertNull(first.retractSteer(accepted.row.id))
+            assertEquals(SteerPhase.PENDING, first.pendingSteer()?.phase)
+        }
+
+    private fun pendingRow(verbatim: String): SteerRow =
+        SteerRow(
+            id = SteerId("steer-$verbatim"),
+            assistantMessageId = assistantMessageId,
+            chatId = chatId,
+            phase = SteerPhase.PENDING,
+            verbatim = verbatim,
+            ordinal = SteerRowText.UNPLACED_ORDINAL,
+        )
+
+    private fun started(steerPort: MemoryTurnSteerPort): TurnSession {
+        val factory =
+            TurnSessionFactory(
+                chatPort = FakeChatPort(),
+                snapshotPort = FakeActiveChatTurnSnapshotPort(),
+                clock = SystemClock(),
+                embeddingEngine = FakeEmbeddingEngine(),
+                messagePort = FakeMessagePort(),
+                extractedUrlTracker = FakeExtractedUrlTracker(),
+            )
+        factory.steerPort = steerPort
+        return factory.start(
+            mode = Mode.DEFAULT,
+            key = key,
+            userMessageId = MessageId("user"),
+            primaryModelType = ModelType.DEFAULT,
+        )
+    }
+}
