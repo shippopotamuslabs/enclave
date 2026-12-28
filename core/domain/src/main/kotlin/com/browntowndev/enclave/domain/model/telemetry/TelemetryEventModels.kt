@@ -1,7 +1,12 @@
 package com.browntowndev.enclave.domain.model.telemetry
 
 import com.browntowndev.enclave.domain.model.error.HttpStatusCodes
+import java.io.IOException
 import java.math.BigDecimal
+import java.net.ConnectException
+import java.net.SocketException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 
 data class InferenceOutcome(
     val eventId: String,
@@ -97,6 +102,37 @@ enum class OperationErrorType(
             }
 
     }
+}
+
+private const val NO_SPACE_LEFT_MARKER = "No space left"
+
+/**
+ * Shared typed network/storage signal mapping (ENC-1184, ex ENC-842): walks
+ * the causal chain (cycle-safe) and returns the first typed signal — timeout,
+ * offline/host/connect/socket, no-space IO — or null when no typed signal is
+ * present. One home so layer classifiers cannot drift; callers supply their
+ * own fallback for the null case.
+ */
+fun typedSignalOperationErrorType(cause: Throwable?): OperationErrorType? {
+    var current = cause
+    val seen = mutableSetOf<Throwable>()
+    while (current != null && seen.add(current)) {
+        val typed =
+            when (current) {
+                is SocketTimeoutException -> OperationErrorType.NETWORK_TIMEOUT
+                is UnknownHostException, is ConnectException, is SocketException -> OperationErrorType.NETWORK_OFFLINE
+                is IOException ->
+                    if (NO_SPACE_LEFT_MARKER in (current.message ?: "")) {
+                        OperationErrorType.INSUFFICIENT_STORAGE
+                    } else {
+                        null
+                    }
+                else -> null
+            }
+        if (typed != null) return typed
+        current = current.cause
+    }
+    return null
 }
 
 /**

@@ -8,7 +8,6 @@ import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -74,7 +73,7 @@ internal class ProviderAssetCoordinatorSupport<A, ID>(
     private val ops: ProviderAssetOps<A, ID>,
 ) where A : ProviderAssetUi<ID> {
     private fun handler(label: ProviderAssetLabel) =
-        errorHandler.coroutineExceptionHandler(label.operation, label.devMessage, label.userMessage, FailureClassification.EXPECTED)
+        errorHandler.settingsCoroutineExceptionHandler(label.operation, label.devMessage, label.userMessage)
 
     fun showSheet(
         state: MutableStateFlow<ProviderAssetTransientState<A>>,

@@ -9,6 +9,7 @@ import com.browntowndev.enclave.domain.model.memory.MemoryCategory
 import com.browntowndev.enclave.domain.model.profile.ProfileAnalysisProgress
 import com.browntowndev.enclave.domain.model.profile.ProfileCostEstimate
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -217,7 +218,43 @@ class ProfileBuilderViewModelTest {
             assertEquals("Failed to prepare corpus", state.errorMessage)
             assertEquals(listOf("profile.corpus.prepare"), errorHandler.handledOperationNames)
             assertEquals(listOf(FailureClassification.EXPECTED), errorHandler.handledClassifications)
-            assertEquals(listOf("corpus boom"), errorHandler.handledMessages)
+            assertEquals(listOf("profile_corpus_prepare_failed"), errorHandler.handledMessages)
+            assertEquals(listOf(OperationErrorType.HTTP_5XX), errorHandler.handledRequests.map { it.errorType })
             assertEquals(listOf("Failed to prepare corpus"), errorHandler.handledUserMessages)
+        }
+
+    @Test
+    fun `startAnalysis failure records bounded error context (ENC-1184)`() =
+        runTest {
+            viewModel.onModelSelected(ApiModelConfigurationId("config-abc").value)
+            analysisPort.startAnalysisFailure = IllegalStateException("start boom")
+
+            viewModel.startAnalysis()
+            advanceUntilIdle()
+
+            val request = errorHandler.handledRequests.single()
+            assertEquals("profile.analysis.start", request.operationName)
+            assertEquals(FailureClassification.EXPECTED, request.classification)
+            assertEquals(OperationErrorType.HTTP_5XX, request.errorType)
+            assertEquals("profile_analysis_start_failed", request.devMessage)
+        }
+
+    @Test
+    fun `saveProfile failure records bounded error context (ENC-1184)`() =
+        runTest {
+            memoriesRepository.seed(
+                listOf(Memory(id = "mem-123", category = MemoryCategory.PSYCH_PROFILE, content = "Old", createdAt = 0L, updatedAt = 0L)),
+            )
+            memoriesRepository.updateFailure = IllegalStateException("save boom")
+            viewModel.onProfileContentEdited("Refined profile content.")
+
+            viewModel.saveProfile()
+            advanceUntilIdle()
+
+            val request = errorHandler.handledRequests.single()
+            assertEquals("profile.save", request.operationName)
+            assertEquals(FailureClassification.EXPECTED, request.classification)
+            assertEquals(OperationErrorType.HTTP_5XX, request.errorType)
+            assertEquals("profile_save_failed", request.devMessage)
         }
 }

@@ -1,7 +1,11 @@
 package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -127,6 +131,21 @@ class SettingsDataControlsDelegateTest {
         }
 
     @Test
+    fun `confirm delete chats failure records concrete error type (ENC-1184 fix)`() =
+        runTest {
+            deleteAllChats.failure = IllegalStateException("db error")
+            val dc = MutableStateFlow(DataControlsTransientState())
+            delegate.onConfirmDeleteAllChats(this, dc)
+            advanceUntilIdle()
+
+            val request = errorHandler.handledRequests.single()
+            assertEquals("settings.data.delete.chats", request.operationName)
+            assertEquals(FailureClassification.EXPECTED, request.classification)
+            assertEquals(OperationErrorType.HTTP_5XX, request.errorType)
+            assertEquals("Failed to delete all chats", request.devMessage)
+        }
+
+    @Test
     fun `confirm delete account handles Result failure`() =
         runTest {
             deleteAccount.result = Result.failure(Exception("purge failed"))
@@ -157,5 +176,19 @@ class SettingsDataControlsDelegateTest {
             assertEquals(listOf("Couldn't delete account"), errorHandler.handledUserMessages)
             assertTrue(errorHandler.handledThrowables.single() is RuntimeException)
             assertEquals("sign-out failed", errorHandler.handledThrowables.single().message)
+        }
+
+    @Test
+    fun `error tracking update throw records bounded error context (ENC-1184)`() =
+        runTest {
+            updateAutomaticErrorTrackingEnabledUseCase.failure = IllegalStateException("prefs boom")
+            delegate.onAutomaticErrorTrackingChange(CoroutineScope(coroutineContext + SupervisorJob()), enabled = true)
+            advanceUntilIdle()
+
+            val request = errorHandler.handledRequests.single()
+            assertEquals("settings.data.errorTracking.update", request.operationName)
+            assertEquals(FailureClassification.EXPECTED, request.classification)
+            assertEquals(OperationErrorType.HTTP_5XX, request.errorType)
+            assertEquals("Failed to update automatic error tracking setting", request.devMessage)
         }
 }

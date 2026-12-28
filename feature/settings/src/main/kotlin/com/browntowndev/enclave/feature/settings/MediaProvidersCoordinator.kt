@@ -23,7 +23,6 @@ import com.browntowndev.enclave.domain.model.config.byokVaultProviderId
 import com.browntowndev.enclave.domain.model.config.mediaModelTypesFor
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ApiProviderModelPolicy
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -247,11 +246,10 @@ internal class MediaProvidersCoordinator
             val credentialAlias = mediaState.value.resolveCredentialAlias(draft)
             if (currentApiKey.value.isBlank() && credentialAlias == null) return
             scope.launch(
-                errorHandler.coroutineExceptionHandler(
+                errorHandler.settingsCoroutineExceptionHandler(
                     "settings.providers.media.modelDetails.fetch",
                     "Failed to fetch fal.ai model details",
                     "Failed to fetch model details",
-                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 val detail =

@@ -300,9 +300,11 @@ private fun nullUsageSpendSummary(period: UsagePeriod): UsageSpendSummary =
 /** Recording [UpdateThemeUseCase] fake (ENC-28). */
 class FakeUpdateThemeUseCase : UpdateThemeUseCase(FakeSettingsPort()) {
     val calls = mutableListOf<AppTheme>()
+    var failure: Throwable? = null
 
     override suspend fun invoke(theme: AppTheme) {
         calls += theme
+        failure?.let { throw it }
     }
 }
 
@@ -345,9 +347,11 @@ class FakeUpdateCustomPromptTextUseCase : UpdateCustomPromptTextUseCase(FakeSett
 /** Recording [UpdateAllowMemoriesUseCase] fake (ENC-28). */
 class FakeUpdateAllowMemoriesUseCase : UpdateAllowMemoriesUseCase(FakeSettingsPort()) {
     val calls = mutableListOf<Boolean>()
+    var failure: Throwable? = null
 
     override suspend fun invoke(allowed: Boolean) {
         calls += allowed
+        failure?.let { throw it }
     }
 }
 
@@ -471,9 +475,11 @@ class FakeUpdateDictationStyleUseCase : UpdateDictationStyleUseCase(FakeSettings
 /** Recording [UpdateAutomaticErrorTrackingEnabledUseCase] fake (ENC-28). */
 class FakeUpdateAutomaticErrorTrackingEnabledUseCase : UpdateAutomaticErrorTrackingEnabledUseCase(FakeSettingsPort()) {
     val calls = mutableListOf<Boolean>()
+    var failure: Throwable? = null
 
     override suspend fun invoke(enabled: Boolean) {
         calls += enabled
+        failure?.let { throw it }
     }
 }
 
@@ -766,6 +772,12 @@ class FakeTestApiProviderConnectionUseCase : TestApiProviderConnectionUseCase(Fa
     val calls = mutableListOf<Args>()
     var result: Result<Unit> = Result.success(Unit)
 
+    /** Returned as [Result.failure], matching the real use case contract (ENC-1184 fix pass). */
+    var failure: Throwable? = null
+
+    /** Thrown directly, for pinning the coordinator launch-handler throw path only. */
+    var throwFailure: Throwable? = null
+
     override suspend fun invoke(
         provider: ApiProvider,
         currentApiKey: String,
@@ -773,7 +785,8 @@ class FakeTestApiProviderConnectionUseCase : TestApiProviderConnectionUseCase(Fa
         baseUrl: String?,
     ): Result<Unit> {
         calls += Args(provider, currentApiKey, credentialAlias, baseUrl)
-        return result
+        throwFailure?.let { throw it }
+        return failure?.let { Result.failure(it) } ?: result
     }
 }
 

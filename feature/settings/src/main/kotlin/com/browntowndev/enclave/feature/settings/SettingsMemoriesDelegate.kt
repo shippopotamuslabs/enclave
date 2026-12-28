@@ -3,7 +3,6 @@ package com.browntowndev.enclave.feature.settings
 import com.browntowndev.enclave.application.usecase.settings.SettingsMemoriesUseCases
 import com.browntowndev.enclave.application.usecase.settings.SettingsPreferencesUseCases
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -69,11 +68,10 @@ internal class SettingsMemoriesDelegate
         ) {
             val draft = memoriesState.value.memoryDraft ?: return
             scope.launch(
-                errorHandler.coroutineExceptionHandler(
+                errorHandler.settingsCoroutineExceptionHandler(
                     "settings.memories.save",
                     "Failed to save memory",
                     "Failed to save memory",
-                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 if (draft.id.isEmpty()) {
@@ -94,11 +92,10 @@ internal class SettingsMemoriesDelegate
             memoryId: String,
         ) {
             scope.launch(
-                errorHandler.coroutineExceptionHandler(
+                errorHandler.settingsCoroutineExceptionHandler(
                     "settings.memories.delete",
                     "Failed to delete memory",
                     "Failed to delete memory",
-                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 memoriesUseCases.deleteMemory(memoryId)
@@ -110,11 +107,10 @@ internal class SettingsMemoriesDelegate
             enabled: Boolean,
         ) {
             scope.launch(
-                errorHandler.coroutineExceptionHandler(
+                errorHandler.settingsCoroutineExceptionHandler(
                     "settings.memories.setting.update",
                     "Failed to update memories setting",
                     "Failed to update setting",
-                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 preferencesUseCases.updateAllowMemories(enabled)
@@ -126,11 +122,10 @@ internal class SettingsMemoriesDelegate
             memories: List<StoredMemory>,
         ) {
             scope.launch(
-                errorHandler.coroutineExceptionHandler(
+                errorHandler.settingsCoroutineExceptionHandler(
                     "settings.memories.delete.all",
                     "Failed to delete all memories",
                     "Failed to delete all memories",
-                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 memories.forEach {

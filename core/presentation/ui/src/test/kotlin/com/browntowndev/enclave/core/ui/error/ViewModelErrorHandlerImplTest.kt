@@ -328,6 +328,59 @@ class ViewModelErrorHandlerImplTest {
             assertEquals(OperationErrorType.SHA256_MISMATCH, telemetryPort.emittedOperationOutcomes.single().errorType)
         }
 
+    @Test
+    fun `coroutineExceptionHandler carries fixed error type onto outcome`() =
+        runTest {
+            val throwable = IllegalArgumentException("bad input")
+
+            errorHandler.errorEvents.test {
+                val handler =
+                    errorHandler.coroutineExceptionHandler(
+                        operationName = "settings.general.theme.update",
+                        devMessage = "Failed to update theme",
+                        userMessage = "Failed to update theme",
+                        classification = FailureClassification.EXPECTED,
+                        errorTypeForCause = { OperationErrorType.VALIDATION_FAILED },
+                    )
+                CoroutineScope(handler).launch { throw throwable }
+                advanceUntilIdle()
+                awaitItem()
+                applicationScope.advanceUntilIdle()
+            }
+
+            val outcome = telemetryPort.emittedOperationOutcomes.single()
+            assertEquals("settings.general.theme.update", outcome.operationName)
+            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(OperationErrorType.VALIDATION_FAILED, outcome.errorType)
+            assertEquals("Failed to update theme", outcome.errorMessage)
+        }
+
+    @Test
+    fun `coroutineExceptionHandler maps cause to error type via mapper`() =
+        runTest {
+            val throwable = java.net.SocketTimeoutException("slow")
+
+            errorHandler.errorEvents.test {
+                val handler =
+                    errorHandler.coroutineExceptionHandler(
+                        operationName = "settings.providers.api.connection.test",
+                        devMessage = "Failed to test API provider connection",
+                        userMessage = "Connection test failed",
+                        classification = FailureClassification.EXPECTED,
+                        errorTypeForCause = { OperationErrorType.NETWORK_TIMEOUT },
+                    )
+                CoroutineScope(handler).launch { throw throwable }
+                advanceUntilIdle()
+                awaitItem()
+                applicationScope.advanceUntilIdle()
+            }
+
+            val outcome = telemetryPort.emittedOperationOutcomes.single()
+            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(OperationErrorType.NETWORK_TIMEOUT, outcome.errorType)
+            assertEquals("Failed to test API provider connection", outcome.errorMessage)
+        }
+
     private fun isCorrelationId(value: String?): Boolean {
         if (value == null) return false
         val alphabet = CorrelationIdGenerator.ALPHABET

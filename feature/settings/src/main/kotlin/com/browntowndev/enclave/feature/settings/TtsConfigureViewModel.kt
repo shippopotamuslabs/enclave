@@ -7,7 +7,6 @@ import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
@@ -115,11 +114,10 @@ internal class TtsConfigureViewModel
                         ?.toDomain()
                     ?: return
             viewModelScope.launch(
-                errorHandler.coroutineExceptionHandler(
+                errorHandler.settingsCoroutineExceptionHandler(
                     "settings.tts.reusableCredential.select",
                     "Failed to select reusable TTS API credential",
                     "",
-                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 val reusableCredential =

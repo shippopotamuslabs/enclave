@@ -20,7 +20,6 @@ import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.util.Clock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -392,11 +391,10 @@ internal class ByokProvidersCoordinator
 
         private fun launchSaveApiCredentials(launchSaveApiCredentialsArgs: LaunchSaveApiCredentialsArgs) {
             launchSaveApiCredentialsArgs.scope.launch(
-                errorHandler.coroutineExceptionHandler(
+                errorHandler.settingsCoroutineExceptionHandler(
                     "settings.providers.api.credentials.save",
                     "Failed to save API credentials",
                     "Failed to save credentials",
-                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 // ENC-1165: the finally clears the in-flight flag on success
@@ -531,11 +529,10 @@ internal class ByokProvidersCoordinator
                 )
 
             scope.launch(
-                errorHandler.coroutineExceptionHandler(
+                errorHandler.settingsCoroutineExceptionHandler(
                     "settings.providers.api.configuration.save",
                     "Failed to save API configuration",
                     "Failed to save configuration",
-                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 apiProviderUseCases
@@ -578,11 +575,10 @@ internal class ByokProvidersCoordinator
 
             apiState.update { it.copy(connectionTestStatus = ApiConnectionTestStatus.TESTING) }
             scope.launch(
-                errorHandler.coroutineExceptionHandler(
+                errorHandler.settingsCoroutineExceptionHandler(
                     "settings.providers.api.connection.test",
                     "Failed to test API provider connection",
                     "Connection test failed",
-                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 val result =

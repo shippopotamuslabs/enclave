@@ -11,6 +11,8 @@ import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -380,6 +382,10 @@ class LiveVoiceProvidersCoordinatorTest {
             assertEquals(draft, state.value.assetDraft)
             assertFalse(succeeded)
             assertTrue(errorHandler.handledOperationNames.contains("settings.providers.liveVoice.save"))
+            val request = errorHandler.handledRequests.single { it.operationName == "settings.providers.liveVoice.save" }
+            assertEquals(FailureClassification.EXPECTED, request.classification)
+            assertEquals(OperationErrorType.HTTP_5XX, request.errorType)
+            assertEquals("Failed to save Live Voice provider", request.devMessage)
         }
 
     @Test

@@ -8,7 +8,6 @@ import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
@@ -113,11 +112,10 @@ internal class MediaConfigureViewModel
             val provider = draft.provider.toDomain()
             val excludeMediaProviderId = draft.id.takeIf { it.isNotEmpty() }?.let { MediaProviderId(it) }
             viewModelScope.launch(
-                errorHandler.coroutineExceptionHandler(
+                errorHandler.settingsCoroutineExceptionHandler(
                     "settings.media.reusableCredential.select",
                     "Failed to select reusable Media API credential",
                     "",
-                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 val reusableCredential =

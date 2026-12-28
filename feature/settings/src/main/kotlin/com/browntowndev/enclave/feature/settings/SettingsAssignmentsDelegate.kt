@@ -9,7 +9,6 @@ import com.browntowndev.enclave.domain.model.config.SetEnabledModelOutcome
 import com.browntowndev.enclave.domain.model.config.SetLocalModelEnabledOutcome
 import com.browntowndev.enclave.domain.model.config.SetProvidedMediaModelEnabledOutcome
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -39,11 +38,10 @@ internal class SettingsAssignmentsDelegate
             target: DefaultModelTarget,
         ) {
             scope.launch(
-                errorHandler.coroutineExceptionHandler(
+                errorHandler.settingsCoroutineExceptionHandler(
                     "settings.model.default.set",
                     "Failed to set default model",
                     "Failed to update default model",
-                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 assignmentUseCases
@@ -145,11 +143,10 @@ internal class SettingsAssignmentsDelegate
             handlerTag: String,
         ) {
             scope.launch(
-                errorHandler.coroutineExceptionHandler(
+                errorHandler.settingsCoroutineExceptionHandler(
                     handlerTag,
                     "Failed to load models",
                     "Couldn't reload the model catalog.",
-                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 val refreshed =
@@ -180,11 +177,10 @@ internal class SettingsAssignmentsDelegate
             enabled: Boolean,
         ) {
             scope.launch(
-                errorHandler.coroutineExceptionHandler(
+                errorHandler.settingsCoroutineExceptionHandler(
                     "settings.enabledModels.toggle",
                     "Failed to update enabled model",
                     "Failed to update enabled model",
-                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 val outcome =
@@ -226,11 +222,10 @@ internal class SettingsAssignmentsDelegate
             enabled: Boolean,
         ) {
             scope.launch(
-                errorHandler.coroutineExceptionHandler(
+                errorHandler.settingsCoroutineExceptionHandler(
                     "settings.enabledModels.byokToggle",
                     "Failed to update enabled model",
                     "Failed to update enabled model",
-                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 val outcome =
@@ -261,11 +256,10 @@ internal class SettingsAssignmentsDelegate
         /** Re-fetches the live Fal catalog for the Media tab (ENC-1158). */
         fun onRetryProvidedMediaCatalog(scope: CoroutineScope) {
             scope.launch(
-                errorHandler.coroutineExceptionHandler(
+                errorHandler.settingsCoroutineExceptionHandler(
                     "settings.enabledModels.mediaRetryCatalog",
                     "Failed to load models",
                     "Couldn't reload the media catalog.",
-                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 assignmentUseCases.observeProvidedMediaCatalog.refresh()
@@ -284,11 +278,10 @@ internal class SettingsAssignmentsDelegate
             enabled: Boolean,
         ) {
             scope.launch(
-                errorHandler.coroutineExceptionHandler(
+                errorHandler.settingsCoroutineExceptionHandler(
                     "settings.enabledModels.mediaToggle",
                     "Failed to update enabled model",
                     "Failed to update enabled model",
-                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 val outcome =
@@ -320,11 +313,10 @@ internal class SettingsAssignmentsDelegate
             enabled: Boolean,
         ) {
             scope.launch(
-                errorHandler.coroutineExceptionHandler(
+                errorHandler.settingsCoroutineExceptionHandler(
                     "settings.enabledModels.localToggle",
                     "Failed to update enabled model",
                     "Failed to update enabled model",
-                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 val outcome =

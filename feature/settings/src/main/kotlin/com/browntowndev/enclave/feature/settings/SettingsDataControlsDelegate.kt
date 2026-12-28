@@ -3,8 +3,6 @@ package com.browntowndev.enclave.feature.settings
 import com.browntowndev.enclave.application.usecase.settings.SettingsDataControlsUseCases
 import com.browntowndev.enclave.application.usecase.settings.SettingsPreferencesUseCases
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.core.ui.error.ViewModelErrorRequest
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -77,11 +75,10 @@ internal class SettingsDataControlsDelegate
             enabled: Boolean,
         ) {
             scope.launch(
-                errorHandler.coroutineExceptionHandler(
+                errorHandler.settingsCoroutineExceptionHandler(
                     "settings.data.errorTracking.update",
                     "Failed to update automatic error tracking setting",
                     "Failed to update setting",
-                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 preferencesUseCases.updateAutomaticErrorTrackingEnabled(enabled)
@@ -95,14 +92,11 @@ internal class SettingsDataControlsDelegate
             throwable: Throwable,
             dataControlsState: MutableStateFlow<DataControlsTransientState>,
         ) {
-            errorHandler.handleError(
-                ViewModelErrorRequest(
-                    operationName = operationName,
-                    classification = FailureClassification.EXPECTED,
-                    userMessage = userMessage,
-                    cause = throwable,
-                    devMessage = devMessage,
-                ),
+            errorHandler.handleSettingsFailure(
+                operationName = operationName,
+                userMessage = userMessage,
+                cause = throwable,
+                devMessage = devMessage,
             )
             dataControlsState.update {
                 DataControlsTransientState(

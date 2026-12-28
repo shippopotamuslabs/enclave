@@ -11,7 +11,7 @@ import com.browntowndev.enclave.core.ui.error.ViewModelOperationNames
 import com.browntowndev.enclave.domain.model.settings.AppTheme
 import com.browntowndev.enclave.domain.model.settings.DictationStyle
 import com.browntowndev.enclave.domain.model.settings.TranscriptionMode
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -47,11 +47,10 @@ internal class SettingsGeneralDelegate
             theme: AppTheme,
         ) {
             scope.launch(
-                errorHandler.coroutineExceptionHandler(
+                errorHandler.settingsCoroutineExceptionHandler(
                     "settings.general.theme.update",
                     "Failed to update theme",
                     "Failed to update theme",
-                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 preferencesUseCases.updateTheme(theme)
@@ -63,11 +62,10 @@ internal class SettingsGeneralDelegate
             enabled: Boolean,
         ) {
             scope.launch(
-                errorHandler.coroutineExceptionHandler(
+                errorHandler.settingsCoroutineExceptionHandler(
                     "settings.general.haptics.update",
                     "Failed to update haptic response setting",
                     "Failed to update setting",
-                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 preferencesUseCases.updateHapticResponse(enabled)
@@ -79,11 +77,10 @@ internal class SettingsGeneralDelegate
             enabled: Boolean,
         ) {
             scope.launch(
-                errorHandler.coroutineExceptionHandler(
+                errorHandler.settingsCoroutineExceptionHandler(
                     "settings.general.backgroundInference.update",
                     "Failed to update background inference setting",
                     "Failed to update setting",
-                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 preferencesUseCases.updateBackgroundInferenceEnabled(enabled)
@@ -98,11 +95,10 @@ internal class SettingsGeneralDelegate
             // precedent); signed-out selection stays on the local path.
             if (mode == TranscriptionMode.CLOUD && authUseCases.getAuthState().value !is AuthState.Authenticated) return
             scope.launch(
-                errorHandler.coroutineExceptionHandler(
+                errorHandler.settingsCoroutineExceptionHandler(
                     "settings.general.transcriptionMode.update",
                     "Failed to update transcription mode",
                     "Failed to update setting",
-                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 preferencesUseCases.updateTranscriptionMode(mode)
@@ -114,11 +110,10 @@ internal class SettingsGeneralDelegate
             style: DictationStyle,
         ) {
             scope.launch(
-                errorHandler.coroutineExceptionHandler(
+                errorHandler.settingsCoroutineExceptionHandler(
                     "settings.general.dictationStyle.update",
                     "Failed to update dictation style",
                     "Failed to update setting",
-                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 preferencesUseCases.updateDictationStyle(style)
@@ -135,11 +130,11 @@ internal class SettingsGeneralDelegate
             vaultReauthSheet: MutableStateFlow<VaultReauthSheetState>,
         ) {
             scope.launch(
-                errorHandler.coroutineExceptionHandler(
+                errorHandler.settingsCoroutineExceptionHandler(
                     ViewModelOperationNames.AUTH_GOOGLE_SIGNIN,
                     "Failed to sign in with Google",
                     "Failed to sign in",
-                    classification = FailureClassification.EXPECTED,
+                    errorTypeForCause = { OperationErrorType.AUTH_UNAUTHENTICATED },
                 ),
             ) {
                 authUseCases.loginWithGoogle().getOrThrow()
@@ -154,11 +149,11 @@ internal class SettingsGeneralDelegate
 
         fun onLogout(scope: CoroutineScope) {
             scope.launch(
-                errorHandler.coroutineExceptionHandler(
+                errorHandler.settingsCoroutineExceptionHandler(
                     "auth.signout",
                     "Failed to sign out",
                     "Failed to sign out",
-                    classification = FailureClassification.EXPECTED,
+                    errorTypeForCause = { OperationErrorType.AUTH_UNAUTHENTICATED },
                 ),
             ) {
                 authUseCases.logout().getOrThrow()
@@ -186,11 +181,10 @@ internal class SettingsGeneralDelegate
                     ?: VaultReauthSheetState.EnterPassword(isUnlocking = true)
             }
             scope.launch(
-                errorHandler.coroutineExceptionHandler(
+                errorHandler.settingsCoroutineExceptionHandler(
                     "vault.reconcile",
                     "Failed to reconcile vault from settings",
                     "Failed to reconcile vault",
-                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 when (val result = vaultReconciler.reconcile(password, dekAlreadyCached = false)) {
@@ -234,11 +228,10 @@ internal class SettingsGeneralDelegate
                 }
 
             scope.launch(
-                errorHandler.coroutineExceptionHandler(
+                errorHandler.settingsCoroutineExceptionHandler(
                     ViewModelOperationNames.VAULT_CLOUD_ADOPT,
                     "Failed to adopt cloud vault",
                     "Failed to replace local data",
-                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 when (val result = vaultReconciler.confirmAdoption(payload)) {
@@ -269,11 +262,10 @@ internal class SettingsGeneralDelegate
 
         fun onRetrySyncAndIndexing(scope: CoroutineScope) {
             scope.launch(
-                errorHandler.coroutineExceptionHandler(
+                errorHandler.settingsCoroutineExceptionHandler(
                     "settings.sync.retry",
                     "Failed to retry sync and indexing",
                     "Failed to retry sync",
-                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 vaultReconciler.retrySyncAndIndexing()
@@ -313,11 +305,10 @@ internal class SettingsGeneralDelegate
             enabled: Boolean,
         ) {
             scope.launch(
-                errorHandler.coroutineExceptionHandler(
+                errorHandler.settingsCoroutineExceptionHandler(
                     "settings.general.customization.update",
                     "Failed to update customization setting",
                     "Failed to update setting",
-                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 preferencesUseCases.updateCustomizationEnabled(enabled)
@@ -329,11 +320,10 @@ internal class SettingsGeneralDelegate
             option: SystemPromptOptionUi,
         ) {
             scope.launch(
-                errorHandler.coroutineExceptionHandler(
+                errorHandler.settingsCoroutineExceptionHandler(
                     "settings.general.prompt.option.update",
                     "Failed to update prompt option",
                     "Failed to update setting",
-                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 preferencesUseCases.updateSelectedPromptOption(option.toDomain())
@@ -345,11 +335,10 @@ internal class SettingsGeneralDelegate
             text: String,
         ) {
             scope.launch(
-                errorHandler.coroutineExceptionHandler(
+                errorHandler.settingsCoroutineExceptionHandler(
                     "settings.general.customPrompt.update",
                     "Failed to update custom prompt",
                     "Failed to update setting",
-                    classification = FailureClassification.EXPECTED,
                 ),
             ) {
                 preferencesUseCases.updateCustomPromptText(text)

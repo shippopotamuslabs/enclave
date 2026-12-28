@@ -48,6 +48,8 @@ class FakeFetchApiProviderModelDetailUseCase(
 
     val calls = mutableListOf<Call>()
 
+    var failure: Throwable? = null
+
     override suspend fun invoke(
         provider: ApiProvider,
         modelId: String,
@@ -56,6 +58,7 @@ class FakeFetchApiProviderModelDetailUseCase(
         baseUrl: String?,
     ): DiscoveredApiModel? {
         calls += Call(provider, modelId, currentApiKey, credentialAlias, baseUrl)
+        failure?.let { throw it }
         return detail
     }
 }
