@@ -15,6 +15,8 @@ import com.browntowndev.enclave.domain.model.download.FileStatus
 import com.browntowndev.enclave.domain.model.download.ModelScanResult
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -238,7 +240,12 @@ class DownloadViewModelActionsTest {
 
             assertEquals(listOf("Initialization failed"), orchestrator.setErrorCalls)
             assertEquals(1, errorHandler.handledRequests.size)
-            assertEquals("Initialization failed", errorHandler.handledRequests.single().userMessage)
+            val request = errorHandler.handledRequests.single()
+            assertEquals("model.download.init", request.operationName)
+            assertEquals(FailureClassification.EXPECTED, request.classification)
+            assertEquals(OperationErrorType.HTTP_5XX, request.errorType)
+            assertEquals("App initialization failed", request.devMessage)
+            assertEquals("Initialization failed", request.userMessage)
         }
 
     @Test
