@@ -28,7 +28,6 @@ android {
 }
 
 dependencies {
-    api(project(":core:infrastructure:logging"))
     api(project(":core:crash-boundary"))
     api(project(":core:support:debuglog"))
     implementation(project(":core:infrastructure:toolsearch"))

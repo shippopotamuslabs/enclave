@@ -20,7 +20,6 @@ import com.browntowndev.enclave.application.usecase.studio.ShareStudioMediaUseCa
 import com.browntowndev.enclave.application.usecase.studio.StudioGenerationSession
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeShareMediaPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
@@ -196,7 +195,7 @@ class MultimodalViewModelTest {
             StudioGenerationCoordinator(
                 StudioGenerationSession(studioRepository, dispatcher),
                 errorHandler,
-                OperationOutcomeEmitter(telemetry = FakeTelemetry(), clock = SystemClock(), loggingPort = FakeLoggingPort()),
+                OperationOutcomeEmitter(telemetry = FakeTelemetry(), clock = SystemClock()),
             )
         albumSelectionCoordinator =
             StudioAlbumSelectionCoordinator(

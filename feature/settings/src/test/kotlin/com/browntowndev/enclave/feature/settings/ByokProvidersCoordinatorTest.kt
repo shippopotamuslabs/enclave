@@ -9,7 +9,6 @@ import com.browntowndev.enclave.application.usecase.settings.ApiProviderDraftSav
 import com.browntowndev.enclave.application.usecase.settings.ModelDeletionTarget
 import com.browntowndev.enclave.application.usecase.settings.PreparedModelDeletion
 import com.browntowndev.enclave.core.testing.FakeCrashBoundary
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
@@ -69,7 +68,7 @@ class ByokProvidersCoordinatorTest {
                 deletionHelper = deletionHelper,
                 apiModelAssetUiMapper = ApiModelAssetUiMapper(),
                 errorHandler = errorHandler,
-                operationOutcomeEmitter = OperationOutcomeEmitter(telemetry = telemetry, clock = SystemClock(), loggingPort = FakeLoggingPort()),
+                operationOutcomeEmitter = OperationOutcomeEmitter(telemetry = telemetry, clock = SystemClock()),
                 clock =
                     com.browntowndev.enclave.domain.util
                         .SystemClock(),
@@ -531,14 +530,13 @@ class ByokProvidersCoordinatorTest {
                     apiModelAssetUiMapper = ApiModelAssetUiMapper(),
                     errorHandler =
                         ViewModelErrorHandlerImpl(
-                            loggingPort = FakeLoggingPort(),
                             crashBoundary = FakeCrashBoundary(),
                             clock = SystemClock(),
-                            operationOutcomeEmitter = OperationOutcomeEmitter(telemetry = telemetry, clock = SystemClock(), loggingPort = FakeLoggingPort()),
+                            operationOutcomeEmitter = OperationOutcomeEmitter(telemetry = telemetry, clock = SystemClock()),
                             applicationScope = appScope,
                         ),
                     operationOutcomeEmitter =
-                        OperationOutcomeEmitter(telemetry = telemetry, clock = SystemClock(), loggingPort = FakeLoggingPort()),
+                        OperationOutcomeEmitter(telemetry = telemetry, clock = SystemClock()),
                     clock = SystemClock(),
                     enrollByokVaultCredentialUseCase = FakeEnrollByokVaultCredentialUseCase(),
                     deleteByokVaultCredentialUseCase = FakeDeleteByokVaultCredentialUseCase(),
@@ -575,14 +573,13 @@ class ByokProvidersCoordinatorTest {
                     apiModelAssetUiMapper = ApiModelAssetUiMapper(),
                     errorHandler =
                         ViewModelErrorHandlerImpl(
-                            loggingPort = FakeLoggingPort(),
                             crashBoundary = FakeCrashBoundary(),
                             clock = SystemClock(),
-                            operationOutcomeEmitter = OperationOutcomeEmitter(telemetry = telemetry, clock = SystemClock(), loggingPort = FakeLoggingPort()),
+                            operationOutcomeEmitter = OperationOutcomeEmitter(telemetry = telemetry, clock = SystemClock()),
                             applicationScope = appScope,
                         ),
                     operationOutcomeEmitter =
-                        OperationOutcomeEmitter(telemetry = telemetry, clock = SystemClock(), loggingPort = FakeLoggingPort()),
+                        OperationOutcomeEmitter(telemetry = telemetry, clock = SystemClock()),
                     clock = SystemClock(),
                     enrollByokVaultCredentialUseCase = FakeEnrollByokVaultCredentialUseCase(),
                     deleteByokVaultCredentialUseCase = FakeDeleteByokVaultCredentialUseCase(),
@@ -618,14 +615,13 @@ class ByokProvidersCoordinatorTest {
                 apiModelAssetUiMapper = ApiModelAssetUiMapper(),
                 errorHandler =
                     ViewModelErrorHandlerImpl(
-                        loggingPort = FakeLoggingPort(),
                         crashBoundary = FakeCrashBoundary(),
                         clock = SystemClock(),
-                        operationOutcomeEmitter = OperationOutcomeEmitter(telemetry = telemetry, clock = SystemClock(), loggingPort = FakeLoggingPort()),
+                        operationOutcomeEmitter = OperationOutcomeEmitter(telemetry = telemetry, clock = SystemClock()),
                         applicationScope = appScope,
                     ),
                 operationOutcomeEmitter =
-                    OperationOutcomeEmitter(telemetry = telemetry, clock = SystemClock(), loggingPort = FakeLoggingPort()),
+                    OperationOutcomeEmitter(telemetry = telemetry, clock = SystemClock()),
                 clock = SystemClock(),
                 enrollByokVaultCredentialUseCase = FakeEnrollByokVaultCredentialUseCase(),
                 deleteByokVaultCredentialUseCase = FakeDeleteByokVaultCredentialUseCase(),

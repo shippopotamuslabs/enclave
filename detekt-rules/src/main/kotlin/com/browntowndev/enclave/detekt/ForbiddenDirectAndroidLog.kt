@@ -26,7 +26,7 @@ class ForbiddenDirectAndroidLog(config: Config) : Rule(config) {
             severity = Severity.CodeSmell,
             description =
                 "Direct android.util.Log calls belong only inside the allowlisted " +
-                    "boundary adapters (DebugLog and the temporary Slice 1 allowlist).",
+                    "boundary adapter (DebugLog).",
             debt = Debt.FIVE_MINS,
         )
 
@@ -44,7 +44,7 @@ class ForbiddenDirectAndroidLog(config: Config) : Rule(config) {
                 CodeSmell(
                     issue,
                     Entity.from(importDirective),
-                    "Main source outside the allowlist must not import `$imported`. Log through DebugLog or LoggingPort instead. See contracts/TELEMETRY_POLICY.md.",
+                    "Main source outside the allowlist must not import `$imported`. Log through DebugLog instead. See contracts/TELEMETRY_POLICY.md.",
                 ),
             )
         }
@@ -79,7 +79,7 @@ class ForbiddenDirectAndroidLog(config: Config) : Rule(config) {
             CodeSmell(
                 issue,
                 Entity.from(expression),
-                "Main source outside the allowlist must not call `$callee`. Log through DebugLog or LoggingPort instead. See contracts/TELEMETRY_POLICY.md.",
+                "Main source outside the allowlist must not call `$callee`. Log through DebugLog instead. See contracts/TELEMETRY_POLICY.md.",
             ),
         )
     }

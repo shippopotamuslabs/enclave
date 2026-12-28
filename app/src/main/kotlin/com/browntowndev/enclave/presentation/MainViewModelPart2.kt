@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.presentation
 
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.core.ui.component.vault.VaultAuthUiState
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import kotlinx.coroutines.flow.update
@@ -24,7 +25,7 @@ fun MainViewModel.unlockVault(
             classification = FailureClassification.EXPECTED,
         ),
     ) {
-        loggingPort.debug(MainViewModel.TAG, "unlockVault: Attempting unlock")
+        DebugLog.d(MainViewModel.TAG, "unlockVault: Attempting unlock")
         setVaultUnlocking()
 
         try {
@@ -43,7 +44,7 @@ fun MainViewModel.unlockVault(
                 }
             if (!unlocked) return@launch
 
-            loggingPort.debug(MainViewModel.TAG, "unlockVault: Vault unlocked successfully")
+            DebugLog.d(MainViewModel.TAG, "unlockVault: Vault unlocked successfully")
             finishPasswordUnlock(password, enableBiometric)
         } finally {
             clearVaultUnlockingAfterPasswordFailure()
@@ -77,10 +78,10 @@ private suspend fun MainViewModel.createNewVault(
     saltBase64: String,
     verificationCiphertext: String?,
 ): Boolean {
-    loggingPort.info(MainViewModel.TAG, "unlockVault: No wrapped DEK found, creating new vault")
+    DebugLog.i(MainViewModel.TAG, "unlockVault: No wrapped DEK found, creating new vault")
     val createResult = createVaultUseCase(password, salt)
     if (createResult.isFailure) {
-        loggingPort.error(MainViewModel.TAG, "unlockVault: Failed to create vault", createResult.exceptionOrNull())
+        DebugLog.e(MainViewModel.TAG, "unlockVault: Failed to create vault", createResult.exceptionOrNull())
         mutableStartupStateFlow().update {
             if (it is AppStartupState.Ready) it.copy(vaultErrorMessage = "Failed to initialize vault") else it
         }
@@ -111,7 +112,7 @@ private suspend fun MainViewModel.unlockExistingVault(
             vaultSession.saltIterations(saltBase64),
         )
     if (unlockResult.isFailure) {
-        loggingPort.error(MainViewModel.TAG, "unlockVault: Wrong password (DEK unwrap failed)", unlockResult.exceptionOrNull())
+        DebugLog.e(MainViewModel.TAG, "unlockVault: Wrong password (DEK unwrap failed)", unlockResult.exceptionOrNull())
         mutableStartupStateFlow().update {
             if (it is AppStartupState.Ready) it.copy(vaultErrorMessage = "Incorrect Vault Password") else it
         }
@@ -144,7 +145,7 @@ private suspend fun MainViewModel.finishPasswordUnlock(
     val readyAfterReconcile = startupState.value as? AppStartupState.Ready
     val requestBiometricEnrollment = vaultSession.shouldRequestBiometricEnrollment(enableBiometric)
     if (requestBiometricEnrollment) {
-        loggingPort.debug(MainViewModel.TAG, "unlockVault: Biometric opt-in detected, requesting enrollment")
+        DebugLog.d(MainViewModel.TAG, "unlockVault: Biometric opt-in detected, requesting enrollment")
         if (readyAfterReconcile?.pendingVaultReconciliation == null) {
             initializeModelsIfNeeded()
         }
@@ -176,7 +177,7 @@ private suspend fun MainViewModel.finishPasswordUnlock(
 
 private fun MainViewModel.verifyMagicOrFail(verificationCiphertext: String?): Boolean {
     if (vaultSession.verifyMagic(verificationCiphertext)) return true
-    loggingPort.error(MainViewModel.TAG, "verifyMagicOrFail: Verification mismatch — DEK does not decrypt magic string")
+    DebugLog.e(MainViewModel.TAG, "verifyMagicOrFail: Verification mismatch — DEK does not decrypt magic string")
     vaultSession.clearCachedKey()
     mutableStartupStateFlow().update {
         if (it is AppStartupState.Ready) it.copy(vaultErrorMessage = "Incorrect Vault Password") else it

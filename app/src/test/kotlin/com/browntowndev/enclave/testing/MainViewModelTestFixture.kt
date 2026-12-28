@@ -56,7 +56,6 @@ class MainViewModelTestFixture {
     val adoptCloudVaultUseCase = FakeAdoptCloudVaultUseCase(events)
     val bootstrapCloudVaultFromLocalUseCase = FakeBootstrapCloudVaultFromLocalUseCase(events)
     val startCloudSyncListeningUseCase = FakeStartCloudSyncListeningUseCase(events)
-    val loggingPort = FakeLoggingPort()
     val errorHandler = FakeViewModelErrorHandler()
     val syncOrchestrator = FakeSyncOrchestrator()
     val settingsPort = FakeSettingsPort()
@@ -137,7 +136,6 @@ class MainViewModelTestFixture {
                     storeBiometricDekUseCase = StoreBiometricDekUseCase(cipherPort),
                     decryptBiometricDekUseCase = DecryptBiometricDekUseCase(cipherPort),
                 ),
-            loggingPort = loggingPort,
             errorHandler = errorHandler,
         )
     }

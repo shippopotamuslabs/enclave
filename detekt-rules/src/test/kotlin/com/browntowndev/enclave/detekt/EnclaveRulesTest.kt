@@ -137,15 +137,15 @@ class EnclaveRulesTest {
     }
 
     @Test
-    fun domainLogging_flagsLoggingPortImportInDomainMain() {
+    fun domainLogging_flagsDebugLogImportInDomainMain() {
         val dir = Files.createTempDirectory("enclave-detekt")
         val file = dir.resolve("core/domain/src/main/kotlin/SecretLogger.kt")
         Files.createDirectories(file.parent)
         Files.writeString(
             file,
             """
-            import com.browntowndev.enclave.core.logging.LoggingPort
-            class SecretLogger(private val loggingPort: LoggingPort)
+            import com.browntowndev.enclave.core.support.debuglog.DebugLog
+            class SecretLogger(private val debugLog: DebugLog)
             """.trimIndent(),
         )
         val ktFile = KtCompiler().compile(file.parent, file)
@@ -155,15 +155,15 @@ class EnclaveRulesTest {
     }
 
     @Test
-    fun domainLogging_allowsLoggingPortOutsideDomainMain() {
+    fun domainLogging_allowsDebugLogOutsideDomainMain() {
         val dir = Files.createTempDirectory("enclave-detekt")
         val file = dir.resolve("feature/chat/src/main/kotlin/ChatLogger.kt")
         Files.createDirectories(file.parent)
         Files.writeString(
             file,
             """
-            import com.browntowndev.enclave.core.logging.LoggingPort
-            class ChatLogger(private val loggingPort: LoggingPort)
+            import com.browntowndev.enclave.core.support.debuglog.DebugLog
+            class ChatLogger(private val debugLog: DebugLog)
             """.trimIndent(),
         )
         val ktFile = KtCompiler().compile(file.parent, file)
@@ -523,34 +523,6 @@ class EnclaveRulesTest {
         assertEquals(1, rule.findings.size)
     }
 
-    @Test
-    fun portInViewModel_allowsExemptLocalLoggingPort() {
-        val ktFile =
-            compileSnippet(
-                "app/src/main/kotlin/TelemetryLoggingAdapter.kt",
-                """
-                class TelemetryLoggingAdapter(private val localLoggingPort: LocalLoggingPort)
-                """.trimIndent(),
-            )
-        val rule = ForbiddenPortInViewModel(Config.empty)
-        rule.visitFile(ktFile)
-        assertTrue(rule.findings.isEmpty())
-    }
-
-    @Test
-    fun portInViewModel_allowsExemptLoggingPort() {
-        val ktFile =
-            compileSnippet(
-                "feature/chat/src/main/kotlin/ChatViewModel.kt",
-                """
-                class ChatViewModel(private val loggingPort: LoggingPort)
-                """.trimIndent(),
-            )
-        val rule = ForbiddenPortInViewModel(Config.empty)
-        rule.visitFile(ktFile)
-        assertTrue(rule.findings.isEmpty())
-    }
-
     // ---- ENC-776: ForbiddenNonNullAssertion ----
 
     private fun nonNullAssertionFindings(
@@ -791,14 +763,14 @@ class EnclaveRulesTest {
     }
 
     @Test
-    fun directAndroidLog_allowsLoggingPortInMainSource() {
+    fun directAndroidLog_allowsDebugLogInMainSource() {
         val findings =
             directAndroidLogFindings(
                 "core/infrastructure/data/src/main/kotlin/Probe.kt",
                 """
-                import com.browntowndev.enclave.core.logging.LoggingPort
-                class Probe(private val loggingPort: LoggingPort) {
-                    fun f() { loggingPort.debug("Tag", "hello") }
+                import com.browntowndev.enclave.core.support.debuglog.DebugLog
+                class Probe {
+                    fun f() { DebugLog.d("Tag", "hello") }
                 }
                 """.trimIndent(),
             )
@@ -819,30 +791,16 @@ class EnclaveRulesTest {
     }
 
     @Test
-    fun directAndroidLog_allowsAndroidLoggingAdapter() {
-        val findings =
-            directAndroidLogFindings(
-                "core/infrastructure/inference/src/main/kotlin/com/browntowndev/enclave/core/" +
-                    "infrastructure/inference/AndroidLoggingAdapter.kt",
-                """
-                import android.util.Log
-                fun f() { Log.d("Tag", "hello") }
-                """.trimIndent(),
-            )
-        assertEquals(0, findings)
-    }
-
-    @Test
-    fun directAndroidLog_allowsGlobalErrorHandler() {
+    fun directAndroidLog_flagsFormerAllowlistSite() {
         val findings =
             directAndroidLogFindings(
                 "core/presentation/ui/src/main/kotlin/com/browntowndev/enclave/core/ui/error/GlobalErrorHandler.kt",
                 """
                 import android.util.Log
-                fun f(e: Exception) { Log.e("Tag", "hello", e) }
+                fun f() { Log.d("Tag", "hello") }
                 """.trimIndent(),
             )
-        assertEquals(0, findings)
+        assertTrue(findings > 0)
     }
 
     @Test
@@ -1353,37 +1311,28 @@ class EnclaveRulesTest {
     }
 
     @Test
-    fun directAndroidLog_allowsLoggingPortCallInMain() {
+    fun directAndroidLog_allowsDebugLogCallInMain() {
         val findings =
             directAndroidLogFindings(
                 "feature/chat/src/main/kotlin/Probe.kt",
                 """
-                fun f(loggingPort: LoggingPort) { loggingPort.error("Probe", "hello") }
+                fun f() { DebugLog.e("Probe", "hello") }
                 """.trimIndent(),
             )
         assertEquals(0, findings)
     }
 
     @Test
-    fun directAndroidLog_allowsAllowlistedAdapterFiles() {
-        val adapterFindings =
+    fun directAndroidLog_allowsOnlyDebugLogSinkFile() {
+        val findings =
             directAndroidLogFindings(
-                "core/infrastructure/inference/src/main/kotlin/com/browntowndev/enclave/core/infrastructure/inference/AndroidLoggingAdapter.kt",
+                "core/support/debuglog/src/main/kotlin/com/browntowndev/enclave/core/support/debuglog/DebugLog.kt",
                 """
                 import android.util.Log
                 fun f() { Log.e("Probe", "hello") }
                 """.trimIndent(),
             )
-        assertEquals(0, adapterFindings)
-        val handlerFindings =
-            directAndroidLogFindings(
-                "core/presentation/ui/src/main/kotlin/com/browntowndev/enclave/core/ui/error/GlobalErrorHandler.kt",
-                """
-                import android.util.Log
-                fun f() { Log.e("Probe", "hello") }
-                """.trimIndent(),
-            )
-        assertEquals(0, handlerFindings)
+        assertEquals(0, findings)
     }
 
     @Test
@@ -1440,15 +1389,14 @@ class EnclaveRulesTest {
     }
 
     @Test
-    fun portInViewModel_allowsExemptPortInjectProperty() {
+    fun portInViewModel_allowsExemptOrchestratorInjectProperty() {
         val findings =
             portInViewModelFindings(
                 "feature/chat/src/main/kotlin/ChatViewModel.kt",
                 """
                 import javax.inject.Inject
                 class ChatViewModel {
-                    @Inject lateinit var loggingPort: LoggingPort
-                    @Inject lateinit var localLoggingPort: LocalLoggingPort
+                    @Inject lateinit var orchestrator: ModelDownloadOrchestratorPort
                 }
                 """.trimIndent(),
             )
@@ -1473,15 +1421,15 @@ class EnclaveRulesTest {
     // ---- ENC-781 ForbiddenDomainLogging: application scope ----
 
     @Test
-    fun domainLogging_flagsLoggingPortInApplicationMain() {
+    fun domainLogging_flagsDebugLogInApplicationMain() {
         val findings =
             run {
                 val ktFile =
                     compileSnippet(
                         "core/application/src/main/kotlin/SecretLogger.kt",
                         """
-                        import com.browntowndev.enclave.core.logging.LoggingPort
-                        class SecretLogger(private val loggingPort: LoggingPort)
+                        import com.browntowndev.enclave.core.support.debuglog.DebugLog
+                        class SecretLogger(private val debugLog: DebugLog)
                         """.trimIndent(),
                     )
                 val rule = ForbiddenDomainLogging(Config.empty)

@@ -37,7 +37,6 @@ tasks.withType<Test>().configureEach {
 
 dependencies {
     implementation(project(":core:domain"))
-    testImplementation(project(":core:infrastructure:logging"))
     implementation("org.jetbrains.kotlin:kotlin-stdlib")
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.core)

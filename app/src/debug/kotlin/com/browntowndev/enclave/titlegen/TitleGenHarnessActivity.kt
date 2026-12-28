@@ -8,7 +8,7 @@ import com.browntowndev.enclave.application.port.repository.UtilityModelFilePort
 import com.browntowndev.enclave.application.port.repository.UtilityModelPort
 import com.browntowndev.enclave.core.infrastructure.inference.titlegen.TitleGenHarnessDiagnostics
 import com.browntowndev.enclave.core.infrastructure.inference.titlegen.TitleGenHarnessSeed
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
@@ -34,9 +34,6 @@ class TitleGenHarnessActivity : ComponentActivity() {
     @Inject
     lateinit var utilityModelRepository: UtilityModelPort
 
-    @Inject
-    lateinit var loggingPort: LoggingPort
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val prompt = intent.getStringExtra(EXTRA_PROMPT) ?: DEFAULT_PROMPT
@@ -44,7 +41,7 @@ class TitleGenHarnessActivity : ComponentActivity() {
             runBlocking(Dispatchers.IO) {
                 TitleGenHarnessSeed.ensureRegistry(utilityModelRepository)
                 TitleGenHarnessSeed.ensureAssets(applicationContext)
-                loggingPort.info(TitleGenHarnessDiagnostics.LOG_TAG, "Registry seeded; staged assets copied if needed")
+                DebugLog.i(TitleGenHarnessDiagnostics.LOG_TAG, "Registry seeded; staged assets copied if needed")
                 val report =
                     TitleGenHarnessDiagnostics.run(
                         context = applicationContext,
@@ -53,7 +50,7 @@ class TitleGenHarnessActivity : ComponentActivity() {
                         portGenerateTitle = { userPrompt -> titleGenerator.generateTitle(userPrompt) },
                     )
                 report.toLogString().lines().forEach { line ->
-                    loggingPort.info(TitleGenHarnessDiagnostics.LOG_TAG, line)
+                    DebugLog.i(TitleGenHarnessDiagnostics.LOG_TAG, line)
                 }
                 if (report.sanitizedTitle != null) 0 else 1
             }

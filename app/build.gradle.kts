@@ -57,6 +57,7 @@ android {
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
+            isReturnDefaultValues = true
         }
     }
 
@@ -194,7 +195,7 @@ tasks.matching { it.name.startsWith("connected") && it.name.endsWith("AndroidTes
 }
 
 dependencies {
-    implementation(project(":core:infrastructure:logging"))
+    implementation(project(":core:support:debuglog"))
     // llama-android / local-image-gen-android native libraries are
     // depended on only by :core:infrastructure:inference; their .so
     // files reach the APK transitively through that module.

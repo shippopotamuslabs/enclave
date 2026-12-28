@@ -17,7 +17,6 @@ import com.browntowndev.enclave.application.usecase.media.PublishTtsPlaybackStat
 import com.browntowndev.enclave.application.usecase.media.RemoveTtsPlaybackRequestUseCase
 import com.browntowndev.enclave.application.usecase.media.ResolveTtsPlaybackRequestUseCase
 import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -64,7 +63,6 @@ class TtsPlaybackServiceTest {
         service.resolveTtsPlaybackRequestUseCase = ResolveTtsPlaybackRequestUseCase(registry)
         service.publishTtsPlaybackStatusUseCase = PublishTtsPlaybackStatusUseCase(registry)
         service.removeTtsPlaybackRequestUseCase = RemoveTtsPlaybackRequestUseCase(registry)
-        service.logger = FakeLoggingPort()
         service.ttsDataSourceFactory =
             TtsDataSource.Factory(
                 ResolveTtsPlaybackRequestUseCase(registry),
@@ -78,7 +76,6 @@ class TtsPlaybackServiceTest {
                     },
                     FakeApiKeyProvider(),
                 ),
-                FakeLoggingPort(),
             )
     }
 

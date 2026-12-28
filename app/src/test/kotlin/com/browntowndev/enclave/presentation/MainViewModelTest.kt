@@ -69,7 +69,6 @@ class MainViewModelTest {
     private val adoptCloudVaultUseCase get() = fixture.adoptCloudVaultUseCase
     private val bootstrapCloudVaultFromLocalUseCase get() = fixture.bootstrapCloudVaultFromLocalUseCase
     private val startCloudSyncListeningUseCase get() = fixture.startCloudSyncListeningUseCase
-    private val loggingPort get() = fixture.loggingPort
     private val errorHandler get() = fixture.errorHandler
     private val syncOrchestrator get() = fixture.syncOrchestrator
     private val initializedModelsResult =

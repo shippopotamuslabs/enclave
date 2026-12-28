@@ -7,7 +7,6 @@ import com.browntowndev.enclave.application.usecase.studio.GetStudioMediaByIdUse
 import com.browntowndev.enclave.application.usecase.studio.RemoveEphemeralMediaUseCase
 import com.browntowndev.enclave.application.usecase.studio.ShareStudioMediaUseCase
 import com.browntowndev.enclave.application.usecase.studio.StudioGenerationSession
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeShareMediaPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
@@ -46,7 +45,7 @@ class StudioMediaActionsCoordinatorTest {
         StudioGenerationCoordinator(
             StudioGenerationSession(studioRepository, dispatcher),
             FakeViewModelErrorHandler(),
-            OperationOutcomeEmitter(telemetry = telemetryPort, clock = SystemClock(), loggingPort = FakeLoggingPort()),
+            OperationOutcomeEmitter(telemetry = telemetryPort, clock = SystemClock()),
         )
     private val sessionMediaFlow = MutableStateFlow<List<com.browntowndev.enclave.feature.studio.StudioMediaUi>>(emptyList())
     private lateinit var promptCoordinator: StudioPromptCoordinator

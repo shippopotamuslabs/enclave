@@ -36,7 +36,7 @@ android {
 
 dependencies {
     implementation(project(":core:crash-boundary"))
-    implementation(project(":core:infrastructure:logging"))
+    implementation(project(":core:support:debuglog"))
     implementation(project(":core:domain"))
     implementation(project(":core:application"))
 

@@ -15,7 +15,7 @@ import com.browntowndev.enclave.core.crashboundary.BoundarySite
 import com.browntowndev.enclave.core.crashboundary.CrashBoundary
 import com.browntowndev.enclave.core.crashboundary.UnexpectedFailure
 import com.browntowndev.enclave.core.infrastructure.inference.utilityonnx.UtilityOnnxProcessService
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.core.ui.error.GlobalErrorHandler
 import com.browntowndev.enclave.core.ui.error.UncaughtExceptionBoundary
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
@@ -69,8 +69,6 @@ class EnclaveApplication :
 
         fun otelSdkInitializer(): OtelSdkInitializer
 
-        fun loggingPort(): LoggingPort
-
         fun crashBoundary(): CrashBoundary
 
         fun observeAutomaticErrorTrackingUseCase(): ObserveAutomaticErrorTrackingUseCase
@@ -103,7 +101,6 @@ class EnclaveApplication :
         if (isIsolatedUtilityOnnxProcess(getProcessName())) return
 
         val entryPoint = mainProcessEntryPoint
-        val loggingPort = entryPoint.loggingPort()
         val crashBoundary = entryPoint.crashBoundary()
         val applicationScope = entryPoint.applicationScope()
         val scheduleTelemetryUploadUseCase = entryPoint.scheduleTelemetryUploadUseCase()
@@ -116,7 +113,7 @@ class EnclaveApplication :
         // first so failures during startup still record exactly once; chains to
         // the previously registered handler (Crashlytics fatal capture).
         UncaughtExceptionBoundary.install { tag, message, throwable ->
-            loggingPort.error(tag, message, throwable)
+            DebugLog.e(tag, message, throwable)
             crashBoundary.recordUnexpected(
                 UnexpectedFailure(
                     site = BoundarySite.GLOBAL_HANDLER,
@@ -150,14 +147,12 @@ class EnclaveApplication :
         // retries the reconciliation.
         launchDeadTurnReconciliation(
             reconcileDeadTurnsUseCase = entryPoint.reconcileDeadTurnsUseCase(),
-            loggingPort = loggingPort,
             scope = applicationScope,
         )
     }
 
     private fun launchDeadTurnReconciliation(
         reconcileDeadTurnsUseCase: ReconcileDeadTurnsUseCase,
-        loggingPort: LoggingPort,
         scope: CoroutineScope,
     ) {
         scope.launch {
@@ -167,7 +162,7 @@ class EnclaveApplication :
             // stay exactly as before.
             fun logDrainedSteerFailures() {
                 reconcileDeadTurnsUseCase.drainOutcome().steerHandoffFailures.forEach { failure ->
-                    loggingPort.warning(
+                    DebugLog.w(
                         "EnclaveApplication",
                         "Dead-turn reconciliation could not degrade steer " +
                             "${failure.steerId?.value}; will retry next launch: " +
@@ -180,7 +175,7 @@ class EnclaveApplication :
                 suspendRunCatching { reconcileDeadTurnsUseCase() }
                     .onSuccess { result ->
                         result.steerHandoffFailures.forEach { failure ->
-                            loggingPort.warning(
+                            DebugLog.w(
                                 "EnclaveApplication",
                                 "Dead-turn reconciliation could not degrade steer " +
                                     "${failure.steerId?.value}; will retry next launch: " +
@@ -191,7 +186,7 @@ class EnclaveApplication :
                     }
                     .onFailure { throwable ->
                         logDrainedSteerFailures()
-                        loggingPort.warning(
+                        DebugLog.w(
                             "EnclaveApplication",
                             "Dead-turn reconciliation failed; will retry next launch: ${throwable.message}",
                         )

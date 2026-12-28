@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.application.usecase.download
 
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelId
@@ -16,11 +15,9 @@ import org.junit.jupiter.api.Test
 
 class CheckModelEligibilityUseCaseTest {
     private lateinit var useCase: CheckModelEligibilityUseCase
-    private lateinit var mockLogger: FakeLoggingPort
 
     @BeforeEach
     fun setup() {
-        mockLogger = FakeLoggingPort()
         useCase = CheckModelEligibilityUseCase()
     }
 

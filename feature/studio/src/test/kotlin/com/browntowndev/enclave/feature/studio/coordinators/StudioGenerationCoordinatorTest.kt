@@ -4,7 +4,6 @@ import app.cash.turbine.test
 import com.browntowndev.enclave.application.port.repository.ActiveStudioGeneration
 import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
 import com.browntowndev.enclave.application.usecase.studio.StudioGenerationSession
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
@@ -56,7 +55,7 @@ class StudioGenerationCoordinatorTest {
             StudioGenerationCoordinator(
                 StudioGenerationSession(studioRepository, dispatcher),
                 errorHandler,
-                OperationOutcomeEmitter(telemetry = telemetryPort, clock = SystemClock(), loggingPort = FakeLoggingPort()),
+                OperationOutcomeEmitter(telemetry = telemetryPort, clock = SystemClock()),
             )
     }
 
@@ -206,7 +205,7 @@ class StudioGenerationCoordinatorTest {
                 StudioGenerationCoordinator(
                     StudioGenerationSession(studioRepository, fakeContinualDispatcher),
                     FakeViewModelErrorHandler(),
-                    OperationOutcomeEmitter(telemetry = FakeTelemetry(), clock = SystemClock(), loggingPort = FakeLoggingPort()),
+                    OperationOutcomeEmitter(telemetry = FakeTelemetry(), clock = SystemClock()),
                 )
             continualCoordinator.startObservers(this)
 

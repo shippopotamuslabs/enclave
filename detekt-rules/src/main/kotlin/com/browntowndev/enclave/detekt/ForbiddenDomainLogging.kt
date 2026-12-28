@@ -85,7 +85,7 @@ class ForbiddenDomainLogging(config: Config) : Rule(config) {
                     .trimEnd('?')
                     .trim()
                     .substringAfterLast('.')
-            if (simpleName == "LoggingPort" || (isDomain && simpleName == "Telemetry")) {
+            if (simpleName == "DebugLog" || (isDomain && simpleName == "Telemetry")) {
                 report(
                     CodeSmell(
                         issue,

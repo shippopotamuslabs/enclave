@@ -3,7 +3,6 @@ package com.browntowndev.enclave.application.usecase.auth
 import com.browntowndev.enclave.core.testing.FakeAuthManager
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.application.port.auth.UserProfile
 import com.browntowndev.enclave.domain.model.auth.AccountPresenceChoice
@@ -19,7 +18,6 @@ class LoginWithGoogleUseCaseTest {
     private val authManager = FakeAuthManager()
     private val cloudSyncPort = FakeCloudSyncPort()
     private val cryptoManager = FakeCryptoManagerPort()
-    private val loggingPort = FakeLoggingPort()
     private val settingsPort = FakeSettingsPort()
     private lateinit var loginWithGoogleUseCase: LoginWithGoogleUseCase
 

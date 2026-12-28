@@ -8,7 +8,7 @@ import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationP
 import com.browntowndev.enclave.core.crashboundary.BoundarySite
 import com.browntowndev.enclave.core.crashboundary.UnexpectedFailure
 import com.browntowndev.enclave.core.testing.FakeAutomaticErrorTrackingGate
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.withRecordingDebugLog
 import com.browntowndev.enclave.core.testing.FakeTelemetryCorrelationProvider
 import com.browntowndev.enclave.domain.model.telemetry.CorrelationId
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
@@ -35,7 +35,6 @@ import org.robolectric.junit.jupiter.RobolectricExtension
 class CrashBoundaryImplTest {
     private lateinit var crashlytics: FirebaseCrashlytics
     private lateinit var gate: FakeAutomaticErrorTrackingGate
-    private lateinit var loggingPort: FakeLoggingPort
     private val callOrder = mutableListOf<String>()
 
     private val correlationProvider =
@@ -64,7 +63,6 @@ class CrashBoundaryImplTest {
             callOrder += "deleteUnsentReports"
         }
         gate = FakeAutomaticErrorTrackingGate(enabled = true)
-        loggingPort = FakeLoggingPort()
     }
 
     @AfterEach
@@ -78,7 +76,6 @@ class CrashBoundaryImplTest {
         CrashBoundaryImpl(
             errorTrackingGate = gate,
             correlationProvider = provider,
-            localLoggingPort = loggingPort,
         )
 
     private fun unexpectedFailure(
@@ -96,18 +93,19 @@ class CrashBoundaryImplTest {
     )
 
     @Test
-    fun `consent off skips all Crashlytics calls`() {
-        gate.enabled = false
+    fun `consent off skips all Crashlytics calls`() =
+        withRecordingDebugLog { sink ->
+            gate.enabled = false
 
-        boundary().recordUnexpected(unexpectedFailure())
+            boundary().recordUnexpected(unexpectedFailure())
 
-        verify(exactly = 0) { crashlytics.setCustomKey(any<String>(), any<String>()) }
-        verify(exactly = 0) { crashlytics.log(any()) }
-        verify(exactly = 0) { crashlytics.recordException(any()) }
-        assertTrue(callOrder.isEmpty())
-        assertTrue(loggingPort.warningCalls.isEmpty())
-        assertTrue(loggingPort.warningWithThrowableCalls.isEmpty())
-    }
+            verify(exactly = 0) { crashlytics.setCustomKey(any<String>(), any<String>()) }
+            verify(exactly = 0) { crashlytics.log(any()) }
+            verify(exactly = 0) { crashlytics.recordException(any()) }
+            assertTrue(callOrder.isEmpty())
+            assertTrue(sink.warningCalls.isEmpty())
+            assertTrue(sink.warningWithThrowableCalls.isEmpty())
+        }
 
     @Test
     fun `consent on mirrors correlation keys, clears absent correlationId, logs bounded breadcrumb, and records sanitized throwable`() {
@@ -166,61 +164,64 @@ class CrashBoundaryImplTest {
     }
 
     @Test
-    fun `correlation failure degrades to missing keys and still records the crash`() {
-        val throwingProvider =
-            object : TelemetryCorrelationProviderPort {
-                override fun correlationContext(): TelemetryCorrelationContext = throw RuntimeException("digest unavailable")
-            }
+    fun `correlation failure degrades to missing keys and still records the crash`() =
+        withRecordingDebugLog { sink ->
+            val throwingProvider =
+                object : TelemetryCorrelationProviderPort {
+                    override fun correlationContext(): TelemetryCorrelationContext = throw RuntimeException("digest unavailable")
+                }
 
-        boundary(provider = throwingProvider).recordUnexpected(unexpectedFailure())
+            boundary(provider = throwingProvider).recordUnexpected(unexpectedFailure())
 
-        verify(exactly = 0) { crashlytics.setCustomKey(TelemetryCorrelationAttributes.SESSION_ID, any<String>()) }
-        verify(exactly = 0) { crashlytics.setCustomKey(TelemetryCorrelationAttributes.INSTALL_ID_HASH, any<String>()) }
-        verify(exactly = 0) { crashlytics.setCustomKey(TelemetryCorrelationAttributes.APP_VERSION, any<String>()) }
-        verify { crashlytics.setCustomKey(TelemetryCorrelationAttributes.CORRELATION_ID, "") }
-        verify { crashlytics.log("worker:model.download:unknown") }
-        verify { crashlytics.recordException(any<Throwable>()) }
-        val warning = loggingPort.warningCalls.single()
-        assertEquals("CrashBoundaryImpl", warning.first)
-        assertTrue(warning.second.contains("Failed to mirror correlation context"))
-        assertTrue(loggingPort.warningWithThrowableCalls.isEmpty())
-    }
-
-    @Test
-    fun `correlation context failure still mirrors scrubbed correlationId`() {
-        val throwingProvider =
-            object : TelemetryCorrelationProviderPort {
-                override fun correlationContext(): TelemetryCorrelationContext = throw RuntimeException("digest failed for user@example.com")
-            }
-
-        boundary(provider = throwingProvider).recordUnexpected(
-            unexpectedFailure(correlationId = CorrelationId("AB12-CD34")),
-        )
-
-        verify { crashlytics.setCustomKey(TelemetryCorrelationAttributes.CORRELATION_ID, "AB12-CD34") }
-        verify { crashlytics.log("worker:model.download:unknown") }
-        verify { crashlytics.recordException(any<Throwable>()) }
-        val warning = loggingPort.warningCalls.single()
-        assertTrue(warning.second.contains(TelemetryPiiScrubber.REDACTED_EMAIL))
-        assertFalse(warning.second.contains("user@example.com"))
-    }
+            verify(exactly = 0) { crashlytics.setCustomKey(TelemetryCorrelationAttributes.SESSION_ID, any<String>()) }
+            verify(exactly = 0) { crashlytics.setCustomKey(TelemetryCorrelationAttributes.INSTALL_ID_HASH, any<String>()) }
+            verify(exactly = 0) { crashlytics.setCustomKey(TelemetryCorrelationAttributes.APP_VERSION, any<String>()) }
+            verify { crashlytics.setCustomKey(TelemetryCorrelationAttributes.CORRELATION_ID, "") }
+            verify { crashlytics.log("worker:model.download:unknown") }
+            verify { crashlytics.recordException(any<Throwable>()) }
+            val warning = sink.warningCalls.single()
+            assertEquals("CrashBoundaryImpl", warning.first)
+            assertTrue(warning.second.contains("Failed to mirror correlation context"))
+            assertTrue(sink.warningWithThrowableCalls.isEmpty())
+        }
 
     @Test
-    fun `SDK failure degrades to scrubbed local warning and never throws`() {
-        every { FirebaseCrashlytics.getInstance() } throws RuntimeException("Firebase not initialized")
+    fun `correlation context failure still mirrors scrubbed correlationId`() =
+        withRecordingDebugLog { sink ->
+            val throwingProvider =
+                object : TelemetryCorrelationProviderPort {
+                    override fun correlationContext(): TelemetryCorrelationContext = throw RuntimeException("digest failed for user@example.com")
+                }
 
-        boundary().recordUnexpected(
-            unexpectedFailure(
-                operation = "sync user@example.com",
-            ),
-        )
+            boundary(provider = throwingProvider).recordUnexpected(
+                unexpectedFailure(correlationId = CorrelationId("AB12-CD34")),
+            )
 
-        val warning = loggingPort.warningWithThrowableCalls.single()
-        assertEquals("CrashBoundaryImpl", warning.tag)
-        assertTrue(warning.message.contains("Crashlytics not available"))
-        assertTrue(warning.message.contains(TelemetryPiiScrubber.REDACTED_EMAIL))
-        assertFalse(warning.message.contains("user@example.com"))
-    }
+            verify { crashlytics.setCustomKey(TelemetryCorrelationAttributes.CORRELATION_ID, "AB12-CD34") }
+            verify { crashlytics.log("worker:model.download:unknown") }
+            verify { crashlytics.recordException(any<Throwable>()) }
+            val warning = sink.warningCalls.single()
+            assertTrue(warning.second.contains(TelemetryPiiScrubber.REDACTED_EMAIL))
+            assertFalse(warning.second.contains("user@example.com"))
+        }
+
+    @Test
+    fun `SDK failure degrades to scrubbed local warning and never throws`() =
+        withRecordingDebugLog { sink ->
+            every { FirebaseCrashlytics.getInstance() } throws RuntimeException("Firebase not initialized")
+
+            boundary().recordUnexpected(
+                unexpectedFailure(
+                    operation = "sync user@example.com",
+                ),
+            )
+
+            val warning = sink.warningWithThrowableCalls.single()
+            assertEquals("CrashBoundaryImpl", warning.tag)
+            assertTrue(warning.message.contains("Crashlytics not available"))
+            assertTrue(warning.message.contains(TelemetryPiiScrubber.REDACTED_EMAIL))
+            assertFalse(warning.message.contains("user@example.com"))
+        }
 
     @Test
     fun `setCrashCollectionEnabled true enables collection without deleting unsent reports`() {
@@ -238,30 +239,32 @@ class CrashBoundaryImplTest {
     }
 
     @Test
-    fun `setCrashCollectionEnabled false still deletes unsent reports when disabling throws`() {
-        every { crashlytics.setCrashlyticsCollectionEnabled(false) } throws RuntimeException("toggle failed for user@example.com")
+    fun `setCrashCollectionEnabled false still deletes unsent reports when disabling throws`() =
+        withRecordingDebugLog { sink ->
+            every { crashlytics.setCrashlyticsCollectionEnabled(false) } throws RuntimeException("toggle failed for user@example.com")
 
-        boundary().setCrashCollectionEnabled(false)
+            boundary().setCrashCollectionEnabled(false)
 
-        verify { crashlytics.deleteUnsentReports() }
-        val warning = loggingPort.warningCalls.single()
-        assertEquals("CrashBoundaryImpl", warning.first)
-        assertTrue(warning.second.contains("Failed to set Crashlytics collection enabled=false"))
-        assertTrue(warning.second.contains(TelemetryPiiScrubber.REDACTED_EMAIL))
-        assertFalse(warning.second.contains("user@example.com"))
-    }
+            verify { crashlytics.deleteUnsentReports() }
+            val warning = sink.warningCalls.single()
+            assertEquals("CrashBoundaryImpl", warning.first)
+            assertTrue(warning.second.contains("Failed to set Crashlytics collection enabled=false"))
+            assertTrue(warning.second.contains(TelemetryPiiScrubber.REDACTED_EMAIL))
+            assertFalse(warning.second.contains("user@example.com"))
+        }
 
     @Test
-    fun `setCrashCollectionEnabled false logs distinct scrubbed warning when deleting unsent reports throws`() {
-        every { crashlytics.deleteUnsentReports() } throws RuntimeException("delete failed for user@example.com")
+    fun `setCrashCollectionEnabled false logs distinct scrubbed warning when deleting unsent reports throws`() =
+        withRecordingDebugLog { sink ->
+            every { crashlytics.deleteUnsentReports() } throws RuntimeException("delete failed for user@example.com")
 
-        boundary().setCrashCollectionEnabled(false)
+            boundary().setCrashCollectionEnabled(false)
 
-        assertEquals(listOf("setEnabled:false"), callOrder)
-        val warning = loggingPort.warningCalls.single()
-        assertEquals("CrashBoundaryImpl", warning.first)
-        assertTrue(warning.second.contains("Failed to delete unsent Crashlytics reports"))
-        assertTrue(warning.second.contains(TelemetryPiiScrubber.REDACTED_EMAIL))
-        assertFalse(warning.second.contains("user@example.com"))
-    }
+            assertEquals(listOf("setEnabled:false"), callOrder)
+            val warning = sink.warningCalls.single()
+            assertEquals("CrashBoundaryImpl", warning.first)
+            assertTrue(warning.second.contains("Failed to delete unsent Crashlytics reports"))
+            assertTrue(warning.second.contains(TelemetryPiiScrubber.REDACTED_EMAIL))
+            assertFalse(warning.second.contains("user@example.com"))
+        }
 }

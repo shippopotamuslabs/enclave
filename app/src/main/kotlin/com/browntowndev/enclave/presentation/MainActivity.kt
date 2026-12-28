@@ -25,7 +25,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.browntowndev.enclave.core.ui.component.vault.VaultMismatchConfirmDialog
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.download.DownloadPlanRefresher
 import com.browntowndev.enclave.feature.settings.components.UnlockVaultScreen
@@ -33,15 +33,11 @@ import com.browntowndev.enclave.presentation.security.BiometricPromptCoordinator
 import com.browntowndev.enclave.presentation.security.BiometricPromptHelper
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : androidx.fragment.app.FragmentActivity() {
     private val viewModel: MainViewModel by viewModels()
     private val appViewModel: EnclaveAppViewModel by viewModels()
-
-    @Inject
-    lateinit var loggingPort: LoggingPort
 
     private var latestIntent by mutableStateOf<Intent?>(null)
     private lateinit var biometricHelper: BiometricPromptHelper
@@ -120,7 +116,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     .onSuccess { authenticatedHandle ->
                         authenticatedHandle?.let { viewModel.finalizeBiometricEnrollment(it) }
                     }.onFailure {
-                        loggingPort.error(TAG, "Biometric enrollment failed", it)
+                        DebugLog.e(TAG, "Biometric enrollment failed", it)
                         viewModel.cancelBiometricEnrollment()
                     }
             } else {
@@ -137,7 +133,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         suspend fun promptBiometricUnlock() {
             val cipherHandle = viewModel.getBiometricDecryptCipher()
             if (cipherHandle == null) {
-                loggingPort.error(TAG, "Biometric unlock requested but decrypt cipher is unavailable")
+                DebugLog.e(TAG, "Biometric unlock requested but decrypt cipher is unavailable")
                 return
             }
             val result =
@@ -197,11 +193,11 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             unlockSyncProgress = currentState.unlockSyncProgress,
             unlockSyncStatus = currentState.unlockSyncStatus,
             onLoginClick = {
-                loggingPort.debug(TAG, "UnlockVaultScreen: Sign in clicked")
+                DebugLog.d(TAG, "UnlockVaultScreen: Sign in clicked")
                 viewModel.loginWithGoogle()
             },
             onSubmitVaultPassword = { password, enableBiometric ->
-                loggingPort.debug(TAG, "Vault dialog submitted bio=$enableBiometric")
+                DebugLog.d(TAG, "Vault dialog submitted bio=$enableBiometric")
                 viewModel.unlockVault(password, enableBiometric)
             },
             onBiometricUnlockClick =

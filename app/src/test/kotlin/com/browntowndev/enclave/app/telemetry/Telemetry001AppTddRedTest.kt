@@ -44,16 +44,6 @@ class Telemetry001AppTddRedTest {
     }
 
     @Test
-    fun `TEL-057 App test fakes no longer override recordException`() {
-        val methodNames =
-            com.browntowndev.enclave.testing.FakeLoggingPort::class
-                .declaredFunctions
-                .mapNotNull { it.javaMethod?.name }
-                .toSet()
-        assertTrue(!methodNames.contains("recordException"))
-    }
-
-    @Test
     fun `TEL-056 EnclaveApplication initializes telemetry scheduler`() {
         val source = projectRoot().resolve("app/src/main/kotlin/com/browntowndev/enclave/EnclaveApplication.kt").readText()
         assertTrue(

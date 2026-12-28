@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.feature.settings
 
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
@@ -238,10 +237,9 @@ class TtsProvidersCoordinatorTest {
                     ttsUseCases = ttsUseCases,
                     errorHandler =
                         com.browntowndev.enclave.core.ui.error.ViewModelErrorHandlerImpl(
-                            loggingPort = FakeLoggingPort(),
                             crashBoundary = com.browntowndev.enclave.core.testing.FakeCrashBoundary(),
                             clock = SystemClock(),
-                            operationOutcomeEmitter = OperationOutcomeEmitter(telemetry = telemetryPort, clock = SystemClock(), loggingPort = FakeLoggingPort()),
+                            operationOutcomeEmitter = OperationOutcomeEmitter(telemetry = telemetryPort, clock = SystemClock()),
                             applicationScope = appScope,
                         ),
                 )

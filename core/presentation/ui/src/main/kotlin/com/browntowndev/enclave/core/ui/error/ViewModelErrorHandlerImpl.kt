@@ -4,7 +4,7 @@ import com.browntowndev.enclave.application.qualifier.ApplicationScope
 import com.browntowndev.enclave.core.crashboundary.BoundarySite
 import com.browntowndev.enclave.core.crashboundary.CrashBoundary
 import com.browntowndev.enclave.core.crashboundary.UnexpectedFailure
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.telemetry.CorrelationId
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
@@ -27,7 +27,6 @@ private const val GENERIC_USER_MESSAGE = "An unexpected error occurred"
 class ViewModelErrorHandlerImpl
     @Inject
     constructor(
-        private val loggingPort: LoggingPort,
         private val crashBoundary: CrashBoundary,
         private val clock: Clock,
         private val operationOutcomeEmitter: OperationOutcomeEmitter,
@@ -56,7 +55,7 @@ class ViewModelErrorHandlerImpl
                 FailureClassification.EXCEPTIONAL -> {
                     val recorded = cause ?: missingCauseMarker(request, devMessage)
                     val message = devMessage ?: recorded.message ?: request.operationName
-                    loggingPort.error(request.operationName, message, recorded)
+                    DebugLog.e(request.operationName, message, recorded)
                     crashBoundary.recordUnexpected(
                         UnexpectedFailure(
                             site = BoundarySite.VIEW_MODEL,
@@ -69,11 +68,7 @@ class ViewModelErrorHandlerImpl
                 }
                 FailureClassification.EXPECTED -> {
                     val message = devMessage ?: request.operationName
-                    if (cause != null) {
-                        loggingPort.warning(request.operationName, message, cause)
-                    } else {
-                        loggingPort.warning(request.operationName, message)
-                    }
+                    DebugLog.w(request.operationName, message, cause)
                 }
             }
             emitOutcome(request, correlationId)
@@ -140,7 +135,7 @@ class ViewModelErrorHandlerImpl
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                loggingPort.warning(TAG, "Failed to launch operation outcome emission: ${e::class.simpleName}")
+                DebugLog.w(TAG, "Failed to launch operation outcome emission: ${e::class.simpleName}")
             }
         }
     }

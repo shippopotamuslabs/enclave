@@ -99,13 +99,9 @@ class ForbiddenPortInViewModel(config: Config) : Rule(config) {
 
     private fun isForbiddenType(typeText: String): Boolean {
         val simpleName = simpleTypeName(typeText)
-        // Exempt infrastructure ports (ENC-22): logging is cross-cutting
-        // telemetry, and the download orchestrator is the assisted,
-        // session-scoped runtime its ViewModel exists to drive (ENC-21).
-        // Neither is a repository/data-source port.
-        // LocalLoggingPort is the local-only half of LoggingPort (ENC-281
-        // cycle break): same cross-cutting logging family, exempt for the
-        // same reason.
+        // Exempt infrastructure ports (ENC-22): the download orchestrator
+        // is the assisted, session-scoped runtime its ViewModel exists to
+        // drive (ENC-21). It is not a repository/data-source port.
         if (simpleName in EXEMPT_PORTS) {
             return false
         }

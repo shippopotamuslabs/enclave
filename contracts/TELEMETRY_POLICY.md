@@ -94,9 +94,11 @@ is opted in, after scrubbing (`TelemetryPiiScrubber`); with the gate off,
 nothing reaches Crashlytics and no OTLP record is emitted either.
 `CrashCollectionConsentPort` (`:core:application`, bound to
 `CrashBoundaryImpl`) toggles Crashlytics collection and deletes unsent
-queued reports on opt-out. `LoggingPort` is strictly local Logcat only;
-`ExceptionalFailurePort` and `LoggingPort.recordExceptionalFailure` were
-deleted in ENC-1288. No persisted exception record is written from this
+queued reports on opt-out. `DebugLog` (`:core:support:debuglog`) is
+strictly local Logcat only and is never a substitute for a recorded
+outcome; production diagnostics go through `Telemetry` outcomes and
+`CrashBoundary`. The legacy logging port and its exceptional-failure
+forwarding were deleted in ENC-1288/ENC-1290. No persisted exception record is written from this
 path (the type and plumbing were deleted in ENC-281; legacy outbox rows
 are dropped at upload, see above). Infrastructure layers (`:core:infrastructure:data`,
 `:core:infrastructure:inference`) never reference `CrashBoundary` and
@@ -122,7 +124,7 @@ sources outside the allowlist and the bootstrap file; test sources are skipped.
 
 | Facade | Legal emit |
 |---|---|
-| `LoggingPort` | Operational local log only (`debug`/`info`/`warning`/`error` never leave Logcat) |
+| `DebugLog` | Operational local log only (`d`/`i`/`w`/`e` never leave Logcat; never a substitute for a recorded outcome) |
 | `Telemetry` | Outcome emission to the outbox (`InferenceOutcome`, `ToolOutcome`, `OperationOutcome`, `ProviderMetric`) — no exception write path |
 | `CrashBoundary` | Approved outer boundaries only (`:core:crash-boundary` -> `CrashBoundaryImpl` in `:app`): unexpected failure recording in Crashlytics |
 | `CrashCollectionConsentPort` | Runtime Crashlytics collection consent toggle (deletes unsent queued reports when disabled) |

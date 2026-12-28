@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.ui.component.download
 
 import com.browntowndev.enclave.application.usecase.download.InFeatureOptionalPackUseCases
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.withRecordingDebugLog
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.TestClock
@@ -36,7 +36,6 @@ import org.junit.jupiter.api.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class InFeatureOptionalPackCoordinatorTest {
     private val telemetryPort = FakeTelemetry()
-    private val loggingPort = FakeLoggingPort()
     private val clock = TestClock(4_242L)
 
     private fun repairPrompt(
@@ -84,15 +83,14 @@ class InFeatureOptionalPackCoordinatorTest {
         InFeatureOptionalPackCoordinator(
             optionalPackUseCases = useCases,
             errorHandler = handler,
-            operationOutcomeEmitter = OperationOutcomeEmitter(telemetry = telemetryPort, clock = clock, loggingPort = loggingPort),
+            operationOutcomeEmitter = OperationOutcomeEmitter(telemetry = telemetryPort, clock = clock),
         )
 
     private fun realHandler(appScope: TestScope): ViewModelErrorHandlerImpl =
         ViewModelErrorHandlerImpl(
-            loggingPort,
             com.browntowndev.enclave.core.testing.FakeCrashBoundary(),
             clock,
-            OperationOutcomeEmitter(telemetry = telemetryPort, clock = clock, loggingPort = loggingPort),
+            OperationOutcomeEmitter(telemetry = telemetryPort, clock = clock),
             appScope,
         )
 
@@ -348,35 +346,39 @@ class InFeatureOptionalPackCoordinatorTest {
     @Test
     fun `cancellation during emit records no outcome and logs no warning`() =
         runTest {
-            telemetryPort.emitFailure = CancellationException("cancelled")
-            val shared = MutableSharedFlow<InFeatureOptionalPackPrompt?>(extraBufferCapacity = 4)
-            val coordinator = startWithFlow(shared, FeaturePackScope.CHAT, "chat")
-            shared.emit(repairPrompt())
-            runCurrent()
+            withRecordingDebugLog { sink ->
+                telemetryPort.emitFailure = CancellationException("cancelled")
+                val shared = MutableSharedFlow<InFeatureOptionalPackPrompt?>(extraBufferCapacity = 4)
+                val coordinator = startWithFlow(shared, FeaturePackScope.CHAT, "chat")
+                shared.emit(repairPrompt())
+                runCurrent()
 
-            assertTrue(telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().isEmpty())
-            assertTrue(loggingPort.warningCalls.isEmpty())
+                assertTrue(telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().isEmpty())
+                assertTrue(sink.warningCalls.isEmpty())
+            }
         }
 
     @Test
     fun `emit failure logs a warning, sets UI, and does not retry for the same pack`() =
         runTest {
-            telemetryPort.emitFailure = IllegalStateException("outbox down")
-            val shared = MutableSharedFlow<InFeatureOptionalPackPrompt?>(extraBufferCapacity = 4)
-            val coordinator = startWithFlow(shared, FeaturePackScope.CHAT, "chat")
-            shared.emit(repairPrompt())
-            runCurrent()
+            withRecordingDebugLog { sink ->
+                telemetryPort.emitFailure = IllegalStateException("outbox down")
+                val shared = MutableSharedFlow<InFeatureOptionalPackPrompt?>(extraBufferCapacity = 4)
+                val coordinator = startWithFlow(shared, FeaturePackScope.CHAT, "chat")
+                shared.emit(repairPrompt())
+                runCurrent()
 
-            assertTrue(telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().isEmpty())
-            assertEquals(InFeaturePackOfferKindUi.REPAIR_PACK, coordinator.prompt.value?.kind)
-            assertEquals(1, loggingPort.warningCalls.size)
-            assertEquals("InFeatureOptionalPackCoordinator", loggingPort.warningCalls.single().first)
+                assertTrue(telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().isEmpty())
+                assertEquals(InFeaturePackOfferKindUi.REPAIR_PACK, coordinator.prompt.value?.kind)
+                assertEquals(1, sink.warningCalls.size)
+                assertEquals("InFeatureOptionalPackCoordinator", sink.warningCalls.single().first)
 
-            telemetryPort.emitFailure = null
-            shared.emit(repairPrompt())
-            runCurrent()
+                telemetryPort.emitFailure = null
+                shared.emit(repairPrompt())
+                runCurrent()
 
-            assertTrue(telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().isEmpty())
-            assertEquals(1, loggingPort.warningCalls.size)
+                assertTrue(telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().isEmpty())
+                assertEquals(1, sink.warningCalls.size)
+            }
         }
 }

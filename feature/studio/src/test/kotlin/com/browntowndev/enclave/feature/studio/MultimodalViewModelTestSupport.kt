@@ -26,7 +26,6 @@ import com.browntowndev.enclave.application.usecase.studio.StudioGenerationSessi
 import com.browntowndev.enclave.core.testing.FakeAuthManager
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeShareMediaPort
@@ -75,7 +74,6 @@ object MultimodalViewModelTestSupport {
         dispatcher: FakeStudioGenerationDispatcher = FakeStudioGenerationDispatcher(),
         listenToSpeechUseCase: FakeListenToSpeechUseCase = FakeListenToSpeechUseCase(),
         errorHandler: FakeViewModelErrorHandler = FakeViewModelErrorHandler(),
-        loggingPort: FakeLoggingPort = FakeLoggingPort(),
         resolveMediaProviderCapabilitiesUseCase: FakeResolveMediaProviderCapabilitiesUseCase =
             FakeResolveMediaProviderCapabilitiesUseCase(DEFAULT_STUDIO_CAPABILITIES),
         observeDefaultModelAssignments: ObserveDefaultModelAssignmentsUseCase =
@@ -94,7 +92,7 @@ object MultimodalViewModelTestSupport {
             StudioGenerationCoordinator(
                 StudioGenerationSession(studioRepository, dispatcher),
                 errorHandler,
-                OperationOutcomeEmitter(telemetry = FakeTelemetry(), clock = SystemClock(), loggingPort = loggingPort),
+                OperationOutcomeEmitter(telemetry = FakeTelemetry(), clock = SystemClock()),
             ),
         albumSelectionCoordinator: StudioAlbumSelectionCoordinator =
             StudioAlbumSelectionCoordinator(
@@ -145,7 +143,7 @@ object MultimodalViewModelTestSupport {
                 optionalPackUseCases = optionalPackUseCases,
                 errorHandler = errorHandler,
                 operationOutcomeEmitter =
-                    OperationOutcomeEmitter(telemetry = FakeTelemetry(), clock = SystemClock(), loggingPort = loggingPort),
+                    OperationOutcomeEmitter(telemetry = FakeTelemetry(), clock = SystemClock()),
             ),
     ): MultimodalViewModel =
         MultimodalViewModel(

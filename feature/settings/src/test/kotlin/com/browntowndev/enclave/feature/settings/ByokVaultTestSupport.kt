@@ -5,7 +5,6 @@ import com.browntowndev.enclave.application.usecase.byok.EnrollByokVaultCredenti
 import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
 import com.browntowndev.enclave.core.testing.FakeApiModelPort
 import com.browntowndev.enclave.core.testing.FakeByokVaultPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
@@ -72,7 +71,7 @@ internal interface ByokVaultTestSupport {
                     ?: SettingsDeletionHelper(deletionUseCases, ReassignmentOptionUiMapper(), FakeViewModelErrorHandler()),
             apiModelAssetUiMapper = ApiModelAssetUiMapper(),
             errorHandler = FakeViewModelErrorHandler(),
-            operationOutcomeEmitter = OperationOutcomeEmitter(telemetry = telemetry, clock = SystemClock(), loggingPort = FakeLoggingPort()),
+            operationOutcomeEmitter = OperationOutcomeEmitter(telemetry = telemetry, clock = SystemClock()),
             clock = SystemClock(),
             enrollByokVaultCredentialUseCase = EnrollByokVaultCredentialUseCaseImpl(vaultPort, repository, keyProvider),
             deleteByokVaultCredentialUseCase = DeleteByokVaultCredentialUseCaseImpl(vaultPort),
@@ -90,7 +89,7 @@ internal interface ByokVaultTestSupport {
             deleteByokVaultCredentialUseCase = deleteUseCase,
             outcomeEmitter =
                 ByokVaultOutcomeEmitter(
-                    operationOutcomeEmitter = OperationOutcomeEmitter(telemetry = telemetry, clock = SystemClock(), loggingPort = FakeLoggingPort()),
+                    operationOutcomeEmitter = OperationOutcomeEmitter(telemetry = telemetry, clock = SystemClock()),
                 ),
         )
 

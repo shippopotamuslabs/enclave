@@ -3,7 +3,6 @@ package com.browntowndev.enclave.application.usecase.modelconfig
 import com.browntowndev.enclave.application.usecase.download.ResolveModelCatalogUseCase
 import com.browntowndev.enclave.core.testing.FakeDownloadWorkSchedulerPort
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
 import com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
@@ -34,7 +33,6 @@ import org.junit.jupiter.api.Test
 class ReDownloadModelUseCaseRefactorTest {
     private lateinit var localModelRepository: FakeLocalModelPort
     private lateinit var downloadWorkScheduler: FakeDownloadWorkSchedulerPort
-    private lateinit var loggingPort: FakeLoggingPort
     private lateinit var useCase: ReDownloadModelUseCase
 
     private val modelId = LocalModelId("test-model-id")
