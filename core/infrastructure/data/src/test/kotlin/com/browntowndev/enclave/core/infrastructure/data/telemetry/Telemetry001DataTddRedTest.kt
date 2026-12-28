@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.telemetry
 
+import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.testing.FakeAuthManager
 import com.browntowndev.enclave.application.port.auth.UserProfile
 import com.browntowndev.enclave.application.port.auth.AuthState
@@ -554,6 +555,8 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                         FakeAutomaticErrorTrackingGate(enabled = true),
                     ),
                     loggingPort,
+                    EmitOperationOutcomeUseCase(FakeTelemetryEventPort()),
+                    SystemClock(),
                 )
             val result = worker.doWork()
             assertEquals(
@@ -594,6 +597,8 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                         FakeAutomaticErrorTrackingGate(enabled = true),
                     ),
                     loggingPort,
+                    EmitOperationOutcomeUseCase(FakeTelemetryEventPort()),
+                    SystemClock(),
                 )
             worker.doWork()
             assertEquals(listOf(pending.map { it.id }), dao.markUploadedCalls)
@@ -625,6 +630,8 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                         FakeAutomaticErrorTrackingGate(enabled = true),
                     ),
                     loggingPort,
+                    EmitOperationOutcomeUseCase(FakeTelemetryEventPort()),
+                    SystemClock(),
                 )
             val result = worker.doWork()
             assertEquals(
@@ -654,6 +661,8 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                         FakeAutomaticErrorTrackingGate(enabled = true),
                     ),
                     loggingPort,
+                    EmitOperationOutcomeUseCase(FakeTelemetryEventPort()),
+                    SystemClock(),
                 )
             val result = worker.doWork()
             assertEquals(
@@ -1383,6 +1392,8 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                         FakeAutomaticErrorTrackingGate(enabled = true),
                     ),
                     FakeLoggingPort(),
+                    EmitOperationOutcomeUseCase(FakeTelemetryEventPort()),
+                    SystemClock(),
                 )
             val result = worker.doWork()
             assertEquals(
@@ -1472,6 +1483,8 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                         FakeAutomaticErrorTrackingGate(enabled = false),
                     ),
                     FakeLoggingPort(),
+                    EmitOperationOutcomeUseCase(FakeTelemetryEventPort()),
+                    SystemClock(),
                 )
             val result = worker.doWork()
             assertEquals(
