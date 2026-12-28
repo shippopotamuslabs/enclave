@@ -624,8 +624,11 @@ class ModelDownloadOrchestratorImplTest {
         }
 
     @Test
-    @DisplayName("setError emits one orchestrator EXPECTED outcome with a bounded token, not the raw message")
-    fun setError_emitsExpectedOutcomeWithBoundedToken() {
+    @DisplayName("setError sets ERROR state without emitting an orchestrator outcome")
+    fun setError_setsErrorStateWithoutEmittingOutcome() {
+        // State only (ENC-1187): DownloadViewModel init owns the
+        // model.download.init outcome for this failure, so setError
+        // must emit nothing even after async emission would have run.
         orchestrator.setError("HTTP 503 from upstream at /secret/path")
         flushEmitterScope()
 
@@ -634,23 +637,7 @@ class ModelDownloadOrchestratorImplTest {
             "HTTP 503 from upstream at /secret/path",
             orchestrator.downloadState.value.errorMessage,
         )
-        val outcome = singleOrchestratorOutcome()
-        assertEquals(ModelDownloadOrchestratorImpl.OPERATION_NAME, outcome.operationName)
-        assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
-        assertEquals(OperationErrorType.HTTP_5XX, outcome.errorType)
-        assertEquals("download_error", outcome.errorMessage)
-    }
-
-    @Test
-    @DisplayName("setError with an unclassified message falls back to HTTP_5XX, never UNKNOWN")
-    fun setError_unclassifiedMessage_fallsBackToHttp5xx() {
-        orchestrator.setError("something odd happened")
-        flushEmitterScope()
-
-        val outcome = singleOrchestratorOutcome()
-        assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
-        assertEquals(OperationErrorType.HTTP_5XX, outcome.errorType)
-        assertEquals("download_error", outcome.errorMessage)
+        assertTrue(telemetryEventPort.emittedOperationOutcomes.isEmpty())
     }
 
     @Test

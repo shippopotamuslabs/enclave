@@ -4,7 +4,6 @@ import com.browntowndev.enclave.application.port.download.DownloadSpeedTrackerPo
 import com.browntowndev.enclave.application.port.download.ModelDownloadOrchestratorPort
 import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentPort
 import com.browntowndev.enclave.application.usecase.download.InitializeFileProgressUseCase
-import com.browntowndev.enclave.core.infrastructure.data.download.remote.DownloadHttpErrors
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
 import com.browntowndev.enclave.domain.model.download.DownloadProgressUpdate
@@ -299,20 +298,9 @@ class ModelDownloadOrchestratorImpl
         }
 
         override fun setError(message: String) {
+            // State only (ENC-1187): the sole production caller
+            // (DownloadViewModel init) already emits model.download.init
+            // for this failure, so emitting here would double-count it.
             stateManager.updateState { copy(status = DownloadStatus.ERROR, errorMessage = message) }
-            // Generic ERROR entry (ENC-1187): the caller message is
-            // display copy and never becomes the outcome message; the
-            // bounded token is fixed and the taxonomy classifies the
-            // message text through the download mapper. Non-suspend
-            // surface: emission rides the emitter's application scope.
-            emitter.emitExpectedFailureAsync(
-                tag = MODEL_DOWNLOAD_ORCHESTRATOR_TAG,
-                operationName = OPERATION_NAME,
-                errorType =
-                    DownloadHttpErrors.operationErrorType(message)
-                        .takeIf { it != OperationErrorType.UNKNOWN }
-                        ?: OperationErrorType.HTTP_5XX,
-                boundedMessage = "download_error",
-            )
         }
     }
