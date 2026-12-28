@@ -497,8 +497,8 @@ open class InferenceOrchestrator
             // of surfacing a user-facing notice on every navigation.
             applicationScope.launch {
                 try {
-                    reconcileDeadTurnsUseCase(navChatId)
-                    reconcileDeadTurnsUseCase.steerHandoffFailures.forEach { failure ->
+                    val result = reconcileDeadTurnsUseCase(navChatId)
+                    result.steerHandoffFailures.forEach { failure ->
                         loggingPort.warning(
                             "InferenceOrchestrator",
                             "Dead-turn reconciliation could not degrade steer " +
@@ -508,8 +508,13 @@ open class InferenceOrchestrator
                         )
                     }
                 } catch (e: CancellationException) {
+                    // ENC-1255: drainOutcome is non-suspending, so it still
+                    // runs here in the cancelled coroutine. Log the rows
+                    // degraded before the throw, then rethrow unchanged.
+                    logDrainedSteerFailures(navChatId)
                     throw e
                 } catch (e: Exception) {
+                    logDrainedSteerFailures(navChatId)
                     loggingPort.warning(
                         "InferenceOrchestrator",
                         "Dead-turn reconciliation failed for chat=${navChatId.value}; " +
@@ -517,6 +522,19 @@ open class InferenceOrchestrator
                         e,
                     )
                 }
+            }
+        }
+
+        /** Drains the partial outcome a thrown invoke published and logs each failure like the success path. */
+        private fun logDrainedSteerFailures(chatId: ChatId) {
+            reconcileDeadTurnsUseCase.drainOutcome().steerHandoffFailures.forEach { failure ->
+                loggingPort.warning(
+                    "InferenceOrchestrator",
+                    "Dead-turn reconciliation could not degrade steer " +
+                        "${failure.steerId?.value} for chat=${chatId.value}; " +
+                        "will retry on next chat open: ${failure.cause.message}",
+                    failure.cause,
+                )
             }
         }
 

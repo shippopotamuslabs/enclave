@@ -26,6 +26,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.android.HiltAndroidApp
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -158,26 +159,61 @@ class EnclaveApplication :
         // at startup. Registry emptiness decides; a failure is logged
         // and startup continues, and the next launch (or chat open)
         // retries the reconciliation.
-        applicationScope.launch {
-            val reconcileDeadTurnsUseCase = entryPoint.reconcileDeadTurnsUseCase()
-            suspendRunCatching { reconcileDeadTurnsUseCase() }
-                .onSuccess {
-                    reconcileDeadTurnsUseCase.steerHandoffFailures.forEach { failure ->
-                        loggingPort.warning(
-                            "EnclaveApplication",
-                            "Dead-turn reconciliation could not degrade steer " +
-                                "${failure.steerId?.value}; will retry next launch: " +
-                                "${failure.cause.message}",
-                            failure.cause,
-                        )
-                    }
-                }
-                .onFailure { throwable ->
+        launchDeadTurnReconciliation(
+            reconcileDeadTurnsUseCase = entryPoint.reconcileDeadTurnsUseCase(),
+            loggingPort = loggingPort,
+            scope = applicationScope,
+        )
+    }
+
+    private fun launchDeadTurnReconciliation(
+        reconcileDeadTurnsUseCase: ReconcileDeadTurnsUseCase,
+        loggingPort: LoggingPort,
+        scope: CoroutineScope,
+    ) {
+        scope.launch {
+            // ENC-1255: a thrown invoke publishes its partial outcome for
+            // drainOutcome. Drain and log it on both failure paths below
+            // without masking the original failure; the generic warnings
+            // stay exactly as before.
+            fun logDrainedSteerFailures() {
+                reconcileDeadTurnsUseCase.drainOutcome().steerHandoffFailures.forEach { failure ->
                     loggingPort.warning(
                         "EnclaveApplication",
-                        "Dead-turn reconciliation failed; will retry next launch: ${throwable.message}",
+                        "Dead-turn reconciliation could not degrade steer " +
+                            "${failure.steerId?.value}; will retry next launch: " +
+                            "${failure.cause.message}",
+                        failure.cause,
                     )
                 }
+            }
+            try {
+                suspendRunCatching { reconcileDeadTurnsUseCase() }
+                    .onSuccess { result ->
+                        result.steerHandoffFailures.forEach { failure ->
+                            loggingPort.warning(
+                                "EnclaveApplication",
+                                "Dead-turn reconciliation could not degrade steer " +
+                                    "${failure.steerId?.value}; will retry next launch: " +
+                                    "${failure.cause.message}",
+                                failure.cause,
+                            )
+                        }
+                    }
+                    .onFailure { throwable ->
+                        logDrainedSteerFailures()
+                        loggingPort.warning(
+                            "EnclaveApplication",
+                            "Dead-turn reconciliation failed; will retry next launch: ${throwable.message}",
+                        )
+                    }
+            } catch (e: CancellationException) {
+                // suspendRunCatching rethrows cancellation; drainOutcome is
+                // non-suspending, so it still runs in this cancelled
+                // coroutine. Rethrow the same exception unchanged.
+                logDrainedSteerFailures()
+                throw e
+            }
         }
     }
 

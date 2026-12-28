@@ -50,8 +50,11 @@ class ReconcileDeadTurnsSteerTest {
             val messages = FakeMessagePort()
             val useCase = useCase(port, messages)
 
-            assertEquals(1, useCase(chatId))
+            val result = useCase(chatId)
 
+            assertEquals(0, result.reconciledTurns)
+            assertEquals(1, result.degradedSteerCount)
+            assertEquals(0, result.steerHandoffFailureCount)
             val saved = messages.messages().single()
             assertEquals(MessageId(steerId.value), saved.id)
             assertEquals(chatId, saved.chatId)
@@ -59,15 +62,18 @@ class ReconcileDeadTurnsSteerTest {
             assertEquals(Role.USER, saved.role)
             assertEquals(MessageState.COMPLETE, saved.messageState)
             assertFalse(saved.content.text.contains(SteeringEnvelope.MARKER))
-            val handoff = useCase.degradedHandoffs.single()
+            val handoff = result.degradedHandoffs.single()
             assertEquals(verbatim, handoff.plainUserText)
             assertEquals(MessageId(steerId.value), handoff.userMessageId)
             assertTrue(handoff.sendImmediately)
             assertEquals(SteerPhase.DEGRADED_TO_NEXT_TURN, port.load(steerId)?.phase)
 
-            assertEquals(0, useCase(chatId))
+            val second = useCase(chatId)
+            assertEquals(0, second.reconciledTurns)
+            assertEquals(0, second.degradedSteerCount)
             assertEquals(1, messages.messages().size)
-            assertTrue(useCase.degradedHandoffs.isEmpty())
+            assertTrue(second.degradedHandoffs.isEmpty())
+            assertTrue(second.steerHandoffFailures.isEmpty())
             assertEquals(SteerPhase.DEGRADED_TO_NEXT_TURN, port.load(steerId)?.phase)
         }
 
@@ -118,8 +124,10 @@ class ReconcileDeadTurnsSteerTest {
                     steerHandoff = MessagePortSteerHandoffWriter(messages, TestClock()),
                 )
 
-            assertEquals(0, useCase(chatId))
+            val result = useCase(chatId)
 
+            assertEquals(0, result.reconciledTurns)
+            assertEquals(0, result.degradedSteerCount)
             assertEquals(SteerPhase.PENDING, port.load(submitted.row.id)?.phase)
             assertTrue(messages.messages().isEmpty())
             assertEquals(MessageState.PROCESSING, chatPort.messages().single().messageState)
@@ -145,11 +153,12 @@ class ReconcileDeadTurnsSteerTest {
             val messages = FakeMessagePort()
             val useCase = useCase(port, messages)
 
-            assertEquals(0, useCase(chatId))
+            val result = useCase(chatId)
 
+            assertEquals(0, result.totalReconciled)
+            assertTrue(result.degradedHandoffs.isEmpty())
             assertEquals(SteerPhase.PENDING, port.load(steerId)?.phase)
             assertTrue(messages.messages().isEmpty())
-            assertTrue(useCase.degradedHandoffs.isEmpty())
         }
 
     @Test
@@ -172,14 +181,16 @@ class ReconcileDeadTurnsSteerTest {
             val messages = FakeMessagePort()
             val useCase = useCase(port, messages)
 
-            assertEquals(1, useCase(null))
+            val result = useCase(null)
 
+            assertEquals(1, result.degradedSteerCount)
+            assertEquals(0, result.reconciledTurns)
             val saved = messages.messages().single()
             assertEquals(otherChat, saved.chatId)
             assertEquals(verbatim, saved.content.text)
             assertEquals(Role.USER, saved.role)
             assertFalse(saved.content.text.contains(SteeringEnvelope.MARKER))
-            assertTrue(useCase.degradedHandoffs.single().sendImmediately)
+            assertTrue(result.degradedHandoffs.single().sendImmediately)
             assertEquals(SteerPhase.DEGRADED_TO_NEXT_TURN, port.load(steerId)?.phase)
         }
 
@@ -197,19 +208,22 @@ class ReconcileDeadTurnsSteerTest {
             val messages = FakeMessagePort()
             val useCase = useCase(port, messages)
 
-            assertEquals(1, useCase(chatId))
+            val result = useCase(chatId)
 
+            assertEquals(1, result.degradedSteerCount)
+            assertEquals(0, result.reconciledTurns)
             val saved = messages.messages().single()
             assertEquals("claimed then crashed", saved.content.text)
             assertEquals(Role.USER, saved.role)
             assertEquals(MessageState.COMPLETE, saved.messageState)
-            val handoff = useCase.degradedHandoffs.single()
+            val handoff = result.degradedHandoffs.single()
             assertEquals("claimed then crashed", handoff.plainUserText)
             assertTrue(handoff.sendImmediately)
             assertEquals(SteerPhase.DEGRADED_TO_NEXT_TURN, port.load(steerId)?.phase)
 
-            assertEquals(0, useCase(chatId))
-            assertTrue(useCase.degradedHandoffs.isEmpty())
+            val second = useCase(chatId)
+            assertEquals(0, second.degradedSteerCount)
+            assertTrue(second.degradedHandoffs.isEmpty())
             assertEquals(1, messages.messages().size)
         }
 
@@ -251,11 +265,12 @@ class ReconcileDeadTurnsSteerTest {
                     steerHandoff = MessagePortSteerHandoffWriter(messages, TestClock()),
                 )
 
-            assertEquals(0, useCase(chatId))
+            val result = useCase(chatId)
 
+            assertEquals(0, result.degradedSteerCount)
             assertEquals(SteerPhase.DEGRADED_TO_NEXT_TURN, port.load(steerId)?.phase)
             assertTrue(messages.messages().isEmpty())
-            assertTrue(useCase.degradedHandoffs.isEmpty())
+            assertTrue(result.degradedHandoffs.isEmpty())
         }
 
     // ENC-1252: the ticket scenario against the ENC-1223 claim-first
@@ -291,8 +306,10 @@ class ReconcileDeadTurnsSteerTest {
 
             gated.releaseClaim.complete(Unit)
 
-            assertEquals(0, reconciling.await())
-            assertTrue(useCase.degradedHandoffs.isEmpty())
+            val result = reconciling.await()
+            assertEquals(0, result.totalReconciled)
+            assertTrue(result.degradedHandoffs.isEmpty())
+            assertTrue(result.steerHandoffFailures.isEmpty())
             assertTrue(messages.messages().isEmpty())
             assertEquals(SteerPhase.CONSUMED, gated.load(steerId)?.phase)
             assertEquals(
@@ -340,11 +357,13 @@ class ReconcileDeadTurnsSteerTest {
 
             handoff.releaseSave.complete(Unit)
 
-            assertEquals(1, reconciling.await())
+            val result = reconciling.await()
+            assertEquals(1, result.degradedSteerCount)
+            assertEquals(0, result.reconciledTurns)
             assertEquals(verbatim, messages.messages().single().content.text)
             assertEquals(Role.USER, messages.messages().single().role)
             assertFalse(messages.messages().single().content.text.contains(SteeringEnvelope.MARKER))
-            assertEquals(verbatim, useCase.degradedHandoffs.single().plainUserText)
+            assertEquals(verbatim, result.degradedHandoffs.single().plainUserText)
             assertEquals(SteerPhase.DEGRADED_TO_NEXT_TURN, gated.load(steerId)?.phase)
             assertNull(session.consumePendingAtBoundary())
             assertTrue(session.consumedSteers().isEmpty())
@@ -385,7 +404,9 @@ class ReconcileDeadTurnsSteerTest {
 
             gated.releaseLoad.complete(Unit)
 
-            assertEquals(1, reconciling.await())
+            val result = reconciling.await()
+            assertEquals(1, result.degradedSteerCount)
+            assertEquals(0, result.reconciledTurns)
             assertEquals(verbatim, messages.messages().single().content.text)
             assertFalse(messages.messages().single().content.text.contains(SteeringEnvelope.MARKER))
             assertEquals(SteerPhase.DEGRADED_TO_NEXT_TURN, gated.load(steerId)?.phase)
@@ -414,10 +435,14 @@ class ReconcileDeadTurnsSteerTest {
             handoff.failure = diskError
             val useCase = useCase(port, messages, handoff)
 
-            assertEquals(2, useCase(chatId))
+            val result = useCase(chatId)
 
-            assertEquals(listOf(first, third), useCase.degradedHandoffs.map { it.id })
-            val failure = useCase.steerHandoffFailures.single()
+            assertEquals(0, result.reconciledTurns)
+            assertEquals(2, result.degradedSteerCount)
+            assertEquals(1, result.steerHandoffFailureCount)
+            assertEquals(2, result.totalReconciled)
+            assertEquals(listOf(first, third), result.degradedHandoffs.map { it.id })
+            val failure = result.steerHandoffFailures.single()
             assertEquals(second, failure.steerId)
             assertSame(diskError, failure.cause)
             assertEquals(SteerPhase.DEGRADED_TO_NEXT_TURN, port.load(first)?.phase)
@@ -430,10 +455,11 @@ class ReconcileDeadTurnsSteerTest {
 
             handoff.failingIds.clear()
 
-            assertEquals(1, useCase(chatId))
+            val retry = useCase(chatId)
 
-            assertEquals(listOf(second), useCase.degradedHandoffs.map { it.id })
-            assertTrue(useCase.steerHandoffFailures.isEmpty())
+            assertEquals(1, retry.degradedSteerCount)
+            assertEquals(listOf(second), retry.degradedHandoffs.map { it.id })
+            assertTrue(retry.steerHandoffFailures.isEmpty())
             assertEquals(3, messages.messages().size)
             assertEquals("second", messages.messages().single { it.id == MessageId(second.value) }.content.text)
         }
@@ -454,8 +480,9 @@ class ReconcileDeadTurnsSteerTest {
             val handoff = FailingSaveSteerHandoffPort(MessagePortSteerHandoffWriter(messages, TestClock()))
             val useCase = useCase(port, messages, handoff)
 
-            assertEquals(1, useCase(chatId))
-            assertEquals(listOf(seeded), useCase.degradedHandoffs.map { it.id })
+            val seededResult = useCase(chatId)
+            assertEquals(1, seededResult.degradedSteerCount)
+            assertEquals(listOf(seeded), seededResult.degradedHandoffs.map { it.id })
 
             seedPending(port, first, "first", MessageId("assistant-1"))
             seedPending(port, second, "second", MessageId("assistant-2"))
@@ -463,20 +490,23 @@ class ReconcileDeadTurnsSteerTest {
             handoff.failingIds += second
             handoff.failure = diskError
 
-            assertEquals(0, useCase(chatId))
+            val allFail = useCase(chatId)
 
-            assertTrue(useCase.degradedHandoffs.isEmpty())
-            assertEquals(listOf(first, second), useCase.steerHandoffFailures.map { it.steerId })
-            useCase.steerHandoffFailures.forEach { failure -> assertSame(diskError, failure.cause) }
+            assertEquals(0, allFail.degradedSteerCount)
+            assertEquals(2, allFail.steerHandoffFailureCount)
+            assertTrue(allFail.degradedHandoffs.isEmpty())
+            assertEquals(listOf(first, second), allFail.steerHandoffFailures.map { it.steerId })
+            allFail.steerHandoffFailures.forEach { failure -> assertSame(diskError, failure.cause) }
             assertEquals(SteerPhase.DEGRADED_TO_NEXT_TURN, port.load(first)?.phase)
             assertEquals(SteerPhase.DEGRADED_TO_NEXT_TURN, port.load(second)?.phase)
             assertEquals(1, messages.messages().size)
 
             handoff.failingIds.clear()
 
-            assertEquals(2, useCase(chatId))
-            assertEquals(listOf(first, second), useCase.degradedHandoffs.map { it.id })
-            assertTrue(useCase.steerHandoffFailures.isEmpty())
+            val retry = useCase(chatId)
+            assertEquals(2, retry.degradedSteerCount)
+            assertEquals(listOf(first, second), retry.degradedHandoffs.map { it.id })
+            assertTrue(retry.steerHandoffFailures.isEmpty())
             assertEquals(3, messages.messages().size)
         }
 
@@ -493,10 +523,12 @@ class ReconcileDeadTurnsSteerTest {
             val messages = FakeMessagePort()
             val useCase = useCase(port, messages)
 
-            assertEquals(3, useCase(chatId))
+            val result = useCase(chatId)
 
-            assertEquals(listOf(first, second, third), useCase.degradedHandoffs.map { it.id })
-            assertTrue(useCase.steerHandoffFailures.isEmpty())
+            assertEquals(3, result.degradedSteerCount)
+            assertEquals(0, result.reconciledTurns)
+            assertEquals(listOf(first, second, third), result.degradedHandoffs.map { it.id })
+            assertTrue(result.steerHandoffFailures.isEmpty())
             assertEquals(SteerPhase.DEGRADED_TO_NEXT_TURN, port.load(first)?.phase)
             assertEquals(SteerPhase.DEGRADED_TO_NEXT_TURN, port.load(second)?.phase)
             assertEquals(SteerPhase.DEGRADED_TO_NEXT_TURN, port.load(third)?.phase)
@@ -532,12 +564,182 @@ class ReconcileDeadTurnsSteerTest {
 
             assertThrows<CancellationException> { reconciling.await() }
 
-            assertEquals(listOf(first), useCase.degradedHandoffs.map { it.id })
-            assertTrue(useCase.steerHandoffFailures.isEmpty())
+            // ENC-1255: the thrown invoke returned nothing, so the partial
+            // outcome drains exactly once here; a second drain is empty.
+            val partial = useCase.drainOutcome()
+            assertEquals(0, partial.reconciledTurns)
+            assertEquals(listOf(first), partial.degradedHandoffs.map { it.id })
+            assertTrue(partial.steerHandoffFailures.isEmpty())
+            assertEquals(ReconcileResult.EMPTY, useCase.drainOutcome())
             assertEquals(SteerPhase.DEGRADED_TO_NEXT_TURN, port.load(first)?.phase)
             assertEquals(SteerPhase.DEGRADED_TO_NEXT_TURN, port.load(second)?.phase)
             assertEquals(SteerPhase.PENDING, port.load(third)?.phase)
             assertEquals(1, messages.messages().size)
+        }
+
+    // ENC-1255 F1: real job cancellation mid-sweep, not a fake CE. The
+    // invoke coroutine is cancelled while row 2's save is held open; its
+    // own catch drains the partial from the cancelled context (a suspend
+    // drain would rethrow CE there), exactly once.
+    @Test
+    fun `real job cancellation mid-sweep drains the partial once from the cancelled context`() =
+        runTest {
+            val first = SteerId("steer-1")
+            val second = SteerId("steer-2")
+            val third = SteerId("steer-3")
+            val port = FakeTurnSteerPort()
+            seedPending(port, first, "first", MessageId("assistant-1"))
+            seedPending(port, second, "second", MessageId("assistant-2"))
+            seedPending(port, third, "third", MessageId("assistant-3"))
+            val messages = FakeMessagePort()
+            val handoff = ReconcileGatedSteerHandoffPort(MessagePortSteerHandoffWriter(messages, TestClock()))
+            handoff.gatedSteerId = second
+            val useCase = useCase(port, messages, handoff)
+            var drainedInCancelledContext: ReconcileResult? = null
+            var secondDrainInCancelledContext: ReconcileResult? = null
+            val reconciling =
+                async {
+                    try {
+                        useCase(chatId)
+                    } catch (error: CancellationException) {
+                        drainedInCancelledContext = useCase.drainOutcome()
+                        secondDrainInCancelledContext = useCase.drainOutcome()
+                        throw error
+                    }
+                }
+            handoff.saveEntered.await()
+
+            reconciling.cancel()
+
+            assertThrows<CancellationException> { reconciling.await() }
+            assertTrue(reconciling.isCancelled)
+            val partial = drainedInCancelledContext
+            checkNotNull(partial)
+            assertEquals(0, partial.reconciledTurns)
+            assertEquals(listOf(first), partial.degradedHandoffs.map { it.id })
+            assertTrue(partial.steerHandoffFailures.isEmpty())
+            assertEquals(ReconcileResult.EMPTY, secondDrainInCancelledContext)
+            assertEquals(ReconcileResult.EMPTY, useCase.drainOutcome())
+            assertEquals(SteerPhase.DEGRADED_TO_NEXT_TURN, port.load(first)?.phase)
+            assertEquals(SteerPhase.DEGRADED_TO_NEXT_TURN, port.load(second)?.phase)
+            assertEquals(SteerPhase.PENDING, port.load(third)?.phase)
+            assertEquals(1, messages.messages().size)
+        }
+
+    // ENC-1255: one invoke reports turns, degraded steers, and failures as
+    // separate counts; the failed row stays resumable on the next invoke.
+    @Test
+    fun `one invoke separates turn, degraded steer, and failure counts`() =
+        runTest {
+            val first = SteerId("steer-1")
+            val second = SteerId("steer-2")
+            val third = SteerId("steer-3")
+            val chatPort = FakeChatPort()
+            chatPort.seedMessages(
+                listOf(
+                    Message(
+                        id = MessageId("dead-turn"),
+                        chatId = chatId,
+                        content = Content("partial"),
+                        role = Role.ASSISTANT,
+                        messageState = MessageState.PROCESSING,
+                    ),
+                ),
+            )
+            val port = FakeTurnSteerPort()
+            seedPending(port, first, "first", MessageId("assistant-1"))
+            seedPending(port, second, "second", MessageId("assistant-2"))
+            seedPending(port, third, "third", MessageId("assistant-3"))
+            val messages = FakeMessagePort()
+            val handoff = FailingSaveSteerHandoffPort(MessagePortSteerHandoffWriter(messages, TestClock()))
+            handoff.failingIds += second
+            val useCase =
+                ReconcileDeadTurnsUseCase(
+                    chatPort = chatPort,
+                    turnSessionRegistry = TurnSessionRegistry(),
+                    steerPort = port,
+                    steerHandoff = handoff,
+                )
+
+            val result = useCase(chatId)
+
+            assertEquals(1, result.reconciledTurns)
+            assertEquals(2, result.degradedSteerCount)
+            assertEquals(1, result.steerHandoffFailureCount)
+            assertEquals(3, result.totalReconciled)
+            assertEquals(listOf(first, third), result.degradedHandoffs.map { it.id })
+            assertEquals(second, result.steerHandoffFailures.single().steerId)
+            assertEquals(
+                MessageState.FAILED,
+                chatPort.messages().single { it.id == MessageId("dead-turn") }.messageState,
+            )
+
+            handoff.failingIds.clear()
+
+            val retry = useCase(chatId)
+            assertEquals(0, retry.reconciledTurns)
+            assertEquals(listOf(second), retry.degradedHandoffs.map { it.id })
+            assertTrue(retry.steerHandoffFailures.isEmpty())
+        }
+
+    // ENC-1255: the returned result owns the handoffs. A successful invoke
+    // publishes nothing, so drainOutcome after it (and after that) stays empty.
+    @Test
+    fun `a successful invoke publishes nothing and drainOutcome stays empty`() =
+        runTest {
+            val steerId = SteerId("steer-drain")
+            val port = FakeTurnSteerPort()
+            seedPending(port, steerId, "drain me", MessageId("assistant-drain"))
+            val messages = FakeMessagePort()
+            val useCase = useCase(port, messages)
+
+            val result = useCase(chatId)
+
+            assertEquals(listOf(steerId), result.degradedHandoffs.map { it.id })
+            assertEquals(ReconcileResult.EMPTY, useCase.drainOutcome())
+            assertEquals(ReconcileResult.EMPTY, useCase.drainOutcome())
+            assertEquals(listOf(steerId), result.degradedHandoffs.map { it.id })
+        }
+
+    // ENC-1255: overlapping invokes serialize on the mutex; the invoke held
+    // mid-save cannot leak its handoff into the queued invoke's result.
+    @Test
+    fun `concurrent invokes cannot leak one invoke handoffs into another result`() =
+        runTest {
+            val otherChat = ChatId("other-chat")
+            val firstSteer = SteerId("steer-a")
+            val secondSteer = SteerId("steer-b")
+            val port = FakeTurnSteerPort()
+            seedPending(port, firstSteer, "for a", MessageId("assistant-a"))
+            assertTrue(
+                port.insertPending(
+                    pendingRow(
+                        id = secondSteer,
+                        verbatim = "for b",
+                        rowChatId = otherChat,
+                        rowAssistantMessageId = MessageId("assistant-b"),
+                    ),
+                ),
+            )
+            val messages = FakeMessagePort()
+            val handoff = ReconcileGatedSteerHandoffPort(MessagePortSteerHandoffWriter(messages, TestClock()))
+            handoff.gateNextSave = true
+            val useCase = useCase(port, messages, handoff)
+
+            val firstRun = async { useCase(chatId) }
+            handoff.saveEntered.await()
+            val secondRun = async { useCase(otherChat) }
+
+            handoff.releaseSave.complete(Unit)
+
+            val first = firstRun.await()
+            val second = secondRun.await()
+            assertEquals(listOf(firstSteer), first.degradedHandoffs.map { it.id })
+            assertEquals(listOf(secondSteer), second.degradedHandoffs.map { it.id })
+            assertTrue(first.steerHandoffFailures.isEmpty())
+            assertTrue(second.steerHandoffFailures.isEmpty())
+            assertEquals(0, first.reconciledTurns)
+            assertEquals(0, second.reconciledTurns)
         }
 
     private suspend fun seedPending(
@@ -634,6 +836,7 @@ private class ReconcileGatedSteerHandoffPort(
     private val inner: SteerHandoffPort,
 ) : SteerHandoffPort {
     var gateNextSave: Boolean = false
+    var gatedSteerId: SteerId? = null
     val saveEntered = CompletableDeferred<Unit>()
     val releaseSave = CompletableDeferred<Unit>()
 
@@ -642,8 +845,9 @@ private class ReconcileGatedSteerHandoffPort(
         steerId: SteerId,
         verbatim: String,
     ) {
-        if (gateNextSave) {
+        if (gateNextSave || steerId == gatedSteerId) {
             gateNextSave = false
+            gatedSteerId = null
             saveEntered.complete(Unit)
             releaseSave.await()
         }
