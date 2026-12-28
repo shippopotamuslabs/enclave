@@ -59,4 +59,7 @@ object MessageTranscriptKindEntity {
     const val THINKING = "THINKING"
     const val ASSISTANT_TEXT = "ASSISTANT_TEXT"
     const val TOOL_CALLS = "TOOL_CALLS"
+
+    /** Not assistant transcript text. Segment replace must not delete this kind. */
+    const val USER_STEER = "USER_STEER"
 }

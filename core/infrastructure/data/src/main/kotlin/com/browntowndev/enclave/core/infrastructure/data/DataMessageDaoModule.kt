@@ -5,6 +5,7 @@ import com.browntowndev.enclave.core.infrastructure.data.local.ChatSummaryDao
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageFileDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageTranscriptSegmentDao
+import com.browntowndev.enclave.core.infrastructure.data.local.SteerSegmentDao
 import com.browntowndev.enclave.core.infrastructure.data.local.TelemetryEventDao
 import com.browntowndev.enclave.core.infrastructure.data.local.dao.message.MessageCommandDao
 import com.browntowndev.enclave.core.infrastructure.data.local.dao.message.MessageQueryDao
@@ -36,6 +37,9 @@ object DataMessageDaoModule {
 
     @Provides
     fun provideMessageTranscriptSegmentDao(database: EnclaveDatabase): MessageTranscriptSegmentDao = database.messageTranscriptSegmentDao()
+
+    @Provides
+    fun provideSteerSegmentDao(database: EnclaveDatabase): SteerSegmentDao = database.steerSegmentDao()
 
     @Provides
     fun provideMessageFileDao(database: EnclaveDatabase): MessageFileDao = database.messageFileDao()
