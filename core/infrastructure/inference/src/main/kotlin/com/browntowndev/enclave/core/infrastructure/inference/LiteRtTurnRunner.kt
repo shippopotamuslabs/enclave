@@ -107,22 +107,14 @@ internal class LiteRtTurnRunner(
     ) {
         val timing = telemetrySupport?.let { InferenceTurnTiming() }
         LiteRtSteerSession(
-            feed = steerFeed,
-            emitOperationOutcome = emitOperationOutcome,
-            conversationManager = conversationManager,
-            loggingPort = loggingPort,
+            feed = steerFeed, emitOperationOutcome = emitOperationOutcome,
+            conversationManager = conversationManager, loggingPort = loggingPort,
         ).run(
-            runner = this,
-            prompt = prompt,
-            turn =
-                LiteRtOpenTurn(
-                    scope = scope,
-                    options = options,
-                    targetModelType = targetModelType,
-                    state = state,
-                    captureContext = captureContext,
-                    timing = timing,
-                ),
+            runner = this, prompt = prompt,
+            turn = LiteRtOpenTurn(
+                scope = scope, options = options, targetModelType = targetModelType,
+                state = state, captureContext = captureContext, timing = timing,
+            ),
         )
     }
 
@@ -214,6 +206,7 @@ internal class LiteRtTurnRunner(
             state.accumulatedText.append(state.buffer)
             scope.send(InferenceEvent.PartialResponse(state.buffer, targetModelType))
         }
+        state.buffer = ""
     }
 
     // ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.

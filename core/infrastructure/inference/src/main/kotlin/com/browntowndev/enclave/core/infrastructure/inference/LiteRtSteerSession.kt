@@ -49,6 +49,7 @@ internal class LiteRtSteerSession(
 ) {
     private var committed: List<ChatMessage>? = null
     private var textMark: Int = 0
+    private var stripImages = false
 
     suspend fun run(runner: LiteRtTurnRunner, prompt: String, turn: LiteRtOpenTurn) {
         var nextPrompt = prompt
@@ -81,8 +82,9 @@ internal class LiteRtSteerSession(
         turn: LiteRtOpenTurn,
     ): Boolean {
         var steerStop = false
+        val options = if (!stripImages) turn.options else turn.options.copy(imageUris = emptyList())
         return try {
-            conversation.sendMessageAsync(prompt, turn.options).collect { response ->
+            conversation.sendMessageAsync(prompt, options).collect { response ->
                 runner.handleConversationResponse(
                     scope = turn.scope, response = response, state = turn.state,
                     timing = turn.timing, targetModelType = turn.targetModelType,
@@ -103,6 +105,7 @@ internal class LiteRtSteerSession(
 
     private suspend fun flushed(runner: LiteRtTurnRunner, turn: LiteRtOpenTurn, resume: Boolean): Boolean {
         runner.flushRemainingBuffer(turn.scope, turn.state, turn.targetModelType)
+        if (resume) turn.state.isThinking = false
         return resume
     }
 
@@ -121,11 +124,11 @@ internal class LiteRtSteerSession(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            loggingPort.warning(TAG, "LiteRT steer recreate failed", failure)
             throw LiteRtSteerRecreateException(failure)
         }
         if (!consume(turn.options, pending.id)) return null
         val envelope = SteeringEnvelope.modelFacing(pending.verbatim)
+        stripImages = true
         committed = preface + ChatMessage(role = Role.USER, content = envelope)
         textMark = turn.state.accumulatedText.length
         emitFullPrefill()
