@@ -195,6 +195,10 @@ class RustLoopInferenceService(
                             context = context,
                         )
                     }
+            } catch (e: SteerRetractedCancellationException) {
+                // ENC-1258: no Finished cleanup send on this path (see
+                // LiteRtTurnRunner): the driver cancel settle owns the outcome.
+                throw e
             } catch (e: CancellationException) {
                 loggingPort.debug(TAG, "sendPrompt cancelled provider=$provider")
                 send(InferenceEvent.Finished(modelType))

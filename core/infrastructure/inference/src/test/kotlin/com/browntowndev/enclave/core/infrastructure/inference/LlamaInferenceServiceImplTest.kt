@@ -5,6 +5,7 @@ import com.browntowndev.enclave.application.usecase.chat.TurnSession
 import com.browntowndev.enclave.application.usecase.chat.TurnSessionFactory
 import com.browntowndev.enclave.application.usecase.chat.TurnSessionRegistry
 import com.browntowndev.enclave.application.usecase.chat.pendingSteer
+import com.browntowndev.enclave.application.usecase.chat.retractPendingSteer
 import com.browntowndev.enclave.application.usecase.chat.sessionSteerMessages
 import com.browntowndev.enclave.application.usecase.chat.submitSteer
 import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
@@ -48,6 +49,7 @@ import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUs
 import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.application.util.FakeToolEnvelopeParserPort
 import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
@@ -611,6 +613,42 @@ class LlamaInferenceServiceImplTest {
             assertEquals(false, outcome.isTerminal)
             assertEquals("stopped generation reused no kv prefix", outcome.errorMessage)
             assertFalse(outcome.errorMessage.orEmpty().contains(STEER_VERBATIM))
+        }
+
+    @Test
+    fun `retract after the peek stop cancels delivery instead of finishing the partial`() =
+        runTest {
+            val steer = steerHarness()
+            engineFake.generateWithOptionsResults.addAll(
+                listOf(
+                    flow {
+                        emit(GenerationEvent.Token("Hi"))
+                        while (engineFake.stopGenerationCount == 0) yield()
+                        // ENC-1258: retract lands after the peek stop, before consume.
+                        steer.session.retractPendingSteer()
+                        emit(GenerationEvent.Completed(fullText = "Hi", prefixReusedTokens = 8))
+                    },
+                ),
+            )
+            steer.session.submitSteer(STEER_VERBATIM)
+            val events = mutableListOf<InferenceEvent>()
+            var cancelled = false
+            try {
+                steer.turn(
+                    messages = listOf(AgentLoopMessage(id = "u1", role = Role.USER, content = "next")),
+                    onEvent = { event -> events += event },
+                )
+            } catch (error: CancellationException) {
+                cancelled = true
+                assertTrue(error is SteerRetractedCancellationException)
+            }
+            assertTrue(cancelled)
+            assertEquals(1, engineFake.stopGenerationCount)
+            assertTrue(events.none { it is InferenceEvent.AnswerStreamBoundary })
+            // The retracted row stays retracted: never consumed, never resurrected.
+            assertNull(steer.session.pendingSteer())
+            assertTrue(steer.session.sessionSteerMessages().isEmpty())
+            assertTrue(steer.outcomes.isEmpty())
         }
 
     @Test

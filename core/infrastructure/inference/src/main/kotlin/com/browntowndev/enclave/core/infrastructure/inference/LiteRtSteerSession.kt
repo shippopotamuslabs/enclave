@@ -31,9 +31,10 @@ internal class LiteRtSteerRecreateException(cause: Throwable) :
 
 /**
  * Resume outcome for the turn loop. A null [envelope] means adopt [conversation]
- * and stop without sending: the recreate already closed the old conversation, so
- * sending on it is unsafe (ENC-1247 consume miss). A non-null [envelope] means
- * send it on the adopted [conversation].
+ * without sending: the recreate already closed the old conversation, so sending
+ * on it is unsafe (ENC-1247 consume miss); the loop cancels the turn on it
+ * instead of finishing (ENC-1258). A non-null [envelope] means send it on the
+ * adopted [conversation].
  */
 internal data class SteeredSend(
     val envelope: String?,

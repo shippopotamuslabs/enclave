@@ -17,6 +17,7 @@ import com.browntowndev.enclave.domain.model.inference.CloudSteerSubmit
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import com.browntowndev.enclave.domain.model.chat.ChatMessage as DomainChatMessage
@@ -73,6 +74,14 @@ internal class LlamaKvContinuationHolder {
         continuationValid = false
     }
 }
+
+/**
+ * ENC-1258: generation stopped on a peeked steer that was retracted before
+ * consume was assured. Cancellation delivery (user-stop semantics): the
+ * partial must never settle as a finished answer.
+ */
+internal class SteerRetractedCancellationException :
+    CancellationException("steer retracted after generation stop; partial turn cancelled")
 
 private class LlamaSliceOutput(
     val buffered: BufferedGeneration,
@@ -181,8 +190,7 @@ internal class LlamaSteerResumeRunner(
         systemPrompt: String,
         onLifecycleEvent: suspend (InferenceEvent) -> Unit,
     ): Pair<SingleTurnPlan?, CloudSteerSubmit?> {
-        val pending = if (stopRequested) peekPendingSteer(plan.sourceOptions) else null
-        if (pending == null) {
+        if (!stopRequested) {
             commitKvContinuation(
                 messages = plan.sessionMessages,
                 domainHistory = plan.domainHistory,
@@ -190,6 +198,15 @@ internal class LlamaSteerResumeRunner(
                 revision = plan.revision,
             )
             return null to null
+        }
+        val pending = peekPendingSteer(plan.sourceOptions)
+        if (pending == null) {
+            // ENC-1258: the slice stopped on a peeked steer retracted before
+            // consume. No resume exists; finishing here would present the
+            // partial as the complete answer. Cancel delivery instead. The
+            // retracted row stays retracted: nothing consumes or revives it.
+            kvHolder.invalidate()
+            throw SteerRetractedCancellationException()
         }
         val resumed =
             resumeAfterStoppedSlice(
@@ -199,6 +216,13 @@ internal class LlamaSteerResumeRunner(
                 systemPrompt = systemPrompt,
                 onLifecycleEvent = onLifecycleEvent,
             )
+        if (resumed == null) {
+            // ENC-1258 consume miss: retracted between peek and consumeFolded
+            // (claim-first CAS, ENC-1223/1247). Same cancel delivery; the
+            // miss is final and the steer is never folded.
+            kvHolder.invalidate()
+            throw SteerRetractedCancellationException()
+        }
         return resumed to pending
     }
 
