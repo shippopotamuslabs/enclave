@@ -12,9 +12,9 @@ import com.browntowndev.enclave.application.port.inference.NoopCommittedInferenc
 import com.browntowndev.enclave.application.port.inference.NoopMonotonicToolActivationPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentPort
-import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.application.port.repository.NoopDeviceEnvironmentRepository
 import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.application.usecase.cac.CacCodingToolExecutor
 import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
 import com.browntowndev.enclave.application.usecase.inference.ResolveCompactionSummaryModelUseCase

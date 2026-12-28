@@ -148,6 +148,60 @@ class InferenceFailureErrorTypeTest {
     }
 
     @Test
+    fun `wrapped provided cause wins over wrapper and event kinds`() {
+        assertEquals(
+            OperationErrorType.RATE_LIMITED,
+            inferenceFailureErrorType(
+                failureKind = ChatInferenceFailureKind.PROVIDER_UNAVAILABLE_RETRY_EXHAUSTED,
+                cause =
+                    AgentFailureException(
+                        kind = ChatInferenceFailureKind.PROVIDER_UNAVAILABLE_RETRY_EXHAUSTED,
+                        message = "provider unavailable",
+                        cause = ProvidedInferenceException.RateLimited(),
+                    ),
+            ),
+        )
+        assertEquals(
+            OperationErrorType.RATE_LIMITED,
+            inferenceFailureErrorType(
+                failureKind = ChatInferenceFailureKind.PROVIDER_UNAVAILABLE_RETRY_EXHAUSTED,
+                cause =
+                    AgentFailureException(
+                        kind = ChatInferenceFailureKind.PROVIDER_UNAVAILABLE_RETRY_EXHAUSTED,
+                        message = "provider unavailable",
+                        cause =
+                            ApiModelCatalogException(
+                                errorCode = ApiModelCatalogErrorCode.RATE_LIMITED,
+                                message = "catalog",
+                            ),
+                    ),
+            ),
+        )
+    }
+
+    @Test
+    fun `unknown event kind unwraps the wrapper kind before local signals`() {
+        assertEquals(
+            OperationErrorType.RATE_LIMITED,
+            inferenceFailureErrorType(
+                failureKind = ChatInferenceFailureKind.UNKNOWN,
+                cause = AgentFailureException(kind = ChatInferenceFailureKind.RATE_LIMITED, message = "slow down"),
+            ),
+        )
+    }
+
+    @Test
+    fun `agent internal defers to cause local signals`() {
+        assertEquals(
+            OperationErrorType.VALIDATION_FAILED,
+            inferenceFailureErrorType(
+                failureKind = ChatInferenceFailureKind.AGENT_INTERNAL,
+                cause = IllegalArgumentException("bad input"),
+            ),
+        )
+    }
+
+    @Test
     fun `null kind and null cause fall back to the concrete bucket`() {
         assertEquals(OperationErrorType.HTTP_5XX, inferenceFailureErrorType(null, null))
         assertEquals(

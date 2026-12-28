@@ -10,35 +10,70 @@ import com.browntowndev.enclave.domain.model.telemetry.typedSignalOperationError
 import java.io.FileNotFoundException
 
 /**
- * Bounded error type for a failed Rust-loop turn (ENC-1186): provider and
- * catalog causes keep the shared discovery mapping, the typed failure kind
- * maps next, then typed local signals. Unmappable failures fall back to the
- * concrete HTTP_5XX bucket (same no-generic-bucket rule as the presentation
- * discovery/local mappers) so a failed turn never emits a null/UNKNOWN type.
- * This module cannot depend on `:core:presentation:ui`, so the tables mirror
- * `DiscoveryFailureErrorType` there against the same domain helpers.
+ * Bounded error type for a failed Rust-loop turn.
+ *
+ * Precedence: first catalog/provided cause in the causal chain, informative
+ * event kind, informative wrapper kind, local signals, remaining kind,
+ * HTTP_5XX. A kind is informative unless it is null, UNKNOWN, GENERIC, or
+ * AGENT_INTERNAL; those defer to the next step. Unmappable failures fall
+ * back to the concrete HTTP_5XX bucket so a failed turn never emits a
+ * null/UNKNOWN type. This module cannot depend on
+ * `:core:presentation:ui`, so the tables mirror `DiscoveryFailureErrorType`
+ * there against the same domain helpers.
  */
 internal fun inferenceFailureErrorType(
     failureKind: ChatInferenceFailureKind?,
     cause: Throwable?,
-): OperationErrorType =
-    when (cause) {
-        is ApiModelCatalogException -> catalogFailureErrorType(cause.errorCode)
-        is ProvidedInferenceException -> providedInferenceErrorType(cause)
-        else -> kindOrLocalFailureErrorType(failureKind, cause)
+): OperationErrorType {
+    val chain = cause?.causeChain().orEmpty()
+    chain.firstOrNull { it is ApiModelCatalogException || it is ProvidedInferenceException }?.let { first ->
+        return when (first) {
+            is ApiModelCatalogException -> catalogFailureErrorType(first.errorCode)
+            is ProvidedInferenceException -> providedInferenceErrorType(first)
+            else -> OperationErrorType.HTTP_5XX
+        }
     }
+    return kindOrLocalFailureErrorType(failureKind, cause, chain)
+}
 
 private fun kindOrLocalFailureErrorType(
     failureKind: ChatInferenceFailureKind?,
     cause: Throwable?,
+    chain: List<Throwable>,
 ): OperationErrorType {
-    val kind = failureKind ?: (cause as? AgentFailureException)?.kind
-    if (kind != null && kind != ChatInferenceFailureKind.UNKNOWN && kind != ChatInferenceFailureKind.GENERIC) {
-        return kindFailureErrorType(kind)
+    val wrapperKind = chain.filterIsInstance<AgentFailureException>().firstOrNull()?.kind
+    val informativeEventKind = failureKind?.takeIf { it.isInformativeKind() }
+    if (informativeEventKind != null) {
+        return kindFailureErrorType(informativeEventKind)
     }
-    return cause?.let { localSignalFailureErrorType(it) }
-        ?: kind?.let { kindFailureErrorType(it) }
-        ?: OperationErrorType.HTTP_5XX
+    val informativeWrapperKind = wrapperKind?.takeIf { it.isInformativeKind() }
+    if (informativeWrapperKind != null) {
+        return kindFailureErrorType(informativeWrapperKind)
+    }
+    if (cause != null) {
+        localSignalFailureErrorType(cause)?.let { return it }
+    }
+    val remainingKind = failureKind ?: wrapperKind
+    if (remainingKind != null) {
+        return kindFailureErrorType(remainingKind)
+    }
+    return OperationErrorType.HTTP_5XX
+}
+
+private fun ChatInferenceFailureKind.isInformativeKind(): Boolean =
+    this != ChatInferenceFailureKind.UNKNOWN &&
+        this != ChatInferenceFailureKind.GENERIC &&
+        this != ChatInferenceFailureKind.AGENT_INTERNAL
+
+private fun Throwable.causeChain(): List<Throwable> {
+    val chain = mutableListOf<Throwable>()
+    val seen = mutableSetOf<Throwable>()
+    var current: Throwable? = this
+    while (current != null && seen.add(current)) {
+        chain += current
+        current = current.cause
+    }
+    return chain
 }
 
 private fun kindFailureErrorType(kind: ChatInferenceFailureKind): OperationErrorType =
@@ -71,7 +106,6 @@ private fun kindFailureErrorType(kind: ChatInferenceFailureKind): OperationError
         ChatInferenceFailureKind.PROVIDER_UNAVAILABLE_RETRY_EXHAUSTED,
         ChatInferenceFailureKind.PROVIDED_UPSTREAM_ERROR,
         ChatInferenceFailureKind.BYOK_UPSTREAM_ERROR,
-        -> OperationErrorType.HTTP_5XX
         ChatInferenceFailureKind.GENERIC,
         ChatInferenceFailureKind.UNKNOWN,
         ChatInferenceFailureKind.INTERRUPTED,
@@ -89,13 +123,21 @@ private fun providedInferenceErrorType(cause: ProvidedInferenceException): Opera
                 ?: OperationErrorType.HTTP_5XX
     }
 
-private fun localSignalFailureErrorType(cause: Throwable): OperationErrorType =
-    when (cause) {
-        is IllegalArgumentException -> OperationErrorType.VALIDATION_FAILED
-        is SecurityException -> OperationErrorType.AUTH_UNAUTHENTICATED
-        is FileNotFoundException, is NoSuchElementException -> OperationErrorType.RESOURCE_NOT_FOUND
-        else -> typedSignalOperationErrorType(cause) ?: OperationErrorType.HTTP_5XX
+private fun localSignalFailureErrorType(cause: Throwable): OperationErrorType? {
+    for (current in cause.causeChain()) {
+        val direct =
+            when (current) {
+                is IllegalArgumentException -> OperationErrorType.VALIDATION_FAILED
+                is SecurityException -> OperationErrorType.AUTH_UNAUTHENTICATED
+                is FileNotFoundException, is NoSuchElementException -> OperationErrorType.RESOURCE_NOT_FOUND
+                else -> null
+            }
+        if (direct != null) {
+            return direct
+        }
     }
+    return typedSignalOperationErrorType(cause)
+}
 
 private fun catalogFailureErrorType(errorCode: ApiModelCatalogErrorCode): OperationErrorType =
     when (errorCode) {
