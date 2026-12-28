@@ -8,6 +8,7 @@ import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.inference.AgentLoopHostCallbacks
 import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
+import com.browntowndev.enclave.domain.model.inference.CloudSteerSubmit
 import com.browntowndev.enclave.domain.model.inference.AgentModelTurnResult
 import com.browntowndev.enclave.domain.model.inference.AgentSummaryRequest
 import com.browntowndev.enclave.domain.model.inference.AgentSummaryResult
@@ -48,6 +49,8 @@ internal class RustLoopAgentLoopHost(
     private val buildContextSidecars: suspend (contextReferenceIds: List<String>) -> String?,
     private val onProviderTranscript: (List<ChatMessage>) -> Unit,
     private val sendEvent: suspend (InferenceEvent) -> Unit,
+    private val steerAtModelBoundary: Boolean = false,
+    private val cloudTurnSteerFeed: CloudTurnSteerFeed? = null,
 ) : AgentLoopHostCallbacks {
     override suspend fun completeModelTurn(
         sessionMessages: List<AgentLoopMessage>,
@@ -122,6 +125,18 @@ internal class RustLoopAgentLoopHost(
             options = options,
             emit = sendEvent,
         )
+    }
+
+    override suspend fun pendingCloudSteer(): CloudSteerSubmit? {
+        if (!steerAtModelBoundary) return null
+        val chatId = options.chatId ?: return null
+        return cloudTurnSteerFeed?.peek(chatId)
+    }
+
+    override suspend fun onCloudSteerFolded(steerId: String) {
+        if (!steerAtModelBoundary) return
+        val chatId = options.chatId ?: return
+        cloudTurnSteerFeed?.consumeFolded(chatId, steerId)
     }
 
     override suspend fun summarize(request: AgentSummaryRequest): AgentSummaryResult {

@@ -16,6 +16,7 @@ import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
 import com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator
 import com.browntowndev.enclave.application.usecase.chat.ToolSessionActivationRegistry
+import com.browntowndev.enclave.application.usecase.chat.TurnSessionRegistry
 import com.browntowndev.enclave.application.usecase.inference.AgentTurnTaintTracker
 import com.browntowndev.enclave.application.usecase.inference.ResolveCompactionSummaryModelUseCase
 import com.browntowndev.enclave.core.infrastructure.inference.appendonly.clearAppendOnlyOnRustCompactionBoundary
@@ -96,6 +97,8 @@ class RustLoopInferenceService(
     private val monotonicToolActivation: MonotonicToolActivationPort,
     private val outboundToolConfirmationPort: OutboundToolConfirmationPort,
     private val cacCodingGateWiring: CacCodingGateWiring,
+    private val steerAtModelBoundary: Boolean = false,
+    private val turnSessionRegistry: TurnSessionRegistry? = null,
 ) : RustCompatibleInferenceService {
     override val baseUrl: String?
         get() = inner.baseUrl
@@ -257,6 +260,13 @@ class RustLoopInferenceService(
             buildContextSidecars = { ids -> buildContextSidecars(ids) },
             onProviderTranscript = { latestProviderTranscript = it },
             sendEvent = { event -> scope.send(event) },
+            steerAtModelBoundary = steerAtModelBoundary,
+            cloudTurnSteerFeed =
+                if (steerAtModelBoundary) {
+                    turnSessionRegistry?.let(::CloudTurnSteerFeed)
+                } else {
+                    null
+                },
         )
 
     private suspend fun handleRustLoopEvent(

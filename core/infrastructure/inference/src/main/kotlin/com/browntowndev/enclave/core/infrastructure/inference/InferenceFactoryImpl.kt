@@ -39,6 +39,7 @@ import com.browntowndev.enclave.application.port.repository.ProvidedModelRouting
 import com.browntowndev.enclave.application.port.repository.NoopDeviceEnvironmentRepository
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
+import com.browntowndev.enclave.application.usecase.chat.TurnSessionRegistry
 import com.browntowndev.enclave.application.usecase.inference.InferenceLockManager
 import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.infrastructure.inference.llama.LlamaChatSessionManager
@@ -101,6 +102,7 @@ class InferenceFactoryImpl
         private val providedHttpClient: okhttp3.OkHttpClient,
         private val providedModelRoutingPort: ProvidedModelRoutingPort = NoopProvidedModelRoutingPort,
         private val observeAccountPresenceUseCase: ObserveAccountPresenceUseCase,
+        private val turnSessionRegistry: TurnSessionRegistry = TurnSessionRegistry(),
     ) : InferenceFactoryPort {
         // The cache creates and owns its maps and the mutex guarding them;
         // the factory holds only the cache instance.
@@ -135,6 +137,7 @@ class InferenceFactoryImpl
                         outboundToolConfirmationPort = outboundToolConfirmationPort,
                         cacSessionLifecyclePort = cacSessionLifecyclePort,
                         entitlementPort = entitlementPort,
+                        turnSessionRegistry = turnSessionRegistry,
                     ),
             )
 

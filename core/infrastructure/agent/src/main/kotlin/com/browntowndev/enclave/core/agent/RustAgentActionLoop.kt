@@ -46,7 +46,10 @@ internal class RustAgentActionLoop(
         try {
             while (true) {
                 emitEngineEvents(state.engine, state.session)
-                val outcome = dispatchAction(state, state.engine.nextAction(state.session))
+                feedPendingCloudSteer(state.engine, state.session, state.host)
+                val action = state.engine.nextAction(state.session)
+                consumeFoldedCloudSteer(state.host, action)
+                val outcome = dispatchAction(state, action)
                 if (outcome == LoopOutcome.RETURN) return
             }
         } catch (e: AgentException) {

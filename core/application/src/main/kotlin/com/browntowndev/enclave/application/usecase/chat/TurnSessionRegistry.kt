@@ -32,6 +32,9 @@ class TurnSessionRegistry
 
     fun sessionFor(key: ActiveChatTurnKey): TurnSession? = sessions[key]
 
+    fun sessionsFor(chatId: ChatId): List<TurnSession> =
+        sessions.values.filter { it.key.chatId == chatId }
+
     fun remove(key: ActiveChatTurnKey): TurnSession? = sessions.remove(key)
 
     /** Removes the session for [key] only when it is still [expectedSession]. */
