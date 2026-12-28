@@ -6,7 +6,6 @@ import androidx.work.Configuration
 import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.browntowndev.enclave.application.port.download.DownloadSpeedTrackerPort
-import com.browntowndev.enclave.application.usecase.download.InitializeFileProgressUseCase
 import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.testing.FakeDeviceEnvironmentPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
@@ -99,7 +98,6 @@ class ModelDownloadOrchestratorImplTest {
     private lateinit var workScheduler: FakeDownloadWorkScheduler
     private val logger = FakeLoggingPort()
     private val speedTracker = FakeDownloadSpeedTracker()
-    private val initializeFileProgress = InitializeFileProgressUseCase()
     private val telemetryEventPort = FakeTelemetryEventPort()
     private val emitterScope = TestScope()
 
@@ -150,7 +148,6 @@ class ModelDownloadOrchestratorImplTest {
             ModelDownloadOrchestratorImpl(
                 sessionManager = sessionManager,
                 deviceEnvironmentRepository = deviceEnvironment,
-                initializeFileProgress = initializeFileProgress,
                 workScheduler = workScheduler,
                 logger = logger,
                 speedTracker = speedTracker,

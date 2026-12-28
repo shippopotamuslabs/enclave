@@ -57,43 +57,7 @@ internal class ModelDownloadOrchestratorImplDelegate(
             )
         }
 
-        try {
-            workScheduler.enqueue(request)
-        } catch (e: DownloadWorkPayloadTooLargeException) {
-            val errorMsg =
-                "Too many models to download in one batch (${e.fileSpecCount} files). " +
-                    "Try again after removing unused models."
-            logger.error(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, errorMsg, e)
-            stateManager.updateState { copy(status = DownloadStatus.ERROR, errorMessage = errorMsg) }
-            // Orchestrator-layer outcome (ENC-1187): enqueue rejected the
-            // batch, so no worker runs and no worker outcome can fire for
-            // this failure. The exception is an IllegalArgumentException,
-            // so the concrete fallback is VALIDATION_FAILED.
-            emitter.emitExpectedFailure(
-                tag = MODEL_DOWNLOAD_ORCHESTRATOR_TAG,
-                operationName = ModelDownloadOrchestratorImpl.OPERATION_NAME,
-                errorType =
-                    DownloadHttpErrors.operationErrorType(e)
-                        .takeIf { it != OperationErrorType.UNKNOWN }
-                        ?: OperationErrorType.VALIDATION_FAILED,
-                boundedMessage = "payload_too_large;files=${e.fileSpecCount}",
-            )
-            return false
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            val errorMsg = "Failed to start download. Please try again."
-            logger.error(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, errorMsg, e)
-            stateManager.updateState { copy(status = DownloadStatus.ERROR, errorMessage = errorMsg) }
-            // Generic enqueue failure (ENC-1187): same no-worker reasoning
-            // as the payload branch above. Typed causes keep their mapped
-            // type; untyped causes stay UNKNOWN (infrastructure fallback).
-            emitter.emitExpectedFailure(
-                tag = MODEL_DOWNLOAD_ORCHESTRATOR_TAG,
-                operationName = ModelDownloadOrchestratorImpl.OPERATION_NAME,
-                errorType = DownloadHttpErrors.operationErrorType(e),
-                boundedMessage = "enqueue_failed",
-            )
+        if (!enqueueOrReportFailure(request)) {
             return false
         }
 
@@ -104,6 +68,51 @@ internal class ModelDownloadOrchestratorImplDelegate(
         )
         return true
     }
+
+    /**
+     * Enqueues [request], or reports the failure and returns false:
+     * sets ERROR state and emits the single orchestrator-layer EXPECTED
+     * outcome (ENC-1187). Both branches fire before any worker runs, so
+     * no worker outcome can fire for the same failure.
+     */
+    private suspend fun enqueueOrReportFailure(request: DownloadWorkRequest): Boolean =
+        try {
+            workScheduler.enqueue(request)
+            true
+        } catch (e: DownloadWorkPayloadTooLargeException) {
+            val errorMsg =
+                "Too many models to download in one batch (${e.fileSpecCount} files). " +
+                    "Try again after removing unused models."
+            logger.error(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, errorMsg, e)
+            stateManager.updateState { copy(status = DownloadStatus.ERROR, errorMessage = errorMsg) }
+            // The exception is an IllegalArgumentException, so the
+            // concrete fallback is VALIDATION_FAILED.
+            emitter.emitExpectedFailure(
+                tag = MODEL_DOWNLOAD_ORCHESTRATOR_TAG,
+                operationName = ModelDownloadOrchestratorImpl.OPERATION_NAME,
+                errorType =
+                    DownloadHttpErrors.operationErrorType(e)
+                        .takeIf { it != OperationErrorType.UNKNOWN }
+                        ?: OperationErrorType.VALIDATION_FAILED,
+                boundedMessage = "payload_too_large;files=${e.fileSpecCount}",
+            )
+            false
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val errorMsg = "Failed to start download. Please try again."
+            logger.error(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, errorMsg, e)
+            stateManager.updateState { copy(status = DownloadStatus.ERROR, errorMessage = errorMsg) }
+            // Typed causes keep their mapped type; untyped causes stay
+            // UNKNOWN (infrastructure fallback).
+            emitter.emitExpectedFailure(
+                tag = MODEL_DOWNLOAD_ORCHESTRATOR_TAG,
+                operationName = ModelDownloadOrchestratorImpl.OPERATION_NAME,
+                errorType = DownloadHttpErrors.operationErrorType(e),
+                boundedMessage = "enqueue_failed",
+            )
+            false
+        }
 
     fun toDownloadFileSpec(asset: LocalModelAsset): DownloadFileSpec =
         DownloadFileSpec(

@@ -26,7 +26,6 @@ class ModelDownloadOrchestratorImpl
     constructor(
         private val sessionManager: DownloadSessionManager,
         private val deviceEnvironmentRepository: DeviceEnvironmentPort,
-        private val initializeFileProgress: InitializeFileProgressUseCase,
         private val workScheduler: DownloadWorkScheduler,
         private val logger: LoggingPort,
         override val speedTracker: DownloadSpeedTrackerPort,
@@ -52,6 +51,11 @@ class ModelDownloadOrchestratorImpl
         override val downloadState: StateFlow<DownloadState> = _downloadState.asStateFlow()
 
         private val stateManager = DownloadStateManager(_downloadState)
+
+        // Stateless use case (no-arg @Inject constructor): constructed
+        // internally like the delegate/state manager above, keeping the
+        // DI surface to stateful ports and collaborators (ENC-1187).
+        private val initializeFileProgress = InitializeFileProgressUseCase()
 
         private val delegate =
             ModelDownloadOrchestratorImplDelegate(
