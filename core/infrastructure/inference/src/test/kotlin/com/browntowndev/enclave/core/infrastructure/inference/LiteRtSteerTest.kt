@@ -11,6 +11,7 @@ import com.browntowndev.enclave.application.usecase.chat.TurnSession
 import com.browntowndev.enclave.application.usecase.chat.TurnSessionFactory
 import com.browntowndev.enclave.application.usecase.chat.TurnSessionRegistry
 import com.browntowndev.enclave.application.usecase.chat.pendingSteer
+import com.browntowndev.enclave.application.usecase.chat.retractPendingSteer
 import com.browntowndev.enclave.application.usecase.chat.sessionSteerMessages
 import com.browntowndev.enclave.application.usecase.chat.submitSteer
 import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
@@ -131,6 +132,32 @@ class LiteRtSteerTest {
         assertTrue(harness.session.sessionSteerMessages().isEmpty())
         assertTrue(harness.outcomes.isEmpty())
         assertEquals(0, harness.manager.cancelProcessCount)
+    }
+
+    @Test
+    fun `consume miss after recreate adopts the recreated conversation and sends nothing`() = runTest {
+        val harness = harness(retractSteerDuringRecreate = true)
+        val recreated = harness.recreatedConversation!!
+        harness.conversation.responseFlows += harness.chunkUntilCancel("Hi<", 0)
+        harness.session.submitSteer(STEER_A)
+        val events = harness.collect("Hello")
+        // Recreate ran before consume: the preface reached history and the old conversation closed once.
+        assertEquals(listOf("earlier", "Hello", "Hi<"), harness.manager.historyCalls.last().map { it.content })
+        assertEquals(1, harness.manager.closeConversationCount)
+        // Nothing sent after the interrupt: no envelope on the closed conversation or the recreated one.
+        assertEquals(listOf("Hello"), harness.conversation.sentMessages)
+        assertTrue(recreated.sentMessages.isEmpty())
+        // The loop adopted the recreated conversation: turn-end telemetry reads it, not the closed one.
+        assertEquals(0, harness.conversation.benchmarkInfoCount)
+        assertEquals(1, recreated.benchmarkInfoCount)
+        // The steer was retracted during recreate, so it is not consumed and no prefill outcome fires.
+        assertNull(harness.session.pendingSteer())
+        assertTrue(harness.session.sessionSteerMessages().isEmpty())
+        assertTrue(harness.outcomes.isEmpty())
+        assertTrue(events.none { it is InferenceEvent.Error })
+        assertTrue(events.any { it is InferenceEvent.Finished })
+        assertEquals(listOf("Hi<"), harness.snapshot().assistantTexts())
+        assertEquals(TurnOutcome.Finished, (harness.snapshot().turnPhase as TurnPhase.Terminal).outcome)
     }
 
     @Test
@@ -384,6 +411,7 @@ class LiteRtSteerTest {
         failRecreate: Boolean = false,
         imageUris: List<String> = emptyList(),
         recordDuringRecreate: Boolean = false,
+        retractSteerDuringRecreate: Boolean = false,
     ): Harness {
         val chatId = ChatId("chat")
         val assistantId = MessageId("assistant")
@@ -411,11 +439,13 @@ class LiteRtSteerTest {
             history = listOf(ChatMessage(role = Role.USER, content = "earlier")), systemPrompt = "sys",
         )
         val telemetry = FakeTelemetryEventPort()
+        val recreated = if (retractSteerDuringRecreate) FakeLiteRtConversation() else null
         val service = LiteRtInferenceServiceImpl(
             conversationManager =
                 when {
                     failRecreate -> RecreateFailingManager(manager)
                     recordDuringRecreate -> RecordingOnRecreateManager(manager)
+                    retractSteerDuringRecreate -> RetractOnRecreateManager(manager, session, recreated!!)
                     else -> manager
                 },
             nativeToolTurnsProvider = manager,
@@ -434,6 +464,7 @@ class LiteRtSteerTest {
                 imageUris = imageUris,
             ),
             outcomes = telemetry.emittedOperationOutcomes,
+            recreatedConversation = recreated,
         )
     }
 
@@ -477,6 +508,24 @@ class LiteRtSteerTest {
         }
     }
 
+    /** Retracts the pending steer while the first recreate resolves, so consume misses after recreate. */
+    private class RetractOnRecreateManager(
+        private val delegate: FakeConversationManager,
+        private val session: TurnSession,
+        private val recreated: FakeLiteRtConversation,
+    ) : ConversationManagerPort by delegate {
+        private var gets = 0
+
+        override suspend fun getConversation(
+            modelType: ModelType, options: GenerationOptions?, onLoadingStarted: suspend () -> Unit,
+        ): OnDeviceConversationPort {
+            gets += 1
+            if (gets == 2) session.retractPendingSteer()
+            if (gets >= 2) return recreated
+            return delegate.getConversation(modelType, options, onLoadingStarted)
+        }
+    }
+
     private class RecreateFailingManager(private val delegate: FakeConversationManager) : ConversationManagerPort by delegate {
         private var gets = 0
 
@@ -499,6 +548,7 @@ class LiteRtSteerTest {
         val service: LiteRtInferenceServiceImpl,
         val options: GenerationOptions,
         val outcomes: List<OperationOutcome>,
+        val recreatedConversation: FakeLiteRtConversation? = null,
     )
 
     private companion object {

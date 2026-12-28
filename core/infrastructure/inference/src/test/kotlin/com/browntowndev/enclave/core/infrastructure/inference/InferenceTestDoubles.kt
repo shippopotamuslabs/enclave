@@ -369,6 +369,7 @@ class FakeLiteRtConversation : OnDeviceConversationPort {
     val sentMessages = mutableListOf<String>()
     val sendMessageCalls = mutableListOf<Pair<String, GenerationOptions?>>()
     var cancelProcessCount = 0
+    var benchmarkInfoCount = 0
 
     override fun sendMessageAsync(
         message: String,
@@ -383,7 +384,10 @@ class FakeLiteRtConversation : OnDeviceConversationPort {
         cancelProcessCount++
     }
 
-    override fun benchmarkInfo(): ConversationBenchmarkSnapshot? = benchmarkSnapshot
+    override fun benchmarkInfo(): ConversationBenchmarkSnapshot? {
+        benchmarkInfoCount++
+        return benchmarkSnapshot
+    }
 }
 
 /** Fake [ConversationManagerPort]: hands out [conversation] and records lifecycle calls. */
