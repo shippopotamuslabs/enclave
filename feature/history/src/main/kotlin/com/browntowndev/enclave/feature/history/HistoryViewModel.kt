@@ -140,7 +140,7 @@ class HistoryViewModel
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    errorHandler.handleExpected(
+                    errorHandler.handleHistoryFailure(
                         operationName = operationName,
                         userMessage = userMessage,
                         cause = e,

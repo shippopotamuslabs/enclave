@@ -187,10 +187,11 @@ fun OnboardingViewModel.onDiscoverModels() {
                     baseUrlAtLaunch = baseUrlAtLaunch,
                 ),
             )) {
-                errorHandler.handleExpected(
+                errorHandler.handleOnboardingFailure(
                     operationName = "onboarding.model.discovery",
                     userMessage = "",
                     cause = e,
+                    devMessage = "onboarding_model_discovery_failed",
                 )
                 mutableUiStateFlow().update { current ->
                     apiDiscoveryFailureState(current, launch, discoveryGeneration)

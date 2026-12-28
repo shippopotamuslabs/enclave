@@ -383,10 +383,11 @@ internal fun launchFetchTtsModels(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            errorHandler.handleExpected(
+            errorHandler.handleOnboardingFailure(
                 operationName = "onboarding.tts.discovery",
                 userMessage = "",
                 cause = e,
+                devMessage = "onboarding_tts_discovery_failed",
             )
             uiState.update { current ->
                 ttsDiscoveryFailureState(current, providerAtLaunch, baseUrlAtLaunch)
