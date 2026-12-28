@@ -11,16 +11,12 @@ graph and local decisions. Telemetry also enforces `TELEMETRY_POLICY.md`.
 ## Module graph (main edges, exact; `settings.gradle.kts` + module build files are the source; test-only edges omitted)
 
 ```text
-:app                              -> core:domain, core:application, core:infrastructure:*,
-                                     core:presentation:ui, feature:*
+:app                              -> core:domain, core:application, core:crash-boundary,
+                                     core:infrastructure:*, core:presentation:ui, feature:*
 :feature:*                        -> core:domain, core:application, core:presentation:ui
                                      (+ core:infrastructure:logging and
                                      core:support:notifications where declared) — nothing else
-:core:application                 -> core:domain, core:telemetry-gate
-                                     (api re-export: TelemetryEventPort and
-                                     EmitOperationOutcomeUseCase moved there
-                                     in ENC-1173 slice 1, packages unchanged)
-:core:telemetry-gate              -> core:domain
+:core:application                 -> core:domain
 :core:crash-boundary              -> core:domain
 :core:support:debuglog            -> core:domain
 :core:infrastructure:data         -> core:application, core:domain,
@@ -31,7 +27,8 @@ graph and local decisions. Telemetry also enforces `TELEMETRY_POLICY.md`.
 :core:infrastructure:agent        -> core:application, core:domain, core:infrastructure:logging
 :core:infrastructure:docgen       -> core:application, core:domain
 :core:infrastructure:logging      -> (pure JVM, javax.inject only)
-:core:presentation:ui             -> core:application, core:domain, core:infrastructure:logging
+:core:presentation:ui             -> core:application, core:domain, core:infrastructure:logging,
+                                     core:crash-boundary
 :core:support:testing             -> core:domain, core:application, core:presentation:ui,
                                      core:infrastructure:logging, core:infrastructure:toolsearch,
                                      core:crash-boundary
@@ -69,28 +66,27 @@ Root `./gradlew verifyModuleGraph` (run in CI's detekt job) fails on legacy
 - `:core:support:debuglog` — zero-DI `DebugLog` local Logcat sink (ENC-1283).
   Depends only on `:core:domain` for `TelemetryPiiScrubber`; scrubs tags,
   messages, and throwables and gates `d`/`i` on `BuildConfig.DEBUG`.
-- `:core:application` — every use case, outbound `*Port` (except
-  `TelemetryEventPort` and `EmitOperationOutcomeUseCase`, owned by
-  `:core:telemetry-gate`), and the unified `Telemetry` facade
-  (`application/telemetry/Telemetry.kt`, ENC-1283 — sanctioned non-`*Port`
-  facade exception matching ENC-1285 / gospel `observability.md`, injectable
-  directly alongside use cases once wired). Depends on `:core:domain` and
-  `:core:telemetry-gate` (re-exported via `api`); no Android/storage/network
-  types in APIs — the same ban applies to `:core:telemetry-gate`. It is
+- `:core:application` — every use case, outbound `*Port`, and the unified
+  `Telemetry` facade (`application/telemetry/Telemetry.kt`, ENC-1283 —
+  sanctioned non-`*Port` facade exception matching ENC-1285 / gospel
+  `observability.md`, injectable directly alongside use cases). Depends on
+  `:core:domain` only; no Android/storage/network types in APIs. It is
   likewise an Android library module (plugin applied in
   `core/application/build.gradle.kts`).
-- `:core:telemetry-gate` — `TelemetryEventPort` + `EmitOperationOutcomeUseCase`
-  + `OperationOutcomePass` (sealed to `EmitOperationOutcomeUseCase`,
-  ENC-1173; only the use case constructs the pass) only (carved out of
-  `:core:application`, ENC-1173 slice 1; packages unchanged). Depends
-  on domain only; likewise an Android library module.
-  `:core:application` re-exports it via `api`.
+  The former `:core:telemetry-gate` caller/holder gate (`TelemetryEventPort` /
+  `EmitOperationOutcomeUseCase` / `OperationOutcomePass`) was intentionally
+  retired in ENC-1289 in favor of direct `Telemetry` facade injection; sealed
+  `TelemetryEvent` value-class contracts and `TelemetryConsolidationKonsistTest`
+  enforce event-schema purity, direct logging/SDK bans, and `CrashBoundary`
+  isolation (and `ForbiddenDomainLogging` blocks `Telemetry` in `:core:domain`).
 - `:core:infrastructure:*` — port implementations (class names may keep
   `*Repository`), persistence, network, WorkManager, entity↔domain mapping.
   No Compose UI (`logging` is cross-cutting infrastructure, not a layer).
 - `:core:presentation:ui`, `:feature:*` — Compose + presentation logic;
   ViewModels map domain → presentation models.
 - `:app` — shell, DI composition, navigation wiring, entrypoints.
+  `CrashBoundaryImpl` lives here as the app-shell Crashlytics boundary
+  mechanism so `:core:infrastructure:data` never references `CrashBoundary`.
 
 Wire formats are owned by adapters: `:core:domain` and `:core:application`
 return plain typed values (sealed outcomes, models); JSON/DTO encoding

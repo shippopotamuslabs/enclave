@@ -8,21 +8,23 @@ import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.usecase.cac.StopIdleCacSessionsUseCase
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.testing.FakeCacChatBindingStorePort
 import com.browntowndev.enclave.core.testing.FakeCacSessionLifecyclePort
 import com.browntowndev.enclave.core.testing.FakeCacSessionPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacSessionState
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
 import com.browntowndev.enclave.domain.model.settings.CacConfig
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.browntowndev.enclave.domain.util.SystemClock
+import java.time.Instant
+import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -32,8 +34,6 @@ import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.robolectric.junit.jupiter.RobolectricExtension
-import java.time.Instant
-import java.time.temporal.ChronoUnit
 
 @ExtendWith(RobolectricExtension::class)
 @Tag("slow")
@@ -45,7 +45,7 @@ class CacIdleSessionWorkerTest {
     private val bindingStore = FakeCacChatBindingStorePort()
     private val settingsPort = FakeSettingsPort()
     private val loggingPort = FakeLoggingPort()
-    private val telemetryEventPort = FakeTelemetryEventPort()
+    private val telemetry = FakeTelemetry()
 
     private inner class IdleWorkerFactory(
         private val useCase: StopIdleCacSessionsUseCase,
@@ -54,7 +54,7 @@ class CacIdleSessionWorkerTest {
             appContext: Context,
             workerClassName: String,
             workerParameters: WorkerParameters,
-        ): ListenableWorker = CacIdleSessionWorker(appContext, workerParameters, useCase, loggingPort, EmitOperationOutcomeUseCase(telemetryEventPort), SystemClock())
+        ): ListenableWorker = CacIdleSessionWorker(appContext, workerParameters, useCase, loggingPort, telemetry, SystemClock())
     }
 
     @BeforeEach
@@ -102,10 +102,9 @@ class CacIdleSessionWorkerTest {
             val result = buildWorker().doWork()
 
             assertEquals(ListenableWorker.Result.success(), result)
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("cac.session.idle.check", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
-            assertTrue(loggingPort.exceptionalCalls.isEmpty())
             assertTrue(lifecyclePort.calls.contains("stop:chat-1"))
         }
 
@@ -120,10 +119,9 @@ class CacIdleSessionWorkerTest {
             assertEquals(ListenableWorker.Result.success(), result)
             // Unreachable evaluations are no-ops inside the use case, so the
             // worker-boundary outcome stays SUCCESS ("checked").
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("cac.session.idle.check", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
-            assertTrue(loggingPort.exceptionalCalls.isEmpty())
             assertTrue(lifecyclePort.calls.none { it.startsWith("stop:") })
         }
 
@@ -136,11 +134,10 @@ class CacIdleSessionWorkerTest {
             val result = buildWorker().doWork()
 
             assertEquals(ListenableWorker.Result.retry(), result)
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("cac.session.idle.check", outcome.operationName.value)
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(false, outcome.isTerminal)
-            assertTrue(loggingPort.exceptionalCalls.isEmpty())
         }
 
     @Test
@@ -157,7 +154,6 @@ class CacIdleSessionWorkerTest {
             }
 
             assertTrue(thrown != null)
-            assertTrue(telemetryEventPort.emittedOperationOutcomes.isEmpty())
-            assertTrue(loggingPort.exceptionalCalls.isEmpty())
+            assertTrue(telemetry.emittedEvents.filterIsInstance<OperationOutcome>().isEmpty())
         }
 }

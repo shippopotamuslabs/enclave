@@ -4,13 +4,12 @@ import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.repository.MessagePort
 import com.browntowndev.enclave.core.infrastructure.data.toolarguments.ToolArgumentsCodec
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.inference.SearchChatParams
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
-import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -38,7 +37,6 @@ private data class SearchChatResult(
 open class SearchChatToolExecutor
     @Inject
     constructor(
-        private val loggingPort: LoggingPort,
         private val messageRepository: MessagePort,
         private val embeddingEngine: EmbeddingEnginePort,
     ) : ToolExecutorPort {
@@ -52,24 +50,7 @@ open class SearchChatToolExecutor
             require(request.toolName == ToolDefinition.SEARCH_CHAT.name) {
                 "Unsupported tool: ${request.toolName}"
             }
-            return try {
-                executeInternal(request)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                loggingPort.error(
-                    TAG,
-                    "search_chat FAILED provider=${request.provider} " +
-                        "modelType=${request.modelType} argsChars=${request.argumentsJson.length} " +
-                        "error=${
-                            com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
-                                .scrub(e.message)
-                                .orEmpty()
-                        }",
-                    e,
-                )
-                throw e
-            }
+            return executeInternal(request)
         }
 
         private suspend fun executeInternal(request: ToolCallRequest): ToolExecutionResult {
@@ -77,7 +58,7 @@ open class SearchChatToolExecutor
             val chatId = params.chat_id
             val query = params.query
 
-            loggingPort.info(
+            DebugLog.i(
                 TAG,
                 "Executing search_chat provider=${request.provider} modelType=${request.modelType} " +
                     "chatId=$chatId queryChars=${query.length}",
@@ -88,7 +69,7 @@ open class SearchChatToolExecutor
 
             val resultJson = buildSearchChatResultJson(chatId, query, messages)
 
-            loggingPort.info(
+            DebugLog.i(
                 TAG,
                 "search_chat complete provider=${request.provider} " +
                     "modelType=${request.modelType} chatId=$chatId " +

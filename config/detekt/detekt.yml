@@ -47,11 +47,10 @@ enclave:
   ForbiddenSystemClockInCore:
     active: true
   ForbiddenDirectAndroidLog:
-    # ENC-777/ENC-781: allowlist lives inside the rule (bootstrap adapters
-    # AndroidLoggingAdapter, GlobalErrorHandler, plus the standalone
-    # :local-image-gen-android native entry points LocalImageGenNative and
-    # QnnRuntimeBootstrap). No file excludes: every other former raw-Log
-    # site now logs through LoggingPort.
+    # ENC-777/ENC-781/ENC-1283/ENC-1290: allowlist lives in TelemetryPolicyAllowlists.kt
+    # (permanent local sink DebugLog.kt + 3 remaining temporary Slice 1 sites removed
+    # in Slice 5: AndroidLoggingAdapter, GlobalErrorHandler,
+    # UtilityOnnxProcessService [explicitly locked in ENC-1283 list]).
     active: true
   ForbiddenBlanketSuppression:
     # ENC-778: @file:Suppress is capped at 3 rule IDs and custom enclave rules

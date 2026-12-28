@@ -2,13 +2,12 @@ package com.browntowndev.enclave.core.infrastructure.data.repository
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.repository.MessagePort
 import com.browntowndev.enclave.core.infrastructure.data.toolarguments.ToolArgumentsCodec
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.inference.GetMessageContextParams
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
-import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -43,7 +42,6 @@ private data class GetContextError(
 open class GetMessageContextToolExecutor
     @Inject
     constructor(
-        private val loggingPort: LoggingPort,
         private val messageRepository: MessagePort,
     ) : ToolExecutorPort {
         companion object {
@@ -56,20 +54,7 @@ open class GetMessageContextToolExecutor
             require(request.toolName == ToolDefinition.GET_MESSAGE_CONTEXT.name) {
                 "Unsupported tool: ${request.toolName}"
             }
-            return try {
-                executeInternal(request)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                loggingPort.error(
-                    TAG,
-                    "get_message_context FAILED provider=${request.provider} " +
-                        "modelType=${request.modelType} arguments=${request.argumentsJson} " +
-                        "error=${e.message}",
-                    e,
-                )
-                throw e
-            }
+            return executeInternal(request)
         }
 
         private suspend fun executeInternal(request: ToolCallRequest): ToolExecutionResult {
@@ -78,7 +63,7 @@ open class GetMessageContextToolExecutor
             val before = params.before.coerceIn(0, MAX_BEFORE_AFTER)
             val after = params.after.coerceIn(0, MAX_BEFORE_AFTER)
 
-            loggingPort.info(
+            DebugLog.i(
                 TAG,
                 "Executing get_message_context provider=${request.provider} " +
                     "modelType=${request.modelType} messageId=$messageId " +
@@ -88,7 +73,7 @@ open class GetMessageContextToolExecutor
             // First find the anchor message to get its chat ID and timestamp
             val anchorMessage = messageRepository.getMessageById(MessageId(messageId))
             if (anchorMessage == null) {
-                loggingPort.warning(TAG, "get_message_context anchor message not found messageId=$messageId")
+                DebugLog.w(TAG, "get_message_context anchor message not found messageId=$messageId")
                 return ToolExecutionResult(
                     toolName = request.toolName,
                     resultJson = buildErrorResponse(messageId, "Message not found"),
@@ -97,7 +82,7 @@ open class GetMessageContextToolExecutor
 
             val timestamp = anchorMessage.createdAt
             if (timestamp == null) {
-                loggingPort.warning(TAG, "get_message_context anchor message has no timestamp messageId=$messageId")
+                DebugLog.w(TAG, "get_message_context anchor message has no timestamp messageId=$messageId")
                 return ToolExecutionResult(
                     toolName = request.toolName,
                     resultJson = buildErrorResponse(messageId, "Message has no timestamp"),
@@ -120,7 +105,7 @@ open class GetMessageContextToolExecutor
 
             val resultJson = buildContextResultJson(messageId, anchorMessage, contextMessages)
 
-            loggingPort.info(
+            DebugLog.i(
                 TAG,
                 "get_message_context complete provider=${request.provider} " +
                     "modelType=${request.modelType} messageId=$messageId " +

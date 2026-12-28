@@ -1,8 +1,12 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 
+import com.browntowndev.enclave.application.telemetry.Telemetry
+import com.browntowndev.enclave.application.telemetry.emitFailureOutcomeSafely
 import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.NoOpTelemetry
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.logging.NoOpLoggingPort
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 
 /**
  * Narrow seam for the data source to dispatch ordered sync events to the applier. Tests stub
@@ -36,6 +40,7 @@ internal class FirestoreSyncEventApplier(
     private val localStore: FirestoreSyncLocalStore = ThrowingFirestoreSyncLocalStore,
     private val stateStore: FirestoreSyncStateStore = FirestoreSyncStateStore(),
     private val loggingPort: LoggingPort = NoOpLoggingPort,
+    private val telemetry: Telemetry = NoOpTelemetry,
 ) : FirestoreSyncEventDispatcher {
     data class ApplyResult(
         val appliedCount: Int,
@@ -113,17 +118,30 @@ internal class FirestoreSyncEventApplier(
 
         // resolutionOrder is parents-first because the recursion appends the requested
         // document last. Apply inside a single transaction so a constraint failure rolls
-        // the whole event back. Report each skipped or decode-failed outcome once here.
-        // If a required parent is skipped/undecodable, stop before applying dependent
-        // children so they do not write against a stale or missing parent.
-        return localStore.withTransaction {
-            applyResolutionOrder(resolutionOrder, event)
+        // the whole event back. Collect non-Applied outcomes inside the transaction and
+        // report them AFTER the transaction returns so telemetry persistence never
+        // deadlocks or rolls back with the sync transaction (ENC-1288).
+        val pendingReports = mutableListOf<PendingUpsertReport>()
+        val applied =
+            localStore.withTransaction {
+                applyResolutionOrder(resolutionOrder, event, pendingReports)
+            }
+        for (report in pendingReports) {
+            loggingPort.reportUpsertOutcome(
+                collectionPath = report.collectionPath,
+                entityId = report.entityId,
+                phase = "event apply",
+                outcome = report.outcome,
+                telemetry = telemetry,
+            )
         }
+        return applied
     }
 
     private suspend fun applyResolutionOrder(
         resolutionOrder: List<ResolvedDocument>,
         event: FirestoreSyncEvent,
+        pendingReports: MutableList<PendingUpsertReport>,
     ): Boolean {
         for (doc in resolutionOrder) {
             val originDeviceId =
@@ -135,20 +153,21 @@ internal class FirestoreSyncEventApplier(
                     data = doc.data,
                     eventDeviceId = originDeviceId,
                 )
-            loggingPort.reportUpsertOutcome(
-                collectionPath = doc.collectionPath,
-                entityId = doc.entityId,
-                phase = "event apply",
-                outcome = outcome,
-            )
-            // Advances the sequence past a poison parent; reconciliation recovers
-            // dependent children if the parent failure was transient.
             if (outcome !is UpsertLocalOutcome.Applied) {
+                pendingReports += PendingUpsertReport(doc.collectionPath, doc.entityId, outcome)
+                // Advances the sequence past a poison parent; reconciliation recovers
+                // dependent children if the parent failure was transient.
                 return false
             }
         }
         return true
     }
+
+    private data class PendingUpsertReport(
+        val collectionPath: String,
+        val entityId: String,
+        val outcome: UpsertLocalOutcome,
+    )
 
     private suspend fun applyDelete(event: FirestoreSyncEvent) {
         localStore.withTransaction {
@@ -204,13 +223,18 @@ internal interface FirestoreSyncSourceDocumentStore {
 }
 
 private const val SYNC_DEVICE_ID_FIELD = "_sync_device_id"
+internal const val SYNC_UPSERT_DECODE_OPERATION = "sync.upsert.decode"
 
 /** Single shared reporting policy for [UpsertLocalOutcome] across reconciler and event applier. */
-internal fun LoggingPort.reportUpsertOutcome(
+// ENC-1288 (LongParameterList, 6 params): keeps deterministic timestampMs seam for unit tests.
+@Suppress("LongParameterList")
+internal suspend fun LoggingPort.reportUpsertOutcome(
     collectionPath: String,
     entityId: String,
     phase: String,
     outcome: UpsertLocalOutcome,
+    telemetry: Telemetry = NoOpTelemetry,
+    timestampMs: Long = System.currentTimeMillis(),
 ) {
     when (outcome) {
         UpsertLocalOutcome.Applied -> Unit
@@ -219,12 +243,24 @@ internal fun LoggingPort.reportUpsertOutcome(
                 FirestoreSyncContext.TAG,
                 "Skipping $collectionPath doc $entityId during $phase: ${outcome.reason}",
             )
-        is UpsertLocalOutcome.DecodeFailed ->
-            recordExceptionalFailure(
-                tag = FirestoreSyncContext.TAG,
-                message = outcome.reason,
-                throwable = IllegalStateException(outcome.reason),
+        is UpsertLocalOutcome.DecodeFailed -> {
+            warning(
+                FirestoreSyncContext.TAG,
+                "Decode failed for $collectionPath doc $entityId during $phase: ${outcome.reason}",
             )
+            telemetry.emitFailureOutcomeSafely(
+                operationName = SYNC_UPSERT_DECODE_OPERATION,
+                errorType = OperationErrorType.UNEXPECTED_FAILURE,
+                isTerminal = true,
+                timestampMs = timestampMs,
+                onFailure = { emitFailure ->
+                    warning(
+                        FirestoreSyncContext.TAG,
+                        "Failed to emit sync decode outcome: ${emitFailure::class.simpleName}",
+                    )
+                },
+            )
+        }
     }
 }
 

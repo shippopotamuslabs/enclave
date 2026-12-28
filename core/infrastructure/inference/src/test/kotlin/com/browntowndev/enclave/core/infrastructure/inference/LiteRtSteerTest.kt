@@ -14,7 +14,6 @@ import com.browntowndev.enclave.application.usecase.chat.pendingSteer
 import com.browntowndev.enclave.application.usecase.chat.retractPendingSteer
 import com.browntowndev.enclave.application.usecase.chat.sessionSteerMessages
 import com.browntowndev.enclave.application.usecase.chat.submitSteer
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.CompletedNativeToolTurn
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.CompletedNativeToolTurnsProvider
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.ConversationHistoryHandler
@@ -24,7 +23,7 @@ import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeExtractedUrlTracker
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.TestClock
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
@@ -815,7 +814,7 @@ class LiteRtSteerTest {
         manager.telemetryContextResult = ConversationTelemetryContext(
             history = listOf(ChatMessage(role = Role.USER, content = "earlier")), systemPrompt = "sys",
         )
-        val telemetry = FakeTelemetryEventPort()
+        val telemetry = FakeTelemetry()
         val recreated = if (retractSteerDuringRecreate) FakeLiteRtConversation() else null
         if (failBenchmark) {
             (recreated ?: conversation).benchmarkFailure = IllegalStateException("benchmark failed")
@@ -838,7 +837,7 @@ class LiteRtSteerTest {
             telemetrySupport = if (withTelemetry) testInferenceTelemetrySupport() else null,
         )
         service.bindSteer(
-            feed = CloudTurnSteerFeed(registry), emitOperationOutcome = EmitOperationOutcomeUseCase(telemetry),
+            feed = CloudTurnSteerFeed(registry), telemetry = telemetry,
         )
         return Harness(
             session = session, snapshots = snapshots, key = key, assistantId = assistantId,
@@ -847,7 +846,7 @@ class LiteRtSteerTest {
                 reasoningBudget = 0, modelType = ModelType.DEFAULT, chatId = chatId, assistantMessageId = assistantId,
                 imageUris = imageUris,
             ),
-            outcomes = telemetry.emittedOperationOutcomes,
+            telemetry = telemetry,
             recreatedConversation = recreated,
         )
     }
@@ -998,9 +997,12 @@ class LiteRtSteerTest {
         val manager: FakeConversationManager,
         val service: LiteRtInferenceServiceImpl,
         val options: GenerationOptions,
-        val outcomes: List<OperationOutcome>,
+        private val telemetry: FakeTelemetry,
         val recreatedConversation: FakeLiteRtConversation? = null,
     ) {
+        val outcomes: List<OperationOutcome>
+            get() = telemetry.emittedEvents.filterIsInstance<OperationOutcome>()
+
         /** Runs on the collector thread after each PartialResponse is applied to the session. */
         var onPartialResponseApplied: ((String) -> Unit)? = null
     }

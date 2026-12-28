@@ -6,9 +6,9 @@ import com.browntowndev.enclave.application.usecase.settings.SettingsMediaUseCas
 import com.browntowndev.enclave.application.usecase.settings.SettingsTtsUseCases
 import com.browntowndev.enclave.core.testing.FakeFetchApiProviderModelDetailUseCase
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
-import com.browntowndev.enclave.core.testing.fakeOperationOutcomeEmitter
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
+import com.browntowndev.enclave.core.ui.error.OperationOutcomeEmitter
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.util.SystemClock
 
@@ -29,7 +29,7 @@ internal fun createSettingsApiProvidersDelegate(
                 apiModelAssetUiMapper = apiModelAssetUiMapper,
                 errorHandler = errorHandler,
                 loggingPort = FakeLoggingPort(),
-                operationOutcomeEmitter = fakeOperationOutcomeEmitter(telemetryPort = FakeTelemetryEventPort(), clock = SystemClock()),
+                operationOutcomeEmitter = OperationOutcomeEmitter(telemetry = FakeTelemetry(), clock = SystemClock(), loggingPort = FakeLoggingPort()),
                 clock = SystemClock(),
                 enrollByokVaultCredentialUseCase = FakeEnrollByokVaultCredentialUseCase(),
                 deleteByokVaultCredentialUseCase = FakeDeleteByokVaultCredentialUseCase(),

@@ -59,7 +59,7 @@ class DownloadProgressParserAdapterTest {
                 .build()
         WorkManagerTestInitHelper.initializeTestWorkManager(context, config)
         workManager = WorkManager.getInstance(context)
-        repository = DownloadWorkRepository(workManager, UnconfinedTestDispatcher(), FakeLoggingPort())
+        repository = DownloadWorkRepository(workManager, UnconfinedTestDispatcher())
         sessionState = FakeDownloadSessionState()
         sessionState.currentSessionId = SESSION_ID
     }

@@ -4,9 +4,9 @@ import com.browntowndev.enclave.application.port.inference.ConversationManagerPo
 import com.browntowndev.enclave.application.port.inference.ConversationResponse
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.application.port.inference.OnDeviceConversationPort
+import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
 import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase.SegmentKind
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.CompletedNativeToolTurnsProvider
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTelemetrySupport
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTurnTiming
@@ -56,7 +56,7 @@ internal class LiteRtTurnRunner(
     private val loggingPort: LoggingPort,
     private val telemetrySupport: InferenceTelemetrySupport?,
     private val steerFeed: CloudTurnSteerFeed? = null,
-    private val emitOperationOutcome: EmitOperationOutcomeUseCase? = null,
+    private val telemetry: Telemetry? = null,
 ) {
     // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
     @Suppress("LongParameterList")
@@ -129,7 +129,7 @@ internal class LiteRtTurnRunner(
     ) {
         val timing = telemetrySupport?.let { InferenceTurnTiming() }
         val session = LiteRtSteerSession(
-            feed = steerFeed, emitOperationOutcome = emitOperationOutcome,
+            feed = steerFeed, telemetry = telemetry,
             conversationManager = conversationManager,
             nativeToolTurnsProvider = nativeToolTurnsProvider,
         )

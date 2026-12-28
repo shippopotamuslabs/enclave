@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.agent
 
 import com.browntowndev.enclave.application.port.inference.AgentLoopEvent
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.testing.withRecordingDebugLog
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -135,60 +135,18 @@ class AgentEventMapperTest {
 
     @Test
     fun log_toolRepaired_omitsArguments() {
-        val logger = RecordingLogger()
-
-        AgentEventMapper.log(
-            FfiAgentEvent.ToolRepaired(
-                originalName = "web_serch",
-                resolvedName = "web_search",
-                confidence = 0.9f,
-            ),
-            logger,
-        )
-
-        val message = logger.messages.single()
+        val message =
+            withRecordingDebugLog { sink ->
+                AgentEventMapper.log(
+                    FfiAgentEvent.ToolRepaired(
+                        originalName = "web_serch",
+                        resolvedName = "web_search",
+                        confidence = 0.9f,
+                    ),
+                )
+                sink.infoCalls.single().second
+            }
         assertFalse(message.contains("arguments", ignoreCase = true))
         assertFalse(message.contains("{"))
-    }
-
-    private class RecordingLogger : LoggingPort {
-        val messages = mutableListOf<String>()
-
-        override fun debug(
-            tag: String,
-            message: String,
-        ) {
-            messages += message
-        }
-
-        override fun info(
-            tag: String,
-            message: String,
-        ) {
-            messages += message
-        }
-
-        override fun warning(
-            tag: String,
-            message: String,
-        ) {
-            messages += message
-        }
-
-        override fun error(
-            tag: String,
-            message: String,
-            throwable: Throwable?,
-        ) {
-            messages += message
-        }
-        override fun recordExceptionalFailure(
-            tag: String,
-            message: String,
-            throwable: Throwable,
-            correlationId: String?,
-        ) {
-            error(tag, message, throwable)
-        }
     }
 }

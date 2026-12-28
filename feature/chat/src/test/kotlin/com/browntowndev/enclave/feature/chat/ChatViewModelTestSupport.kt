@@ -37,13 +37,13 @@ import com.browntowndev.enclave.application.usecase.telemetry.ObserveChatTelemet
 import com.browntowndev.enclave.application.usecase.telemetry.ObserveMessageTelemetryUseCase
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
-import com.browntowndev.enclave.core.testing.fakeOperationOutcomeEmitter
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.core.testing.FakeUiSelectionRepository
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackCoordinator
+import com.browntowndev.enclave.core.ui.error.OperationOutcomeEmitter
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.util.SystemClock
 import com.browntowndev.enclave.feature.chat.delegates.ArtifactExportCoordinator
@@ -288,12 +288,9 @@ object ChatViewModelTestSupport {
                 loggingPort = loggingPort,
                 operationOutcomeEmitter =
                     com.browntowndev.enclave.core.ui.error.OperationOutcomeEmitter(
-                        com.browntowndev.enclave.application.usecase.telemetry
-                            .EmitOperationOutcomeUseCase(
-                                com.browntowndev.enclave.core.testing.FakeTelemetryEventPort(),
-                            ),
-                        SystemClock(),
-                        loggingPort,
+                        telemetry = com.browntowndev.enclave.core.testing.FakeTelemetry(),
+                        clock = SystemClock(),
+                        loggingPort = loggingPort,
                     ),
                 clock = SystemClock(),
             )
@@ -325,9 +322,7 @@ object ChatViewModelTestSupport {
                 streamingAudioPlaybackUseCase = StreamingAudioPlaybackUseCase(FakeStreamingAudioPlayerPort()),
                 errorHandler = errorHandler,
                 operationOutcomeEmitter =
-                    fakeOperationOutcomeEmitter(
-                        telemetryPort = FakeTelemetryEventPort(),
-                        clock = SystemClock(),
+                    OperationOutcomeEmitter(telemetry = FakeTelemetry(), clock = SystemClock(),
                         loggingPort = loggingPort,
                     ),
                 loggingPort = loggingPort,
@@ -421,8 +416,8 @@ object ChatViewModelTestSupport {
                                     optionalPackUseCases = optionalPackUseCases,
                                     errorHandler = errorHandler,
                                     operationOutcomeEmitter =
-                                        fakeOperationOutcomeEmitter(
-                                            telemetryPort = FakeTelemetryEventPort(),
+                                        OperationOutcomeEmitter(
+                                            telemetry = FakeTelemetry(),
                                             clock = SystemClock(),
                                             loggingPort = loggingPort,
                                         ),

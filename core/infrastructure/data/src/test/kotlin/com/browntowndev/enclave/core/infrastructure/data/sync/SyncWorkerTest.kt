@@ -7,12 +7,12 @@ import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.workDataOf
 import com.browntowndev.enclave.application.usecase.sync.SyncPendingChangesUseCase
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.browntowndev.enclave.domain.util.SystemClock
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -33,7 +33,7 @@ class SyncWorkerTest {
     private lateinit var context: Context
     private val cloudSyncPort = FakeCloudSyncPort()
     private val loggingPort = FakeLoggingPort()
-    private val telemetryEventPort = FakeTelemetryEventPort()
+    private val telemetry = FakeTelemetry()
     private var currentUid: String? = "user-1"
 
     private fun originInput(uid: String = "user-1") = workDataOf(CloudSyncTrigger.KEY_ORIGIN_UID to uid)
@@ -205,12 +205,11 @@ class SyncWorkerTest {
             val result = buildWorker().doWork()
 
             assertEquals(ListenableWorker.Result.success(), result)
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("cloud.sync", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
             assertEquals(null, outcome.effectiveFailureClass)
             assertEquals(null, outcome.errorType)
-            assertTrue(loggingPort.exceptionalCalls.isEmpty())
         }
 
     @Test
@@ -221,13 +220,12 @@ class SyncWorkerTest {
             val result = buildWorker().doWork()
 
             assertEquals(ListenableWorker.Result.retry(), result)
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("cloud.sync", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.TRANSIENT_RETRY, outcome.errorType)
             assertEquals(false, outcome.isTerminal)
-            assertTrue(loggingPort.exceptionalCalls.isEmpty())
         }
 
     @Test
@@ -244,14 +242,12 @@ class SyncWorkerTest {
             val result = buildWorker().doWork()
 
             assertEquals(ListenableWorker.Result.failure(), result)
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("cloud.sync", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
             assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
             assertEquals(true, outcome.isTerminal)
-            assertEquals(1, loggingPort.exceptionalCalls.size)
-            assertEquals("SyncWorker", loggingPort.exceptionalCalls.single().tag)
         }
 
     @Test
@@ -262,11 +258,10 @@ class SyncWorkerTest {
             val result = buildWorker().doWork()
 
             assertEquals(ListenableWorker.Result.failure(), result)
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("cloud.sync", outcome.operationName.value)
             assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
-            assertEquals(1, loggingPort.exceptionalCalls.size)
             assertEquals(0, cloudSyncPort.count("syncPending"))
         }
 
@@ -283,8 +278,7 @@ class SyncWorkerTest {
             }
 
             assertNotNull(thrown)
-            assertTrue(telemetryEventPort.emittedOperationOutcomes.isEmpty())
-            assertTrue(loggingPort.exceptionalCalls.isEmpty())
+            assertTrue(telemetry.emittedEvents.filterIsInstance<OperationOutcome>().isEmpty())
         }
 
     private inner class SyncWorkerFactory : androidx.work.WorkerFactory() {
@@ -299,7 +293,7 @@ class SyncWorkerTest {
                 SyncPendingChangesUseCase(cloudSyncPort),
                 loggingPort,
                 { currentUid },
-                EmitOperationOutcomeUseCase(telemetryEventPort),
+                telemetry,
                 SystemClock(),
             )
     }

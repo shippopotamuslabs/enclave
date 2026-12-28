@@ -132,12 +132,4 @@ class FakeLoggingPort : LoggingPort {
         message: String,
         throwable: Throwable?,
     ) {}
-    override fun recordExceptionalFailure(
-        tag: String,
-        message: String,
-        throwable: Throwable,
-        correlationId: String?,
-    ) {
-        error(tag, message, throwable)
-    }
 }

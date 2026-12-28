@@ -4,7 +4,7 @@ import com.browntowndev.enclave.application.port.inference.ConversationManagerPo
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.application.port.inference.OnDeviceConversationPort
 import com.browntowndev.enclave.application.port.inference.toActiveChatTurnKey
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
+import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.CompletedNativeToolTurn
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.CompletedNativeToolTurnsProvider
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.ConversationHistoryHandler
@@ -53,7 +53,7 @@ internal data class LiteRtOpenTurn(
 /** Peek, cancel, and resume support for a pending LiteRT steer. The turn loop lives in [LiteRtTurnRunner]. */
 internal class LiteRtSteerSession(
     private val feed: CloudTurnSteerFeed?,
-    private val emitOperationOutcome: EmitOperationOutcomeUseCase?,
+    private val telemetry: Telemetry?,
     private val conversationManager: ConversationManagerPort,
     private val nativeToolTurnsProvider: CompletedNativeToolTurnsProvider,
 ) {
@@ -188,7 +188,7 @@ internal class LiteRtSteerSession(
     }
 
     private suspend fun emitFullPrefill() {
-        emitOperationOutcome?.invoke(
+        telemetry?.emit(
             OperationOutcome(
                 eventId = TelemetryEventId(UUID.randomUUID().toString()),
                 timestampMs = System.currentTimeMillis(),

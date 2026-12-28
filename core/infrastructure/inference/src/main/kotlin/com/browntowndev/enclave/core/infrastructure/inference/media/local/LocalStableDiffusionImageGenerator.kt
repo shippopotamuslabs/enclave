@@ -2,7 +2,11 @@ package com.browntowndev.enclave.core.infrastructure.inference.media.local
 
 import android.app.ActivityManager
 import android.content.Context
+import com.browntowndev.enclave.application.telemetry.Telemetry
+import com.browntowndev.enclave.application.telemetry.emitFailureOutcomeSafely
 import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.domain.model.telemetry.CorrelationId
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.media.ImageGenerationProgress
 import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
 import com.browntowndev.enclave.domain.model.media.resolvedImg2ImgDenoiseStrength
@@ -47,7 +51,7 @@ data class LocalStableDiffusionGenerationResult(
  * Vulkan / stable-diffusion.cpp is not used.
  */
 open class LocalStableDiffusionImageGenerator
-    // ENC-943 (LongParameterList, 8 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-943 (LongParameterList, 9 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
     @Suppress("LongParameterList")
     @Inject
     constructor(
@@ -57,6 +61,7 @@ open class LocalStableDiffusionImageGenerator
         private val inferenceLockManager: InferenceLockManager,
         private val studioRepository: StudioPort,
         private val loggingPort: LoggingPort,
+        private val telemetry: Telemetry,
         private val qnnModelDirectoryPort: QnnModelDirectoryPort,
         private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
     ) {
@@ -65,39 +70,47 @@ open class LocalStableDiffusionImageGenerator
             target: ImageGenerationTarget.LocalStableDiffusion,
             settings: ImageGenerationSettings,
             onProgress: (ImageGenerationProgress) -> Unit = {},
-        ): Result<LocalStableDiffusionGenerationResult> =
-            suspendRunCatching {
-                onProgress(ImageGenerationProgress.PreparingModel)
-                val normalized =
-                    LocalImageGenerationModelPolicy.normalizeRequest(
-                        modelId = target.modelId,
-                        settings = settings,
-                    )
-                val outputDir = File(context.cacheDir, OUTPUT_SUBDIR).apply { mkdirs() }
-                val outputPrefix = File(outputDir, "local-${UUID.randomUUID()}").absolutePath
+        ): Result<LocalStableDiffusionGenerationResult> {
+            val result =
+                suspendRunCatching {
+                    onProgress(ImageGenerationProgress.PreparingModel)
+                    val normalized =
+                        LocalImageGenerationModelPolicy.normalizeRequest(
+                            modelId = target.modelId,
+                            settings = settings,
+                        )
+                    val outputDir = File(context.cacheDir, OUTPUT_SUBDIR).apply { mkdirs() }
+                    val outputPrefix = File(outputDir, "local-${UUID.randomUUID()}").absolutePath
 
-                if (!inferenceLockManager.acquireLock(InferenceType.ON_DEVICE)) {
-                    throw LocalImageGenerationError.Busy()
+                    if (!inferenceLockManager.acquireLock(InferenceType.ON_DEVICE)) {
+                        throw LocalImageGenerationError.Busy()
+                    }
+                    try {
+                        runLockedGeneration(
+                            request =
+                                LocalGenerationInputs(
+                                    prompt = prompt,
+                                    target = target,
+                                    settings = settings,
+                                    normalized = normalized,
+                                ),
+                            outputDir = outputDir,
+                            outputPrefix = outputPrefix,
+                            onProgress = onProgress,
+                        )
+                    } finally {
+                        inferenceLockManager.releaseLock(InferenceType.ON_DEVICE)
+                    }
                 }
-                try {
-                    runLockedGeneration(
-                        request =
-                            LocalGenerationInputs(
-                                prompt = prompt,
-                                target = target,
-                                settings = settings,
-                                normalized = normalized,
-                            ),
-                        outputDir = outputDir,
-                        outputPrefix = outputPrefix,
-                        onProgress = onProgress,
-                    )
-                } finally {
-                    inferenceLockManager.releaseLock(InferenceType.ON_DEVICE)
-                }
-            }.recoverCatching { cause ->
+            val cause = result.exceptionOrNull() ?: return result
+            return try {
                 mapGenerationFailure(cause = cause, target = target)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (mapped: Throwable) {
+                Result.failure(mapped)
             }
+        }
 
         /** Prompt/target/settings/normalized inputs threaded through one local generation (ENC-936 grouping). */
         private data class LocalGenerationInputs(
@@ -321,7 +334,7 @@ open class LocalStableDiffusionImageGenerator
             }
         }
 
-        private fun mapGenerationFailure(
+        private suspend fun mapGenerationFailure(
             cause: Throwable,
             target: ImageGenerationTarget.LocalStableDiffusion,
         ): Nothing =
@@ -332,15 +345,27 @@ open class LocalStableDiffusionImageGenerator
                 -> throw cause
                 is LocalImageGenerationError -> {
                     // The generator is the boundary that surfaces local
-                    // generation failures, so an engine-init failure is
-                    // recorded here, exactly once (ENC-946); the backend
-                    // that created the error only threw it.
+                    // generation failures, so an engine-init failure logs
+                    // locally and emits a bounded outcome once here (ENC-946, ENC-1288).
                     if (cause is LocalImageGenerationError.EngineUnavailable) {
-                        loggingPort.recordExceptionalFailure(
+                        loggingPort.error(
                             TAG,
                             "Local image engine failed to initialize for model ${cause.modelId} on " +
                                 "${cause.backend} (Ref: ${cause.correlationId}): ${cause.detail}",
                             cause,
+                        )
+                        telemetry.emitFailureOutcomeSafely(
+                            operationName = ENGINE_INIT_OPERATION,
+                            errorType = OperationErrorType.UNEXPECTED_FAILURE,
+                            isTerminal = true,
+                            timestampMs = System.currentTimeMillis(),
+                            correlationId = cause.correlationId.takeIf { it.isNotBlank() }?.let(::CorrelationId),
+                            onFailure = { emitFailure ->
+                                loggingPort.warning(
+                                    TAG,
+                                    "Failed to emit local image engine init outcome: ${emitFailure::class.simpleName}",
+                                )
+                            },
                         )
                     }
                     throw cause
@@ -354,6 +379,7 @@ open class LocalStableDiffusionImageGenerator
 
         private companion object {
             const val TAG = "LocalImageGeneration"
+            const val ENGINE_INIT_OPERATION = "image.local.engine_init"
             const val OUTPUT_SUBDIR = "local-image-gen"
             const val GENERATION_FAILED = "Local image generation failed."
             const val PROGRESS_POLL_INTERVAL_MS = 500L

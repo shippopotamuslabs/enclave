@@ -4,6 +4,7 @@ import com.browntowndev.enclave.core.infrastructure.data.local.TelemetryEventEnt
 import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryEvent
 import com.browntowndev.enclave.domain.model.telemetry.ToolOutcome
 
 private const val EVENT_INFERENCE_OUTCOME = "INFERENCE_OUTCOME"
@@ -19,7 +20,7 @@ internal const val LEGACY_EVENT_EXCEPTION_RECORD = "EXCEPTION_RECORD"
 
 fun InferenceOutcome.toEntity(): TelemetryEventEntity =
     TelemetryEventEntity(
-        id = eventId,
+        id = eventId.value,
         eventType = EVENT_INFERENCE_OUTCOME,
         timestampMs = timestampMs,
         severity = severity.name,
@@ -37,7 +38,7 @@ fun OperationOutcome.toEntity(): TelemetryEventEntity =
 
 fun ToolOutcome.toEntity(): TelemetryEventEntity =
     TelemetryEventEntity(
-        id = eventId,
+        id = eventId.value,
         eventType = EVENT_TOOL_OUTCOME,
         timestampMs = timestampMs,
         severity = severity.name,
@@ -46,7 +47,7 @@ fun ToolOutcome.toEntity(): TelemetryEventEntity =
 
 fun ProviderMetric.toEntity(): TelemetryEventEntity =
     TelemetryEventEntity(
-        id = eventId,
+        id = eventId.value,
         eventType = EVENT_PROVIDER_METRIC,
         timestampMs = timestampMs,
         severity = severity.name,
@@ -61,7 +62,7 @@ fun ProviderMetric.toEntity(): TelemetryEventEntity =
  */
 sealed interface TelemetryDecodeResult {
     data class Decoded(
-        val event: Any,
+        val event: TelemetryEvent,
     ) : TelemetryDecodeResult
 
     data object LegacyDrop : TelemetryDecodeResult

@@ -13,7 +13,6 @@ import com.browntowndev.enclave.core.infrastructure.data.local.MessageEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.WebSearchSourceEntity
 import com.browntowndev.enclave.core.testing.FakeAllowedExtractUrlStore
 import com.browntowndev.enclave.core.testing.FakeExtractedUrlTracker
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -52,7 +51,6 @@ class ExtractToolExecutorTest {
         settingsRepository: FakeSettingsPort,
         providedSearchRepository: FakeProvidedSearchRepository = FakeProvidedSearchRepository(),
     ) = ExtractToolExecutorImpl(
-        loggingPort = FakeLoggingPort(),
         settingsRepository = settingsRepository,
         webSearchSourceDao = webSearchSourceDao,
         eventBus = ToolExecutionEventBus(),
@@ -98,7 +96,6 @@ class ExtractToolExecutorTest {
                 FakeSettingsPort(SettingsData(searchEnabled = true, searchProvider = SearchProvider.TAVILY))
             val executor =
                 ExtractToolExecutorImpl(
-                    loggingPort = FakeLoggingPort(),
                     settingsRepository = settingsRepository,
                     webSearchSourceDao = webSearchSourceDao,
                     eventBus = ToolExecutionEventBus(),

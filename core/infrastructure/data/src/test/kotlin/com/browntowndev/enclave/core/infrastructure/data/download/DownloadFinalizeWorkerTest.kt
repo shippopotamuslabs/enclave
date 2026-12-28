@@ -14,19 +14,18 @@ import com.browntowndev.enclave.application.usecase.download.FinalizeDownloadUse
 import com.browntowndev.enclave.application.usecase.download.ResolveSd15QnnPackCatalogAssetUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.SyncLocalModelRegistryUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.SyncUtilityModelRegistryUseCase
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.infrastructure.data.sync.EmbeddingRegenerationCoordinator
 import com.browntowndev.enclave.core.infrastructure.data.sync.EmbeddingRegenerationEnqueueAdapter
 import com.browntowndev.enclave.core.infrastructure.data.sync.realWorkerParameters
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
-import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
 import com.browntowndev.enclave.core.testing.FakeLocalEnabledModelsPort
+import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
 import com.browntowndev.enclave.core.testing.FakeQnnPackInstaller
 import com.browntowndev.enclave.core.testing.FakeSnapdragonTier
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.FakeTransactionProvider
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
@@ -36,16 +35,18 @@ import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
 import com.browntowndev.enclave.domain.model.config.SlotResolvedLocalModel
 import com.browntowndev.enclave.domain.model.config.UtilityType
-import com.browntowndev.enclave.domain.model.download.ModelPack
 import com.browntowndev.enclave.domain.model.download.ExternalFilesDir
+import com.browntowndev.enclave.domain.model.download.ModelPack
 import com.browntowndev.enclave.domain.model.download.ModelPackVerificationDepth
 import com.browntowndev.enclave.domain.model.download.ParsedModelCatalog
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.browntowndev.enclave.domain.util.SystemClock
+import java.io.File
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.encodeToString
@@ -60,7 +61,6 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.api.io.TempDir
 import org.robolectric.junit.jupiter.RobolectricExtension
-import java.io.File
 
 /**
  * TDD Red Phase Tests for DownloadFinalizeWorker.
@@ -165,7 +165,7 @@ class DownloadFinalizeWorkerTest {
     private lateinit var embeddingCoordinator: EmbeddingRegenerationCoordinator
     private lateinit var coordinatorScope: TestScope
     private lateinit var loggingPort: FakeLoggingPort
-    private lateinit var telemetryEventPort: FakeTelemetryEventPort
+    private lateinit var telemetry: FakeTelemetry
     private lateinit var qnnPackInstaller: FakeQnnPackInstaller
 
     /** When set, replaces the Context's external files dir (DL-007 stages a pack under @TempDir). */
@@ -190,7 +190,7 @@ class DownloadFinalizeWorkerTest {
         localModelRepository = FakeLocalModelPort()
         modelConfigFetcher = FakeModelConfigFetcher()
         loggingPort = FakeLoggingPort()
-        telemetryEventPort = FakeTelemetryEventPort()
+        telemetry = FakeTelemetry()
         defaultModelRepository = FakeDefaultModelPort()
         syncLocalModelRegistryUseCase =
             RecordingSyncLocalModelRegistryUseCase(localModelRepository, defaultModelRepository)
@@ -254,7 +254,7 @@ class DownloadFinalizeWorkerTest {
                         context.getSystemService(NotificationManager::class.java),
                     ),
                 logger = loggingPort,
-                emitOperationOutcomeUseCase = EmitOperationOutcomeUseCase(telemetryEventPort),
+                telemetry = telemetry,
                 clock = SystemClock(),
             )
     }
@@ -1063,13 +1063,12 @@ class DownloadFinalizeWorkerTest {
             val result = worker.doWork()
 
             assertTrue(result is ListenableWorker.Result.Success)
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("model.finalize", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
             assertEquals(null, outcome.effectiveFailureClass)
             assertEquals(null, outcome.errorType)
             assertEquals(0, outcome.retryAttempt)
-            assertTrue(loggingPort.exceptionalCalls.isEmpty())
         }
 
     @Test
@@ -1089,13 +1088,12 @@ class DownloadFinalizeWorkerTest {
             val result = worker.doWork()
 
             assertTrue(result is ListenableWorker.Result.Retry)
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("model.finalize", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.TRANSIENT_RETRY, outcome.errorType)
             assertEquals(false, outcome.isTerminal)
-            assertTrue(loggingPort.exceptionalCalls.isEmpty())
         }
 
     @Test
@@ -1115,13 +1113,12 @@ class DownloadFinalizeWorkerTest {
             val result = worker.doWork()
 
             assertTrue(result is ListenableWorker.Result.Retry)
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("model.finalize", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.NETWORK_TIMEOUT, outcome.errorType)
             assertEquals(false, outcome.isTerminal)
-            assertTrue(loggingPort.exceptionalCalls.isEmpty())
         }
 
     @Test
@@ -1141,15 +1138,12 @@ class DownloadFinalizeWorkerTest {
             val result = worker.doWork()
 
             assertTrue(result is ListenableWorker.Result.Failure)
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("model.finalize", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
             assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
             assertEquals(true, outcome.isTerminal)
-            assertEquals(1, loggingPort.exceptionalCalls.size)
-            assertEquals("DownloadFinalizeWorker", loggingPort.exceptionalCalls.single().tag)
-            assertEquals("finalize_failed;resource_not_found", loggingPort.exceptionalCalls.single().message)
         }
 
     @Test
@@ -1175,10 +1169,9 @@ class DownloadFinalizeWorkerTest {
             val secondResult = worker.doWork()
 
             assertTrue(secondResult is ListenableWorker.Result.Success)
-            assertEquals(2, telemetryEventPort.emittedOperationOutcomes.size)
-            assertEquals(OperationOutcomeKind.FAILURE, telemetryEventPort.emittedOperationOutcomes[0].outcome)
-            assertEquals(OperationOutcomeKind.SUCCESS, telemetryEventPort.emittedOperationOutcomes[1].outcome)
-            assertEquals(1, loggingPort.exceptionalCalls.size)
+            assertEquals(2, telemetry.emittedEvents.filterIsInstance<OperationOutcome>().size)
+            assertEquals(OperationOutcomeKind.FAILURE, telemetry.emittedEvents.filterIsInstance<OperationOutcome>()[0].outcome)
+            assertEquals(OperationOutcomeKind.SUCCESS, telemetry.emittedEvents.filterIsInstance<OperationOutcome>()[1].outcome)
         }
 
     @Test
@@ -1777,7 +1770,7 @@ class DownloadFinalizeWorkerTest {
                             context.getSystemService(NotificationManager::class.java),
                         ),
                     logger = loggingPort,
-                    emitOperationOutcomeUseCase = EmitOperationOutcomeUseCase(telemetryEventPort),
+                    telemetry = telemetry,
                     clock = SystemClock(),
                 )
 

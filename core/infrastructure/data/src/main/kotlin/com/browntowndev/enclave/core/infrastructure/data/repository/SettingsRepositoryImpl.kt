@@ -12,8 +12,6 @@ import com.browntowndev.enclave.application.port.security.CacCredentialPort
 import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
 import com.browntowndev.enclave.core.infrastructure.data.security.LocalDataEncryptionService
 import com.browntowndev.enclave.core.infrastructure.data.sync.SearchToolSettingsSyncQueue
-import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.core.logging.NoOpLoggingPort
 import com.browntowndev.enclave.domain.model.config.ByokSearchPresence
 import com.browntowndev.enclave.domain.model.config.byokSearchPresence
 import com.browntowndev.enclave.domain.model.auth.AccountPresenceChoice
@@ -43,7 +41,6 @@ class SettingsRepositoryImpl
         private val dataStore: DataStore<Preferences>,
         private val apiKeyManager: ApiKeyManager,
         private val localEncryption: LocalDataEncryptionService = LocalDataEncryptionService.NoOp,
-        private val loggingPort: LoggingPort = NoOpLoggingPort,
         // The queue is optional only for unit tests that don't exercise the sync path;
         // production wiring always supplies it. Mutators that change user-facing search
         // settings route through `markPendingSync` so the next pending-sync cycle picks
@@ -56,7 +53,6 @@ class SettingsRepositoryImpl
             SettingsRepositoryImplDelegate(
                 dataStore = dataStore,
                 localEncryption = localEncryption,
-                loggingPort = loggingPort,
             )
 
         companion object {

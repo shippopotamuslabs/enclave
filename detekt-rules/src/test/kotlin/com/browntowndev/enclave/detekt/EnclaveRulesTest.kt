@@ -510,7 +510,7 @@ class EnclaveRulesTest {
     }
 
     @Test
-    fun portInViewModel_allowsExemptExceptionalFailurePort() {
+    fun portInViewModel_rejectsRemovedExceptionalFailurePort() {
         val ktFile =
             compileSnippet(
                 "app/src/main/kotlin/AutomaticErrorTrackingGateImpl.kt",
@@ -520,7 +520,7 @@ class EnclaveRulesTest {
             )
         val rule = ForbiddenPortInViewModel(Config.empty)
         rule.visitFile(ktFile)
-        assertTrue(rule.findings.isEmpty())
+        assertEquals(1, rule.findings.size)
     }
 
     @Test
@@ -642,18 +642,6 @@ class EnclaveRulesTest {
         val findings =
             systemClockFindings(
                 "core/application/src/main/kotlin/Probe.kt",
-                """
-                fun now(): Long = System.currentTimeMillis()
-                """.trimIndent(),
-            )
-        assertEquals(1, findings)
-    }
-
-    @Test
-    fun systemClock_flagsCurrentTimeMillisInTelemetryGateMain() {
-        val findings =
-            systemClockFindings(
-                "core/telemetry-gate/src/main/kotlin/Probe.kt",
                 """
                 fun now(): Long = System.currentTimeMillis()
                 """.trimIndent(),
@@ -1227,7 +1215,7 @@ class EnclaveRulesTest {
     }
 
     @Test
-    fun telemetrySdk_allowsCrashlyticsImportInDataTelemetryRouter() {
+    fun telemetrySdk_flagsCrashlyticsImportInDataModule() {
         val findings =
             telemetrySdkFindings(
                 "core/infrastructure/data/src/main/kotlin/com/browntowndev/enclave/core/infrastructure/data/telemetry/TelemetryRouter.kt",
@@ -1236,7 +1224,14 @@ class EnclaveRulesTest {
                 fun f() { FirebaseCrashlytics.getInstance() }
                 """.trimIndent(),
             )
-        assertEquals(0, findings)
+        assertEquals(1, findings)
+    }
+
+    @Test
+    fun crashBoundaryImpl_isAllowlistedForCrashlyticsAndAppShellPorts() {
+        val suffix = "/app/src/main/kotlin/com/browntowndev/enclave/app/telemetry/CrashBoundaryImpl.kt"
+        assertTrue(suffix in TelemetryPolicyAllowlists.CRASHLYTICS_ALLOWED_SUFFIXES)
+        assertTrue(suffix in ForbiddenPortInViewModel.ALLOWLISTED_FILE_SUFFIXES)
     }
 
     @Test
@@ -1266,10 +1261,10 @@ class EnclaveRulesTest {
     }
 
     @Test
-    fun telemetrySdk_flagsOtelImportInRouterFile() {
+    fun telemetrySdk_flagsOtelImportInCrashBoundaryFile() {
         val findings =
             telemetrySdkFindings(
-                "core/infrastructure/data/src/main/kotlin/com/browntowndev/enclave/core/infrastructure/data/telemetry/TelemetryRouter.kt",
+                "app/src/main/kotlin/com/browntowndev/enclave/app/telemetry/CrashBoundaryImpl.kt",
                 """
                 import io.opentelemetry.api.GlobalOpenTelemetry
                 fun f() { GlobalOpenTelemetry.get() }
@@ -1453,7 +1448,7 @@ class EnclaveRulesTest {
                 import javax.inject.Inject
                 class ChatViewModel {
                     @Inject lateinit var loggingPort: LoggingPort
-                    @Inject lateinit var failurePort: ExceptionalFailurePort
+                    @Inject lateinit var localLoggingPort: LocalLoggingPort
                 }
                 """.trimIndent(),
             )
@@ -1484,25 +1479,6 @@ class EnclaveRulesTest {
                 val ktFile =
                     compileSnippet(
                         "core/application/src/main/kotlin/SecretLogger.kt",
-                        """
-                        import com.browntowndev.enclave.core.logging.LoggingPort
-                        class SecretLogger(private val loggingPort: LoggingPort)
-                        """.trimIndent(),
-                    )
-                val rule = ForbiddenDomainLogging(Config.empty)
-                rule.visitFile(ktFile)
-                rule.findings.size
-            }
-        assertEquals(2, findings)
-    }
-
-    @Test
-    fun domainLogging_flagsLoggingPortInTelemetryGateMain() {
-        val findings =
-            run {
-                val ktFile =
-                    compileSnippet(
-                        "core/telemetry-gate/src/main/kotlin/SecretLogger.kt",
                         """
                         import com.browntowndev.enclave.core.logging.LoggingPort
                         class SecretLogger(private val loggingPort: LoggingPort)
@@ -1645,20 +1621,6 @@ class EnclaveRulesTest {
     }
 
     @Test
-    fun jsonWire_flagsBuildJsonObjectInTelemetryGateMain() {
-        val findings =
-            jsonWireFindings(
-                "core/telemetry-gate/src/main/kotlin/Probe.kt",
-                """
-                import kotlinx.serialization.json.buildJsonObject
-                import kotlinx.serialization.json.put
-                fun encode(): Any = buildJsonObject { put("key", "value") }
-                """.trimIndent(),
-            )
-        assertEquals(2, findings)
-    }
-
-    @Test
     fun jsonWire_flagsDecodeFromStringInApplicationMain() {
         val findings =
             jsonWireFindings(
@@ -1738,5 +1700,80 @@ class EnclaveRulesTest {
                 """.trimIndent(),
             )
         assertEquals(0, findings)
+    }
+
+    @Test
+    fun directAndroidLog_flagsTypealiasAndAllowsDebugLog() {
+        val aliasFindings =
+            directAndroidLogFindings(
+                "feature/chat/src/main/kotlin/Probe.kt",
+                """
+                typealias ALog = android.util.Log
+                """.trimIndent(),
+            )
+        assertEquals(1, aliasFindings)
+
+        val debugLogFindings =
+            directAndroidLogFindings(
+                "core/support/debuglog/src/main/kotlin/com/browntowndev/enclave/core/support/debuglog/DebugLog.kt",
+                """
+                import android.util.Log
+                fun f() { Log.d("Tag", "ok") }
+                """.trimIndent(),
+            )
+        assertEquals(0, debugLogFindings)
+
+        val wildcardFindings =
+            directAndroidLogFindings(
+                "feature/chat/src/main/kotlin/Probe.kt",
+                """
+                import android.util.*
+                """.trimIndent(),
+            )
+        assertEquals(1, wildcardFindings)
+
+        val androidPrintPkgFindings =
+            directAndroidLogFindings(
+                "feature/chat/src/main/kotlin/Probe.kt",
+                """
+                package android.print
+                class Doc
+                """.trimIndent(),
+            )
+        assertEquals(0, androidPrintPkgFindings)
+    }
+
+    @Test
+    fun domainLogging_flagsDebugLogAndTelemetryInDomainAndDebugLogInApplication() {
+        val domainFile =
+            compileSnippet(
+                "core/domain/src/main/kotlin/Probe.kt",
+                """
+                import com.browntowndev.enclave.core.support.debuglog.DebugLog
+                import com.browntowndev.enclave.core.support.debuglog.DebugLog.d
+                import com.browntowndev.enclave.application.telemetry.*
+                import com.browntowndev.enclave.application.telemetry.Telemetry
+                class Probe(val telemetry: Telemetry) {
+                    fun run() { DebugLog.d("t", "m") }
+                }
+                """.trimIndent(),
+            )
+        val domainRule = ForbiddenDomainLogging(Config.empty)
+        domainRule.visitFile(domainFile)
+        assertEquals(6, domainRule.findings.size)
+
+        val appFile =
+            compileSnippet(
+                "core/application/src/main/kotlin/Probe.kt",
+                """
+                import com.browntowndev.enclave.core.support.debuglog.*
+                import com.browntowndev.enclave.core.support.debuglog.DebugLog
+                import com.browntowndev.enclave.application.telemetry.Telemetry
+                class Probe(val telemetry: Telemetry)
+                """.trimIndent(),
+            )
+        val appRule = ForbiddenDomainLogging(Config.empty)
+        appRule.visitFile(appFile)
+        assertEquals(2, appRule.findings.size)
     }
 }

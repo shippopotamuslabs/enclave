@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
 import com.browntowndev.enclave.application.port.repository.SettingsData
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.config.isByokVaultSearchEligible
 import com.browntowndev.enclave.domain.model.error.UpstreamProviderException
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
@@ -163,7 +163,6 @@ internal sealed interface ProvidedSearchCallOutcome {
 internal suspend fun executeProvidedSearchCall(
     toolName: String,
     tag: String,
-    loggingPort: LoggingPort,
     proxyLogPrefix: String,
     networkLogPrefix: String,
     onFailure: suspend (errorMessage: String?, errorType: OperationErrorType) -> Unit = { _, _ -> },
@@ -172,13 +171,13 @@ internal suspend fun executeProvidedSearchCall(
     try {
         ProvidedSearchCallOutcome.Success(call())
     } catch (e: ProvidedSearchProxyException) {
-        loggingPort.warning(tag, "$proxyLogPrefix failed code=${e.code}")
+        DebugLog.w(tag, "$proxyLogPrefix failed code=${e.code}")
         onFailure(e.message, providedSearchProxyErrorType(e.code))
         ProvidedSearchCallOutcome.Failure(
             ToolExecutionResult(toolName = toolName, resultJson = providedProxyErrorJson(e)),
         )
     } catch (e: UpstreamProviderException) {
-        loggingPort.warning(
+        DebugLog.w(
             tag,
             "$networkLogPrefix failed with network error: ${TelemetryPiiScrubber.scrub(e.message).orEmpty()}",
         )

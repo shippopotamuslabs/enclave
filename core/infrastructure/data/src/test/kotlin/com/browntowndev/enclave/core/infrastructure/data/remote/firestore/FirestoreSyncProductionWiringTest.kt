@@ -4,7 +4,7 @@
 
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
+import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
@@ -16,9 +16,13 @@ import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
 import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationName
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryEvent
+import com.browntowndev.enclave.domain.model.telemetry.TraceSpan
 import com.browntowndev.enclave.domain.util.SystemClock
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.firestore.Blob
@@ -99,7 +103,6 @@ class FirestoreSyncProductionWiringTest {
                 (outcome as UpsertLocalOutcome.DecodeFailed).reason.contains("chats/chat-bad"),
                 "was ${outcome.reason}",
             )
-            assertEquals(0, loggingPort.exceptionalCalls.size)
             assertEquals(0, loggingPort.warningCalls.size)
         }
 
@@ -108,6 +111,7 @@ class FirestoreSyncProductionWiringTest {
         runTest {
             val stateStore = TrackingSyncStateStore(initialSequence = 4)
             val loggingPort = FakeLoggingPort()
+            val telemetry = FakeTelemetry()
             val adapter = FakeSyncAdapter<ChatEntity>(collectionPath = "chats", fromFirestoreResult = null)
             val snapshot = mockk<DocumentSnapshot>()
             every { snapshot.exists() } returns true
@@ -140,6 +144,7 @@ class FirestoreSyncProductionWiringTest {
                     localStore = localStore,
                     stateStore = stateStore,
                     loggingPort = loggingPort,
+                    telemetry = telemetry,
                 )
 
             val result =
@@ -167,10 +172,12 @@ class FirestoreSyncProductionWiringTest {
             assertEquals(0, result.appliedCount)
             assertEquals(5L, result.lastAppliedSequence)
             assertEquals(5L, stateStore.sequence)
-            assertEquals(1, loggingPort.exceptionalCalls.size)
-            val logged = loggingPort.exceptionalCalls.single()
-            assertTrue(logged.message.contains("chats/chat-bad"), "was ${logged.message}")
-            assertTrue(logged.throwable is IllegalStateException, "was ${logged.throwable}")
+            assertEquals(1, telemetry.emittedEvents.size)
+            val outcome = telemetry.emittedEvents.single() as OperationOutcome
+            assertEquals(OperationName("sync.upsert.decode"), outcome.operationName)
+            assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
+            assertEquals(true, outcome.isTerminal)
+            assertTrue(loggingPort.warningCalls.any { (_, msg) -> msg.contains("chats/chat-bad") })
         }
 
     @Test
@@ -249,7 +256,6 @@ class FirestoreSyncProductionWiringTest {
 
             assertEquals(1, result.upsertsSkipped)
             assertEquals(1, result.upsertsApplied)
-            assertEquals(0, loggingPort.exceptionalCalls.size)
             assertEquals(0, loggingPort.debugCalls.size)
             assertEquals(
                 1,
@@ -264,6 +270,7 @@ class FirestoreSyncProductionWiringTest {
         runTest {
             val stateStore = TrackingSyncStateStore(initialSequence = 0)
             val loggingPort = FakeLoggingPort()
+            val telemetry = FakeTelemetry()
             val chatAdapter =
                 FakeSyncAdapter<ChatEntity>(
                     collectionPath = "chats",
@@ -345,6 +352,7 @@ class FirestoreSyncProductionWiringTest {
                         ),
                     stateStore = stateStore,
                     loggingPort = loggingPort,
+                    telemetry = telemetry,
                 )
 
             val result =
@@ -371,12 +379,95 @@ class FirestoreSyncProductionWiringTest {
 
             assertEquals(0, result.appliedCount)
             assertEquals(0, fileAdapter.upsertLocalCalls.size)
-            assertEquals(1, loggingPort.exceptionalCalls.size)
+            assertEquals(1, telemetry.emittedEvents.size)
+            val outcome = telemetry.emittedEvents.single() as OperationOutcome
+            assertEquals(OperationName("sync.upsert.decode"), outcome.operationName)
+            assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
+            assertEquals(true, outcome.isTerminal)
+            assertTrue(loggingPort.warningCalls.any { (_, msg) -> msg.contains("messages/m-1") })
+        }
+
+    @Test
+    fun `event applier emits DecodeFailed outcome after transaction finishes and degrades emit failure to warning`() =
+        runTest {
+            val stateStore = TrackingSyncStateStore(initialSequence = 0)
+            val loggingPort = FakeLoggingPort()
+            var inTransaction = false
+            var emitCalledInsideTransaction: Boolean? = null
+            val telemetry =
+                object : Telemetry {
+                    override suspend fun emit(event: TelemetryEvent) {
+                        emitCalledInsideTransaction = inTransaction
+                        throw IllegalStateException("outbox unavailable")
+                    }
+
+                    override suspend fun <T> trace(
+                        span: TraceSpan,
+                        block: suspend () -> T,
+                    ): T = block()
+                }
+            val localStore =
+                object : FirestoreSyncLocalStore {
+                    override suspend fun upsert(
+                        collectionPath: String,
+                        entityId: String,
+                        data: Map<String, Any?>,
+                        eventDeviceId: String?,
+                    ): UpsertLocalOutcome = UpsertLocalOutcome.DecodeFailed("bad payload $collectionPath/$entityId")
+
+                    override suspend fun delete(
+                        collectionPath: String,
+                        entityId: String,
+                    ) = Unit
+
+                    override suspend fun <T> withTransaction(block: suspend () -> T): T {
+                        inTransaction = true
+                        return try {
+                            block()
+                        } finally {
+                            inTransaction = false
+                        }
+                    }
+                }
+            val applier =
+                FirestoreSyncEventApplier(
+                    sourceDocuments =
+                        object : FirestoreSyncSourceDocumentStore {
+                            override suspend fun getDocument(path: String): Map<String, Any?>? = mapOf("name" to "cipher")
+                        },
+                    localStore = localStore,
+                    stateStore = stateStore,
+                    loggingPort = loggingPort,
+                    telemetry = telemetry,
+                )
+
+            val result =
+                applier.apply(
+                    userId = "alice",
+                    event =
+                        FirestoreSyncEvent(
+                            sequence = 1,
+                            schemaVersion = 1,
+                            operation = "upsert",
+                            collectionPath = "chats",
+                            entityType = "chats",
+                            entityId = "chat-tx",
+                            entityPath = "users/alice/chats/chat-tx",
+                            sourceExists = true,
+                            sourceUpdatedAt = 1700000001000L,
+                            sourceDeleted = false,
+                            deviceId = null,
+                            clientMutationId = null,
+                            triggerEventId = "event-tx",
+                            emittedAtMillis = 1700000001001L,
+                        ),
+                )
+
+            assertEquals(0, result.appliedCount)
+            assertEquals(false, emitCalledInsideTransaction, "telemetry.emit must run outside withTransaction")
             assertTrue(
-                loggingPort.exceptionalCalls
-                    .single()
-                    .message
-                    .contains("messages/m-1"),
+                loggingPort.warningCalls.any { (_, msg) -> msg.contains("Failed to emit sync decode outcome") },
+                "expected emit failure warning, got ${loggingPort.warningCalls}",
             )
         }
 
@@ -630,7 +721,7 @@ private class TrackingSyncStateStore(
 class FirestoreBackedSyncEventQueryGatewayListenerTest {
     private fun listenForListenerError(
         externalScope: CoroutineScope,
-        telemetryEventPort: FakeTelemetryEventPort,
+        telemetry: FakeTelemetry,
     ): EventListener<QuerySnapshot> {
         val firestore = mockk<FirebaseFirestore>()
         val collection = mockk<CollectionReference>()
@@ -654,7 +745,7 @@ class FirestoreBackedSyncEventQueryGatewayListenerTest {
                 loggingPort = FakeLoggingPort(),
                 emitter =
                     SyncExpectedFailureEmitter(
-                        EmitOperationOutcomeUseCase(telemetryEventPort),
+                        telemetry,
                         FakeLoggingPort(),
                         SystemClock(),
                         CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
@@ -674,18 +765,18 @@ class FirestoreBackedSyncEventQueryGatewayListenerTest {
 
     @Test
     fun `sync_events listener error emits one expected listener outcome`() {
-        val telemetryEventPort = FakeTelemetryEventPort()
+        val telemetry = FakeTelemetry()
         val callback =
             listenForListenerError(
                 externalScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
-                telemetryEventPort = telemetryEventPort,
+                telemetry = telemetry,
             )
         callback.onEvent(
             null,
             FirebaseFirestoreException("denied", FirebaseFirestoreException.Code.PERMISSION_DENIED),
         )
 
-        val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+        val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
         assertEquals(OPERATION_SYNC_LISTENER, outcome.operationName.value)
         assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
         assertEquals(OperationErrorType.AUTH_NOT_ENTITLED, outcome.errorType)
@@ -693,16 +784,16 @@ class FirestoreBackedSyncEventQueryGatewayListenerTest {
 
     @Test
     fun `sync_events listener error with cancelled scope emits nothing`() {
-        val telemetryEventPort = FakeTelemetryEventPort()
+        val telemetry = FakeTelemetry()
         val job = SupervisorJob()
         job.cancel()
         val callback =
             listenForListenerError(
                 externalScope = CoroutineScope(job),
-                telemetryEventPort = telemetryEventPort,
+                telemetry = telemetry,
             )
         callback.onEvent(null, mockk<FirebaseFirestoreException>())
 
-        assertTrue(telemetryEventPort.emittedOperationOutcomes.isEmpty())
+        assertTrue(telemetry.emittedEvents.filterIsInstance<OperationOutcome>().isEmpty())
     }
 }

@@ -12,7 +12,6 @@ import androidx.work.testing.WorkManagerTestInitHelper
 import com.browntowndev.enclave.core.infrastructure.data.download.DownloadFinalizeWorker
 import com.browntowndev.enclave.core.infrastructure.data.download.DownloadWorkKeys
 import com.browntowndev.enclave.core.infrastructure.data.download.ModelDownloadWorker
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.download.ModelConfig
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -52,7 +51,6 @@ class DownloadWorkRepositorySelectionTest {
             DownloadWorkRepository(
                 WorkManager.getInstance(context),
                 UnconfinedTestDispatcher(),
-                FakeLoggingPort(),
             )
     }
 

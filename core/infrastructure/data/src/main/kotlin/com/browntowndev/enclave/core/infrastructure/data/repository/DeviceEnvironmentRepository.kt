@@ -5,7 +5,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.StatFs
 import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentPort
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.util.formatBytes
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -26,7 +26,6 @@ class DeviceEnvironmentRepository
     @Inject
     constructor(
         @param:ApplicationContext private val context: Context,
-        private val loggingPort: LoggingPort,
     ) : DeviceEnvironmentPort {
         companion object {
             private const val TAG = "DeviceEnvironmentRepo"
@@ -76,7 +75,7 @@ class DeviceEnvironmentRepository
                 val hasSpace = availableBytes >= requiredBytes
 
                 if (!hasSpace) {
-                    loggingPort.warning(
+                    DebugLog.w(
                         TAG,
                         "Insufficient storage: ${formatBytes(availableBytes)} available, " +
                             "need ${formatBytes(requiredBytes)}",
@@ -87,7 +86,7 @@ class DeviceEnvironmentRepository
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                loggingPort.error(TAG, "Error checking storage: ${e.message}")
+                DebugLog.e(TAG, "Error checking storage: ${e.message}")
                 true
             }
     }

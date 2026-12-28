@@ -1,11 +1,11 @@
 package com.browntowndev.enclave.app.telemetry
 
 import com.browntowndev.enclave.app.AppBindingModule
-import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
+import com.browntowndev.enclave.application.port.telemetry.CrashCollectionConsentPort
+import com.browntowndev.enclave.core.crashboundary.CrashBoundary
 import com.browntowndev.enclave.testing.projectRoot
 import dagger.Binds
 import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.nio.file.Files
@@ -30,15 +30,17 @@ class Telemetry001AppTddRedTest {
     }
 
     @Test
-    fun `TEL-055 App Hilt module binds TelemetryEventPort`() {
-        val bindsMethod =
-            AppBindingModule::class.declaredFunctions.firstOrNull { function ->
-                function.findAnnotation<Binds>() != null &&
-                    function.returnType.classifier == TelemetryEventPort::class
-            }
-        assertNotNull(bindsMethod, "App module must bind TelemetryEventPort")
-        val bindsAnnotation = bindsMethod!!.findAnnotation<Binds>()
-        assertNotNull(bindsAnnotation)
+    fun `TEL-055 App Hilt module binds CrashBoundary and CrashCollectionConsentPort`() {
+        val boundTypes =
+            AppBindingModule::class.declaredFunctions
+                .filter { it.findAnnotation<Binds>() != null }
+                .mapNotNull { it.returnType.classifier }
+                .toSet()
+        assertTrue(CrashBoundary::class in boundTypes, "AppBindingModule must bind CrashBoundary")
+        assertTrue(
+            CrashCollectionConsentPort::class in boundTypes,
+            "AppBindingModule must bind CrashCollectionConsentPort",
+        )
     }
 
     @Test
@@ -109,7 +111,6 @@ class Telemetry001AppTddRedTest {
                             .withIndex()
                             .filter { (_, line) ->
                                 line.contains("recordException") &&
-                                    !line.contains("recordExceptionalFailure") &&
                                     !line.trimStart().startsWith("//") &&
                                     !line.contains("fun recordException") &&
                                     !line.contains("crashlytics.recordException")

@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.agent
 
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.testing.withRecordingDebugLog
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotEquals
@@ -46,21 +46,23 @@ class FfiPayloadGuardTest {
 
     @Test
     fun `capAssistantText logs a warning when truncating`() {
-        val recorder = RecordingLog()
         val text = "y".repeat(FfiPayloadGuard.MAX_ASSISTANT_TEXT_CHARS + 1)
-        FfiPayloadGuard.capAssistantText(text, recorder)
-        assertEquals(1, recorder.warnings.size)
-        val (tag, message) = recorder.warnings[0]
-        assertEquals("RustAgentEngineAdapter", tag)
-        assertTrue(message.contains("FFI guard truncating assistantText"))
-        assertTrue(message.contains("originalChars=${text.length}"))
+        withRecordingDebugLog { sink ->
+            FfiPayloadGuard.capAssistantText(text)
+            assertEquals(1, sink.warningCalls.size)
+            val (tag, message) = sink.warningCalls[0]
+            assertEquals("RustAgentEngineAdapter", tag)
+            assertTrue(message.contains("FFI guard truncating assistantText"))
+            assertTrue(message.contains("originalChars=${text.length}"))
+        }
     }
 
     @Test
     fun `capAssistantText does not log when under limit`() {
-        val recorder = RecordingLog()
-        FfiPayloadGuard.capAssistantText("short text", recorder)
-        assertTrue(recorder.warnings.isEmpty())
+        withRecordingDebugLog { sink ->
+            FfiPayloadGuard.capAssistantText("short text")
+            assertTrue(sink.warningCalls.isEmpty())
+        }
     }
 
     @Test
@@ -86,31 +88,34 @@ class FfiPayloadGuardTest {
 
     @Test
     fun `capToolArgs logs a warning including tool name when replacing`() {
-        val recorder = RecordingLog()
         val args = "z".repeat(FfiPayloadGuard.MAX_TOOL_ARGS_CHARS + 1)
-        FfiPayloadGuard.capToolArgs(args, toolName = "append_blocks", loggingPort = recorder)
-        assertEquals(1, recorder.warnings.size)
-        val (tag, message) = recorder.warnings[0]
-        assertEquals("RustAgentEngineAdapter", tag)
-        assertTrue(message.contains("FFI guard replacing oversized tool args"))
-        assertTrue(message.contains("toolName=append_blocks"))
-        assertTrue(message.contains("originalChars=${args.length}"))
+        withRecordingDebugLog { sink ->
+            FfiPayloadGuard.capToolArgs(args, toolName = "append_blocks")
+            assertEquals(1, sink.warningCalls.size)
+            val (tag, message) = sink.warningCalls[0]
+            assertEquals("RustAgentEngineAdapter", tag)
+            assertTrue(message.contains("FFI guard replacing oversized tool args"))
+            assertTrue(message.contains("toolName=append_blocks"))
+            assertTrue(message.contains("originalChars=${args.length}"))
+        }
     }
 
     @Test
     fun `capToolArgs warning falls back to placeholder when tool name is null`() {
-        val recorder = RecordingLog()
         val args = "z".repeat(FfiPayloadGuard.MAX_TOOL_ARGS_CHARS + 1)
-        FfiPayloadGuard.capToolArgs(args, toolName = null, loggingPort = recorder)
-        assertEquals(1, recorder.warnings.size)
-        assertTrue(recorder.warnings[0].second.contains("toolName=<unknown>"))
+        withRecordingDebugLog { sink ->
+            FfiPayloadGuard.capToolArgs(args, toolName = null)
+            assertEquals(1, sink.warningCalls.size)
+            assertTrue(sink.warningCalls[0].second.contains("toolName=<unknown>"))
+        }
     }
 
     @Test
     fun `capToolArgs does not log when under limit`() {
-        val recorder = RecordingLog()
-        FfiPayloadGuard.capToolArgs("""{"ok":true}""", toolName = "x", loggingPort = recorder)
-        assertTrue(recorder.warnings.isEmpty())
+        withRecordingDebugLog { sink ->
+            FfiPayloadGuard.capToolArgs("""{"ok":true}""", toolName = "x")
+            assertTrue(sink.warningCalls.isEmpty())
+        }
     }
 
     @Test
@@ -140,47 +145,12 @@ class FfiPayloadGuardTest {
     }
 
     @Test
-    fun `null loggingPort is tolerated when truncating`() {
+    fun `assistant text and tool args cap cleanly without injected logger`() {
         val text = "x".repeat(FfiPayloadGuard.MAX_ASSISTANT_TEXT_CHARS + 1)
         val args = "y".repeat(FfiPayloadGuard.MAX_TOOL_ARGS_CHARS + 1)
-        val capped = FfiPayloadGuard.capAssistantText(text, loggingPort = null)
-        val cappedArgs = FfiPayloadGuard.capToolArgs(args, toolName = "x", loggingPort = null)
+        val capped = FfiPayloadGuard.capAssistantText(text)
+        val cappedArgs = FfiPayloadGuard.capToolArgs(args, toolName = "x")
         assertFalse(capped == text)
         assertEquals(FfiPayloadGuard.TOOL_ARGS_TRUNCATED_PAYLOAD, cappedArgs)
-    }
-
-    private class RecordingLog : LoggingPort {
-        val warnings: MutableList<Pair<String, String>> = mutableListOf()
-
-        override fun debug(
-            tag: String,
-            message: String,
-        ) {}
-
-        override fun info(
-            tag: String,
-            message: String,
-        ) {}
-
-        override fun warning(
-            tag: String,
-            message: String,
-        ) {
-            warnings += tag to message
-        }
-
-        override fun error(
-            tag: String,
-            message: String,
-            throwable: Throwable?,
-        ) {}
-        override fun recordExceptionalFailure(
-            tag: String,
-            message: String,
-            throwable: Throwable,
-            correlationId: String?,
-        ) {
-            error(tag, message, throwable)
-        }
     }
 }

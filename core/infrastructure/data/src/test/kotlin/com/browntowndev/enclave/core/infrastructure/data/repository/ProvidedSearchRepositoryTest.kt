@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeProvidedEndpointsPort
 import com.browntowndev.enclave.core.testing.FakeProvidedInferenceTokenPort
 import kotlinx.coroutines.test.runTest
@@ -27,7 +26,6 @@ class ProvidedSearchRepositoryTest {
             okHttpClient = stubHttpClient(interceptor),
             tokenPort = tokenPort,
             endpointsPort = endpointsPort,
-            loggingPort = FakeLoggingPort(),
             tavilySearchRepository = TavilySearchRepository(),
             exaSearchRepository = ExaSearchRepository(),
             xSearchRepository = XSearchRepository(),

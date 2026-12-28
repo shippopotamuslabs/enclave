@@ -9,8 +9,7 @@ import com.browntowndev.enclave.application.port.repository.PipelineStatePort
 import com.browntowndev.enclave.application.qualifier.PipelineDataStore
 import com.browntowndev.enclave.core.infrastructure.data.security.AadContext
 import com.browntowndev.enclave.core.infrastructure.data.security.LocalDataEncryptionService
-import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.core.logging.NoOpLoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.inference.PipelineState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.firstOrNull
@@ -32,7 +31,6 @@ class PipelineStateRepositoryImpl
         @param:PipelineDataStore private val dataStore: DataStore<Preferences>,
         private val pipelineStateSerializer: PipelineStateSerializerPort,
         private val localEncryption: LocalDataEncryptionService = LocalDataEncryptionService.NoOp,
-        private val loggingPort: LoggingPort = NoOpLoggingPort,
     ) : PipelineStatePort {
         companion object {
             private fun pipelineStateKey(chatId: String) = stringPreferencesKey("pipeline_state_$chatId")
@@ -80,7 +78,7 @@ class PipelineStateRepositoryImpl
                 return localEncryption.decryptString(stored, aad)
             }
             if (!localEncryption.isUnlocked()) {
-                loggingPort.warning(
+                DebugLog.w(
                     TAG,
                     "Sensitive persistence self-heal owner=PipelineStateRepositoryImpl field=state action=DEFERRED_LOCKED",
                 )
@@ -91,7 +89,7 @@ class PipelineStateRepositoryImpl
                 dataStore.edit { preferences ->
                     preferences[pipelineStateKey(chatId)] = encrypted
                 }
-                loggingPort.warning(
+                DebugLog.w(
                     TAG,
                     "Sensitive persistence self-heal owner=PipelineStateRepositoryImpl field=state action=REPAIRED",
                 )

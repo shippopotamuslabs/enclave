@@ -203,6 +203,7 @@ dependencies {
     implementation(libs.whisper.android)
     implementation(project(":core:domain"))
     implementation(project(":core:application"))
+    implementation(project(":core:crash-boundary"))
     implementation(project(":core:infrastructure:data"))
     implementation(project(":core:infrastructure:agent"))
     implementation(project(":core:presentation:ui"))
@@ -235,10 +236,10 @@ dependencies {
     implementation(libs.firebase.crashlytics)
     // ENC-871: native (NDK) crash capture — ONNX/llama/LiteRT/image-gen/Rust
     // segfaults never reach Java Crashlytics without the NDK handler library.
-    // Collection stays gated by the same opt-in as Java fatals: the router
+    // Collection stays gated by the same opt-in as Java fatals: CrashBoundaryImpl
     // calls setCrashlyticsCollectionEnabled on the shared FirebaseCrashlytics
-    // instance (TelemetryRouter), which governs local persistence and upload
-    // of native reports too; this dependency adds no other SDK touchpoint.
+    // instance, which governs local persistence and upload of native reports too;
+    // this dependency adds no other SDK touchpoint.
     implementation(libs.firebase.crashlytics.ndk)
     implementation(libs.firebase.auth)
     implementation(libs.firebase.firestore)

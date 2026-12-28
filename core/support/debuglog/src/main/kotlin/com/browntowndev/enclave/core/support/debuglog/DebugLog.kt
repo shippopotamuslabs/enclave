@@ -3,8 +3,8 @@ package com.browntowndev.enclave.core.support.debuglog
 import android.util.Log
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 
-/** Internal seam so unit tests can assert scrubbing and debug-gating without mocking Logcat. */
-internal interface LogSink {
+/** Seam so unit tests can assert scrubbing and debug-gating without mocking Logcat. */
+interface DebugLogSink {
     fun d(
         tag: String,
         message: String,
@@ -28,7 +28,7 @@ internal interface LogSink {
     )
 }
 
-internal object AndroidLogSink : LogSink {
+internal object AndroidLogSink : DebugLogSink {
     override fun d(
         tag: String,
         message: String,
@@ -69,6 +69,17 @@ internal object AndroidLogSink : LogSink {
 }
 
 /**
+ * Marks the process-global [DebugLog] override seam as test-only.
+ * Unit tests should prefer `RecordingDebugLogSink` / `withRecordingDebugLog`.
+ */
+@RequiresOptIn(
+    level = RequiresOptIn.Level.ERROR,
+    message = "Test-only DebugLog seam. Use RecordingDebugLogSink / withRecordingDebugLog in unit tests.",
+)
+@Retention(AnnotationRetention.BINARY)
+annotation class DebugLogTestApi
+
+/**
  * Zero-DI local Logcat sink (ENC-1283).
  *
  * Scrubs tags, messages, and throwables via [TelemetryPiiScrubber] before writing
@@ -77,10 +88,33 @@ internal object AndroidLogSink : LogSink {
  */
 object DebugLog {
     @Volatile
-    internal var sink: LogSink = AndroidLogSink
+    private var sink: DebugLogSink = AndroidLogSink
 
     @Volatile
-    internal var isDebug: Boolean = BuildConfig.DEBUG
+    private var isDebug: Boolean = BuildConfig.DEBUG
+
+    /** Overrides the Logcat sink for unit tests and returns the previous sink. */
+    @DebugLogTestApi
+    fun setSinkForTesting(sink: DebugLogSink?): DebugLogSink {
+        val previous = this.sink
+        this.sink = sink ?: AndroidLogSink
+        return previous
+    }
+
+    /** Overrides the debug gate for unit tests and returns the previous value. */
+    @DebugLogTestApi
+    fun setDebugForTesting(enabled: Boolean?): Boolean {
+        val previous = isDebug
+        isDebug = enabled ?: BuildConfig.DEBUG
+        return previous
+    }
+
+    /** Restores default Logcat sink and build-configured debug gate after a unit test. */
+    @DebugLogTestApi
+    fun resetForTesting() {
+        sink = AndroidLogSink
+        isDebug = BuildConfig.DEBUG
+    }
 
     fun d(
         tag: String,

@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
@@ -39,7 +38,6 @@ class SearchChatToolExecutorTest {
         embeddingEngine.uniformEmbedding = embeddingVector
         executor =
             SearchChatToolExecutor(
-                loggingPort = FakeLoggingPort(),
                 messageRepository = messageRepository,
                 embeddingEngine = embeddingEngine,
             )

@@ -114,8 +114,7 @@ class ForbiddenJsonEncodingInApplication(config: Config) : Rule(config) {
     /**
      * Returns the layer label when [element] is in a JSON-scope source set,
      * or null when out of scope or allowlisted:
-     *  - application-class main (`:core:application` plus
-     *    `:core:telemetry-gate`, ENC-710/ENC-781a/ENC-1173; encoding + decoding)
+     *  - application-class main (`:core:application`, encoding + decoding)
      *  - `:core:domain` main outside the tool-parameter allowlist (ENC-781b)
      *  - `:feature:*` main outside the feature allowlist (ENC-781c)
      */

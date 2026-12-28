@@ -5,7 +5,7 @@ import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.repository.ChatPort
 import com.browntowndev.enclave.application.port.repository.MessagePort
 import com.browntowndev.enclave.core.infrastructure.data.toolarguments.ToolArgumentsCodec
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -13,7 +13,6 @@ import com.browntowndev.enclave.domain.model.inference.SearchChatHistoryParams
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
-import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -43,7 +42,6 @@ private data class SearchHistoryResult(
 open class SearchChatHistoryToolExecutor
     @Inject
     constructor(
-        private val loggingPort: LoggingPort,
         private val messageRepository: MessagePort,
         private val chatRepository: ChatPort,
         private val embeddingEngine: EmbeddingEnginePort,
@@ -60,24 +58,7 @@ open class SearchChatHistoryToolExecutor
             require(request.toolName == ToolDefinition.SEARCH_CHAT_HISTORY.name) {
                 "Unsupported tool: ${request.toolName}"
             }
-            return try {
-                executeInternal(request)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                loggingPort.error(
-                    TAG,
-                    "search_chat_history FAILED provider=${request.provider} " +
-                        "modelType=${request.modelType} argsChars=${request.argumentsJson.length} " +
-                        "error=${
-                            com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
-                                .scrub(e.message)
-                                .orEmpty()
-                        }",
-                    e,
-                )
-                throw e
-            }
+            return executeInternal(request)
         }
 
         private suspend fun executeInternal(request: ToolCallRequest): ToolExecutionResult {
@@ -89,7 +70,7 @@ open class SearchChatHistoryToolExecutor
                     ?.takeIf { it.isNotEmpty() }
                     ?: throw IllegalArgumentException("Tool argument 'queries' is required")
 
-            loggingPort.info(
+            DebugLog.i(
                 TAG,
                 "Executing search_chat_history provider=${request.provider} modelType=${request.modelType} queryCount=${queries.size}",
             )
@@ -137,7 +118,7 @@ open class SearchChatHistoryToolExecutor
 
             val resultJson = buildChatHistoryResultJson(queries, totalMatchCount, sortedMessages, chatNames)
 
-            loggingPort.info(
+            DebugLog.i(
                 TAG,
                 "search_chat_history complete provider=${request.provider} " +
                     "modelType=${request.modelType} queryCount=${queries.size} " +
