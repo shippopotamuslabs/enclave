@@ -3,7 +3,7 @@ package com.browntowndev.enclave.feature.chat.delegates
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.feature.chat.chatCoroutineExceptionHandler
-import com.browntowndev.enclave.feature.chat.handleChatFailure
+import com.browntowndev.enclave.feature.chat.chatFailureErrorType
 import com.browntowndev.enclave.application.usecase.chat.LiveVoiceSessionOpenResult
 import com.browntowndev.enclave.feature.chat.LiveVoiceUiState
 import com.browntowndev.enclave.domain.util.RealtimeAudioCaptureGain
@@ -50,16 +50,21 @@ internal fun LiveVoiceCoordinator.startSessionOpen(
     startJob =
         scope.launch(
             errorHandler.chatCoroutineExceptionHandler(
-                "chat.livevoice.start",
-                "Failed to start Live Voice",
+                LiveVoiceCoordinator.START_OPERATION_NAME,
+                LiveVoiceCoordinator.START_FAILURE_MESSAGE,
                 "",
                 classification = FailureClassification.EXCEPTIONAL,
             ),
         ) {
-            liveVoiceSessionController.open().fold(
-                onSuccess = { openResult -> onSessionOpened(scope, generation, openResult) },
-                onFailure = { error -> onSessionOpenFailed(generation, error) },
-            )
+            val openResult = liveVoiceSessionController.open()
+            if (openResult.isSuccess) {
+                onSessionOpened(scope, generation, openResult.getOrThrow())
+            } else {
+                onSessionOpenFailed(
+                    generation,
+                    openResult.exceptionOrNull() ?: IllegalStateException(LiveVoiceCoordinator.START_FAILURE_MESSAGE),
+                )
+            }
         }
 }
 
@@ -87,19 +92,42 @@ internal suspend fun LiveVoiceCoordinator.onSessionOpened(
     subscribeToEvents(scope, generation)
 }
 
-internal fun LiveVoiceCoordinator.onSessionOpenFailed(
+internal suspend fun LiveVoiceCoordinator.onSessionOpenFailed(
     generation: Int,
     error: Throwable,
 ) {
     if (generation != sessionGeneration) return
-    errorHandler.handleChatFailure(
-        operationName = "chat.livevoice.start",
-        userMessage = error.message ?: "Failed to start Live Voice",
-        cause = error,
-        devMessage = "Failed to start Live Voice",
+    emitLiveVoiceFailureOutcome(
+        LiveVoiceCoordinator.START_OPERATION_NAME,
+        LiveVoiceCoordinator.START_FAILURE_MESSAGE,
+        error,
     )
     dispatchLiveVoiceUiEvent(
-        LiveVoiceUiEvent.Failed(error.message ?: "Failed to start Live Voice"),
+        LiveVoiceUiEvent.Failed(error.message ?: LiveVoiceCoordinator.START_FAILURE_MESSAGE),
+    )
+}
+
+/**
+ * Record-only failure outcome for Live Voice open/capture failures
+ * (ENC-1189): the local Failed state already renders the failure
+ * inline, so recording must not also emit to the global snackbar
+ * queue through the view-model error handler (a blank user message
+ * still shows generic copy there). Mirrors the handler's expected-
+ * failure recording: one local warning plus one EXPECTED outcome.
+ */
+internal suspend fun LiveVoiceCoordinator.emitLiveVoiceFailureOutcome(
+    operationName: String,
+    devMessage: String,
+    error: Throwable,
+) {
+    loggingPort.warning(operationName, devMessage, error)
+    operationOutcomeEmitter.emitFailure(
+        tag = LiveVoiceCoordinator.TAG,
+        warningPrefix = "Failed to emit live voice operation outcome",
+        operationName = operationName,
+        failureClass = FailureClassification.EXPECTED,
+        errorType = chatFailureErrorType(error),
+        errorMessage = devMessage,
     )
 }
 

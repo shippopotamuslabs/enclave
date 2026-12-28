@@ -56,31 +56,14 @@ class ArtifactExportCoordinatorTest {
             clock = SystemClock(),
         )
 
-    private fun showExportSheet() {
+    private fun showExportSheet(documentJson: String = """{"title":"Report"}""") {
         coordinator.onArtifactCardClick(
             messageId = MessageId("msg-1"),
             card =
                 ArtifactCardUiModel(
                     artifactId = "artifact-1",
                     title = "Report",
-                    documentJson = """{"title":"Report"}""",
-                    badgeLabel = "",
-                    subtitle = "",
-                    ctaLabel = "",
-                ),
-        )
-        coordinator.onArtifactExportSelectFormat(WizardExportFormat.BOTH)
-        coordinator.onArtifactExportSelectDestination(WizardExportDestination.DOWNLOAD)
-    }
-
-    private fun showBlankExportSheet() {
-        coordinator.onArtifactCardClick(
-            messageId = MessageId("msg-1"),
-            card =
-                ArtifactCardUiModel(
-                    artifactId = "artifact-1",
-                    title = "Report",
-                    documentJson = "",
+                    documentJson = documentJson,
                     badgeLabel = "",
                     subtitle = "",
                     ctaLabel = "",
@@ -164,7 +147,7 @@ class ArtifactExportCoordinatorTest {
     @Test
     fun `document not ready emits exactly one EXPECTED outcome and skips export`() =
         runTest {
-            showBlankExportSheet()
+            showExportSheet(documentJson = "")
 
             coordinator.onConfirmArtifactExport(
                 scope = this,
@@ -190,7 +173,7 @@ class ArtifactExportCoordinatorTest {
     @Test
     fun `document still generating emits exactly one EXPECTED outcome and skips export`() =
         runTest {
-            showBlankExportSheet()
+            showExportSheet(documentJson = "")
 
             coordinator.onConfirmArtifactExport(
                 scope = this,

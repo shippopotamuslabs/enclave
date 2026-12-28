@@ -3,9 +3,11 @@ package com.browntowndev.enclave.feature.chat.delegates
 import app.cash.turbine.test
 import com.browntowndev.enclave.core.testing.FakeAllowedExtractUrlStore
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
+import com.browntowndev.enclave.core.testing.fakeOperationOutcomeEmitter
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
 import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationRequest
@@ -25,6 +27,8 @@ import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
+import com.browntowndev.enclave.domain.util.SystemClock
 import com.browntowndev.enclave.application.port.media.LiveVoiceEvent
 import com.browntowndev.enclave.application.port.media.LiveVoiceSessionPort
 import com.browntowndev.enclave.application.port.media.RealtimeAudioCapturePort
@@ -68,6 +72,13 @@ class LiveVoiceCoordinatorTest {
     private val persistVoiceTurnUseCase = FakePersistVoiceTurnUseCase()
     private val errorHandler = FakeViewModelErrorHandler()
     private val loggingPort = FakeLoggingPort()
+    private val telemetryEventPort = FakeTelemetryEventPort()
+    private val operationOutcomeEmitter =
+        fakeOperationOutcomeEmitter(
+            telemetryPort = telemetryEventPort,
+            clock = SystemClock(),
+            loggingPort = loggingPort,
+        )
     private val toolExecutorPort = FakeToolExecutor()
     private val voiceChatAudioRoute = FakeVoiceChatAudioRoutePort()
 
@@ -107,23 +118,28 @@ class LiveVoiceCoordinatorTest {
         fakeCapture = FakeRealtimeAudioCapture()
         fakePlayer = FakeStreamingAudioPlayer()
 
-        coordinator =
-            LiveVoiceCoordinator(
-                liveVoiceSessionController = LiveVoiceSessionController(liveVoiceSessionUseCase),
-                persistVoiceTurnUseCase = persistVoiceTurnUseCase,
-                captureRealtimeAudioUseCase = com.browntowndev.enclave.application.usecase.media.CaptureRealtimeAudioUseCase(fakeCapture),
-                streamingAudioPlaybackUseCase = com.browntowndev.enclave.application.usecase.media.StreamingAudioPlaybackUseCase(fakePlayer),
-                errorHandler = errorHandler,
-                loggingPort = loggingPort,
-                executeToolCallUseCase = com.browntowndev.enclave.application.usecase.inference.ExecuteToolCallUseCase(toolExecutorPort),
-                voiceChatAudioRouteUseCase = com.browntowndev.enclave.application.usecase.media.VoiceChatAudioRouteUseCase(voiceChatAudioRoute),
-                registerAllowedExtractUrlsUseCase = RegisterAllowedExtractUrlsUseCase(DenyAllowedExtractUrlStorePort),
-                requestOutboundToolConfirmationUseCase = RequestOutboundToolConfirmationUseCase(DenyOutboundToolConfirmationPort),
-                parseWebSearchResultUseCase = ParseWebSearchResultUseCase(),
-                activeChatIdOwner = activeChatIdOwner,
-                toolExecutionBannerCoordinator = ToolExecutionBannerCoordinator(),
-            )
+        coordinator = buildCoordinator()
     }
+
+    private fun buildCoordinator(
+        controller: LiveVoiceSessionController = LiveVoiceSessionController(liveVoiceSessionUseCase),
+    ): LiveVoiceCoordinator =
+        LiveVoiceCoordinator(
+            liveVoiceSessionController = controller,
+            persistVoiceTurnUseCase = persistVoiceTurnUseCase,
+            captureRealtimeAudioUseCase = com.browntowndev.enclave.application.usecase.media.CaptureRealtimeAudioUseCase(fakeCapture),
+            streamingAudioPlaybackUseCase = com.browntowndev.enclave.application.usecase.media.StreamingAudioPlaybackUseCase(fakePlayer),
+            errorHandler = errorHandler,
+            operationOutcomeEmitter = operationOutcomeEmitter,
+            loggingPort = loggingPort,
+            executeToolCallUseCase = com.browntowndev.enclave.application.usecase.inference.ExecuteToolCallUseCase(toolExecutorPort),
+            voiceChatAudioRouteUseCase = com.browntowndev.enclave.application.usecase.media.VoiceChatAudioRouteUseCase(voiceChatAudioRoute),
+            registerAllowedExtractUrlsUseCase = RegisterAllowedExtractUrlsUseCase(DenyAllowedExtractUrlStorePort),
+            requestOutboundToolConfirmationUseCase = RequestOutboundToolConfirmationUseCase(DenyOutboundToolConfirmationPort),
+            parseWebSearchResultUseCase = ParseWebSearchResultUseCase(),
+            activeChatIdOwner = activeChatIdOwner,
+            toolExecutionBannerCoordinator = ToolExecutionBannerCoordinator(),
+        )
 
     @AfterEach
     fun tearDown() {
@@ -361,12 +377,16 @@ class LiveVoiceCoordinatorTest {
 
             assertEquals(0, fakeCapture.captureEventsCallCount)
 
-            val request = errorHandler.handledRequests.single()
-            assertEquals("chat.livevoice.start", request.operationName)
-            assertEquals(FailureClassification.EXPECTED, request.classification)
-            assertEquals(OperationErrorType.HTTP_5XX, request.errorType)
-            assertEquals("Failed to start Live Voice", request.devMessage)
-            assertEquals("No Live Voice provider assigned.", request.cause?.message)
+            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            assertEquals("chat.livevoice.start", outcome.operationName)
+            assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
+            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(OperationErrorType.HTTP_5XX, outcome.errorType)
+            assertEquals("Failed to start Live Voice", outcome.errorMessage)
+            assertTrue(
+                loggingPort.warningWithThrowableCalls.any { it.throwable.message == "No Live Voice provider assigned." },
+            )
+            assertTrue(errorHandler.handledRequests.isEmpty())
         }
 
     @Test
@@ -381,11 +401,13 @@ class LiveVoiceCoordinatorTest {
             advanceUntilIdle()
 
             assertEquals(LiveVoiceUiState.Error("bad provider config"), coordinator.state.value)
-            val request = errorHandler.handledRequests.single()
-            assertEquals("chat.livevoice.start", request.operationName)
-            assertEquals(FailureClassification.EXPECTED, request.classification)
-            assertEquals(OperationErrorType.VALIDATION_FAILED, request.errorType)
-            assertEquals("Failed to start Live Voice", request.devMessage)
+            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            assertEquals("chat.livevoice.start", outcome.operationName)
+            assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
+            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(OperationErrorType.VALIDATION_FAILED, outcome.errorType)
+            assertEquals("Failed to start Live Voice", outcome.errorMessage)
+            assertTrue(errorHandler.handledRequests.isEmpty())
         }
 
     @Test
@@ -397,22 +419,7 @@ class LiveVoiceCoordinatorTest {
                     override suspend fun open(): Result<LiveVoiceSessionOpenResult> =
                         throw IllegalStateException("open exploded")
                 }
-            coordinator =
-                LiveVoiceCoordinator(
-                    liveVoiceSessionController = throwingController,
-                    persistVoiceTurnUseCase = persistVoiceTurnUseCase,
-                    captureRealtimeAudioUseCase = com.browntowndev.enclave.application.usecase.media.CaptureRealtimeAudioUseCase(fakeCapture),
-                    streamingAudioPlaybackUseCase = com.browntowndev.enclave.application.usecase.media.StreamingAudioPlaybackUseCase(fakePlayer),
-                    errorHandler = errorHandler,
-                    loggingPort = loggingPort,
-                    executeToolCallUseCase = com.browntowndev.enclave.application.usecase.inference.ExecuteToolCallUseCase(toolExecutorPort),
-                    voiceChatAudioRouteUseCase = com.browntowndev.enclave.application.usecase.media.VoiceChatAudioRouteUseCase(voiceChatAudioRoute),
-                    registerAllowedExtractUrlsUseCase = RegisterAllowedExtractUrlsUseCase(DenyAllowedExtractUrlStorePort),
-                    requestOutboundToolConfirmationUseCase = RequestOutboundToolConfirmationUseCase(DenyOutboundToolConfirmationPort),
-                    parseWebSearchResultUseCase = ParseWebSearchResultUseCase(),
-                    activeChatIdOwner = activeChatIdOwner,
-                    toolExecutionBannerCoordinator = ToolExecutionBannerCoordinator(),
-                )
+            coordinator = buildCoordinator(controller = throwingController)
             val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
 
             coordinator.start(scope, chatId = null)
@@ -423,6 +430,7 @@ class LiveVoiceCoordinatorTest {
             assertEquals(FailureClassification.EXCEPTIONAL, request.classification)
             assertEquals(OperationErrorType.HTTP_5XX, request.errorType)
             assertEquals("Failed to start Live Voice", request.devMessage)
+            assertTrue(telemetryEventPort.emittedOperationOutcomes.isEmpty())
         }
 
     @Test
@@ -438,12 +446,14 @@ class LiveVoiceCoordinatorTest {
             advanceUntilIdle()
 
             assertEquals(LiveVoiceUiState.Error("mic gone"), coordinator.state.value)
-            val request = errorHandler.handledRequests.single()
-            assertEquals("chat.livevoice.capture", request.operationName)
-            assertEquals(FailureClassification.EXPECTED, request.classification)
-            assertEquals(OperationErrorType.HTTP_5XX, request.errorType)
-            assertEquals("Microphone capture failed", request.devMessage)
-            assertEquals("mic gone", request.cause?.message)
+            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            assertEquals("chat.livevoice.capture", outcome.operationName)
+            assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
+            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(OperationErrorType.HTTP_5XX, outcome.errorType)
+            assertEquals("Microphone capture failed", outcome.errorMessage)
+            assertTrue(loggingPort.warningWithThrowableCalls.any { it.throwable.message == "mic gone" })
+            assertTrue(errorHandler.handledRequests.isEmpty())
         }
 
     @Test
@@ -462,6 +472,7 @@ class LiveVoiceCoordinatorTest {
             advanceUntilIdle()
 
             assertTrue(errorHandler.handledRequests.isEmpty())
+            assertTrue(telemetryEventPort.emittedOperationOutcomes.isEmpty())
             assertEquals(LiveVoiceUiState.Idle, coordinator.state.value)
         }
 
@@ -639,6 +650,7 @@ class LiveVoiceCoordinatorTest {
                     captureRealtimeAudioUseCase = com.browntowndev.enclave.application.usecase.media.CaptureRealtimeAudioUseCase(fakeCapture),
                     streamingAudioPlaybackUseCase = com.browntowndev.enclave.application.usecase.media.StreamingAudioPlaybackUseCase(slowPlayer),
                     errorHandler = errorHandler,
+                    operationOutcomeEmitter = operationOutcomeEmitter,
                     loggingPort = loggingPort,
                     executeToolCallUseCase = com.browntowndev.enclave.application.usecase.inference.ExecuteToolCallUseCase(toolExecutorPort),
                     voiceChatAudioRouteUseCase = com.browntowndev.enclave.application.usecase.media.VoiceChatAudioRouteUseCase(voiceChatAudioRoute),
@@ -1645,6 +1657,7 @@ class LiveVoiceCoordinatorTest {
                     captureRealtimeAudioUseCase = com.browntowndev.enclave.application.usecase.media.CaptureRealtimeAudioUseCase(fakeCapture),
                     streamingAudioPlaybackUseCase = com.browntowndev.enclave.application.usecase.media.StreamingAudioPlaybackUseCase(fakePlayer),
                     errorHandler = errorHandler,
+                    operationOutcomeEmitter = operationOutcomeEmitter,
                     loggingPort = loggingPort,
                     executeToolCallUseCase = com.browntowndev.enclave.application.usecase.inference.ExecuteToolCallUseCase(toolExecutorPort),
                     voiceChatAudioRouteUseCase = com.browntowndev.enclave.application.usecase.media.VoiceChatAudioRouteUseCase(voiceChatAudioRoute),
