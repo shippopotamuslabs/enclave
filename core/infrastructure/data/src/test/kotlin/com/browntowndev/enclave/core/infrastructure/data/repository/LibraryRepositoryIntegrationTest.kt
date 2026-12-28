@@ -79,6 +79,10 @@ class LibraryRepositoryIntegrationTest : InMemoryEnclaveDatabaseTest() {
                 readRepairSink = repairSink,
                 syncTrigger = syncTrigger,
                 clock = clock,
+                generateLibraryPreview =
+                    com.browntowndev.enclave.application.usecase.library.GenerateLibraryPreviewUseCase(
+                        com.browntowndev.enclave.core.testing.FakeLibraryPreviewPort(),
+                    ),
             )
     }
 

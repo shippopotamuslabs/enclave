@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
 import com.browntowndev.enclave.application.port.repository.LibraryItemPort
+import com.browntowndev.enclave.application.usecase.library.GenerateLibraryPreviewUseCase
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemDao
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemMutationDao
@@ -23,6 +24,8 @@ import javax.inject.Singleton
 
 @Singleton
 class LibraryItemRepositoryImpl
+    // ENC-943 (LongParameterList, 7 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    @Suppress("LongParameterList")
     @Inject
     constructor(
         private val libraryItemDao: LibraryItemDao,
@@ -31,6 +34,7 @@ class LibraryItemRepositoryImpl
         private val readRepairSink: SensitiveRoomRepairSink,
         private val syncTrigger: CloudSyncTrigger,
         private val clock: Clock,
+        private val generateLibraryPreview: GenerateLibraryPreviewUseCase,
     ) : LibraryItemPort {
         override fun observeItems(segment: LibrarySegment): Flow<List<LibraryItem>> =
             libraryItemDao.observeItems(segment.name).mapDecrypting(healer, readRepairSink)
@@ -64,8 +68,12 @@ class LibraryItemRepositoryImpl
                     deleted = false,
                 )
             libraryItemDao.insertItem(SensitiveEntityFieldEncryptors.encrypt(entity, healer))
+            // Ingest preview (ENC-1089): produce the preview asset/excerpt once,
+            // then return the reloaded row so callers see the stored preview.
+            generateLibraryPreview(entity.toDomain())
             syncTrigger.trigger()
-            return entity.toDomain()
+            return libraryItemDao.getItemById(item.id)?.let { decryptSingleItem(it, healer, readRepairSink) }
+                ?: entity.toDomain()
         }
 
         override suspend fun moveItemsToFolder(

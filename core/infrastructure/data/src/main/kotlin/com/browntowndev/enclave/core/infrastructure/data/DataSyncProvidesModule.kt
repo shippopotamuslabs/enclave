@@ -4,6 +4,7 @@ import com.browntowndev.enclave.application.port.cloud.CloudStoragePort
 import com.browntowndev.enclave.application.port.inference.EmbeddingRegenerationEnqueuePort
 import com.browntowndev.enclave.application.port.inference.EmbeddingRegenerationStorePort
 import com.browntowndev.enclave.application.port.profile.ProfileAnalysisRunnerPort
+import com.browntowndev.enclave.application.port.repository.LibraryPreviewPort
 import com.browntowndev.enclave.application.port.sync.LibraryBlobDownloadSyncPort
 import com.browntowndev.enclave.application.port.sync.LibraryBlobUploadSyncPort
 import com.browntowndev.enclave.application.port.repository.MessageFileCloudSyncPort
@@ -12,6 +13,7 @@ import com.browntowndev.enclave.core.infrastructure.data.sync.EmbeddingRegenerat
 import com.browntowndev.enclave.core.infrastructure.data.sync.FirebaseCloudStorageAdapter
 import com.browntowndev.enclave.core.infrastructure.data.sync.LibraryBlobDownloadSyncAdapter
 import com.browntowndev.enclave.core.infrastructure.data.sync.LibraryBlobUploadSyncAdapter
+import com.browntowndev.enclave.core.infrastructure.data.sync.LibraryPreviewAdapter
 import com.browntowndev.enclave.core.infrastructure.data.sync.MessageFileCloudSyncAdapter
 import dagger.Module
 import dagger.Provides
@@ -36,6 +38,10 @@ object DataSyncProvidesModule {
     @Provides
     @Singleton
     fun provideLibraryBlobDownloadSyncPort(adapter: LibraryBlobDownloadSyncAdapter): LibraryBlobDownloadSyncPort = adapter
+
+    @Provides
+    @Singleton
+    fun provideLibraryPreviewPort(adapter: LibraryPreviewAdapter): LibraryPreviewPort = adapter
 
     @Provides
     @Singleton

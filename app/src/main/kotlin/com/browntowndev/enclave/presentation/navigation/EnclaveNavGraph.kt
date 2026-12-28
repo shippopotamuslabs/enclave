@@ -79,6 +79,13 @@ private fun chatNavActions(
             navController.navigate(Routes.studioWithRehydration(ids, uris, types, prompts))
         },
         onShowSnackbar = onShowSnackbar,
+        onNavigateToLibraryItem = { itemId ->
+            navController.navigate(
+                Routes.LIBRARY_DETAIL
+                    .replace("{albumId}", "")
+                    .replace("{assetId}", android.net.Uri.encode(itemId)),
+            )
+        },
         onNavigateToImportedChat = { chatId ->
             navController.navigate(
                 Routes.CHAT_WITH_ID.replace("{${ChatNavArgs.CHAT_ID}}", chatId.value),

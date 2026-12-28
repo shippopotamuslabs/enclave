@@ -38,6 +38,12 @@ data class ArtifactGenerationRequest(
     val targetFormat: MimeType? = null,
     val title: String,
     val content: String,
+    /** Ingest preview asset URI (ENC-1089); null when only an excerpt or tile exists. */
+    val previewUri: String? = null,
+    /** Stored LibraryItem MIME type; null on live-generation rows that were never persisted. */
+    val mimeType: String? = null,
+    /** Stored text excerpt for excerpt previews (ENC-1089). */
+    val extractedText: String? = null,
 )
 
 /**

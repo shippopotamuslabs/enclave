@@ -47,7 +47,7 @@ import javax.inject.Singleton
 @Singleton
 @Suppress("TooManyFunctions")
 class ChatRepositoryImpl
-    // ENC-943 (LongParameterList, 13 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-943 (LongParameterList, 16 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
     @Suppress("LongParameterList")
     @Inject
     constructor(
@@ -66,6 +66,7 @@ class ChatRepositoryImpl
         private val readRepairApplier: SensitiveRoomReadRepairApplier,
         private val activeChatTurnSnapshotPort: ActiveChatTurnSnapshotPort,
         private val loggingPort: LoggingPort = NoOpLoggingPort,
+        private val generateLibraryPreview: com.browntowndev.enclave.application.usecase.library.GenerateLibraryPreviewUseCase? = null,
     ) : ChatPort {
         private val readDelegate =
             ChatRepositoryImplReadDelegate(
@@ -90,6 +91,7 @@ class ChatRepositoryImpl
                 messageInferenceTelemetryDao = messageInferenceTelemetryDao,
                 healer = healer,
                 triggerSync = { triggerSync() },
+                generateLibraryPreview = generateLibraryPreview,
             )
 
         private fun triggerSync() = syncTrigger.trigger()

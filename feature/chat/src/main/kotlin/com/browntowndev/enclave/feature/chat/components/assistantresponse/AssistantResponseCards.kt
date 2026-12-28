@@ -30,7 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveBadge
+import com.browntowndev.enclave.core.ui.component.LibraryPreviewTile
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveShadowColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
@@ -186,7 +186,7 @@ internal fun ArtifactCard(
                 ).clickable(onClick = onClick)
                 .padding(ShippopotamusSpacing.s12),
     ) {
-        ArtifactCardThumbnail(badgeLabel = card.badgeLabel)
+        ArtifactCardThumbnail(card = card)
 
         Spacer(modifier = Modifier.width(ShippopotamusSpacing.s16))
 
@@ -195,39 +195,20 @@ internal fun ArtifactCard(
 }
 
 @Composable
-private fun ArtifactCardThumbnail(badgeLabel: String) {
-    Box(
+private fun ArtifactCardThumbnail(card: ArtifactCardUiModel) {
+    // ENC-1089: one shared preview surface renders the ingest preview asset,
+    // the stored excerpt, or the type tile. The card never renders its own.
+    LibraryPreviewTile(
+        previewUri = card.previewUri,
+        badgeLabel = card.badgeLabel,
+        tileIcon = card.previewIcon,
+        excerpt = card.excerpt,
+        contentDescription = card.title,
         modifier =
             Modifier
                 .size(width = 56.dp, height = 76.dp)
-                .clip(EnclaveThemeAccessor.shapes.thumbnailCorner)
-                .background(EnclaveThemeAccessor.colors.surfaceRaised),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.document),
-                contentDescription = null,
-                tint = EnclaveThemeAccessor.colors.accent,
-                modifier = Modifier.size(32.dp),
-            )
-            Spacer(modifier = Modifier.height(ShippopotamusSpacing.s4))
-            // ENC-1069 (ENC-1049): the artifact badge adopts EnclaveBadge with
-            // parity via its additive style/shape/padding parameters.
-            EnclaveBadge(
-                label = badgeLabel,
-                containerColor = EnclaveThemeAccessor.colors.accent,
-                contentColor = EnclaveThemeAccessor.colors.onAccent,
-                textStyle = EnclaveThemeAccessor.spec.typography.artifactBadge,
-                shape = RoundedCornerShape(EnclaveThemeAccessor.shapes.extraSmallCorner),
-                contentPadding =
-                    PaddingValues(horizontal = ShippopotamusSpacing.s4, vertical = 1.dp),
-            )
-        }
-    }
+                .clip(EnclaveThemeAccessor.shapes.thumbnailCorner),
+    )
 }
 
 @Composable

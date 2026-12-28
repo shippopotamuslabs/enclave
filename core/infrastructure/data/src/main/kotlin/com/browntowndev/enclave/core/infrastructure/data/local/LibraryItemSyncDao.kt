@@ -3,7 +3,7 @@ package com.browntowndev.enclave.core.infrastructure.data.local
 import androidx.room.Dao
 import androidx.room.Query
 
-// ENC-943 (TooManyFunctions, 13 functions): Cohesive Room sync DAO covering claim, upload, download, and deletion transitions.
+// ENC-943 (TooManyFunctions, 14 functions): Cohesive Room sync DAO covering claim, upload, download, and deletion transitions.
 @Suppress("TooManyFunctions")
 @Dao
 interface LibraryItemSyncDao {
@@ -89,10 +89,24 @@ interface LibraryItemSyncDao {
         localUri: String,
     )
 
-    @Query("UPDATE library_items SET preview_uri = :previewUri WHERE id = :id")
+    @Query("UPDATE library_items SET preview_uri = :previewUri, updated_at = :updatedAt WHERE id = :id")
     suspend fun updatePreviewUri(
         id: String,
         previewUri: String,
+        updatedAt: Long = System.currentTimeMillis(),
+    )
+
+    @Query(
+        """
+        UPDATE library_items
+        SET extracted_text = :extractedText, pending_sync = 1, updated_at = :updatedAt
+        WHERE id = :id
+        """,
+    )
+    suspend fun updateExtractedText(
+        id: String,
+        extractedText: String,
+        updatedAt: Long = System.currentTimeMillis(),
     )
 
     @Query("UPDATE library_items SET sync_status = 'FAILED', updated_at = :updatedAt WHERE id = :id")

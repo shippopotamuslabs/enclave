@@ -16,6 +16,8 @@ const val DEFAULT_GALLERY_ALBUM_ID = LibraryFolder.DEFAULT_MEDIA_FOLDER_ID
 data class StudioMediaAsset(
     val id: String,
     val localUri: String,
+    /** Ingest preview asset (ENC-1089); grids render it instead of re-extracting frames. */
+    val previewUri: String? = null,
     val remoteUrl: String? = null,
     val prompt: String,
     val mediaType: String, // IMAGE/VIDEO

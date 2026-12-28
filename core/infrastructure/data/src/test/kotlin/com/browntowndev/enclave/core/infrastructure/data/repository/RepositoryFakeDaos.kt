@@ -523,6 +523,13 @@ class FakeLibraryItemSyncDao : LibraryItemSyncDao {
     override suspend fun updatePreviewUri(
         id: String,
         previewUri: String,
+        updatedAt: Long,
+    ) = Unit
+
+    override suspend fun updateExtractedText(
+        id: String,
+        extractedText: String,
+        updatedAt: Long,
     ) = Unit
 
     override suspend fun markUploadFailed(

@@ -1,0 +1,335 @@
+package com.browntowndev.enclave.core.infrastructure.data.sync
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import com.browntowndev.enclave.application.port.repository.LibraryPreviewOutcome
+import com.browntowndev.enclave.application.port.repository.LibraryPreviewRequest
+import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
+import com.browntowndev.enclave.core.infrastructure.data.local.InMemoryEnclaveDatabaseExtension
+import com.browntowndev.enclave.core.infrastructure.data.local.InMemoryEnclaveDatabaseTest
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
+import com.browntowndev.enclave.core.infrastructure.data.repository.FakeLocalDataEncryptionService
+import com.browntowndev.enclave.core.infrastructure.data.repository.testSensitiveSelfHealer
+import com.browntowndev.enclave.core.infrastructure.data.security.EncryptedMediaFileStore
+import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.domain.model.library.LibraryItem
+import com.browntowndev.enclave.domain.model.library.LibraryProvenance
+import com.browntowndev.enclave.domain.model.library.LibrarySegment
+import com.browntowndev.enclave.domain.model.library.LibrarySourceKind
+import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.Assertions.assertArrayEquals
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.robolectric.junit.jupiter.RobolectricExtension
+import java.io.File
+import java.nio.file.Files
+
+@ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
+@Tag("slow")
+class LibraryPreviewAdapterTest : InMemoryEnclaveDatabaseTest() {
+    private lateinit var context: Context
+    private lateinit var database: EnclaveDatabase
+    private lateinit var adapter: LibraryPreviewAdapter
+    private lateinit var cloudSyncAdapter: LibraryCloudSyncAdapter
+    private lateinit var tempDir: File
+
+    private val mediaStore = EncryptedMediaFileStore(FakeLocalDataEncryptionServiceCrypto())
+    private val healer = testSensitiveSelfHealer(FakeLocalDataEncryptionService(), FakeLoggingPort())
+
+    @BeforeEach
+    fun setup() {
+        context = ApplicationProvider.getApplicationContext()
+        database = currentInMemoryEnclaveDatabase()
+        tempDir = Files.createTempDirectory("lib_preview_test").toFile()
+        File(File(context.filesDir, LIBRARY_PREVIEWS_DIR), "").deleteOnExit()
+        File(context.filesDir, LIBRARY_PREVIEWS_DIR).deleteRecursively()
+        cloudSyncAdapter =
+            LibraryCloudSyncAdapter(
+                context = context,
+                libraryItemDao = database.libraryItemDao(),
+                libraryItemSyncDao = database.libraryItemSyncDao(),
+                mediaStore = mediaStore,
+                healer = healer,
+            )
+        adapter =
+            LibraryPreviewAdapter(
+                context = context,
+                mediaStore = mediaStore,
+                cloudSyncPort = cloudSyncAdapter,
+                libraryItemSyncDao = database.libraryItemSyncDao(),
+                healer = healer,
+                loggingPort = FakeLoggingPort(),
+            )
+    }
+
+    @Test
+    fun `image item stores renderer PNG as encrypted preview asset`() =
+        runTest {
+            val source = encryptedSourceFile("photo.png", byteArrayOf(9, 9, 9))
+            insertRow(item(id = "img-1", mimeType = "image/png", localUri = "file://${source.absolutePath}"))
+            var rendererInput: ByteArray? = null
+            adapter.imagePreviewRenderer = { bytes ->
+                rendererInput = bytes
+                PNG_BYTES
+            }
+
+            val outcome = adapter.generatePreview(LibraryPreviewRequest(domainItem(id = "img-1", mimeType = "image/png", localUri = "file://${source.absolutePath}")))
+
+            assertArrayEquals(byteArrayOf(9, 9, 9), rendererInput)
+            val asset = outcome as LibraryPreviewOutcome.Asset
+            val previewFile = File(asset.previewUri.removePrefix("file://"))
+            assertTrue(previewFile.exists())
+            assertArrayEquals(PNG_BYTES, mediaStore.readDecryptedOrNull(previewFile))
+            assertEquals(asset.previewUri, decryptedRow("img-1").previewUri)
+        }
+
+    @Test
+    fun `pdf item renders first page through pdf renderer`() =
+        runTest {
+            val source = encryptedSourceFile("doc.pdf", byteArrayOf(7, 7))
+            insertRow(item(id = "pdf-1", mimeType = "application/pdf", localUri = "file://${source.absolutePath}"))
+            var rendererInput: ByteArray? = null
+            adapter.pdfPageRenderer = { bytes ->
+                rendererInput = bytes
+                PNG_BYTES
+            }
+
+            val outcome =
+                adapter.generatePreview(
+                    LibraryPreviewRequest(domainItem(id = "pdf-1", mimeType = "application/pdf", localUri = "file://${source.absolutePath}")),
+                )
+
+            assertArrayEquals(byteArrayOf(7, 7), rendererInput)
+            assertTrue(outcome is LibraryPreviewOutcome.Asset)
+        }
+
+    @Test
+    fun `html item snapshots decrypted html text`() =
+        runTest {
+            val html = "<html><body><h1>Hi</h1></body></html>"
+            val source = encryptedSourceFile("page.html", html.toByteArray())
+            insertRow(item(id = "html-1", mimeType = "text/html", localUri = "file://${source.absolutePath}"))
+            var rendererInput: String? = null
+            adapter.htmlSnapshotRenderer = { text ->
+                rendererInput = text
+                PNG_BYTES
+            }
+
+            val outcome =
+                adapter.generatePreview(
+                    LibraryPreviewRequest(domainItem(id = "html-1", mimeType = "text/html", localUri = "file://${source.absolutePath}")),
+                )
+
+            assertEquals(html, rendererInput)
+            assertTrue(outcome is LibraryPreviewOutcome.Asset)
+        }
+
+    @Test
+    fun `docx with sidecar renders sidecar bytes not primary bytes`() =
+        runTest {
+            val docxMime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            val primary = encryptedSourceFile("report.docx", byteArrayOf(1, 1))
+            insertRow(item(id = "docx-1", mimeType = docxMime, localUri = "file://${primary.absolutePath}"))
+            val sidecar = byteArrayOf(5, 5, 5, 5)
+            var rendererInput: ByteArray? = null
+            adapter.pdfPageRenderer = { bytes ->
+                rendererInput = bytes
+                PNG_BYTES
+            }
+
+            val outcome =
+                adapter.generatePreview(
+                    LibraryPreviewRequest(
+                        item = domainItem(id = "docx-1", mimeType = docxMime, localUri = "file://${primary.absolutePath}"),
+                        sidecarPreviewBytes = sidecar,
+                    ),
+                )
+
+            assertArrayEquals(sidecar, rendererInput)
+            assertTrue(outcome is LibraryPreviewOutcome.Asset)
+        }
+
+    @Test
+    fun `docx without sidecar degrades to type tile`() =
+        runTest {
+            val docxMime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            val primary = encryptedSourceFile("report.docx", byteArrayOf(1, 1))
+            insertRow(item(id = "docx-2", mimeType = docxMime, localUri = "file://${primary.absolutePath}"))
+
+            val outcome =
+                adapter.generatePreview(
+                    LibraryPreviewRequest(domainItem(id = "docx-2", mimeType = docxMime, localUri = "file://${primary.absolutePath}")),
+                )
+
+            assertEquals(LibraryPreviewOutcome.TypeTile, outcome)
+            assertNull(decryptedRow("docx-2").previewUri)
+        }
+
+    @Test
+    fun `markdown item stores excerpt and marks row pending sync`() =
+        runTest {
+            val markdown = "# Quarterly Plan\n\nSee [the budget](https://example.com) for details."
+            val source = encryptedSourceFile("notes.md", markdown.toByteArray())
+            insertRow(item(id = "md-1", mimeType = "text/markdown", localUri = "file://${source.absolutePath}"))
+
+            val outcome =
+                adapter.generatePreview(
+                    LibraryPreviewRequest(domainItem(id = "md-1", mimeType = "text/markdown", localUri = "file://${source.absolutePath}")),
+                )
+
+            assertEquals(LibraryPreviewOutcome.TextExcerpt("Quarterly Plan See the budget for details."), outcome)
+            val row = decryptedRow("md-1")
+            assertEquals("Quarterly Plan See the budget for details.", row.extractedText)
+            assertEquals(1, row.pendingSync)
+        }
+
+    @Test
+    fun `docgen json item renders preview from document json`() =
+        runTest {
+            insertRow(item(id = "docgen-1", mimeType = "application/pdf", localUri = ""))
+            var rendererInput: String? = null
+            adapter.documentJsonRenderer = { json ->
+                rendererInput = json
+                PNG_BYTES
+            }
+
+            val outcome =
+                adapter.generatePreview(
+                    LibraryPreviewRequest(
+                        domainItem(id = "docgen-1", mimeType = "application/pdf", localUri = "", documentJson = "{\"title\":\"Plan\"}"),
+                    ),
+                )
+
+            assertEquals("{\"title\":\"Plan\"}", rendererInput)
+            assertTrue(outcome is LibraryPreviewOutcome.Asset)
+        }
+
+    @Test
+    fun `missing local file degrades to type tile`() =
+        runTest {
+            insertRow(item(id = "gone-1", mimeType = "application/pdf", localUri = "file://${tempDir.absolutePath}/missing.pdf"))
+
+            val outcome =
+                adapter.generatePreview(
+                    LibraryPreviewRequest(
+                        domainItem(id = "gone-1", mimeType = "application/pdf", localUri = "file://${tempDir.absolutePath}/missing.pdf"),
+                    ),
+                )
+
+            assertEquals(LibraryPreviewOutcome.TypeTile, outcome)
+        }
+
+    @Test
+    fun `renderer failure degrades to type tile without throwing`() =
+        runTest {
+            val source = encryptedSourceFile("broken.png", byteArrayOf(3))
+            insertRow(item(id = "img-bad", mimeType = "image/png", localUri = "file://${source.absolutePath}"))
+            adapter.imagePreviewRenderer = { null }
+
+            val outcome =
+                adapter.generatePreview(
+                    LibraryPreviewRequest(domainItem(id = "img-bad", mimeType = "image/png", localUri = "file://${source.absolutePath}")),
+                )
+
+            assertEquals(LibraryPreviewOutcome.TypeTile, outcome)
+            assertNull(decryptedRow("img-bad").previewUri)
+        }
+
+    private fun encryptedSourceFile(
+        name: String,
+        plaintext: ByteArray,
+    ): File {
+        val file = File(tempDir, name)
+        mediaStore.writeEncryptedOrThrow(file, plaintext)
+        return file
+    }
+
+    private suspend fun insertRow(entity: LibraryItemEntity) {
+        database.libraryItemDao().insertItem(SensitiveEntityFieldEncryptors.encrypt(entity, healer))
+    }
+
+    private suspend fun decryptedRow(id: String): LibraryItemEntity =
+        SensitiveEntityFieldEncryptors.decrypt(
+            requireNotNull(database.libraryItemDao().getItemById(id)),
+            healer,
+            null,
+        )
+
+    private fun domainItem(
+        id: String,
+        mimeType: String,
+        localUri: String = "",
+        documentJson: String? = null,
+    ): LibraryItem =
+        LibraryItem(
+            id = id,
+            title = "Title $id",
+            mimeType = mimeType,
+            segment = LibrarySegment.DOCUMENTS,
+            createdAt = 1_000L,
+            modifiedAt = 1_000L,
+            provenance = LibraryProvenance(sourceKind = LibrarySourceKind.CAC),
+            localUri = localUri,
+            documentJson = documentJson,
+        )
+
+    private fun item(
+        id: String,
+        mimeType: String,
+        localUri: String,
+    ): LibraryItemEntity =
+        LibraryItemEntity(
+            id = id,
+            title = "Title $id",
+            mimeType = mimeType,
+            segment = "DOCUMENTS",
+            sourceKind = "CAC",
+            syncStatus = "PENDING_UPLOAD",
+            localUri = localUri,
+            pendingSync = 1,
+            updatedAt = 100L,
+        )
+
+    private companion object {
+        val PNG_BYTES: ByteArray = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 1, 2, 3)
+    }
+}
+
+private class FakeLocalDataEncryptionServiceCrypto : com.browntowndev.enclave.application.port.security.CryptoManagerPort by
+    com.browntowndev.enclave.core.testing.FakeCryptoManagerPort() {
+    private val key = javax.crypto.spec.SecretKeySpec(ByteArray(32) { (it + 7).toByte() }, "AES")
+    private val random = java.security.SecureRandom()
+
+    override fun hasCachedKey(): Boolean = true
+
+    override fun encryptBytes(
+        data: ByteArray,
+        aad: ByteArray?,
+    ): Result<ByteArray> =
+        runCatching {
+            val iv = ByteArray(12).also(random::nextBytes)
+            val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, key, javax.crypto.spec.GCMParameterSpec(128, iv))
+            if (aad != null) cipher.updateAAD(aad)
+            iv + cipher.doFinal(data)
+        }
+
+    override fun decryptBytes(
+        ciphertext: ByteArray,
+        aad: ByteArray?,
+    ): Result<ByteArray> =
+        runCatching {
+            val iv = ciphertext.copyOfRange(0, 12)
+            val payload = ciphertext.copyOfRange(12, ciphertext.size)
+            val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(javax.crypto.Cipher.DECRYPT_MODE, key, javax.crypto.spec.GCMParameterSpec(128, iv))
+            if (aad != null) cipher.updateAAD(aad)
+            cipher.doFinal(payload)
+        }
+}

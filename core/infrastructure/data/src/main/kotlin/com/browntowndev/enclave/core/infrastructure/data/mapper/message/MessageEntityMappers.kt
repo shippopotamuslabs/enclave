@@ -41,6 +41,9 @@ fun MessageEntity.toDomain(
                             targetFormat = it.targetFormat,
                             title = it.title,
                             content = it.documentJson.orEmpty(),
+                            previewUri = it.previewUri,
+                            mimeType = it.mimeType,
+                            extractedText = it.extractedText,
                         )
                     },
                 fileAttachments = files.map { it.toDomain() },
