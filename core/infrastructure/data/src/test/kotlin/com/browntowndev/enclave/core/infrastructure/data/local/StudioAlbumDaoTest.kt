@@ -18,36 +18,50 @@ class StudioAlbumDaoTest : InMemoryEnclaveDatabaseTest() {
     @Test
     fun `upserting an existing album preserves media membership`() =
         runTest {
-            val albumDao = database.studioAlbumDao()
-            val mediaDao = database.studioMediaDao()
+            val folderDao = database.libraryFolderDao()
+            val itemDao = database.libraryItemDao()
             val albumId = "album-1"
-            albumDao.insertAlbum(StudioAlbumEntity(id = albumId, name = "Before", updatedAt = 1L))
+            folderDao.upsertFolder(
+                id = albumId,
+                name = "Before",
+                segment = "MEDIA",
+                createdAt = 1L,
+                updatedAt = 1L,
+                pendingSync = 0,
+                deleted = false,
+            )
             listOf("media-1", "media-2", "media-3").forEach { mediaId ->
-                mediaDao.insertMedia(
-                    StudioMediaEntity(
+                itemDao.insertItem(
+                    LibraryItemEntity(
                         id = mediaId,
+                        title = "prompt",
+                        mimeType = "image/png",
+                        segment = "MEDIA",
+                        sourceKind = "STUDIO_MEDIA",
                         prompt = "prompt",
-                        mediaUri = "uri-$mediaId",
+                        localUri = "uri-$mediaId",
                         mediaType = "IMAGE",
-                        albumId = albumId,
+                        folderId = albumId,
                     ),
                 )
             }
 
             // Rename path: local rename and remote sync upsert write the existing row
             // through the ON CONFLICT upsert under the same id (ENC-634).
-            albumDao.upsertAlbum(
+            folderDao.upsertFolder(
                 id = albumId,
                 name = "After",
+                segment = "MEDIA",
+                createdAt = 1L,
                 pendingSync = 1,
                 updatedAt = 2L,
                 deleted = false,
             )
 
-            val album = albumDao.getAlbumById(albumId)
-            assertEquals("After", album?.name)
+            val folder = folderDao.getFolderById(albumId)
+            assertEquals("After", folder?.name)
             listOf("media-1", "media-2", "media-3").forEach { mediaId ->
-                assertEquals(albumId, mediaDao.getMediaById(mediaId)?.albumId)
+                assertEquals(albumId, itemDao.getItemById(mediaId)?.folderId)
             }
         }
 }

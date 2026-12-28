@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.mapper.message
 
-import com.browntowndev.enclave.core.infrastructure.data.local.DocumentEntity
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageFileEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.WebSearchSourceEntity
@@ -16,7 +16,7 @@ private const val SYNC_STATE_PENDING = 1
 fun MessageEntity.toDomain(
     webSearchSources: List<WebSearchSourceEntity> = emptyList(),
     files: List<MessageFileEntity> = emptyList(),
-    documents: List<DocumentEntity> = emptyList(),
+    documents: List<LibraryItemEntity> = emptyList(),
     transcriptSegments: List<MessageTranscriptSegment> = emptyList(),
     displayUpdatedAt: Long? = null,
 ): Message {
@@ -40,7 +40,7 @@ fun MessageEntity.toDomain(
                             artifactId = it.id,
                             targetFormat = it.targetFormat,
                             title = it.title,
-                            content = it.json,
+                            content = it.documentJson.orEmpty(),
                         )
                     },
                 fileAttachments = files.map { it.toDomain() },
@@ -75,7 +75,7 @@ private fun MessageEntity.maxDisplayUpdatedAt(
     messageUpdatedAt: Long,
     webSearchSources: List<WebSearchSourceEntity>,
     files: List<MessageFileEntity>,
-    documents: List<DocumentEntity>,
+    documents: List<LibraryItemEntity>,
 ): Long {
     val childUpdatedAt =
         sequenceOf(

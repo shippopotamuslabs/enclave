@@ -16,12 +16,12 @@ import com.browntowndev.enclave.application.usecase.sync.SyncMessageFilesToCloud
 import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryFolderEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.MediaProviderEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageFileEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageVisionAnalysisEntity
-import com.browntowndev.enclave.core.infrastructure.data.local.StudioAlbumEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.TtsProviderEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.WebSearchSourceEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.dao.message.MessageDaoPersist
@@ -124,14 +124,13 @@ class ArtifactSyncIntegrationTest {
             messageVisionAnalysisDao = database.messageVisionAnalysisDao(),
             webSearchSourceDao = database.webSearchSourceDao(),
             messageTranscriptSegmentDao = database.messageTranscriptSegmentDao(),
-            documentDao = database.documentDao(),
+            libraryItemDao = database.libraryItemDao(),
             apiCredentialsDao = database.apiCredentialsDao(),
             apiModelConfigurationsDao = database.apiModelConfigurationsDao(),
             localModelConfigurationsDao = database.localModelConfigurationsDao(),
             ttsProviderDao = database.ttsProviderDao(),
             mediaProviderDao = database.mediaProviderDao(),
-            studioAlbumDao = database.studioAlbumDao(),
-            studioMediaDao = database.studioMediaDao(),
+            libraryFolderDao = database.libraryFolderDao(),
             database = database,
         )
 
@@ -178,7 +177,8 @@ class ArtifactSyncIntegrationTest {
                 messageDao = messageDao(),
                 messageTranscriptSegmentDao = database.messageTranscriptSegmentDao(),
                 webSearchSourceDao = database.webSearchSourceDao(),
-                documentDao = database.documentDao(),
+                libraryItemDao = database.libraryItemDao(),
+                libraryItemMutationDao = database.libraryItemMutationDao(),
                 transactionProvider = transactionProvider,
                 cleanupDao = database.cleanupDao(),
                 messageInferenceTelemetryDao = database.messageInferenceTelemetryDao(),
@@ -190,7 +190,6 @@ class ArtifactSyncIntegrationTest {
 
         dataSource =
             createTestFirestoreDataSource(
-                documentDao = database.documentDao(),
                 firestore = firestore,
                 chatDao = database.chatDao(),
                 messageDao = messageDao(),
@@ -204,8 +203,10 @@ class ArtifactSyncIntegrationTest {
                 apiCredentialsDao = database.apiCredentialsDao(),
                 localModelConfigurationsDao = database.localModelConfigurationsDao(),
                 defaultModelsDao = database.defaultModelsDao(),
-                studioMediaDao = database.studioMediaDao(),
-                studioAlbumDao = database.studioAlbumDao(),
+                libraryItemDao = database.libraryItemDao(),
+                libraryItemMutationDao = database.libraryItemMutationDao(),
+                libraryItemSyncDao = database.libraryItemSyncDao(),
+                libraryFolderDao = database.libraryFolderDao(),
                 messageFileDao = database.messageFileDao(),
                 messageVisionAnalysisDao = database.messageVisionAnalysisDao(),
                 chatSummaryDao = database.chatSummaryDao(),
@@ -274,10 +275,10 @@ class ArtifactSyncIntegrationTest {
                 transcriptSegments = emptyList(),
             )
 
-            val savedDocument = database.documentDao().getDocumentById("artifact-sync-1")
+            val savedDocument = database.libraryItemDao().getItemById("artifact-sync-1")
             assertEquals("artifact-sync-1", savedDocument?.id)
             assertEquals("PCENC:v1:aes-gcm:Report", savedDocument?.title)
-            assertEquals("PCENC:v1:aes-gcm:# Markdown", savedDocument?.json)
+            assertEquals("PCENC:v1:aes-gcm:# Markdown", savedDocument?.documentJson)
             assertEquals(null, savedDocument?.targetFormat)
             assertEquals(messageId, savedDocument?.messageId)
             assertEquals(1, savedDocument?.pendingSync)
@@ -406,18 +407,27 @@ class ArtifactSyncIntegrationTest {
     fun `sync StudioAlbum to firestore`() =
         runTest {
             val entity =
-                StudioAlbumEntity(
+                LibraryFolderEntity(
                     id = "album1",
                     name = "Vacation",
+                    segment = "MEDIA",
                     pendingSync = 1,
                     updatedAt = System.currentTimeMillis(),
                     deleted = false,
                 )
-            database.studioAlbumDao().insertAlbum(entity)
+            database.libraryFolderDao().upsertFolder(
+                id = entity.id,
+                name = entity.name,
+                segment = entity.segment,
+                createdAt = entity.createdAt,
+                updatedAt = entity.updatedAt,
+                pendingSync = entity.pendingSync,
+                deleted = entity.deleted,
+            )
 
             dataSource.syncPendingChanges()
 
-            assertEquals(0, database.studioAlbumDao().getAlbumById(entity.id)?.pendingSync)
+            assertEquals(0, database.libraryFolderDao().getFolderById(entity.id)?.pendingSync)
         }
 
     private inner class MessageFileWorkerFactory : androidx.work.WorkerFactory() {

@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.artifact
 import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
-import com.browntowndev.enclave.core.infrastructure.data.local.DocumentDao
+import com.browntowndev.enclave.core.infrastructure.data.local.ArtifactBlockEmbeddingDao
 import com.browntowndev.enclave.core.infrastructure.data.local.EmbeddingDao
 import com.browntowndev.enclave.core.infrastructure.data.local.EmbeddingEntity
 import com.browntowndev.enclave.domain.model.inference.AppendBlocksParams
@@ -21,7 +21,7 @@ internal val json =
     }
 
 internal class ArtifactToolExecutorEmbedDelegate(
-    private val documentDao: DocumentDao,
+    private val artifactBlockEmbeddingDao: ArtifactBlockEmbeddingDao,
     private val embeddingDao: EmbeddingDao,
     private val embeddingEngine: EmbeddingEnginePort,
     private val externalScope: CoroutineScope,
@@ -64,13 +64,13 @@ internal class ArtifactToolExecutorEmbedDelegate(
             for (f in embedding) buffer.putFloat(f)
             val vectorBlob = buffer.array()
 
-            documentDao.deleteBlockEmbedding(
+            artifactBlockEmbeddingDao.deleteBlockEmbedding(
                 androidx.sqlite.db.SimpleSQLiteQuery(
                     "DELETE FROM artifact_block_embeddings WHERE id = ?",
                     arrayOf(compositeId),
                 ),
             )
-            documentDao.insertBlockEmbedding(
+            artifactBlockEmbeddingDao.insertBlockEmbedding(
                 androidx.sqlite.db.SimpleSQLiteQuery(
                     "INSERT INTO artifact_block_embeddings(id, vector) VALUES (?, ?)",
                     arrayOf(compositeId, vectorBlob),

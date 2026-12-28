@@ -4,7 +4,8 @@ import com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsEnt
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiModelConfigurationEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatSummaryEntity
-import com.browntowndev.enclave.core.infrastructure.data.local.DocumentEntity
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryFolderEntity
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.LiveVoiceProviderEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.LocalModelConfigurationEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.MediaProviderEntity
@@ -17,8 +18,6 @@ import com.browntowndev.enclave.core.infrastructure.data.local.MessageVisionAnal
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileCorpusConversationEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileCorpusMessageEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileFindingsEntity
-import com.browntowndev.enclave.core.infrastructure.data.local.StudioAlbumEntity
-import com.browntowndev.enclave.core.infrastructure.data.local.StudioMediaEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.TtsProviderEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.WebSearchSourceEntity
 
@@ -186,37 +185,26 @@ object SensitiveEntityFieldEncryptors {
     ): LocalModelConfigurationEntity = part3Delegate.decrypt(entity, healer, readRepairs)
 
     fun encrypt(
-        entity: StudioAlbumEntity,
+        entity: LibraryFolderEntity,
         healer: SensitivePersistenceSelfHealer,
-    ): StudioAlbumEntity = part4Delegate.encrypt(entity, healer)
+    ): LibraryFolderEntity = part4Delegate.encrypt(entity, healer)
 
     fun decrypt(
-        entity: StudioAlbumEntity,
+        entity: LibraryFolderEntity,
         healer: SensitivePersistenceSelfHealer,
         readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
-    ): StudioAlbumEntity = part4Delegate.decrypt(entity, healer, readRepairs)
+    ): LibraryFolderEntity = part4Delegate.decrypt(entity, healer, readRepairs)
 
     fun encrypt(
-        entity: StudioMediaEntity,
+        entity: LibraryItemEntity,
         healer: SensitivePersistenceSelfHealer,
-    ): StudioMediaEntity = part5Delegate.encrypt(entity, healer)
+    ): LibraryItemEntity = part5Delegate.encrypt(entity, healer)
 
     fun decrypt(
-        entity: StudioMediaEntity,
+        entity: LibraryItemEntity,
         healer: SensitivePersistenceSelfHealer,
         readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
-    ): StudioMediaEntity = part5Delegate.decrypt(entity, healer, readRepairs)
-
-    fun encrypt(
-        entity: DocumentEntity,
-        healer: SensitivePersistenceSelfHealer,
-    ): DocumentEntity = part5Delegate.encrypt(entity, healer)
-
-    fun decrypt(
-        entity: DocumentEntity,
-        healer: SensitivePersistenceSelfHealer,
-        readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
-    ): DocumentEntity = part5Delegate.decrypt(entity, healer, readRepairs)
+    ): LibraryItemEntity = part5Delegate.decrypt(entity, healer, readRepairs)
 
     fun encrypt(
         entity: ProfileCorpusConversationEntity,

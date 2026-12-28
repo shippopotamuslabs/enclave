@@ -175,8 +175,8 @@ class EnclaveDatabaseMigrationTest {
                 listOf(
                     "message_file",
                     "message_vision_analysis",
-                    "studio_gallery",
-                    "studio_albums",
+                    "library_items",
+                    "library_folders",
                     "api_credentials",
                     "api_model_configurations",
                     "local_model_configurations",
@@ -415,7 +415,7 @@ class EnclaveDatabaseMigrationTest {
                 .build()
 
         try {
-            assertEquals(13, db.openHelper.writableDatabase.version)
+            assertEquals(14, db.openHelper.writableDatabase.version)
         } finally {
             db.close()
         }
@@ -1087,6 +1087,208 @@ class EnclaveDatabaseMigrationTest {
         }
         assertEquals("INTEGER", columnType.uppercase())
         assertEquals("1024", defaultValue)
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("SCN-MIGRATION-13-14-001")
+    fun migration13To14_migratesAlbumsMediaAndDocumentsPreservingIds() {
+        val migratedDb =
+            runMigrationPath(
+                "migration-test-db-13-14",
+                13,
+                listOf(EnclaveDatabaseMigrations.MIGRATION_13_14),
+                targetVersion = 14,
+                seed = { db ->
+                    db.execSQL(
+                        "INSERT INTO chat (id, name, created, last_modified, pinned, pending_sync, updated_at, deleted) " +
+                            "VALUES ('chat-1', 'My Chat', 100, 200, 0, 0, 200, 0)",
+                    )
+                    db.execSQL(
+                        "INSERT INTO message (id, chat_id, content, role, message_state, pending_sync, updated_at, deleted) " +
+                            "VALUES ('msg-1', 'chat-1', 'hello', 'ASSISTANT', 'COMPLETE', 0, 200, 0)",
+                    )
+                    db.execSQL(
+                        "INSERT INTO studio_albums (id, name, pending_sync, updated_at, deleted) " +
+                            "VALUES ('album-1', 'Trips', 0, 1000, 0), ('album-del', 'Old', 1, 1100, 1)",
+                    )
+                    db.execSQL(
+                        "INSERT INTO studio_gallery (id, prompt, mediaUri, mediaType, createdAt, albumId, remoteUrl, " +
+                            "remoteThumbnailUrl, syncStatus, pending_sync, updated_at, deleted, staging_remote_url) " +
+                            "VALUES " +
+                            "('media-1', 'Mountain', 'file:///m1.png', 'IMAGE', 1200, 'album-1', 'https://r/1', 'https://t/1', 'UPLOADED', 0, 1250, 0, NULL), " +
+                            "('media-default', 'Clip', 'file:///m2.mp4', 'VIDEO', 1300, NULL, NULL, NULL, 'PENDING_UPLOAD', 1, 1350, 0, 'https://s/2'), " +
+                            "('media-music', 'Track', 'file:///m3.mp3', 'MUSIC', 1310, 'missing-album', NULL, NULL, 'LOCAL_ONLY', 0, 1360, 0, NULL), " +
+                            "('media-audio', 'Voice', 'file:///m4.mp3', 'AUDIO', 1320, NULL, NULL, NULL, 'LOCAL_ONLY', 0, 1370, 1, NULL)",
+                    )
+                    db.execSQL(
+                        "INSERT INTO documents (id, message_id, json, title, author, target_format, created_at, updated_at, deleted, pending_sync) " +
+                            "VALUES " +
+                            "('doc-pdf', 'msg-1', '{\"blocks\":[]}', 'Report', 'Alice', 'PDF', 1400, 1450, 0, 0), " +
+                            "('doc-word', 'msg-1', '{\"blocks\":[]}', 'Spec', NULL, 'WORD', 1500, 1550, 0, 1), " +
+                            "('doc-md', 'msg-1', '{\"blocks\":[]}', 'Notes', 'Bob', 'MARKDOWN', 1600, 1650, 0, 0), " +
+                            "('doc-txt', 'msg-1', '{\"blocks\":[]}', 'Plain', NULL, 'PLAIN_TEXT', 1700, 1750, 0, 0), " +
+                            "('doc-xls', 'msg-1', '{\"blocks\":[]}', 'Sheet', NULL, 'EXCEL', 1800, 1850, 0, 0), " +
+                            "('doc-ppt', 'msg-1', '{\"blocks\":[]}', 'Deck', NULL, 'POWERPOINT', 1900, 1950, 0, 0), " +
+                            "('doc-null', 'msg-1', '{\"blocks\":[]}', 'Unset', NULL, NULL, 2000, 2050, 1, 1)",
+                    )
+                },
+            )
+
+        assertEquals(14, migratedDb.version)
+        val oldTables =
+            buildList {
+                val c =
+                    migratedDb.query(
+                        "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('studio_gallery', 'studio_albums', 'documents')",
+                    )
+                c.use { while (it.moveToNext()) add(it.getString(0)) }
+            }
+        assertTrue(oldTables.isEmpty(), "Expected legacy tables to be dropped, found $oldTables")
+
+        migratedDb.query("SELECT id, name, segment, created_at, updated_at, deleted, pending_sync FROM library_folders ORDER BY id").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("album-1", c.getString(0))
+            assertEquals("Trips", c.getString(1))
+            assertEquals("MEDIA", c.getString(2))
+            assertEquals(1000L, c.getLong(3))
+            assertEquals(1000L, c.getLong(4))
+            assertEquals(0, c.getInt(5))
+            assertEquals(0, c.getInt(6))
+            assertTrue(c.moveToNext())
+            assertEquals("album-del", c.getString(0))
+            assertEquals(1, c.getInt(5))
+            assertEquals(1, c.getInt(6))
+        }
+
+        data class Row(
+            val id: String,
+            val segment: String,
+            val sourceKind: String,
+            val folderId: String?,
+            val mimeType: String,
+            val localUri: String,
+            val remoteUrl: String?,
+            val remotePreviewUrl: String?,
+            val syncStatus: String,
+            val chatId: String?,
+            val messageId: String?,
+            val targetFormat: String?,
+            val documentJson: String?,
+            val stagingRemoteUrl: String?,
+            val author: String?,
+            val pendingSync: Int,
+            val prompt: String?,
+            val title: String,
+            val mediaType: String?,
+            val modifiedAt: Long,
+            val deleted: Int,
+        )
+
+        val rows =
+            buildMap {
+                migratedDb
+                    .query(
+                        "SELECT id, segment, source_kind, folder_id, mime_type, local_uri, remote_url, remote_preview_url, " +
+                            "sync_status, chat_id, message_id, target_format, document_json, staging_remote_url, author, " +
+                            "pending_sync, prompt, title, media_type, modified_at, deleted " +
+                            "FROM library_items ORDER BY id",
+                    ).use { c ->
+                        while (c.moveToNext()) {
+                            val row =
+                                Row(
+                                    id = c.getString(0),
+                                    segment = c.getString(1),
+                                    sourceKind = c.getString(2),
+                                    folderId = if (c.isNull(3)) null else c.getString(3),
+                                    mimeType = c.getString(4),
+                                    localUri = c.getString(5),
+                                    remoteUrl = if (c.isNull(6)) null else c.getString(6),
+                                    remotePreviewUrl = if (c.isNull(7)) null else c.getString(7),
+                                    syncStatus = c.getString(8),
+                                    chatId = if (c.isNull(9)) null else c.getString(9),
+                                    messageId = if (c.isNull(10)) null else c.getString(10),
+                                    targetFormat = if (c.isNull(11)) null else c.getString(11),
+                                    documentJson = if (c.isNull(12)) null else c.getString(12),
+                                    stagingRemoteUrl = if (c.isNull(13)) null else c.getString(13),
+                                    author = if (c.isNull(14)) null else c.getString(14),
+                                    pendingSync = c.getInt(15),
+                                    prompt = if (c.isNull(16)) null else c.getString(16),
+                                    title = c.getString(17),
+                                    mediaType = if (c.isNull(18)) null else c.getString(18),
+                                    modifiedAt = c.getLong(19),
+                                    deleted = c.getInt(20),
+                                )
+                            put(row.id, row)
+                        }
+                    }
+            }
+
+        assertEquals(11, rows.size)
+
+        val docPdf = rows.getValue("doc-pdf")
+        assertEquals("DOCUMENTS", docPdf.segment)
+        assertEquals("DOCGEN", docPdf.sourceKind)
+        assertNull(docPdf.folderId)
+        assertEquals("application/pdf", docPdf.mimeType)
+        assertEquals("LOCAL_ONLY", docPdf.syncStatus)
+        assertEquals("chat-1", docPdf.chatId)
+        assertEquals("msg-1", docPdf.messageId)
+        assertEquals("PDF", docPdf.targetFormat)
+        assertEquals("{\"blocks\":[]}", docPdf.documentJson)
+        assertEquals("Alice", docPdf.author)
+        assertEquals("Report", docPdf.title)
+        assertEquals(0, docPdf.pendingSync)
+        assertEquals(1450L, docPdf.modifiedAt)
+        assertEquals(0, docPdf.deleted)
+
+        assertEquals("application/vnd.openxmlformats-officedocument.wordprocessingml.document", rows.getValue("doc-word").mimeType)
+        assertEquals("WORD", rows.getValue("doc-word").targetFormat)
+        assertEquals(1, rows.getValue("doc-word").pendingSync)
+        assertEquals("text/markdown", rows.getValue("doc-md").mimeType)
+        assertEquals("Bob", rows.getValue("doc-md").author)
+        assertEquals("text/plain", rows.getValue("doc-txt").mimeType)
+        assertEquals("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", rows.getValue("doc-xls").mimeType)
+        assertEquals("application/vnd.openxmlformats-officedocument.presentationml.presentation", rows.getValue("doc-ppt").mimeType)
+
+        val docNull = rows.getValue("doc-null")
+        assertEquals("application/pdf", docNull.mimeType)
+        assertNull(docNull.targetFormat)
+        assertEquals(1, docNull.deleted)
+        assertEquals(1, docNull.pendingSync)
+
+        val media1 = rows.getValue("media-1")
+        assertEquals("MEDIA", media1.segment)
+        assertEquals("STUDIO_MEDIA", media1.sourceKind)
+        assertEquals("album-1", media1.folderId)
+        assertEquals("image/png", media1.mimeType)
+        assertEquals("file:///m1.png", media1.localUri)
+        assertEquals("https://r/1", media1.remoteUrl)
+        assertEquals("https://t/1", media1.remotePreviewUrl)
+        assertEquals("UPLOADED", media1.syncStatus)
+        assertEquals("Mountain", media1.prompt)
+        assertEquals("Mountain", media1.title)
+        assertEquals("IMAGE", media1.mediaType)
+        assertEquals(0, media1.pendingSync)
+        assertEquals(1250L, media1.modifiedAt)
+        assertEquals(0, media1.deleted)
+
+        val mediaDefault = rows.getValue("media-default")
+        assertNull(mediaDefault.folderId)
+        assertEquals("video/mp4", mediaDefault.mimeType)
+        assertEquals("VIDEO", mediaDefault.mediaType)
+        assertEquals("PENDING_UPLOAD", mediaDefault.syncStatus)
+        assertEquals("https://s/2", mediaDefault.stagingRemoteUrl)
+        assertEquals(1, mediaDefault.pendingSync)
+
+        val mediaMusic = rows.getValue("media-music")
+        assertNull(mediaMusic.folderId)
+        assertEquals("audio/mpeg", mediaMusic.mimeType)
+        assertEquals("MUSIC", mediaMusic.mediaType)
+
+        val mediaAudio = rows.getValue("media-audio")
+        assertEquals("audio/mpeg", mediaAudio.mimeType)
+        assertEquals("AUDIO", mediaAudio.mediaType)
+        assertEquals(1, mediaAudio.deleted)
     }
 
     @ParameterizedTest(name = "SCN-UPGRADE-{0}-CURRENT-001")

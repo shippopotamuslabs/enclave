@@ -19,7 +19,7 @@ import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutco
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.local.InMemoryEnclaveDatabaseExtension
 import com.browntowndev.enclave.core.infrastructure.data.local.InMemoryEnclaveDatabaseTest
-import com.browntowndev.enclave.core.infrastructure.data.local.StudioMediaEntity
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
 import com.browntowndev.enclave.core.infrastructure.data.repository.FakeLocalDataEncryptionService
 import com.browntowndev.enclave.core.infrastructure.data.repository.testSensitiveSelfHealer
 import com.browntowndev.enclave.core.infrastructure.data.security.EncryptedMediaFileStore
@@ -105,14 +105,19 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
             val mediaId = "media1"
             val stagingUrl = "https://firebasestorage.googleapis.com/v0/b/bucket/o/users%2Fuser123%2Fmedia%2Fmedia1?alt=media"
             val media =
-                StudioMediaEntity(
+                LibraryItemEntity(
                     id = mediaId,
+                    title = "test",
+                    mimeType = "image/jpeg",
+                    segment = "MEDIA",
+                    sourceKind = "STUDIO_MEDIA",
+                    syncStatus = "PENDING_UPLOAD",
+                    localUri = "file:///tmp/media1.jpg",
                     prompt = "test",
-                    mediaUri = "file:///tmp/media1.jpg",
                     mediaType = "IMAGE",
                     stagingRemoteUrl = "PCENC:v1:aes-gcm:$stagingUrl",
                 )
-            database.studioMediaDao().insertMedia(media)
+            database.libraryItemDao().insertItem(media)
 
             val storageRef = mockk<StorageReference>(relaxed = true)
             val metadata = StorageMetadata.Builder().build()
@@ -135,7 +140,7 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
             // We did NOT try to upload
             verify(exactly = 0) { storageRef.putBytes(any()) }
             // It was marked uploaded with the recovered URL and the staging URL cleared
-            val stored = database.studioMediaDao().getMediaById(mediaId)
+            val stored = database.libraryItemDao().getItemById(mediaId)
             assertEquals("PCENC:v1:aes-gcm:$stagingUrl", stored?.remoteUrl)
             assertEquals("UPLOADED", stored?.syncStatus)
             assertNull(stored?.stagingRemoteUrl)
@@ -152,11 +157,16 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
             mediaFile.writeBytes(byteArrayOf(1, 2, 3))
             mediaFile.deleteOnExit()
             val mediaId = "media-denied"
-            database.studioMediaDao().insertMedia(
-                StudioMediaEntity(
+            database.libraryItemDao().insertItem(
+                LibraryItemEntity(
                     id = mediaId,
+                    title = "test",
+                    mimeType = "image/jpeg",
+                    segment = "MEDIA",
+                    sourceKind = "STUDIO_MEDIA",
+                    syncStatus = "PENDING_UPLOAD",
+                    localUri = "file://${mediaFile.absolutePath}",
                     prompt = "test",
-                    mediaUri = "file://${mediaFile.absolutePath}",
                     mediaType = "IMAGE",
                 ),
             )
@@ -189,11 +199,16 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
             mediaFile.writeBytes(byteArrayOf(4, 5, 6))
             mediaFile.deleteOnExit()
             val mediaId = "media-transient"
-            database.studioMediaDao().insertMedia(
-                StudioMediaEntity(
+            database.libraryItemDao().insertItem(
+                LibraryItemEntity(
                     id = mediaId,
+                    title = "test",
+                    mimeType = "image/jpeg",
+                    segment = "MEDIA",
+                    sourceKind = "STUDIO_MEDIA",
+                    syncStatus = "PENDING_UPLOAD",
+                    localUri = "file://${mediaFile.absolutePath}",
                     prompt = "test",
-                    mediaUri = "file://${mediaFile.absolutePath}",
                     mediaType = "IMAGE",
                 ),
             )
@@ -218,11 +233,16 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
     fun `doWork returns failure when origin UID mismatches current user`() =
         runBlocking {
             val mediaId = "media-mismatch"
-            database.studioMediaDao().insertMedia(
-                StudioMediaEntity(
+            database.libraryItemDao().insertItem(
+                LibraryItemEntity(
                     id = mediaId,
+                    title = "test",
+                    mimeType = "image/jpeg",
+                    segment = "MEDIA",
+                    sourceKind = "STUDIO_MEDIA",
+                    syncStatus = "PENDING_UPLOAD",
+                    localUri = "file:///tmp/media.jpg",
                     prompt = "test",
-                    mediaUri = "file:///tmp/media.jpg",
                     mediaType = "IMAGE",
                     deleted = true,
                     pendingSync = 1,
@@ -245,11 +265,16 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
         runBlocking {
             cryptoManager.hasCachedKeyValue = false
             val mediaId = "media-locked-del"
-            database.studioMediaDao().insertMedia(
-                StudioMediaEntity(
+            database.libraryItemDao().insertItem(
+                LibraryItemEntity(
                     id = mediaId,
+                    title = "test",
+                    mimeType = "image/jpeg",
+                    segment = "MEDIA",
+                    sourceKind = "STUDIO_MEDIA",
+                    syncStatus = "PENDING_UPLOAD",
+                    localUri = "file:///tmp/media.jpg",
                     prompt = "test",
-                    mediaUri = "file:///tmp/media.jpg",
                     mediaType = "IMAGE",
                     deleted = true,
                     pendingSync = 1,
@@ -281,12 +306,17 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
             EncryptedMediaFileStore(cryptoManager).writeEncryptedOrThrow(mediaFile, byteArrayOf(9, 8, 7))
             val mediaId = "media-encrypted"
             val healer = testSensitiveSelfHealer(localEncryption)
-            database.studioMediaDao().insertMedia(
+            database.libraryItemDao().insertItem(
                 SensitiveEntityFieldEncryptors.encrypt(
-                    StudioMediaEntity(
+                    LibraryItemEntity(
                         id = mediaId,
+                        title = "test",
+                        mimeType = "image/jpeg",
+                        segment = "MEDIA",
+                        sourceKind = "STUDIO_MEDIA",
+                        syncStatus = "PENDING_UPLOAD",
+                        localUri = "file://${mediaFile.absolutePath}",
                         prompt = "test",
-                        mediaUri = "file://${mediaFile.absolutePath}",
                         mediaType = "IMAGE",
                     ),
                     healer,
@@ -308,7 +338,7 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
             // Assert
             assertEquals(ListenableWorker.Result.success(), result)
             verify(exactly = 1) { storageRef.putBytes(any()) }
-            assertEquals("UPLOADED", database.studioMediaDao().getMediaById(mediaId)?.syncStatus)
+            assertEquals("UPLOADED", database.libraryItemDao().getItemById(mediaId)?.syncStatus)
         }
 
     @Test
@@ -316,12 +346,17 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
         runBlocking {
             val mediaId = "media-missing-file"
             val healer = testSensitiveSelfHealer(localEncryption)
-            database.studioMediaDao().insertMedia(
+            database.libraryItemDao().insertItem(
                 SensitiveEntityFieldEncryptors.encrypt(
-                    StudioMediaEntity(
+                    LibraryItemEntity(
                         id = mediaId,
+                        title = "test",
+                        mimeType = "image/jpeg",
+                        segment = "MEDIA",
+                        sourceKind = "STUDIO_MEDIA",
+                        syncStatus = "PENDING_UPLOAD",
+                        localUri = "file:///nonexistent/definitely-missing.jpg",
                         prompt = "test",
-                        mediaUri = "file:///nonexistent/definitely-missing.jpg",
                         mediaType = "IMAGE",
                     ),
                     healer,
@@ -331,7 +366,7 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
             val result = worker.doWork()
 
             assertEquals(ListenableWorker.Result.retry(), result)
-            assertEquals("FAILED", database.studioMediaDao().getMediaById(mediaId)?.syncStatus)
+            assertEquals("FAILED", database.libraryItemDao().getItemById(mediaId)?.syncStatus)
         }
 
     @Test
@@ -345,12 +380,16 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
             EncryptedMediaFileStore(cryptoManager).writeEncryptedOrThrow(mediaFile, byteArrayOf(1, 2, 3))
             val mediaId = "media-failed-recover"
             val healer = testSensitiveSelfHealer(localEncryption)
-            database.studioMediaDao().insertMedia(
+            database.libraryItemDao().insertItem(
                 SensitiveEntityFieldEncryptors.encrypt(
-                    StudioMediaEntity(
+                    LibraryItemEntity(
                         id = mediaId,
+                        title = "test",
+                        mimeType = "image/jpeg",
+                        segment = "MEDIA",
+                        sourceKind = "STUDIO_MEDIA",
+                        localUri = "file://${mediaFile.absolutePath}",
                         prompt = "test",
-                        mediaUri = "file://${mediaFile.absolutePath}",
                         mediaType = "IMAGE",
                         syncStatus = "FAILED",
                     ),
@@ -370,7 +409,7 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
             val result = worker.doWork()
 
             assertEquals(ListenableWorker.Result.success(), result)
-            assertEquals("UPLOADED", database.studioMediaDao().getMediaById(mediaId)?.syncStatus)
+            assertEquals("UPLOADED", database.libraryItemDao().getItemById(mediaId)?.syncStatus)
         }
 
     private fun storageNotAuthorized(): StorageException {
@@ -392,8 +431,7 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
                 SyncStudioMediaToCloudUseCase(
                     StudioMediaCloudSyncAdapter(
                         appContext,
-                        database.studioMediaDao(),
-                        localEncryption,
+                        database.libraryItemSyncDao(),
                         EncryptedMediaFileStore(cryptoManager),
                         testSensitiveSelfHealer(localEncryption, loggingPort),
                     ),

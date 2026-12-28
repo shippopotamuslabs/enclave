@@ -1,20 +1,19 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handlers
-import com.browntowndev.enclave.core.infrastructure.data.local.*
-import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.*
-import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.mappers.*
-import com.browntowndev.enclave.domain.model.chat.*
-import com.browntowndev.enclave.domain.model.config.*
-import com.browntowndev.enclave.domain.model.inference.*
+
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryFolderEntity
+import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncContext
 
 internal class StudioAlbumSyncHandlerDelegate(
     private val ctx: FirestoreSyncContext,
 ) {
-    suspend fun persistRepaired(entity: StudioAlbumEntity) {
-        ctx.daos.studioAlbumDao.upsertAlbum(
+    suspend fun persistRepaired(entity: LibraryFolderEntity) {
+        ctx.daos.libraryFolderDao.upsertFolder(
             id = entity.id,
             name = entity.name,
-            pendingSync = entity.pendingSync,
+            segment = entity.segment,
+            createdAt = entity.createdAt,
             updatedAt = entity.updatedAt,
+            pendingSync = entity.pendingSync,
             deleted = entity.deleted,
         )
     }

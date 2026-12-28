@@ -22,10 +22,9 @@ import androidx.room.TypeConverters
         LiveVoiceProviderEntity::class,
         MemoriesEntity::class,
         MediaProviderEntity::class,
-        StudioMediaEntity::class,
-        StudioAlbumEntity::class,
+        LibraryFolderEntity::class,
+        LibraryItemEntity::class,
         MessageFileEntity::class,
-        DocumentEntity::class,
         UtilityModelEntity::class,
         MessageInferenceTelemetryEntity::class,
         MessageCommittedInferencePromptEntity::class,
@@ -36,7 +35,7 @@ import androidx.room.TypeConverters
         ProfileAnalysisRunEntity::class,
         CacChatBindingEntity::class,
     ],
-    version = 13,
+    version = 14,
 )
 @TypeConverters(ModelTypeConverters::class)
 @Suppress("TooManyFunctions")
@@ -75,9 +74,15 @@ abstract class EnclaveDatabase : RoomDatabase() {
 
     abstract fun mediaProviderDao(): MediaProviderDao
 
-    abstract fun studioMediaDao(): StudioMediaDao
+    abstract fun libraryFolderDao(): LibraryFolderDao
 
-    abstract fun studioAlbumDao(): StudioAlbumDao
+    abstract fun libraryItemDao(): LibraryItemDao
+
+    abstract fun libraryItemMutationDao(): LibraryItemMutationDao
+
+    abstract fun libraryItemSyncDao(): LibraryItemSyncDao
+
+    abstract fun artifactBlockEmbeddingDao(): ArtifactBlockEmbeddingDao
 
     abstract fun messageFileDao(): MessageFileDao
 
@@ -86,8 +91,6 @@ abstract class EnclaveDatabase : RoomDatabase() {
     abstract fun steerSegmentDao(): SteerSegmentDao
 
     abstract fun cleanupDao(): CleanupDao
-
-    abstract fun documentDao(): DocumentDao
 
     abstract fun utilityModelsDao(): UtilityModelsDao
 

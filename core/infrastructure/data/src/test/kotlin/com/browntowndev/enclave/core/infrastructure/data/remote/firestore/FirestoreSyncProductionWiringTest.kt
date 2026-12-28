@@ -7,7 +7,7 @@ package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
-import com.browntowndev.enclave.core.infrastructure.data.local.StudioMediaEntity
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
 import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handlers.ApiKeySyncHandler
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handlers.UtilityModelSyncHandler
@@ -179,8 +179,18 @@ class FirestoreSyncProductionWiringTest {
             val loggingPort = FakeLoggingPort()
             val syncContext = testSyncContext(daos = testFirestoreSyncDaos(), loggingPort = loggingPort)
             val utilityHandler = UtilityModelSyncHandler(syncContext)
-            val mediaEntity = StudioMediaEntity(id = "m-1", prompt = "p", mediaUri = "u", mediaType = "IMAGE")
-            val mediaAdapter = FakeSyncAdapter<StudioMediaEntity>(collectionPath = "studio_gallery", fromFirestoreResult = mediaEntity)
+            val mediaEntity =
+                LibraryItemEntity(
+                    id = "m-1",
+                    title = "p",
+                    mimeType = "image/png",
+                    segment = "MEDIA",
+                    sourceKind = "STUDIO_MEDIA",
+                    localUri = "u",
+                    prompt = "p",
+                    mediaType = "IMAGE",
+                )
+            val mediaAdapter = FakeSyncAdapter<LibraryItemEntity>(collectionPath = "studio_gallery", fromFirestoreResult = mediaEntity)
 
             val deadDoc = mockk<DocumentSnapshot>(relaxed = true)
             every { deadDoc.id } returns "dead-classifier"
@@ -270,9 +280,19 @@ class FirestoreSyncProductionWiringTest {
                 )
             val messageAdapter = FakeSyncAdapter<ChatEntity>(collectionPath = "messages", fromFirestoreResult = null)
             val fileAdapter =
-                FakeSyncAdapter<StudioMediaEntity>(
+                FakeSyncAdapter<LibraryItemEntity>(
                     collectionPath = "message_files",
-                    fromFirestoreResult = StudioMediaEntity(id = "f-1", prompt = "p", mediaUri = "u", mediaType = "IMAGE"),
+                    fromFirestoreResult =
+                        LibraryItemEntity(
+                            id = "f-1",
+                            title = "p",
+                            mimeType = "image/png",
+                            segment = "MEDIA",
+                            sourceKind = "STUDIO_MEDIA",
+                            localUri = "u",
+                            prompt = "p",
+                            mediaType = "IMAGE",
+                        ),
                 )
 
             fun snapOf(data: Map<String, Any?>): DocumentSnapshot =
@@ -363,9 +383,19 @@ class FirestoreSyncProductionWiringTest {
     @Test
     fun `applying a studio_gallery upsert fires the media download trigger`() =
         runTest {
-            val entity = StudioMediaEntity(id = "m1", prompt = "p", mediaUri = "u", mediaType = "IMAGE")
+            val entity =
+                LibraryItemEntity(
+                    id = "m1",
+                    title = "p",
+                    mimeType = "image/png",
+                    segment = "MEDIA",
+                    sourceKind = "STUDIO_MEDIA",
+                    localUri = "u",
+                    prompt = "p",
+                    mediaType = "IMAGE",
+                )
             val adapter =
-                FakeSyncAdapter<StudioMediaEntity>(
+                FakeSyncAdapter<LibraryItemEntity>(
                     collectionPath = "studio_gallery",
                     fromFirestoreResult = entity,
                 )
@@ -413,9 +443,19 @@ class FirestoreSyncProductionWiringTest {
     @Test
     fun `a handler-skipped upsert surfaces as Skipped and fires no post-apply side effects`() =
         runTest {
-            val entity = StudioMediaEntity(id = "m1", prompt = "p", mediaUri = "u", mediaType = "IMAGE")
+            val entity =
+                LibraryItemEntity(
+                    id = "m1",
+                    title = "p",
+                    mimeType = "image/png",
+                    segment = "MEDIA",
+                    sourceKind = "STUDIO_MEDIA",
+                    localUri = "u",
+                    prompt = "p",
+                    mediaType = "IMAGE",
+                )
             val adapter =
-                FakeSyncAdapter<StudioMediaEntity>(
+                FakeSyncAdapter<LibraryItemEntity>(
                     collectionPath = "studio_gallery",
                     fromFirestoreResult = entity,
                 )

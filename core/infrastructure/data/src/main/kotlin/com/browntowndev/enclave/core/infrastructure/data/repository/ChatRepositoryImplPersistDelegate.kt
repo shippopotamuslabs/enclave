@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 import com.browntowndev.enclave.application.port.repository.PersistMessageDataRequest
-import com.browntowndev.enclave.core.infrastructure.data.local.DocumentDao
-import com.browntowndev.enclave.core.infrastructure.data.local.DocumentEntity
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemDao
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageInferenceTelemetryDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageTranscriptSegmentDao
@@ -20,6 +20,7 @@ import com.browntowndev.enclave.domain.model.chat.ThinkingData
 import com.browntowndev.enclave.domain.model.chat.WebSearchSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.PipelineStep
+import com.browntowndev.enclave.domain.model.library.LibraryMimeResolver
 import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry
 import java.util.UUID
 
@@ -35,7 +36,7 @@ internal class ChatRepositoryImplPersistDelegate(
     private val messageDao: MessageDao,
     private val messageTranscriptSegmentDao: MessageTranscriptSegmentDao,
     private val webSearchSourceDao: WebSearchSourceDao,
-    private val documentDao: DocumentDao,
+    private val libraryItemDao: LibraryItemDao,
     private val transactionProvider: com.browntowndev.enclave.application.port.repository.TransactionProviderPort,
     private val messageInferenceTelemetryDao: MessageInferenceTelemetryDao,
     private val healer: SensitivePersistenceSelfHealer,
@@ -114,22 +115,30 @@ internal class ChatRepositoryImplPersistDelegate(
     suspend fun documentEntityForPersist(
         messageId: MessageId,
         artifact: com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest,
-    ): DocumentEntity? {
+    ): LibraryItemEntity? {
         if (artifact.content.isBlank()) {
-            val existing = documentDao.getDocumentById(artifact.artifactId) ?: return null
+            val existing = libraryItemDao.getItemById(artifact.artifactId) ?: return null
             return existing.takeIf { document ->
-                document.json.length <= ChatRepositoryImpl.PRESERVED_BLANK_ARTIFACT_REINSERT_MAX_CHARS
+                (document.documentJson?.length ?: 0) <= ChatRepositoryImpl.PRESERVED_BLANK_ARTIFACT_REINSERT_MAX_CHARS
             }
         }
+        val now = System.currentTimeMillis()
         return SensitiveEntityFieldEncryptors.encrypt(
-            DocumentEntity(
+            LibraryItemEntity(
                 id = artifact.artifactId,
-                messageId = messageId,
-                json = artifact.content,
                 title = artifact.title,
+                mimeType = LibraryMimeResolver.mimeTypeForArtifactFormat(artifact.targetFormat),
+                segment = "DOCUMENTS",
+                createdAt = now,
+                modifiedAt = now,
+                sourceKind = "DOCGEN",
+                messageId = messageId,
+                syncStatus = "LOCAL_ONLY",
+                documentJson = artifact.content,
                 author = null,
                 targetFormat = artifact.targetFormat,
                 pendingSync = 1,
+                updatedAt = now,
             ),
             healer,
         )
@@ -265,7 +274,7 @@ internal class ChatRepositoryImplPersistDelegate(
         params.artifacts.forEach { artifact ->
             val documentEntity = documentEntityForPersist(params.messageId, artifact)
             if (documentEntity != null) {
-                documentDao.insertDocument(documentEntity)
+                libraryItemDao.insertItem(documentEntity)
             }
         }
     }

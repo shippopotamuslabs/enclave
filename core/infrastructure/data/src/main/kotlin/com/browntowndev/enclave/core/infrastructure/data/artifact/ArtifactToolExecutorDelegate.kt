@@ -1,23 +1,28 @@
 package com.browntowndev.enclave.core.infrastructure.data.artifact
+
 import com.browntowndev.enclave.application.port.docgen.DocumentValidationPort
-import com.browntowndev.enclave.core.infrastructure.data.local.DocumentDao
-import com.browntowndev.enclave.core.infrastructure.data.local.DocumentEntity
-import com.browntowndev.enclave.core.infrastructure.data.security.AadContext
-import com.browntowndev.enclave.core.infrastructure.data.security.LocalDataEncryptionService
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemDao
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
+import com.browntowndev.enclave.core.infrastructure.data.security.LibraryLegacyAadRegistry
+import com.browntowndev.enclave.core.infrastructure.data.security.RoomFieldBinding
+import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
+import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.inference.AppendBlocksParams
 import com.browntowndev.enclave.domain.model.inference.StartArtifactParams
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
+import com.browntowndev.enclave.domain.model.library.LibraryMimeResolver
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 
 internal class ArtifactToolExecutorDelegate(
-    private val documentDao: DocumentDao,
+    private val libraryItemDao: LibraryItemDao,
     private val documentValidation: DocumentValidationPort,
-    private val localEncryption: LocalDataEncryptionService,
+    private val healer: SensitivePersistenceSelfHealer,
     private val newArtifactDocumentId: () -> String,
     private val embedDelegate: ArtifactToolExecutorEmbedDelegate,
 ) {
@@ -43,14 +48,14 @@ internal class ArtifactToolExecutorDelegate(
             }
 
         val entity =
-            buildDocumentEntity(
+            buildLibraryItemEntity(
                 params = params,
                 messageId = messageId,
                 artifactId = artifactId,
                 rawJson = rawJson,
             )
 
-        documentDao.insertDocument(entity)
+        libraryItemDao.insertItem(entity)
 
         return ToolExecutionResult(
             toolName = ToolDefinition.START_ARTIFACT.name,
@@ -71,36 +76,34 @@ internal class ArtifactToolExecutorDelegate(
         )
     }
 
-    fun buildDocumentEntity(
+    fun buildLibraryItemEntity(
         params: StartArtifactParams,
         messageId: MessageId,
         artifactId: String,
         rawJson: String,
-    ): DocumentEntity =
-        DocumentEntity(
-            id = artifactId,
-            messageId = messageId,
-            title =
-                localEncryption.encryptString(
-                    params.title,
-                    AadContext("DocumentEntity", "title", artifactId).toBytes(),
-                ),
-            author =
-                localEncryption.encryptNullable(
-                    params.author,
-                    AadContext("DocumentEntity", "author", artifactId).toBytes(),
-                ),
-            targetFormat = null,
-            json =
-                localEncryption.encryptString(
-                    rawJson,
-                    AadContext("DocumentEntity", "json", artifactId).toBytes(),
-                ),
-            pendingSync = 0,
-        )
+    ): LibraryItemEntity {
+        val now = System.currentTimeMillis()
+        val plain =
+            LibraryItemEntity(
+                id = artifactId,
+                title = params.title,
+                mimeType = LibraryMimeResolver.mimeTypeForArtifactFormat(null),
+                segment = "DOCUMENTS",
+                createdAt = now,
+                modifiedAt = now,
+                sourceKind = "DOCGEN",
+                messageId = messageId,
+                syncStatus = "LOCAL_ONLY",
+                documentJson = rawJson,
+                author = params.author,
+                targetFormat = null,
+                pendingSync = 0,
+                updatedAt = now,
+            )
+        return SensitiveEntityFieldEncryptors.encrypt(plain, healer)
+    }
 
     fun validatedInitialDocumentJson(params: StartArtifactParams): Result<String> {
-        // Initial empty document structure
         val initialDocJson =
             buildJsonObject {
                 put("version", JsonPrimitive("1.0"))
@@ -123,15 +126,25 @@ internal class ArtifactToolExecutorDelegate(
         assistantMessageId: MessageId?,
     ): ToolExecutionResult {
         val entity =
-            documentDao.getDocumentById(params.artifactId)
-                ?: return ToolExecutionResult(
+            libraryItemDao.getItemById(params.artifactId)
+                ?: return errorResult(
                     toolName = ToolDefinition.APPEND_BLOCKS.name,
-                    resultJson = """{"status":"error","message":"Artifact not found: ${params.artifactId}"}""",
+                    message = "Artifact not found: ${params.artifactId}",
                 )
+        if (entity.sourceKind != "DOCGEN" || entity.documentJson == null) {
+            return errorResult(
+                toolName = ToolDefinition.APPEND_BLOCKS.name,
+                message = "Item is not a mutable docgen artifact: ${params.artifactId}",
+            )
+        }
 
         val docId = params.artifactId
-        val jsonAad = AadContext("DocumentEntity", "json", docId).toBytes()
-        val (currentDoc, currentBlocks) = appendedBlocks(entity = entity, params = params, jsonAad = jsonAad)
+        val (currentDoc, currentBlocks) =
+            appendedBlocks(entity = entity, params = params, docId = docId)
+                ?: return errorResult(
+                    toolName = ToolDefinition.APPEND_BLOCKS.name,
+                    message = "Failed to read artifact document: $docId",
+                )
         val startIndex = currentBlocks.size - params.blocks.size
         val updatedDoc = updatedDocumentWithBlocks(currentDoc, currentBlocks)
 
@@ -144,15 +157,23 @@ internal class ArtifactToolExecutorDelegate(
             )
         }
 
+        val now = System.currentTimeMillis()
+        val encryptedJson =
+            LibraryLegacyAadRegistry.encryptField(
+                healer = healer,
+                binding = RoomFieldBinding(LibraryLegacyAadRegistry.ITEM_OWNER, "documentJson", docId),
+                value = mergedJson,
+            ) ?: mergedJson
         val updatedEntity =
             entity.copy(
                 messageId = assistantMessageId ?: entity.messageId,
-                json = localEncryption.encryptString(mergedJson, jsonAad),
-                updatedAt = System.currentTimeMillis(),
+                documentJson = encryptedJson,
+                modifiedAt = now,
+                updatedAt = now,
                 pendingSync = if (params.isComplete) 1 else 0,
             )
 
-        documentDao.updateDocument(updatedEntity)
+        libraryItemDao.updateItem(updatedEntity)
 
         embedDelegate.launchBlockEmbeddings(params = params, startIndex = startIndex)
 
@@ -166,21 +187,40 @@ internal class ArtifactToolExecutorDelegate(
     }
 
     fun appendedBlocks(
-        entity: DocumentEntity,
+        entity: LibraryItemEntity,
         params: AppendBlocksParams,
-        jsonAad: ByteArray,
-    ): Pair<JsonObject, MutableList<kotlinx.serialization.json.JsonElement>> {
-        val currentDoc: JsonObject =
-            json.parseToJsonElement(localEncryption.decryptString(entity.json, jsonAad)) as JsonObject
-        val previousBlocks = (currentDoc["blocks"] as JsonArray)
+        docId: String,
+    ): Pair<JsonObject, MutableList<JsonElement>>? {
+        val rawJson = entity.documentJson ?: return null
+        val decryptedJson =
+            LibraryLegacyAadRegistry.decryptField(
+                healer = healer,
+                binding = RoomFieldBinding(LibraryLegacyAadRegistry.ITEM_OWNER, "documentJson", docId),
+                value = rawJson,
+            ) ?: return null
+        val currentDoc = runCatching { json.parseToJsonElement(decryptedJson) as? JsonObject }.getOrNull() ?: return null
+        val previousBlocks = currentDoc["blocks"] as? JsonArray ?: return null
         val currentBlocks = previousBlocks.toMutableList()
         currentBlocks.addAll(params.blocks)
         return currentDoc to currentBlocks
     }
 
+    private fun errorResult(
+        toolName: String,
+        message: String,
+    ): ToolExecutionResult =
+        ToolExecutionResult(
+            toolName = toolName,
+            resultJson =
+                buildJsonObject {
+                    put("status", JsonPrimitive("error"))
+                    put("message", JsonPrimitive(message))
+                }.toString(),
+        )
+
     fun updatedDocumentWithBlocks(
         currentDoc: JsonObject,
-        currentBlocks: List<kotlinx.serialization.json.JsonElement>,
+        currentBlocks: List<JsonElement>,
     ): JsonObject =
         buildJsonObject {
             currentDoc.forEach { (key, value) ->
@@ -194,7 +234,7 @@ internal class ArtifactToolExecutorDelegate(
 
     fun appendSuccessResult(
         params: AppendBlocksParams,
-        entity: DocumentEntity,
+        entity: LibraryItemEntity,
         docId: String,
         updatedDoc: JsonObject,
         totalBlocks: Int,
@@ -210,15 +250,13 @@ internal class ArtifactToolExecutorDelegate(
                     put("message", JsonPrimitive(message))
                     if (params.isComplete) {
                         put("fullDocument", updatedDoc)
-                        put(
-                            "title",
-                            JsonPrimitive(
-                                localEncryption.decryptString(
-                                    entity.title,
-                                    AadContext("DocumentEntity", "title", docId).toBytes(),
-                                ),
-                            ),
-                        )
+                        val title =
+                            LibraryLegacyAadRegistry.decryptField(
+                                healer = healer,
+                                binding = RoomFieldBinding(LibraryLegacyAadRegistry.ITEM_OWNER, "title", docId),
+                                value = entity.title,
+                            ) ?: ""
+                        put("title", JsonPrimitive(title))
                     }
                 }.toString(),
         )

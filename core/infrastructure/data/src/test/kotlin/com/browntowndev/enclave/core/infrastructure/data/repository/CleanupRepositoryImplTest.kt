@@ -4,10 +4,10 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatEntity
-import com.browntowndev.enclave.core.infrastructure.data.local.DocumentEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.local.InMemoryEnclaveDatabaseExtension
 import com.browntowndev.enclave.core.infrastructure.data.local.InMemoryEnclaveDatabaseTest
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.LiveVoiceProviderEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.LocalModelEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageCommittedInferencePromptEntity
@@ -345,18 +345,37 @@ class CleanupRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
                     createdAt = 1000L,
                 ),
             )
-            database.documentDao().insertDocument(
-                DocumentEntity(
+            database.libraryItemDao().insertItem(
+                LibraryItemEntity(
                     id = "doc-1",
-                    messageId = MessageId("msg-1"),
-                    json = "{}",
                     title = "Doc",
+                    mimeType = "application/json",
+                    segment = "DOCUMENTS",
+                    sourceKind = "DOCGEN",
+                    syncStatus = "UPLOADED",
+                    messageId = MessageId("msg-1"),
+                    documentJson = "{}",
+                ),
+            )
+            database.libraryItemDao().insertItem(
+                LibraryItemEntity(
+                    id = "cac-1",
+                    title = "CAC Doc",
+                    mimeType = "text/html",
+                    segment = "DOCUMENTS",
+                    sourceKind = "CAC",
+                    sessionId = "sess-1",
                 ),
             )
 
             cleanupRepository.deleteAllArtifacts()
 
-            assertNull(database.documentDao().getDocumentById("doc-1"))
+            assertNull(database.libraryItemDao().getItemById("doc-1"))
+            // Hard-delete leaves no tombstone row in SQLite that sync could re-upload.
+            assertTrue(
+                database.libraryItemSyncDao().getPendingDeletions(segment = "DOCUMENTS", sourceKind = "DOCGEN").isEmpty(),
+            )
+            assertEquals("cac-1", database.libraryItemDao().getItemById("cac-1")?.id)
             assertEquals(1, syncTrigger.triggerCloudArtifactsPurgeCalls)
             // Neither clearUserData nor clearUserContent ran: the chat survives.
             assertEquals(
@@ -421,19 +440,22 @@ class CleanupRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
                     createdAt = 1000L,
                 ),
             )
-            database.documentDao().insertDocument(
-                DocumentEntity(
+            database.libraryItemDao().insertItem(
+                LibraryItemEntity(
                     id = "doc-1",
-                    messageId = MessageId("msg-1"),
-                    json = "{}",
                     title = "Doc",
+                    mimeType = "application/json",
+                    segment = "DOCUMENTS",
+                    sourceKind = "DOCGEN",
+                    messageId = MessageId("msg-1"),
+                    documentJson = "{}",
                 ),
             )
             val mediaFiles = seedLocalMediaFiles()
             var documentPresentAtPurge: Boolean? = null
             syncTrigger.onCloudArtifactsPurge = {
                 documentPresentAtPurge =
-                    runBlocking { database.documentDao().getDocumentById("doc-1") } != null
+                    runBlocking { database.libraryItemDao().getItemById("doc-1") } != null
             }
 
             val before = System.currentTimeMillis()

@@ -1,22 +1,24 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handlers
 
-import com.browntowndev.enclave.core.infrastructure.data.local.*
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
 import com.browntowndev.enclave.core.infrastructure.data.remote.EntitySyncAdapter
 import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
-import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.*
-import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.mappers.*
+import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.DecryptedFirestoreField
+import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncContext
+import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.getDecryptedFirestoreField
+import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.reencryptForFirestore
+import com.browntowndev.enclave.core.infrastructure.data.security.LibraryLegacyAadRegistry
+import com.browntowndev.enclave.core.infrastructure.data.security.RoomFieldBinding
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
-import com.browntowndev.enclave.domain.model.chat.*
-import com.browntowndev.enclave.domain.model.config.*
-import com.browntowndev.enclave.domain.model.inference.*
+import com.browntowndev.enclave.domain.model.library.LibraryMimeResolver
 import com.google.firebase.firestore.DocumentSnapshot
 
 internal class StudioMediaSyncHandler(
     private val ctx: FirestoreSyncContext,
-) : EntitySyncAdapter<StudioMediaEntity> {
+) : EntitySyncAdapter<LibraryItemEntity> {
     private val delegate = StudioMediaSyncHandlerDelegate(ctx)
 
-    override suspend fun repairForSync(entity: StudioMediaEntity): StudioMediaEntity {
+    override suspend fun repairForSync(entity: LibraryItemEntity): LibraryItemEntity {
         val repaired = SensitiveEntityFieldEncryptors.encrypt(entity, ctx.sensitiveSelfHealer)
         if (repaired == entity) return entity
         delegate.persistRepaired(repaired)
@@ -25,59 +27,101 @@ internal class StudioMediaSyncHandler(
 
     override val collectionPath = "studio_gallery"
 
-    override suspend fun claimPending() = ctx.daos.studioMediaDao.claimPending()
+    override suspend fun claimPending() =
+        ctx.daos.libraryItemSyncDao.claimPendingBySegmentAndSource("MEDIA", "STUDIO_MEDIA")
 
-    override suspend fun getClaimedForSync() = ctx.daos.studioMediaDao.getClaimedForSync()
+    override suspend fun getClaimedForSync() =
+        ctx.daos.libraryItemSyncDao.getClaimedForSyncBySegmentAndSource("MEDIA", "STUDIO_MEDIA")
 
-    override suspend fun markSynced(entities: List<StudioMediaEntity>) = ctx.daos.studioMediaDao.markSynced(entities.map { it.id })
+    override suspend fun markSynced(entities: List<LibraryItemEntity>) =
+        ctx.daos.libraryItemSyncDao.markSynced(entities.map { it.id })
 
-    override fun getEntityId(entity: StudioMediaEntity) = entity.id
+    override fun getEntityId(entity: LibraryItemEntity) = entity.id
 
-    override suspend fun toFirestore(local: StudioMediaEntity) =
-        mapOf(
-            "prompt" to local.prompt.encryptedForFirestore(ctx, collectionPath, local.id, "prompt"),
-            "media_type" to local.mediaType,
+    override suspend fun toFirestore(local: LibraryItemEntity): Map<String, Any?> {
+        val promptValue = local.prompt ?: local.title
+        return mapOf(
+            "prompt" to
+                promptValue.reencryptForFirestore(
+                    ctx = ctx,
+                    binding =
+                        RoomFieldBinding(
+                            LibraryLegacyAadRegistry.ITEM_OWNER,
+                            if (local.prompt != null) "prompt" else "title",
+                            local.id,
+                        ),
+                    collectionPath = collectionPath,
+                    firestoreSnakeField = "prompt",
+                ),
+            "media_type" to (local.mediaType ?: "IMAGE"),
             "created_at" to local.createdAt,
-            "album_id" to local.albumId,
-            "remote_url" to local.remoteUrl?.let { it.encryptedForFirestore(ctx, collectionPath, local.id, "remote_url") },
+            "album_id" to local.folderId,
+            "remote_url" to
+                local.remoteUrl?.reencryptForFirestore(
+                    ctx = ctx,
+                    binding = RoomFieldBinding(LibraryLegacyAadRegistry.ITEM_OWNER, "remoteUrl", local.id),
+                    collectionPath = collectionPath,
+                    firestoreSnakeField = "remote_url",
+                ),
             "remote_thumbnail_url" to
-                local.remoteThumbnailUrl?.let {
-                    it.encryptedForFirestore(ctx, collectionPath, local.id, "remote_thumbnail_url")
-                },
+                local.remotePreviewUrl?.reencryptForFirestore(
+                    ctx = ctx,
+                    binding = RoomFieldBinding(LibraryLegacyAadRegistry.ITEM_OWNER, "remotePreviewUrl", local.id),
+                    collectionPath = collectionPath,
+                    firestoreSnakeField = "remote_thumbnail_url",
+                ),
             "updated_at" to local.updatedAt,
             "deleted" to local.deleted,
         )
+    }
 
-    override fun fromFirestore(doc: DocumentSnapshot): StudioMediaEntity {
-        val remoteUrl = doc.getEncryptedField(ctx, "remote_url")
-        val remoteThumbnailUrl = doc.getEncryptedField(ctx, "remote_thumbnail_url")
-        val prompt = doc.getEncryptedField(ctx, "prompt") ?: ""
-
-        return StudioMediaEntity(
-            id = doc.id,
-            prompt = prompt,
-            mediaUri = remoteUrl ?: "",
-            mediaType = doc.getString("media_type") ?: "IMAGE",
-            createdAt = doc.getLong("created_at") ?: System.currentTimeMillis(),
-            albumId = doc.getString("album_id"),
-            remoteUrl = remoteUrl,
-            remoteThumbnailUrl = remoteThumbnailUrl,
-            syncStatus = if (remoteUrl != null) "UPLOADED" else "PENDING_UPLOAD",
-            updatedAt = doc.getLong("updated_at") ?: 0L,
-            deleted = doc.getBoolean("deleted") ?: false,
-            pendingSync = 0,
-        )
+    override fun fromFirestore(doc: DocumentSnapshot): LibraryItemEntity? {
+        val remoteUrlField = doc.getDecryptedFirestoreField(ctx, "remote_url")
+        val remotePreviewField = doc.getDecryptedFirestoreField(ctx, "remote_thumbnail_url")
+        val promptField = doc.getDecryptedFirestoreField(ctx, "prompt")
+        if (remoteUrlField is DecryptedFirestoreField.Failed ||
+            remotePreviewField is DecryptedFirestoreField.Failed ||
+            promptField is DecryptedFirestoreField.Failed
+        ) {
+            return null
+        }
+        val remoteUrl = (remoteUrlField as? DecryptedFirestoreField.Value)?.plaintext
+        val remotePreviewUrl = (remotePreviewField as? DecryptedFirestoreField.Value)?.plaintext
+        val prompt = (promptField as? DecryptedFirestoreField.Value)?.plaintext ?: ""
+        val mediaType = doc.getString("media_type") ?: "IMAGE"
+        val updatedAt = doc.getLong("updated_at") ?: 0L
+        val plain =
+            LibraryItemEntity(
+                id = doc.id,
+                title = prompt,
+                mimeType = LibraryMimeResolver.mimeTypeForMediaType(mediaType),
+                segment = "MEDIA",
+                folderId = doc.getString("album_id"),
+                createdAt = doc.getLong("created_at") ?: System.currentTimeMillis(),
+                modifiedAt = updatedAt,
+                sourceKind = "STUDIO_MEDIA",
+                syncStatus = if (remoteUrl != null) "UPLOADED" else "PENDING_UPLOAD",
+                localUri = remoteUrl ?: "",
+                remoteUrl = remoteUrl,
+                remotePreviewUrl = remotePreviewUrl,
+                prompt = prompt,
+                mediaType = mediaType,
+                updatedAt = updatedAt,
+                deleted = doc.getBoolean("deleted") ?: false,
+                pendingSync = 0,
+            )
+        return SensitiveEntityFieldEncryptors.encrypt(plain, ctx.sensitiveSelfHealer)
     }
 
     override suspend fun upsertLocal(
-        entity: StudioMediaEntity,
+        entity: LibraryItemEntity,
         doc: DocumentSnapshot,
         overwrite: Boolean,
     ): UpsertLocalOutcome {
         delegate.albumParentSkip(entity)?.let { return it }
-        val existing = ctx.daos.studioMediaDao.getMediaById(entity.id)
+        val existing = ctx.daos.libraryItemDao.getItemById(entity.id)
         if (existing == null || entity.updatedAt > existing.updatedAt) {
-            ctx.daos.studioMediaDao.insertMedia(delegate.mergedMedia(entity, existing))
+            ctx.daos.libraryItemDao.insertItem(delegate.mergedMedia(entity, existing))
         } else if (entity.updatedAt == existing.updatedAt) {
             delegate.applySameTimestamp(entity, existing)
         } else {
@@ -90,8 +134,8 @@ internal class StudioMediaSyncHandler(
     }
 
     override suspend fun deleteLocal(id: String) {
-        ctx.daos.studioMediaDao.softDeleteById(id)
+        ctx.daos.libraryItemMutationDao.softDeleteByIds(listOf(id))
     }
 
-    override fun shouldDelete(entity: StudioMediaEntity): Boolean = false
+    override fun shouldDelete(entity: LibraryItemEntity): Boolean = false
 }

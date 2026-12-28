@@ -47,6 +47,7 @@ import com.browntowndev.enclave.core.infrastructure.data.repository.CompositeToo
 import com.browntowndev.enclave.core.infrastructure.data.repository.ExaSearchRepository
 import com.browntowndev.enclave.core.infrastructure.data.repository.ExtractToolExecutorImpl
 import com.browntowndev.enclave.core.infrastructure.data.repository.FakeLocalDataEncryptionService
+import com.browntowndev.enclave.core.infrastructure.data.repository.testSensitiveSelfHealer
 import com.browntowndev.enclave.core.infrastructure.data.repository.FakeProvidedSearchRepository
 import com.browntowndev.enclave.core.infrastructure.data.repository.GetMessageContextToolExecutor
 import com.browntowndev.enclave.core.infrastructure.data.repository.ImageInspectToolExecutor
@@ -1099,18 +1100,20 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                 ),
             artifactToolExecutor =
                 ArtifactToolExecutor(
-                    documentDao = database.documentDao(),
+                    libraryItemDao = database.libraryItemDao(),
+                    artifactBlockEmbeddingDao = database.artifactBlockEmbeddingDao(),
                     embeddingDao = database.embeddingDao(),
                     embeddingEngine = FakeEmbeddingEngine(),
                     documentValidation = FakeDocumentValidationPort(),
-                    localEncryption = FakeLocalDataEncryptionService(),
+                    healer = testSensitiveSelfHealer(FakeLocalDataEncryptionService()),
                     externalScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
                 ),
             searchArtifactToolExecutor =
                 SearchArtifactToolExecutor(
-                    documentDao = database.documentDao(),
+                    libraryItemDao = database.libraryItemDao(),
+                    artifactBlockEmbeddingDao = database.artifactBlockEmbeddingDao(),
                     embeddingEngine = FakeEmbeddingEngine(),
-                    localEncryption = FakeLocalDataEncryptionService(),
+                    healer = testSensitiveSelfHealer(FakeLocalDataEncryptionService()),
                 ),
             xSearchToolExecutor =
                 XSearchToolExecutorImpl(

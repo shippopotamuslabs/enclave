@@ -1,20 +1,24 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
+
 import android.content.Context
 import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
-import com.browntowndev.enclave.core.infrastructure.data.local.StudioMediaDao
-import com.browntowndev.enclave.core.infrastructure.data.local.StudioMediaEntity
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemDao
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemMutationDao
 import com.browntowndev.enclave.core.infrastructure.data.security.EncryptedMediaFileStore
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
+import com.browntowndev.enclave.domain.model.library.LibraryMimeResolver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 
-// ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+// ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
 internal class StudioRepositoryImplMediaWriteDelegate(
-    private val studioMediaDao: StudioMediaDao,
+    private val libraryItemDao: LibraryItemDao,
+    private val libraryItemMutationDao: LibraryItemMutationDao,
     private val healer: SensitivePersistenceSelfHealer,
     private val mediaStore: EncryptedMediaFileStore,
     private val context: Context,
@@ -46,21 +50,26 @@ internal class StudioRepositoryImplMediaWriteDelegate(
                 }
             }
 
-        val newId =
-            java.util.UUID
-                .randomUUID()
-                .toString()
+        val newId = UUID.randomUUID().toString()
+        val now = System.currentTimeMillis()
         val plain =
-            StudioMediaEntity(
+            LibraryItemEntity(
                 id = newId,
+                title = prompt,
+                mimeType = LibraryMimeResolver.mimeTypeForMediaType(mediaType),
+                segment = "MEDIA",
+                folderId = albumId.toPersistentAlbumId(),
+                createdAt = createdAt ?: now,
+                modifiedAt = now,
+                sourceKind = "STUDIO_MEDIA",
+                syncStatus = "PENDING_UPLOAD",
+                localUri = finalUri,
                 prompt = prompt,
-                mediaUri = finalUri,
                 mediaType = mediaType,
-                createdAt = createdAt ?: System.currentTimeMillis(),
-                albumId = albumId.toPersistentAlbumId(),
                 pendingSync = 1,
+                updatedAt = now,
             )
-        studioMediaDao.insertMedia(SensitiveEntityFieldEncryptors.encrypt(plain, healer))
+        libraryItemDao.insertItem(SensitiveEntityFieldEncryptors.encrypt(plain, healer))
         triggerSync()
         return requireNotNull(getMediaById(newId)) {
             "Inserted media $newId could not be reloaded"
@@ -85,27 +94,40 @@ internal class StudioRepositoryImplMediaWriteDelegate(
         }
 
     suspend fun updateMedia(asset: StudioMediaAsset) {
-        val existing = studioMediaDao.getMediaById(asset.id)
+        val existing = libraryItemDao.getItemById(asset.id)
+        val now = System.currentTimeMillis()
         val plain =
-            StudioMediaEntity(
+            LibraryItemEntity(
                 id = asset.id,
-                prompt = asset.prompt,
-                mediaUri = asset.localUri,
-                mediaType = asset.mediaType,
+                title = asset.prompt,
+                mimeType = LibraryMimeResolver.mimeTypeForMediaType(asset.mediaType),
+                sizeBytes = existing?.sizeBytes ?: 0L,
+                contentHash = existing?.contentHash,
+                segment = "MEDIA",
+                folderId = asset.albumId.toPersistentAlbumId(),
+                pinnedInLibrary = existing?.pinnedInLibrary ?: false,
+                pinnedToHistory = existing?.pinnedToHistory ?: false,
                 createdAt = asset.createdAt,
-                albumId = asset.albumId.toPersistentAlbumId(),
-                remoteUrl = existing?.remoteUrl,
-                remoteThumbnailUrl = existing?.remoteThumbnailUrl,
+                modifiedAt = now,
+                lastOpenedAt = existing?.lastOpenedAt,
+                sourceKind = "STUDIO_MEDIA",
                 syncStatus = existing?.syncStatus ?: "PENDING_UPLOAD",
+                localUri = asset.localUri,
+                previewUri = existing?.previewUri,
+                remoteUrl = existing?.remoteUrl,
+                remotePreviewUrl = existing?.remotePreviewUrl,
                 stagingRemoteUrl = existing?.stagingRemoteUrl,
+                prompt = asset.prompt,
+                mediaType = asset.mediaType,
                 pendingSync = 1,
+                updatedAt = now,
             )
-        studioMediaDao.insertMedia(SensitiveEntityFieldEncryptors.encrypt(plain, healer))
+        libraryItemDao.insertItem(SensitiveEntityFieldEncryptors.encrypt(plain, healer))
         triggerSync()
     }
 
     suspend fun deleteMedia(id: String) {
-        studioMediaDao.softDeleteById(id)
+        libraryItemMutationDao.softDeleteByIds(listOf(id))
         triggerSync()
     }
 
@@ -113,15 +135,15 @@ internal class StudioRepositoryImplMediaWriteDelegate(
         id: String,
         bytes: ByteArray,
     ) {
-        val raw = studioMediaDao.getMediaById(id) ?: return
+        val raw = libraryItemDao.getItemById(id) ?: return
         val plain = SensitiveEntityFieldEncryptors.decrypt(raw, healer, null)
-        val extension = StudioMediaExtensionResolver.extensionFor(plain.mediaType)
+        val extension = StudioMediaExtensionResolver.extensionFor(plain.mediaType ?: "IMAGE")
         val file = File(context.filesDir, "studio_synced_$id.$extension")
         withContext(Dispatchers.IO) {
             mediaStore.writeEncryptedOrThrow(file, bytes)
         }
 
-        val updated = plain.copy(mediaUri = "file://${file.absolutePath}")
-        studioMediaDao.insertMedia(SensitiveEntityFieldEncryptors.encrypt(updated, healer))
+        val updated = plain.copy(localUri = "file://${file.absolutePath}")
+        libraryItemDao.insertItem(SensitiveEntityFieldEncryptors.encrypt(updated, healer))
     }
 }

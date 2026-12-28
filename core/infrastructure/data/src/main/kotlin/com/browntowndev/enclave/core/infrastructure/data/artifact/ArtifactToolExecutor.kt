@@ -3,9 +3,10 @@ import com.browntowndev.enclave.application.port.docgen.DocumentValidationPort
 import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.qualifier.ApplicationScope
-import com.browntowndev.enclave.core.infrastructure.data.local.DocumentDao
+import com.browntowndev.enclave.core.infrastructure.data.local.ArtifactBlockEmbeddingDao
 import com.browntowndev.enclave.core.infrastructure.data.local.EmbeddingDao
-import com.browntowndev.enclave.core.infrastructure.data.security.LocalDataEncryptionService
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemDao
+import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
 import com.browntowndev.enclave.core.infrastructure.data.toolarguments.ToolArgumentsCodec
 import com.browntowndev.enclave.domain.model.inference.AppendBlocksParams
 import com.browntowndev.enclave.domain.model.inference.StartArtifactParams
@@ -23,26 +24,27 @@ open class ArtifactToolExecutor
     @Suppress("LongParameterList")
     @Inject
     constructor(
-        private val documentDao: DocumentDao,
+        private val libraryItemDao: LibraryItemDao,
+        private val artifactBlockEmbeddingDao: ArtifactBlockEmbeddingDao,
         private val embeddingDao: EmbeddingDao,
         private val embeddingEngine: EmbeddingEnginePort,
         private val documentValidation: DocumentValidationPort,
-        private val localEncryption: LocalDataEncryptionService,
+        private val healer: SensitivePersistenceSelfHealer,
         @ApplicationScope private val externalScope: CoroutineScope,
         private val newArtifactDocumentId: () -> String = { UUID.randomUUID().toString() },
     ) : ToolExecutorPort {
         private val embedDelegate =
             ArtifactToolExecutorEmbedDelegate(
-                documentDao = documentDao,
+                artifactBlockEmbeddingDao = artifactBlockEmbeddingDao,
                 embeddingDao = embeddingDao,
                 embeddingEngine = embeddingEngine,
                 externalScope = externalScope,
             )
         private val delegate =
             ArtifactToolExecutorDelegate(
-                documentDao = documentDao,
+                libraryItemDao = libraryItemDao,
                 documentValidation = documentValidation,
-                localEncryption = localEncryption,
+                healer = healer,
                 newArtifactDocumentId = newArtifactDocumentId,
                 embedDelegate = embedDelegate,
             )

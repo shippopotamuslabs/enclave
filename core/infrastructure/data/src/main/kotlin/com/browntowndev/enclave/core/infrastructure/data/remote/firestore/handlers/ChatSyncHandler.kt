@@ -67,6 +67,6 @@ internal class ChatSyncHandler(
     override suspend fun deleteLocal(id: String) {
         ctx.daos.chatDao.softDeleteById(ChatId(id))
         // Soft-delete linked documents too (documents are tied to messages via message_id).
-        ctx.daos.documentDao.softDeleteByChatId(ChatId(id))
+        ctx.daos.libraryItemMutationDao.softDeleteDocgenByChatId(ChatId(id))
     }
 }

@@ -10,8 +10,8 @@ import com.browntowndev.enclave.application.port.repository.TransactionProviderP
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.local.InMemoryEnclaveDatabaseExtension
 import com.browntowndev.enclave.core.infrastructure.data.local.InMemoryEnclaveDatabaseTest
-import com.browntowndev.enclave.core.infrastructure.data.local.StudioAlbumEntity
-import com.browntowndev.enclave.core.infrastructure.data.local.StudioMediaEntity
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryFolderEntity
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
 import com.browntowndev.enclave.core.infrastructure.data.security.CryptoManagerImpl
 import com.browntowndev.enclave.core.infrastructure.data.security.EncryptedMediaFileStore
 import com.browntowndev.enclave.core.infrastructure.data.security.EncryptionLockedException
@@ -49,8 +49,10 @@ import java.io.File
 class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var database: EnclaveDatabase
     private val callLog = mutableListOf<String>()
-    private val studioMediaDao = FakeStudioMediaDao(callLog)
-    private val studioAlbumDao = FakeStudioAlbumDao(callLog)
+    private val libraryItemDao = FakeLibraryItemDao(callLog)
+    private val libraryItemMutationDao = FakeLibraryItemMutationDao(callLog)
+    private val libraryItemSyncDao = FakeLibraryItemSyncDao()
+    private val libraryFolderDao = FakeLibraryFolderDao(callLog)
     private lateinit var syncTrigger: RecordingCloudSyncTrigger
     private val transactionProvider = FakeTransactionProvider()
     private lateinit var context: Context
@@ -80,8 +82,10 @@ class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
 
         repository =
             StudioRepositoryImpl(
-                studioMediaDao = studioMediaDao,
-                studioAlbumDao = studioAlbumDao,
+                libraryItemDao = libraryItemDao,
+                libraryItemMutationDao = libraryItemMutationDao,
+                libraryItemSyncDao = libraryItemSyncDao,
+                libraryFolderDao = libraryFolderDao,
                 transactionProvider = transactionProvider,
                 cleanupDao = database.cleanupDao(),
                 syncTrigger = syncTrigger,
@@ -228,14 +232,18 @@ class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
             sourceFile.writeText("image data")
             val cacheUri = "file://${sourceFile.absolutePath}"
 
-            studioMediaDao.getMediaByIdOverride =
-                StudioMediaEntity(
+            libraryItemDao.getItemByIdOverride =
+                LibraryItemEntity(
                     id = "uuid-1",
+                    title = "PCENC:v1:aes-gcm:prompt",
+                    mimeType = "image/png",
+                    segment = "MEDIA",
+                    sourceKind = "STUDIO_MEDIA",
+                    localUri = "PCENC:v1:aes-gcm:file://${File(filesDir, "test.jpg").absolutePath}",
                     prompt = "PCENC:v1:aes-gcm:prompt",
-                    mediaUri = "PCENC:v1:aes-gcm:file://${File(filesDir, "test.jpg").absolutePath}",
                     mediaType = "IMAGE",
                     createdAt = 1L,
-                    albumId = "123",
+                    folderId = "123",
                 )
 
             val resultAsset = repository.saveMedia(cacheUri, "prompt", "IMAGE", albumId = "123")
@@ -253,10 +261,10 @@ class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
             assertFalse(sourceFile.exists())
 
             // Verify DAO insertion
-            val inserted = studioMediaDao.insertCalls.single()
+            val inserted = libraryItemDao.insertCalls.single()
             assertEquals("PCENC:v1:aes-gcm:prompt", inserted.prompt)
-            assertEquals("PCENC:v1:aes-gcm:file://${destinationFile.absolutePath}", inserted.mediaUri)
-            assertEquals("123", inserted.albumId)
+            assertEquals("PCENC:v1:aes-gcm:file://${destinationFile.absolutePath}", inserted.localUri)
+            assertEquals("123", inserted.folderId)
             assertEquals("file://${destinationFile.absolutePath}", resultAsset.localUri)
             assertEquals("uuid-1", resultAsset.id)
         }
@@ -266,14 +274,18 @@ class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
         runTest {
             val bytes = "new image".toByteArray()
 
-            studioMediaDao.getMediaByIdOverride =
-                StudioMediaEntity(
+            libraryItemDao.getItemByIdOverride =
+                LibraryItemEntity(
                     id = "uuid-2",
+                    title = "PCENC:v1:aes-gcm:new prompt",
+                    mimeType = "image/png",
+                    segment = "MEDIA",
+                    sourceKind = "STUDIO_MEDIA",
+                    localUri = "PCENC:v1:aes-gcm:file://${File(filesDir, "test.jpg").absolutePath}",
                     prompt = "PCENC:v1:aes-gcm:new prompt",
-                    mediaUri = "PCENC:v1:aes-gcm:file://${File(filesDir, "test.jpg").absolutePath}",
                     mediaType = "IMAGE",
                     createdAt = 1L,
-                    albumId = null,
+                    folderId = null,
                 )
 
             val before = filesDir.listFiles()?.toSet() ?: emptySet()
@@ -286,9 +298,9 @@ class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
             assertTrue(EncryptedMediaFileFormat.isEncrypted(written.readBytes()))
             assertEquals("new image", repository.readMediaBytes("file://${written.absolutePath}")?.decodeToString())
 
-            val inserted = studioMediaDao.insertCalls.single()
+            val inserted = libraryItemDao.insertCalls.single()
             assertEquals("PCENC:v1:aes-gcm:new prompt", inserted.prompt)
-            assertEquals(null, inserted.albumId)
+            assertEquals(null, inserted.folderId)
             assertEquals("uuid-2", resultAsset.id)
         }
 
@@ -299,21 +311,25 @@ class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
             sourceFile.writeText("image data")
             val localUri = "file://${sourceFile.absolutePath}"
 
-            studioMediaDao.getMediaByIdOverride =
-                StudioMediaEntity(
+            libraryItemDao.getItemByIdOverride =
+                LibraryItemEntity(
                     id = "uuid-3",
+                    title = "PCENC:v1:aes-gcm:private prompt",
+                    mimeType = "image/png",
+                    segment = "MEDIA",
+                    sourceKind = "STUDIO_MEDIA",
+                    localUri = localUri,
                     prompt = "PCENC:v1:aes-gcm:private prompt",
-                    mediaUri = localUri,
                     mediaType = "IMAGE",
                     createdAt = 1L,
-                    albumId = null,
+                    folderId = null,
                 )
 
             val resultAsset = repository.saveMedia(localUri, "private prompt", "IMAGE", albumId = null)
 
-            val inserted = studioMediaDao.insertCalls.single()
+            val inserted = libraryItemDao.insertCalls.single()
             assertEquals("PCENC:v1:aes-gcm:private prompt", inserted.prompt)
-            assertEquals("PCENC:v1:aes-gcm:$localUri", inserted.mediaUri)
+            assertEquals("PCENC:v1:aes-gcm:$localUri", inserted.localUri)
             assertEquals("private prompt", resultAsset.prompt)
         }
 
@@ -323,31 +339,43 @@ class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
             val localFile = File(filesDir, "present.jpg")
             localFile.writeText("bytes")
 
-            studioMediaDao.uploadedEntities =
+            libraryItemSyncDao.uploadedEntities =
                 listOf(
-                    // Synced down on a fresh device: mediaUri points at the remote URL, no local file.
-                    StudioMediaEntity(
+                    // Synced down on a fresh device: localUri points at the remote URL, no local file.
+                    LibraryItemEntity(
                         id = "remote-only",
+                        title = "PCENC:v1:aes-gcm:p",
+                        mimeType = "image/png",
+                        segment = "MEDIA",
+                        sourceKind = "STUDIO_MEDIA",
+                        localUri = "PCENC:v1:aes-gcm:https://storage/users/u/media/remote-only",
                         prompt = "PCENC:v1:aes-gcm:p",
-                        mediaUri = "PCENC:v1:aes-gcm:https://storage/users/u/media/remote-only",
                         mediaType = "IMAGE",
                         remoteUrl = "PCENC:v1:aes-gcm:https://storage/users/u/media/remote-only",
                         syncStatus = "UPLOADED",
                     ),
                     // Source device: bytes already present locally, must be skipped.
-                    StudioMediaEntity(
+                    LibraryItemEntity(
                         id = "has-local",
+                        title = "PCENC:v1:aes-gcm:p",
+                        mimeType = "image/png",
+                        segment = "MEDIA",
+                        sourceKind = "STUDIO_MEDIA",
+                        localUri = "PCENC:v1:aes-gcm:file://${localFile.absolutePath}",
                         prompt = "PCENC:v1:aes-gcm:p",
-                        mediaUri = "PCENC:v1:aes-gcm:file://${localFile.absolutePath}",
                         mediaType = "IMAGE",
                         remoteUrl = "PCENC:v1:aes-gcm:https://storage/users/u/media/has-local",
                         syncStatus = "UPLOADED",
                     ),
                     // Never uploaded (no remote URL): nothing to download.
-                    StudioMediaEntity(
+                    LibraryItemEntity(
                         id = "no-remote",
+                        title = "PCENC:v1:aes-gcm:p",
+                        mimeType = "image/png",
+                        segment = "MEDIA",
+                        sourceKind = "STUDIO_MEDIA",
+                        localUri = "PCENC:v1:aes-gcm:https://storage/users/u/media/no-remote",
                         prompt = "PCENC:v1:aes-gcm:p",
-                        mediaUri = "PCENC:v1:aes-gcm:https://storage/users/u/media/no-remote",
                         mediaType = "IMAGE",
                         remoteUrl = null,
                         syncStatus = "UPLOADED",
@@ -363,11 +391,15 @@ class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
     fun `materializeDownloadedMedia writes bytes locally and repoints the row without re-uploading`() =
         runTest {
             val bytes = "decrypted image".toByteArray()
-            studioMediaDao.getMediaByIdOverride =
-                StudioMediaEntity(
+            libraryItemDao.getItemByIdOverride =
+                LibraryItemEntity(
                     id = "media-1",
+                    title = "PCENC:v1:aes-gcm:p",
+                    mimeType = "image/png",
+                    segment = "MEDIA",
+                    sourceKind = "STUDIO_MEDIA",
+                    localUri = "PCENC:v1:aes-gcm:https://storage/users/u/media/media-1",
                     prompt = "PCENC:v1:aes-gcm:p",
-                    mediaUri = "PCENC:v1:aes-gcm:https://storage/users/u/media/media-1",
                     mediaType = "IMAGE",
                     remoteUrl = "PCENC:v1:aes-gcm:https://storage/users/u/media/media-1",
                     syncStatus = "UPLOADED",
@@ -381,9 +413,9 @@ class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
             assertTrue(EncryptedMediaFileFormat.isEncrypted(written.readBytes()))
             assertEquals("decrypted image", repository.readMediaBytes("file://${written.absolutePath}")?.decodeToString())
 
-            val inserted = studioMediaDao.insertCalls.single()
+            val inserted = libraryItemDao.insertCalls.single()
             assertEquals("media-1", inserted.id)
-            assertEquals("PCENC:v1:aes-gcm:file://${written.absolutePath}", inserted.mediaUri)
+            assertEquals("PCENC:v1:aes-gcm:file://${written.absolutePath}", inserted.localUri)
             assertEquals("UPLOADED", inserted.syncStatus)
             assertEquals(0, inserted.pendingSync)
         }
@@ -391,24 +423,26 @@ class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
     @Test
     fun `renameAlbum trims name and updates album row`() =
         runTest {
-            studioAlbumDao.entities["42"] =
-                StudioAlbumEntity(id = "42", name = "PCENC:v1:aes-gcm:Old", pendingSync = 0)
+            libraryFolderDao.entities["42"] =
+                LibraryFolderEntity(id = "42", name = "PCENC:v1:aes-gcm:Old", segment = "MEDIA", pendingSync = 0)
             repository.renameAlbum("42", "  Sunrise  ")
 
-            val inserted = studioAlbumDao.upsertCalls.single()
-            assertEquals("42", inserted.id)
-            assertEquals("PCENC:v1:aes-gcm:Sunrise", inserted.name)
+            val update = libraryFolderDao.updateNameCalls.single()
+            assertEquals("42", update.first)
+            assertEquals("PCENC:v1:aes-gcm:Sunrise", update.second)
+            assertEquals("PCENC:v1:aes-gcm:Sunrise", libraryFolderDao.entities["42"]?.name)
+            assertEquals(1, libraryFolderDao.entities["42"]?.pendingSync)
         }
 
     @Test
     fun `renameAlbum ignores blank names`() =
         runTest {
-            studioAlbumDao.entities["42"] =
-                StudioAlbumEntity(id = "42", name = "PCENC:v1:aes-gcm:Old", pendingSync = 0)
+            libraryFolderDao.entities["42"] =
+                LibraryFolderEntity(id = "42", name = "PCENC:v1:aes-gcm:Old", segment = "MEDIA", pendingSync = 0)
             repository.renameAlbum("42", "   ")
 
-            assertTrue(studioAlbumDao.upsertCalls.isEmpty())
-            assertTrue(studioAlbumDao.insertCalls.isEmpty())
+            assertTrue(libraryFolderDao.upsertCalls.isEmpty())
+            assertTrue(libraryFolderDao.updateNameCalls.isEmpty())
         }
 
     @Test
@@ -416,10 +450,10 @@ class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
         runTest {
             repository.deleteAlbum("7")
 
-            assertEquals(listOf("7"), studioMediaDao.reassignCalls.map { it.first })
-            assertEquals(listOf("7"), studioAlbumDao.softDeleteCalls.map { it.first })
+            assertEquals(listOf("7"), libraryItemMutationDao.clearFolderCalls.map { it.first })
+            assertEquals(listOf("7"), libraryFolderDao.softDeleteCalls.map { it.first })
             assertTrue(
-                callLog.indexOf("reassignMediaToDefault") < callLog.indexOf("albumSoftDeleteById"),
+                callLog.indexOf("clearFolderForItems") < callLog.indexOf("folderSoftDeleteById"),
                 "media must be reassigned before the album row is deleted: $callLog",
             )
         }
@@ -430,25 +464,29 @@ class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
             val uuid = "5a8277e4-dcc0-45d4-81ab-8fb1324c96c9"
             repository.deleteMedia(uuid)
 
-            assertEquals(listOf(uuid), studioMediaDao.softDeleteCalls.map { it.first })
+            assertEquals(listOf(listOf(uuid)), libraryItemMutationDao.softDeleteByIdsCalls.map { it.first })
         }
 
     @Test
     fun `saveMedia maps 'default' albumId to null`() =
         runTest {
-            studioMediaDao.getMediaByIdOverride =
-                StudioMediaEntity(
+            libraryItemDao.getItemByIdOverride =
+                LibraryItemEntity(
                     id = "uuid-1",
+                    title = "PCENC:v1:aes-gcm:prompt",
+                    mimeType = "image/png",
+                    segment = "MEDIA",
+                    sourceKind = "STUDIO_MEDIA",
+                    localUri = "PCENC:v1:aes-gcm:uri",
                     prompt = "PCENC:v1:aes-gcm:prompt",
-                    mediaUri = "PCENC:v1:aes-gcm:uri",
                     mediaType = "IMAGE",
                     createdAt = 1L,
-                    albumId = null,
+                    folderId = null,
                 )
 
             repository.saveMedia("uri", "prompt", "IMAGE", albumId = DEFAULT_GALLERY_ALBUM_ID)
 
-            assertEquals(null, studioMediaDao.insertCalls.single().albumId)
+            assertEquals(null, libraryItemDao.insertCalls.single().folderId)
         }
 
     @Test
@@ -456,7 +494,7 @@ class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
         runTest {
             repository.moveMediaToAlbum(listOf("media-1"), DEFAULT_GALLERY_ALBUM_ID)
 
-            val call = studioMediaDao.updateMediaAlbumCalls.single()
+            val call = libraryItemMutationDao.updateFolderCalls.single()
             assertEquals(listOf("media-1"), call.first)
             assertEquals(null, call.second)
         }
@@ -499,8 +537,10 @@ class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
 
     private fun repositoryWithLockedStore(): StudioRepositoryImpl =
         StudioRepositoryImpl(
-            studioMediaDao = studioMediaDao,
-            studioAlbumDao = studioAlbumDao,
+            libraryItemDao = libraryItemDao,
+            libraryItemMutationDao = libraryItemMutationDao,
+            libraryItemSyncDao = libraryItemSyncDao,
+            libraryFolderDao = libraryFolderDao,
             transactionProvider = transactionProvider,
             cleanupDao = database.cleanupDao(),
             syncTrigger = syncTrigger,
@@ -529,18 +569,22 @@ class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
     fun `updateMedia preserves remoteUrl and syncStatus of an already-uploaded entity`() =
         runTest {
             val existingEntity =
-                StudioMediaEntity(
+                LibraryItemEntity(
                     id = "media-uploaded",
+                    title = "original",
+                    mimeType = "image/png",
+                    segment = "MEDIA",
+                    sourceKind = "STUDIO_MEDIA",
+                    localUri = "file:///data/files/photo.jpg",
                     prompt = "original",
-                    mediaUri = "file:///data/files/photo.jpg",
                     mediaType = "IMAGE",
                     remoteUrl = "https://cdn.example.com/photo.jpg",
-                    remoteThumbnailUrl = null,
+                    remotePreviewUrl = null,
                     syncStatus = "UPLOADED",
                     createdAt = 1_000L,
-                    albumId = null,
+                    folderId = null,
                 )
-            studioMediaDao.entities[existingEntity.id] = existingEntity
+            libraryItemDao.entities[existingEntity.id] = existingEntity
 
             repository.updateMedia(
                 com.browntowndev.enclave.application.port.repository.StudioMediaAsset(
@@ -553,11 +597,11 @@ class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
                 ),
             )
 
-            val inserted = studioMediaDao.insertCalls.single()
+            val inserted = libraryItemDao.insertCalls.single()
             assertEquals("PCENC:v1:aes-gcm:https://cdn.example.com/photo.jpg", inserted.remoteUrl)
             assertEquals("UPLOADED", inserted.syncStatus)
             assertEquals("PCENC:v1:aes-gcm:updated prompt", inserted.prompt)
-            assertEquals("PCENC:v1:aes-gcm:file:///data/files/photo.jpg", inserted.mediaUri)
+            assertEquals("PCENC:v1:aes-gcm:file:///data/files/photo.jpg", inserted.localUri)
         }
 
     @Test
@@ -574,7 +618,7 @@ class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
                 ),
             )
 
-            val inserted = studioMediaDao.insertCalls.single()
+            val inserted = libraryItemDao.insertCalls.single()
             assertEquals(null, inserted.remoteUrl)
             assertEquals("PENDING_UPLOAD", inserted.syncStatus)
         }
@@ -593,7 +637,7 @@ class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
                 ),
             )
 
-            assertEquals(null, studioMediaDao.insertCalls.single().albumId)
+            assertEquals(null, libraryItemDao.insertCalls.single().folderId)
         }
 }
 

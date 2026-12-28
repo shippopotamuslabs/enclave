@@ -1,13 +1,13 @@
 package com.browntowndev.enclave.core.infrastructure.data.security
 
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsEntity
-import com.browntowndev.enclave.core.infrastructure.data.local.DocumentEntity
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryFolderEntity
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageCommittedInferencePromptEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileCorpusConversationEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileCorpusMessageEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileFindingsEntity
-import com.browntowndev.enclave.core.infrastructure.data.local.StudioMediaEntity
 import com.browntowndev.enclave.core.infrastructure.data.security.AadContext
 import com.browntowndev.enclave.core.infrastructure.data.security.CryptoManagerImpl
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
@@ -60,34 +60,53 @@ class SensitiveEntityFieldEncryptorsTest {
     }
 
     @Test
-    fun encrypt_documentEntity_encryptsJsonTitleAndAuthor() {
+    fun encrypt_libraryFolderAndDocumentLibraryItem_encryptsSensitiveFields() {
+        val folder =
+            LibraryFolderEntity(
+                id = "folder-1",
+                name = "Research",
+                segment = "DOCUMENTS",
+            )
         val entity =
-            DocumentEntity(
+            LibraryItemEntity(
                 id = "doc-1",
-                messageId = MessageId("msg-1"),
-                json = "{\"blocks\":[]}",
                 title = "Report",
+                mimeType = "text/markdown",
+                segment = "DOCUMENTS",
+                sourceKind = "DOCGEN",
+                messageId = MessageId("msg-1"),
+                documentJson = "{\"blocks\":[]}",
                 author = "Sean",
+                extractedText = "extracted body",
                 targetFormat = MimeType.MARKDOWN,
             )
 
+        val encryptedFolder = SensitiveEntityFieldEncryptors.encrypt(folder, healer)
         val encrypted = SensitiveEntityFieldEncryptors.encrypt(entity, healer)
 
-        assertEncrypted(encrypted.json)
+        assertEncrypted(encryptedFolder.name)
+        assertEquals("DOCUMENTS", encryptedFolder.segment)
+        assertEncrypted(encrypted.documentJson)
         assertEncrypted(encrypted.title)
         assertEncrypted(encrypted.author)
+        assertEncrypted(encrypted.extractedText)
     }
 
     @Test
-    fun encrypt_studioMediaAndCredentials_encryptsOnlyCatalogedSensitiveValues() {
+    fun encrypt_libraryMediaItemAndCredentials_encryptsOnlyCatalogedSensitiveValues() {
         val media =
-            StudioMediaEntity(
+            LibraryItemEntity(
                 id = "media-1",
+                title = "draw family",
+                mimeType = "image/png",
+                segment = "MEDIA",
+                sourceKind = "STUDIO_MEDIA",
                 prompt = "draw family",
-                mediaUri = "file://pic.png",
+                localUri = "file://pic.png",
+                previewUri = "file://thumb.png",
                 mediaType = "IMAGE",
                 remoteUrl = "https://storage/media.png",
-                remoteThumbnailUrl = "https://storage/thumb.png",
+                remotePreviewUrl = "https://storage/thumb.png",
                 stagingRemoteUrl = "https://storage/staging.png",
             )
         val credentials =
@@ -103,10 +122,12 @@ class SensitiveEntityFieldEncryptorsTest {
         val encryptedMedia = SensitiveEntityFieldEncryptors.encrypt(media, healer)
         val encryptedCredentials = SensitiveEntityFieldEncryptors.encrypt(credentials, healer)
 
+        assertEncrypted(encryptedMedia.title)
         assertEncrypted(encryptedMedia.prompt)
-        assertEncrypted(encryptedMedia.mediaUri)
+        assertEncrypted(encryptedMedia.localUri)
+        assertEncrypted(encryptedMedia.previewUri)
         assertEncrypted(encryptedMedia.remoteUrl)
-        assertEncrypted(encryptedMedia.remoteThumbnailUrl)
+        assertEncrypted(encryptedMedia.remotePreviewUrl)
         assertEncrypted(encryptedMedia.stagingRemoteUrl)
         assertEquals("IMAGE", encryptedMedia.mediaType)
         assertEncrypted(encryptedCredentials.displayName)

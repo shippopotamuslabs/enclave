@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.mapper
 
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatEntity
-import com.browntowndev.enclave.core.infrastructure.data.local.DocumentEntity
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageFileEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageWithFiles
@@ -310,11 +310,14 @@ class ChatMappersTest {
             )
         val documents =
             listOf(
-                DocumentEntity(
+                LibraryItemEntity(
                     id = "doc-1",
-                    messageId = messageId,
-                    json = "{}",
                     title = "Doc",
+                    mimeType = "application/pdf",
+                    segment = "DOCUMENTS",
+                    sourceKind = "DOCGEN",
+                    messageId = messageId,
+                    documentJson = "{}",
                     updatedAt = 40L,
                 ),
             )

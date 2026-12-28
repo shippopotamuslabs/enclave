@@ -32,15 +32,20 @@ import com.browntowndev.enclave.core.infrastructure.data.local.ChatEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatSummaryDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatSummaryEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.CleanupDao
+import com.browntowndev.enclave.core.infrastructure.data.local.ArtifactBlockEmbeddingDao
 import com.browntowndev.enclave.core.infrastructure.data.local.DefaultModelAssignmentView
 import com.browntowndev.enclave.core.infrastructure.data.local.DefaultModelEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.DefaultModelsDao
-import com.browntowndev.enclave.core.infrastructure.data.local.DocumentDao
-import com.browntowndev.enclave.core.infrastructure.data.local.DocumentEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.EmbeddingDao
 import com.browntowndev.enclave.core.infrastructure.data.local.EmbeddingEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.local.FirestoreSyncPlaceholderDao
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryFolderDao
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryFolderEntity
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemDao
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemMutationDao
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemSyncDao
 import com.browntowndev.enclave.core.infrastructure.data.local.LiveVoiceProviderDao
 import com.browntowndev.enclave.core.infrastructure.data.local.LiveVoiceProviderEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.LocalModelConfigurationEntity
@@ -72,10 +77,6 @@ import com.browntowndev.enclave.core.infrastructure.data.local.ProfileCorpusMess
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileFindingsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileFindingsEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.SteerSegmentDao
-import com.browntowndev.enclave.core.infrastructure.data.local.StudioAlbumDao
-import com.browntowndev.enclave.core.infrastructure.data.local.StudioAlbumEntity
-import com.browntowndev.enclave.core.infrastructure.data.local.StudioMediaDao
-import com.browntowndev.enclave.core.infrastructure.data.local.StudioMediaEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.TelemetryEventDao
 import com.browntowndev.enclave.core.infrastructure.data.local.TelemetryEventEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.TtsProviderDao
@@ -813,119 +814,326 @@ class FakeMessageTranscriptSegmentDao : MessageTranscriptSegmentDao() {
     }
 }
 
-class FakeDocumentDao : DocumentDao {
-    val documentsById = mutableMapOf<String, DocumentEntity?>()
-    var allDocuments: List<DocumentEntity> = emptyList()
-    val insertedDocuments = mutableListOf<DocumentEntity>()
-    val updatedDocuments = mutableListOf<DocumentEntity>()
-    val searchSimilarBlocksQueries = mutableListOf<androidx.sqlite.db.SupportSQLiteQuery>()
-    var searchSimilarBlocksResult: List<String> = emptyList()
+class FakeLibraryItemStore {
+    val itemsById = LinkedHashMap<String, LibraryItemEntity>()
+    val insertedItems = mutableListOf<LibraryItemEntity>()
+    val updatedItems = mutableListOf<LibraryItemEntity>()
+    var claimedForSyncResult: List<LibraryItemEntity> = emptyList()
 
-    /** Message-to-chat linkage for the `getDocumentsByChatIdFlow` / `softDeleteByChatId` joins. */
+    /** Message-to-chat linkage for `observeDocgenItemsByChatId` / `softDeleteDocgenByChatId` joins. */
     val chatIdsByMessageId = mutableMapOf<MessageId, ChatId>()
 
-    private val documentsFlow = MutableStateFlow<List<DocumentEntity>>(emptyList())
+    val itemsFlow = MutableStateFlow<List<LibraryItemEntity>>(emptyList())
 
-    private fun publish() {
-        documentsFlow.value = documentsById.values.filterNotNull()
+    fun publish() {
+        itemsFlow.value = itemsById.values.toList()
     }
 
-    private fun put(document: DocumentEntity) {
-        documentsById[document.id] = document
+    fun put(item: LibraryItemEntity) {
+        itemsById[item.id] = item
         publish()
     }
+}
 
-    override fun getAllDocuments(): Flow<List<DocumentEntity>> =
-        documentsFlow.map { stored ->
-            if (stored.isEmpty()) {
-                allDocuments
-            } else {
-                stored.filter { !it.deleted }.sortedByDescending { it.createdAt }
-            }
+open class FakeLibraryItemDao(
+    val store: FakeLibraryItemStore = FakeLibraryItemStore(),
+) : LibraryItemDao {
+    override fun observeItems(segment: String?): Flow<List<LibraryItemEntity>> =
+        store.itemsFlow.map { stored ->
+            stored
+                .filter { !it.deleted && (segment == null || it.segment == segment) }
+                .sortedByDescending { it.createdAt }
         }
 
-    override suspend fun getDocumentById(id: String): DocumentEntity? = documentsById[id]?.takeUnless { it.deleted }
-
-    override fun getDocumentsByChatIdFlow(chatId: ChatId): Flow<List<DocumentEntity>> =
-        documentsFlow.map { stored ->
-            stored.filter { !it.deleted && chatIdsByMessageId[it.messageId] == chatId }
+    override fun observeItemsInFolder(
+        segment: String,
+        folderId: String?,
+    ): Flow<List<LibraryItemEntity>> =
+        store.itemsFlow.map { stored ->
+            stored
+                .filter {
+                    !it.deleted &&
+                        it.segment == segment &&
+                        ((folderId == null && it.folderId == null) || it.folderId == folderId)
+                }.sortedByDescending { it.createdAt }
         }
 
-    override fun getDocumentsByMessageIdFlow(messageId: MessageId): Flow<List<DocumentEntity>> =
-        documentsFlow.map { stored ->
-            stored.filter { it.messageId == messageId && !it.deleted }
+    override fun observeDocgenItemsByChatId(chatId: ChatId): Flow<List<LibraryItemEntity>> =
+        store.itemsFlow.map { stored ->
+            stored
+                .filter {
+                    !it.deleted &&
+                        it.sourceKind == "DOCGEN" &&
+                        (it.chatId == chatId || store.chatIdsByMessageId[it.messageId] == chatId)
+                }.sortedBy { it.createdAt }
         }
 
-    override suspend fun insertDocument(document: DocumentEntity) {
-        insertedDocuments += document
-        put(document)
+    override fun observeDocgenItemsByMessageId(messageId: MessageId): Flow<List<LibraryItemEntity>> =
+        store.itemsFlow.map { stored ->
+            stored
+                .filter { it.messageId == messageId && it.sourceKind == "DOCGEN" && !it.deleted }
+                .sortedBy { it.createdAt }
+        }
+
+    override suspend fun getItemById(id: String): LibraryItemEntity? = store.itemsById[id]?.takeUnless { it.deleted }
+
+    override suspend fun findBySessionAndContentHash(
+        sessionId: String,
+        contentHash: String,
+    ): LibraryItemEntity? =
+        store.itemsById.values.firstOrNull {
+            !it.deleted && it.sessionId == sessionId && it.contentHash == contentHash
+        }
+
+    override suspend fun insertItem(item: LibraryItemEntity) {
+        store.insertedItems += item
+        store.put(item)
     }
 
-    override suspend fun updateDocument(document: DocumentEntity) {
-        updatedDocuments += document
-        put(document)
+    override suspend fun updateItem(item: LibraryItemEntity) {
+        store.updatedItems += item
+        store.put(item)
     }
 
-    override suspend fun deleteDocument(
-        id: String,
+    override suspend fun getAllActiveIdsBySegmentAndSource(
+        segment: String,
+        sourceKind: String,
+    ): List<String> =
+        store.itemsById.values
+            .filter { !it.deleted && it.segment == segment && it.sourceKind == sourceKind }
+            .map { it.id }
+}
+
+class FakeLibraryItemMutationDao(
+    val store: FakeLibraryItemStore = FakeLibraryItemStore(),
+) : LibraryItemMutationDao {
+    override suspend fun updateFolderForItems(
+        itemIds: List<String>,
+        folderId: String?,
         timestamp: Long,
     ) {
-        documentsById[id]?.let {
-            put(it.copy(deleted = true, updatedAt = timestamp, pendingSync = 1))
+        itemIds.forEach { id ->
+            store.itemsById[id]?.let {
+                store.put(it.copy(folderId = folderId, pendingSync = 1, updatedAt = timestamp))
+            }
+        }
+    }
+
+    override suspend fun clearFolderForItems(
+        folderId: String,
+        timestamp: Long,
+    ) {
+        store.itemsById.values
+            .filter { it.folderId == folderId }
+            .forEach { store.put(it.copy(folderId = null, pendingSync = 1, updatedAt = timestamp)) }
+    }
+
+    override suspend fun setPinned(
+        itemId: String,
+        pinTarget: String,
+        pinned: Boolean,
+        timestamp: Long,
+    ) {
+        store.itemsById[itemId]?.let {
+            val updated =
+                when (pinTarget) {
+                    "LIBRARY" -> it.copy(pinnedInLibrary = pinned, pendingSync = 1, updatedAt = timestamp)
+                    "HISTORY" -> it.copy(pinnedToHistory = pinned, pendingSync = 1, updatedAt = timestamp)
+                    else -> it
+                }
+            store.put(updated)
+        }
+    }
+
+    override suspend fun updateLastOpenedAt(
+        itemId: String,
+        openedAt: Long,
+    ) {
+        store.itemsById[itemId]?.let {
+            store.put(it.copy(lastOpenedAt = openedAt))
         }
     }
 
     override suspend fun updateTargetFormat(
-        artifactId: String,
+        itemId: String,
         targetFormat: MimeType,
+        mimeType: String,
         timestamp: Long,
     ) {
-        documentsById[artifactId]?.let {
-            put(it.copy(targetFormat = targetFormat, updatedAt = timestamp, pendingSync = 1))
+        store.itemsById[itemId]?.let {
+            store.put(
+                it.copy(
+                    targetFormat = targetFormat,
+                    mimeType = mimeType,
+                    modifiedAt = timestamp,
+                    pendingSync = 1,
+                    updatedAt = timestamp,
+                ),
+            )
         }
     }
 
-    override suspend fun softDeleteByMessageId(
+    override suspend fun softDeleteByIds(
+        itemIds: List<String>,
+        timestamp: Long,
+    ) {
+        itemIds.forEach { id ->
+            store.itemsById[id]?.let {
+                store.put(it.copy(deleted = true, pendingSync = 1, updatedAt = timestamp))
+            }
+        }
+    }
+
+    override suspend fun softDeleteDocgenByMessageId(
         messageId: MessageId,
         timestamp: Long,
     ) {
-        documentsById.values
-            .filterNotNull()
-            .filter { it.messageId == messageId }
-            .forEach { put(it.copy(deleted = true, updatedAt = timestamp, pendingSync = 1)) }
+        store.itemsById.values
+            .filter { it.messageId == messageId && it.sourceKind == "DOCGEN" && !it.deleted }
+            .forEach { store.put(it.copy(deleted = true, pendingSync = 1, updatedAt = timestamp)) }
     }
 
-    override suspend fun softDeleteByChatId(
+    override suspend fun softDeleteDocgenByChatId(
         chatId: ChatId,
         timestamp: Long,
     ) {
-        documentsById.values
-            .filterNotNull()
-            .filter { !it.deleted && chatIdsByMessageId[it.messageId] == chatId }
-            .forEach { put(it.copy(deleted = true, updatedAt = timestamp, pendingSync = 1)) }
+        store.itemsById.values
+            .filter {
+                it.sourceKind == "DOCGEN" &&
+                    !it.deleted &&
+                    (it.chatId == chatId || store.chatIdsByMessageId[it.messageId] == chatId)
+            }.forEach { store.put(it.copy(deleted = true, pendingSync = 1, updatedAt = timestamp)) }
     }
 
-    override suspend fun claimPending() {
-        documentsById.values
-            .filterNotNull()
-            .filter { it.pendingSync == 1 }
-            .forEach { put(it.copy(pendingSync = 2)) }
+    override suspend fun softDeleteAllBySourceKind(
+        sourceKind: String,
+        timestamp: Long,
+    ) {
+        store.itemsById.values
+            .filter { it.sourceKind == sourceKind && !it.deleted }
+            .forEach { store.put(it.copy(deleted = true, pendingSync = 1, updatedAt = timestamp)) }
     }
 
-    override suspend fun getClaimedForSync(): List<DocumentEntity> = documentsById.values.filterNotNull().filter { it.pendingSync == 2 }
+    override suspend fun purgeDeleted(ids: List<String>) {
+        var removed = false
+        ids.forEach { id ->
+            if (store.itemsById[id]?.deleted == true) {
+                store.itemsById.remove(id)
+                removed = true
+            }
+        }
+        if (removed) store.publish()
+    }
+}
+
+class FakeLibraryItemSyncDao(
+    val store: FakeLibraryItemStore = FakeLibraryItemStore(),
+) : LibraryItemSyncDao {
+    override suspend fun claimPendingBySegmentAndSource(
+        segment: String,
+        sourceKind: String,
+    ) {
+        store.itemsById.values
+            .filter { it.pendingSync == 1 && it.segment == segment && it.sourceKind == sourceKind }
+            .forEach { store.put(it.copy(pendingSync = 2)) }
+    }
+
+    override suspend fun getClaimedForSyncBySegmentAndSource(
+        segment: String,
+        sourceKind: String,
+    ): List<LibraryItemEntity> =
+        if (store.itemsById.isEmpty()) {
+            store.claimedForSyncResult.filter { it.segment == segment && it.sourceKind == sourceKind }
+        } else {
+            store.itemsById.values.filter {
+                it.pendingSync == 2 && it.segment == segment && it.sourceKind == sourceKind
+            }
+        }
 
     override suspend fun markSynced(ids: List<String>) {
-        // SQL has no pending_sync = 2 guard for documents.
         ids.forEach { id ->
-            documentsById[id]?.let { put(it.copy(pendingSync = 0)) }
+            store.itemsById[id]
+                ?.takeIf { it.pendingSync == 2 }
+                ?.let { store.put(it.copy(pendingSync = 0)) }
         }
     }
 
-    override suspend fun getAllIds(): List<String> = documentsById.keys.toList()
+    override suspend fun getBySyncStatus(
+        syncStatus: String,
+        segment: String,
+        sourceKind: String,
+    ): List<LibraryItemEntity> =
+        store.itemsById.values.filter {
+            it.syncStatus == syncStatus &&
+                it.segment == segment &&
+                it.sourceKind == sourceKind &&
+                !it.deleted
+        }
 
-    override suspend fun deleteBlockEmbedding(query: androidx.sqlite.db.SupportSQLiteQuery): Int = 0
+    override suspend fun getPendingDeletions(
+        segment: String,
+        sourceKind: String,
+    ): List<LibraryItemEntity> =
+        store.itemsById.values.filter {
+            it.deleted &&
+                it.segment == segment &&
+                it.sourceKind == sourceKind &&
+                it.syncStatus != "DELETED" &&
+                it.syncStatus != "LOCAL_ONLY"
+        }
 
-    override suspend fun insertBlockEmbedding(query: androidx.sqlite.db.SupportSQLiteQuery): Long = 0L
+    override suspend fun markCloudDeleted(id: String) {
+        store.itemsById[id]?.let { store.put(it.copy(syncStatus = "DELETED")) }
+    }
+
+    override suspend fun updateStagingUrl(
+        id: String,
+        url: String?,
+    ) {
+        store.itemsById[id]?.let { store.put(it.copy(stagingRemoteUrl = url)) }
+    }
+
+    override suspend fun markUploaded(
+        id: String,
+        remoteUrl: String,
+        updatedAt: Long,
+    ) {
+        store.itemsById[id]?.let {
+            store.put(
+                it.copy(
+                    remoteUrl = remoteUrl,
+                    stagingRemoteUrl = null,
+                    syncStatus = "UPLOADED",
+                    pendingSync = 1,
+                    updatedAt = updatedAt,
+                ),
+            )
+        }
+    }
+
+    override suspend fun markUploadFailed(
+        id: String,
+        updatedAt: Long,
+    ) {
+        store.itemsById[id]?.let { store.put(it.copy(syncStatus = "FAILED", updatedAt = updatedAt)) }
+    }
+}
+
+class FakeArtifactBlockEmbeddingDao : ArtifactBlockEmbeddingDao {
+    val deleteBlockEmbeddingQueries = mutableListOf<androidx.sqlite.db.SupportSQLiteQuery>()
+    val insertBlockEmbeddingQueries = mutableListOf<androidx.sqlite.db.SupportSQLiteQuery>()
+    val searchSimilarBlocksQueries = mutableListOf<androidx.sqlite.db.SupportSQLiteQuery>()
+    var searchSimilarBlocksResult: List<String> = emptyList()
+
+    override suspend fun deleteBlockEmbedding(query: androidx.sqlite.db.SupportSQLiteQuery): Int {
+        deleteBlockEmbeddingQueries += query
+        return 0
+    }
+
+    override suspend fun insertBlockEmbedding(query: androidx.sqlite.db.SupportSQLiteQuery): Long {
+        insertBlockEmbeddingQueries += query
+        return 0L
+    }
 
     override suspend fun searchSimilarBlocks(query: androidx.sqlite.db.SupportSQLiteQuery): List<String> {
         searchSimilarBlocksQueries += query
@@ -1381,218 +1589,104 @@ class FakeMessageVisionAnalysisDao : MessageVisionAnalysisDao {
     }
 }
 
-class FakeStudioAlbumDao : StudioAlbumDao {
-    var claimedForSyncResult: List<StudioAlbumEntity> = emptyList()
+class FakeLibraryFolderDao : LibraryFolderDao {
+    var claimedForSyncResult: List<LibraryFolderEntity> = emptyList()
 
-    val albumsById = LinkedHashMap<String, StudioAlbumEntity>()
-    private val albumsFlow = MutableStateFlow<List<StudioAlbumEntity>>(emptyList())
+    val foldersById = LinkedHashMap<String, LibraryFolderEntity>()
+    private val foldersFlow = MutableStateFlow<List<LibraryFolderEntity>>(emptyList())
 
     private fun publish() {
-        albumsFlow.value = albumsById.values.toList()
+        foldersFlow.value = foldersById.values.toList()
     }
 
-    private fun put(album: StudioAlbumEntity) {
-        albumsById[album.id] = album
+    private fun put(folder: LibraryFolderEntity) {
+        foldersById[folder.id] = folder
         publish()
     }
 
-    override fun observeAllAlbums(): Flow<List<StudioAlbumEntity>> =
-        albumsFlow.map { albums ->
-            albums.filter { !it.deleted }.sortedBy { it.name }
+    override fun observeFolders(segment: String?): Flow<List<LibraryFolderEntity>> =
+        foldersFlow.map { folders ->
+            folders.filter { !it.deleted && (segment == null || it.segment == segment) }.sortedBy { it.name }
         }
 
-    override suspend fun insertAlbum(album: StudioAlbumEntity) = put(album)
+    override suspend fun getFolderById(id: String): LibraryFolderEntity? = foldersById[id]?.takeUnless { it.deleted }
 
-    override suspend fun upsertAlbum(
+    override suspend fun existsByIdIncludingDeleted(id: String): Boolean = foldersById.containsKey(id)
+
+    override suspend fun upsertFolder(
         id: String,
         name: String,
+        segment: String,
+        createdAt: Long,
+        updatedAt: Long,
         pendingSync: Int,
-        updatedAt: Long,
         deleted: Boolean,
-    ) = put(
-        StudioAlbumEntity(id = id, name = name, pendingSync = pendingSync, updatedAt = updatedAt, deleted = deleted),
-    )
+    ) {
+        val existing = foldersById[id]
+        val next =
+            existing?.copy(
+                name = name,
+                segment = segment,
+                updatedAt = updatedAt,
+                pendingSync = pendingSync,
+                deleted = deleted,
+            ) ?: LibraryFolderEntity(
+                id = id,
+                name = name,
+                segment = segment,
+                createdAt = createdAt,
+                updatedAt = updatedAt,
+                pendingSync = pendingSync,
+                deleted = deleted,
+            )
+        put(next)
+    }
 
-    override suspend fun updateAlbumName(
+    override suspend fun updateFolderName(
         id: String,
         name: String,
         timestamp: Long,
-    ) {
-        albumsById[id]?.let { put(it.copy(name = name, pendingSync = 1, updatedAt = timestamp)) }
-    }
-
-    override suspend fun getAlbumById(id: String): StudioAlbumEntity? = albumsById[id]?.takeUnless { it.deleted }
-
-    override suspend fun existsByIdIncludingDeleted(id: String): Boolean = albumsById.containsKey(id)
-
-    override suspend fun softDeleteById(
-        id: String,
-        timestamp: Long,
-    ) {
-        albumsById[id]?.let {
-            put(it.copy(deleted = true, pendingSync = 1, updatedAt = timestamp))
-        }
-    }
-
-    override suspend fun purgeDeleted(ids: List<String>) {
-        ids.forEach { id ->
-            if (albumsById[id]?.deleted == true) albumsById.remove(id)
-        }
-        publish()
-    }
-
-    override suspend fun claimPending() {
-        albumsById.values
-            .filter { it.pendingSync == 1 }
-            .forEach { put(it.copy(pendingSync = 2)) }
-    }
-
-    override suspend fun getClaimedForSync(): List<StudioAlbumEntity> =
-        if (albumsById.isEmpty()) {
-            claimedForSyncResult
-        } else {
-            albumsById.values.filter { it.pendingSync == 2 }
-        }
-
-    override suspend fun markSynced(ids: List<String>) {
-        ids.forEach { id ->
-            albumsById[id]
-                ?.takeIf { it.pendingSync == 2 }
-                ?.let { put(it.copy(pendingSync = 0)) }
-        }
-    }
-}
-
-class FakeStudioMediaDao : StudioMediaDao {
-    var claimedForSyncResult: List<StudioMediaEntity> = emptyList()
-    val insertMediaCalls = mutableListOf<StudioMediaEntity>()
-
-    val mediaById = LinkedHashMap<String, StudioMediaEntity>()
-    private val mediaFlow = MutableStateFlow<List<StudioMediaEntity>>(emptyList())
-
-    private fun publish() {
-        mediaFlow.value = mediaById.values.toList()
-    }
-
-    private fun put(media: StudioMediaEntity) {
-        mediaById[media.id] = media
-        publish()
-    }
-
-    override fun getAllMedia(): Flow<List<StudioMediaEntity>> =
-        mediaFlow.map { media ->
-            media.filter { !it.deleted }.sortedByDescending { it.createdAt }
-        }
-
-    override suspend fun insertMedia(media: StudioMediaEntity) {
-        insertMediaCalls += media
-        put(media)
+    ): Int {
+        val existing = foldersById[id]?.takeUnless { it.deleted } ?: return 0
+        put(existing.copy(name = name, pendingSync = 1, updatedAt = timestamp))
+        return 1
     }
 
     override suspend fun softDeleteById(
         id: String,
         timestamp: Long,
     ) {
-        mediaById[id]?.let {
+        foldersById[id]?.let {
             put(it.copy(deleted = true, pendingSync = 1, updatedAt = timestamp))
         }
     }
 
     override suspend fun purgeDeleted(ids: List<String>) {
         ids.forEach { id ->
-            if (mediaById[id]?.deleted == true) mediaById.remove(id)
+            if (foldersById[id]?.deleted == true) foldersById.remove(id)
         }
         publish()
     }
 
-    override suspend fun getMediaById(id: String): StudioMediaEntity? = mediaById[id]?.takeUnless { it.deleted }
-
-    override suspend fun updateMediaAlbum(
-        mediaIds: List<String>,
-        albumId: String?,
-        timestamp: Long,
-    ) {
-        mediaIds.forEach { id ->
-            mediaById[id]?.let {
-                put(it.copy(albumId = albumId, pendingSync = 1, updatedAt = timestamp))
-            }
-        }
-    }
-
-    override suspend fun reassignMediaToDefault(
-        albumId: String,
-        timestamp: Long,
-    ) {
-        mediaById.values
-            .filter { it.albumId == albumId }
-            .forEach { put(it.copy(albumId = null, pendingSync = 1, updatedAt = timestamp)) }
-    }
-
-    override suspend fun claimPending() {
-        mediaById.values
-            .filter { it.pendingSync == 1 }
+    override suspend fun claimPendingBySegment(segment: String) {
+        foldersById.values
+            .filter { it.pendingSync == 1 && it.segment == segment }
             .forEach { put(it.copy(pendingSync = 2)) }
     }
 
-    override suspend fun getClaimedForSync(): List<StudioMediaEntity> =
-        if (mediaById.isEmpty()) {
-            claimedForSyncResult
+    override suspend fun getClaimedForSyncBySegment(segment: String): List<LibraryFolderEntity> =
+        if (foldersById.isEmpty()) {
+            claimedForSyncResult.filter { it.segment == segment }
         } else {
-            mediaById.values.filter { it.pendingSync == 2 }
+            foldersById.values.filter { it.pendingSync == 2 && it.segment == segment }
         }
 
     override suspend fun markSynced(ids: List<String>) {
         ids.forEach { id ->
-            mediaById[id]
+            foldersById[id]
                 ?.takeIf { it.pendingSync == 2 }
                 ?.let { put(it.copy(pendingSync = 0)) }
         }
-    }
-
-    override suspend fun getPendingUploads(): List<StudioMediaEntity> =
-        mediaById.values.filter { it.syncStatus == "PENDING_UPLOAD" && !it.deleted }
-
-    override suspend fun getFailedUploads(): List<StudioMediaEntity> = mediaById.values.filter { it.syncStatus == "FAILED" && !it.deleted }
-
-    override suspend fun getUploaded(): List<StudioMediaEntity> = mediaById.values.filter { it.syncStatus == "UPLOADED" && !it.deleted }
-
-    override suspend fun getPendingDeletions(): List<StudioMediaEntity> =
-        mediaById.values.filter { it.deleted && it.syncStatus != "DELETED" }
-
-    override suspend fun markCloudDeleted(id: String) {
-        mediaById[id]?.let { put(it.copy(syncStatus = "DELETED")) }
-    }
-
-    override suspend fun updateStagingUrl(
-        id: String,
-        url: String?,
-    ) {
-        mediaById[id]?.let { put(it.copy(stagingRemoteUrl = url)) }
-    }
-
-    override suspend fun markUploaded(
-        id: String,
-        remoteUrl: String,
-        updatedAt: Long,
-    ) {
-        mediaById[id]?.let {
-            put(
-                it.copy(
-                    remoteUrl = remoteUrl,
-                    stagingRemoteUrl = null,
-                    syncStatus = "UPLOADED",
-                    pendingSync = 1,
-                    updatedAt = updatedAt,
-                ),
-            )
-        }
-    }
-
-    override suspend fun markUploadFailed(
-        id: String,
-        updatedAt: Long,
-    ) {
-        mediaById[id]?.let { put(it.copy(syncStatus = "FAILED", updatedAt = updatedAt)) }
     }
 }
 
@@ -2947,15 +3041,19 @@ class FakeCleanupDao : CleanupDao {
 
     override suspend fun deleteMessageFiles() = record("deleteMessageFiles")
 
-    override suspend fun deleteDocuments() = record("deleteDocuments")
+    override suspend fun deleteLibraryItems() = record("deleteLibraryItems")
+
+    override suspend fun deleteLibraryItemsBySegment(segment: String) = record("deleteLibraryItemsBySegment($segment)")
+
+    override suspend fun deleteLibraryItemsBySourceKind(sourceKind: String) = record("deleteLibraryItemsBySourceKind($sourceKind)")
+
+    override suspend fun deleteLibraryFolders() = record("deleteLibraryFolders")
+
+    override suspend fun deleteLibraryFoldersBySegment(segment: String) = record("deleteLibraryFoldersBySegment($segment)")
 
     override suspend fun deleteVisionAnalysis() = record("deleteVisionAnalysis")
 
     override suspend fun deleteMemories() = record("deleteMemories")
-
-    override suspend fun deleteStudioMedia() = record("deleteStudioMedia")
-
-    override suspend fun deleteStudioAlbums() = record("deleteStudioAlbums")
 
     override suspend fun deleteApiCredentials() = record("deleteApiCredentials")
 
@@ -3075,6 +3173,8 @@ class FakeCacChatBindingDao : CacChatBindingDao() {
 class FakeEnclaveDatabase : EnclaveDatabase() {
     val messageStore = FakeMessageStore()
 
+    val libraryItemStore = FakeLibraryItemStore()
+
     private val fakeChatDao = FakeChatDao()
     private val fakeMessageQueryDao = FakeMessageQueryDao(messageStore)
     private val fakeMessageCommandDao = FakeMessageCommandDao(messageStore)
@@ -3092,13 +3192,15 @@ class FakeEnclaveDatabase : EnclaveDatabase() {
     private val fakeLiveVoiceProviderDao = FakeLiveVoiceProviderDao()
     private val fakeMemoriesDao = FakeMemoriesDao()
     private val fakeMediaProviderDao = FakeMediaProviderDao()
-    private val fakeStudioMediaDao = FakeStudioMediaDao()
-    private val fakeStudioAlbumDao = FakeStudioAlbumDao()
+    private val fakeLibraryFolderDao = FakeLibraryFolderDao()
+    private val fakeLibraryItemDao = FakeLibraryItemDao(libraryItemStore)
+    private val fakeLibraryItemMutationDao = FakeLibraryItemMutationDao(libraryItemStore)
+    private val fakeLibraryItemSyncDao = FakeLibraryItemSyncDao(libraryItemStore)
+    private val fakeArtifactBlockEmbeddingDao = FakeArtifactBlockEmbeddingDao()
     private val fakeMessageFileDao = FakeMessageFileDao()
     private val fakeMessageTranscriptSegmentDao = FakeMessageTranscriptSegmentDao()
     private val fakeSteerSegmentDao = FakeSteerSegmentDao(fakeMessageTranscriptSegmentDao)
     private val fakeCleanupDao = FakeCleanupDao()
-    private val fakeDocumentDao = FakeDocumentDao()
     private val fakeUtilityModelsDao = FakeUtilityModelsDao()
     private val fakeMessageInferenceTelemetryDao = FakeMessageInferenceTelemetryDao()
     private val fakeFirestoreSyncPlaceholderDao = FakeFirestoreSyncPlaceholderDao()
@@ -3143,9 +3245,15 @@ class FakeEnclaveDatabase : EnclaveDatabase() {
 
     override fun mediaProviderDao(): MediaProviderDao = fakeMediaProviderDao
 
-    override fun studioMediaDao(): StudioMediaDao = fakeStudioMediaDao
+    override fun libraryFolderDao(): LibraryFolderDao = fakeLibraryFolderDao
 
-    override fun studioAlbumDao(): StudioAlbumDao = fakeStudioAlbumDao
+    override fun libraryItemDao(): LibraryItemDao = fakeLibraryItemDao
+
+    override fun libraryItemMutationDao(): LibraryItemMutationDao = fakeLibraryItemMutationDao
+
+    override fun libraryItemSyncDao(): LibraryItemSyncDao = fakeLibraryItemSyncDao
+
+    override fun artifactBlockEmbeddingDao(): ArtifactBlockEmbeddingDao = fakeArtifactBlockEmbeddingDao
 
     override fun messageFileDao(): MessageFileDao = fakeMessageFileDao
 
@@ -3154,8 +3262,6 @@ class FakeEnclaveDatabase : EnclaveDatabase() {
     override fun steerSegmentDao(): SteerSegmentDao = fakeSteerSegmentDao
 
     override fun cleanupDao(): CleanupDao = fakeCleanupDao
-
-    override fun documentDao(): DocumentDao = fakeDocumentDao
 
     override fun utilityModelsDao(): UtilityModelsDao = fakeUtilityModelsDao
 

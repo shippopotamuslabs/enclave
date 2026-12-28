@@ -20,12 +20,13 @@ internal class FirestoreSyncDaos private constructor(
     val localModelConfigurationsDao = configSyncDaos.localModelConfigurationsDao
     val defaultModelsDao = configSyncDaos.defaultModelsDao
     val utilityModelsDao = configSyncDaos.utilityModelsDao
-    val studioMediaDao = studioSyncDaos.studioMediaDao
-    val studioAlbumDao = studioSyncDaos.studioAlbumDao
+    val libraryItemDao = studioSyncDaos.libraryItemDao
+    val libraryItemMutationDao = studioSyncDaos.libraryItemMutationDao
+    val libraryItemSyncDao = studioSyncDaos.libraryItemSyncDao
+    val libraryFolderDao = studioSyncDaos.libraryFolderDao
     val messageFileDao = chatSyncDaos.messageFileDao
     val messageVisionAnalysisDao = chatSyncDaos.messageVisionAnalysisDao
     val chatSummaryDao = chatSyncDaos.chatSummaryDao
-    val documentDao = chatSyncDaos.documentDao
     val embeddingDao = chatSyncDaos.embeddingDao
     val firestoreSyncPlaceholderDao = chatSyncDaos.firestoreSyncPlaceholderDao
 

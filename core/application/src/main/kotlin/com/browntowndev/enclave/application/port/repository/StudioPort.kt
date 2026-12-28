@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.application.port.repository
 
 import com.browntowndev.enclave.domain.model.config.MediaCapability
+import com.browntowndev.enclave.domain.model.library.LibraryFolder
 import com.browntowndev.enclave.domain.model.media.GenerationSettings
 import com.browntowndev.enclave.domain.model.media.ImageGenerationProgress
 import com.browntowndev.enclave.domain.model.media.StudioModelOverride
@@ -10,7 +11,7 @@ interface StudioMediaId {
     val value: String
 }
 
-const val DEFAULT_GALLERY_ALBUM_ID = "default"
+const val DEFAULT_GALLERY_ALBUM_ID = LibraryFolder.DEFAULT_MEDIA_FOLDER_ID
 
 data class StudioMediaAsset(
     val id: String,

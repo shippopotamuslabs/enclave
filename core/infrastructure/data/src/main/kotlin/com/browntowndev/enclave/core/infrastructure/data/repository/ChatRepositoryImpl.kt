@@ -4,7 +4,8 @@ import com.browntowndev.enclave.application.port.repository.ChatPort
 import com.browntowndev.enclave.application.port.repository.MessagePersistenceMapper
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatDao
 import com.browntowndev.enclave.core.infrastructure.data.local.CleanupDao
-import com.browntowndev.enclave.core.infrastructure.data.local.DocumentDao
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemDao
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemMutationDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageFileDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageInferenceTelemetryDao
@@ -36,6 +37,7 @@ import com.browntowndev.enclave.domain.model.chat.ThinkingData
 import com.browntowndev.enclave.domain.model.chat.WebSearchSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.PipelineStep
+import com.browntowndev.enclave.domain.model.library.LibraryMimeResolver
 import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.mapLatest
@@ -54,7 +56,8 @@ class ChatRepositoryImpl
         private val messageDao: MessageDao,
         private val messageTranscriptSegmentDao: MessageTranscriptSegmentDao,
         private val webSearchSourceDao: WebSearchSourceDao,
-        private val documentDao: DocumentDao,
+        private val libraryItemDao: LibraryItemDao,
+        private val libraryItemMutationDao: LibraryItemMutationDao,
         private val transactionProvider: com.browntowndev.enclave.application.port.repository.TransactionProviderPort,
         private val cleanupDao: CleanupDao,
         private val messageInferenceTelemetryDao: MessageInferenceTelemetryDao,
@@ -69,7 +72,7 @@ class ChatRepositoryImpl
                 messageDao = messageDao,
                 messageTranscriptSegmentDao = messageTranscriptSegmentDao,
                 webSearchSourceDao = webSearchSourceDao,
-                documentDao = documentDao,
+                libraryItemDao = libraryItemDao,
                 healer = healer,
                 readRepairApplier = readRepairApplier,
                 activeChatTurnSnapshotPort = activeChatTurnSnapshotPort,
@@ -82,7 +85,7 @@ class ChatRepositoryImpl
                 messageDao = messageDao,
                 messageTranscriptSegmentDao = messageTranscriptSegmentDao,
                 webSearchSourceDao = webSearchSourceDao,
-                documentDao = documentDao,
+                libraryItemDao = libraryItemDao,
                 transactionProvider = transactionProvider,
                 messageInferenceTelemetryDao = messageInferenceTelemetryDao,
                 healer = healer,
@@ -250,7 +253,11 @@ class ChatRepositoryImpl
             artifactId: String,
             format: MimeType,
         ) {
-            documentDao.updateTargetFormat(artifactId = artifactId, targetFormat = format)
+            libraryItemMutationDao.updateTargetFormat(
+                itemId = artifactId,
+                targetFormat = format,
+                mimeType = LibraryMimeResolver.mimeTypeForArtifactFormat(format),
+            )
             triggerSync()
         }
 
@@ -261,7 +268,7 @@ class ChatRepositoryImpl
                 val rowsAffected = chatDao.softDeleteById(chatId)
                 require(rowsAffected > 0) { "Chat not found with id: $chatId" }
                 // Soft-delete related generated documents so sync doesn't resurrect them later.
-                documentDao.softDeleteByChatId(chatId)
+                libraryItemMutationDao.softDeleteDocgenByChatId(chatId)
             }
             triggerSync()
         }
@@ -276,7 +283,7 @@ class ChatRepositoryImpl
                 cleanupDao.deleteMessageTranscriptSegments()
                 cleanupDao.deleteChatSummaries()
                 cleanupDao.deleteMessageFiles()
-                cleanupDao.deleteDocuments()
+                cleanupDao.deleteLibraryItemsBySourceKind("DOCGEN")
                 cleanupDao.deleteVisionAnalysis()
                 cleanupDao.deleteWebSearchSources()
                 cleanupDao.deleteEmbeddings()

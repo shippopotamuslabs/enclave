@@ -18,6 +18,7 @@ import com.browntowndev.enclave.core.infrastructure.data.local.InMemoryEnclaveDa
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageDao
 import com.browntowndev.enclave.core.infrastructure.data.local.dao.message.MessageDaoPersist
 import com.browntowndev.enclave.core.infrastructure.data.repository.FakeLocalDataEncryptionService
+import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
@@ -61,7 +62,8 @@ class EmbeddingRegenerationWorkerTest : InMemoryEnclaveDatabaseTest() {
     private val embeddingEngine = FakeEmbeddingEngine()
     private val messageRepository = FakeMessagePort()
     private val memoriesRepository = FakeMemoriesPort()
-    private val documentDao = FakeDocumentDao()
+    private val libraryItemDao = FakeLibraryItemDao()
+    private val artifactBlockEmbeddingDao = FakeArtifactBlockEmbeddingDao()
     private val embeddingDao = FakeEmbeddingDao()
     private val loggingPort = FakeLoggingPort()
     private val telemetryEventPort = FakeTelemetryEventPort()
@@ -258,10 +260,11 @@ class EmbeddingRegenerationWorkerTest : InMemoryEnclaveDatabaseTest() {
                     EmbeddingRegenerationStoreAdapter(
                         messageDao(),
                         database.memoriesDao(),
-                        documentDao,
+                        libraryItemDao,
+                        artifactBlockEmbeddingDao,
                         embeddingDao,
                         messageRepository,
-                        FakeLocalDataEncryptionService(),
+                        SensitivePersistenceSelfHealer(FakeLocalDataEncryptionService(), loggingPort),
                     ),
                     messageRepository,
                     memoriesRepository,
@@ -294,10 +297,11 @@ class EmbeddingRegenerationWorkerTest : InMemoryEnclaveDatabaseTest() {
                     EmbeddingRegenerationStoreAdapter(
                         messageDao(),
                         database.memoriesDao(),
-                        documentDao,
+                        libraryItemDao,
+                        artifactBlockEmbeddingDao,
                         embeddingDao,
                         messageRepository,
-                        FakeLocalDataEncryptionService(),
+                        SensitivePersistenceSelfHealer(FakeLocalDataEncryptionService(), loggingPort),
                     ),
                     messageRepository,
                     memoriesRepository,

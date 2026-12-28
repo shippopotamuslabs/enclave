@@ -56,67 +56,177 @@ class SensitivePersistenceSelfHealer
             value: String?,
             sourceSide: String = ref.boundary.name,
             readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
+        ): String? =
+            decryptForReadWithLegacyFallback(
+                ref = ref,
+                legacyRefs = emptyList(),
+                entityId = entityId,
+                value = value,
+                sourceSide = sourceSide,
+                readRepairs = readRepairs,
+            )
+
+        // Cohesive internal parameter bundle keeps decryption helpers within Detekt parameter limits.
+        private data class DecryptRequest(
+            val ref: SensitiveFieldRef,
+            val legacyRefs: List<SensitiveFieldRef>,
+            val entityId: String,
+            val value: String,
+            val sourceSide: String,
+            val readRepairs: MutableList<SensitiveRoomReadRepair>?,
+        )
+
+        // Public API preserves existing named parameters alongside legacy fallback list.
+        @Suppress("LongParameterList")
+        fun decryptForReadWithLegacyFallback(
+            ref: SensitiveFieldRef,
+            legacyRefs: List<SensitiveFieldRef>,
+            entityId: String,
+            value: String?,
+            sourceSide: String = ref.boundary.name,
+            readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
         ): String? {
             if (value == null) return null
-            if (!localEncryption.isEncrypted(value)) {
-                return decryptPlaintextForRead(
+            val request =
+                DecryptRequest(
                     ref = ref,
+                    legacyRefs = legacyRefs,
                     entityId = entityId,
                     value = value,
                     sourceSide = sourceSide,
                     readRepairs = readRepairs,
                 )
+            if (!localEncryption.isEncrypted(value)) {
+                return decryptPlaintextForRead(request)
             }
-            return decryptStoredValue(ref = ref, entityId = entityId, value = value, sourceSide = sourceSide)
+            return decryptStoredValueWithFallback(request)
         }
 
-        private fun decryptPlaintextForRead(
-            ref: SensitiveFieldRef,
-            entityId: String,
-            value: String,
-            sourceSide: String,
-            readRepairs: MutableList<SensitiveRoomReadRepair>?,
-        ): String? {
-            val repaired = repairString(ref = ref, entityId = entityId, value = value, sourceSide = sourceSide)
+        private fun decryptPlaintextForRead(request: DecryptRequest): String? {
+            val repaired =
+                repairString(
+                    ref = request.ref,
+                    entityId = request.entityId,
+                    value = request.value,
+                    sourceSide = request.sourceSide,
+                )
             // A locked vault must not return stored plaintext. Writers already fail closed via
             // requireEncrypted; reads used to fall through to `return value` on DEFERRED_LOCKED.
             if (repaired.action == SensitiveRepairAction.DEFERRED_LOCKED) {
-                throwVaultLocked()
+                throw SensitivePersistenceLockedException("Vault locked")
             }
             val encrypted = repaired.value
-            if (repaired.action == SensitiveRepairAction.REPAIRED && encrypted != null && ref.boundary == PersistenceBoundary.ROOM) {
-                readRepairs?.add(SensitiveRoomReadRepair(ref = ref, entityId = entityId, encryptedValue = encrypted))
-                return decryptStoredValue(ref = ref, entityId = entityId, value = encrypted, sourceSide = sourceSide)
+            if (repaired.action == SensitiveRepairAction.REPAIRED &&
+                encrypted != null &&
+                request.ref.boundary == PersistenceBoundary.ROOM
+            ) {
+                val markForSync =
+                    !(
+                        request.ref.owner == LibraryLegacyAadRegistry.ITEM_OWNER &&
+                            request.ref.field == "localUri" &&
+                            request.value.isEmpty()
+                    )
+                request.readRepairs?.add(
+                    SensitiveRoomReadRepair(
+                        ref = request.ref,
+                        entityId = request.entityId,
+                        encryptedValue = encrypted,
+                        markForSync = markForSync,
+                    ),
+                )
+                return decryptStoredValueWithFallback(
+                    request.copy(
+                        legacyRefs = emptyList(),
+                        value = encrypted,
+                        readRepairs = null,
+                    ),
+                )
             }
-            return value
+            return request.value
         }
 
-        private fun decryptStoredValue(
+        private sealed interface DecryptAttempt {
+            data class Ok(
+                val value: String,
+            ) : DecryptAttempt
+
+            data class Failed(
+                val error: Exception,
+                val isMalformed: Boolean,
+            ) : DecryptAttempt
+        }
+
+        private fun tryDecryptWithAad(
             ref: SensitiveFieldRef,
             entityId: String,
             value: String,
-            sourceSide: String,
-        ): String? =
+        ): DecryptAttempt =
             try {
                 val aad = AadContext(ref.owner, ref.field, entityId).toBytes()
-                localEncryption.decryptString(value, aad)
+                DecryptAttempt.Ok(localEncryption.decryptString(value, aad))
             } catch (e: IllegalStateException) {
                 throw SensitivePersistenceLockedException("Vault locked").also { it.initCause(e) }
             } catch (e: MalformedEnvelopeException) {
-                val event = SensitiveRepairEvent(ref, SensitiveRepairAction.REJECTED_MALFORMED_ENVELOPE, entityId, sourceSide)
-                logRepair(event)
-                loggingPort.error(TAG, "Malformed envelope for ${ref.owner}.${ref.field}", e)
-                null
+                DecryptAttempt.Failed(e, isMalformed = true)
             } catch (e: Exception) {
-                val event = SensitiveRepairEvent(ref, SensitiveRepairAction.REJECTED_INVALID_CIPHERTEXT, entityId, sourceSide)
-                logRepair(event)
-                loggingPort.error(TAG, "Sensitive persistence decrypt failed for ${ref.owner}.${ref.field}", e)
-                null
+                DecryptAttempt.Failed(e, isMalformed = false)
             }
 
-        fun isEncrypted(value: String?): Boolean = value == null || localEncryption.isEncrypted(value)
+        private fun decryptStoredValueWithFallback(request: DecryptRequest): String? {
+            val primaryAttempt = tryDecryptWithAad(request.ref, request.entityId, request.value)
+            if (primaryAttempt is DecryptAttempt.Ok) return primaryAttempt.value
 
-        private fun throwVaultLocked(): Nothing = throw SensitivePersistenceLockedException("Vault locked")
+            for (legacyRef in request.legacyRefs) {
+                val attempt = tryDecryptWithAad(legacyRef, request.entityId, request.value)
+                if (attempt is DecryptAttempt.Ok) {
+                    if (request.ref.boundary == PersistenceBoundary.ROOM &&
+                        request.readRepairs != null &&
+                        localEncryption.isUnlocked()
+                    ) {
+                        val reEncrypted =
+                            localEncryption.encryptString(
+                                attempt.value,
+                                AadContext(request.ref.owner, request.ref.field, request.entityId).toBytes(),
+                            )
+                        request.readRepairs.add(
+                            SensitiveRoomReadRepair(
+                                ref = request.ref,
+                                entityId = request.entityId,
+                                encryptedValue = reEncrypted,
+                                markForSync = false,
+                            ),
+                        )
+                    }
+                    return attempt.value
+                }
+            }
+
+            val failure = primaryAttempt as DecryptAttempt.Failed
+            if (failure.isMalformed) {
+                val event =
+                    SensitiveRepairEvent(
+                        request.ref,
+                        SensitiveRepairAction.REJECTED_MALFORMED_ENVELOPE,
+                        request.entityId,
+                        request.sourceSide,
+                    )
+                logRepair(event)
+                loggingPort.error(TAG, "Malformed envelope for ${request.ref.owner}.${request.ref.field}", failure.error)
+            } else {
+                val event =
+                    SensitiveRepairEvent(
+                        request.ref,
+                        SensitiveRepairAction.REJECTED_INVALID_CIPHERTEXT,
+                        request.entityId,
+                        request.sourceSide,
+                    )
+                logRepair(event)
+                loggingPort.error(TAG, "Sensitive persistence decrypt failed for ${request.ref.owner}.${request.ref.field}", failure.error)
+            }
+            return null
+        }
+
+        fun isEncrypted(value: String?): Boolean = value == null || localEncryption.isEncrypted(value)
 
         private fun logRepair(event: SensitiveRepairEvent) {
             loggingPort.warning(

@@ -4,10 +4,12 @@ import com.browntowndev.enclave.core.infrastructure.data.FakeEnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.FakeWebSearchSourceDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatEntity
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.WebSearchSourceEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.dao.message.MessageDao
 import com.browntowndev.enclave.core.infrastructure.data.local.messageDao
+import com.browntowndev.enclave.domain.model.artifact.MimeType
 import com.browntowndev.enclave.domain.model.chat.Chat
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -210,5 +212,28 @@ class ChatRepositoryImplTest {
 
             assertEquals(listOf(ChatId("local-1")), stored.map { it.id })
             assertEquals("Local chat", stored.single().name)
+        }
+
+    @Test
+    fun `updateArtifactExportPreference updates targetFormat and mimeType`() =
+        runTest {
+            database.libraryItemDao().insertItem(
+                LibraryItemEntity(
+                    id = "doc-exp-1",
+                    title = "Report",
+                    mimeType = MimeType.PDF.value,
+                    segment = "DOCUMENTS",
+                    sourceKind = "DOCGEN",
+                    targetFormat = MimeType.PDF,
+                    modifiedAt = 100L,
+                    updatedAt = 100L,
+                ),
+            )
+
+            repository.updateArtifactExportPreference("doc-exp-1", MimeType.WORD)
+
+            val updated = database.libraryItemDao().getItemById("doc-exp-1")
+            assertEquals(MimeType.WORD, updated?.targetFormat)
+            assertEquals(MimeType.WORD.value, updated?.mimeType)
         }
 }

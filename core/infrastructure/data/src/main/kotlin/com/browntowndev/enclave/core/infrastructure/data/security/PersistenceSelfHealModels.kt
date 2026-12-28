@@ -51,4 +51,5 @@ data class SensitiveRoomReadRepair(
     val ref: SensitiveFieldRef,
     val entityId: String,
     val encryptedValue: String,
+    val markForSync: Boolean = true,
 )

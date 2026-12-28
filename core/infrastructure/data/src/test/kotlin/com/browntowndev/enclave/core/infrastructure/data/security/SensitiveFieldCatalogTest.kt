@@ -13,6 +13,8 @@ class SensitiveFieldCatalogTest {
 
         assertEquals(setOf("name"), fieldsByOwner.getValue("ChatEntity").toSet())
         assertTrue(fieldsByOwner.getValue("MessageEntity").containsAll(messageSensitiveFields))
+        assertEquals(setOf("name"), fieldsByOwner.getValue("LibraryFolderEntity").toSet())
+        assertTrue(fieldsByOwner.getValue("LibraryItemEntity").containsAll(libraryItemSensitiveFields))
         assertTrue(fieldsByOwner.getValue("DocumentEntity").containsAll(setOf("json", "title", "author")))
         assertEquals(setOf("title", "embeddingSeedText"), fieldsByOwner.getValue("ProfileCorpusConversationEntity").toSet())
         assertEquals(setOf("content"), fieldsByOwner.getValue("ProfileCorpusMessageEntity").toSet())
@@ -67,5 +69,19 @@ class SensitiveFieldCatalogTest {
 
         private val studioMediaSensitiveFields =
             setOf("prompt", "mediaUri", "remoteUrl", "remoteThumbnailUrl", "stagingRemoteUrl")
+
+        private val libraryItemSensitiveFields =
+            setOf(
+                "title",
+                "localUri",
+                "previewUri",
+                "remoteUrl",
+                "remotePreviewUrl",
+                "stagingRemoteUrl",
+                "prompt",
+                "documentJson",
+                "author",
+                "extractedText",
+            )
     }
 }
