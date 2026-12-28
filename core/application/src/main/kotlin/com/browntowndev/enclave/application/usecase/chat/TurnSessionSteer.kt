@@ -8,7 +8,20 @@ import com.browntowndev.enclave.domain.model.chat.SteerPhase
 import com.browntowndev.enclave.domain.model.chat.SteerRowText
 import com.browntowndev.enclave.domain.model.chat.SteerSubmitResult
 import com.browntowndev.enclave.domain.model.chat.TurnPhase
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.withLock
+
+/** Turn end only. A failed write stays pending and does not block the assistant outcome. */
+internal suspend fun TurnSession.handoffPendingSteerOnTurnEnd() {
+    if (fenced) return
+    try {
+        hooks.steering.degradeIfPending()
+    } catch (error: CancellationException) {
+        throw error
+    } catch (_: Exception) {
+        // Row stays pending. The assistant settle still commits.
+    }
+}
 
 /** One pending slot. A second submit is rejected and does not replace the first. */
 suspend fun TurnSession.submitSteer(text: String): SteerSubmitResult =

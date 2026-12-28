@@ -45,7 +45,7 @@ class TurnSessionFactory
         private val messagePort: MessagePort,
         private val extractedUrlTracker: ExtractedUrlTrackerPort,
     ) {
-        /** Memory until the Room slice assigns the durable port. Not a constructor parameter. */
+        /** ENC-1206: memory until the Room slice assigns the durable port. */
         var steerPort: TurnSteerPort = MemoryTurnSteerPort()
 
         fun start(
@@ -82,7 +82,7 @@ class TurnSessionFactory
                         steering =
                             TurnSteering(
                                 steerPort = steerPort,
-                                handoff = MessagePortSteerHandoffWriter(messagePort),
+                                handoff = MessagePortSteerHandoffWriter(messagePort, clock),
                             ),
                     ),
             )
@@ -178,6 +178,7 @@ class TurnSession internal constructor(
             accumulatorManager.toMessagesState().messages.keys.forEach { messageId ->
                 phasesByMessage.putIfAbsent(messageId, TurnPhase.Active(TurnStage.LOADING))
             }
+            hooks.steering.adoptPending(key.assistantMessageId)
             publishLocked()
         }
     }
@@ -249,7 +250,7 @@ class TurnSession internal constructor(
 
     /** Settles every still-active message as cancelled. Other sessions are never touched. */
     suspend fun cancel() {
-        val parityPayload = mutex.withLock { settleActiveLocked(TurnPhaseEvent.Cancel) }
+        val parityPayload = mutex.withLock { handoffPendingSteerOnTurnEnd(); settleActiveLocked(TurnPhaseEvent.Cancel) }
         runParityAfterLock(parityPayload)
     }
 
@@ -318,6 +319,7 @@ class TurnSession internal constructor(
         withContext(NonCancellable) {
             val parityPayload =
                 mutex.withLock {
+                    handoffPendingSteerOnTurnEnd()
                     when (error) {
                         is CancellationException -> settleActiveLocked(TurnPhaseEvent.Cancel)
                         is Throwable -> {
@@ -392,8 +394,6 @@ class TurnSession internal constructor(
      */
     private suspend fun settleTerminalLocked(events: Map<MessageId, TurnPhaseEvent>): List<MessageSnapshot> {
         if (fenced) return emptyList()
-        // A steer still pending at settle is the next turn's plain user message.
-        hooks.steering.degradeIfPending()
         // Extracted flags land on the persisted snapshots even when extraction
         // happened after the accumulator snapshot was taken (legacy parity).
         syncExtractedSourcesLocked()

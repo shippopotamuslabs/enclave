@@ -7,11 +7,7 @@ import com.browntowndev.enclave.domain.model.chat.SteerRow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/**
- * In-process [TurnSteerPort]. The Room store is the production binding.
- * This one is the default for a manually built [TurnSessionFactory] and
- * the reference for the compare-and-set rules.
- */
+/** In-process compare-and-set port. The Room slice replaces this default. */
 class MemoryTurnSteerPort : TurnSteerPort {
     private val mutex = Mutex()
     private val rows = mutableMapOf<SteerId, SteerRow>()

@@ -5,10 +5,7 @@ import com.browntowndev.enclave.domain.model.chat.SteerId
 import com.browntowndev.enclave.domain.model.chat.SteerPhase
 import com.browntowndev.enclave.domain.model.chat.SteerRow
 
-/**
- * Durable steering rows (ENC-1206). [insertPending] and [transition]
- * are compare-and-set: a failed call leaves the stored row unchanged.
- */
+/** Compare-and-set steering rows. A failed call leaves the stored row unchanged. */
 interface TurnSteerPort {
     /** Inserts [row] only when this assistant message has no pending steer. */
     suspend fun insertPending(row: SteerRow): Boolean

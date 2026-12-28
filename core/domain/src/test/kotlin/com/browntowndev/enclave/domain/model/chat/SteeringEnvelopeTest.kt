@@ -18,7 +18,12 @@ class SteeringEnvelopeTest {
     @Test
     fun `row codec round-trips a verbatim that contains newlines and the marker`() {
         val verbatim = "line one\n${SteeringEnvelope.MARKER}\nline two"
-        val encoded = SteerRowText.encode(SteerPhase.PENDING, "chat-1", verbatim)
+        val encoded =
+            SteerRowText.encode(
+                phase = SteerPhase.PENDING,
+                chatId = "chat-1",
+                verbatim = verbatim,
+            )
 
         assertEquals(Triple(SteerPhase.PENDING, "chat-1", verbatim), SteerRowText.decode(encoded))
     }

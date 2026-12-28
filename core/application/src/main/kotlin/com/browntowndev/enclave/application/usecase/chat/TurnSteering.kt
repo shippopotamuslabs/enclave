@@ -34,6 +34,11 @@ internal class TurnSteering(
         ChatMessage(role = Role.USER, content = steer.modelFacingText)
     }
 
+    suspend fun adoptPending(assistantMessageId: MessageId) {
+        if (slot != null) return
+        slot = steerPort.pending().firstOrNull { it.assistantMessageId == assistantMessageId }
+    }
+
     suspend fun submit(
         turnActive: Boolean,
         assistantMessageId: MessageId,
@@ -77,7 +82,6 @@ internal class TurnSteering(
         return SteerPhase.RETRACTED
     }
 
-    /** Appends one consumed steer. A failed write leaves the row pending. */
     suspend fun consumeAtBoundary(transcriptOrdinal: Int): ConsumedSteer? {
         val current = slot ?: return null
         if (current.phase != SteerPhase.PENDING) return null
@@ -95,7 +99,6 @@ internal class TurnSteering(
         return consumedSteer
     }
 
-    /** Pending at settle becomes one plain user message and one handoff. */
     suspend fun degradeIfPending(): DegradedSteerHandoff? {
         val current = slot ?: return null
         val ready = degradeStoredSteer(steerPort, handoff, current) ?: return null
@@ -105,20 +108,23 @@ internal class TurnSteering(
     }
 }
 
-/** Writes the plain user message, then compare-and-sets the row. A failed write stays pending. */
 internal suspend fun degradeStoredSteer(
     steerPort: TurnSteerPort,
     handoff: SteerHandoffWriter,
     row: SteerRow,
 ): DegradedSteerHandoff? {
     if (row.phase != SteerPhase.PENDING) return null
-    handoff.savePlainUserMessage(row.chatId, row.id, row.verbatim)
+    handoff.savePlainUserMessage(
+        chatId = row.chatId,
+        steerId = row.id,
+        verbatim = row.verbatim,
+    )
     val degraded = row.copy(phase = SteerPhase.DEGRADED_TO_NEXT_TURN)
     if (!steerPort.transition(degraded, SteerPhase.PENDING)) return null
     return DegradedSteerHandoff(
         id = degraded.id,
         plainUserText = degraded.verbatim,
-        userMessageId = MessageId(degraded.id.value),
+        userMessageId = degraded.id.toMessageId(),
         sendImmediately = true,
     )
 }

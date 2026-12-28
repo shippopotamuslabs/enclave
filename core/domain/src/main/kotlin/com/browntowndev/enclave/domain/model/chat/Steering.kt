@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.domain.model.chat
 
-/** Durable steer id. The phase moves only by compare-and-set. */
 @JvmInline
 value class SteerId(
     val value: String,
@@ -8,6 +7,8 @@ value class SteerId(
     init {
         require(value.isNotBlank()) { "SteerId cannot be blank" }
     }
+
+    fun toMessageId(): MessageId = MessageId(value)
 }
 
 enum class SteerPhase {
@@ -17,7 +18,6 @@ enum class SteerPhase {
     RETRACTED,
 }
 
-/** One stored steering row. [ordinal] is -1 until a boundary places it. */
 data class SteerRow(
     val id: SteerId,
     val assistantMessageId: MessageId,
@@ -35,11 +35,7 @@ data class ConsumedSteer(
     val transcriptOrdinal: Int,
 )
 
-/**
- * A steer that was still pending when the turn settled. [plainUserText]
- * is the verbatim text with no envelope. [sendImmediately] means the next
- * turn may send it now.
- */
+/** Pending steer at turn end. [plainUserText] has no envelope. */
 data class DegradedSteerHandoff(
     val id: SteerId,
     val plainUserText: String,
@@ -52,7 +48,6 @@ sealed interface SteerSubmitResult {
         val row: SteerRow,
     ) : SteerSubmitResult
 
-    /** The slot already holds a pending steer. The row is that steer, unchanged. */
     data class RejectedOccupied(
         val current: SteerRow,
     ) : SteerSubmitResult
@@ -62,10 +57,7 @@ sealed interface SteerSubmitResult {
     data object RejectedBlank : SteerSubmitResult
 }
 
-/**
- * The one model-facing envelope. No mode field. The user's text is the
- * line after [MARKER], verbatim.
- */
+/** The one model-facing envelope. No mode field. Verbatim text follows [MARKER]. */
 object SteeringEnvelope {
     const val MARKER: String = "[New user message received while you were working]"
 
@@ -76,11 +68,7 @@ object SteeringEnvelope {
 object SteerRowText {
     const val UNPLACED_ORDINAL: Int = -1
 
-    fun encode(
-        phase: SteerPhase,
-        chatId: String,
-        verbatim: String,
-    ): String =
+    fun encode(phase: SteerPhase, chatId: String, verbatim: String): String =
         buildString {
             append(phase.name).append('\n')
             append(chatId.length).append('\n')

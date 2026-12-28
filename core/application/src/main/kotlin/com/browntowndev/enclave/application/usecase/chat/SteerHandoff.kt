@@ -5,10 +5,10 @@ import com.browntowndev.enclave.application.port.repository.SteerHandoffWriter
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
 import com.browntowndev.enclave.domain.model.chat.Message
-import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.chat.SteerId
+import com.browntowndev.enclave.domain.util.Clock
 import javax.inject.Inject
 
 /** Drops a degraded steer. Tests that do not pass a writer use this. */
@@ -25,14 +25,16 @@ class MessagePortSteerHandoffWriter
     @Inject
     constructor(
         private val messagePort: MessagePort,
+        private val clock: Clock,
     ) : SteerHandoffWriter {
         override suspend fun savePlainUserMessage(
             chatId: ChatId,
             steerId: SteerId,
             verbatim: String,
         ) {
-            val id = MessageId(steerId.value)
+            val id = steerId.toMessageId()
             if (messagePort.getMessageById(id) != null) return
+            val now = clock.currentTimeMillis()
             messagePort.saveMessage(
                 Message(
                     id = id,
@@ -40,6 +42,8 @@ class MessagePortSteerHandoffWriter
                     content = Content(text = verbatim),
                     role = Role.USER,
                     messageState = MessageState.COMPLETE,
+                    createdAt = now,
+                    updatedAt = now,
                 ),
             )
         }
