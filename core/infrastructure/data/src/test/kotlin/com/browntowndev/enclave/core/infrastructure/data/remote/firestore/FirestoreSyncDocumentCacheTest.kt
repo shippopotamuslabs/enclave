@@ -12,6 +12,7 @@ import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailur
 import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncListeningUseCase
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncResult
+import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiModelConfigurationsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatDao
@@ -43,6 +44,7 @@ import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.sync.CloudSyncReplayProgress
 import com.google.firebase.firestore.DocumentSnapshot
