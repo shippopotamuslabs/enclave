@@ -20,6 +20,7 @@ import com.browntowndev.enclave.application.usecase.inference.AgentTurnTaintTrac
 import com.browntowndev.enclave.application.usecase.inference.ResolveCompactionSummaryModelUseCase
 import com.browntowndev.enclave.core.infrastructure.inference.appendonly.clearAppendOnlyOnRustCompactionBoundary
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.emitInferenceExecutionOutcome
+import com.browntowndev.enclave.core.infrastructure.inference.telemetry.inferenceFailureErrorType
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
@@ -363,6 +364,7 @@ class RustLoopInferenceService(
                     success = false,
                     severity = TelemetrySeverity.WARNING,
                     errorMessage = event.message,
+                    errorType = inferenceFailureErrorType(failureKind = event.failureKind, cause = event.cause),
                     baseUrl = baseUrl,
                     loggingPort = loggingPort,
                 )

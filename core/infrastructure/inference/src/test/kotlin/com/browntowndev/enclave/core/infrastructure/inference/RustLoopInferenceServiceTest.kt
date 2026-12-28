@@ -12,6 +12,7 @@ import com.browntowndev.enclave.application.port.inference.NoopCommittedInferenc
 import com.browntowndev.enclave.application.port.inference.NoopMonotonicToolActivationPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentPort
+import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.application.port.repository.NoopDeviceEnvironmentRepository
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.usecase.cac.CacCodingToolExecutor
@@ -30,6 +31,7 @@ import com.browntowndev.enclave.core.testing.FakeCacSessionPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
+import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.core.testing.FakeToolSearchResolverPort
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacSessionState
@@ -37,6 +39,7 @@ import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
 import com.browntowndev.enclave.domain.model.cac.CacTodoItem
 import com.browntowndev.enclave.domain.model.cac.CacToolOutcome
 import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.Role
@@ -66,6 +69,7 @@ import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolDisclosureMode
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.domain.model.settings.CacConfig
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.util.JTokkitTokenCounter
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.ProducerScope
@@ -2195,6 +2199,47 @@ class RustLoopInferenceServiceTest {
             assertTrue(sidecarsList[2]!!.contains("Internet status: Online. Search and X tools are now re-enabled."))
         }
 
+    @Test
+    fun `failed loop event emits inference outcome with bounded error type and raw message`() =
+        runTest {
+            // ENC-1186: the dispatcher derives errorType from the failure kind;
+            // the raw event message stays the error message, not a code.
+            val telemetryPort = FakeTelemetryEventPort()
+            val port =
+                CapturingAgentLoopPort { _ ->
+                    send(
+                        AgentLoopEvent.Failed(
+                            message = "raw provider boom",
+                            failureKind = ChatInferenceFailureKind.RATE_LIMITED,
+                        ),
+                    )
+                }
+            val service = createService(agentLoopPort = port, telemetryEventPort = telemetryPort)
+
+            service.sendPrompt(prompt = "hello", options = GenerationOptions(reasoningBudget = 0)).toList()
+
+            val outcome = telemetryPort.emittedInferenceOutcomes.single()
+            assertFalse(outcome.success)
+            assertEquals("raw provider boom", outcome.errorMessage)
+            assertEquals(OperationErrorType.RATE_LIMITED, outcome.errorType)
+        }
+
+    @Test
+    fun `finished loop event emits success inference outcome without error type`() =
+        runTest {
+            // ENC-1186: success outcomes stay byte-identical (no error type).
+            val telemetryPort = FakeTelemetryEventPort()
+            val port = CapturingAgentLoopPort { _ -> send(AgentLoopEvent.Finished) }
+            val service = createService(agentLoopPort = port, telemetryEventPort = telemetryPort)
+
+            service.sendPrompt(prompt = "hello", options = GenerationOptions(reasoningBudget = 0)).toList()
+
+            val outcome = telemetryPort.emittedInferenceOutcomes.single()
+            assertTrue(outcome.success)
+            assertNull(outcome.errorMessage)
+            assertNull(outcome.errorType)
+        }
+
     private fun createService(
         agentLoopPort: AgentLoopPort,
         inner: RustCompatibleInferenceService = RecordingRustCompatibleService(),
@@ -2217,6 +2262,7 @@ class RustLoopInferenceServiceTest {
         compactionSummarizer: CompactionSummarizerPort = CompactionSummarizerPort.Dummy,
         deviceMemoryProbe: DeviceMemoryProbePort = DeviceMemoryProbePort.Permissive,
         cacCodingGateWiring: CacCodingGateWiring = CacCodingGateWiring(),
+        telemetryEventPort: TelemetryEventPort? = null,
     ): RustLoopInferenceService =
         RustLoopInferenceService(
             inner = inner,
@@ -2230,7 +2276,7 @@ class RustLoopInferenceServiceTest {
             resolveCompactionSummaryModel = resolveCompactionSummaryModel,
             committedInferencePrompts = NoopCommittedInferencePromptPort,
             committedInferenceTranscripts = committedInferenceTranscripts,
-            telemetryEventPort = null,
+            telemetryEventPort = telemetryEventPort,
             deviceEnvironmentRepository = deviceEnvironmentRepository,
             monotonicToolActivation = NoopMonotonicToolActivationPort,
             outboundToolConfirmationPort = DenyOutboundToolConfirmationPort,
