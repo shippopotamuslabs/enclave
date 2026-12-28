@@ -6,6 +6,7 @@ import com.browntowndev.enclave.domain.model.chat.MessageSnapshot
 import com.browntowndev.enclave.domain.model.chat.DegradedSteerHandoff
 import com.browntowndev.enclave.domain.model.chat.SteerId
 import com.browntowndev.enclave.domain.model.chat.SteerPhase
+import com.browntowndev.enclave.domain.model.chat.SteerRow
 import com.browntowndev.enclave.domain.model.chat.SteerRowText
 import com.browntowndev.enclave.domain.model.chat.SteerSubmitResult
 import com.browntowndev.enclave.domain.model.chat.TurnPhase
@@ -43,10 +44,13 @@ suspend fun TurnSession.submitSteer(text: String): SteerSubmitResult =
 /** Retract is allowed only while the steer is pending. Otherwise the phase is unchanged. */
 suspend fun TurnSession.retractSteer(id: SteerId): SteerPhase? = mutex.withLock { hooks.steering.retract(id) }
 
+suspend fun TurnSession.pendingSteer(): SteerRow? = mutex.withLock { hooks.steering.pendingRow() }
+
 /** Consumes the pending steer once. The assistant prefix is not edited. */
-suspend fun TurnSession.consumePendingAtBoundary(): ConsumedSteer? =
+suspend fun TurnSession.consumePendingAtBoundary(expectedId: SteerId? = null): ConsumedSteer? =
     mutex.withLock {
         if (fenced) return null
+        if (expectedId != null && hooks.steering.pendingRow()?.id != expectedId) return null
         val prefix =
             projector
                 .projectAll()

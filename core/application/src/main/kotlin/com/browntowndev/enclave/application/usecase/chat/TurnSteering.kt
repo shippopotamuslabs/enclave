@@ -33,6 +33,8 @@ internal class TurnSteering(
         ChatMessage(role = Role.USER, content = steer.modelFacingText)
     }
 
+    fun pendingRow(): SteerRow? = slot?.takeIf { it.phase == SteerPhase.PENDING }
+
     suspend fun adoptPending(assistantMessageId: MessageId) {
         if (slot != null) return
         slot = steerPort.pending().firstOrNull { it.assistantMessageId == assistantMessageId }
