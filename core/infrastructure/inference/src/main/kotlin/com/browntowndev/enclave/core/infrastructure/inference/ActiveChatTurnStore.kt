@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.browntowndev.enclave.domain.model.chat.AccumulatedMessages
+import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageSnapshot
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnSnapshotPort
@@ -74,8 +75,9 @@ class ActiveChatTurnStore
                 }
                 // ENC-1214: publish is a whole-value replace. TurnSession
                 // is the sole live publisher and projectAll() already
-                // carries every message, so the store decides nothing.
-                entry.flow.update { snapshot }
+                // carries every message, so no field merge happens here.
+                val guarded = preserveTerminalMessages(key, entry.flow.value, snapshot)
+                entry.flow.update { guarded }
                 if (entry.flow.value.isTerminalSnapshot()) {
                     cleanup.scheduleTerminalCleanup(key, entry)
                 } else {
@@ -245,6 +247,29 @@ class ActiveChatTurnStore
             assistantMessageId: com.browntowndev.enclave.domain.model.chat.MessageId,
         ): Boolean =
             snapshot?.messages?.get(assistantMessageId)?.messageState?.isTerminal == true
+
+        // ENC-1214 guard: a terminal message never regresses to a live
+        // snapshot and never vanishes from a partial publish (council
+        // siblings keep publishing whole-value snapshots while one
+        // settles). Returns the incoming instance untouched when no
+        // terminal message needs preserving.
+        private fun preserveTerminalMessages(
+            key: ActiveChatTurnKey,
+            current: AccumulatedMessages?,
+            incoming: AccumulatedMessages,
+        ): AccumulatedMessages {
+            var preserved: MutableMap<MessageId, MessageSnapshot>? = null
+            current?.messages?.forEach { (id, existing) ->
+                if (!existing.messageState.isTerminal) return@forEach
+                val next = incoming.messages[id]
+                if (next == null || !next.messageState.isTerminal) {
+                    val target = preserved ?: incoming.messages.toMutableMap().also { preserved = it }
+                    target[id] = existing
+                    logDrop("publish", key, id)
+                }
+            }
+            return preserved?.let { incoming.copy(messages = it) } ?: incoming
+        }
 
         private fun logDrop(
             op: String,

@@ -71,6 +71,67 @@ class ActiveChatTurnStorePublishTest {
         }
 
     @Test
+    fun `publish never regresses a terminal message while siblings stay live`() =
+        runTest {
+            val store = ActiveChatTurnStore(FakeLoggingPort())
+            val terminalA =
+                snapshot(
+                    id = MessageId("A"),
+                    content = "final A",
+                    isComplete = true,
+                    messageState = MessageState.COMPLETE,
+                )
+            val liveB = snapshot(id = MessageId("B"), content = "B")
+            val lateA = snapshot(id = MessageId("A"), content = "late A")
+            val updatedB = snapshot(id = MessageId("B"), content = "B plus")
+
+            store.publish(
+                key,
+                AccumulatedMessages(
+                    messages = mapOf(MessageId("A") to terminalA, MessageId("B") to liveB),
+                ),
+            )
+            store.publish(
+                key,
+                AccumulatedMessages(
+                    messages = mapOf(MessageId("A") to lateA, MessageId("B") to updatedB),
+                ),
+            )
+
+            assertSame(terminalA, store.snapshotValue(key)?.messages?.get(MessageId("A")))
+            assertSame(updatedB, store.snapshotValue(key)?.messages?.get(MessageId("B")))
+        }
+
+    @Test
+    fun `publish never drops a terminal message absent from incoming`() =
+        runTest {
+            val store = ActiveChatTurnStore(FakeLoggingPort())
+            val terminalA =
+                snapshot(
+                    id = MessageId("A"),
+                    content = "final A",
+                    isComplete = true,
+                    messageState = MessageState.COMPLETE,
+                )
+            val updatedB = snapshot(id = MessageId("B"), content = "B plus")
+
+            store.publish(
+                key,
+                AccumulatedMessages(
+                    messages =
+                        mapOf(
+                            MessageId("A") to terminalA,
+                            MessageId("B") to snapshot(id = MessageId("B"), content = "B"),
+                        ),
+                ),
+            )
+            store.publish(key, AccumulatedMessages(messages = mapOf(MessageId("B") to updatedB)))
+
+            assertSame(terminalA, store.snapshotValue(key)?.messages?.get(MessageId("A")))
+            assertSame(updatedB, store.snapshotValue(key)?.messages?.get(MessageId("B")))
+        }
+
+    @Test
     fun `live publish with new transcript replaces prior snapshot`() =
         runTest {
             val store = ActiveChatTurnStore(FakeLoggingPort())
