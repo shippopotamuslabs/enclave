@@ -125,7 +125,7 @@ class ConversationManagerImplRegressionTest {
         manager.cancelProcess()
 
         assertEquals(1, activeConversationPort.cancelProcessCount)
-        assertTrue(manager.isCurrentGenerationCancelled)
+        assertTrue(manager.isCurrentGenerationCancelled())
         assertEquals(1, manager.cancellationEpoch.get())
     }
 

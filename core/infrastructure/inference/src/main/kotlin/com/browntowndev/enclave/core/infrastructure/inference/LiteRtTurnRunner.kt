@@ -133,10 +133,11 @@ internal class LiteRtTurnRunner(
         var stripImages = false
         var steering = true
         while (steering) {
-            val resumed = if (!collectUntilSteer(session, conversation, nextPrompt, turn, stripImages)) {
+            val epochAtHandoff = collectUntilSteer(session, conversation, nextPrompt, turn, stripImages)
+            val resumed = if (epochAtHandoff == null) {
                 null
             } else {
-                session.resume(turn, prompt)
+                session.resume(turn, prompt, epochAtHandoff)
             }
             nextPrompt = resumed?.envelope ?: nextPrompt
             conversation = resumed?.conversation ?: conversation
@@ -149,13 +150,18 @@ internal class LiteRtTurnRunner(
         scope.send(InferenceEvent.Finished(targetModelType))
     }
 
+    /**
+     * Returns the cancellation epoch snapshot at the steer handoff, or null
+     * when the turn finished without a steer. Resume re-checks the epoch at
+     * its own checkpoints (ENC-1243 review F1).
+     */
     private suspend fun collectUntilSteer(
         session: LiteRtSteerSession,
         conversation: OnDeviceConversationPort,
         prompt: String,
         turn: LiteRtOpenTurn,
         stripImages: Boolean,
-    ): Boolean {
+    ): Int? {
         var steerStop = false
         val options = if (!stripImages) turn.options else turn.options.copy(imageUris = emptyList())
         return try {
@@ -168,19 +174,34 @@ internal class LiteRtTurnRunner(
                 steerStop = true
                 throw LiteRtSteerInterrupt()
             }
-            flushed(turn, resume = false)
+            flushRemainingBuffer(turn.scope, turn.state, turn.targetModelType)
+            null
         } catch (_: LiteRtSteerInterrupt) {
-            flushed(turn, resume = true)
+            steerHandoff(turn, originalCancellation = null)
         } catch (cancelled: CancellationException) {
             if (!steerStop) throw cancelled
-            flushed(turn, resume = true)
+            steerHandoff(turn, originalCancellation = cancelled)
         }
     }
 
-    private suspend fun flushed(turn: LiteRtOpenTurn, resume: Boolean): Boolean {
+    private suspend fun steerHandoff(turn: LiteRtOpenTurn, originalCancellation: CancellationException?): Int {
         flushRemainingBuffer(turn.scope, turn.state, turn.targetModelType)
-        if (resume) turn.state.isThinking = false
-        return resume
+        turn.state.isThinking = false
+        // ENC-1243: a user stop latched on the manager must abort the steer
+        // handoff, not resume it. The steer's own port cancel never latches
+        // the manager, and resume must not reach getConversation past the
+        // stop, where preparing the conversation would clear the latch.
+        // The steer stays pending because resume never consumed it. On the
+        // CancellationException path the original exception is rethrown; the
+        // synthetic one covers the LiteRtSteerInterrupt path, which has none.
+        if (conversationManager.isCurrentGenerationCancelled()) {
+            throw originalCancellation
+                ?: CancellationException("LiteRT steer handoff aborted: user stop cancelled the generation")
+        }
+        // Snapshot taken inside this generation's handoff (review F3): only a
+        // manager cancelProcess after this point changes it, and it survives
+        // the latch clear in prepareForGetConversation during resume.
+        return conversationManager.currentCancellationEpoch
     }
 
     internal suspend fun resetLiteRtEngineForRetry() {

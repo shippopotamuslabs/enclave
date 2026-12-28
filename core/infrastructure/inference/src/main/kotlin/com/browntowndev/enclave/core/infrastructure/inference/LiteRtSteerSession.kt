@@ -74,10 +74,10 @@ internal class LiteRtSteerSession(
         return true
     }
 
-    suspend fun resume(turn: LiteRtOpenTurn, originalPrompt: String): SteeredSend? {
+    suspend fun resume(turn: LiteRtOpenTurn, originalPrompt: String, epochAtHandoff: Int): SteeredSend? {
         val pending = peek(turn.options) ?: return null
         turn.scope.send(InferenceEvent.AnswerStreamBoundary(turn.targetModelType))
-        val partial = slicePartial(turn.state)
+        val partial = sliceSince(turn.state.accumulatedText, textMark)
         // ENC-1245: the amended original turn carries the turn's image URIs so the recreated
         // preface still shows the photo; the envelope send itself stays image-free (ENC-1209).
         // Text-only turns encode "null" metadata, byte-identical to plain text rows.
@@ -100,9 +100,12 @@ internal class LiteRtSteerSession(
         // which close drops; carry this slice's turns on the closing assistant row.
         // Always close the slice with an assistant row before the envelope, even when no
         // visible text landed (ENC-1241); a thought-only slice keeps its thought text there.
-        val closingContent = partial.ifEmpty { sliceThought(turn.state) }
+        val closingContent = partial.ifEmpty { sliceSince(turn.state.accumulatedThought, thoughtMark) }
         var settledTurns = nativeToolTurnsProvider.completedNativeToolTurns()
         var preface = base + closingRow(closingContent, sliceTurnsOf(settledTurns))
+        // ENC-1243 review F1: abort before recreate if a user stop landed
+        // after the handoff snapshot (e.g. during the boundary send above).
+        abortResumeIfUserStopped(epochAtHandoff)
         var recreated: OnDeviceConversationPort
         while (true) {
             recreated =
@@ -126,6 +129,12 @@ internal class LiteRtSteerSession(
             settledTurns = nowTurns
             preface = base + closingRow(closingContent, sliceTurnsOf(settledTurns))
         }
+        // ENC-1243 review F1: prepareForGetConversation cleared the latch
+        // during recreate, so a user stop landing anywhere in the recreate
+        // suspends is visible here only through the epoch (or a latch set
+        // after the prepare). Abort before consume: the steer stays pending
+        // and no envelope is sent on the recreated conversation.
+        abortResumeIfUserStopped(epochAtHandoff)
         val envelope = SteeringEnvelope.modelFacing(pending.verbatim)
         // ENC-1242/1247: setHistory above already committed the preface to the engine
         // cache, so committed and the marks advance exactly as on a consume hit,
@@ -164,9 +173,13 @@ internal class LiteRtSteerSession(
             metadataJson = ConversationHistoryHandler.nativeToolTurnsMetadataJson(turns),
         )
 
-    private fun slicePartial(state: LiteRtTurnState): String = sliceSince(state.accumulatedText, textMark)
-
-    private fun sliceThought(state: LiteRtTurnState): String = sliceSince(state.accumulatedThought, thoughtMark)
+    private fun abortResumeIfUserStopped(epochAtHandoff: Int) {
+        if (conversationManager.currentCancellationEpoch != epochAtHandoff ||
+            conversationManager.isCurrentGenerationCancelled()
+        ) {
+            throw CancellationException("LiteRT steer resume aborted: user stop cancelled the generation")
+        }
+    }
 
     private fun sliceSince(builder: StringBuilder, mark: Int): String {
         val text = builder.toString()

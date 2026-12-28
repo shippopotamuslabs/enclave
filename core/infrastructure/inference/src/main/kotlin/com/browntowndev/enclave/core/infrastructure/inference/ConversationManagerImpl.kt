@@ -323,9 +323,10 @@ class ConversationManagerImpl
                 cache.history = value
             }
 
-        @VisibleForTesting
-        internal val isCurrentGenerationCancelled
-            get() = cancellationGate.isCurrentGenerationCancelled
+        override fun isCurrentGenerationCancelled(): Boolean = cancellationGate.isCurrentGenerationCancelled
+
+        override val currentCancellationEpoch: Int
+            get() = cancellationGate.cancellationEpoch.get()
 
         @VisibleForTesting
         internal val cancellationEpoch

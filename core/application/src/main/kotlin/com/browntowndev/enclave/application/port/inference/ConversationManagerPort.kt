@@ -69,6 +69,23 @@ interface ConversationManagerPort {
     fun endGenerationRequest(requestId: Int)
 
     /**
+     * True while cancellation is latched for the in-flight generation request.
+     * A user stop latches it via [cancelProcess] or [cancelCurrentGeneration];
+     * the owning [endGenerationRequest] also latches it when a generation
+     * completes. A steer's own cancel on the conversation port does not latch
+     * this. The latch clears when a new request begins or a conversation is
+     * prepared via [getConversation].
+     */
+    fun isCurrentGenerationCancelled(): Boolean
+
+    /**
+     * Monotonic counter bumped only by [cancelProcess]. Unlike the latch it
+     * survives the clear in [getConversation] preparation, so a snapshot taken
+     * inside one generation can detect a user stop that landed afterwards.
+     */
+    val currentCancellationEpoch: Int
+
+    /**
      * Cancels the current ongoing generation.
      * This signals the underlying tool executor to abort any ongoing or pending tool calls
      * to safely interrupt the native engine.
