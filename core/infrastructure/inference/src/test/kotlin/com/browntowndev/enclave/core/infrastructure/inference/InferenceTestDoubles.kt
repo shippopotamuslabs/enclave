@@ -78,9 +78,6 @@ open class FakeProvidedMediaClient :
         endpointsPort =
             com.browntowndev.enclave.application.port.inference
                 .ProvidedEndpointsPort { "https://functions.test/$it" },
-        loggingPort =
-            com.browntowndev.enclave.core.testing
-                .FakeLoggingPort(),
         okHttpClient = OkHttpClient(),
         entitlementPort = com.browntowndev.enclave.core.testing.FakeEntitlementPort(),
     ) {

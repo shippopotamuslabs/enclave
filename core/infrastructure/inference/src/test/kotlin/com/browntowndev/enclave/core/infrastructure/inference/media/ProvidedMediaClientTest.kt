@@ -3,7 +3,6 @@ package com.browntowndev.enclave.core.infrastructure.inference.media
 import com.browntowndev.enclave.application.port.inference.ProvidedEndpointsPort
 import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.buildJsonObject
@@ -38,7 +37,6 @@ class ProvidedMediaClientTest {
         return ProvidedMediaClient(
             tokenPort = ProvidedInferenceTokenPort { "token" },
             endpointsPort = ProvidedEndpointsPort { "https://functions.test/$it" },
-            loggingPort = FakeLoggingPort(),
             okHttpClient = okHttp,
             entitlementPort = entitlementPort,
         )

@@ -6,7 +6,6 @@ import com.browntowndev.enclave.core.infrastructure.inference.titlegen.TitleGenA
 import com.browntowndev.enclave.core.infrastructure.inference.titlegen.TitleGenerationInputs
 import com.browntowndev.enclave.core.infrastructure.inference.titlegen.createSession
 import com.browntowndev.enclave.core.infrastructure.inference.titlegen.runTitleGeneration
-import com.browntowndev.enclave.core.logging.LocalLoggingPort
 import java.io.File
 
 internal data class UtilityOnnxExecutionOutcome(
@@ -39,7 +38,6 @@ internal class DirectUtilityOnnxExecutor {
             try {
                 val config = configCache.getOrPut(request.configJson) { TitleGenAssetConfig.parse(request.configJson) }
                 val tokenizer = getTokenizerLocked(request.tokenizerPath)
-                val collector = CollectingLocalLoggingPort()
                 val environment = OrtEnvironment.getEnvironment()
                 val session = createSession(environment = environment, modelPath = request.graphPath)
                 val generation =
@@ -52,7 +50,6 @@ internal class DirectUtilityOnnxExecutor {
                                     config = config,
                                 ),
                             userMessage = request.userMessage,
-                            loggingPort = collector,
                             isCancelled = isCancelled,
                         )
                     } finally {
@@ -60,12 +57,11 @@ internal class DirectUtilityOnnxExecutor {
                     }
                 val text = if (isCancelled()) null else generation.rawDecode
                 val warning =
-                    collector.joinedWarnings()
-                        ?: if (!isCancelled() && generation.rawDecode.isNullOrBlank() && generation.failureDetail != null) {
-                            "Utility ONNX ${generation.failureStage ?: "run"}: ${generation.failureDetail}"
-                        } else {
-                            null
-                        }
+                    if (!isCancelled() && generation.failureDetail != null) {
+                        "Utility ONNX ${generation.failureStage ?: "run"}: ${generation.failureDetail}"
+                    } else {
+                        null
+                    }
                 UtilityOnnxExecutionOutcome(text = text, warning = warning)
             } catch (e: LinkageError) {
                 UtilityOnnxExecutionOutcome(
@@ -95,35 +91,4 @@ internal class DirectUtilityOnnxExecutor {
         }
     }
 
-    private class CollectingLocalLoggingPort : LocalLoggingPort {
-        private val warnings = mutableListOf<String>()
-
-        override fun debug(
-            tag: String,
-            message: String,
-        ) = Unit
-
-        override fun info(
-            tag: String,
-            message: String,
-        ) = Unit
-
-        override fun warning(
-            tag: String,
-            message: String,
-        ) {
-            warnings += "[$tag] $message"
-        }
-
-        override fun error(
-            tag: String,
-            message: String,
-            throwable: Throwable?,
-        ) {
-            val detail = throwable?.let { " (${it.javaClass.simpleName}: ${it.message})" }.orEmpty()
-            warnings += "[$tag] $message$detail"
-        }
-
-        fun joinedWarnings(): String? = warnings.takeIf { it.isNotEmpty() }?.joinToString(separator = "; ")
-    }
 }

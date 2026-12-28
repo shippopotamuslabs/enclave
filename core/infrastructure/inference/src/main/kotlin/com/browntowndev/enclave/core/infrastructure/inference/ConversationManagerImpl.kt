@@ -3,6 +3,7 @@ package com.browntowndev.enclave.core.infrastructure.inference
 import androidx.annotation.VisibleForTesting
 import com.browntowndev.enclave.application.port.download.ExternalFilesDirectoryPort
 import com.browntowndev.enclave.application.port.download.ModelFileIntegrityVerifierPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.download.DownloadedModelPath
 import com.browntowndev.enclave.application.port.inference.AgentPolicyPort
 import com.browntowndev.enclave.application.port.inference.ConversationManagerPort
@@ -36,8 +37,6 @@ import com.browntowndev.enclave.core.infrastructure.inference.conversation.Memor
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.NativeToolTurnRecorder
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.NoopAgentPolicyPort
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.resolveModelPath
-import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
@@ -65,7 +64,6 @@ class ConversationManagerImpl
         private val externalFilesDirectory: ExternalFilesDirectoryPort,
         private val localModelRepository: LocalModelPort,
         private val activeModelProvider: ActiveModelProviderPort,
-        private val loggingPort: LoggingPort,
         private val toolExecutor: ToolExecutorPort,
         private val embeddingEnginePort: EmbeddingEnginePort,
         private val toolArgumentsCodecPort: ToolArgumentsCodecPort,
@@ -99,7 +97,6 @@ class ConversationManagerImpl
             LiteRtConversationFactory(
                 externalFilesDirectory = externalFilesDirectory,
                 cache = cache,
-                loggingPort = loggingPort,
                 memoryDiagnostics = memoryDiagnostics,
             ) { modelPath, backend, visionBackend, contextWindow, cacheDir ->
                 engineCreatorHolder.create(
@@ -122,7 +119,6 @@ class ConversationManagerImpl
             LiteRtToolCallLoop(
                 cache = cache,
                 toolExecutor = toolExecutor,
-                loggingPort = loggingPort,
                 agentPolicyPort = agentPolicyPort,
                 cancellationGate = cancellationGate,
                 searchToolsHostCoordinator = searchToolsHostCoordinator,
@@ -135,7 +131,6 @@ class ConversationManagerImpl
                 factory = factory,
                 toolLoop = toolLoop,
                 cancellationGate = cancellationGate,
-                loggingPort = loggingPort,
                 memoryDiagnostics = memoryDiagnostics,
                 imageToPngBytes = imageToPngBytes,
                 toolArgumentsCodecPort = toolArgumentsCodecPort,
@@ -226,7 +221,6 @@ class ConversationManagerImpl
                 ConversationHistoryHandler.applyHistoryUpdate(
                     cache = cache,
                     messages = messages,
-                    loggingPort = loggingPort,
                     closeConversation = { factory.closeConversation() },
                 )
             }

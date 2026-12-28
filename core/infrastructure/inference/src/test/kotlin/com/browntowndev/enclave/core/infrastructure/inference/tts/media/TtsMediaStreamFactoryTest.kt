@@ -1,10 +1,8 @@
 package com.browntowndev.enclave.core.infrastructure.inference.tts.media
 
-import com.browntowndev.enclave.core.infrastructure.inference.AndroidLoggingAdapter
 import com.browntowndev.enclave.core.infrastructure.inference.tts.relay.RelaySocketFactory
 import com.browntowndev.enclave.core.infrastructure.inference.tts.relay.RelayTtsClient
 import com.browntowndev.enclave.core.infrastructure.inference.tts.relay.StubRelaySocket
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeProvidedInferenceTokenPort
 import com.browntowndev.enclave.domain.model.config.TtsCredential
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
@@ -14,18 +12,15 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
 class TtsMediaStreamFactoryTest {
-    private val logger = AndroidLoggingAdapter()
     private lateinit var factory: TtsMediaStreamFactory
 
     @BeforeEach
     fun setUp() {
         factory =
             TtsMediaStreamFactory(
-                logger = logger,
                 relayTtsClient =
                     RelayTtsClient(
                         tokenPort = FakeProvidedInferenceTokenPort(),
-                        logger = FakeLoggingPort(),
                         socketFactory =
                             RelaySocketFactory { _, listener ->
                                 StubRelaySocket().also { it.listener = listener }

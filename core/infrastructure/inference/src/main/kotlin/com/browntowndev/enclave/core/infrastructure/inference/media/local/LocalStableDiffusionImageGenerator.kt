@@ -4,7 +4,7 @@ import android.app.ActivityManager
 import android.content.Context
 import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.application.telemetry.emitFailureOutcomeSafely
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.telemetry.CorrelationId
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.media.ImageGenerationProgress
@@ -60,7 +60,6 @@ open class LocalStableDiffusionImageGenerator
         private val nativeRuntime: NativeLocalImageGenRuntime,
         private val inferenceLockManager: InferenceLockManager,
         private val studioRepository: StudioPort,
-        private val loggingPort: LoggingPort,
         private val telemetry: Telemetry,
         private val qnnModelDirectoryPort: QnnModelDirectoryPort,
         private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
@@ -270,7 +269,7 @@ open class LocalStableDiffusionImageGenerator
             // the effective negative prompt and CFG are app-side
             // values and safe to log; the user's prompt text is
             // not logged in a zero-knowledge app, only its length.
-            loggingPort.info(
+            DebugLog.i(
                 TAG,
                 "Local generation request: model=${target.modelId} backend=${target.selectedBackend} " +
                     "promptLength=${prompt.length} negative=\"${nativeRequest.negativePrompt}\" " +
@@ -302,7 +301,7 @@ open class LocalStableDiffusionImageGenerator
                     val result = engine.generate(nativeRequest).getOrThrow()
                     val elapsed = System.currentTimeMillis() - started
                     if (elapsed > SLOW_GENERATION_WARNING_MS) {
-                        loggingPort.warning(
+                        DebugLog.w(
                             TAG,
                             "Local generation exceeded ${SLOW_GENERATION_WARNING_MS}ms (elapsed=$elapsed)",
                         )
@@ -348,7 +347,7 @@ open class LocalStableDiffusionImageGenerator
                     // generation failures, so an engine-init failure logs
                     // locally and emits a bounded outcome once here (ENC-946, ENC-1288).
                     if (cause is LocalImageGenerationError.EngineUnavailable) {
-                        loggingPort.error(
+                        DebugLog.e(
                             TAG,
                             "Local image engine failed to initialize for model ${cause.modelId} on " +
                                 "${cause.backend} (Ref: ${cause.correlationId}): ${cause.detail}",
@@ -361,7 +360,7 @@ open class LocalStableDiffusionImageGenerator
                             timestampMs = System.currentTimeMillis(),
                             correlationId = cause.correlationId.takeIf { it.isNotBlank() }?.let(::CorrelationId),
                             onFailure = { emitFailure ->
-                                loggingPort.warning(
+                                DebugLog.w(
                                     TAG,
                                     "Failed to emit local image engine init outcome: ${emitFailure::class.simpleName}",
                                 )

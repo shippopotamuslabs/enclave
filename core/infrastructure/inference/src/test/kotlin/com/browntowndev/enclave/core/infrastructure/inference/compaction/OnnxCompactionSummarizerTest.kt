@@ -4,7 +4,6 @@ import com.browntowndev.enclave.core.infrastructure.inference.FakeUtilityModelFi
 import com.browntowndev.enclave.core.infrastructure.inference.utilityonnx.FakeUtilityModelAssets
 import com.browntowndev.enclave.core.infrastructure.inference.utilityonnx.InProcessUtilityOnnxBackend
 import com.browntowndev.enclave.core.infrastructure.inference.utilityonnx.UtilityOnnxLoadCoordinator
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.DownloadedModelPath
 import kotlinx.coroutines.test.runTest
@@ -19,7 +18,6 @@ class OnnxCompactionSummarizerTest {
     @BeforeEach
     fun setUp() {
         utilityModelFilePort = FakeUtilityModelFilePort()
-        val loggingPort = FakeLoggingPort()
         summarizer =
             OnnxCompactionSummarizer(
                 assets =
@@ -29,8 +27,7 @@ class OnnxCompactionSummarizerTest {
                     ),
                 utilityModelFilePort = utilityModelFilePort,
                 loadCoordinator = UtilityOnnxLoadCoordinator(),
-                backend = InProcessUtilityOnnxBackend(loggingPort, "OnnxCompactionSum"),
-                loggingPort = loggingPort,
+                backend = InProcessUtilityOnnxBackend("OnnxCompactionSum"),
             )
     }
 

@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference.conversation
 
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
@@ -15,7 +15,6 @@ internal class ConversationResourceManager(
     private val cache: ConversationSignatureCache,
     private val factory: LiteRtConversationFactory,
     private val cancellationGate: ConversationCancellationGate,
-    private val loggingPort: LoggingPort,
     private val memoryDiagnostics: MemoryDiagnostics,
 ) {
     companion object {
@@ -41,7 +40,7 @@ internal suspend fun handleResourceRecreation(
         engineChanged -> {
             ensureRequestActive(requestId, requestCancellationEpoch, "Cancelled before engine creation")
             onLoadingStarted()
-            loggingPort.debug(
+            DebugLog.d(
                 TAG,
                 "Recreating LiteRT engine for modelType=$modelType, modelPath=$modelPath " +
                     "memory=${memoryDiagnostics.snapshot()}",
@@ -50,7 +49,7 @@ internal suspend fun handleResourceRecreation(
             cache.clearTransientToolResults()
         }
         conversationChanged -> {
-            loggingPort.debug(
+            DebugLog.d(
                 TAG,
                 "Recreating LiteRT conversation for modelType=$modelType, configId=$configId, " +
                     "thinkingEnabled=$resolvedThinkingEnabled, hasTransientToolResults=${cache.hasTransientToolResults} " +
@@ -60,7 +59,7 @@ internal suspend fun handleResourceRecreation(
             cache.clearTransientToolResults()
         }
         else -> {
-            loggingPort.debug(
+            DebugLog.d(
                 TAG,
                 "Reusing LiteRT conversation for modelType=$modelType, configId=$configId, " +
                     "thinkingEnabled=$resolvedThinkingEnabled memory=${memoryDiagnostics.snapshot()}",
@@ -79,7 +78,7 @@ internal suspend fun handleResourceRecreation(
         !cancellationGate.isRequestActive(requestId) ||
         cancellationGate.cancellationEpoch.get() != requestCancellationEpoch
     ) {
-        loggingPort.warning(
+        DebugLog.w(
             TAG,
             "getConversation cancelled after engine initialization - closing engine before returning",
         )
@@ -121,13 +120,13 @@ internal suspend fun ensureConversationExists(
 
     ensureRequestActive(requestId, requestCancellationEpoch, "Cancelled during conversation setup")
 
-    loggingPort.debug(
+    DebugLog.d(
         TAG,
         "Creating LiteRT conversation for modelType=$modelType historySize=${cache.history.size} " +
             "hasSearchTool=${desiredSignature.hasSearchTool} memoryBeforeCreate=${memoryDiagnostics.snapshot()}",
     )
     cache.conversation = engine.createConversation(conversationConfig)
-    loggingPort.debug(
+    DebugLog.d(
         TAG,
         "LiteRT conversation created for modelType=$modelType memoryAfterCreate=${memoryDiagnostics.snapshot()}",
     )
@@ -137,7 +136,7 @@ internal suspend fun ensureConversationExists(
         !cancellationGate.isRequestActive(requestId) ||
         cancellationGate.cancellationEpoch.get() != requestCancellationEpoch
     ) {
-        loggingPort.warning(TAG, "getConversation cancelled after conversation creation - cleaning up")
+        DebugLog.w(TAG, "getConversation cancelled after conversation creation - cleaning up")
         factory.closeConversation()
         throw CancellationException("Cancelled immediately after conversation setup")
     }
@@ -153,7 +152,7 @@ internal suspend fun ensureRequestActive(
         !cancellationGate.isRequestActive(requestId) ||
         cancellationGate.cancellationEpoch.get() != requestCancellationEpoch
     ) {
-        loggingPort.warning(
+        DebugLog.w(
             TAG,
             "getConversation cancelled reason=$reason isActive=${currentCoroutineContext().isActive} " +
                 "requestId=$requestId currentRequestId=${cancellationGate.currentRequestId()} " +

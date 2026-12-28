@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference.llama
 
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.inference.LlamaModelConfig
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -13,7 +13,6 @@ internal class LlamaModelLifecycle(
     private val compressContext: (seqId: Int, factor: Int) -> Boolean,
     private val getState: () -> ByteArray?,
     private val setState: (ByteArray) -> Boolean,
-    private val loggingPort: LoggingPort,
 ) {
     companion object {
         private const val TAG = "LlamaModelLifecycle"
@@ -51,7 +50,7 @@ internal class LlamaModelLifecycle(
         return try {
             val contextSize = getContextSize()
             if (contextSize <= 0) {
-                loggingPort.warning(TAG, "Cannot check context: size=$contextSize")
+                DebugLog.w(TAG, "Cannot check context: size=$contextSize")
                 return false
             }
 
@@ -65,15 +64,15 @@ internal class LlamaModelLifecycle(
                 }
 
             if (totalTokensUsed <= 0) {
-                loggingPort.warning(TAG, "No token usage data available yet")
+                DebugLog.w(TAG, "No token usage data available yet")
                 return false
             }
 
             val usageRatio = totalTokensUsed.toFloat() / contextSize.toFloat()
-            loggingPort.info(TAG, "Context usage: $totalTokensUsed / $contextSize tokens (${(usageRatio * 100).toInt()}%)")
+            DebugLog.i(TAG, "Context usage: $totalTokensUsed / $contextSize tokens (${(usageRatio * 100).toInt()}%)")
 
             if (usageRatio > COMPRESSION_THRESHOLD_RATIO) {
-                loggingPort.info(
+                DebugLog.i(
                     TAG,
                     "Context at ${(usageRatio * 100).toInt()}%; deferring management to turn-boundary history rebuild",
                 )
@@ -82,7 +81,7 @@ internal class LlamaModelLifecycle(
                 false
             }
         } catch (e: Exception) {
-            loggingPort.error(TAG, "Error checking context", e)
+            DebugLog.e(TAG, "Error checking context", e)
             false
         }
     }
@@ -93,7 +92,7 @@ internal class LlamaModelLifecycle(
         try {
             compressContext(0, factor)
         } catch (e: Exception) {
-            loggingPort.error(TAG, "Error compressing context", e)
+            DebugLog.e(TAG, "Error compressing context", e)
             false
         }
 
@@ -101,7 +100,7 @@ internal class LlamaModelLifecycle(
         try {
             getState()
         } catch (e: Exception) {
-            loggingPort.error(TAG, "Error saving state", e)
+            DebugLog.e(TAG, "Error saving state", e)
             null
         }
 
@@ -109,7 +108,7 @@ internal class LlamaModelLifecycle(
         try {
             setState(state)
         } catch (e: Exception) {
-            loggingPort.error(TAG, "Error restoring state", e)
+            DebugLog.e(TAG, "Error restoring state", e)
             false
         }
 
@@ -117,7 +116,7 @@ internal class LlamaModelLifecycle(
         try {
             getContextUsage()
         } catch (e: Exception) {
-            loggingPort.error(TAG, "Error getting context usage", e)
+            DebugLog.e(TAG, "Error getting context usage", e)
             0
         }
 
@@ -125,7 +124,7 @@ internal class LlamaModelLifecycle(
         try {
             getContextSize()
         } catch (e: Exception) {
-            loggingPort.error(TAG, "Error getting context size", e)
+            DebugLog.e(TAG, "Error getting context size", e)
             0
         }
 }

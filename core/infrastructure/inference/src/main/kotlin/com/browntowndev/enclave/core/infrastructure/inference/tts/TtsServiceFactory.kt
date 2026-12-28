@@ -5,7 +5,6 @@ import com.browntowndev.enclave.application.port.inference.TtsServiceFactoryPort
 import com.browntowndev.enclave.application.port.inference.TtsServicePort
 import com.browntowndev.enclave.core.infrastructure.inference.tts.relay.RelayTtsClient
 import com.browntowndev.enclave.core.infrastructure.inference.tts.relay.RelayTtsService
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.TtsCredential
 import com.browntowndev.enclave.domain.model.config.isCloudTtsRelayProvider
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
@@ -17,7 +16,6 @@ import javax.inject.Singleton
 class TtsServiceFactory
     @Inject
     constructor(
-        private val logger: LoggingPort,
         private val relayTtsClient: RelayTtsClient,
     ) : TtsServiceFactoryPort {
         override fun create(
@@ -44,6 +42,5 @@ class TtsServiceFactory
                 provider = provider,
                 credential = credential,
                 client = relayTtsClient,
-                logger = logger,
             )
     }

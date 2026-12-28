@@ -10,7 +10,7 @@ import com.browntowndev.enclave.application.usecase.inference.AgentTurnTaintTrac
 import com.browntowndev.enclave.core.infrastructure.inference.LocalToolResultDecision
 import com.browntowndev.enclave.core.infrastructure.inference.LocalToolResultPolicy
 import com.browntowndev.enclave.core.infrastructure.inference.PromptTokenContext
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
@@ -23,7 +23,6 @@ import kotlinx.coroutines.CancellationException
 internal class LiteRtToolCallLoop(
     private val cache: ConversationSignatureCache,
     private val toolExecutor: ToolExecutorPort,
-    val loggingPort: LoggingPort,
     private val agentPolicyPort: AgentPolicyPort,
     private val cancellationGate: ConversationCancellationGate,
     private val searchToolsHostCoordinator: SearchToolsHostCoordinator,
@@ -44,7 +43,7 @@ internal class LiteRtToolCallLoop(
         turnContext: LiteRtToolContext,
     ): String {
         if (!cancellationGate.isRequestActive(turnContext.turn.requestId)) {
-            loggingPort.warning(TAG, "Tool execution aborted: generation was cancelled")
+            DebugLog.w(TAG, "Tool execution aborted: generation was cancelled")
             cache.markConversationDirtyForDanglingToolCall()
             throw CancellationException("Generation was cancelled")
         }
@@ -75,7 +74,7 @@ internal class LiteRtToolCallLoop(
                 throw e
             } catch (t: Throwable) {
                 val rootCause = ConversationErrorMapper.rootCause(t)
-                loggingPort.error(
+                DebugLog.e(
                     TAG,
                     "Native tool call failed tool=${effectiveRequest.toolName} " +
                         "cause=${rootCause::class.java.simpleName}: ${rootCause.message}",
@@ -92,7 +91,7 @@ internal class LiteRtToolCallLoop(
         effectiveRequest: ToolCallRequest,
         turnContext: LiteRtToolContext,
     ): String {
-        loggingPort.debug(
+        DebugLog.d(
             TAG,
             "executeToolSafely entered tool=${effectiveRequest.toolName} provider=${effectiveRequest.provider} " +
                 "modelType=${effectiveRequest.modelType}",
@@ -134,7 +133,7 @@ internal class LiteRtToolCallLoop(
                 ConversationSignatureCache.MAX_SOFT_FAILURE_STREAK,
             )
         ) {
-            loggingPort.warning(
+            DebugLog.w(
                 TAG,
                 "soft-failure streak reached limit; refusing tool dispatch tool=${effectiveRequest.toolName}",
             )
@@ -144,7 +143,7 @@ internal class LiteRtToolCallLoop(
         if (taintTracker.requiresOutboundConfirmation(effectiveRequest.toolName)) {
             val approved = outboundToolConfirmationPort.requestConfirmation(effectiveRequest.chatId, effectiveRequest.toolName)
             if (!approved) {
-                loggingPort.warning(TAG, "Blocked tainted LiteRT outbound tool call tool=${effectiveRequest.toolName}")
+                DebugLog.w(TAG, "Blocked tainted LiteRT outbound tool call tool=${effectiveRequest.toolName}")
                 return OUTBOUND_TOOL_BLOCKED_JSON
             }
         }
@@ -160,7 +159,7 @@ internal class LiteRtToolCallLoop(
     ): String {
         updateSoftFailureStreak(decision.hasErrorPayload)
 
-        loggingPort.debug(
+        DebugLog.d(
             TAG,
             "Native tool call completed tool=${effectiveRequest.toolName} finalPayload=${decision.finalResult.take(
                 ConversationSignatureCache.TOOL_RESULT_TRUNCATE_LENGTH,
@@ -175,7 +174,7 @@ internal class LiteRtToolCallLoop(
         }
 
         if (decision.contextFull) {
-            loggingPort.warning(
+            DebugLog.w(
                 TAG,
                 "Context nearly full after tool result. Truncating via Rust bridge and scheduling context recreation. " +
                     "tool=${effectiveRequest.toolName} usedTokens=${decision.totalTokens} window=${turn.contextWindow}",
@@ -188,7 +187,7 @@ internal class LiteRtToolCallLoop(
         }
 
         if (decision.hasErrorPayload) {
-            loggingPort.error(
+            DebugLog.e(
                 TAG,
                 "Native tool call returned error payload tool=${effectiveRequest.toolName} " +
                     "provider=${effectiveRequest.provider} modelType=${effectiveRequest.modelType} " +
@@ -224,7 +223,7 @@ internal class LiteRtToolCallLoop(
                 throw e
             } catch (t: Throwable) {
                 val rootCause = ConversationErrorMapper.rootCause(t)
-                loggingPort.error(
+                DebugLog.e(
                     TAG,
                     "tool_discovery_tool host failed cause=${rootCause::class.java.simpleName}: ${rootCause.message}",
                     rootCause,
@@ -264,7 +263,7 @@ internal class LiteRtToolCallLoop(
             request.copy(toolName = repaired.resolvedName, argumentsJson = repaired.argumentsJson)
         } catch (t: Throwable) {
             val rootCause = ConversationErrorMapper.rootCause(t)
-            loggingPort.warning(
+            DebugLog.w(
                 TAG,
                 "LiteRT tool repair unavailable; using raw tool call tool=${request.toolName} " +
                     "cause=${rootCause::class.java.simpleName}: ${rootCause.message}",

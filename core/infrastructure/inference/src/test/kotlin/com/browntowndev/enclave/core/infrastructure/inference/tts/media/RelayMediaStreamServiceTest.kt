@@ -3,7 +3,6 @@ package com.browntowndev.enclave.core.infrastructure.inference.tts.media
 import com.browntowndev.enclave.core.infrastructure.inference.tts.relay.RelaySocketFactory
 import com.browntowndev.enclave.core.infrastructure.inference.tts.relay.RelayTtsClient
 import com.browntowndev.enclave.core.infrastructure.inference.tts.relay.StubRelaySocket
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeProvidedInferenceTokenPort
 import com.browntowndev.enclave.domain.model.config.TtsCredential
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
@@ -40,14 +39,12 @@ class RelayMediaStreamServiceTest {
         val client =
             RelayTtsClient(
                 tokenPort = FakeProvidedInferenceTokenPort(),
-                logger = FakeLoggingPort(),
                 socketFactory = socketFactory,
             )
         return RelayMediaStreamService(
             provider = provider,
             credential = credential,
             client = client,
-            logger = FakeLoggingPort(),
         )
     }
 

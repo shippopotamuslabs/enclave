@@ -7,10 +7,10 @@ import com.browntowndev.enclave.application.port.download.ExternalFilesDirectory
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.core.testing.FakeToolSearchResolverPort
+import com.browntowndev.enclave.core.testing.withRecordingDebugLog
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.application.port.inference.AgentPolicyPort
@@ -26,7 +26,6 @@ import org.junit.jupiter.api.Test
 class ConversationManagerImplRegressionTest {
     private val localModelRepository = FakeLocalModelPort()
     private val activeModelProvider = FakeActiveModelProvider()
-    private val loggingPort = FakeLoggingPort()
     private val toolExecutor = FakeToolExecutor()
 
     private fun createManager(policy: AgentPolicyPort? = null): ConversationManagerImpl =
@@ -38,7 +37,6 @@ class ConversationManagerImplRegressionTest {
             imageToPngBytes = { error("No image expected") },
             localModelRepository = localModelRepository,
             activeModelProvider = activeModelProvider,
-            loggingPort = loggingPort,
             toolExecutor = toolExecutor,
             embeddingEnginePort = FakeEmbeddingEngine(),
             toolSearchResolverPort = FakeToolSearchResolverPort(),
@@ -93,26 +91,28 @@ class ConversationManagerImplRegressionTest {
     @Test
     fun `executeToolSafely does not log error when successful search query is error`() =
         runTest {
-            val resultJson = """{"chat_id":"chat-1","query":"error","total_results":0,"returned_results":0,"messages":[]}"""
-            toolExecutor.resultJson = resultJson
-            val manager = createManager()
+            withRecordingDebugLog { logging ->
+                val resultJson = """{"chat_id":"chat-1","query":"error","total_results":0,"returned_results":0,"messages":[]}"""
+                toolExecutor.resultJson = resultJson
+                val manager = createManager()
 
-            val result =
-                manager.executeToolSafelyForTest(
-                    ToolCallRequest(
-                        toolName = "search_chat",
-                        argumentsJson = """{"chat_id":"chat-1","query":"error"}""",
-                        provider = "LITERT",
-                        modelType = ModelType.DEFAULT,
-                    ),
+                val result =
+                    manager.executeToolSafelyForTest(
+                        ToolCallRequest(
+                            toolName = "search_chat",
+                            argumentsJson = """{"chat_id":"chat-1","query":"error"}""",
+                            provider = "LITERT",
+                            modelType = ModelType.DEFAULT,
+                        ),
+                    )
+
+                assertEquals(resultJson, result)
+                assertTrue(
+                    logging.errorCalls.none { (_, message) ->
+                        message.contains("Native tool call returned error payload")
+                    },
                 )
-
-            assertEquals(resultJson, result)
-            assertTrue(
-                loggingPort.errorCalls.none {
-                    it.message.contains("Native tool call returned error payload")
-                },
-            )
+            }
         }
 
     @Test

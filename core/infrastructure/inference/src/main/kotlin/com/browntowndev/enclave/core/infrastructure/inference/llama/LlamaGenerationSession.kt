@@ -1,13 +1,11 @@
 package com.browntowndev.enclave.core.infrastructure.inference.llama
 
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.inference.GenerationEvent
 
 /**
  * Builds native chat payloads and bridges JNI token callbacks into [GenerationEvent] flows.
  */
 internal object LlamaGenerationSession {
-    private const val TAG = "LlamaGenerationSession"
 
     fun buildNativeMessages(
         history: List<ChatMessage>,
@@ -49,7 +47,6 @@ internal object LlamaGenerationSession {
             emit: (GenerationEvent) -> kotlinx.coroutines.channels.ChannelResult<Unit>,
         onGenerationComplete: (promptTokens: Int, generatedTokens: Int, fullText: String) -> Unit,
         onTerminal: () -> Unit,
-        loggingPort: LoggingPort,
     ): NativeTokenCallback =
         object : NativeTokenCallback {
             private val sb = StringBuilder()
@@ -68,7 +65,6 @@ internal object LlamaGenerationSession {
             ) {
                 if (isClosed) return
                 isClosed = true
-                loggingPort.info(TAG, "Generation complete: $generatedTokens tokens generated")
                 val fullText = sb.toString()
                 emit(
                     GenerationEvent.Completed(

@@ -11,7 +11,6 @@ import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUs
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.core.testing.FakeToolSearchResolverPort
@@ -41,7 +40,6 @@ import org.junit.jupiter.api.Test
 class TeardownLoggingTest {
     private val localModelRepository = FakeLocalModelPort()
     private val activeModelProvider = FakeActiveModelProvider()
-    private val loggingPort = FakeLoggingPort()
     private val toolExecutor = FakeToolExecutor()
 
     private lateinit var manager: ConversationManagerImpl
@@ -58,7 +56,6 @@ class TeardownLoggingTest {
                 imageToPngBytes = { error("No image expected") },
                 localModelRepository = localModelRepository,
                 activeModelProvider = activeModelProvider,
-                loggingPort = loggingPort,
                 toolExecutor = toolExecutor,
                 embeddingEnginePort = FakeEmbeddingEngine(),
                 toolSearchResolverPort = FakeToolSearchResolverPort(),
@@ -94,63 +91,73 @@ class TeardownLoggingTest {
     @Test
     fun `engine initialization failure teardown is logged`() =
         runTest {
-            // Given: engine initialization throws
-            val initError = RuntimeException("Init failed")
-            every { mockEngine.initialize() } throws initError
+            withRecordingDebugLog { logging ->
+                // Given: engine initialization throws
+                val initError = RuntimeException("Init failed")
+                every { mockEngine.initialize() } throws initError
 
-            // And: teardown throws
-            val teardownError = RuntimeException("Teardown failed")
-            every { mockEngine.close() } throws teardownError
+                // And: teardown throws
+                val teardownError = RuntimeException("Teardown failed")
+                every { mockEngine.close() } throws teardownError
 
-            // When: getConversation is called
-            assertThrows(RuntimeException::class.java) {
-                runBlocking {
-                    manager.getConversation(ModelType.DEFAULT, null, onLoadingStarted = {})
-                }
-            }
-
-            // Then: A warning records the teardown failure
-            assertTrue(
-                warnLogLogged(
-                    tag = "ConversationManagerPort",
-                    message = "Failed to close engine during error cleanup",
-                    throwable = teardownError,
-                ),
-            )
-        }
-
-    @Test
-    fun `engine initialization failure teardown logged and original error propagated`() =
-        runTest {
-            // Given: engine initialization throws
-            val initError = RuntimeException("ORIGINAL_INIT_ERROR")
-            every { mockEngine.initialize() } throws initError
-
-            // And: teardown throws
-            val teardownError = RuntimeException("Teardown failed")
-            every { mockEngine.close() } throws teardownError
-
-            // When: getConversation is called
-            val exception =
+                // When: getConversation is called
                 assertThrows(RuntimeException::class.java) {
                     runBlocking {
                         manager.getConversation(ModelType.DEFAULT, null, onLoadingStarted = {})
                     }
                 }
 
-            // Then: The original error is propagated (wrapped in IllegalStateException)
-            var rootCause: Throwable? = exception
-            while (rootCause?.cause != null && rootCause.cause != rootCause) {
-                rootCause = rootCause.cause
+                // Then: A warning records the teardown failure. DebugLog
+                // sanitizes throwables, so assert on the scrubbed message
+                // instead of instance identity.
+                assertTrue(
+                    logging.warningWithThrowableCalls.any {
+                        it.tag == "ConversationManagerPort" &&
+                            it.message == "Failed to close engine during error cleanup" &&
+                            it.throwable.message?.contains(teardownError.message.orEmpty()) == true
+                    },
+                )
             }
-            assertTrue(rootCause?.message == "ORIGINAL_INIT_ERROR")
+        }
 
-            // And: Teardown failure was logged
-            assertTrue(
-                loggingPort.warningWithThrowableCalls.any {
-                    it.tag == "ConversationManagerPort" && it.message.contains("cleanup") && it.throwable === teardownError
-                },
-            )
+    @Test
+    fun `engine initialization failure teardown logged and original error propagated`() =
+        runTest {
+            withRecordingDebugLog { logging ->
+                // Given: engine initialization throws
+                val initError = RuntimeException("ORIGINAL_INIT_ERROR")
+                every { mockEngine.initialize() } throws initError
+
+                // And: teardown throws
+                val teardownError = RuntimeException("Teardown failed")
+                every { mockEngine.close() } throws teardownError
+
+                // When: getConversation is called
+                val exception =
+                    assertThrows(RuntimeException::class.java) {
+                        runBlocking {
+                            manager.getConversation(ModelType.DEFAULT, null, onLoadingStarted = {})
+                        }
+                    }
+
+                // Then: The original error is propagated (wrapped in IllegalStateException)
+                var rootCause: Throwable? = exception
+                while (rootCause?.cause != null && rootCause.cause != rootCause) {
+                    rootCause = rootCause.cause
+                }
+                assertTrue(rootCause?.message == "ORIGINAL_INIT_ERROR")
+
+                // And: Teardown failure was logged. DebugLog sanitizes
+                // throwables, so assert on the scrubbed message instead
+                // of instance identity.
+                assertTrue(
+                    logging.warningWithThrowableCalls.any {
+                        it.tag == "ConversationManagerPort" &&
+                            it.message.contains("cleanup") &&
+                            it.throwable.message?.contains(teardownError.message.orEmpty()) == true
+                    },
+                )
+            }
         }
 
     @Test
@@ -200,15 +207,6 @@ class TeardownLoggingTest {
                     },
                 )
             }
-        }
-
-    private fun warnLogLogged(
-        tag: String,
-        message: String,
-        throwable: Throwable,
-    ): Boolean =
-        loggingPort.warningWithThrowableCalls.any {
-            it.tag == tag && it.message == message && it.throwable === throwable
         }
 
     private fun registerAsset(

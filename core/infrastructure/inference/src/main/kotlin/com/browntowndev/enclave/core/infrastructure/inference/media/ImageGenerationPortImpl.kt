@@ -10,7 +10,7 @@ import com.browntowndev.enclave.application.port.repository.MediaProviderPort
 import com.browntowndev.enclave.application.port.repository.StudioPort
 import com.browntowndev.enclave.application.usecase.media.fetchFalInputSchema
 import com.browntowndev.enclave.core.infrastructure.inference.media.local.LocalStableDiffusionImageGenerator
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
 import com.browntowndev.enclave.domain.model.config.MediaTask
@@ -34,7 +34,6 @@ class ImageGenerationPortImpl
         private val localStableDiffusionImageGenerator: LocalStableDiffusionImageGenerator,
         private val falAdapter: FalImageGenerationAdapter,
         private val apiModelCatalog: ApiModelCatalogPort,
-        private val loggingPort: LoggingPort,
     ) : ImageGenerationPort {
         override suspend fun generateImage(
             prompt: String,
@@ -216,7 +215,7 @@ class ImageGenerationPortImpl
                 } catch (cancellation: CancellationException) {
                     throw cancellation
                 } catch (failure: Exception) {
-                    loggingPort.warning(
+                    DebugLog.w(
                         TAG,
                         "fal reference-image schema lookup failed modelId=$modelId " +
                             "provider=${provider.provider} error=${failure.message}",
@@ -224,7 +223,7 @@ class ImageGenerationPortImpl
                     return null
                 }
             if (descriptor == null) {
-                loggingPort.warning(
+                DebugLog.w(
                     TAG,
                     "fal reference-image schema descriptor unavailable modelId=$modelId " +
                         "provider=${provider.provider}; fal-queue flat image_url default will be used",

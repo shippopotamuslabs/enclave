@@ -6,8 +6,7 @@ import com.browntowndev.enclave.core.infrastructure.inference.utilityonnx.Lfm2Ut
 import com.browntowndev.enclave.core.infrastructure.inference.utilityonnx.UtilityModelAssets
 import com.browntowndev.enclave.core.infrastructure.inference.utilityonnx.UtilityOnnxExecutionBackend
 import com.browntowndev.enclave.core.infrastructure.inference.utilityonnx.UtilityOnnxLoadCoordinator
-import com.browntowndev.enclave.core.logging.LocalLoggingPort
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -26,7 +25,6 @@ class OnnxChatTitleGenerator
         utilityModelFilePort: UtilityModelFilePort,
         loadCoordinator: UtilityOnnxLoadCoordinator,
         backend: UtilityOnnxExecutionBackend,
-        loggingPort: LoggingPort,
     ) : ChatTitleGeneratorPort {
         private val runner =
             Lfm2UtilityOnnxRunner(
@@ -34,7 +32,6 @@ class OnnxChatTitleGenerator
                 utilityModelFilePort = utilityModelFilePort,
                 loadCoordinator = loadCoordinator,
                 backend = backend,
-                loggingPort = loggingPort,
                 logTag = TAG,
             )
 
@@ -78,7 +75,6 @@ internal data class GenerationDebug(
 internal fun runTitleGeneration(
     inputs: TitleGenerationInputs,
     userMessage: String,
-    loggingPort: LocalLoggingPort,
     isCancelled: () -> Boolean = { false },
 ): GenerationDebug {
     val tokenizer = inputs.tokenizer
@@ -94,9 +90,8 @@ internal fun runTitleGeneration(
         buildDecoderContext(
             session = inputs.session,
             config = config,
-            loggingPort = loggingPort,
         )
-    val (generatedIds, outputShape) =
+    val (generatedIds, outputShape, stepFailed) =
         runGreedyDecoding(
             context = decoderContext,
             promptIds = promptIds,
@@ -104,20 +99,20 @@ internal fun runTitleGeneration(
         )
 
     if (generatedIds.isEmpty()) {
-        loggingPort.warning(GENERATION_TAG, "Greedy decode produced no tokens (inputTokens=${promptIds.size})")
+        DebugLog.w(GENERATION_TAG, "Greedy decode produced no tokens (inputTokens=${promptIds.size})")
     }
 
     return buildGenerationDebug(
         tokenizer = tokenizer,
         generatedIds = generatedIds,
         outputShape = outputShape,
+        stepFailed = stepFailed,
     )
 }
 
 private fun buildDecoderContext(
     session: ai.onnxruntime.OrtSession,
     config: TitleGenAssetConfig,
-    loggingPort: LocalLoggingPort,
 ): DecoderContext {
     val environment = ai.onnxruntime.OrtEnvironment.getEnvironment()
     val inputInfo = session.inputInfo
@@ -139,7 +134,6 @@ private fun buildDecoderContext(
         session = session,
         config = config,
         inputInfo = inputInfo,
-        loggingPort = loggingPort,
         numLogitsToKeepTensor = numLogitsToKeepTensor,
         initialConvCaches = initialConvCaches,
         initialKvCaches = initialKvCaches,
@@ -150,6 +144,7 @@ private fun buildGenerationDebug(
     tokenizer: Lfm2BpeTokenizer,
     generatedIds: List<Int>,
     outputShape: String?,
+    stepFailed: Boolean,
 ): GenerationDebug {
     val rawDecode: String? =
         if (generatedIds.isEmpty()) {
@@ -162,12 +157,14 @@ private fun buildGenerationDebug(
         when {
             generatedIds.isEmpty() -> "decode"
             rawDecode.isNullOrBlank() -> "decode"
+            stepFailed -> "decode"
             else -> null
         }
     val detail: String? =
         when {
             generatedIds.isEmpty() -> "No tokens generated before EOS or max steps"
             rawDecode.isNullOrBlank() -> "Decoded output blank after ${generatedIds.size} tokens"
+            stepFailed -> "Decoder step failed after ${generatedIds.size} tokens"
             else -> null
         }
 

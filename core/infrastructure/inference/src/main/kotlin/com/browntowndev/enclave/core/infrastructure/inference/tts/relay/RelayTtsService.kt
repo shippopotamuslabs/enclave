@@ -3,7 +3,7 @@ package com.browntowndev.enclave.core.infrastructure.inference.tts.relay
 import com.browntowndev.enclave.application.port.inference.StreamingTtsServicePort
 import com.browntowndev.enclave.application.port.inference.TtsServicePort
 import com.browntowndev.enclave.core.infrastructure.inference.tts.GeminiPcmWav
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.config.TtsCredential
 import com.browntowndev.enclave.domain.model.error.InferenceException
 import com.browntowndev.enclave.domain.model.error.SpeechRelayException
@@ -33,7 +33,6 @@ internal class RelayTtsService(
     private val provider: ApiProvider,
     private val credential: TtsCredential,
     private val client: RelayTtsClient,
-    private val logger: LoggingPort,
     private val resolver: RelayTtsCredentialResolver = DefaultRelayTtsCredentialResolver,
     private val decoderFactory: () -> Mp3ToPcmDecoder = { MediaCodecMp3ToPcmDecoder() },
 ) : StreamingTtsServicePort, TtsServicePort {
@@ -88,7 +87,7 @@ internal class RelayTtsService(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            logger.debug(TAG, "Relay batch TTS failed provider=$provider")
+            DebugLog.d(TAG, "Relay batch TTS failed provider=$provider")
             Result.failure(e)
         }
 
@@ -146,7 +145,7 @@ internal class RelayTtsService(
                     emitFlushed(decoder)
                 }
             is RelayEvent.Failed -> {
-                logger.debug(TAG, "Relay streaming TTS failed provider=$provider stage=stream")
+                DebugLog.d(TAG, "Relay streaming TTS failed provider=$provider stage=stream")
                 emit(TtsAudioChunk.Error(event.error.message ?: "Relay TTS failed", event.error))
                 false
             }
@@ -188,7 +187,7 @@ internal class RelayTtsService(
             throw e
         } catch (e: Exception) {
             val error = SpeechRelayException.ProtocolFailure(failureReason, e)
-            logger.debug(TAG, "Relay streaming TTS failed provider=$provider stage=decode")
+            DebugLog.d(TAG, "Relay streaming TTS failed provider=$provider stage=decode")
             emit(TtsAudioChunk.Error(error.message ?: "Relay TTS decode failed", error))
             null
         }

@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.inference.conversation
 
 import com.browntowndev.enclave.application.port.inference.ConversationManagerPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.inference.AppendBlocksParams
 import com.browntowndev.enclave.domain.model.inference.AttachedImageInspectParams
 import com.browntowndev.enclave.domain.model.inference.ExtractDepth
@@ -370,8 +371,8 @@ internal object LiteRtNativeToolsets {
         toolDefinition: ToolDefinition,
         buildRequest: () -> ToolCallRequest,
     ): String {
-        context.toolLoop.loggingPort.debug(TAG, "Executing native tool call: ${toolDefinition.name}")
-        context.toolLoop.loggingPort.info(
+        DebugLog.d(TAG, "Executing native tool call: ${toolDefinition.name}")
+        DebugLog.i(
             TAG,
             "Native tool call requested tool=${toolDefinition.name} modelType=${context.modelType}",
         )
@@ -379,7 +380,7 @@ internal object LiteRtNativeToolsets {
             runBlocking(Dispatchers.IO) {
                 val req = buildRequest()
                 val request = req.copy(modelId = req.modelId ?: context.modelId)
-                context.toolLoop.loggingPort.info(
+                DebugLog.i(
                     TAG,
                     "Dispatching native tool call tool=${request.toolName} provider=${request.provider} modelType=${request.modelType}",
                 )
@@ -389,7 +390,7 @@ internal object LiteRtNativeToolsets {
             throw e
         } catch (t: Throwable) {
             val rootCause = ConversationErrorMapper.rootCause(t)
-            context.toolLoop.loggingPort.error(
+            DebugLog.e(
                 TAG,
                 "Native tool method failed before safe execution tool=${toolDefinition.name} " +
                     "cause=${rootCause::class.java.simpleName}: ${rootCause.message}",

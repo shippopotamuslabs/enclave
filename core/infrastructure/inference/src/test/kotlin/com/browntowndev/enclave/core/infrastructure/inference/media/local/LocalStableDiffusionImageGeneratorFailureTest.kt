@@ -1,8 +1,8 @@
 package com.browntowndev.enclave.core.infrastructure.inference.media.local
 
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeQnnModelDirectoryPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
+import com.browntowndev.enclave.core.testing.withRecordingDebugLog
 import com.browntowndev.enclave.domain.model.telemetry.CorrelationId
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
@@ -113,105 +113,111 @@ class LocalStableDiffusionImageGeneratorFailureTest {
     @Test
     fun `EngineUnavailable passes through unchanged and is recorded exactly once at the generator`() =
         runTest {
-            val engine = FakeLocalImageGenerationEngine(runtime)
-            val engineUnavailable =
-                LocalImageGenerationError.EngineUnavailable(
-                    backend = LocalImageGenerationBackendKind.QNN_NPU,
-                    modelId = LocalImageGenerationModelId.SD15_QNN,
-                    detail = "Tokenizer support is not linked into this build.",
-                    correlationId = "ABCD-2345",
-                )
-            engine.result = Result.failure(engineUnavailable)
-            val loggingPort = FakeLoggingPort()
-            val telemetry = FakeTelemetry()
-            val generator =
-                LocalStableDiffusionImageGenerator(
-                    context = context,
-                    engine = engine,
-                    nativeRuntime = runtime,
-                    inferenceLockManager = lockManager,
-                    studioRepository = studioRepository,
-                    loggingPort = loggingPort,
-                    telemetry = telemetry,
-                    qnnModelDirectoryPort = FakeQnnModelDirectoryPort(),
-                    dispatcher = Dispatchers.Unconfined,
-                )
+            withRecordingDebugLog { logging ->
+                val engine = FakeLocalImageGenerationEngine(runtime)
+                val engineUnavailable =
+                    LocalImageGenerationError.EngineUnavailable(
+                        backend = LocalImageGenerationBackendKind.QNN_NPU,
+                        modelId = LocalImageGenerationModelId.SD15_QNN,
+                        detail = "Tokenizer support is not linked into this build.",
+                        correlationId = "ABCD-2345",
+                    )
+                engine.result = Result.failure(engineUnavailable)
+                val telemetry = FakeTelemetry()
+                val generator =
+                    LocalStableDiffusionImageGenerator(
+                        context = context,
+                        engine = engine,
+                        nativeRuntime = runtime,
+                        inferenceLockManager = lockManager,
+                        studioRepository = studioRepository,
+                        telemetry = telemetry,
+                        qnnModelDirectoryPort = FakeQnnModelDirectoryPort(),
+                        dispatcher = Dispatchers.Unconfined,
+                    )
 
-            val result =
-                generator.generate(
-                    prompt = "a giraffe",
-                    target = localTarget(),
-                    settings = ImageGenerationSettings(imageResolution = "512x512"),
-                )
+                val result =
+                    generator.generate(
+                        prompt = "a giraffe",
+                        target = localTarget(),
+                        settings = ImageGenerationSettings(imageResolution = "512x512"),
+                    )
 
-            assertTrue(result.isFailure)
-            assertTrue(result.exceptionOrNull() === engineUnavailable)
-            // The backend only threw the error; the generator logs locally and
-            // emits one bounded OperationOutcome without raw detail (ENC-946, ENC-1288).
-            val errorCall = loggingPort.errorCalls.single()
-            assertTrue(errorCall.throwable === engineUnavailable)
-            assertTrue(
-                errorCall.message.contains(engineUnavailable.correlationId),
-                "error log missing correlation id: ${errorCall.message}",
-            )
-            assertTrue(
-                errorCall.message.contains(engineUnavailable.detail),
-                "error log missing native detail: ${errorCall.message}",
-            )
-            val outcome = telemetry.emittedEvents.single() as OperationOutcome
-            assertEquals(OperationName("image.local.engine_init"), outcome.operationName)
-            assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
-            assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
-            assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
-            assertEquals(true, outcome.isTerminal)
-            assertEquals(CorrelationId(engineUnavailable.correlationId), outcome.correlationId)
-            assertTrue(
-                !outcome.toString().contains(engineUnavailable.detail),
-                "outcome must not carry raw native detail: $outcome",
-            )
+                assertTrue(result.isFailure)
+                assertTrue(result.exceptionOrNull() === engineUnavailable)
+                // The backend only threw the error; the generator logs locally and
+                // emits one bounded OperationOutcome without raw detail (ENC-946, ENC-1288).
+                // DebugLog sanitizes throwables, so assert on the scrubbed message
+                // (which carries the correlation id) instead of instance identity.
+                val errorCall = logging.errorCalls.single()
+                val throwableCall = logging.errorWithThrowableCalls.single()
+                assertTrue(
+                    throwableCall.throwable.message?.contains(engineUnavailable.correlationId) == true,
+                    "error throwable missing correlation id: ${throwableCall.throwable.message}",
+                )
+                assertTrue(
+                    errorCall.second.contains(engineUnavailable.correlationId),
+                    "error log missing correlation id: ${errorCall.second}",
+                )
+                assertTrue(
+                    errorCall.second.contains(engineUnavailable.detail),
+                    "error log missing native detail: ${errorCall.second}",
+                )
+                val outcome = telemetry.emittedEvents.single() as OperationOutcome
+                assertEquals(OperationName("image.local.engine_init"), outcome.operationName)
+                assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
+                assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
+                assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
+                assertEquals(true, outcome.isTerminal)
+                assertEquals(CorrelationId(engineUnavailable.correlationId), outcome.correlationId)
+                assertTrue(
+                    !outcome.toString().contains(engineUnavailable.detail),
+                    "outcome must not carry raw native detail: $outcome",
+                )
+            }
         }
 
     @Test
     fun `EngineUnavailable warns locally when telemetry emit fails and still returns EngineUnavailable`() =
         runTest {
-            val engine = FakeLocalImageGenerationEngine(runtime)
-            val engineUnavailable =
-                LocalImageGenerationError.EngineUnavailable(
-                    backend = LocalImageGenerationBackendKind.QNN_NPU,
-                    modelId = LocalImageGenerationModelId.SD15_QNN,
-                    detail = "Native init failed",
-                    correlationId = "WXYZ-6789",
-                )
-            engine.result = Result.failure(engineUnavailable)
-            val loggingPort = FakeLoggingPort()
-            val telemetry = FakeTelemetry().apply { emitFailure = IllegalStateException("outbox down") }
-            val generator =
-                LocalStableDiffusionImageGenerator(
-                    context = context,
-                    engine = engine,
-                    nativeRuntime = runtime,
-                    inferenceLockManager = lockManager,
-                    studioRepository = studioRepository,
-                    loggingPort = loggingPort,
-                    telemetry = telemetry,
-                    qnnModelDirectoryPort = FakeQnnModelDirectoryPort(),
-                    dispatcher = Dispatchers.Unconfined,
-                )
+            withRecordingDebugLog { logging ->
+                val engine = FakeLocalImageGenerationEngine(runtime)
+                val engineUnavailable =
+                    LocalImageGenerationError.EngineUnavailable(
+                        backend = LocalImageGenerationBackendKind.QNN_NPU,
+                        modelId = LocalImageGenerationModelId.SD15_QNN,
+                        detail = "Native init failed",
+                        correlationId = "WXYZ-6789",
+                    )
+                engine.result = Result.failure(engineUnavailable)
+                val telemetry = FakeTelemetry().apply { emitFailure = IllegalStateException("outbox down") }
+                val generator =
+                    LocalStableDiffusionImageGenerator(
+                        context = context,
+                        engine = engine,
+                        nativeRuntime = runtime,
+                        inferenceLockManager = lockManager,
+                        studioRepository = studioRepository,
+                        telemetry = telemetry,
+                        qnnModelDirectoryPort = FakeQnnModelDirectoryPort(),
+                        dispatcher = Dispatchers.Unconfined,
+                    )
 
-            val result =
-                generator.generate(
-                    prompt = "a giraffe",
-                    target = localTarget(),
-                    settings = ImageGenerationSettings(imageResolution = "512x512"),
-                )
+                val result =
+                    generator.generate(
+                        prompt = "a giraffe",
+                        target = localTarget(),
+                        settings = ImageGenerationSettings(imageResolution = "512x512"),
+                    )
 
-            assertTrue(result.exceptionOrNull() === engineUnavailable)
-            assertTrue(
-                loggingPort.warningCalls.any { (_, msg) ->
-                    msg.contains("Failed to emit local image engine init outcome")
-                },
-                "expected emit failure warning, got ${loggingPort.warningCalls}",
-            )
+                assertTrue(result.exceptionOrNull() === engineUnavailable)
+                assertTrue(
+                    logging.warningCalls.any { (_, msg) ->
+                        msg.contains("Failed to emit local image engine init outcome")
+                    },
+                    "expected emit failure warning, got ${logging.warningCalls}",
+                )
+            }
         }
 
     @Test
@@ -235,7 +241,6 @@ class LocalStableDiffusionImageGeneratorFailureTest {
                     nativeRuntime = runtime,
                     inferenceLockManager = lockManager,
                     studioRepository = studioRepository,
-                    loggingPort = FakeLoggingPort(),
                     telemetry = telemetry,
                     qnnModelDirectoryPort = FakeQnnModelDirectoryPort(),
                     dispatcher = Dispatchers.Unconfined,
@@ -260,7 +265,6 @@ class LocalStableDiffusionImageGeneratorFailureTest {
             nativeRuntime = runtime,
             inferenceLockManager = lockManager,
             studioRepository = studioRepository,
-            loggingPort = FakeLoggingPort(),
             telemetry = FakeTelemetry(),
             qnnModelDirectoryPort = FakeQnnModelDirectoryPort(),
             dispatcher = Dispatchers.Unconfined,
@@ -478,7 +482,6 @@ class LocalStableDiffusionImageGeneratorFailureTest {
                     nativeRuntime = runtime,
                     inferenceLockManager = lockManager,
                     studioRepository = studioRepository,
-                    loggingPort = FakeLoggingPort(),
                     telemetry = FakeTelemetry(),
                     qnnModelDirectoryPort = FakeQnnModelDirectoryPort(),
                     dispatcher = Dispatchers.Unconfined,

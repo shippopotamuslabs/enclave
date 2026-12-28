@@ -16,13 +16,12 @@ internal object TelemetryPolicyAllowlists {
 
     /**
      * `DebugLog.kt` is the permanent zero-DI local Logcat sink.
-     * The remaining three files are temporary Slice 1 allowlist sites pending
+     * The remaining two files are temporary Slice 1 allowlist sites pending
      * migration in later ENC-1285 slices.
      */
     val ANDROID_LOG_ALLOWED_SUFFIXES: List<String> =
         listOf(
             "/core/support/debuglog/src/main/kotlin/com/browntowndev/enclave/core/support/debuglog/DebugLog.kt",
-            "/utilityonnx/UtilityOnnxProcessService.kt",
             "/error/GlobalErrorHandler.kt",
             "/inference/AndroidLoggingAdapter.kt",
         )

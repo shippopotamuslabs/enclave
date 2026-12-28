@@ -13,7 +13,7 @@ import com.browntowndev.enclave.core.infrastructure.inference.tts.relay.RelayTts
 import com.browntowndev.enclave.core.infrastructure.inference.tts.relay.RelayTtsSessionRequest
 import com.browntowndev.enclave.core.infrastructure.inference.tts.relay.TtsAudioFormat
 import com.browntowndev.enclave.core.infrastructure.inference.tts.relay.validateRelayTtsRequest
-import com.browntowndev.enclave.core.logging.LocalLoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.config.TtsCredential
 import com.browntowndev.enclave.domain.model.error.SpeechRelayException
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
@@ -41,7 +41,6 @@ internal class RelayMediaStreamService(
     private val provider: ApiProvider,
     private val credential: TtsCredential,
     private val client: RelayTtsClient,
-    private val logger: LocalLoggingPort,
     private val resolver: RelayTtsCredentialResolver = DefaultRelayTtsCredentialResolver,
 ) : TtsMediaStreamServicePort {
     override suspend fun openStream(
@@ -50,13 +49,13 @@ internal class RelayMediaStreamService(
         modelId: String?,
     ): TtsMediaStream =
         withContext(Dispatchers.IO) {
-            logger.debug(TAG, "Starting relay TTS media stream")
+            DebugLog.d(TAG, "Starting relay TTS media stream")
             val request =
                 validateRelayTtsRequest(
                     resolver,
                     RelayTtsInput(provider, credential, text, voice, modelId),
                 )
-            val state = RelayMediaSessionState(logger)
+            val state = RelayMediaSessionState()
             val handle =
                 client.synthesize(
                     sessionRequest =
@@ -77,9 +76,7 @@ internal class RelayMediaStreamService(
             state.toMediaStream(handle)
         }
 
-    private class RelayMediaSessionState(
-        private val logger: LocalLoggingPort,
-    ) {
+    private class RelayMediaSessionState {
         private val formatRef = AtomicReference<TtsAudioFormat?>(null)
         private val readyFormat = CompletableDeferred<TtsAudioFormat>()
         private val pcmDone = CompletableDeferred<Unit>()
@@ -125,12 +122,12 @@ internal class RelayMediaStreamService(
                 out.write(chunk)
                 out.flush()
             } catch (e: IOException) {
-                logger.debug(TAG, "Relay media pipe closed by reader: ${e.message}")
+                DebugLog.d(TAG, "Relay media pipe closed by reader: ${e.message}")
             }
         }
 
         fun onDone() {
-            logger.debug(TAG, "Relay TTS stream complete")
+            DebugLog.d(TAG, "Relay TTS stream complete")
             val format = formatRef.get()
             if (format == null) {
                 onError(SpeechRelayException.ProtocolFailure("done_before_ready"))
@@ -195,7 +192,7 @@ internal class RelayMediaStreamService(
             try {
                 closeable.close()
             } catch (e: IOException) {
-                logger.debug(TAG, "Relay media close ignored: ${e.message}")
+                DebugLog.d(TAG, "Relay media close ignored: ${e.message}")
             }
         }
     }

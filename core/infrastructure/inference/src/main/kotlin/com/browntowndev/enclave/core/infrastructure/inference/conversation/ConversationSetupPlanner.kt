@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.inference.conversation
 
 import com.browntowndev.enclave.application.port.inference.ToolArgumentsCodecPort
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
@@ -26,7 +26,6 @@ internal class ConversationSetupPlanner(
     private val cache: ConversationSignatureCache,
     private val toolLoop: LiteRtToolCallLoop,
     private val toolArgumentsCodecPort: ToolArgumentsCodecPort,
-    private val loggingPort: LoggingPort,
     private val memoryDiagnostics: MemoryDiagnostics,
     private val imageToPngBytes: suspend (String) -> ByteArray,
 ) {
@@ -170,7 +169,7 @@ internal fun updateCacheAfterSuccess(
     cache.toolSearchIndex = options?.toolSearchIndex
     cache.toolCallStrategy = options?.toolCallStrategy ?: cache.toolCallStrategy
 
-    loggingPort.debug(
+    DebugLog.d(
         TAG,
         "getConversation decision: modelType=$modelType, configId=$configId, thinkingEnabled=$resolvedThinkingEnabled, " +
             "systemPrompt=${resolvedSystemPrompt.take(ConversationSignatureCache.LOG_TRUNCATE_LENGTH)}, " +

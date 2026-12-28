@@ -2,7 +2,6 @@ package com.browntowndev.enclave.core.infrastructure.inference.conversation
 
 import com.browntowndev.enclave.application.port.inference.OnDeviceConversationPort
 import com.browntowndev.enclave.application.port.inference.ToolArgumentsCodecPort
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
@@ -15,7 +14,6 @@ internal class ConversationSessionCoordinator(
     private val factory: LiteRtConversationFactory,
     private val toolLoop: LiteRtToolCallLoop,
     private val cancellationGate: ConversationCancellationGate,
-    private val loggingPort: LoggingPort,
     private val memoryDiagnostics: MemoryDiagnostics,
     private val imageToPngBytes: suspend (String) -> ByteArray,
     private val toolArgumentsCodecPort: ToolArgumentsCodecPort,
@@ -25,7 +23,6 @@ internal class ConversationSessionCoordinator(
             cache = cache,
             toolLoop = toolLoop,
             toolArgumentsCodecPort = toolArgumentsCodecPort,
-            loggingPort = loggingPort,
             memoryDiagnostics = memoryDiagnostics,
             imageToPngBytes = imageToPngBytes,
         )
@@ -35,7 +32,6 @@ internal class ConversationSessionCoordinator(
             cache = cache,
             factory = factory,
             cancellationGate = cancellationGate,
-            loggingPort = loggingPort,
             memoryDiagnostics = memoryDiagnostics,
         )
 

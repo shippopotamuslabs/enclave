@@ -4,7 +4,7 @@ import com.browntowndev.enclave.application.port.inference.ProvidedInferenceToke
 import com.browntowndev.enclave.application.port.inference.StreamingSttPort
 import com.browntowndev.enclave.application.port.repository.ApiModelPort
 import com.browntowndev.enclave.core.infrastructure.inference.tts.XAiTtsWebSocket
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.config.sttVaultCredentialId
 import com.browntowndev.enclave.domain.model.inference.StreamingSttEvent
 import com.browntowndev.enclave.domain.model.inference.StreamingSttFailure
@@ -61,7 +61,6 @@ class RelaySttClientImpl
     internal constructor(
         private val tokenPort: ProvidedInferenceTokenPort,
         private val credentialResolver: suspend () -> String?,
-        private val loggingPort: LoggingPort,
         private val okHttpClient: OkHttpClient,
         private val endpointUrl: String,
         private val socketFactory: RelaySocketFactory,
@@ -71,12 +70,10 @@ class RelaySttClientImpl
         constructor(
             tokenPort: ProvidedInferenceTokenPort,
             apiModelPort: ApiModelPort,
-            loggingPort: LoggingPort,
             okHttpClient: OkHttpClient,
         ) : this(
             tokenPort = tokenPort,
             credentialResolver = { sttVaultCredentialId(apiModelPort.getAllCredentials()) },
-            loggingPort = loggingPort,
             okHttpClient = okHttpClient,
             endpointUrl = RelaySttProtocol.RELAY_STT_ENDPOINT_URL,
             socketFactory = RelaySocketFactory { client, request, listener ->
@@ -104,7 +101,6 @@ class RelaySttClientImpl
                     }
                 val session =
                     RelaySession(
-                        loggingPort = loggingPort,
                         emit = { trySend(it) },
                         closeFlow = { close() },
                     )
@@ -180,7 +176,7 @@ class RelaySttClientImpl
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                loggingPort.warning(TAG, "Relay STT audio send failed: ${e.message}")
+                DebugLog.w(TAG, "Relay STT audio send failed: ${e.message}")
                 session.fail(StreamingSttFailure.UNAVAILABLE)
             }
             session.finish()
@@ -192,7 +188,7 @@ class RelaySttClientImpl
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                loggingPort.warning(TAG, "Relay STT token lookup failed: ${e.message}")
+                DebugLog.w(TAG, "Relay STT token lookup failed: ${e.message}")
                 null
             }
 
@@ -210,7 +206,7 @@ class RelaySttClientImpl
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                loggingPort.warning(TAG, "Relay STT credential resolve failed: ${e.message}")
+                DebugLog.w(TAG, "Relay STT credential resolve failed: ${e.message}")
                 CredentialResolution.Failed
             }
 

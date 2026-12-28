@@ -29,7 +29,6 @@ import com.browntowndev.enclave.core.testing.FakeCacChatBindingStorePort
 import com.browntowndev.enclave.core.testing.FakeCacSessionLifecyclePort
 import com.browntowndev.enclave.core.testing.FakeCacSessionPort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.withRecordingDebugLog
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
@@ -218,7 +217,6 @@ class RustLoopInferenceServiceTest {
                 LiteRtToolCallLoop(
                     cache = cache,
                     toolExecutor = executor,
-                    loggingPort = FakeLoggingPort(),
                     agentPolicyPort = NoopAgentPolicyPort,
                     cancellationGate = cancellationGate,
                     nativeToolTurnRecorder = NativeToolTurnRecorder(),

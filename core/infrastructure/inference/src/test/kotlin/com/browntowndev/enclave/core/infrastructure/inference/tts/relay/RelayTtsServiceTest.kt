@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference.tts.relay
 
 import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeProvidedInferenceTokenPort
 import com.browntowndev.enclave.domain.model.config.TtsCredential
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
@@ -141,14 +140,12 @@ class RelayTtsServiceTest {
         val client =
             RelayTtsClient(
                 tokenPort = tokenPort,
-                logger = FakeLoggingPort(),
                 socketFactory = socketFactoryOverride,
             )
         return RelayTtsService(
             provider = provider,
             credential = credential,
             client = client,
-            logger = FakeLoggingPort(),
             resolver = resolver,
             decoderFactory = { decoder },
         )
