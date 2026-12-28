@@ -1,22 +1,14 @@
 package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
-import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
-import com.browntowndev.enclave.core.testing.FakeChatPort
-import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
-import com.browntowndev.enclave.core.testing.FakeExtractedUrlTracker
-import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
-import com.browntowndev.enclave.domain.model.chat.Mode
 import com.browntowndev.enclave.domain.model.chat.SteerId
 import com.browntowndev.enclave.domain.model.chat.SteerPhase
 import com.browntowndev.enclave.domain.model.chat.SteerRow
 import com.browntowndev.enclave.domain.model.chat.SteerRowText
 import com.browntowndev.enclave.domain.model.chat.SteerSubmitResult
 import com.browntowndev.enclave.domain.model.chat.SteeringEnvelope
-import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.util.SystemClock
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -27,9 +19,8 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class PendingSteerObservationTest {
-    private val chatId = ChatId("chat")
-    private val assistantMessageId = MessageId("assistant")
-    private val key = ActiveChatTurnKey(chatId, assistantMessageId)
+    private val chatId = defaultChatId
+    private val assistantMessageId = defaultAssistantMessageId
 
     @Test
     fun `adopting a stored pending steer publishes its verbatim`() =
@@ -167,8 +158,8 @@ class PendingSteerObservationTest {
         runTest {
             val registry = TurnSessionRegistry()
             val composer = SteerComposerUseCase(registry)
-            val first = started(MemoryTurnSteerPort(), ActiveChatTurnKey(chatId, MessageId("assistant-a")))
-            val second = started(MemoryTurnSteerPort(), ActiveChatTurnKey(chatId, MessageId("assistant-b")))
+            val first = started(MemoryTurnSteerPort(), turnKey = ActiveChatTurnKey(chatId, MessageId("assistant-a")))
+            val second = started(MemoryTurnSteerPort(), turnKey = ActiveChatTurnKey(chatId, MessageId("assistant-b")))
             registry.register(first)
             registry.register(second)
             first.start()
@@ -195,25 +186,4 @@ class PendingSteerObservationTest {
             ordinal = SteerRowText.UNPLACED_ORDINAL,
         )
 
-    private fun started(
-        steerPort: MemoryTurnSteerPort,
-        turnKey: ActiveChatTurnKey = key,
-    ): TurnSession {
-        val factory =
-            TurnSessionFactory(
-                chatPort = FakeChatPort(),
-                snapshotPort = FakeActiveChatTurnSnapshotPort(),
-                clock = SystemClock(),
-                embeddingEngine = FakeEmbeddingEngine(),
-                messagePort = FakeMessagePort(),
-                extractedUrlTracker = FakeExtractedUrlTracker(),
-            )
-        factory.steerPort = steerPort
-        return factory.start(
-            mode = Mode.DEFAULT,
-            key = turnKey,
-            userMessageId = MessageId("user"),
-            primaryModelType = ModelType.DEFAULT,
-        )
-    }
 }
