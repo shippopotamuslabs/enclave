@@ -149,7 +149,7 @@ class ArtifactSyncIntegrationTest {
         WorkManagerTestInitHelper.initializeTestWorkManager(context, config)
         val workManager = WorkManager.getInstance(context)
         database = createFrameworkInMemoryEnclaveDatabase(context)
-        syncTrigger = CloudSyncTrigger(workManager, loggingPort, FakeEntitlementPort())
+        syncTrigger = CloudSyncTrigger(workManager, loggingPort, FakeEntitlementPort(), EmitOperationOutcomeUseCase(FakeTelemetryEventPort()))
         embeddingCoordinator = EmbeddingRegenerationCoordinator(workManager, testScope, InMemoryPreferencesDataStore())
 
         val apiKeyManager =

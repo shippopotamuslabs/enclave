@@ -81,7 +81,8 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
                 WorkManager.getInstance(context),
                 loggingPort,
                 FakeEntitlementPort(EntitlementState.Entitled()),
-                userIdProvider,
+                EmitOperationOutcomeUseCase(telemetryEventPort),
+                userIdProvider = userIdProvider,
             )
         database =
             currentInMemoryEnclaveDatabase()

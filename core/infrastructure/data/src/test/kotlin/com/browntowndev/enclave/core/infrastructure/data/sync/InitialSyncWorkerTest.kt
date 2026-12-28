@@ -64,7 +64,7 @@ class InitialSyncWorkerTest {
         val entitlementPort = FakeEntitlementPort(EntitlementState.Entitled())
         startCloudSyncListeningUseCase = StartCloudSyncListeningUseCase(cloudSyncPort, entitlementPort)
         cloudSyncTrigger =
-            CloudSyncTrigger(workManager, loggingPort, FakeEntitlementPort(EntitlementState.Entitled())) {
+            CloudSyncTrigger(workManager, loggingPort, FakeEntitlementPort(EntitlementState.Entitled()), EmitOperationOutcomeUseCase(telemetryEventPort)) {
                 currentUid
             }
     }

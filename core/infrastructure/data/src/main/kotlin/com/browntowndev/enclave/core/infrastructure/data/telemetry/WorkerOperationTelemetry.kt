@@ -97,6 +97,40 @@ internal object WorkerOperationTelemetry {
     }
 
     /**
+     * Emits one EXPECTED failure outcome for non-worker sync layers
+     * (ENC-1183): orchestrator/trigger/listener branches that skip or
+     * fail before a worker runs. Goes through [emit], so emission
+     * failure degrades to a local warning and `CancellationException`
+     * still propagates (and therefore emits nothing).
+     */
+    suspend fun emitExpectedFailure(
+        emitOperationOutcomeUseCase: EmitOperationOutcomeUseCase,
+        logger: LoggingPort,
+        tag: String,
+        operationName: String,
+        errorType: OperationErrorType,
+        boundedMessage: String,
+        nowMs: Long,
+    ) {
+        emit(
+            emitOperationOutcomeUseCase = emitOperationOutcomeUseCase,
+            logger = logger,
+            tag = tag,
+            outcome =
+                OperationOutcome(
+                    eventId = UUID.randomUUID().toString(),
+                    timestampMs = nowMs,
+                    operationName = operationName,
+                    outcome = OperationOutcomeKind.FAILURE,
+                    failureClass = FailureClassification.EXPECTED,
+                    errorType = errorType,
+                    errorMessage = boundedMessage,
+                    isTerminal = false,
+                ),
+        )
+    }
+
+    /**
      * Fallback logging for emission failures: must never throw for
      * non-cancellation reasons, or emission itself would break the
      * worker whose result it merely annotates. Cancellation still
