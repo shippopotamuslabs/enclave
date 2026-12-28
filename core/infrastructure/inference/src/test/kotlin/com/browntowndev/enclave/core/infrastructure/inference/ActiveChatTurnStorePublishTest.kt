@@ -26,22 +26,22 @@ class ActiveChatTurnStorePublishTest {
         )
 
     @Test
-    fun `publish update for B preserves prior MessageSnapshot reference for A`() =
+    fun `publish update for B replaces whole snapshot and drops A`() =
         runTest {
             val store = ActiveChatTurnStore(FakeLoggingPort())
             val messageA = snapshot(id = MessageId("A"), content = "A")
             val messageB = snapshot(id = MessageId("B"), content = "B")
 
             store.publish(key, AccumulatedMessages(messages = mapOf(MessageId("A") to messageA)))
-            val priorA = store.snapshotValue(key)?.messages?.get(MessageId("A"))
 
             store.publish(key, AccumulatedMessages(messages = mapOf(MessageId("B") to messageB)))
 
-            assertSame(priorA, store.snapshotValue(key)?.messages?.get(MessageId("A")))
+            assertEquals(null, store.snapshotValue(key)?.messages?.get(MessageId("A")))
+            assertSame(messageB, store.snapshotValue(key)?.messages?.get(MessageId("B")))
         }
 
     @Test
-    fun `publish with no effective terminal message changes preserves MessageSnapshot reference`() =
+    fun `publish replaces terminal snapshot with the incoming whole value`() =
         runTest {
             val store = ActiveChatTurnStore(FakeLoggingPort())
             val existing =
@@ -56,26 +56,79 @@ class ActiveChatTurnStorePublishTest {
                     generatedMediaTypes = listOf("image"),
                     generatedMediaPrompts = listOf("draw it"),
                 )
+            val incoming =
+                snapshot(
+                    id = MessageId("A"),
+                    content = "A",
+                    isComplete = true,
+                    messageState = MessageState.COMPLETE,
+                )
 
             store.publish(key, AccumulatedMessages(messages = mapOf(MessageId("A") to existing)))
-            val prior = store.snapshotValue(key)?.messages?.get(MessageId("A"))
+            store.publish(key, AccumulatedMessages(messages = mapOf(MessageId("A") to incoming)))
+
+            assertSame(incoming, store.snapshotValue(key)?.messages?.get(MessageId("A")))
+        }
+
+    @Test
+    fun `publish never regresses a terminal message while siblings stay live`() =
+        runTest {
+            val store = ActiveChatTurnStore(FakeLoggingPort())
+            val terminalA =
+                snapshot(
+                    id = MessageId("A"),
+                    content = "final A",
+                    isComplete = true,
+                    messageState = MessageState.COMPLETE,
+                )
+            val liveB = snapshot(id = MessageId("B"), content = "B")
+            val lateA = snapshot(id = MessageId("A"), content = "late A")
+            val updatedB = snapshot(id = MessageId("B"), content = "B plus")
+
+            store.publish(
+                key,
+                AccumulatedMessages(
+                    messages = mapOf(MessageId("A") to terminalA, MessageId("B") to liveB),
+                ),
+            )
+            store.publish(
+                key,
+                AccumulatedMessages(
+                    messages = mapOf(MessageId("A") to lateA, MessageId("B") to updatedB),
+                ),
+            )
+
+            assertSame(terminalA, store.snapshotValue(key)?.messages?.get(MessageId("A")))
+            assertSame(updatedB, store.snapshotValue(key)?.messages?.get(MessageId("B")))
+        }
+
+    @Test
+    fun `publish never drops a terminal message absent from incoming`() =
+        runTest {
+            val store = ActiveChatTurnStore(FakeLoggingPort())
+            val terminalA =
+                snapshot(
+                    id = MessageId("A"),
+                    content = "final A",
+                    isComplete = true,
+                    messageState = MessageState.COMPLETE,
+                )
+            val updatedB = snapshot(id = MessageId("B"), content = "B plus")
+
             store.publish(
                 key,
                 AccumulatedMessages(
                     messages =
                         mapOf(
-                            MessageId("A") to
-                                snapshot(
-                                    id = MessageId("A"),
-                                    content = "A",
-                                    isComplete = true,
-                                    messageState = MessageState.COMPLETE,
-                                ),
+                            MessageId("A") to terminalA,
+                            MessageId("B") to snapshot(id = MessageId("B"), content = "B"),
                         ),
                 ),
             )
+            store.publish(key, AccumulatedMessages(messages = mapOf(MessageId("B") to updatedB)))
 
-            assertSame(prior, store.snapshotValue(key)?.messages?.get(MessageId("A")))
+            assertSame(terminalA, store.snapshotValue(key)?.messages?.get(MessageId("A")))
+            assertSame(updatedB, store.snapshotValue(key)?.messages?.get(MessageId("B")))
         }
 
     @Test
@@ -111,7 +164,7 @@ class ActiveChatTurnStorePublishTest {
         }
 
     @Test
-    fun `publish with text change preserves unchanged artifact and media list values`() =
+    fun `publish with text change replaces artifact and media lists`() =
         runTest {
             val store = ActiveChatTurnStore(FakeLoggingPort())
             val existing =
@@ -137,11 +190,11 @@ class ActiveChatTurnStorePublishTest {
 
             assertNotSame(prior, current)
             assertEquals("A plus", current.content)
-            assertEquals(prior.artifacts, current.artifacts)
-            assertEquals(prior.generatedMediaUris, current.generatedMediaUris)
-            assertEquals(prior.generatedMediaAssetIds, current.generatedMediaAssetIds)
-            assertEquals(prior.generatedMediaTypes, current.generatedMediaTypes)
-            assertEquals(prior.generatedMediaPrompts, current.generatedMediaPrompts)
+            assertEquals(emptyList<ArtifactGenerationRequest>(), current.artifacts)
+            assertEquals(emptyList<String>(), current.generatedMediaUris)
+            assertEquals(emptyList<String>(), current.generatedMediaAssetIds)
+            assertEquals(emptyList<String>(), current.generatedMediaTypes)
+            assertEquals(emptyList<String>(), current.generatedMediaPrompts)
         }
 
     private fun snapshot(

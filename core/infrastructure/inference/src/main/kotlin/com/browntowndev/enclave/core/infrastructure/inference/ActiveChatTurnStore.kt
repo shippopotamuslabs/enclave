@@ -1,10 +1,8 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
-import com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest
-import com.browntowndev.enclave.domain.model.artifact.mergeArtifactGenerationRequests
 import com.browntowndev.enclave.domain.model.chat.AccumulatedMessages
+import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageSnapshot
-import com.browntowndev.enclave.domain.model.chat.isLive
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnSnapshotPort
 import kotlinx.coroutines.CoroutineScope
@@ -75,24 +73,11 @@ class ActiveChatTurnStore
                     logDrop("publish", key, null)
                     return@withLock
                 }
-                entry.flow.update { current ->
-                    val mergedMessages = current?.messages?.toMutableMap() ?: mutableMapOf()
-                    snapshot.messages.forEach { (id, newSnapshot) ->
-                        val existingSnapshot = current?.messages?.get(id)
-                        mergedMessages[id] =
-                            when {
-                                existingSnapshot == null -> newSnapshot
-                                // A terminal message never regresses to a live
-                                // snapshot from a late publish (council siblings
-                                // keep publishing whole-value snapshots).
-                                existingSnapshot.messageState.isTerminal &&
-                                    !newSnapshot.messageState.isTerminal ->
-                                    existingSnapshot
-                                else -> existingSnapshot.mergeWith(newSnapshot)
-                            }
-                    }
-                    snapshot.copy(messages = mergedMessages)
-                }
+                // ENC-1214: publish is a whole-value replace. TurnSession
+                // is the sole live publisher and projectAll() already
+                // carries every message, so no field merge happens here.
+                val guarded = preserveTerminalMessages(key, entry.flow.value, snapshot)
+                entry.flow.update { guarded }
                 if (entry.flow.value.isTerminalSnapshot()) {
                     cleanup.scheduleTerminalCleanup(key, entry)
                 } else {
@@ -263,6 +248,29 @@ class ActiveChatTurnStore
         ): Boolean =
             snapshot?.messages?.get(assistantMessageId)?.messageState?.isTerminal == true
 
+        // ENC-1214 guard: a terminal message never regresses to a live
+        // snapshot and never vanishes from a partial publish (council
+        // siblings keep publishing whole-value snapshots while one
+        // settles). Returns the incoming instance untouched when no
+        // terminal message needs preserving.
+        private fun preserveTerminalMessages(
+            key: ActiveChatTurnKey,
+            current: AccumulatedMessages?,
+            incoming: AccumulatedMessages,
+        ): AccumulatedMessages {
+            var preserved: MutableMap<MessageId, MessageSnapshot>? = null
+            current?.messages?.forEach { (id, existing) ->
+                if (!existing.messageState.isTerminal) return@forEach
+                val next = incoming.messages[id]
+                if (next == null || !next.messageState.isTerminal) {
+                    val target = preserved ?: incoming.messages.toMutableMap().also { preserved = it }
+                    target[id] = existing
+                    logDrop("publish", key, id)
+                }
+            }
+            return preserved?.let { incoming.copy(messages = it) } ?: incoming
+        }
+
         private fun logDrop(
             op: String,
             key: ActiveChatTurnKey,
@@ -294,43 +302,6 @@ internal fun AccumulatedMessages?.isTerminalSnapshot(): Boolean =
         messages.values.all { snapshot ->
             snapshot.messageState.isTerminal
         }
-
-private fun MessageSnapshot.mergeWith(incoming: MessageSnapshot): MessageSnapshot {
-    val mergedArtifacts = mergeArtifactGenerationRequests(artifacts, incoming.artifacts)
-    val mergedMediums = generatedMediums().mergeDistinct(incoming.generatedMediums())
-    val mergedMediaUris = mergedMediums.map { it.uri }
-    val mergedMediaAssetIds = mergedMediums.mapNotNull { it.assetId }
-    val mergedMediaTypes = mergedMediums.mapNotNull { it.type }
-    val mergedMediaPrompts = mergedMediums.mapNotNull { it.prompt }
-
-    val merged =
-        incoming.copy(
-            artifacts = mergedArtifacts,
-            generatedMediaUris = mergedMediaUris,
-            generatedMediaAssetIds = mergedMediaAssetIds,
-            generatedMediaTypes = mergedMediaTypes,
-            generatedMediaPrompts = mergedMediaPrompts,
-        )
-
-    if (merged.isLive) {
-        return merged
-    }
-
-    return when {
-        merged.matchesWith(
-            other = this,
-            artifacts = mergedArtifacts,
-            media =
-                GeneratedMediaLists(
-                    uris = mergedMediaUris,
-                    assetIds = mergedMediaAssetIds,
-                    types = mergedMediaTypes,
-                    prompts = mergedMediaPrompts,
-                ),
-        ) -> this
-        else -> merged
-    }
-}
 
 // Media fields are index-aligned per URI (one type/prompt/id per URI, in order), so the
 // quadruple is deduped jointly by URI: repeated types/prompts for distinct URIs survive
@@ -369,35 +340,4 @@ private fun MessageSnapshot.generatedMediums(): List<GeneratedMedium> =
 private fun List<GeneratedMedium>.mergeDistinct(incoming: List<GeneratedMedium>): List<GeneratedMedium> =
     (this + incoming).distinctBy { it.uri }
 
-/** Index-aligned generated-media lists compared as one snapshot slice (ENC-936 grouping). */
-private data class GeneratedMediaLists(
-    val uris: List<String>,
-    val assetIds: List<String>,
-    val types: List<String>,
-    val prompts: List<String>,
-)
 
-private fun MessageSnapshot.matchesWith(
-    other: MessageSnapshot,
-    artifacts: List<ArtifactGenerationRequest>,
-    media: GeneratedMediaLists,
-): Boolean =
-    listOf(
-        messageId == other.messageId,
-        modelType == other.modelType,
-        content == other.content,
-        thinkingRaw == other.thinkingRaw,
-        thinkingDurationSeconds == other.thinkingDurationSeconds,
-        thinkingStartTime == other.thinkingStartTime,
-        thinkingEndTime == other.thinkingEndTime,
-        isComplete == other.isComplete,
-        messageState == other.messageState,
-        pipelineStep == other.pipelineStep,
-        webSearchSources == other.webSearchSources,
-        artifacts == other.artifacts,
-        media.uris == other.generatedMediaUris,
-        media.assetIds == other.generatedMediaAssetIds,
-        media.types == other.generatedMediaTypes,
-        media.prompts == other.generatedMediaPrompts,
-        transcriptSegments == other.transcriptSegments,
-    ).all { it }

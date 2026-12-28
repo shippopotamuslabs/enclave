@@ -395,7 +395,7 @@ class ActiveChatTurnStoreTest {
         }
 
     @Test
-    fun `attachArtifact before first publish creates snapshot and is preserved by publish`() =
+    fun `attachArtifact before first publish is replaced by publish`() =
         runTest {
             val store = ActiveChatTurnStore(FakeLoggingPort())
             val artifact = artifact("prepublish artifact")
@@ -406,11 +406,11 @@ class ActiveChatTurnStoreTest {
             val message = store.snapshotValue(key)?.messages?.get(key.assistantMessageId)
 
             assertEquals("streamed answer", message?.content)
-            assertEquals(listOf(artifact), message?.artifacts)
+            assertEquals(emptyList<com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest>(), message?.artifacts)
         }
 
     @Test
-    fun `attachMedia before first publish creates snapshot and is preserved by publish`() =
+    fun `attachMedia before first publish is replaced by publish`() =
         runTest {
             val store = ActiveChatTurnStore(FakeLoggingPort())
 
@@ -427,12 +427,156 @@ class ActiveChatTurnStoreTest {
             val message = store.snapshotValue(key)?.messages?.get(key.assistantMessageId)
 
             assertEquals("streamed answer", message?.content)
-            assertEquals(listOf("content://media/1"), message?.generatedMediaUris)
-            assertEquals(listOf("media-1"), message?.generatedMediaAssetIds)
+            assertEquals(emptyList<String>(), message?.generatedMediaUris)
+            assertEquals(emptyList<String>(), message?.generatedMediaAssetIds)
+        }
+
+    // ENC-1214 chomp: attachMedia still dedups through the retained
+    // generatedMediums()/mergeDistinct() helpers, so their edge cases
+    // keep direct coverage here after the publish-merge tests retired.
+    @Test
+    fun `attachMedia dedups overlapping uris keeping first seen order and fields`() =
+        runTest {
+            val store = ActiveChatTurnStore(FakeLoggingPort())
+            store.publish(
+                key,
+                accumulated(
+                    "A",
+                    mediaUris = listOf("u1", "u2"),
+                    mediaIds = listOf("a1", "a2"),
+                    mediaTypes = listOf("image", "audio"),
+                    prompts = listOf("p1", "p2"),
+                ),
+            )
+
+            store.attachMedia(
+                key = key,
+                assistantMessageId = key.assistantMessageId,
+                mediaUris = listOf("u2", "u3"),
+                mediaIds = listOf("aX", "a3"),
+                mediaTypes = listOf("video", "video"),
+                prompts = listOf("pX", "p3"),
+            )
+
+            val message = mediaMessage(store)
+            assertEquals(listOf("u1", "u2", "u3"), message.generatedMediaUris)
+            assertEquals(listOf("a1", "a2", "a3"), message.generatedMediaAssetIds)
+            assertEquals(listOf("image", "audio", "video"), message.generatedMediaTypes)
+            assertEquals(listOf("p1", "p2", "p3"), message.generatedMediaPrompts)
         }
 
     @Test
-    fun `publish preserves existing artifacts during snapshot merge`() =
+    fun `attachMedia keeps media lists aligned when types repeat across uris`() =
+        runTest {
+            val store = ActiveChatTurnStore(FakeLoggingPort())
+            store.publish(
+                key,
+                accumulated(
+                    "A",
+                    mediaUris = listOf("u1", "u2"),
+                    mediaIds = listOf("a1", "a2"),
+                    mediaTypes = listOf("image", "image"),
+                    prompts = listOf("p1", "p2"),
+                ),
+            )
+
+            store.attachMedia(
+                key = key,
+                assistantMessageId = key.assistantMessageId,
+                mediaUris = listOf("u2", "u3"),
+                mediaIds = listOf("a2", "a3"),
+                mediaTypes = listOf("image", "video"),
+                prompts = listOf("p2", "p3"),
+            )
+
+            val message = mediaMessage(store)
+            assertEquals(listOf("u1", "u2", "u3"), message.generatedMediaUris)
+            assertEquals(listOf("a1", "a2", "a3"), message.generatedMediaAssetIds)
+            assertEquals(listOf("image", "image", "video"), message.generatedMediaTypes)
+            assertEquals(listOf("p1", "p2", "p3"), message.generatedMediaPrompts)
+        }
+
+    @Test
+    fun `attachMedia removes duplicates within incoming uris`() =
+        runTest {
+            val store = ActiveChatTurnStore(FakeLoggingPort())
+            store.publish(key, accumulated("A", mediaUris = listOf("u1")))
+
+            store.attachMedia(
+                key = key,
+                assistantMessageId = key.assistantMessageId,
+                mediaUris = listOf("u2", "u2"),
+                mediaIds = emptyList(),
+                mediaTypes = emptyList(),
+                prompts = emptyList(),
+            )
+
+            assertEquals(listOf("u1", "u2"), mediaMessage(store).generatedMediaUris)
+        }
+
+    @Test
+    fun `attachMedia removes duplicates within existing uris`() =
+        runTest {
+            val store = ActiveChatTurnStore(FakeLoggingPort())
+            store.publish(key, accumulated("A", mediaUris = listOf("u1", "u1")))
+
+            store.attachMedia(
+                key = key,
+                assistantMessageId = key.assistantMessageId,
+                mediaUris = listOf("u2"),
+                mediaIds = emptyList(),
+                mediaTypes = emptyList(),
+                prompts = emptyList(),
+            )
+
+            assertEquals(listOf("u1", "u2"), mediaMessage(store).generatedMediaUris)
+        }
+
+    @Test
+    fun `attachMedia with empty incoming keeps existing media`() =
+        runTest {
+            val store = ActiveChatTurnStore(FakeLoggingPort())
+            store.publish(key, accumulated("A", mediaUris = listOf("content://media/1")))
+
+            store.attachMedia(
+                key = key,
+                assistantMessageId = key.assistantMessageId,
+                mediaUris = emptyList(),
+                mediaIds = emptyList(),
+                mediaTypes = emptyList(),
+                prompts = emptyList(),
+            )
+
+            assertEquals(listOf("content://media/1"), mediaMessage(store).generatedMediaUris)
+        }
+
+    @Test
+    fun `attachMedia to message without media takes incoming values`() =
+        runTest {
+            val store = ActiveChatTurnStore(FakeLoggingPort())
+            store.publish(key, accumulated("A"))
+
+            store.attachMedia(
+                key = key,
+                assistantMessageId = key.assistantMessageId,
+                mediaUris = listOf("u1", "u2"),
+                mediaIds = listOf("a1", "a2"),
+                mediaTypes = listOf("image", "video"),
+                prompts = listOf("p1", "p2"),
+            )
+
+            val message = mediaMessage(store)
+            assertEquals(listOf("u1", "u2"), message.generatedMediaUris)
+            assertEquals(listOf("a1", "a2"), message.generatedMediaAssetIds)
+            assertEquals(listOf("image", "video"), message.generatedMediaTypes)
+            assertEquals(listOf("p1", "p2"), message.generatedMediaPrompts)
+        }
+
+    private fun mediaMessage(store: ActiveChatTurnStore): MessageSnapshot =
+        checkNotNull(store.snapshotValue(key)?.messages?.get(key.assistantMessageId))
+
+    @Test
+    fun `publish replaces snapshot including attached artifacts`() =
         runTest {
             val store = ActiveChatTurnStore(FakeLoggingPort())
             val artifact = artifact("persisted artifact")
@@ -449,8 +593,7 @@ class ActiveChatTurnStoreTest {
             val message = store.snapshotValue(key)?.messages?.get(key.assistantMessageId)
 
             assertEquals("updated text", message?.content)
-            assertEquals(1, message?.artifacts?.size)
-            assertEquals("persisted artifact", message?.artifacts?.first()?.title)
+            assertEquals(0, message?.artifacts?.size)
         }
 
     @Test
@@ -477,6 +620,10 @@ class ActiveChatTurnStoreTest {
         content: String,
         state: MessageState = MessageState.GENERATING,
         sources: List<WebSearchSource> = emptyList(),
+        mediaUris: List<String> = emptyList(),
+        mediaIds: List<String> = emptyList(),
+        mediaTypes: List<String> = emptyList(),
+        prompts: List<String> = emptyList(),
     ): AccumulatedMessages =
         AccumulatedMessages(
             messages =
@@ -489,6 +636,10 @@ class ActiveChatTurnStoreTest {
                             thinkingRaw = "",
                             messageState = state,
                             webSearchSources = sources,
+                            generatedMediaUris = mediaUris,
+                            generatedMediaAssetIds = mediaIds,
+                            generatedMediaTypes = mediaTypes,
+                            generatedMediaPrompts = prompts,
                         ),
                 ),
         )
