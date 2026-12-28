@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.Source
 import kotlinx.coroutines.sync.Mutex
@@ -37,7 +38,16 @@ internal class FirestoreCloudPurgeClient(
                     "web_search_sources",
                 )
             for (collection in collections) {
-                deleteDocumentsUpToCutoff(parentPath = "users/$userId", segment = collection, cutoffMillis = cutoffMillis)
+                if (collection == "documents") {
+                    deleteDocumentsUpToCutoff(
+                        parentPath = "users/$userId",
+                        segment = collection,
+                        cutoffMillis = cutoffMillis,
+                        predicate = { doc -> doc.isDocgenOrChatBound() },
+                    )
+                } else {
+                    deleteDocumentsUpToCutoff(parentPath = "users/$userId", segment = collection, cutoffMillis = cutoffMillis)
+                }
             }
             Result.success(Unit)
         }
@@ -45,10 +55,13 @@ internal class FirestoreCloudPurgeClient(
     suspend fun deleteAllMediaFromCloud(cutoffMillis: Long): Result<Unit> =
         withCloudPurge {
             val userId = ctx.userIdProvider() ?: return@withCloudPurge Result.failure(IllegalStateException("Not signed in"))
-            val collections = listOf("studio_gallery", "studio_albums")
-            for (collection in collections) {
-                deleteDocumentsUpToCutoff(parentPath = "users/$userId", segment = collection, cutoffMillis = cutoffMillis)
-            }
+            deleteDocumentsUpToCutoff(parentPath = "users/$userId", segment = "studio_gallery", cutoffMillis = cutoffMillis)
+            deleteDocumentsUpToCutoff(
+                parentPath = "users/$userId",
+                segment = "studio_albums",
+                cutoffMillis = cutoffMillis,
+                predicate = { doc -> doc.isMediaFolder() },
+            )
             Result.success(Unit)
         }
 
@@ -62,7 +75,12 @@ internal class FirestoreCloudPurgeClient(
     suspend fun deleteAllArtifactsFromCloud(cutoffMillis: Long): Result<Unit> =
         withCloudPurge {
             val userId = ctx.userIdProvider() ?: return@withCloudPurge Result.failure(IllegalStateException("Not signed in"))
-            deleteDocumentsUpToCutoff(parentPath = "users/$userId", segment = "documents", cutoffMillis = cutoffMillis)
+            deleteDocumentsUpToCutoff(
+                parentPath = "users/$userId",
+                segment = "documents",
+                cutoffMillis = cutoffMillis,
+                predicate = { doc -> doc.isDocgenDocument() },
+            )
             Result.success(Unit)
         }
 
@@ -88,6 +106,7 @@ internal class FirestoreCloudPurgeClient(
         parentPath: String,
         segment: String,
         cutoffMillis: Long,
+        predicate: (DocumentSnapshot) -> Boolean = { true },
     ) {
         var query: Query =
             ctx.firestore
@@ -99,7 +118,7 @@ internal class FirestoreCloudPurgeClient(
             val eligible =
                 documents.filter { document ->
                     val updatedAt = runCatching { document.getLong("updated_at") }.getOrNull()
-                    updatedAt != null && updatedAt <= cutoffMillis
+                    updatedAt != null && updatedAt <= cutoffMillis && predicate(document)
                 }
             if (eligible.isNotEmpty()) {
                 val batch = ctx.firestore.batch()
@@ -112,3 +131,15 @@ internal class FirestoreCloudPurgeClient(
         }
     }
 }
+
+private fun DocumentSnapshot.isMediaFolder(): Boolean {
+    val seg = getString("segment")
+    return seg == null || seg == "MEDIA"
+}
+
+private fun DocumentSnapshot.isDocgenDocument(): Boolean {
+    val kind = getString("source_kind")
+    return kind == null || kind == "DOCGEN"
+}
+
+private fun DocumentSnapshot.isDocgenOrChatBound(): Boolean = isDocgenDocument() || !getString("chat_id").isNullOrBlank()

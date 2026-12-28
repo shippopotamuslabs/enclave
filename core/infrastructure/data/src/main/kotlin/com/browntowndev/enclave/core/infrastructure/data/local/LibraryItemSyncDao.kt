@@ -3,7 +3,7 @@ package com.browntowndev.enclave.core.infrastructure.data.local
 import androidx.room.Dao
 import androidx.room.Query
 
-// ENC-943 (TooManyFunctions, 17 functions): Room sync DAO keeps unified and legacy-scoped SQL queries side by side.
+// ENC-943 (TooManyFunctions, 13 functions): Cohesive Room sync DAO covering claim, upload, download, and deletion transitions.
 @Suppress("TooManyFunctions")
 @Dao
 interface LibraryItemSyncDao {
@@ -12,18 +12,6 @@ interface LibraryItemSyncDao {
 
     @Query("SELECT * FROM library_items WHERE pending_sync = 2 AND segment = :segment")
     suspend fun getClaimedForSyncBySegment(segment: String): List<LibraryItemEntity>
-
-    @Query("UPDATE library_items SET pending_sync = 2 WHERE pending_sync = 1 AND segment = :segment AND source_kind = :sourceKind")
-    suspend fun claimPendingBySegmentAndSource(
-        segment: String,
-        sourceKind: String,
-    )
-
-    @Query("SELECT * FROM library_items WHERE pending_sync = 2 AND segment = :segment AND source_kind = :sourceKind")
-    suspend fun getClaimedForSyncBySegmentAndSource(
-        segment: String,
-        sourceKind: String,
-    ): List<LibraryItemEntity>
 
     @Query("UPDATE library_items SET pending_sync = 0 WHERE id IN (:ids) AND pending_sync = 2")
     suspend fun markSynced(ids: List<String>)
@@ -45,42 +33,12 @@ interface LibraryItemSyncDao {
     @Query(
         """
         SELECT * FROM library_items
-        WHERE sync_status = :syncStatus
-          AND segment = :segment
-          AND source_kind = :sourceKind
-          AND deleted = 0
-        """,
-    )
-    suspend fun getBySyncStatus(
-        syncStatus: String,
-        segment: String,
-        sourceKind: String,
-    ): List<LibraryItemEntity>
-
-    @Query(
-        """
-        SELECT * FROM library_items
         WHERE deleted = 1
           AND sync_status != 'DELETED'
           AND sync_status != 'LOCAL_ONLY'
         """,
     )
     suspend fun getAllPendingDeletions(): List<LibraryItemEntity>
-
-    @Query(
-        """
-        SELECT * FROM library_items
-        WHERE deleted = 1
-          AND segment = :segment
-          AND source_kind = :sourceKind
-          AND sync_status != 'DELETED'
-          AND sync_status != 'LOCAL_ONLY'
-        """,
-    )
-    suspend fun getPendingDeletions(
-        segment: String,
-        sourceKind: String,
-    ): List<LibraryItemEntity>
 
     @Query("UPDATE library_items SET sync_status = 'DELETED' WHERE id = :id")
     suspend fun markCloudDeleted(id: String)

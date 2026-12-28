@@ -11,7 +11,7 @@ import javax.inject.Inject
 
 /**
  * Materializes cloud `LibraryItem` binaries and previews whose bytes never landed
- * locally (ENC-1087): downloads ciphertext from `users/{uid}/`, decrypts with the
+ * locally: downloads ciphertext from `users/{uid}/`, decrypts with the
  * cached DEK (preserving legacy null-AAD fallback for studio media), and delegates
  * local encrypted persistence to [LibraryCloudSyncPort].
  */

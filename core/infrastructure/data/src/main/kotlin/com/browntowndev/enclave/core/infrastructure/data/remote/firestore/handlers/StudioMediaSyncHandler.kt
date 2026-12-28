@@ -104,9 +104,9 @@ internal class StudioMediaSyncHandler(
         delegate.albumParentSkip(entity)?.let { return it }
         val existing = ctx.daos.libraryItemDao.getItemById(entity.id)
         if (existing == null || entity.updatedAt > existing.updatedAt) {
-            ctx.daos.libraryItemDao.insertItem(delegate.mergedMedia(entity, existing))
+            ctx.daos.libraryItemDao.insertItem(delegate.mergedMedia(entity, existing, doc))
         } else if (entity.updatedAt == existing.updatedAt) {
-            delegate.applySameTimestamp(entity, existing)
+            delegate.applySameTimestamp(entity, existing, doc)
         } else {
             ctx.loggingPort.debug(
                 FirestoreSyncContext.TAG,

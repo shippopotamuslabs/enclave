@@ -5,8 +5,8 @@ import com.browntowndev.enclave.application.port.repository.PendingLibraryBlobDe
 import com.browntowndev.enclave.application.port.repository.PendingLibraryBlobDownload
 import com.browntowndev.enclave.application.port.repository.PendingLibraryBlobUpload
 
-/** Handwritten in-memory fake for [LibraryCloudSyncPort] (ENC-1087). */
-// ENC-943 (TooManyFunctions, 11 functions): Test fake mirrors the port contract it substitutes.
+/** Handwritten in-memory fake for [LibraryCloudSyncPort] with seed, failure, and reset controls. */
+// ENC-943 (TooManyFunctions, 12 functions): Test fake mirrors the port contract it substitutes plus reset control.
 @Suppress("TooManyFunctions")
 class FakeLibraryCloudSyncPort : LibraryCloudSyncPort {
     var pendingUploadsList: List<PendingLibraryBlobUpload> = emptyList()
@@ -23,7 +23,16 @@ class FakeLibraryCloudSyncPort : LibraryCloudSyncPort {
     var pendingDownloadsCallCount: Int = 0
         private set
 
-    override suspend fun pendingUploads(): List<PendingLibraryBlobUpload> = pendingUploadsList
+    var pendingUploadsFailure: Throwable? = null
+    var readLocalFileBytesFailure: Throwable? = null
+    var materializeDownloadedFileFailure: Throwable? = null
+    var materializeDownloadedPreviewFailure: Throwable? = null
+    var onAfterMarkUploaded: ((String) -> Unit)? = null
+
+    override suspend fun pendingUploads(): List<PendingLibraryBlobUpload> {
+        pendingUploadsFailure?.let { throw it }
+        return pendingUploadsList
+    }
 
     override suspend fun pendingDeletions(): List<PendingLibraryBlobDeletion> = pendingDeletionsList
 
@@ -32,7 +41,10 @@ class FakeLibraryCloudSyncPort : LibraryCloudSyncPort {
         return pendingDownloadsList
     }
 
-    override suspend fun readLocalFileBytes(uri: String): ByteArray? = localFiles[uri]
+    override suspend fun readLocalFileBytes(uri: String): ByteArray? {
+        readLocalFileBytesFailure?.let { throw it }
+        return localFiles[uri]
+    }
 
     override suspend fun markUploadFailed(id: String) {
         failedUploadIds += id
@@ -54,6 +66,7 @@ class FakeLibraryCloudSyncPort : LibraryCloudSyncPort {
         if (plainRemotePreviewUrl != null) {
             uploadedPreviewUrls[id] = plainRemotePreviewUrl
         }
+        onAfterMarkUploaded?.invoke(id)
     }
 
     override suspend fun markPreviewUploaded(
@@ -71,6 +84,7 @@ class FakeLibraryCloudSyncPort : LibraryCloudSyncPort {
         id: String,
         bytes: ByteArray,
     ) {
+        materializeDownloadedFileFailure?.let { throw it }
         materializedFiles[id] = bytes
     }
 
@@ -78,6 +92,27 @@ class FakeLibraryCloudSyncPort : LibraryCloudSyncPort {
         id: String,
         bytes: ByteArray,
     ) {
+        materializeDownloadedPreviewFailure?.let { throw it }
         materializedPreviews[id] = bytes
+    }
+
+    fun clear() {
+        pendingUploadsList = emptyList()
+        pendingDeletionsList = emptyList()
+        pendingDownloadsList = emptyList()
+        localFiles.clear()
+        failedUploadIds.clear()
+        stagingUrls.clear()
+        uploadedPrimaryUrls.clear()
+        uploadedPreviewUrls.clear()
+        cloudDeletedIds.clear()
+        materializedFiles.clear()
+        materializedPreviews.clear()
+        pendingDownloadsCallCount = 0
+        pendingUploadsFailure = null
+        readLocalFileBytesFailure = null
+        materializeDownloadedFileFailure = null
+        materializeDownloadedPreviewFailure = null
+        onAfterMarkUploaded = null
     }
 }

@@ -332,6 +332,11 @@ class FakeLibraryItemDao(
         entities[item.id] = item
     }
 
+    override suspend fun getAllActiveIdsBySegment(segment: String): List<String> =
+        entities.values
+            .filter { !it.deleted && it.segment == segment }
+            .map { it.id }
+
     override suspend fun getAllActiveIdsBySegmentAndSource(
         segment: String,
         sourceKind: String,
@@ -441,7 +446,7 @@ class FakeLibraryItemMutationDao(
 
 /** Recording in-memory [LibraryItemSyncDao] fake. */
 class FakeLibraryItemSyncDao : LibraryItemSyncDao {
-    /** Rows returned by [getClaimedForSyncBySegmentAndSource]. */
+    /** Rows returned by [getClaimedForSyncBySegment]. */
     var claimedForSyncEntities: List<LibraryItemEntity> = emptyList()
 
     /** Rows returned by [getBySyncStatus] for `PENDING_UPLOAD`. */
@@ -467,16 +472,6 @@ class FakeLibraryItemSyncDao : LibraryItemSyncDao {
     override suspend fun getClaimedForSyncBySegment(segment: String): List<LibraryItemEntity> =
         claimedForSyncEntities.filter { it.segment == segment }
 
-    override suspend fun claimPendingBySegmentAndSource(
-        segment: String,
-        sourceKind: String,
-    ) = Unit
-
-    override suspend fun getClaimedForSyncBySegmentAndSource(
-        segment: String,
-        sourceKind: String,
-    ): List<LibraryItemEntity> = claimedForSyncEntities.filter { it.segment == segment && it.sourceKind == sourceKind }
-
     override suspend fun markSynced(ids: List<String>) {
         markSyncedCalls += ids
     }
@@ -492,27 +487,7 @@ class FakeLibraryItemSyncDao : LibraryItemSyncDao {
     override suspend fun getUploadedWithPreviewMissingRemote(): List<LibraryItemEntity> =
         uploadedEntities.filter { !it.deleted && it.previewUri != null && it.remotePreviewUrl == null }
 
-    override suspend fun getBySyncStatus(
-        syncStatus: String,
-        segment: String,
-        sourceKind: String,
-    ): List<LibraryItemEntity> =
-        when (syncStatus) {
-            "PENDING_UPLOAD" -> pendingUploadEntities
-            "FAILED" -> failedUploadEntities
-            "UPLOADED" -> uploadedEntities
-            else -> emptyList()
-        }.filter { !it.deleted && it.segment == segment && it.sourceKind == sourceKind }
-
     override suspend fun getAllPendingDeletions(): List<LibraryItemEntity> = pendingDeletionEntities.filter { it.deleted }
-
-    override suspend fun getPendingDeletions(
-        segment: String,
-        sourceKind: String,
-    ): List<LibraryItemEntity> =
-        pendingDeletionEntities.filter {
-            it.deleted && it.segment == segment && it.sourceKind == sourceKind
-        }
 
     override suspend fun markCloudDeleted(id: String) {
         markCloudDeletedCalls += id

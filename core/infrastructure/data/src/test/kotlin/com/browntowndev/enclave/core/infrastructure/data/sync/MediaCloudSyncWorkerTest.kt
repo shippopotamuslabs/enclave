@@ -411,6 +411,55 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
             assertEquals("UPLOADED", database.libraryItemDao().getItemById(mediaId)?.syncStatus)
         }
 
+    @Test
+    fun `doWork triggers metadata sync when primary uploads and preview is missing`() =
+        runBlocking {
+            val docFile =
+                kotlin.io.path
+                    .createTempFile(suffix = ".pdf")
+                    .toFile()
+            docFile.deleteOnExit()
+            EncryptedMediaFileStore(cryptoManager).writeEncryptedOrThrow(docFile, byteArrayOf(1, 2, 3))
+            val docId = "doc-missing-preview"
+            val healer = testSensitiveSelfHealer(localEncryption)
+            database.libraryItemDao().insertItem(
+                SensitiveEntityFieldEncryptors.encrypt(
+                    LibraryItemEntity(
+                        id = docId,
+                        title = "Report",
+                        mimeType = "application/pdf",
+                        segment = "DOCUMENTS",
+                        sourceKind = "DOCGEN",
+                        localUri = "file://${docFile.absolutePath}",
+                        previewUri = "file:///nonexistent/missing-preview.png",
+                        syncStatus = "PENDING_UPLOAD",
+                    ),
+                    healer,
+                ),
+            )
+            val storageRef = mockk<StorageReference>(relaxed = true)
+            val uploadTask = mockk<com.google.firebase.storage.UploadTask>(relaxed = true)
+            every { storage.reference.child("users/user123/library/$docId") } returns storageRef
+            every { storageRef.putBytes(any()) } returns uploadTask
+            every { uploadTask.isComplete } returns true
+            every { uploadTask.isSuccessful } returns true
+            every { uploadTask.exception } returns null
+            every { uploadTask.result } returns mockk(relaxed = true)
+            every { storageRef.downloadUrl } returns Tasks.forResult(android.net.Uri.parse("https://example.com/doc"))
+
+            val result = worker.doWork()
+
+            assertEquals(ListenableWorker.Result.retry(), result)
+            assertEquals("UPLOADED", database.libraryItemDao().getItemById(docId)?.syncStatus)
+            assertEquals(1, database.libraryItemDao().getItemById(docId)?.pendingSync)
+            val enqueued =
+                WorkManager
+                    .getInstance(context)
+                    .getWorkInfosForUniqueWork(CloudSyncTrigger.WORK_SYNC)
+                    .get()
+            assertTrue(enqueued.isNotEmpty())
+        }
+
     private fun storageNotAuthorized(): StorageException {
         val exception = mockk<StorageException>()
         every { exception.errorCode } returns StorageException.ERROR_NOT_AUTHORIZED

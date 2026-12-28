@@ -131,7 +131,7 @@ class StudioMediaUploadDaoTest : InMemoryEnclaveDatabaseTest() {
             insertMedia("m1")
             mutationDao.updateFolderForItems(listOf("m1"), "album-99")
             // Simulate sync system claiming this entity
-            syncDao.claimPendingBySegmentAndSource("MEDIA", "STUDIO_MEDIA") // pendingSync: 1 → 2
+            syncDao.claimPendingBySegment("MEDIA") // pendingSync: 1 → 2
 
             syncDao.markUploadFailed("m1")
 

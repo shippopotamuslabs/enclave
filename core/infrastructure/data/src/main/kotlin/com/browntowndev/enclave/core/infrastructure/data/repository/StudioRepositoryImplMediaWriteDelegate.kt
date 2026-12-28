@@ -84,7 +84,7 @@ internal class StudioRepositoryImplMediaWriteDelegate(
         createdAt: Long?,
     ): StudioMediaAsset =
         withContext(Dispatchers.IO) {
-            val extension = StudioMediaExtensionResolver.extensionFor(mediaType)
+            val extension = LibraryMimeResolver.extensionFor(LibraryMimeResolver.mimeTypeForMediaType(mediaType), mediaType)
             val fileName = "studio_${UUID.randomUUID()}.$extension"
             val file = File(context.filesDir, fileName)
             mediaStore.writeEncryptedOrThrow(file, bytes)

@@ -5,7 +5,7 @@ import com.browntowndev.enclave.domain.model.security.VaultAadContexts
 
 /**
  * Canonical Firebase Storage object paths and AES-GCM AAD contexts for
- * encrypted `LibraryItem` blobs under `users/{uid}/` (ENC-1087).
+ * encrypted `LibraryItem` blobs under `users/{uid}/`.
  *
  * `STUDIO_MEDIA` keeps its legacy `users/{uid}/media/{id}` path and
  * `"StudioMediaEntity"` AAD owner so existing cloud blobs stay readable.
@@ -64,14 +64,12 @@ data class PendingLibraryBlobDeletion(
 data class PendingLibraryBlobDownload(
     val id: String,
     val sourceKind: LibrarySourceKind,
-    val mimeType: String,
-    val mediaType: String?,
     val needsPrimaryBlob: Boolean,
     val needsPreviewBlob: Boolean,
 )
 
 /**
- * Unified `LibraryItem` cloud-sync storage operations (ENC-1087).
+ * Unified `LibraryItem` cloud-sync storage operations.
  * Implementations own DAO access, at-rest URI/URL encryption, and local file I/O;
  * callers pass plain URLs and decrypted byte arrays.
  */

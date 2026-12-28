@@ -11,7 +11,7 @@ import javax.inject.Inject
 
 /**
  * Uploads pending `LibraryItem` binaries (media, documents, HTML, and previews)
- * and deletes pending cloud deletions under `users/{uid}/` (ENC-1087).
+ * and deletes pending cloud deletions under `users/{uid}/`.
  * Storage, DAO, and at-rest encryption live behind ports; the driving worker
  * owns origin verification and WorkManager mapping.
  */
@@ -32,8 +32,14 @@ class SyncLibraryBlobsToCloudUseCase
 
             data class Completed(
                 val failures: List<Throwable>,
+                val anyMetadataUpdated: Boolean = false,
             ) : Outcome
         }
+
+        private class RunState(
+            val failures: MutableList<Throwable> = mutableListOf(),
+            var anyMetadataUpdated: Boolean = false,
+        )
 
         suspend operator fun invoke(expectedUid: String): Outcome {
             if (!cryptoManager.hasCachedKey()) {
@@ -43,13 +49,13 @@ class SyncLibraryBlobsToCloudUseCase
             val pendingDeletions = syncPort.pendingDeletions()
             if (pendingUploads.isEmpty() && pendingDeletions.isEmpty()) return Outcome.NoWork
 
-            val failures = mutableListOf<Throwable>()
-            if (!uploadPendingItems(expectedUid, pendingUploads, failures) ||
-                !deletePendingItems(expectedUid, pendingDeletions, failures)
+            val runState = RunState()
+            if (!uploadPendingItems(expectedUid, pendingUploads, runState) ||
+                !deletePendingItems(expectedUid, pendingDeletions, runState)
             ) {
                 return Outcome.Aborted
             }
-            return Outcome.Completed(failures)
+            return Outcome.Completed(failures = runState.failures, anyMetadataUpdated = runState.anyMetadataUpdated)
         }
 
         private fun isSessionValid(expectedUid: String): Boolean = userIdProvider() == expectedUid && cryptoManager.hasCachedKey()
@@ -57,16 +63,18 @@ class SyncLibraryBlobsToCloudUseCase
         private suspend fun uploadPendingItems(
             userId: String,
             pendingUploads: List<PendingLibraryBlobUpload>,
-            failures: MutableList<Throwable>,
+            runState: RunState,
         ): Boolean {
             for (item in pendingUploads) {
                 if (!isSessionValid(userId)) return false
                 try {
-                    uploadOneItem(item = item, userId = userId, failures = failures)
+                    if (!uploadOneItem(item = item, userId = userId, runState = runState)) {
+                        return false
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    failures += e
+                    runState.failures += e
                 }
             }
             return true
@@ -75,25 +83,30 @@ class SyncLibraryBlobsToCloudUseCase
         private suspend fun uploadOneItem(
             item: PendingLibraryBlobUpload,
             userId: String,
-            failures: MutableList<Throwable>,
-        ) {
+            runState: RunState,
+        ): Boolean {
             val uploadedPrimaryUrl =
                 if (item.remoteUrl.isNullOrBlank()) {
-                    uploadPrimaryBlob(item = item, userId = userId, failures = failures) ?: return
+                    uploadPrimaryBlob(item = item, userId = userId, failures = runState.failures) ?: return true
                 } else {
                     null
                 }
+            if (!isSessionValid(userId)) return false
             val uploadedPreviewUrl =
                 if (!item.previewUri.isNullOrBlank() && item.remotePreviewUrl.isNullOrBlank()) {
-                    uploadPreviewBlob(item = item, userId = userId, failures = failures)
+                    uploadPreviewBlob(item = item, userId = userId, failures = runState.failures)
                 } else {
                     null
                 }
+            if (!isSessionValid(userId)) return false
             if (uploadedPrimaryUrl != null) {
                 syncPort.markUploaded(item.id, uploadedPrimaryUrl, uploadedPreviewUrl)
+                runState.anyMetadataUpdated = true
             } else if (uploadedPreviewUrl != null) {
                 syncPort.markPreviewUploaded(item.id, uploadedPreviewUrl)
+                runState.anyMetadataUpdated = true
             }
+            return true
         }
 
         private suspend fun uploadPrimaryBlob(
@@ -164,7 +177,7 @@ class SyncLibraryBlobsToCloudUseCase
         private suspend fun deletePendingItems(
             userId: String,
             pendingDeletions: List<PendingLibraryBlobDeletion>,
-            failures: MutableList<Throwable>,
+            runState: RunState,
         ): Boolean {
             for (deletion in pendingDeletions) {
                 if (!isSessionValid(userId)) return false
@@ -177,7 +190,7 @@ class SyncLibraryBlobsToCloudUseCase
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    failures += e
+                    runState.failures += e
                 }
             }
             return true

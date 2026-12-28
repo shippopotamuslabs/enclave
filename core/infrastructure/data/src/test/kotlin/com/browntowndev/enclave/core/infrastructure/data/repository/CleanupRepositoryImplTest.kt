@@ -373,7 +373,7 @@ class CleanupRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
             assertNull(database.libraryItemDao().getItemById("doc-1"))
             // Hard-delete leaves no tombstone row in SQLite that sync could re-upload.
             assertTrue(
-                database.libraryItemSyncDao().getPendingDeletions(segment = "DOCUMENTS", sourceKind = "DOCGEN").isEmpty(),
+                database.libraryItemSyncDao().getAllPendingDeletions().isEmpty(),
             )
             assertEquals("cac-1", database.libraryItemDao().getItemById("cac-1")?.id)
             assertEquals(1, syncTrigger.triggerCloudArtifactsPurgeCalls)

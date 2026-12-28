@@ -75,7 +75,7 @@ internal class DocumentSyncHandler(
     ): UpsertLocalOutcome {
         missingDocumentParent(ctx, entity)?.let { return it }
         val existing = ctx.daos.libraryItemDao.getItemById(entity.id)
-        val merged = mergedDocument(entity, existing, doc)
+        val merged = mergedDocument(ctx, entity, existing, doc)
         when {
             existing == null || entity.updatedAt > existing.updatedAt -> applyNewerDocument(ctx, existing, merged)
             entity.updatedAt == existing.updatedAt -> applyEqualTimestampDocument(ctx, existing, merged)
@@ -166,11 +166,13 @@ private fun <T> DocumentSnapshot.pick(
 ): T = if (contains(field)) incoming else existing
 
 private fun mergedDocument(
+    ctx: FirestoreSyncContext,
     entity: LibraryItemEntity,
     existing: LibraryItemEntity?,
     doc: DocumentSnapshot,
 ): LibraryItemEntity {
     if (existing == null) return entity.copy(pendingSync = 0)
+    val (mergedLocalUri, mergedPreviewUri) = resolveMergedLocalUris(ctx, entity, existing, doc)
     return entity.copy(
         folderId = doc.pick("folder_id", entity.folderId, existing.folderId),
         pinnedInLibrary = doc.pick("pinned_in_library", entity.pinnedInLibrary, existing.pinnedInLibrary),
@@ -179,8 +181,8 @@ private fun mergedDocument(
         sizeBytes = doc.pick("size_bytes", entity.sizeBytes, existing.sizeBytes),
         contentHash = doc.pick("content_hash", entity.contentHash, existing.contentHash),
         sessionId = doc.pick("session_id", entity.sessionId, existing.sessionId),
-        previewUri = existing.previewUri,
-        localUri = existing.localUri,
+        previewUri = mergedPreviewUri,
+        localUri = mergedLocalUri,
         remoteUrl = entity.remoteUrl ?: existing.remoteUrl,
         remotePreviewUrl = entity.remotePreviewUrl ?: existing.remotePreviewUrl,
         stagingRemoteUrl = existing.stagingRemoteUrl,
@@ -193,6 +195,45 @@ private fun mergedDocument(
         pendingSync = 0,
     )
 }
+
+private fun resolveMergedLocalUris(
+    ctx: FirestoreSyncContext,
+    entity: LibraryItemEntity,
+    existing: LibraryItemEntity,
+    doc: DocumentSnapshot,
+): Pair<String, String?> {
+    val hashChanged = doc.contains("content_hash") && entity.contentHash != existing.contentHash
+    val incomingRemoteUrl = decryptItemField(ctx, entity.id, "remoteUrl", entity.remoteUrl)
+    val existingRemoteUrl = decryptItemField(ctx, entity.id, "remoteUrl", existing.remoteUrl)
+    val incomingPreviewUrl = decryptItemField(ctx, entity.id, "remotePreviewUrl", entity.remotePreviewUrl)
+    val existingPreviewUrl = decryptItemField(ctx, entity.id, "remotePreviewUrl", existing.remotePreviewUrl)
+    val primaryChanged = hashChanged || (incomingRemoteUrl != null && incomingRemoteUrl != existingRemoteUrl)
+    val previewChanged = hashChanged || (incomingPreviewUrl != null && incomingPreviewUrl != existingPreviewUrl)
+    val localUri =
+        if (primaryChanged) {
+            LibraryLegacyAadRegistry.encryptField(
+                healer = ctx.sensitiveSelfHealer,
+                binding = RoomFieldBinding(LibraryLegacyAadRegistry.ITEM_OWNER, "localUri", entity.id),
+                value = "",
+            ) ?: ""
+        } else {
+            existing.localUri
+        }
+    val previewUri = if (previewChanged) null else existing.previewUri
+    return localUri to previewUri
+}
+
+private fun decryptItemField(
+    ctx: FirestoreSyncContext,
+    entityId: String,
+    field: String,
+    value: String?,
+): String? =
+    LibraryLegacyAadRegistry.decryptField(
+        healer = ctx.sensitiveSelfHealer,
+        binding = RoomFieldBinding(LibraryLegacyAadRegistry.ITEM_OWNER, field, entityId),
+        value = value,
+    )
 
 private fun decryptDocumentJson(
     ctx: FirestoreSyncContext,

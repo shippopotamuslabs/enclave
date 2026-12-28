@@ -79,13 +79,10 @@ class MediaCloudDownloadWorkerTest {
     private fun pendingItem(
         id: String,
         sourceKind: LibrarySourceKind = LibrarySourceKind.STUDIO_MEDIA,
-        mimeType: String = "image/png",
         needsPreview: Boolean = false,
     ) = PendingLibraryBlobDownload(
         id = id,
         sourceKind = sourceKind,
-        mimeType = mimeType,
-        mediaType = if (sourceKind == LibrarySourceKind.STUDIO_MEDIA) "IMAGE" else null,
         needsPrimaryBlob = true,
         needsPreviewBlob = needsPreview,
     )
@@ -121,7 +118,7 @@ class MediaCloudDownloadWorkerTest {
             val encryptedDoc = byteArrayOf(11, 12, 13)
             val decryptedDoc = byteArrayOf(21, 22, 23)
             syncPort.pendingDownloadsList =
-                listOf(pendingItem(docId, sourceKind = LibrarySourceKind.DOCGEN, mimeType = "application/pdf", needsPreview = true))
+                listOf(pendingItem(docId, sourceKind = LibrarySourceKind.DOCGEN, needsPreview = true))
 
             val docRef = mockk<StorageReference>(relaxed = true)
             val previewRef = mockk<StorageReference>(relaxed = true)

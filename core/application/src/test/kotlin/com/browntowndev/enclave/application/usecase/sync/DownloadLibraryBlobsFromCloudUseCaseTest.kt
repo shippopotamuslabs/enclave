@@ -1,8 +1,8 @@
 package com.browntowndev.enclave.application.usecase.sync
 
-import com.browntowndev.enclave.application.port.cloud.CloudStoragePort
 import com.browntowndev.enclave.application.port.repository.PendingLibraryBlobDownload
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
+import com.browntowndev.enclave.core.testing.FakeCloudStoragePort
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeLibraryCloudSyncPort
 import com.browntowndev.enclave.domain.model.library.LibrarySourceKind
@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Test
 
 class DownloadLibraryBlobsFromCloudUseCaseTest {
     private val syncPort = FakeLibraryCloudSyncPort()
-    private val storage = MapCloudStorage()
+    private val storage = FakeCloudStoragePort()
     private val crypto = AadValidatingCryptoManager()
     private var currentUid: String? = "uid-1"
 
@@ -41,8 +41,6 @@ class DownloadLibraryBlobsFromCloudUseCaseTest {
                     PendingLibraryBlobDownload(
                         id = "doc-1",
                         sourceKind = LibrarySourceKind.DOCGEN,
-                        mimeType = "application/pdf",
-                        mediaType = null,
                         needsPrimaryBlob = true,
                         needsPreviewBlob = true,
                     ),
@@ -65,8 +63,6 @@ class DownloadLibraryBlobsFromCloudUseCaseTest {
                     PendingLibraryBlobDownload(
                         id = "m-legacy",
                         sourceKind = LibrarySourceKind.STUDIO_MEDIA,
-                        mimeType = "image/png",
-                        mediaType = "IMAGE",
                         needsPrimaryBlob = true,
                         needsPreviewBlob = false,
                     ),
@@ -90,8 +86,6 @@ class DownloadLibraryBlobsFromCloudUseCaseTest {
                     PendingLibraryBlobDownload(
                         id = "cac-1",
                         sourceKind = LibrarySourceKind.CAC,
-                        mimeType = "text/html",
-                        mediaType = null,
                         needsPrimaryBlob = true,
                         needsPreviewBlob = true,
                     ),
@@ -116,8 +110,6 @@ class DownloadLibraryBlobsFromCloudUseCaseTest {
                     PendingLibraryBlobDownload(
                         id = "doc-1",
                         sourceKind = LibrarySourceKind.DOCGEN,
-                        mimeType = "application/pdf",
-                        mediaType = null,
                         needsPrimaryBlob = true,
                         needsPreviewBlob = false,
                     ),
@@ -125,32 +117,6 @@ class DownloadLibraryBlobsFromCloudUseCaseTest {
             currentUid = "other-user"
             assertEquals(DownloadLibraryBlobsFromCloudUseCase.Outcome.Aborted, useCase("uid-1"))
         }
-
-    private class MapCloudStorage : CloudStoragePort {
-        val objects = mutableMapOf<String, ByteArray>()
-
-        override suspend fun downloadBytes(
-            path: String,
-            maxBytes: Long,
-        ): ByteArray = objects[path] ?: error("Missing $path")
-
-        override suspend fun uploadBytes(
-            path: String,
-            bytes: ByteArray,
-        ) {
-            objects[path] = bytes
-        }
-
-        override suspend fun downloadUrl(path: String): String = "https://storage.test/$path"
-
-        override suspend fun exists(path: String): Boolean = objects.containsKey(path)
-
-        override suspend fun delete(path: String) {
-            objects.remove(path)
-        }
-
-        override fun bucketName(): String = "bucket-test"
-    }
 
     private class AadValidatingCryptoManager : CryptoManagerPort by FakeCryptoManagerPort() {
         var hasCachedKeyValue: Boolean = true

@@ -895,6 +895,11 @@ open class FakeLibraryItemDao(
         store.put(item)
     }
 
+    override suspend fun getAllActiveIdsBySegment(segment: String): List<String> =
+        store.itemsById.values
+            .filter { !it.deleted && it.segment == segment }
+            .map { it.id }
+
     override suspend fun getAllActiveIdsBySegmentAndSource(
         segment: String,
         sourceKind: String,
@@ -1042,27 +1047,6 @@ class FakeLibraryItemSyncDao(
             store.itemsById.values.filter { it.pendingSync == 2 && it.segment == segment }
         }
 
-    override suspend fun claimPendingBySegmentAndSource(
-        segment: String,
-        sourceKind: String,
-    ) {
-        store.itemsById.values
-            .filter { it.pendingSync == 1 && it.segment == segment && it.sourceKind == sourceKind }
-            .forEach { store.put(it.copy(pendingSync = 2)) }
-    }
-
-    override suspend fun getClaimedForSyncBySegmentAndSource(
-        segment: String,
-        sourceKind: String,
-    ): List<LibraryItemEntity> =
-        if (store.itemsById.isEmpty()) {
-            store.claimedForSyncResult.filter { it.segment == segment && it.sourceKind == sourceKind }
-        } else {
-            store.itemsById.values.filter {
-                it.pendingSync == 2 && it.segment == segment && it.sourceKind == sourceKind
-            }
-        }
-
     override suspend fun markSynced(ids: List<String>) {
         ids.forEach { id ->
             store.itemsById[id]
@@ -1079,33 +1063,9 @@ class FakeLibraryItemSyncDao(
             it.syncStatus == "UPLOADED" && !it.deleted && it.previewUri != null && it.remotePreviewUrl == null
         }
 
-    override suspend fun getBySyncStatus(
-        syncStatus: String,
-        segment: String,
-        sourceKind: String,
-    ): List<LibraryItemEntity> =
-        store.itemsById.values.filter {
-            it.syncStatus == syncStatus &&
-                it.segment == segment &&
-                it.sourceKind == sourceKind &&
-                !it.deleted
-        }
-
     override suspend fun getAllPendingDeletions(): List<LibraryItemEntity> =
         store.itemsById.values.filter {
             it.deleted && it.syncStatus != "DELETED" && it.syncStatus != "LOCAL_ONLY"
-        }
-
-    override suspend fun getPendingDeletions(
-        segment: String,
-        sourceKind: String,
-    ): List<LibraryItemEntity> =
-        store.itemsById.values.filter {
-            it.deleted &&
-                it.segment == segment &&
-                it.sourceKind == sourceKind &&
-                it.syncStatus != "DELETED" &&
-                it.syncStatus != "LOCAL_ONLY"
         }
 
     override suspend fun markCloudDeleted(id: String) {

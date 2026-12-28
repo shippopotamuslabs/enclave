@@ -220,7 +220,6 @@ class PortToFakeKonsistTest {
         private val ALLOWED_MISSING_PORTS: Set<String> =
             setOf(
                 "com.browntowndev.enclave.application.port.cac.CacIdleSessionSchedulerPort",
-                "com.browntowndev.enclave.application.port.cloud.CloudStoragePort",
                 "com.browntowndev.enclave.application.port.docgen.DocumentGeneratorPort",
                 "com.browntowndev.enclave.application.port.download.ExternalFilesDirectoryPort",
                 "com.browntowndev.enclave.application.port.download.FileDownloaderPort",

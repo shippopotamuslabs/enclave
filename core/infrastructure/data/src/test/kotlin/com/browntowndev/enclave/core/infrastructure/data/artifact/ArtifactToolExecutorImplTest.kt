@@ -445,6 +445,8 @@ class ArtifactToolExecutorImplTest {
             itemsById[item.id] = item
         }
 
+        override suspend fun getAllActiveIdsBySegment(segment: String): List<String> = emptyList()
+
         override suspend fun getAllActiveIdsBySegmentAndSource(
             segment: String,
             sourceKind: String,

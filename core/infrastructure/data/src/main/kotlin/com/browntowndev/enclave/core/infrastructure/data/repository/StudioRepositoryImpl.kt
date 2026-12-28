@@ -17,7 +17,9 @@ import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntit
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveRoomReadRepair
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveRoomReadRepairApplier
+import com.browntowndev.enclave.core.infrastructure.data.security.readEncryptedLocalUriBytes
 import com.browntowndev.enclave.core.infrastructure.data.sync.CloudSyncTrigger
+import com.browntowndev.enclave.domain.model.library.LibraryMimeResolver
 import com.browntowndev.enclave.domain.model.media.ImageGenerationProgress
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -230,7 +232,7 @@ class StudioRepositoryImpl
                     ephemeralDir.mkdirs()
                 }
 
-                val extension = StudioMediaExtensionResolver.extensionFor(mediaType)
+                val extension = LibraryMimeResolver.extensionFor(LibraryMimeResolver.mimeTypeForMediaType(mediaType), mediaType)
                 val fileName = "ephemeral_${UUID.randomUUID()}.$extension"
                 val file = File(ephemeralDir, fileName)
                 mediaStore.writeEncryptedOrThrow(file, bytes)
@@ -307,19 +309,7 @@ class StudioRepositoryImpl
         }
 
         override suspend fun readMediaBytes(localUri: String): ByteArray? =
-            withContext(Dispatchers.IO) {
-                if (localUri.startsWith("content://")) {
-                    return@withContext context.contentResolver.openInputStream(android.net.Uri.parse(localUri))?.use { it.readBytes() }
-                }
-
-                val path = localPath(localUri)
-                val file = File(path)
-                if (file.exists()) {
-                    mediaStore.readDecryptedOrNull(file)
-                } else {
-                    null
-                }
-            }
+            readEncryptedLocalUriBytes(context, mediaStore, localUri, throwOnUnreadable = false)
 
         private fun LibraryItemEntity.toStudioMediaDomain(readRepairs: MutableList<SensitiveRoomReadRepair>?): StudioMediaAsset {
             val e = SensitiveEntityFieldEncryptors.decrypt(this, healer, readRepairs)

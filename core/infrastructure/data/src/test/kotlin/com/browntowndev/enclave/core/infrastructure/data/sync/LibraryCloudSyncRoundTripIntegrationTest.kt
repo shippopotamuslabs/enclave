@@ -6,21 +6,17 @@ package com.browntowndev.enclave.core.infrastructure.data.sync
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import com.browntowndev.enclave.application.port.cloud.CloudStoragePort
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.browntowndev.enclave.application.usecase.sync.DownloadLibraryBlobsFromCloudUseCase
 import com.browntowndev.enclave.application.usecase.sync.SyncLibraryBlobsToCloudUseCase
-import com.browntowndev.enclave.core.infrastructure.data.FakeApiKeyManager
-import com.browntowndev.enclave.core.infrastructure.data.FakeLibraryFolderDao
-import com.browntowndev.enclave.core.infrastructure.data.FakeLibraryItemDao
-import com.browntowndev.enclave.core.infrastructure.data.FakeLibraryItemStore
-import com.browntowndev.enclave.core.infrastructure.data.FakeLibraryItemSyncDao
-import com.browntowndev.enclave.core.infrastructure.data.FakeMessageDaos
+import com.browntowndev.enclave.core.infrastructure.data.local.ChatEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.local.InMemoryEnclaveDatabaseExtension
 import com.browntowndev.enclave.core.infrastructure.data.local.InMemoryEnclaveDatabaseTest
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageEntity
+import com.browntowndev.enclave.core.infrastructure.data.local.dao.message.MessageDao
+import com.browntowndev.enclave.core.infrastructure.data.local.dao.message.MessageDaoPersist
 import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handlers.DocumentSyncHandler
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.testEmbeddingRegenerationCoordinator
@@ -34,6 +30,7 @@ import com.browntowndev.enclave.core.infrastructure.data.repository.testSensitiv
 import com.browntowndev.enclave.core.infrastructure.data.security.EncryptedMediaFileStore
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
 import com.browntowndev.enclave.core.testing.FakeCacCredentialPort
+import com.browntowndev.enclave.core.testing.FakeCloudStoragePort
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
@@ -62,6 +59,7 @@ import org.robolectric.junit.jupiter.RobolectricExtension
 import java.io.File
 import java.nio.file.Files
 import java.security.SecureRandom
+import java.util.Date
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
@@ -74,7 +72,7 @@ class LibraryCloudSyncRoundTripIntegrationTest : InMemoryEnclaveDatabaseTest() {
     private val localEncryption = FakeLocalDataEncryptionService()
     private val loggingPort = FakeLoggingPort()
     private val crypto = RealAesGcmCryptoManager()
-    private val cloudStorage = InMemoryCloudStorage()
+    private val cloudStorage = FakeCloudStoragePort("bucket-rt")
     private val mediaStore by lazy { EncryptedMediaFileStore(crypto) }
     private val healer by lazy { testSensitiveSelfHealer(localEncryption, loggingPort) }
 
@@ -87,7 +85,7 @@ class LibraryCloudSyncRoundTripIntegrationTest : InMemoryEnclaveDatabaseTest() {
     }
 
     @Test
-    fun `docgen pdf and cac html with previews round trip across wipe and restore as ciphertext`() =
+    fun `docgen pdf and cac html with previews round trip across real SQLite wipe and restore as ciphertext`() =
         runTest {
             val sourceDir = Files.createTempDirectory("enc1087_src").toFile()
             val pdfPlain = "%PDF-1.7 Secret quarterly report".toByteArray()
@@ -100,22 +98,8 @@ class LibraryCloudSyncRoundTripIntegrationTest : InMemoryEnclaveDatabaseTest() {
             val htmlFile = File(sourceDir, "app.html").also { mediaStore.writeEncryptedOrThrow(it, htmlPlain) }
             val htmlPrevFile = File(sourceDir, "app.png").also { mediaStore.writeEncryptedOrThrow(it, htmlPreview) }
 
-            val storeA = FakeLibraryItemStore()
-            val daoA = FakeLibraryItemDao(storeA)
-            val syncDaoA = FakeLibraryItemSyncDao(storeA)
-            val messagesA = FakeMessageDaos()
-            messagesA.dao.upsert(
-                MessageEntity(
-                    id = MessageId("msg-1"),
-                    chatId = ChatId("chat-1"),
-                    content = "doc",
-                    role = Role.ASSISTANT,
-                    messageState = MessageState.COMPLETE,
-                    updatedAt = 1L,
-                ),
-            )
-
-            val docEntity =
+            seedChatAndMessage(database)
+            database.libraryItemDao().insertItem(
                 SensitiveEntityFieldEncryptors.encrypt(
                     LibraryItemEntity(
                         id = "doc-pdf-1",
@@ -133,8 +117,9 @@ class LibraryCloudSyncRoundTripIntegrationTest : InMemoryEnclaveDatabaseTest() {
                         updatedAt = 100L,
                     ),
                     healer,
-                )
-            val cacEntity =
+                ),
+            )
+            database.libraryItemDao().insertItem(
                 SensitiveEntityFieldEncryptors.encrypt(
                     LibraryItemEntity(
                         id = "cac-html-1",
@@ -151,79 +136,71 @@ class LibraryCloudSyncRoundTripIntegrationTest : InMemoryEnclaveDatabaseTest() {
                         updatedAt = 200L,
                     ),
                     healer,
-                )
-            daoA.insertItem(docEntity)
-            daoA.insertItem(cacEntity)
+                ),
+            )
 
-            val uploadAdapter = LibraryCloudSyncAdapter(context, daoA, syncDaoA, mediaStore, healer)
-            val uploadOutcome = SyncLibraryBlobsToCloudUseCase(uploadAdapter, cloudStorage, crypto) { "uid-rt" }("uid-rt")
-            assertEquals(SyncLibraryBlobsToCloudUseCase.Outcome.Completed(emptyList()), uploadOutcome)
+            val adapter = LibraryCloudSyncAdapter(context, database.libraryItemDao(), database.libraryItemSyncDao(), mediaStore, healer)
+            val uploadOutcome = SyncLibraryBlobsToCloudUseCase(adapter, cloudStorage, crypto) { "uid-rt" }("uid-rt")
+            assertEquals(SyncLibraryBlobsToCloudUseCase.Outcome.Completed(emptyList(), anyMetadataUpdated = true), uploadOutcome)
 
-            // Cloud Storage contains ciphertext only — never plaintext.
+            // Cloud Storage holds ciphertext only — never plaintext.
             assertFalse(cloudStorage.objects.getValue("users/uid-rt/library/doc-pdf-1").contentEquals(pdfPlain))
             assertFalse(cloudStorage.objects.getValue("users/uid-rt/library/doc-pdf-1/preview").contentEquals(pdfPreview))
             assertFalse(cloudStorage.objects.getValue("users/uid-rt/library/cac-html-1").contentEquals(htmlPlain))
             assertFalse(cloudStorage.objects.getValue("users/uid-rt/library/cac-html-1/preview").contentEquals(htmlPreview))
 
-            // Export Firestore metadata from Device A.
-            val ctxA =
+            // Export Firestore metadata directly from real SQLite Room rows.
+            val ctx =
                 testSyncContext(
-                    daos = testFirestoreSyncDaos(messageDao = messagesA.dao, libraryItemDao = daoA, libraryItemSyncDao = syncDaoA),
+                    daos =
+                        testFirestoreSyncDaos(
+                            messageDao =
+                                MessageDao(
+                                    database.messageQueryDao(),
+                                    database.messageCommandDao(),
+                                    database.messageSyncCommandDao(),
+                                    MessageDaoPersist(database, database.messageCommandDao(), database.messageSyncCommandDao()),
+                                ),
+                            libraryItemDao = database.libraryItemDao(),
+                            libraryItemSyncDao = database.libraryItemSyncDao(),
+                            libraryFolderDao = database.libraryFolderDao(),
+                        ),
                     localEncryption = localEncryption,
                     embeddingCoordinator = testEmbeddingRegenerationCoordinator(),
                 )
-            val handlerA = DocumentSyncHandler(ctxA)
-            val docPayload = handlerA.toFirestore(daoA.getItemById("doc-pdf-1")!!)
-            val cacPayload = handlerA.toFirestore(daoA.getItemById("cac-html-1")!!)
+            val handler = DocumentSyncHandler(ctx)
+            val exportedPdf = requireNotNull(database.libraryItemDao().getItemById("doc-pdf-1")) { "Missing doc-pdf-1 in SQLite" }
+            val exportedHtml = requireNotNull(database.libraryItemDao().getItemById("cac-html-1")) { "Missing cac-html-1 in SQLite" }
+            val docPayload = handler.toFirestore(exportedPdf)
+            val cacPayload = handler.toFirestore(exportedHtml)
 
-            // Wipe source files & boot fresh Device B Room store.
+            // Wipe SQLite Room database & local source files.
+            database.cleanupDao().clearUserData()
             sourceDir.deleteRecursively()
-            val storeB = FakeLibraryItemStore()
-            val daoB = FakeLibraryItemDao(storeB)
-            val syncDaoB = FakeLibraryItemSyncDao(storeB)
-            val messagesB = FakeMessageDaos()
-            messagesB.dao.upsert(
-                MessageEntity(
-                    id = MessageId("msg-1"),
-                    chatId = ChatId("chat-1"),
-                    content = "doc",
-                    role = Role.ASSISTANT,
-                    messageState = MessageState.COMPLETE,
-                    updatedAt = 1L,
-                ),
-            )
-            val ctxB =
-                testSyncContext(
-                    daos = testFirestoreSyncDaos(
-                        messageDao = messagesB.dao,
-                        libraryItemDao = daoB,
-                        libraryItemSyncDao = syncDaoB,
-                        libraryFolderDao = FakeLibraryFolderDao(),
-                    ),
-                    localEncryption = localEncryption,
-                    embeddingCoordinator = testEmbeddingRegenerationCoordinator(),
-                )
-            val handlerB = DocumentSyncHandler(ctxB)
+            seedChatAndMessage(database)
+
+            // Replay Firestore docs onto wiped real SQLite Room database.
             listOf("doc-pdf-1" to docPayload, "cac-html-1" to cacPayload).forEach { (id, payload) ->
                 val snap = snapshotFor("documents", id, payload)
-                val decoded = handlerB.fromFirestore(snap)!!
-                assertEquals(UpsertLocalOutcome.Applied, handlerB.upsertLocal(decoded, snap, overwrite = false))
+                val decoded = requireNotNull(handler.fromFirestore(snap)) { "Failed to decode $id" }
+                assertEquals(UpsertLocalOutcome.Applied, handler.upsertLocal(decoded, snap, overwrite = false))
             }
 
-            // Download & decrypt onto Device B.
-            val downloadAdapter = LibraryCloudSyncAdapter(context, daoB, syncDaoB, mediaStore, healer)
-            val downloadOutcome = DownloadLibraryBlobsFromCloudUseCase(downloadAdapter, cloudStorage, crypto) { "uid-rt" }("uid-rt")
+            // Download & decrypt onto Device B via real SQLite Room DAOs.
+            val downloadOutcome = DownloadLibraryBlobsFromCloudUseCase(adapter, cloudStorage, crypto) { "uid-rt" }("uid-rt")
             assertEquals(DownloadLibraryBlobsFromCloudUseCase.Outcome.Completed(emptyList()), downloadOutcome)
 
-            val restoredPdf = SensitiveEntityFieldEncryptors.decrypt(daoB.getItemById("doc-pdf-1")!!, healer, null)
-            val restoredHtml = SensitiveEntityFieldEncryptors.decrypt(daoB.getItemById("cac-html-1")!!, healer, null)
+            val restoredPdfRaw = requireNotNull(database.libraryItemDao().getItemById("doc-pdf-1")) { "Missing restored doc-pdf-1" }
+            val restoredHtmlRaw = requireNotNull(database.libraryItemDao().getItemById("cac-html-1")) { "Missing restored cac-html-1" }
+            val restoredPdf = SensitiveEntityFieldEncryptors.decrypt(restoredPdfRaw, healer, null)
+            val restoredHtml = SensitiveEntityFieldEncryptors.decrypt(restoredHtmlRaw, healer, null)
             assertEquals(0, restoredPdf.pendingSync)
             assertEquals(0, restoredHtml.pendingSync)
 
             val pdfRestoredFile = File(restoredPdf.localUri.removePrefix("file://"))
-            val pdfRestoredPrev = File(restoredPdf.previewUri!!.removePrefix("file://"))
+            val pdfRestoredPrev = File(requireNotNull(restoredPdf.previewUri) { "Missing restored PDF previewUri" }.removePrefix("file://"))
             val htmlRestoredFile = File(restoredHtml.localUri.removePrefix("file://"))
-            val htmlRestoredPrev = File(restoredHtml.previewUri!!.removePrefix("file://"))
+            val htmlRestoredPrev = File(requireNotNull(restoredHtml.previewUri) { "Missing restored HTML previewUri" }.removePrefix("file://"))
             assertTrue(pdfRestoredFile.name.endsWith(".pdf"))
             assertTrue(htmlRestoredFile.name.endsWith(".html"))
             assertTrue(EncryptedMediaFileFormat.isEncrypted(pdfRestoredFile.readBytes()))
@@ -259,7 +236,7 @@ class LibraryCloudSyncRoundTripIntegrationTest : InMemoryEnclaveDatabaseTest() {
             val adapter = LibraryCloudSyncAdapter(context, database.libraryItemDao(), database.libraryItemSyncDao(), mediaStore, healer)
             val outcome = SyncLibraryBlobsToCloudUseCase(adapter, cloudStorage, crypto) { "uid-del" }("uid-del")
 
-            assertEquals(SyncLibraryBlobsToCloudUseCase.Outcome.Completed(emptyList()), outcome)
+            assertEquals(SyncLibraryBlobsToCloudUseCase.Outcome.Completed(emptyList(), anyMetadataUpdated = false), outcome)
             assertTrue(cloudStorage.objects.isEmpty())
         }
 
@@ -291,6 +268,20 @@ class LibraryCloudSyncRoundTripIntegrationTest : InMemoryEnclaveDatabaseTest() {
             assertFalse(previewFile.exists())
         }
 
+    private suspend fun seedChatAndMessage(db: EnclaveDatabase) {
+        db.chatDao().upsert(ChatEntity(id = ChatId("chat-1"), name = "Chat", created = Date(), lastModified = Date(), pinned = false))
+        db.messageCommandDao().insertIfAbsent(
+            MessageEntity(
+                id = MessageId("msg-1"),
+                chatId = ChatId("chat-1"),
+                content = "doc",
+                role = Role.ASSISTANT,
+                messageState = MessageState.COMPLETE,
+                updatedAt = 1L,
+            ),
+        )
+    }
+
     private fun snapshotFor(
         collection: String,
         id: String,
@@ -309,32 +300,6 @@ class LibraryCloudSyncRoundTripIntegrationTest : InMemoryEnclaveDatabaseTest() {
             every { getBoolean(any()) } answers { data[firstArg<String>()] as? Boolean }
             every { getBlob(any()) } returns null
         }
-    }
-
-    private class InMemoryCloudStorage : CloudStoragePort {
-        val objects = linkedMapOf<String, ByteArray>()
-
-        override suspend fun downloadBytes(
-            path: String,
-            maxBytes: Long,
-        ): ByteArray = objects[path] ?: error("Missing $path")
-
-        override suspend fun uploadBytes(
-            path: String,
-            bytes: ByteArray,
-        ) {
-            objects[path] = bytes
-        }
-
-        override suspend fun downloadUrl(path: String): String = "https://storage.test/$path"
-
-        override suspend fun exists(path: String): Boolean = objects.containsKey(path)
-
-        override suspend fun delete(path: String) {
-            objects.remove(path)
-        }
-
-        override fun bucketName(): String = "bucket-rt"
     }
 
     private class RealAesGcmCryptoManager : CryptoManagerPort by FakeCryptoManagerPort() {

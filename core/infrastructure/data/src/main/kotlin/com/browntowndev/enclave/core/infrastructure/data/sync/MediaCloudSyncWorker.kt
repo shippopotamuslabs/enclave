@@ -15,9 +15,9 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 
 /**
- * Thin driving adapter (ENC-522, generalized ENC-1087): verifies origin UID,
- * delegates to [SyncLibraryBlobsToCloudUseCase], triggers metadata sync on clean
- * completion, and maps the outcome to WorkManager.
+ * Thin driving adapter: verifies origin UID, delegates to
+ * [SyncLibraryBlobsToCloudUseCase], triggers metadata sync when any
+ * item metadata changed, and maps the outcome to WorkManager.
  * Operation-outcome emission (ENC-842) follows the ENC-834 wrapper
  * pattern: exactly one outcome per invocation.
  */
@@ -74,9 +74,10 @@ class MediaCloudSyncWorker
                     WorkerRunResult.failure()
                 }
                 is SyncLibraryBlobsToCloudUseCase.Outcome.Completed -> {
-                    if (outcome.failures.isEmpty()) {
+                    if (outcome.anyMetadataUpdated || outcome.failures.isEmpty()) {
                         syncTrigger.triggerMetadata()
-                    } else {
+                    }
+                    if (outcome.failures.isNotEmpty()) {
                         outcome.failures.primaryFailureContext()?.let { recorder.recordFailure(it) }
                     }
                     outcome.failures.toWorkerResult()

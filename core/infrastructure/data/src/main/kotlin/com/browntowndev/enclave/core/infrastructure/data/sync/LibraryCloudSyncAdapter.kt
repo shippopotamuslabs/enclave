@@ -14,19 +14,21 @@ import com.browntowndev.enclave.core.infrastructure.data.security.LibraryLegacyA
 import com.browntowndev.enclave.core.infrastructure.data.security.RoomFieldBinding
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
+import com.browntowndev.enclave.core.infrastructure.data.security.readEncryptedLocalUriBytes
 import com.browntowndev.enclave.domain.model.library.LibraryMimeResolver
 import com.browntowndev.enclave.domain.model.library.LibrarySourceKind
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileNotFoundException
 import javax.inject.Inject
 import javax.inject.Singleton
 
 internal const val LIBRARY_FILES_DIR = "library_files"
 internal const val LIBRARY_PREVIEWS_DIR = "library_previews"
 
-/** [LibraryCloudSyncPort] adapter backed by Room, [EncryptedMediaFileStore], and field encryption (ENC-1087). */
+/** [LibraryCloudSyncPort] adapter backed by Room, [EncryptedMediaFileStore], and field encryption. */
 // ENC-943 (TooManyFunctions, 11 functions): Adapter mirrors LibraryCloudSyncPort contract.
 @Suppress("TooManyFunctions")
 @Singleton
@@ -59,7 +61,7 @@ class LibraryCloudSyncAdapter
                 .map { item ->
                     PendingLibraryBlobUpload(
                         id = item.id,
-                        sourceKind = item.sourceKind.toSourceKindOrDefault(),
+                        sourceKind = parseLibrarySourceKind(item.sourceKind, item.id),
                         localUri = item.localUri,
                         previewUri = item.previewUri,
                         remoteUrl = item.remoteUrl,
@@ -76,7 +78,7 @@ class LibraryCloudSyncAdapter
                 .map { item ->
                     PendingLibraryBlobDeletion(
                         id = item.id,
-                        sourceKind = item.sourceKind.toSourceKindOrDefault(),
+                        sourceKind = parseLibrarySourceKind(item.sourceKind, item.id),
                         hasRemotePreview = !item.remotePreviewUrl.isNullOrBlank(),
                     )
                 }
@@ -93,9 +95,7 @@ class LibraryCloudSyncAdapter
                     } else {
                         PendingLibraryBlobDownload(
                             id = item.id,
-                            sourceKind = item.sourceKind.toSourceKindOrDefault(),
-                            mimeType = item.mimeType,
-                            mediaType = item.mediaType,
+                            sourceKind = parseLibrarySourceKind(item.sourceKind, item.id),
                             needsPrimaryBlob = needsPrimary,
                             needsPreviewBlob = needsPreview,
                         )
@@ -103,19 +103,7 @@ class LibraryCloudSyncAdapter
                 }
 
         override suspend fun readLocalFileBytes(uri: String): ByteArray? =
-            if (uri.startsWith("content://")) {
-                val androidUri = Uri.parse(uri)
-                context.contentResolver.openInputStream(androidUri)?.use { it.readBytes() }
-                    ?: throw IllegalStateException("Unable to open content stream for $uri")
-            } else {
-                val localFile = File(uri.removePrefix("file://"))
-                if (!localFile.exists()) {
-                    null
-                } else {
-                    mediaStore.readDecryptedOrNull(localFile)
-                        ?: throw IllegalStateException("Local file not found for $uri")
-                }
-            }
+            readEncryptedLocalUriBytes(context, mediaStore, uri, throwOnUnreadable = true)
 
         override suspend fun markUploadFailed(id: String) {
             libraryItemSyncDao.markUploadFailed(id)
@@ -156,14 +144,10 @@ class LibraryCloudSyncAdapter
         ) {
             val raw = libraryItemDao.getItemById(id) ?: return
             val plain = decrypt(raw)
-            val sourceKind = plain.sourceKind.toSourceKindOrDefault()
+            val sourceKind = parseLibrarySourceKind(plain.sourceKind, plain.id)
             val extension = LibraryMimeResolver.extensionFor(plain.mimeType, plain.mediaType)
             val targetFile = resolveDownloadedFile(context, id, sourceKind, extension)
-            withContext(Dispatchers.IO) {
-                targetFile.parentFile?.mkdirs()
-                mediaStore.writeEncryptedOrThrow(targetFile, bytes)
-            }
-            val encryptedUri = encryptUrl(id, "localUri", "file://${targetFile.absolutePath}") ?: "file://${targetFile.absolutePath}"
+            val encryptedUri = writeEncryptedAndEncryptUri(id, "localUri", targetFile, bytes)
             libraryItemSyncDao.updateLocalUri(id, encryptedUri)
         }
 
@@ -171,13 +155,24 @@ class LibraryCloudSyncAdapter
             id: String,
             bytes: ByteArray,
         ) {
+            libraryItemDao.getItemById(id) ?: return
             val targetFile = File(File(context.filesDir, LIBRARY_PREVIEWS_DIR), "library_preview_$id.png")
+            val encryptedUri = writeEncryptedAndEncryptUri(id, "previewUri", targetFile, bytes)
+            libraryItemSyncDao.updatePreviewUri(id, encryptedUri)
+        }
+
+        private suspend fun writeEncryptedAndEncryptUri(
+            id: String,
+            field: String,
+            targetFile: File,
+            bytes: ByteArray,
+        ): String {
             withContext(Dispatchers.IO) {
                 targetFile.parentFile?.mkdirs()
                 mediaStore.writeEncryptedOrThrow(targetFile, bytes)
             }
-            val encryptedUri = encryptUrl(id, "previewUri", "file://${targetFile.absolutePath}") ?: "file://${targetFile.absolutePath}"
-            libraryItemSyncDao.updatePreviewUri(id, encryptedUri)
+            val plainUri = "file://${targetFile.absolutePath}"
+            return encryptUrl(id, field, plainUri) ?: plainUri
         }
 
         private fun decrypt(item: LibraryItemEntity): LibraryItemEntity = SensitiveEntityFieldEncryptors.decrypt(item, healer, null)
@@ -194,8 +189,12 @@ class LibraryCloudSyncAdapter
             )
     }
 
-private fun String.toSourceKindOrDefault(): LibrarySourceKind =
-    runCatching { LibrarySourceKind.valueOf(this) }.getOrDefault(LibrarySourceKind.STUDIO_MEDIA)
+private fun parseLibrarySourceKind(
+    raw: String,
+    itemId: String,
+): LibrarySourceKind =
+    LibrarySourceKind.entries.firstOrNull { it.name == raw }
+        ?: throw IllegalArgumentException("Unknown library source_kind '$raw' for item=$itemId")
 
 private fun resolveDownloadedFile(
     context: Context,
@@ -209,17 +208,23 @@ private fun resolveDownloadedFile(
         File(File(context.filesDir, LIBRARY_FILES_DIR), "library_synced_$id.$extension")
     }
 
-private fun localFileExists(
+private suspend fun localFileExists(
     context: Context,
     uri: String?,
 ): Boolean {
     if (uri.isNullOrBlank()) return false
-    if (uri.startsWith("content://")) {
-        return runCatching {
-            context.contentResolver.openInputStream(Uri.parse(uri))?.use { true } ?: false
-        }.getOrDefault(false)
+    return withContext(Dispatchers.IO) {
+        if (uri.startsWith("content://")) {
+            try {
+                context.contentResolver.openInputStream(Uri.parse(uri))?.use { true } ?: false
+            } catch (_: FileNotFoundException) {
+                false
+            } catch (_: SecurityException) {
+                false
+            }
+        } else {
+            val path = uri.removePrefix("file://")
+            path.isNotBlank() && !path.startsWith("http") && File(path).exists()
+        }
     }
-    val path = uri.removePrefix("file://")
-    if (path.isBlank() || path.startsWith("http")) return false
-    return File(path).exists()
 }

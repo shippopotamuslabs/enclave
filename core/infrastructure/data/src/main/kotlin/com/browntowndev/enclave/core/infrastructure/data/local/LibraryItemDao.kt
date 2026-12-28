@@ -72,6 +72,9 @@ interface LibraryItemDao {
     @Update
     suspend fun updateItem(item: LibraryItemEntity)
 
+    @Query("SELECT id FROM library_items WHERE segment = :segment AND deleted = 0")
+    suspend fun getAllActiveIdsBySegment(segment: String): List<String>
+
     @Query("SELECT id FROM library_items WHERE segment = :segment AND source_kind = :sourceKind AND deleted = 0")
     suspend fun getAllActiveIdsBySegmentAndSource(
         segment: String,

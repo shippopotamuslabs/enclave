@@ -108,5 +108,28 @@ class FirestoreSyncDependencyGraphTest {
         )
     }
 
+    @Test
+    fun `documents parents include chats messages and studio_albums from folder_id`() {
+        val parents =
+            FirestoreSyncDependencyGraph.requiredParents(
+                collectionPath = "documents",
+                sourceData =
+                    mapOf(
+                        "chat_id" to "chat-1",
+                        "message_id" to "msg-1",
+                        "folder_id" to "folder-doc-1",
+                    ),
+            )
+
+        assertEquals(
+            listOf(
+                FirestoreSyncDependencyGraph.ParentRef("chats", "chat-1"),
+                FirestoreSyncDependencyGraph.ParentRef("messages", "msg-1"),
+                FirestoreSyncDependencyGraph.ParentRef("studio_albums", "folder-doc-1"),
+            ),
+            parents,
+        )
+    }
+
     private fun createMinimalContext(): FirestoreSyncContext = testSyncContext(userId = "alice")
 }

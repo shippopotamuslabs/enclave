@@ -1,9 +1,9 @@
 package com.browntowndev.enclave.application.usecase.sync
 
-import com.browntowndev.enclave.application.port.cloud.CloudStoragePort
 import com.browntowndev.enclave.application.port.repository.PendingLibraryBlobDeletion
 import com.browntowndev.enclave.application.port.repository.PendingLibraryBlobUpload
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
+import com.browntowndev.enclave.core.testing.FakeCloudStoragePort
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeLibraryCloudSyncPort
 import com.browntowndev.enclave.domain.model.library.LibrarySourceKind
@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test
 
 class SyncLibraryBlobsToCloudUseCaseTest {
     private val syncPort = FakeLibraryCloudSyncPort()
-    private val storage = InMemoryCloudStorage()
+    private val storage = FakeCloudStoragePort()
     private val crypto = RecordingXorCryptoManager()
     private var currentUid: String? = "uid-1"
 
@@ -93,7 +93,7 @@ class SyncLibraryBlobsToCloudUseCaseTest {
 
             val outcome = useCase("uid-1")
 
-            assertEquals(SyncLibraryBlobsToCloudUseCase.Outcome.Completed(emptyList()), outcome)
+            assertEquals(SyncLibraryBlobsToCloudUseCase.Outcome.Completed(emptyList(), anyMetadataUpdated = true), outcome)
             val storedDoc = storage.objects.getValue("users/uid-1/library/doc-1")
             val storedPreview = storage.objects.getValue("users/uid-1/library/doc-1/preview")
             val storedHtml = storage.objects.getValue("users/uid-1/library/cac-1")
@@ -133,7 +133,7 @@ class SyncLibraryBlobsToCloudUseCaseTest {
 
             val outcome = useCase("uid-1")
 
-            assertEquals(SyncLibraryBlobsToCloudUseCase.Outcome.Completed(emptyList()), outcome)
+            assertEquals(SyncLibraryBlobsToCloudUseCase.Outcome.Completed(emptyList(), anyMetadataUpdated = true), outcome)
             assertTrue("users/uid-1/media/m-1" in storage.objects)
             assertArrayEquals(
                 VaultAadContexts.cloudBlob("StudioMediaEntity", "m-1"),
@@ -161,14 +161,14 @@ class SyncLibraryBlobsToCloudUseCaseTest {
 
             val outcome = useCase("uid-1")
 
-            assertEquals(SyncLibraryBlobsToCloudUseCase.Outcome.Completed(emptyList()), outcome)
+            assertEquals(SyncLibraryBlobsToCloudUseCase.Outcome.Completed(emptyList(), anyMetadataUpdated = true), outcome)
             assertTrue("users/uid-1/library/doc-2/preview" in storage.objects)
             assertTrue(syncPort.uploadedPrimaryUrls.isEmpty())
             assertEquals("https://storage.test/users/uid-1/library/doc-2/preview", syncPort.uploadedPreviewUrls["doc-2"])
         }
 
     @Test
-    fun `persists primary upload even when preview file is missing`() =
+    fun `persists primary upload and marks metadata updated even when preview file is missing`() =
         runTest {
             syncPort.localFiles["file:///doc.pdf"] = byteArrayOf(1, 2, 3)
             syncPort.pendingUploadsList =
@@ -187,6 +187,7 @@ class SyncLibraryBlobsToCloudUseCaseTest {
             val outcome = useCase("uid-1") as SyncLibraryBlobsToCloudUseCase.Outcome.Completed
 
             assertEquals(1, outcome.failures.size)
+            assertTrue(outcome.anyMetadataUpdated)
             assertEquals("https://storage.test/users/uid-1/library/doc-3", syncPort.uploadedPrimaryUrls["doc-3"])
             assertTrue(syncPort.uploadedPreviewUrls.isEmpty())
         }
@@ -210,6 +211,7 @@ class SyncLibraryBlobsToCloudUseCaseTest {
             val outcome = useCase("uid-1") as SyncLibraryBlobsToCloudUseCase.Outcome.Completed
 
             assertEquals(1, outcome.failures.size)
+            assertFalse(outcome.anyMetadataUpdated)
             assertEquals(listOf("doc-missing"), syncPort.failedUploadIds)
             assertTrue(storage.objects.isEmpty())
         }
@@ -233,7 +235,7 @@ class SyncLibraryBlobsToCloudUseCaseTest {
 
             val outcome = useCase("uid-1")
 
-            assertEquals(SyncLibraryBlobsToCloudUseCase.Outcome.Completed(emptyList()), outcome)
+            assertEquals(SyncLibraryBlobsToCloudUseCase.Outcome.Completed(emptyList(), anyMetadataUpdated = true), outcome)
             assertEquals(
                 "https://storage.test/users/uid-1/library/doc-staged",
                 syncPort.uploadedPrimaryUrls["doc-staged"],
@@ -255,22 +257,46 @@ class SyncLibraryBlobsToCloudUseCaseTest {
 
             val outcome = useCase("uid-1")
 
-            assertEquals(SyncLibraryBlobsToCloudUseCase.Outcome.Completed(emptyList()), outcome)
+            assertEquals(SyncLibraryBlobsToCloudUseCase.Outcome.Completed(emptyList(), anyMetadataUpdated = false), outcome)
             assertTrue(storage.objects.isEmpty())
             assertEquals(listOf("doc-del", "m-del"), syncPort.cloudDeletedIds)
         }
 
     @Test
-    fun `aborts when signed-in user changes mid-run`() =
+    fun `aborts between items when signed-in user changes mid-run`() =
         runTest {
-            currentUid = "other-user"
-            syncPort.pendingDeletionsList =
-                listOf(PendingLibraryBlobDeletion(id = "doc-1", sourceKind = LibrarySourceKind.DOCGEN, hasRemotePreview = false))
+            syncPort.localFiles["file:///doc1.pdf"] = byteArrayOf(1, 2)
+            syncPort.localFiles["file:///doc2.pdf"] = byteArrayOf(3, 4)
+            syncPort.pendingUploadsList =
+                listOf(
+                    PendingLibraryBlobUpload(
+                        id = "doc-1",
+                        sourceKind = LibrarySourceKind.DOCGEN,
+                        localUri = "file:///doc1.pdf",
+                        previewUri = null,
+                        remoteUrl = null,
+                        remotePreviewUrl = null,
+                        stagingDownloadUrl = null,
+                    ),
+                    PendingLibraryBlobUpload(
+                        id = "doc-2",
+                        sourceKind = LibrarySourceKind.DOCGEN,
+                        localUri = "file:///doc2.pdf",
+                        previewUri = null,
+                        remoteUrl = null,
+                        remotePreviewUrl = null,
+                        stagingDownloadUrl = null,
+                    ),
+                )
+            syncPort.onAfterMarkUploaded = { uploadedId ->
+                if (uploadedId == "doc-1") currentUid = "other-user"
+            }
 
             val outcome = useCase("uid-1")
 
             assertEquals(SyncLibraryBlobsToCloudUseCase.Outcome.Aborted, outcome)
-            assertTrue(syncPort.cloudDeletedIds.isEmpty())
+            assertEquals(setOf("doc-1"), syncPort.uploadedPrimaryUrls.keys)
+            assertFalse("users/uid-1/library/doc-2" in storage.objects)
         }
 
     private class RecordingXorCryptoManager : CryptoManagerPort by FakeCryptoManagerPort() {
@@ -286,31 +312,5 @@ class SyncLibraryBlobsToCloudUseCaseTest {
             aadByCall += aad
             return Result.success(ByteArray(data.size) { index -> (data[index].toInt() xor 0x5A).toByte() })
         }
-    }
-
-    private class InMemoryCloudStorage : CloudStoragePort {
-        val objects = linkedMapOf<String, ByteArray>()
-
-        override suspend fun downloadBytes(
-            path: String,
-            maxBytes: Long,
-        ): ByteArray = objects[path] ?: error("Missing $path")
-
-        override suspend fun uploadBytes(
-            path: String,
-            bytes: ByteArray,
-        ) {
-            objects[path] = bytes
-        }
-
-        override suspend fun downloadUrl(path: String): String = "https://storage.test/$path"
-
-        override suspend fun exists(path: String): Boolean = objects.containsKey(path)
-
-        override suspend fun delete(path: String) {
-            objects.remove(path)
-        }
-
-        override fun bucketName(): String = "bucket-test"
     }
 }

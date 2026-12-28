@@ -322,10 +322,7 @@ internal class RoomFirestoreSyncLocalStore(
         if (outcome is UpsertLocalOutcome.Applied) {
             when (collectionPath) {
                 "messages" -> embeddingCoordinator.enqueueMessage(entityId)
-                "documents" -> {
-                    embeddingCoordinator.enqueueDocument(entityId)
-                    mediaDownloadTrigger()
-                }
+                "documents" -> mediaDownloadTrigger()
                 "studio_gallery" -> mediaDownloadTrigger()
                 else -> Unit
             }

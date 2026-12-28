@@ -15,8 +15,8 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 
 /**
- * Thin driving adapter (ENC-522, generalized ENC-1087): verifies origin UID,
- * delegates to [DownloadLibraryBlobsFromCloudUseCase], maps outcome to WorkManager.
+ * Thin driving adapter: verifies origin UID, delegates to
+ * [DownloadLibraryBlobsFromCloudUseCase], and maps the outcome to WorkManager.
  * Operation-outcome emission (ENC-842) follows the ENC-834 wrapper
  * pattern: exactly one outcome per invocation.
  */
