@@ -419,6 +419,9 @@ class FakeConversationManager : ConversationManagerPort, CompletedNativeToolTurn
         )
     }
 
+    /** Runs at the start of [setHistory]; tests use it to hold the producer thread at a chosen point. */
+    var onSetHistory: (suspend () -> Unit)? = null
+
     override suspend fun getConversation(
         modelType: ModelType,
         options: GenerationOptions?,
@@ -436,6 +439,7 @@ class FakeConversationManager : ConversationManagerPort, CompletedNativeToolTurn
     }
 
     override suspend fun setHistory(messages: List<com.browntowndev.enclave.domain.model.chat.ChatMessage>) {
+        onSetHistory?.invoke()
         historyCalls += messages
         // Mirror production: telemetryContext reads the cache setHistory replaced.
         telemetryContextResult = telemetryContextResult.copy(history = messages)
