@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 import com.browntowndev.enclave.core.infrastructure.data.remote.EntitySyncAdapter
 import com.browntowndev.enclave.core.infrastructure.data.security.AadContext
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.chat.Chat
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.util.suspendRunCatching
@@ -38,7 +39,7 @@ internal class FirestorePendingSyncEngineDelegate(
         metadata: Map<String, Any?>,
     ): Pair<String, Map<String, Any?>>? {
         if (chat.id.value.isBlank()) {
-            ctx.loggingPort.error(
+            DebugLog.e(
                 FirestoreSyncContext.TAG,
                 "Empty chat ID in syncEntitiesToCloud. Skipping.",
             )
@@ -65,7 +66,7 @@ internal class FirestorePendingSyncEngineDelegate(
         metadata: Map<String, Any?>,
     ): Pair<String, Map<String, Any?>>? {
         if (msg.id.value.isBlank()) {
-            ctx.loggingPort.error(
+            DebugLog.e(
                 FirestoreSyncContext.TAG,
                 "Empty message ID in syncEntitiesToCloud. Skipping.",
             )
@@ -73,7 +74,7 @@ internal class FirestorePendingSyncEngineDelegate(
         }
         val msgChatId = msg.chatId
         if (msgChatId == null) {
-            ctx.loggingPort.error(
+            DebugLog.e(
                 FirestoreSyncContext.TAG,
                 "Null chat ID for message ${msg.id.value} in syncEntitiesToCloud. Skipping.",
             )
@@ -126,7 +127,7 @@ internal class FirestorePendingSyncEngineDelegate(
         }.fold(
             onSuccess = { Result.success(Unit) },
             onFailure = { failure ->
-                ctx.loggingPort.error(FirestoreSyncContext.TAG, "syncPendingChanges failed", failure)
+                DebugLog.e(FirestoreSyncContext.TAG, "syncPendingChanges failed", failure)
                 Result.failure(failure)
             },
         )
@@ -139,7 +140,7 @@ internal class FirestorePendingSyncEngineDelegate(
         val pending = adapter.getClaimedForSync()
         if (pending.isEmpty()) return
 
-        ctx.loggingPort.debug(
+        DebugLog.d(
             FirestoreSyncContext.TAG,
             "Syncing ${pending.size} pending changes for ${adapter.collectionPath}",
         )
@@ -222,7 +223,7 @@ internal class FirestorePendingSyncEngineDelegate(
     ): String? {
         val entityId = adapter.getEntityId(entity)
         if (entityId.isBlank()) {
-            ctx.loggingPort.error(
+            DebugLog.e(
                 FirestoreSyncContext.TAG,
                 "Empty entity ID for ${adapter.collectionPath} in syncAdapterPendingChanges. Skipping.",
             )

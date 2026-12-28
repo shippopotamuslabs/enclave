@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatEntity
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.withRecordingDebugLog
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -13,22 +13,22 @@ import java.util.Date
 class FirestoreSyncHydrationRecoveryTest {
     private val chatDao = FakeChatDao()
     private val syncStateStore = HydrationRecoveryTestSyncStateStore(sequence = 42L)
-    private val loggingPort = FakeLoggingPort()
 
     @Test
     fun `resets cursor when Room has no chats but watermark is ahead`() =
         runTest {
-            val recovery =
-                FirestoreSyncHydrationRecovery(
-                    chatDao = chatDao,
-                    syncStateStore = syncStateStore,
-                    loggingPort = loggingPort,
-                )
+            withRecordingDebugLog { logging ->
+                val recovery =
+                    FirestoreSyncHydrationRecovery(
+                        chatDao = chatDao,
+                        syncStateStore = syncStateStore,
+                    )
 
-            assertTrue(recovery.resetStaleCursorIfLocalStoreEmpty("alice"))
+                assertTrue(recovery.resetStaleCursorIfLocalStoreEmpty("alice"))
 
-            assertEquals(0L, syncStateStore.lastAppliedSequence("alice"))
-            assertTrue(loggingPort.warningCalls.isNotEmpty())
+                assertEquals(0L, syncStateStore.lastAppliedSequence("alice"))
+                assertTrue(logging.warningCalls.isNotEmpty())
+            }
         }
 
     @Test
@@ -49,7 +49,6 @@ class FirestoreSyncHydrationRecoveryTest {
                 FirestoreSyncHydrationRecovery(
                     chatDao = chatDao,
                     syncStateStore = syncStateStore,
-                    loggingPort = loggingPort,
                 )
 
             assertFalse(recovery.resetStaleCursorIfLocalStoreEmpty("alice"))
@@ -65,7 +64,6 @@ class FirestoreSyncHydrationRecoveryTest {
                 FirestoreSyncHydrationRecovery(
                     chatDao = chatDao,
                     syncStateStore = syncStateStore,
-                    loggingPort = loggingPort,
                 )
 
             assertFalse(recovery.resetStaleCursorIfLocalStoreEmpty("alice"))

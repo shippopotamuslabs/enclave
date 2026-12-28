@@ -213,7 +213,6 @@ class ArtifactSyncIntegrationTest {
                 embeddingDao = database.embeddingDao(),
                 apiKeyManager = apiKeyManager,
                 cryptoManager = cryptoManager,
-                loggingPort = loggingPort,
                 externalScope = testScope,
                 userIdProvider = userIdProvider,
                 embeddingCoordinator = embeddingCoordinator,

@@ -6,6 +6,7 @@ import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutco
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.*
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.mappers.*
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.artifact.MimeType
 import com.browntowndev.enclave.domain.model.chat.*
 import com.browntowndev.enclave.domain.model.config.*
@@ -105,7 +106,7 @@ internal class MessageFileSyncHandler(
                 }
             ctx.daos.messageFileDao.insert(merged)
         } else {
-            ctx.loggingPort.debug(
+            DebugLog.d(
                 FirestoreSyncContext.TAG,
                 "MessageFile ${entity.id} local is newer or same age, skipping remote update",
             )

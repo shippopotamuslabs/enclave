@@ -7,6 +7,7 @@ import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutco
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncContext
 import com.browntowndev.enclave.core.infrastructure.data.remote.messageInferenceTelemetryFromFirestore
 import com.browntowndev.enclave.core.infrastructure.data.remote.messageInferenceTelemetryToFirestoreMap
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.google.firebase.firestore.DocumentSnapshot
 
@@ -52,7 +53,7 @@ internal class MessageInferenceTelemetrySyncHandler(
                 ctx.daos.messageInferenceTelemetryDao.upsert(merged)
             }
         } else {
-            ctx.loggingPort.debug(
+            DebugLog.d(
                 FirestoreSyncContext.TAG,
                 "MessageInferenceTelemetry ${entity.id} local is newer or same age, skipping remote update",
             )

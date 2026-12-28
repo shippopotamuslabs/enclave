@@ -7,7 +7,7 @@ package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 import android.database.sqlite.SQLiteConstraintException
 import com.browntowndev.enclave.core.infrastructure.data.remote.EntitySyncAdapter
 import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.withRecordingDebugLog
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.OperationName
@@ -50,7 +50,6 @@ class FirestoreSyncEntityReconcilerSourceTest {
     private fun reconcilerWithSnapshots(
         snapshotsByPath: Map<String, QuerySnapshot>,
         localStore: FirestoreSyncLocalStore,
-        loggingPort: FakeLoggingPort = FakeLoggingPort(),
         telemetry: FakeTelemetry = FakeTelemetry(),
     ): FirestoreSyncEntityReconciler {
         val firestore = mockk<FirebaseFirestore>(relaxed = true)
@@ -65,7 +64,6 @@ class FirestoreSyncEntityReconcilerSourceTest {
                 snapshotsByPath.keys.associate { path -> path.substringAfterLast('/') to adapter },
             localStore = localStore,
             pendingSyncLookup = mockk(relaxed = true),
-            loggingPort = loggingPort,
             telemetry = telemetry,
         )
     }
@@ -81,7 +79,6 @@ class FirestoreSyncEntityReconcilerSourceTest {
                     null
                 }
             }
-            val loggingPort = FakeLoggingPort()
             val reconciler =
                 reconcilerWithSnapshots(
                     snapshotsByPath =
@@ -98,23 +95,24 @@ class FirestoreSyncEntityReconcilerSourceTest {
                                 snapshotOf(listOf(document("default-1", emptyMap()))),
                         ),
                     localStore = localStore,
-                    loggingPort = loggingPort,
                 )
 
-            val result = reconciler.reconcileFromCloudEntitySources("user-1")
+            withRecordingDebugLog { logging ->
+                val result = reconciler.reconcileFromCloudEntitySources("user-1")
 
-            assertEquals(2, result.upsertsApplied)
-            assertEquals(1, result.upsertsSkipped)
-            assertEquals(
-                listOf("api_credentials" to "cred-1", "default_models" to "default-1"),
-                localStore.upsertCalls.map { it.collectionPath to it.entityId },
-            )
-            assertTrue(
-                loggingPort.warningWithThrowableCalls.any { call ->
-                    call.message.contains("api_model_configs") && call.message.contains("orphan-config")
-                },
-                "expected a skip warning naming the collection and doc, was ${loggingPort.warningWithThrowableCalls}",
-            )
+                assertEquals(2, result.upsertsApplied)
+                assertEquals(1, result.upsertsSkipped)
+                assertEquals(
+                    listOf("api_credentials" to "cred-1", "default_models" to "default-1"),
+                    localStore.upsertCalls.map { it.collectionPath to it.entityId },
+                )
+                assertTrue(
+                    logging.warningWithThrowableCalls.any { call ->
+                        call.message.contains("api_model_configs") && call.message.contains("orphan-config")
+                    },
+                    "expected a skip warning naming the collection and doc, was ${logging.warningWithThrowableCalls}",
+                )
+            }
         }
 
     @Test
@@ -130,7 +128,6 @@ class FirestoreSyncEntityReconcilerSourceTest {
                     UpsertLocalOutcome.Applied
                 }
             }
-            val loggingPort = FakeLoggingPort()
             val reconciler =
                 reconcilerWithSnapshots(
                     snapshotsByPath =
@@ -147,25 +144,26 @@ class FirestoreSyncEntityReconcilerSourceTest {
                                 snapshotOf(listOf(document("default-1", emptyMap()))),
                         ),
                     localStore = localStore,
-                    loggingPort = loggingPort,
                 )
 
-            val result = reconciler.reconcileFromCloudEntitySources("user-1")
+            withRecordingDebugLog { logging ->
+                val result = reconciler.reconcileFromCloudEntitySources("user-1")
 
-            assertEquals(2, result.upsertsApplied)
-            assertEquals(1, result.upsertsSkipped)
-            assertEquals(
-                listOf("api_credentials" to "cred-1", "default_models" to "default-1"),
-                localStore.upsertCalls.map { it.collectionPath to it.entityId },
-            )
-            assertTrue(
-                loggingPort.warningCalls.any { (_, message) ->
-                    message.contains("api_model_configs") &&
-                        message.contains("orphan-config") &&
-                        message.contains("missing ApiCredentials missing-cred")
-                },
-                "expected a skip warning naming the collection, doc, and reason, was ${loggingPort.warningCalls}",
-            )
+                assertEquals(2, result.upsertsApplied)
+                assertEquals(1, result.upsertsSkipped)
+                assertEquals(
+                    listOf("api_credentials" to "cred-1", "default_models" to "default-1"),
+                    localStore.upsertCalls.map { it.collectionPath to it.entityId },
+                )
+                assertTrue(
+                    logging.warningCalls.any { (_, message) ->
+                        message.contains("api_model_configs") &&
+                            message.contains("orphan-config") &&
+                            message.contains("missing ApiCredentials missing-cred")
+                    },
+                    "expected a skip warning naming the collection, doc, and reason, was ${logging.warningCalls}",
+                )
+            }
         }
 
     @Test
@@ -179,7 +177,6 @@ class FirestoreSyncEntityReconcilerSourceTest {
                     UpsertLocalOutcome.Applied
                 }
             }
-            val loggingPort = FakeLoggingPort()
             val telemetry = FakeTelemetry()
             val reconciler =
                 reconcilerWithSnapshots(
@@ -193,20 +190,21 @@ class FirestoreSyncEntityReconcilerSourceTest {
                                 snapshotOf(listOf(document("default-1", emptyMap()))),
                         ),
                     localStore = localStore,
-                    loggingPort = loggingPort,
                     telemetry = telemetry,
                 )
 
-            val result = reconciler.reconcileFromCloudEntitySources("user-1")
+            withRecordingDebugLog { logging ->
+                val result = reconciler.reconcileFromCloudEntitySources("user-1")
 
-            assertEquals(2, result.upsertsApplied)
-            assertEquals(1, result.upsertsSkipped)
-            assertEquals(1, telemetry.emittedEvents.size)
-            val outcome = telemetry.emittedEvents.single() as OperationOutcome
-            assertEquals(OperationName("sync.upsert.decode"), outcome.operationName)
-            assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
-            assertEquals(true, outcome.isTerminal)
-            assertTrue(loggingPort.warningCalls.any { (_, msg) -> msg.contains("api_model_configs/bad-doc") })
+                assertEquals(2, result.upsertsApplied)
+                assertEquals(1, result.upsertsSkipped)
+                assertEquals(1, telemetry.emittedEvents.size)
+                val outcome = telemetry.emittedEvents.single() as OperationOutcome
+                assertEquals(OperationName("sync.upsert.decode"), outcome.operationName)
+                assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
+                assertEquals(true, outcome.isTerminal)
+                assertTrue(logging.warningCalls.any { (_, msg) -> msg.contains("api_model_configs/bad-doc") })
+            }
         }
 
     @Test

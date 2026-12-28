@@ -245,7 +245,6 @@ class DownloadFinalizeWorkerTest {
                         fileDownloader =
                             com.browntowndev.enclave.core.infrastructure.data.download.remote.HttpFileDownloader(
                                 okhttp3.OkHttpClient(),
-                                loggingPort,
                             ),
                     ),
                 notificationManager =
@@ -1730,7 +1729,6 @@ class DownloadFinalizeWorkerTest {
             val realInstaller =
                 Sd15QnnPackInstaller(
                     externalFilesDirectory = ExternalFilesDirectoryPort { context.getExternalFilesDir(null)?.absolutePath?.let { ExternalFilesDir(it) } },
-                    logger = loggingPort,
                     manifestStore = QnnPackManifestStore(File(tempDir, "internal-manifests").apply { mkdirs() }),
                 )
             val realWorker =
@@ -1761,7 +1759,6 @@ class DownloadFinalizeWorkerTest {
                             fileDownloader =
                                 com.browntowndev.enclave.core.infrastructure.data.download.remote.HttpFileDownloader(
                                     okhttp3.OkHttpClient(),
-                                    loggingPort,
                                 ),
                         ),
                     notificationManager =

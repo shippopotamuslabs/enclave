@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.withRecordingDebugLog
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -14,10 +14,9 @@ import org.robolectric.junit.jupiter.RobolectricExtension
 @Tag("slow")
 class FirestoreSyncFeedCallableClientTest {
     private val calledFunctions = mutableListOf<String>()
-    private val loggingPort = FakeLoggingPort()
     private var callableFailure: Throwable = RuntimeException("unavailable")
     private val client =
-        FirestoreSyncFeedCallableClient(loggingPort) { name, _ ->
+        FirestoreSyncFeedCallableClient { name, _ ->
             calledFunctions += name
             throw callableFailure
         }
@@ -25,13 +24,15 @@ class FirestoreSyncFeedCallableClientTest {
     @Test
     fun `permission denied stops further backfill calls`() =
         runTest {
-            callableFailure = FirestoreSyncFeedCallableClient.PermissionDenied(RuntimeException("permission denied"))
+            withRecordingDebugLog { logging ->
+                callableFailure = FirestoreSyncFeedCallableClient.PermissionDenied(RuntimeException("permission denied"))
 
-            assertNull(client.backfillIfNeeded("uid"))
-            assertNull(client.backfillIfNeeded("uid"))
+                assertNull(client.backfillIfNeeded("uid"))
+                assertNull(client.backfillIfNeeded("uid"))
 
-            assertEquals(listOf(FirestoreSyncFeedCallableClient.BACKFILL_CALLABLE), calledFunctions)
-            assertTrue(loggingPort.warningCalls.isNotEmpty())
+                assertEquals(listOf(FirestoreSyncFeedCallableClient.BACKFILL_CALLABLE), calledFunctions)
+                assertTrue(logging.warningCalls.isNotEmpty())
+            }
         }
 
     @Test

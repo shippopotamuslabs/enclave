@@ -24,7 +24,7 @@ class PostProcessProgressTest {
                 .builder()
                 .putString(DownloadWorkKeys.KEY_SESSION_ID, sessionId)
                 .build()
-        return WorkProgressParser(sessionManager, TestClock(), FakeLoggingPort()).parse(
+        return WorkProgressParser(sessionManager, TestClock()).parse(
             ObservedDownloadWork(
                 state = ObservedDownloadState.SUCCEEDED,
                 tags = setOf(ModelDownloadWorker::class.java.name),

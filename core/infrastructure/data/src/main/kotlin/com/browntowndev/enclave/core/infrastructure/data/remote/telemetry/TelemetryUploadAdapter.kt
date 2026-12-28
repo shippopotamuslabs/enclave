@@ -3,7 +3,7 @@ package com.browntowndev.enclave.core.infrastructure.data.remote.telemetry
 import com.browntowndev.enclave.application.port.telemetry.TelemetryUploadPort
 import com.browntowndev.enclave.core.infrastructure.data.local.TelemetryEventDao
 import com.browntowndev.enclave.core.infrastructure.data.local.TelemetryEventEntity
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import javax.inject.Inject
@@ -24,7 +24,6 @@ class TelemetryUploadAdapter
     constructor(
         private val telemetryEventDao: TelemetryEventDao,
         private val otlpClient: TelemetryOtlpClient,
-        private val loggingPort: LoggingPort,
         private val clock: Clock,
     ) : TelemetryUploadPort {
         override suspend fun uploadPending(): Result<Unit> {
@@ -68,14 +67,14 @@ class TelemetryUploadAdapter
                     refreshToken = refreshToken,
                 )
             if (counterResult.isFailure) {
-                loggingPort.warning(
+                DebugLog.w(
                     TAG,
                     "Failed to record stale drop counter: ${
                         TelemetryPiiScrubber.scrub(counterResult.exceptionOrNull()?.message).orEmpty()
                     }",
                 )
             }
-            loggingPort.warning(
+            DebugLog.w(
                 TAG,
                 "Dropping ${stale.size} stale telemetry event(s) (reason=${OutboxDropReason.STALE_PAST_LOKI_HORIZON.code})",
             )
@@ -85,7 +84,7 @@ class TelemetryUploadAdapter
         private suspend fun uploadFreshRecords(fresh: List<TelemetryEventEntity>): Result<Unit> {
             val uploadResult = otlpClient.uploadBatch(fresh)
             if (uploadResult.isFailure) {
-                loggingPort.warning(
+                DebugLog.w(
                     TAG,
                     "Telemetry upload failed: ${TelemetryPiiScrubber.scrub(uploadResult.exceptionOrNull()?.message).orEmpty()}",
                 )

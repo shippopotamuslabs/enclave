@@ -4,7 +4,6 @@
 
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.functions.FirebaseFunctions
 import io.mockk.mockk
@@ -24,7 +23,6 @@ class FirestoreSyncFeedIntegrityRecoveryTest {
     private lateinit var callableClient: FakeFirestoreSyncFeedCallableClient
     private lateinit var entityReconciler: FakeFirestoreSyncEntityReconciler
     private lateinit var syncStateStore: FakeSyncStateStore
-    private lateinit var loggingPort: FakeLoggingPort
     private lateinit var recovery: FirestoreSyncFeedIntegrityRecovery
 
     @BeforeEach
@@ -33,14 +31,12 @@ class FirestoreSyncFeedIntegrityRecoveryTest {
         callableClient = FakeFirestoreSyncFeedCallableClient(mockk<FirebaseFunctions>(relaxed = true))
         entityReconciler = FakeFirestoreSyncEntityReconciler()
         syncStateStore = FakeSyncStateStore()
-        loggingPort = FakeLoggingPort()
         recovery =
             FirestoreSyncFeedIntegrityRecovery(
                 metaClient = metaClient,
                 callableClient = callableClient,
                 entityReconciler = entityReconciler,
                 syncStateStore = syncStateStore,
-                loggingPort = loggingPort,
             )
     }
 

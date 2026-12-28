@@ -63,7 +63,7 @@ class WorkProgressParserChainStageTest {
         sessionManager = FakeDownloadSessionState()
         sessionId = sessionManager.createNewSession()
 
-        parser = WorkProgressParser(sessionManager, TestClock(), FakeLoggingPort())
+        parser = WorkProgressParser(sessionManager, TestClock())
     }
 
     private fun workInfo(

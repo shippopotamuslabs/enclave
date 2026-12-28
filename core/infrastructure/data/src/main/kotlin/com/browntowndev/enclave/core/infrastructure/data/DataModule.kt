@@ -32,7 +32,6 @@ import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveField
 import com.browntowndev.enclave.core.infrastructure.data.security.StaticSensitiveFieldCatalog
 import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
 import com.browntowndev.enclave.core.logging.LocalLoggingPort
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.SystemClock
 import com.google.firebase.auth.FirebaseAuth
@@ -233,8 +232,7 @@ object DataModule {
     @Singleton
     fun provideHttpFileDownloader(
         @DownloadHttpClient okHttpClient: OkHttpClient,
-        logger: LoggingPort,
-    ): FileDownloaderPort = HttpFileDownloader(okHttpClient, logger)
+    ): FileDownloaderPort = HttpFileDownloader(okHttpClient)
 
     @Provides
     @Singleton

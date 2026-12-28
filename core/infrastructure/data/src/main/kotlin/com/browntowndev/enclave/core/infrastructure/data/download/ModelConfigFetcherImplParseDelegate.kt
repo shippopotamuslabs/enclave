@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.download
 import com.browntowndev.enclave.application.port.download.ModelUrlProviderPort
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.config.CatalogAssetRequirement
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
@@ -45,7 +45,6 @@ internal data class RemoteConfigResponse(
 internal class ModelConfigFetcherImplParseDelegate(
     private val okHttpClient: OkHttpClient,
     private val modelUrlProvider: ModelUrlProviderPort,
-    private val loggingPort: LoggingPort,
     private val toLocalModelAssets: (List<RemoteModelAsset>) -> List<LocalModelAsset>,
 ) {
     internal data class ParsedCatalogOutcome(
@@ -60,7 +59,7 @@ internal class ModelConfigFetcherImplParseDelegate(
                 dto.utilityType != null && UtilityType.fromApiValue(dto.utilityType) == null
             }
         skippedAssets.forEach { dto ->
-            loggingPort.warning(
+            DebugLog.w(
                 MODEL_CONFIG_FETCHER_TAG,
                 "Skipped catalog asset '${dto.fileName}' with unknown utility_type '${dto.utilityType}'",
             )
@@ -78,7 +77,7 @@ internal class ModelConfigFetcherImplParseDelegate(
                     .filter { member ->
                         member.utilityType != null && UtilityType.fromApiValue(member.utilityType) == null
                     }.joinToString(", ") { member -> "'${member.fileName}'='${member.utilityType}'" }
-            loggingPort.warning(
+            DebugLog.w(
                 MODEL_CONFIG_FETCHER_TAG,
                 "Skipped catalog pack '${dto.packId}' with unknown-utility member(s): $droppedMembers",
             )
@@ -86,7 +85,7 @@ internal class ModelConfigFetcherImplParseDelegate(
         val remotePacks = configResponse.modelPacks.mapNotNull(RemoteModelCatalogMapper::mapPack)
         val assets = toLocalModelAssets(remoteAssets)
         val packs = buildModelPacks(remotePacks, assets)
-        loggingPort.info(MODEL_CONFIG_FETCHER_TAG, "Parsed ${remoteAssets.size} model assets, ${packs.size} packs")
+        DebugLog.i(MODEL_CONFIG_FETCHER_TAG, "Parsed ${remoteAssets.size} model assets, ${packs.size} packs")
         return ParsedCatalogOutcome(
             catalog = ParsedModelCatalog(assets = assets, packs = packs),
             droppedCount = skippedAssets.size + skippedPacks.size,
@@ -208,7 +207,7 @@ internal class ModelConfigFetcherImplParseDelegate(
         asset: RemoteModelAsset,
         catalogIdentities: List<CatalogFileIdentity>,
     ): LocalModelAsset {
-        loggingPort.debug(MODEL_CONFIG_FETCHER_TAG, "Model Asset File: ${asset.fileName}, configs: ${asset.configurations.size}")
+        DebugLog.d(MODEL_CONFIG_FETCHER_TAG, "Model Asset File: ${asset.fileName}, configs: ${asset.configurations.size}")
 
         validateAsset(asset)
 
@@ -296,7 +295,7 @@ internal class ModelConfigFetcherImplParseDelegate(
 
     fun fetchRemoteConfigBody(): String {
         val configUrl = modelUrlProvider.getConfigUrl()
-        loggingPort.info(MODEL_CONFIG_FETCHER_TAG, "Fetching config from URL: $configUrl")
+        DebugLog.i(MODEL_CONFIG_FETCHER_TAG, "Fetching config from URL: $configUrl")
         val request =
             Request
                 .Builder()

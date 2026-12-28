@@ -4,8 +4,7 @@ import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.application.telemetry.emitFailureOutcomeSafely
 import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.NoOpTelemetry
-import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.core.logging.NoOpLoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 
 /**
@@ -39,7 +38,6 @@ internal class FirestoreSyncEventApplier(
     private val sourceDocuments: FirestoreSyncSourceDocumentStore = ThrowingFirestoreSyncSourceDocumentStore,
     private val localStore: FirestoreSyncLocalStore = ThrowingFirestoreSyncLocalStore,
     private val stateStore: FirestoreSyncStateStore = FirestoreSyncStateStore(),
-    private val loggingPort: LoggingPort = NoOpLoggingPort,
     private val telemetry: Telemetry = NoOpTelemetry,
 ) : FirestoreSyncEventDispatcher {
     data class ApplyResult(
@@ -127,7 +125,7 @@ internal class FirestoreSyncEventApplier(
                 applyResolutionOrder(resolutionOrder, event, pendingReports)
             }
         for (report in pendingReports) {
-            loggingPort.reportUpsertOutcome(
+            reportUpsertOutcome(
                 collectionPath = report.collectionPath,
                 entityId = report.entityId,
                 phase = "event apply",
@@ -228,7 +226,7 @@ internal const val SYNC_UPSERT_DECODE_OPERATION = "sync.upsert.decode"
 /** Single shared reporting policy for [UpsertLocalOutcome] across reconciler and event applier. */
 // ENC-1288 (LongParameterList, 6 params): keeps deterministic timestampMs seam for unit tests.
 @Suppress("LongParameterList")
-internal suspend fun LoggingPort.reportUpsertOutcome(
+internal suspend fun reportUpsertOutcome(
     collectionPath: String,
     entityId: String,
     phase: String,
@@ -239,12 +237,12 @@ internal suspend fun LoggingPort.reportUpsertOutcome(
     when (outcome) {
         UpsertLocalOutcome.Applied -> Unit
         is UpsertLocalOutcome.Skipped ->
-            warning(
+            DebugLog.w(
                 FirestoreSyncContext.TAG,
                 "Skipping $collectionPath doc $entityId during $phase: ${outcome.reason}",
             )
         is UpsertLocalOutcome.DecodeFailed -> {
-            warning(
+            DebugLog.w(
                 FirestoreSyncContext.TAG,
                 "Decode failed for $collectionPath doc $entityId during $phase: ${outcome.reason}",
             )
@@ -254,7 +252,7 @@ internal suspend fun LoggingPort.reportUpsertOutcome(
                 isTerminal = true,
                 timestampMs = timestampMs,
                 onFailure = { emitFailure ->
-                    warning(
+                    DebugLog.w(
                         FirestoreSyncContext.TAG,
                         "Failed to emit sync decode outcome: ${emitFailure::class.simpleName}",
                     )

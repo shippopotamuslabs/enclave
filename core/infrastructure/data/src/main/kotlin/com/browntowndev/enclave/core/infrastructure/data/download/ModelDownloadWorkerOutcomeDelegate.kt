@@ -10,7 +10,7 @@ import com.browntowndev.enclave.core.infrastructure.data.download.remote.Downloa
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureContext
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureRecorder
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerRunResult
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.download.DownloadFileSpec
 import com.browntowndev.enclave.domain.model.download.FileStatus
 import com.browntowndev.enclave.domain.model.download.ModelConfig
@@ -26,7 +26,6 @@ import java.util.UUID
 // ENC-943 (LongParameterList, 10 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
 internal class ModelDownloadWorkerOutcomeDelegate(
-    private val logger: LoggingPort,
     private val notificationManager: DownloadNotificationManager,
     private val progressTracker: DownloadProgressTracker,
     private val downloadModelFilesUseCase: DownloadModelFilesUseCase,
@@ -77,7 +76,7 @@ internal class ModelDownloadWorkerOutcomeDelegate(
             }
         }
         return if (outcome.failuresBySha.isEmpty()) {
-            logger.info(MODEL_DOWNLOAD_WORKER_TAG, "All ${runContext.uniqueSpecs.size} unique file specs downloaded successfully")
+            DebugLog.i(MODEL_DOWNLOAD_WORKER_TAG, "All ${runContext.uniqueSpecs.size} unique file specs downloaded successfully")
             val shasJson = Json.encodeToString(outcome.downloadedShas)
             downloadSuccessResult(
                 sessionId = runContext.sessionId,
@@ -139,7 +138,7 @@ internal class ModelDownloadWorkerOutcomeDelegate(
                 runContext = runContext,
             )
         } else {
-            logger.warning(
+            DebugLog.w(
                 MODEL_DOWNLOAD_WORKER_TAG,
                 "Download completed with ${outcome.failuresBySha.size} failed out of " +
                     "${runContext.uniqueSpecs.size}, will retry (attempt $currentAttempt)",
@@ -154,9 +153,9 @@ internal class ModelDownloadWorkerOutcomeDelegate(
         runContext: DownloadRunContext,
     ): WorkerRunResult {
         if (hasNonRetryableFailure) {
-            logger.error(MODEL_DOWNLOAD_WORKER_TAG, "Non-retryable download failure detected, failing permanently")
+            DebugLog.e(MODEL_DOWNLOAD_WORKER_TAG, "Non-retryable download failure detected, failing permanently")
         } else {
-            logger.error(MODEL_DOWNLOAD_WORKER_TAG, "Max retry attempts ($currentAttempt) exceeded, failing permanently")
+            DebugLog.e(MODEL_DOWNLOAD_WORKER_TAG, "Max retry attempts ($currentAttempt) exceeded, failing permanently")
         }
         return WorkerRunResult.failure(
             workDataOf(
@@ -177,7 +176,7 @@ internal class ModelDownloadWorkerOutcomeDelegate(
         requestKind: String,
         targetModelId: String?,
     ): WorkerRunResult {
-        logger.error(MODEL_DOWNLOAD_WORKER_TAG, "Download error: ${e.message}", e)
+        DebugLog.e(MODEL_DOWNLOAD_WORKER_TAG, "Download error: ${e.message}", e)
         val errorType = DownloadHttpErrors.operationErrorType(e)
         recorder.recordFailure(WorkerFailureContext.forAttempt(errorType, runAttemptCount, e))
         return if (runAttemptCount >= ModelConfig.MAX_RETRY_ATTEMPTS) {
@@ -203,7 +202,7 @@ internal class ModelDownloadWorkerOutcomeDelegate(
                 .decodeFromString<List<DownloadFileSpecDto>>(filesJson)
                 .map { it.toDomain() }
         } catch (e: Exception) {
-            logger.error(MODEL_DOWNLOAD_WORKER_TAG, "Failed to parse download files JSON: ${e.message}", e)
+            DebugLog.e(MODEL_DOWNLOAD_WORKER_TAG, "Failed to parse download files JSON: ${e.message}", e)
             null
         }
     }
@@ -226,13 +225,13 @@ internal class ModelDownloadWorkerOutcomeDelegate(
             setForeground(foregroundInfo)
             null
         } catch (e: ForegroundServiceStartNotAllowedException) {
-            logger.warning(MODEL_DOWNLOAD_WORKER_TAG, "Foreground not allowed (app not in foreground), returning retry: ${e.message}")
+            DebugLog.w(MODEL_DOWNLOAD_WORKER_TAG, "Foreground not allowed (app not in foreground), returning retry: ${e.message}")
             recorder.recordFailure(DownloadHttpErrors.operationErrorType(e), "foreground_not_allowed", e)
             WorkerRunResult.retry()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            logger.warning(MODEL_DOWNLOAD_WORKER_TAG, "Failed to promote download worker to foreground: ${e.message}")
+            DebugLog.w(MODEL_DOWNLOAD_WORKER_TAG, "Failed to promote download worker to foreground: ${e.message}")
             val errorType = DownloadHttpErrors.operationErrorType(e)
             recorder.recordFailure(WorkerFailureContext.forAttempt(errorType, runAttemptCount, e))
             WorkerRunResult.retry()
@@ -254,7 +253,7 @@ internal class ModelDownloadWorkerOutcomeDelegate(
     }
 
     fun noSpecsFailure(recorder: WorkerFailureRecorder): WorkerRunResult {
-        logger.error(MODEL_DOWNLOAD_WORKER_TAG, "No download files specified (key ${DownloadWorkKeys.KEY_DOWNLOAD_FILES} not found)")
+        DebugLog.e(MODEL_DOWNLOAD_WORKER_TAG, "No download files specified (key ${DownloadWorkKeys.KEY_DOWNLOAD_FILES} not found)")
         recorder.recordFailure(OperationErrorType.VALIDATION_FAILED, "no_files_specified")
         return WorkerRunResult.failure(workDataOf(DownloadWorkKeys.KEY_ERROR_MESSAGE to "No files specified"))
     }

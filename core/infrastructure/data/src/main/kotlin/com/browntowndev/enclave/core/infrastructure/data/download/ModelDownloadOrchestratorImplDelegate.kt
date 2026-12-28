@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.download
 import com.browntowndev.enclave.core.infrastructure.data.download.remote.DownloadHttpErrors
 import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.download.DownloadFileSpec
 import com.browntowndev.enclave.domain.model.download.DownloadRequestKind
@@ -21,7 +21,6 @@ internal const val MODEL_DOWNLOAD_ORCHESTRATOR_TAG = "ModelDownloadOrchestrator"
 internal const val OPERATION_NAME = "model.download.orchestrator"
 
 internal class ModelDownloadOrchestratorImplDelegate(
-    private val logger: LoggingPort,
     private val workScheduler: DownloadWorkScheduler,
     private val stateManager: DownloadStateManager,
     private val emitter: SyncExpectedFailureEmitter,
@@ -46,13 +45,13 @@ internal class ModelDownloadOrchestratorImplDelegate(
             )
 
         if (localZipAssets.isNotEmpty()) {
-            logger.info(
+            DebugLog.i(
                 MODEL_DOWNLOAD_ORCHESTRATOR_TAG,
                 "Routing ${localZipAssets.size} verified local zip pack(s) to offline extraction " +
                     "and ${fileSpecs.size} asset(s) to remote download.",
             )
         } else {
-            logger.info(
+            DebugLog.i(
                 MODEL_DOWNLOAD_ORCHESTRATOR_TAG,
                 "Enqueuing ${assetsToEnqueue.size} assets for ${fileSpecs.size} physical downloads: ${
                     assetsToEnqueue.joinToString { asset ->
@@ -92,7 +91,7 @@ internal class ModelDownloadOrchestratorImplDelegate(
             val errorMsg =
                 "Too many models to download in one batch (${e.fileSpecCount} files). " +
                     "Try again after removing unused models."
-            logger.error(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, errorMsg, e)
+            DebugLog.e(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, errorMsg, e)
             stateManager.updateState { copy(status = DownloadStatus.ERROR, errorMessage = errorMsg) }
             // The exception is an IllegalArgumentException, so the
             // concrete fallback is VALIDATION_FAILED.
@@ -106,7 +105,7 @@ internal class ModelDownloadOrchestratorImplDelegate(
             throw e
         } catch (e: Exception) {
             val errorMsg = "Failed to start download. Please try again."
-            logger.error(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, errorMsg, e)
+            DebugLog.e(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, errorMsg, e)
             stateManager.updateState { copy(status = DownloadStatus.ERROR, errorMessage = errorMsg) }
             // Typed causes keep their mapped type; unclassified causes
             // fall back to HTTP_5XX, never UNKNOWN.
