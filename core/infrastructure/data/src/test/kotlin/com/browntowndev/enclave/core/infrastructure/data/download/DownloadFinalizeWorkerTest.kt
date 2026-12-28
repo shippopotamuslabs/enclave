@@ -1120,7 +1120,7 @@ class DownloadFinalizeWorkerTest {
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
             assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
             assertEquals(OperationErrorType.NETWORK_TIMEOUT, outcome.errorType)
-            assertEquals("network_timeout", outcome.errorMessage)
+            assertEquals("finalize_retry;network_timeout", outcome.errorMessage)
             assertEquals(false, outcome.isTerminal)
             assertTrue(loggingPort.exceptionalCalls.isEmpty())
         }
@@ -1147,11 +1147,11 @@ class DownloadFinalizeWorkerTest {
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
             assertEquals(FailureClassification.EXCEPTIONAL, outcome.failureClass)
             assertEquals(OperationErrorType.RESOURCE_NOT_FOUND, outcome.errorType)
-            assertEquals("resource_not_found", outcome.errorMessage)
+            assertEquals("finalize_failed;resource_not_found", outcome.errorMessage)
             assertEquals(true, outcome.isTerminal)
             assertEquals(1, loggingPort.exceptionalCalls.size)
             assertEquals("DownloadFinalizeWorker", loggingPort.exceptionalCalls.single().tag)
-            assertEquals("resource_not_found", loggingPort.exceptionalCalls.single().message)
+            assertEquals("finalize_failed;resource_not_found", loggingPort.exceptionalCalls.single().message)
         }
 
     @Test
