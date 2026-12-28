@@ -82,6 +82,7 @@ internal class SettingsDataControlsDelegate
                     "Failed to update automatic error tracking setting",
                     "Failed to update setting",
                     classification = FailureClassification.EXPECTED,
+                    errorTypeForCause = ::settingsFailureErrorType,
                 ),
             ) {
                 preferencesUseCases.updateAutomaticErrorTrackingEnabled(enabled)

@@ -30,6 +30,8 @@ import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.util.SystemClock
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.TestScope
@@ -206,6 +208,62 @@ class ByokProvidersCoordinatorTest {
             assertEquals("saved-cred", apiState.value.selectedAsset?.credentialsId)
             assertEquals("OpenAI", apiState.value.assetDraft?.displayName)
             assertEquals("saved-cred", successAsset?.credentialsId)
+        }
+
+    @Test
+    fun `onSaveApiCredentials save throw records bounded error context (ENC-1184)`() =
+        runTest {
+            apiProviderUseCases.saveApiProviderDraft.result = Result.failure(IllegalStateException("save boom"))
+            val apiState =
+                MutableStateFlow(
+                    ApiProvidersTransientState(
+                        assetDraft =
+                            ApiModelAssetUi(
+                                credentialsId = "",
+                                displayName = "OpenAI",
+                                provider = ApiProvider.OPENAI.toAssignmentUi(),
+                                baseUrl = null,
+                                credentialAlias = "openai-alias",
+                                configurations = emptyList(),
+                            ),
+                    ),
+                )
+
+            coordinator.onSaveApiCredentials(
+                scope = CoroutineScope(coroutineContext + SupervisorJob()),
+                apiState = apiState,
+                currentApiKey = MutableStateFlow(""),
+                onSuccess = { _, _ -> },
+                onShowSnackbar = {},
+            )
+            advanceUntilIdle()
+
+            val request = errorHandler.handledRequests.single()
+            assertEquals("settings.providers.api.credentials.save", request.operationName)
+            assertEquals(FailureClassification.EXPECTED, request.classification)
+            assertEquals(OperationErrorType.HTTP_5XX, request.errorType)
+            assertEquals("Failed to save API credentials", request.devMessage)
+        }
+
+    @Test
+    fun `connection test throw records discovery error type (ENC-1184)`() =
+        runTest {
+            apiProviderUseCases.testApiProviderConnection.failure = ProvidedInferenceException.Unauthenticated()
+            val apiState = MutableStateFlow(ApiProvidersTransientState(assetDraft = asset()))
+
+            coordinator.onTestApiProviderConnection(
+                scope = CoroutineScope(coroutineContext + SupervisorJob()),
+                apiState = apiState,
+                currentApiKey = MutableStateFlow("test-key"),
+                onShowSnackbar = {},
+            )
+            advanceUntilIdle()
+
+            val request = errorHandler.handledRequests.single()
+            assertEquals("settings.providers.api.connection.test", request.operationName)
+            assertEquals(FailureClassification.EXPECTED, request.classification)
+            assertEquals(OperationErrorType.AUTH_UNAUTHENTICATED, request.errorType)
+            assertEquals("Failed to test API provider connection", request.devMessage)
         }
 
     @Test

@@ -118,6 +118,7 @@ internal class MediaConfigureViewModel
                     "Failed to select reusable Media API credential",
                     "",
                     classification = FailureClassification.EXPECTED,
+                    errorTypeForCause = ::settingsFailureErrorType,
                 ),
             ) {
                 val reusableCredential =

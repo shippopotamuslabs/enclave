@@ -48,6 +48,7 @@ internal class SettingsSearchDelegate
                     "Failed to save search skill settings",
                     "Failed to save search settings",
                     classification = FailureClassification.EXPECTED,
+                    errorTypeForCause = ::settingsFailureErrorType,
                 ),
             ) {
                 // ENC-1165: search runs only through the Provided functions,
@@ -141,6 +142,7 @@ internal class SettingsSearchDelegate
                     "Failed to clear X API key",
                     "Failed to clear X key",
                     classification = FailureClassification.EXPECTED,
+                    errorTypeForCause = ::settingsFailureErrorType,
                 ),
             ) {
                 val previousVaultId = preferencesUseCases.getSettings().first().xVaultCredentialId
@@ -169,6 +171,7 @@ internal class SettingsSearchDelegate
                     "Failed to save X search settings",
                     "Failed to save X settings",
                     classification = FailureClassification.EXPECTED,
+                    errorTypeForCause = ::settingsFailureErrorType,
                 ),
             ) {
                 if ((enabled || pendingKey.isNotBlank()) && !isSignedIn) {

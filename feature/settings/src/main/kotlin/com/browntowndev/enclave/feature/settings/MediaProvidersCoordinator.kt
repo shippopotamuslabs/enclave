@@ -252,6 +252,7 @@ internal class MediaProvidersCoordinator
                     "Failed to fetch fal.ai model details",
                     "Failed to fetch model details",
                     classification = FailureClassification.EXPECTED,
+                    errorTypeForCause = ::discoveryFailureErrorType,
                 ),
             ) {
                 val detail =

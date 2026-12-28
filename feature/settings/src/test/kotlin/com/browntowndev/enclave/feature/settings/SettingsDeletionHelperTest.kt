@@ -4,6 +4,7 @@ import com.browntowndev.enclave.application.usecase.settings.ModelDeletionTarget
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -55,6 +56,8 @@ class SettingsDeletionHelperTest {
             val request = errorHandler.handledRequests.single()
             assertEquals("settings.model.delete", request.operationName)
             assertEquals(FailureClassification.EXPECTED, request.classification)
+            assertEquals(OperationErrorType.HTTP_5XX, request.errorType)
+            assertEquals("Failed to delete model", request.devMessage)
             assertTrue(request.cause is IllegalStateException)
         }
 

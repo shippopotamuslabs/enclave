@@ -420,6 +420,7 @@ internal class SettingsViewModel
                         "Failed to update Exa API key",
                         "",
                         classification = FailureClassification.EXPECTED,
+                        errorTypeForCause = ::settingsFailureErrorType,
                     ),
                 ) {
                     val persisted = persistedSettingsFlow.first()
@@ -467,6 +468,7 @@ internal class SettingsViewModel
                     "Failed to save X search settings",
                     "Failed to save X settings",
                     classification = FailureClassification.EXPECTED,
+                    errorTypeForCause = ::settingsFailureErrorType,
                 ),
             ) {
                 val persisted = persistedSettingsFlow.first()
@@ -497,6 +499,7 @@ internal class SettingsViewModel
                     "Failed to resolve model selection",
                     "",
                     classification = FailureClassification.EXPECTED,
+                    errorTypeForCause = ::settingsFailureErrorType,
                 ),
             ) {
                 val selection = assignmentUseCases.resolveAssignedModelSelection(modelType) ?: return@launch

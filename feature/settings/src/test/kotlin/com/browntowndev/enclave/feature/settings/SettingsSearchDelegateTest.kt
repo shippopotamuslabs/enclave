@@ -3,7 +3,10 @@ package com.browntowndev.enclave.feature.settings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -260,5 +263,24 @@ class SettingsSearchDelegateTest {
             assertEquals("xai-x", vaultPort.enrollByServerIdCalls.single().first)
             assertEquals(listOf("vaulted:cred-server-1"), preferencesUseCases.saveXApiKey.calls)
             assertEquals(true, saved)
+        }
+
+    @Test
+    fun `blank tavily key change throw records bounded error context (ENC-1184)`() =
+        runTest {
+            delegate.onTavilyApiKeyChange(
+                scope = CoroutineScope(coroutineContext + SupervisorJob()),
+                currentTavilyApiKey = MutableStateFlow(""),
+                searchSkillState = MutableStateFlow(SearchSkillTransientState()),
+                persistedSettings = flow { throw IllegalStateException("prefs boom") },
+                key = "",
+            )
+            advanceUntilIdle()
+
+            val request = errorHandler.handledRequests.single()
+            assertEquals("settings.search.tavilyKey.change", request.operationName)
+            assertEquals(FailureClassification.EXPECTED, request.classification)
+            assertEquals(OperationErrorType.HTTP_5XX, request.errorType)
+            assertEquals("Failed to update Tavily API key", request.devMessage)
         }
 }

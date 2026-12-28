@@ -74,7 +74,13 @@ internal class ProviderAssetCoordinatorSupport<A, ID>(
     private val ops: ProviderAssetOps<A, ID>,
 ) where A : ProviderAssetUi<ID> {
     private fun handler(label: ProviderAssetLabel) =
-        errorHandler.coroutineExceptionHandler(label.operation, label.devMessage, label.userMessage, FailureClassification.EXPECTED)
+        errorHandler.coroutineExceptionHandler(
+            label.operation,
+            label.devMessage,
+            label.userMessage,
+            FailureClassification.EXPECTED,
+            errorTypeForCause = ::settingsFailureErrorType,
+        )
 
     fun showSheet(
         state: MutableStateFlow<ProviderAssetTransientState<A>>,

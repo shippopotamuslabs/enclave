@@ -384,6 +384,10 @@ class TtsProvidersCoordinatorTest {
             assertEquals(draft, state.value.assetDraft)
             assertFalse(succeeded)
             assertTrue(errorHandler.handledOperationNames.contains("settings.providers.tts.save"))
+            val request = errorHandler.handledRequests.single { it.operationName == "settings.providers.tts.save" }
+            assertEquals(FailureClassification.EXPECTED, request.classification)
+            assertEquals(OperationErrorType.HTTP_5XX, request.errorType)
+            assertEquals("Failed to save TTS provider", request.devMessage)
             coordinator.onDeleteTtsProviderAsset(this, TtsProviderId("tts-7"))
             advanceUntilIdle()
             assertEquals(listOf(TtsProviderId("tts-7")), ttsUseCases.deleteTtsProvider.calls)

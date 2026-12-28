@@ -13,7 +13,10 @@ import com.browntowndev.enclave.domain.model.config.MediaTask
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ApiProviderModelPolicy
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
+import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -527,6 +530,31 @@ class MediaProvidersCoordinatorTest {
 
     @Test
     @Tag("characterization")
+    fun `fieldChange FAL model detail throw records discovery error type (ENC-1184)`() =
+        runTest {
+            val draft = mediaAsset(provider = ApiProvider.FAL, credentialAlias = "alias")
+            val state = MutableStateFlow(MediaProvidersTransientState(assetDraft = draft))
+            fetchApiProviderModelDetailUseCase.failure = ProvidedInferenceException.Unauthenticated()
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+
+            coordinator.onMediaAssetFieldChange(
+                scope,
+                state,
+                MutableStateFlow(ApiProvidersTransientState()),
+                MutableStateFlow("k"),
+                FakeSettingsAssignmentUseCases(),
+                draft.copy(modelName = "fal-ai/flux-pro/kontext"),
+            )
+            advanceUntilIdle()
+
+            val request = errorHandler.handledRequests.single { it.operationName == "settings.providers.media.modelDetails.fetch" }
+            assertEquals(FailureClassification.EXPECTED, request.classification)
+            assertEquals(OperationErrorType.AUTH_UNAUTHENTICATED, request.errorType)
+            assertEquals("Failed to fetch fal.ai model details", request.devMessage)
+        }
+
+    @Test
+    @Tag("characterization")
     fun `save with typed fal key enrolls into the vault and sets default slots from returned id`() =
         runTest {
             val assignments = FakeSettingsAssignmentUseCases()
@@ -575,6 +603,10 @@ class MediaProvidersCoordinatorTest {
             assertEquals(draft, state.value.assetDraft)
             assertFalse(succeeded)
             assertTrue(errorHandler.handledOperationNames.contains("settings.providers.media.save"))
+            val request = errorHandler.handledRequests.single { it.operationName == "settings.providers.media.save" }
+            assertEquals(FailureClassification.EXPECTED, request.classification)
+            assertEquals(OperationErrorType.HTTP_5XX, request.errorType)
+            assertEquals("Failed to save media provider", request.devMessage)
         }
 
     @Test

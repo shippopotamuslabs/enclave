@@ -121,6 +121,7 @@ internal class LiveVoiceConfigureViewModel
                     "Failed to select reusable Live Voice API credential",
                     "",
                     classification = FailureClassification.EXPECTED,
+                    errorTypeForCause = ::settingsFailureErrorType,
                 ),
             ) {
                 val reusableCredential =

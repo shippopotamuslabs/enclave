@@ -141,6 +141,8 @@ interface ViewModelErrorHandler {
         devMessage: String,
         userMessage: String,
         classification: FailureClassification = FailureClassification.EXCEPTIONAL,
+        errorType: OperationErrorType? = null,
+        errorTypeForCause: ((Throwable) -> OperationErrorType)? = null,
     ): CoroutineExceptionHandler =
         CoroutineExceptionHandler { _, throwable ->
             handleError(
@@ -149,6 +151,7 @@ interface ViewModelErrorHandler {
                     classification = classification,
                     userMessage = userMessage,
                     cause = throwable,
+                    errorType = errorTypeForCause?.invoke(throwable) ?: errorType,
                     devMessage = devMessage,
                 ),
             )

@@ -397,6 +397,7 @@ internal class ByokProvidersCoordinator
                     "Failed to save API credentials",
                     "Failed to save credentials",
                     classification = FailureClassification.EXPECTED,
+                    errorTypeForCause = ::settingsFailureErrorType,
                 ),
             ) {
                 // ENC-1165: the finally clears the in-flight flag on success
@@ -536,6 +537,7 @@ internal class ByokProvidersCoordinator
                     "Failed to save API configuration",
                     "Failed to save configuration",
                     classification = FailureClassification.EXPECTED,
+                    errorTypeForCause = ::settingsFailureErrorType,
                 ),
             ) {
                 apiProviderUseCases
@@ -583,6 +585,7 @@ internal class ByokProvidersCoordinator
                     "Failed to test API provider connection",
                     "Connection test failed",
                     classification = FailureClassification.EXPECTED,
+                    errorTypeForCause = ::discoveryFailureErrorType,
                 ),
             ) {
                 val result =

@@ -15,6 +15,8 @@ import com.browntowndev.enclave.domain.model.config.OpenRouterModelEndpoint
 import com.browntowndev.enclave.domain.model.config.OpenRouterRoutingConfiguration
 import com.browntowndev.enclave.domain.model.config.ProvidedCatalogLoadState
 import com.browntowndev.enclave.domain.model.config.ProvidedRosterModel
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -60,6 +62,7 @@ class ProvidedModelConfigureViewModelTest {
                 initialState = ProvidedCatalogLoadState.Loaded(listOf(model)),
             ),
         modelId: String = model.modelId,
+        errorHandler: FakeViewModelErrorHandler = FakeViewModelErrorHandler(),
     ): ProvidedModelConfigureViewModel {
         val rosterUseCase =
             ObserveProvidedRosterUseCase(FakeProvidedCatalogPort(), livePort)
@@ -68,7 +71,7 @@ class ProvidedModelConfigureViewModelTest {
             observeProvidedRoster = rosterUseCase,
             observeProvidedModelRouting = ObserveProvidedModelRoutingUseCase(routingPort),
             saveProvidedModelRouting = SaveProvidedModelRoutingUseCase(routingPort),
-            errorHandler = FakeViewModelErrorHandler(),
+            errorHandler = errorHandler,
         )
     }
 
@@ -210,13 +213,19 @@ class ProvidedModelConfigureViewModelTest {
         runTest {
             val routingPort = FakeProvidedModelRoutingPort()
             routingPort.failure = RuntimeException("save failed")
-            val vm = viewModel(routingPort = routingPort)
+            val errorHandler = FakeViewModelErrorHandler()
+            val vm = viewModel(routingPort = routingPort, errorHandler = errorHandler)
             var succeeded = false
 
             vm.save(onSuccess = { succeeded = true })
             advanceUntilIdle()
 
             assertFalse(succeeded)
+            val request = errorHandler.handledRequests.single()
+            assertEquals("settings.provided-model.save", request.operationName)
+            assertEquals(FailureClassification.EXPECTED, request.classification)
+            assertEquals(OperationErrorType.HTTP_5XX, request.errorType)
+            assertEquals("provided_model_save_failed", request.devMessage)
         }
 
 }

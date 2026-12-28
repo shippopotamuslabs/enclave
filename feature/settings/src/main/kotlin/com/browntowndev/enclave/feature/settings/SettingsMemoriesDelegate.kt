@@ -74,6 +74,7 @@ internal class SettingsMemoriesDelegate
                     "Failed to save memory",
                     "Failed to save memory",
                     classification = FailureClassification.EXPECTED,
+                    errorTypeForCause = ::settingsFailureErrorType,
                 ),
             ) {
                 if (draft.id.isEmpty()) {
@@ -99,6 +100,7 @@ internal class SettingsMemoriesDelegate
                     "Failed to delete memory",
                     "Failed to delete memory",
                     classification = FailureClassification.EXPECTED,
+                    errorTypeForCause = ::settingsFailureErrorType,
                 ),
             ) {
                 memoriesUseCases.deleteMemory(memoryId)
@@ -115,6 +117,7 @@ internal class SettingsMemoriesDelegate
                     "Failed to update memories setting",
                     "Failed to update setting",
                     classification = FailureClassification.EXPECTED,
+                    errorTypeForCause = ::settingsFailureErrorType,
                 ),
             ) {
                 preferencesUseCases.updateAllowMemories(enabled)
@@ -131,6 +134,7 @@ internal class SettingsMemoriesDelegate
                     "Failed to delete all memories",
                     "Failed to delete all memories",
                     classification = FailureClassification.EXPECTED,
+                    errorTypeForCause = ::settingsFailureErrorType,
                 ),
             ) {
                 memories.forEach {

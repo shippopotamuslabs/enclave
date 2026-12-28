@@ -87,6 +87,8 @@ class ModelReDownloadViewModel
                             operationName = "settings.redownload.model",
                             userMessage = "",
                             cause = error,
+                            errorType = settingsFailureErrorType(error),
+                            devMessage = "settings_redownload_model_failed",
                         )
                         _uiState.update {
                             it.copy(
@@ -132,6 +134,8 @@ class ModelReDownloadViewModel
                             operationName = "settings.redownload.pack",
                             userMessage = "",
                             cause = error,
+                            errorType = settingsFailureErrorType(error),
+                            devMessage = "settings_redownload_pack_failed",
                         )
                         _uiState.update {
                             it.copy(packStates = it.packStates + (packId to ReDownloadProgressUi.Failed("Download failed")))

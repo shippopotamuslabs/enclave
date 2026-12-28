@@ -10,6 +10,7 @@ import com.browntowndev.enclave.domain.model.download.DownloadWorkLifecycle
 import com.browntowndev.enclave.domain.model.download.DownloadWorkSnapshot
 import com.browntowndev.enclave.domain.model.download.ScheduledDownload
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -124,7 +125,8 @@ class ModelReDownloadViewModelTest {
             assertEquals(ReDownloadProgressUi.Failed("Download failed"), viewModel.uiState.value.modelStates[modelId.value])
             assertEquals(listOf("settings.redownload.model"), errorHandler.handledOperationNames)
             assertEquals(listOf(FailureClassification.EXPECTED), errorHandler.handledClassifications)
-            assertEquals(listOf("Fetch failed"), errorHandler.handledMessages)
+            assertEquals(listOf("settings_redownload_model_failed"), errorHandler.handledMessages)
+            assertEquals(listOf(OperationErrorType.HTTP_5XX), errorHandler.handledRequests.map { it.errorType })
 
             advanceTimeBy(3_000)
             runCurrent()

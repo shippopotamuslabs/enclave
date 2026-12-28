@@ -146,6 +146,8 @@ internal class ProvidedModelConfigureViewModel
                         operationName = PROVIDED_MODEL_SAVE_OPERATION,
                         userMessage = PROVIDED_MODEL_SAVE_FAILED_COPY,
                         cause = error,
+                        errorType = settingsFailureErrorType(error),
+                        devMessage = "provided_model_save_failed",
                     )
                 }
             }

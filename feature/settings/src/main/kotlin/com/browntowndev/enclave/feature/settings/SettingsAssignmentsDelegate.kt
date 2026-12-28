@@ -44,6 +44,7 @@ internal class SettingsAssignmentsDelegate
                     "Failed to set default model",
                     "Failed to update default model",
                     classification = FailureClassification.EXPECTED,
+                    errorTypeForCause = ::settingsFailureErrorType,
                 ),
             ) {
                 assignmentUseCases
@@ -150,6 +151,7 @@ internal class SettingsAssignmentsDelegate
                     "Failed to load models",
                     "Couldn't reload the model catalog.",
                     classification = FailureClassification.EXPECTED,
+                    errorTypeForCause = ::settingsFailureErrorType,
                 ),
             ) {
                 val refreshed =
@@ -185,6 +187,7 @@ internal class SettingsAssignmentsDelegate
                     "Failed to update enabled model",
                     "Failed to update enabled model",
                     classification = FailureClassification.EXPECTED,
+                    errorTypeForCause = ::settingsFailureErrorType,
                 ),
             ) {
                 val outcome =
@@ -231,6 +234,7 @@ internal class SettingsAssignmentsDelegate
                     "Failed to update enabled model",
                     "Failed to update enabled model",
                     classification = FailureClassification.EXPECTED,
+                    errorTypeForCause = ::settingsFailureErrorType,
                 ),
             ) {
                 val outcome =
@@ -266,6 +270,7 @@ internal class SettingsAssignmentsDelegate
                     "Failed to load models",
                     "Couldn't reload the media catalog.",
                     classification = FailureClassification.EXPECTED,
+                    errorTypeForCause = ::settingsFailureErrorType,
                 ),
             ) {
                 assignmentUseCases.observeProvidedMediaCatalog.refresh()
@@ -289,6 +294,7 @@ internal class SettingsAssignmentsDelegate
                     "Failed to update enabled model",
                     "Failed to update enabled model",
                     classification = FailureClassification.EXPECTED,
+                    errorTypeForCause = ::settingsFailureErrorType,
                 ),
             ) {
                 val outcome =
@@ -325,6 +331,7 @@ internal class SettingsAssignmentsDelegate
                     "Failed to update enabled model",
                     "Failed to update enabled model",
                     classification = FailureClassification.EXPECTED,
+                    errorTypeForCause = ::settingsFailureErrorType,
                 ),
             ) {
                 val outcome =

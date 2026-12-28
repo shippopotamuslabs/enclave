@@ -9,8 +9,13 @@ import com.browntowndev.enclave.application.usecase.security.VaultReconciliation
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeVaultMetadataPort
+import com.browntowndev.enclave.domain.model.settings.AppTheme
 import com.browntowndev.enclave.domain.model.settings.DictationStyle
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.settings.TranscriptionMode
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -345,5 +350,33 @@ class SettingsGeneralDelegateTest {
             advanceUntilIdle()
 
             assertEquals(1, startInitialSyncUseCase.retryCount)
+        }
+
+    @Test
+    fun `theme update throw records bounded error context (ENC-1184)`() =
+        runTest {
+            preferencesUseCases.updateTheme.failure = IllegalStateException("prefs boom")
+            delegate.onThemeChange(CoroutineScope(coroutineContext + SupervisorJob()), AppTheme.DARK)
+            advanceUntilIdle()
+
+            val request = errorHandler.handledRequests.single()
+            assertEquals("settings.general.theme.update", request.operationName)
+            assertEquals(FailureClassification.EXPECTED, request.classification)
+            assertEquals(OperationErrorType.HTTP_5XX, request.errorType)
+            assertEquals("Failed to update theme", request.devMessage)
+        }
+
+    @Test
+    fun `google sign-in failure records auth error type (ENC-1184)`() =
+        runTest {
+            val sheet = MutableStateFlow<VaultReauthSheetState>(VaultReauthSheetState.Hidden)
+            delegate.onLoginWithGoogle(CoroutineScope(coroutineContext + SupervisorJob()), sheet)
+            advanceUntilIdle()
+
+            val request = errorHandler.handledRequests.single()
+            assertEquals("auth.google.signin", request.operationName)
+            assertEquals(FailureClassification.EXPECTED, request.classification)
+            assertEquals(OperationErrorType.AUTH_UNAUTHENTICATED, request.errorType)
+            assertEquals("Failed to sign in with Google", request.devMessage)
         }
 }

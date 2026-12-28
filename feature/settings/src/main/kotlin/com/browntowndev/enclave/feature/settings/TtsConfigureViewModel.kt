@@ -120,6 +120,7 @@ internal class TtsConfigureViewModel
                     "Failed to select reusable TTS API credential",
                     "",
                     classification = FailureClassification.EXPECTED,
+                    errorTypeForCause = ::settingsFailureErrorType,
                 ),
             ) {
                 val reusableCredential =

@@ -43,6 +43,7 @@ internal fun SettingsSearchDelegate.onTavilyApiKeyChange(
                 "Failed to update Tavily API key",
                 "",
                 classification = FailureClassification.EXPECTED,
+                errorTypeForCause = ::settingsFailureErrorType,
             ),
         ) {
             val persisted = persistedSettings.first()
@@ -69,6 +70,7 @@ internal fun SettingsSearchDelegate.onClearTavilyApiKey(
             "Failed to clear Tavily API key",
             "Failed to clear search key",
             classification = FailureClassification.EXPECTED,
+            errorTypeForCause = ::settingsFailureErrorType,
         ),
     ) {
         val previousVaultId = preferencesUseCases.getSettings().first().tavilyVaultCredentialId
@@ -100,6 +102,7 @@ internal fun SettingsSearchDelegate.onClearExaApiKey(
             "Failed to clear Exa API key",
             "Failed to clear search key",
             classification = FailureClassification.EXPECTED,
+            errorTypeForCause = ::settingsFailureErrorType,
         ),
     ) {
         val previousVaultId = preferencesUseCases.getSettings().first().exaVaultCredentialId
@@ -126,6 +129,7 @@ internal fun SettingsSearchDelegate.onUpdateShowSearchProviderSwitchAlert(
             "Failed to update alert preference",
             "Failed to update preference",
             classification = FailureClassification.EXPECTED,
+            errorTypeForCause = ::settingsFailureErrorType,
         ),
     ) {
         preferencesUseCases.updateShowSearchProviderSwitchAlert(show)
@@ -149,6 +153,7 @@ internal fun SettingsSearchDelegate.onSaveSearchSkillSettings(
             "Failed to save search skill settings",
             "Failed to save search settings",
             classification = FailureClassification.EXPECTED,
+            errorTypeForCause = ::settingsFailureErrorType,
         ),
     ) {
         val persisted = persistedSettings.first()

@@ -112,6 +112,7 @@ internal class ByokConfigureViewModel
                     "Failed to select reusable API credential",
                     "",
                     classification = FailureClassification.EXPECTED,
+                    errorTypeForCause = ::settingsFailureErrorType,
                 ),
             ) {
                 val reusableCredential =

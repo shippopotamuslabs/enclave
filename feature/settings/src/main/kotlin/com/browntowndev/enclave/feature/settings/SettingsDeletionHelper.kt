@@ -48,6 +48,7 @@ internal class SettingsDeletionHelper
                     failureMessage,
                     userMessage,
                     classification = FailureClassification.EXPECTED,
+                    errorTypeForCause = ::settingsFailureErrorType,
                 ),
             ) {
                 when (val preparedDeletion = deletionUseCases.prepareModelDeletion(target)) {
@@ -63,6 +64,7 @@ internal class SettingsDeletionHelper
                                     failureMessage,
                                     userMessage,
                                     classification = FailureClassification.EXPECTED,
+                                    errorTypeForCause = ::settingsFailureErrorType,
                                 ),
                             ) {
                                 deletionUseCases
@@ -106,6 +108,7 @@ internal class SettingsDeletionHelper
                     "Failed to complete deletion with reassignment",
                     "Failed to delete",
                     classification = FailureClassification.EXPECTED,
+                    errorTypeForCause = ::settingsFailureErrorType,
                 ),
             ) {
                 deletionUseCases

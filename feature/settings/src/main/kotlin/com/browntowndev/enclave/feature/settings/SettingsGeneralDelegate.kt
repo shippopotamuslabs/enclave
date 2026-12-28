@@ -12,6 +12,7 @@ import com.browntowndev.enclave.domain.model.settings.AppTheme
 import com.browntowndev.enclave.domain.model.settings.DictationStyle
 import com.browntowndev.enclave.domain.model.settings.TranscriptionMode
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -52,6 +53,7 @@ internal class SettingsGeneralDelegate
                     "Failed to update theme",
                     "Failed to update theme",
                     classification = FailureClassification.EXPECTED,
+                    errorTypeForCause = ::settingsFailureErrorType,
                 ),
             ) {
                 preferencesUseCases.updateTheme(theme)
@@ -68,6 +70,7 @@ internal class SettingsGeneralDelegate
                     "Failed to update haptic response setting",
                     "Failed to update setting",
                     classification = FailureClassification.EXPECTED,
+                    errorTypeForCause = ::settingsFailureErrorType,
                 ),
             ) {
                 preferencesUseCases.updateHapticResponse(enabled)
@@ -84,6 +87,7 @@ internal class SettingsGeneralDelegate
                     "Failed to update background inference setting",
                     "Failed to update setting",
                     classification = FailureClassification.EXPECTED,
+                    errorTypeForCause = ::settingsFailureErrorType,
                 ),
             ) {
                 preferencesUseCases.updateBackgroundInferenceEnabled(enabled)
@@ -103,6 +107,7 @@ internal class SettingsGeneralDelegate
                     "Failed to update transcription mode",
                     "Failed to update setting",
                     classification = FailureClassification.EXPECTED,
+                    errorTypeForCause = ::settingsFailureErrorType,
                 ),
             ) {
                 preferencesUseCases.updateTranscriptionMode(mode)
@@ -119,6 +124,7 @@ internal class SettingsGeneralDelegate
                     "Failed to update dictation style",
                     "Failed to update setting",
                     classification = FailureClassification.EXPECTED,
+                    errorTypeForCause = ::settingsFailureErrorType,
                 ),
             ) {
                 preferencesUseCases.updateDictationStyle(style)
@@ -140,6 +146,7 @@ internal class SettingsGeneralDelegate
                     "Failed to sign in with Google",
                     "Failed to sign in",
                     classification = FailureClassification.EXPECTED,
+                    errorType = OperationErrorType.AUTH_UNAUTHENTICATED,
                 ),
             ) {
                 authUseCases.loginWithGoogle().getOrThrow()
@@ -159,6 +166,7 @@ internal class SettingsGeneralDelegate
                     "Failed to sign out",
                     "Failed to sign out",
                     classification = FailureClassification.EXPECTED,
+                    errorType = OperationErrorType.AUTH_UNAUTHENTICATED,
                 ),
             ) {
                 authUseCases.logout().getOrThrow()
@@ -191,6 +199,7 @@ internal class SettingsGeneralDelegate
                     "Failed to reconcile vault from settings",
                     "Failed to reconcile vault",
                     classification = FailureClassification.EXPECTED,
+                    errorTypeForCause = ::settingsFailureErrorType,
                 ),
             ) {
                 when (val result = vaultReconciler.reconcile(password, dekAlreadyCached = false)) {
@@ -239,6 +248,7 @@ internal class SettingsGeneralDelegate
                     "Failed to adopt cloud vault",
                     "Failed to replace local data",
                     classification = FailureClassification.EXPECTED,
+                    errorTypeForCause = ::settingsFailureErrorType,
                 ),
             ) {
                 when (val result = vaultReconciler.confirmAdoption(payload)) {
@@ -274,6 +284,7 @@ internal class SettingsGeneralDelegate
                     "Failed to retry sync and indexing",
                     "Failed to retry sync",
                     classification = FailureClassification.EXPECTED,
+                    errorTypeForCause = ::settingsFailureErrorType,
                 ),
             ) {
                 vaultReconciler.retrySyncAndIndexing()
@@ -318,6 +329,7 @@ internal class SettingsGeneralDelegate
                     "Failed to update customization setting",
                     "Failed to update setting",
                     classification = FailureClassification.EXPECTED,
+                    errorTypeForCause = ::settingsFailureErrorType,
                 ),
             ) {
                 preferencesUseCases.updateCustomizationEnabled(enabled)
@@ -334,6 +346,7 @@ internal class SettingsGeneralDelegate
                     "Failed to update prompt option",
                     "Failed to update setting",
                     classification = FailureClassification.EXPECTED,
+                    errorTypeForCause = ::settingsFailureErrorType,
                 ),
             ) {
                 preferencesUseCases.updateSelectedPromptOption(option.toDomain())
@@ -350,6 +363,7 @@ internal class SettingsGeneralDelegate
                     "Failed to update custom prompt",
                     "Failed to update setting",
                     classification = FailureClassification.EXPECTED,
+                    errorTypeForCause = ::settingsFailureErrorType,
                 ),
             ) {
                 preferencesUseCases.updateCustomPromptText(text)

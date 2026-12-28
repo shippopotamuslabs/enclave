@@ -129,6 +129,8 @@ class ProfileBuilderViewModel
                         operationName = "profile.corpus.prepare",
                         userMessage = "Failed to prepare corpus",
                         cause = e,
+                        errorType = settingsFailureErrorType(e),
+                        devMessage = "profile_corpus_prepare_failed",
                     )
                     _uiState.update {
                         it.copy(
@@ -166,6 +168,8 @@ class ProfileBuilderViewModel
                         operationName = "profile.analysis.start",
                         userMessage = "Failed to start analysis",
                         cause = e,
+                        errorType = settingsFailureErrorType(e),
+                        devMessage = "profile_analysis_start_failed",
                     )
                     _uiState.update {
                         it.copy(
@@ -243,6 +247,8 @@ class ProfileBuilderViewModel
                         operationName = "profile.save",
                         userMessage = "Save failed",
                         cause = e,
+                        errorType = settingsFailureErrorType(e),
+                        devMessage = "profile_save_failed",
                     )
                     _uiState.update { it.copy(isSaving = false, errorMessage = "Save failed") }
                 }

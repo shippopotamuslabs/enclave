@@ -17,6 +17,12 @@ import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import java.io.FileNotFoundException
+import java.io.IOException
+import java.net.ConnectException
+import java.net.SocketException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 
 /**
  * Reusable credential wins over the draft's own alias; blank aliases never
@@ -69,6 +75,24 @@ private fun catalogFailureErrorType(errorCode: ApiModelCatalogErrorCode): Operat
         -> OperationErrorType.HTTP_5XX
         ApiModelCatalogErrorCode.CATALOG_NOT_CONFIGURED -> OperationErrorType.RESOURCE_NOT_FOUND
         ApiModelCatalogErrorCode.UNSUPPORTED_PROVIDER -> OperationErrorType.BYOK_VAULT_PROVIDER_UNSUPPORTED
+    }
+
+/**
+ * Settings failure error type (ENC-1184): provider/catalog causes keep the discovery
+ * mapping; typed local signals map directly; everything else falls back to the concrete
+ * HTTP_5XX bucket (same no-generic-bucket rule as discovery) so no in-scope site emits UNKNOWN.
+ */
+internal fun settingsFailureErrorType(cause: Throwable): OperationErrorType =
+    when (cause) {
+        is ApiModelCatalogException, is ProvidedInferenceException -> discoveryFailureErrorType(cause)
+        is SocketTimeoutException -> OperationErrorType.NETWORK_TIMEOUT
+        is UnknownHostException, is ConnectException, is SocketException -> OperationErrorType.NETWORK_OFFLINE
+        is IllegalArgumentException -> OperationErrorType.VALIDATION_FAILED
+        is SecurityException -> OperationErrorType.AUTH_UNAUTHENTICATED
+        is FileNotFoundException, is NoSuchElementException -> OperationErrorType.RESOURCE_NOT_FOUND
+        is IOException ->
+            if ("No space left" in (cause.message ?: "")) OperationErrorType.INSUFFICIENT_STORAGE else OperationErrorType.HTTP_5XX
+        else -> OperationErrorType.HTTP_5XX
     }
 
 /** Shared discovery failure handling (ENC-1171): expected failure with the bounded discovery detail. */

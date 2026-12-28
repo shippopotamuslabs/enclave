@@ -42,8 +42,12 @@ class FakeMemoriesPort(
         return memory
     }
 
+    /** When set, [updateMemory] throws this instead of updating (ENC-1184). */
+    var updateFailure: Throwable? = null
+
     override suspend fun updateMemory(id: String, content: String, category: MemoryCategory?) {
         updateCalls += Triple(id, content, category)
+        updateFailure?.let { throw it }
         state.value =
             state.value.map { memory ->
                 if (memory.id == id) memory.copy(content = content, category = category ?: memory.category) else memory

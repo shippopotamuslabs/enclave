@@ -80,6 +80,7 @@ internal class SettingsLocalModelsDelegate
                     "Failed to save local model configuration",
                     "Failed to save configuration",
                     classification = FailureClassification.EXPECTED,
+                    errorTypeForCause = ::settingsFailureErrorType,
                 ),
             ) {
                 localModelUseCases.saveLocalModelPreset(assetId, configDraft.toDomain()).getOrThrow()
@@ -127,6 +128,7 @@ internal class SettingsLocalModelsDelegate
                     "Failed to initiate re-download",
                     "Failed to start download",
                     classification = FailureClassification.EXPECTED,
+                    errorTypeForCause = ::settingsFailureErrorType,
                 ),
             ) {
                 localModelUseCases.reDownloadModel(id)
@@ -143,6 +145,7 @@ internal class SettingsLocalModelsDelegate
                     "Failed to download model pack",
                     "Failed to download pack",
                     classification = FailureClassification.EXPECTED,
+                    errorTypeForCause = ::settingsFailureErrorType,
                 ),
             ) {
                 localModelUseCases.reDownloadModelPack(packId)
