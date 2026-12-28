@@ -23,6 +23,8 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.application.port.media.LiveVoiceEvent
 import com.browntowndev.enclave.application.port.media.LiveVoiceSessionPort
 import com.browntowndev.enclave.application.port.media.RealtimeAudioCapturePort
@@ -43,6 +45,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -357,6 +360,109 @@ class LiveVoiceCoordinatorTest {
             }
 
             assertEquals(0, fakeCapture.captureEventsCallCount)
+
+            val request = errorHandler.handledRequests.single()
+            assertEquals("chat.livevoice.start", request.operationName)
+            assertEquals(FailureClassification.EXPECTED, request.classification)
+            assertEquals(OperationErrorType.HTTP_5XX, request.errorType)
+            assertEquals("Failed to start Live Voice", request.devMessage)
+            assertEquals("No Live Voice provider assigned.", request.cause?.message)
+        }
+
+    @Test
+    @DisplayName("LV-COORD-028: session-open typed failure maps errorType from cause")
+    fun lvCoord028_sessionOpenTypedFailureMapsErrorType() =
+        runTest {
+            liveVoiceSessionUseCase.result =
+                Result.failure(IllegalArgumentException("bad provider config"))
+            val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
+
+            coordinator.start(scope, chatId = null)
+            advanceUntilIdle()
+
+            assertEquals(LiveVoiceUiState.Error("bad provider config"), coordinator.state.value)
+            val request = errorHandler.handledRequests.single()
+            assertEquals("chat.livevoice.start", request.operationName)
+            assertEquals(FailureClassification.EXPECTED, request.classification)
+            assertEquals(OperationErrorType.VALIDATION_FAILED, request.errorType)
+            assertEquals("Failed to start Live Voice", request.devMessage)
+        }
+
+    @Test
+    @DisplayName("LV-COORD-029: session-open throw emits one EXCEPTIONAL and no EXPECTED")
+    fun lvCoord029_sessionOpenThrowEmitsExceptionalOnly() =
+        runTest {
+            val throwingController =
+                object : LiveVoiceSessionController(liveVoiceSessionUseCase) {
+                    override suspend fun open(): Result<LiveVoiceSessionOpenResult> =
+                        throw IllegalStateException("open exploded")
+                }
+            coordinator =
+                LiveVoiceCoordinator(
+                    liveVoiceSessionController = throwingController,
+                    persistVoiceTurnUseCase = persistVoiceTurnUseCase,
+                    captureRealtimeAudioUseCase = com.browntowndev.enclave.application.usecase.media.CaptureRealtimeAudioUseCase(fakeCapture),
+                    streamingAudioPlaybackUseCase = com.browntowndev.enclave.application.usecase.media.StreamingAudioPlaybackUseCase(fakePlayer),
+                    errorHandler = errorHandler,
+                    loggingPort = loggingPort,
+                    executeToolCallUseCase = com.browntowndev.enclave.application.usecase.inference.ExecuteToolCallUseCase(toolExecutorPort),
+                    voiceChatAudioRouteUseCase = com.browntowndev.enclave.application.usecase.media.VoiceChatAudioRouteUseCase(voiceChatAudioRoute),
+                    registerAllowedExtractUrlsUseCase = RegisterAllowedExtractUrlsUseCase(DenyAllowedExtractUrlStorePort),
+                    requestOutboundToolConfirmationUseCase = RequestOutboundToolConfirmationUseCase(DenyOutboundToolConfirmationPort),
+                    parseWebSearchResultUseCase = ParseWebSearchResultUseCase(),
+                    activeChatIdOwner = activeChatIdOwner,
+                    toolExecutionBannerCoordinator = ToolExecutionBannerCoordinator(),
+                )
+            val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
+
+            coordinator.start(scope, chatId = null)
+            advanceUntilIdle()
+
+            val request = errorHandler.handledRequests.single()
+            assertEquals("chat.livevoice.start", request.operationName)
+            assertEquals(FailureClassification.EXCEPTIONAL, request.classification)
+            assertEquals(OperationErrorType.HTTP_5XX, request.errorType)
+            assertEquals("Failed to start Live Voice", request.devMessage)
+        }
+
+    @Test
+    @DisplayName("LV-COORD-030: capture stream error emits one EXPECTED and surfaces Error")
+    fun lvCoord030_captureErrorEmitsExpected() =
+        runTest {
+            stubOpenSession()
+            fakeCapture.failure = IllegalStateException("mic gone")
+            val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
+
+            coordinator.start(scope, chatId = null)
+            fakeSession.emit(LiveVoiceEvent.Connected)
+            advanceUntilIdle()
+
+            assertEquals(LiveVoiceUiState.Error("mic gone"), coordinator.state.value)
+            val request = errorHandler.handledRequests.single()
+            assertEquals("chat.livevoice.capture", request.operationName)
+            assertEquals(FailureClassification.EXPECTED, request.classification)
+            assertEquals(OperationErrorType.HTTP_5XX, request.errorType)
+            assertEquals("Microphone capture failed", request.devMessage)
+            assertEquals("mic gone", request.cause?.message)
+        }
+
+    @Test
+    @DisplayName("LV-COORD-031: cancel during capture emits no outcome")
+    fun lvCoord031_cancelDuringCaptureStaysSilent() =
+        runTest {
+            stubOpenSession()
+            val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
+
+            coordinator.start(scope, chatId = null)
+            fakeSession.emit(LiveVoiceEvent.Connected)
+            fakeCapture.emitSession(echoCancellationActive = true)
+            advanceUntilIdle()
+
+            coordinator.cancel()
+            advanceUntilIdle()
+
+            assertTrue(errorHandler.handledRequests.isEmpty())
+            assertEquals(LiveVoiceUiState.Idle, coordinator.state.value)
         }
 
     @Test
@@ -1370,9 +1476,13 @@ class LiveVoiceCoordinatorTest {
     private class FakeRealtimeAudioCapture : RealtimeAudioCapturePort {
         private val events = MutableSharedFlow<RealtimeCaptureEvent>(extraBufferCapacity = 32)
         var captureEventsCallCount = 0
+        var failure: Throwable? = null
 
         override fun captureEvents(sampleRate: Int): Flow<RealtimeCaptureEvent> {
             captureEventsCallCount += 1
+            failure?.let { error ->
+                return flow { throw error }
+            }
             return events.asSharedFlow()
         }
 

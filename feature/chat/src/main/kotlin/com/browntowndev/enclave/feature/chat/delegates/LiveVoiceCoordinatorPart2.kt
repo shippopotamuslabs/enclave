@@ -3,6 +3,7 @@ package com.browntowndev.enclave.feature.chat.delegates
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.feature.chat.chatCoroutineExceptionHandler
+import com.browntowndev.enclave.feature.chat.handleChatFailure
 import com.browntowndev.enclave.application.usecase.chat.LiveVoiceSessionOpenResult
 import com.browntowndev.enclave.feature.chat.LiveVoiceUiState
 import com.browntowndev.enclave.domain.util.RealtimeAudioCaptureGain
@@ -91,6 +92,12 @@ internal fun LiveVoiceCoordinator.onSessionOpenFailed(
     error: Throwable,
 ) {
     if (generation != sessionGeneration) return
+    errorHandler.handleChatFailure(
+        operationName = "chat.livevoice.start",
+        userMessage = error.message ?: "Failed to start Live Voice",
+        cause = error,
+        devMessage = "Failed to start Live Voice",
+    )
     dispatchLiveVoiceUiEvent(
         LiveVoiceUiEvent.Failed(error.message ?: "Failed to start Live Voice"),
     )

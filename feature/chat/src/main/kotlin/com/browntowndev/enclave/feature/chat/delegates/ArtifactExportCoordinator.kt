@@ -157,10 +157,24 @@ class ArtifactExportCoordinator
             val documentJson =
                 resolveExportDocumentJson(visible, currentChatId, initialChatId)
                     ?: run {
+                        onOutcomeEmitted()
+                        emitExportOutcome(
+                            startedMs,
+                            success = false,
+                            errorType = OperationErrorType.RESOURCE_NOT_FOUND,
+                            errorMessage = "document_not_ready",
+                        )
                         showArtifactExportError("Chat is not ready. Try again in a moment.")
                         return
                     }
             if (documentJson.isBlank()) {
+                onOutcomeEmitted()
+                emitExportOutcome(
+                    startedMs,
+                    success = false,
+                    errorType = OperationErrorType.VALIDATION_FAILED,
+                    errorMessage = "document_still_generating",
+                )
                 showArtifactExportError("Document is still generating. Try again in a moment.")
                 return
             }
@@ -196,11 +210,15 @@ class ArtifactExportCoordinator
          * emission before calling this, and the catch-Throwable path
          * emits only when neither callback ran. Expected business
          * failures (generation/save/share) stay EXPECTED with a bounded
-         * token; emission failure degrades to a local warning.
+         * token; the early document-not-ready / still-generating
+         * branches pass their own type and token (ENC-1189). Emission
+         * failure degrades to a local warning.
          */
         private suspend fun emitExportOutcome(
             startedMs: Long,
             success: Boolean,
+            errorType: OperationErrorType = OperationErrorType.UNKNOWN,
+            errorMessage: String = "export_failed",
         ) {
             if (success) {
                 operationOutcomeEmitter.emitSuccess(
@@ -215,8 +233,8 @@ class ArtifactExportCoordinator
                     warningPrefix = "Failed to emit artifact export outcome",
                     operationName = OPERATION_NAME,
                     failureClass = FailureClassification.EXPECTED,
-                    errorType = OperationErrorType.UNKNOWN,
-                    errorMessage = "export_failed",
+                    errorType = errorType,
+                    errorMessage = errorMessage,
                     startedMs = startedMs,
                 )
             }

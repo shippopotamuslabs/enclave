@@ -73,6 +73,23 @@ class ArtifactExportCoordinatorTest {
         coordinator.onArtifactExportSelectDestination(WizardExportDestination.DOWNLOAD)
     }
 
+    private fun showBlankExportSheet() {
+        coordinator.onArtifactCardClick(
+            messageId = MessageId("msg-1"),
+            card =
+                ArtifactCardUiModel(
+                    artifactId = "artifact-1",
+                    title = "Report",
+                    documentJson = "",
+                    badgeLabel = "",
+                    subtitle = "",
+                    ctaLabel = "",
+                ),
+        )
+        coordinator.onArtifactExportSelectFormat(WizardExportFormat.BOTH)
+        coordinator.onArtifactExportSelectDestination(WizardExportDestination.DOWNLOAD)
+    }
+
     @Test
     fun `successful export emits exactly one SUCCESS outcome and dismisses sheet`() =
         runTest {
@@ -142,5 +159,57 @@ class ArtifactExportCoordinatorTest {
             assertTrue(telemetryEventPort.emittedOperationOutcomes.isEmpty())
             assertEquals(1, loggingPort.warningCalls.size)
             assertTrue(coordinator.artifactExportSheet.value is ArtifactExportSheetState.Hidden)
+        }
+
+    @Test
+    fun `document not ready emits exactly one EXPECTED outcome and skips export`() =
+        runTest {
+            showBlankExportSheet()
+
+            coordinator.onConfirmArtifactExport(
+                scope = this,
+                currentChatId = null,
+                initialChatId = null,
+            )
+            advanceUntilIdle()
+
+            val outcomes = telemetryEventPort.emittedOperationOutcomes
+            assertEquals(1, outcomes.size)
+            val outcome = outcomes.single()
+            assertEquals("chat.export.artifacts", outcome.operationName)
+            assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
+            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(OperationErrorType.RESOURCE_NOT_FOUND, outcome.errorType)
+            assertEquals("document_not_ready", outcome.errorMessage)
+            assertTrue(exportUseCase.calls.isEmpty())
+            val sheet = coordinator.artifactExportSheet.value as ArtifactExportSheetState.Visible
+            assertEquals("Chat is not ready. Try again in a moment.", sheet.errorMessage)
+            assertEquals(false, sheet.isExporting)
+        }
+
+    @Test
+    fun `document still generating emits exactly one EXPECTED outcome and skips export`() =
+        runTest {
+            showBlankExportSheet()
+
+            coordinator.onConfirmArtifactExport(
+                scope = this,
+                currentChatId = ChatId("chat-1"),
+                initialChatId = null,
+            )
+            advanceUntilIdle()
+
+            val outcomes = telemetryEventPort.emittedOperationOutcomes
+            assertEquals(1, outcomes.size)
+            val outcome = outcomes.single()
+            assertEquals("chat.export.artifacts", outcome.operationName)
+            assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
+            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(OperationErrorType.VALIDATION_FAILED, outcome.errorType)
+            assertEquals("document_still_generating", outcome.errorMessage)
+            assertTrue(exportUseCase.calls.isEmpty())
+            val sheet = coordinator.artifactExportSheet.value as ArtifactExportSheetState.Visible
+            assertEquals("Document is still generating. Try again in a moment.", sheet.errorMessage)
+            assertEquals(false, sheet.isExporting)
         }
 }

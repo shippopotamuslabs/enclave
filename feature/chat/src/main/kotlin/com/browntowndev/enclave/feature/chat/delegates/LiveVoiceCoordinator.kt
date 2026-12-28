@@ -4,6 +4,7 @@ import androidx.annotation.VisibleForTesting
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.feature.chat.chatCoroutineExceptionHandler
+import com.browntowndev.enclave.feature.chat.handleChatFailure
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.WebSearchSource
@@ -234,6 +235,12 @@ class LiveVoiceCoordinator
                     .captureEvents(captureSampleRateHz)
                     .catch { error ->
                         loggingPort.error(TAG, "Live Voice capture error: ${error.message}")
+                        errorHandler.handleChatFailure(
+                            operationName = "chat.livevoice.capture",
+                            userMessage = error.message ?: "Microphone capture failed",
+                            cause = error,
+                            devMessage = "Microphone capture failed",
+                        )
                         dispatchLiveVoiceUiEvent(
                             LiveVoiceUiEvent.Failed(error.message ?: "Microphone capture failed"),
                         )
