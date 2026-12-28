@@ -267,6 +267,34 @@ class ByokProvidersCoordinatorTest {
         }
 
     @Test
+    fun `connection test Result failure emits exactly one expected outcome and no handler record (ENC-1185)`() =
+        runTest {
+            apiProviderUseCases.testApiProviderConnection.failure = ProvidedInferenceException.Unauthenticated()
+            val apiState = MutableStateFlow(ApiProvidersTransientState(assetDraft = asset()))
+            var snackbar: String? = null
+
+            coordinator.onTestApiProviderConnection(
+                scope = CoroutineScope(coroutineContext + SupervisorJob()),
+                apiState = apiState,
+                currentApiKey = MutableStateFlow("test-key"),
+                onShowSnackbar = { snackbar = it },
+            )
+            advanceUntilIdle()
+
+            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            assertEquals("settings.providers.api.connection.test", outcome.operationName)
+            assertEquals(com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind.FAILURE, outcome.outcome)
+            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(OperationErrorType.AUTH_UNAUTHENTICATED, outcome.errorType)
+            assertEquals("reason=connection_test_failed;error=auth_unauthenticated", outcome.errorMessage)
+            // No-double-emit pairing: the throw path above records via the
+            // handler; the Result path records only here.
+            assertTrue(errorHandler.handledRequests.isEmpty())
+            assertEquals(ApiConnectionTestStatus.IDLE, apiState.value.connectionTestStatus)
+            assertTrue(snackbar != null)
+        }
+
+    @Test
     fun `onStartCreateApiModelAsset seeds empty draft`() =
         runTest {
             val apiState =

@@ -15,6 +15,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
 import com.browntowndev.enclave.feature.chat.components.CacEnvironmentApprovalPrompt
 import com.browntowndev.enclave.feature.chat.components.CacSessionBanner
 import com.browntowndev.enclave.feature.chat.components.InputBar
+import com.browntowndev.enclave.feature.chat.components.PendingSteerChip
 import com.browntowndev.enclave.feature.chat.components.ShieldOverlay
 import com.browntowndev.enclave.feature.chat.components.messagelist.MessageList
 import com.browntowndev.enclave.feature.chat.components.messagelist.MessageListTopContentPadding
@@ -69,6 +70,8 @@ internal fun ChatScreenScaffold(
                         maxItems = uiState.photoAttachmentMaxItems,
                     ),
                         onFileAttach = chatFileAttachAction(args.launchers),
+                        onEditPendingSteer = args.dockCallbacks.onEditPendingSteer,
+                        onRemovePendingSteer = args.dockCallbacks.onRemovePendingSteer,
                     ),
                 )
             }
@@ -182,6 +185,8 @@ internal data class ChatInputDockArgs(
     val onStartLiveVoice: () -> Unit,
     val onImageAttach: () -> Unit,
     val onFileAttach: () -> Unit,
+    val onEditPendingSteer: () -> Unit = {},
+    val onRemovePendingSteer: () -> Unit = {},
 )
 
 @Composable
@@ -227,6 +232,19 @@ internal fun ChatInputDock(
             onClearFile = chatInputDockArgs.onClearFile,
             onMicClick = chatInputDockArgs.onMicClick,
             onLiveVoiceClick = chatInputDockArgs.onStartLiveVoice,
+            pendingSteer = pendingSteerContent(chatInputDockArgs),
+        )
+    }
+}
+
+@Composable
+private fun pendingSteerContent(chatInputDockArgs: ChatInputDockArgs): (@Composable () -> Unit)? {
+    val text = chatInputDockArgs.uiState.pendingSteerText ?: return null
+    return {
+        PendingSteerChip(
+            text = text,
+            onEdit = chatInputDockArgs.onEditPendingSteer,
+            onRemove = chatInputDockArgs.onRemovePendingSteer,
         )
     }
 }

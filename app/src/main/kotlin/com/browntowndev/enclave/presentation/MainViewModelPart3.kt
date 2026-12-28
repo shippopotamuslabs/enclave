@@ -189,7 +189,7 @@ fun MainViewModel.confirmAdoptCloud() {
     val payload = pendingVaultReconciliationPayload ?: return
 
     vmScope.launch(
-        errorHandler.coroutineExceptionHandler(
+        errorHandler.appCoroutineExceptionHandler(
             ViewModelOperationNames.VAULT_CLOUD_ADOPT,
             "Failed to adopt cloud vault",
             "Failed to replace local data with cloud",

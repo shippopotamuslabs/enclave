@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
+import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
 import com.browntowndev.enclave.application.usecase.chat.ToolSessionActivationRegistry
@@ -8,6 +9,7 @@ import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.inference.AgentLoopHostCallbacks
 import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
+import com.browntowndev.enclave.domain.model.inference.CloudSteerSubmit
 import com.browntowndev.enclave.domain.model.inference.AgentModelTurnResult
 import com.browntowndev.enclave.domain.model.inference.AgentSummaryRequest
 import com.browntowndev.enclave.domain.model.inference.AgentSummaryResult
@@ -29,7 +31,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * owned by the service and is passed in, and context sidecars remain
  * built by the service because they mutate its offline-session flag.
  */
-// ENC-943 (LongParameterList, 16 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+// ENC-943 (LongParameterList, 17 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
 internal class RustLoopAgentLoopHost(
     private val inner: RustCompatibleInferenceService,
@@ -48,6 +50,7 @@ internal class RustLoopAgentLoopHost(
     private val buildContextSidecars: suspend (contextReferenceIds: List<String>) -> String?,
     private val onProviderTranscript: (List<ChatMessage>) -> Unit,
     private val sendEvent: suspend (InferenceEvent) -> Unit,
+    private val cloudTurnSteerFeed: CloudTurnSteerFeed? = null,
 ) : AgentLoopHostCallbacks {
     override suspend fun completeModelTurn(
         sessionMessages: List<AgentLoopMessage>,
@@ -122,6 +125,22 @@ internal class RustLoopAgentLoopHost(
             options = options,
             emit = sendEvent,
         )
+    }
+
+    override suspend fun pendingCloudSteer(): CloudSteerSubmit? {
+        val key = turnKey() ?: return null
+        return cloudTurnSteerFeed?.peek(key)
+    }
+
+    override suspend fun onCloudSteerFolded(steerId: String) {
+        val key = turnKey() ?: return
+        cloudTurnSteerFeed?.consumeFolded(key, steerId)
+    }
+
+    private fun turnKey(): ActiveChatTurnKey? {
+        val chatId = options.chatId ?: return null
+        val assistantMessageId = options.assistantMessageId ?: return null
+        return ActiveChatTurnKey(chatId, assistantMessageId)
     }
 
     override suspend fun summarize(request: AgentSummaryRequest): AgentSummaryResult {

@@ -23,6 +23,8 @@ import com.browntowndev.enclave.domain.model.chat.UserPromptResult
 import com.browntowndev.enclave.application.qualifier.ApplicationScope
 import com.browntowndev.enclave.application.usecase.chat.ReconcileDeadTurnsUseCase
 import com.browntowndev.enclave.application.usecase.chat.RequestTurnCancelUseCase
+import com.browntowndev.enclave.application.usecase.chat.SteerComposerUseCase
+import com.browntowndev.enclave.application.usecase.chat.SteerDuringTurn
 import com.browntowndev.enclave.application.usecase.inference.ActiveChatTurnSnapshotUseCase
 import com.browntowndev.enclave.application.usecase.inference.CancelInferenceUseCase
 import com.browntowndev.enclave.application.usecase.inference.StopPipelineUseCase
@@ -70,7 +72,7 @@ private data class SendMessageNowArgs(
 
 /** Send-pipeline controller (ENC-525 classification): chat-session read-model composition moved to ChatSessionInteractor; snapshot/chat/pipeline access now runs behind use cases (ENC-651). */
 // ENC-943 (LargeClass, 344 lines): Large cohesive implementation/facade over delegated logic.; grouping rejected: splitting would scatter one lifecycle across classes.
-// ENC-943 (TooManyFunctions, 20 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+// ENC-943 (TooManyFunctions, 22 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
 @Suppress("LargeClass", "TooManyFunctions")
 @ViewModelScoped
 open class InferenceOrchestrator
@@ -89,12 +91,18 @@ open class InferenceOrchestrator
         private val loggingPort: LoggingPort,
         private val stopPipelineUseCase: StopPipelineUseCase,
         @param:ApplicationScope private val applicationScope: CoroutineScope,
+        private val steerComposer: SteerComposerUseCase = SteerComposerUseCase.inactive(),
     ) : ActiveChatIdOwner {
         private val _currentChatId = MutableStateFlow<ChatId?>(null)
         val currentChatId: StateFlow<ChatId?> = _currentChatId.asStateFlow()
 
+        fun observePendingSteer(chatId: ChatId): Flow<String?> = steerComposer.observePending(chatId)
+
+        suspend fun retractPendingSteer(chatId: ChatId): String? = steerComposer.retractPending(chatId)
+
         private var inferenceJob: Job? = null
         private var sendJob: Job? = null
+        private val liveSends = mutableListOf<Job>()
 
         private val _optimisticUserMessage = MutableStateFlow<Message?>(null)
         val optimisticUserMessage: StateFlow<Message?> = _optimisticUserMessage.asStateFlow()
@@ -120,10 +128,7 @@ open class InferenceOrchestrator
             initialChatId: ChatId?,
             onInputCleared: () -> Unit,
         ) {
-            cancelActiveInferenceJob()
-            cancelInferenceUseCase()
-
-            sendJob?.cancel()
+            val previousSend = sendJob
             sendJob =
                 scope.launch(
                 errorHandler.chatCoroutineExceptionHandler(
@@ -132,6 +137,26 @@ open class InferenceOrchestrator
                     "Could not send message. Please try again.",
                 ),
             ) {
+                val steered = submitLiveSteer(
+                    input = input,
+                    selectedImageUris = selectedImageUris,
+                    fileAttachments = fileAttachments,
+                    initialChatId = initialChatId,
+                    onInputCleared = onInputCleared,
+                )
+                if (steered) return@launch
+                if (previousSend?.isActive == true) {
+                    previousSend.join()
+                    val steeredAfterStartup = submitLiveSteer(
+                        input = input,
+                        selectedImageUris = selectedImageUris,
+                        fileAttachments = fileAttachments,
+                        initialChatId = initialChatId,
+                        onInputCleared = onInputCleared,
+                    )
+                    if (steeredAfterStartup) return@launch
+                }
+                if (inferenceJob?.isActive == true) return@launch
                 sendMessageNow(
                     sendMessageNowArgs = SendMessageNowArgs(
                         input = input,
@@ -142,6 +167,33 @@ open class InferenceOrchestrator
                         onInputCleared = onInputCleared,
                     ),
                 )
+            }.rememberSend()
+        }
+
+        private fun Job.rememberSend() = also { job -> liveSends += job; job.invokeOnCompletion { liveSends.remove(job) } }
+
+        private fun cancelLiveSends() { liveSends.toList().forEach { it.cancel() }; liveSends.clear(); sendJob = null }
+
+        private suspend fun submitLiveSteer(
+            input: String,
+            selectedImageUris: List<String>,
+            fileAttachments: List<FileAttachment>,
+            initialChatId: ChatId?,
+            onInputCleared: () -> Unit,
+        ): Boolean {
+            val chatId = _currentChatId.value ?: initialChatId ?: return false
+            val outcome = steerComposer.dispatchDuringLiveTurn(
+                chatId = chatId,
+                text = input,
+                hasAttachments = selectedImageUris.isNotEmpty() || fileAttachments.isNotEmpty(),
+            )
+            return when (outcome) {
+                null -> false
+                SteerDuringTurn.Submitted -> {
+                    onInputCleared()
+                    true
+                }
+                SteerDuringTurn.KeptDraft -> true
             }
         }
 
@@ -412,13 +464,11 @@ open class InferenceOrchestrator
          * holds live state for reattachment when the user returns.
          */
         fun detachOnViewModelCleared() {
-            sendJob?.cancel()
-            sendJob = null
+            cancelLiveSends()
         }
 
         private fun cancelActiveInferenceJob() {
-            sendJob?.cancel()
-            sendJob = null
+            cancelLiveSends()
             inferenceJob?.cancel()
             inferenceJob = null
         }

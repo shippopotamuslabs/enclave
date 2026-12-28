@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
 import androidx.annotation.VisibleForTesting
+import com.browntowndev.enclave.core.ui.error.OperationOutcomeEmitter
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.feature.chat.chatCoroutineExceptionHandler
@@ -74,6 +75,7 @@ class LiveVoiceCoordinator
         private val captureRealtimeAudioUseCase: CaptureRealtimeAudioUseCase,
         internal val streamingAudioPlaybackUseCase: StreamingAudioPlaybackUseCase,
         internal val errorHandler: ViewModelErrorHandler,
+        internal val operationOutcomeEmitter: OperationOutcomeEmitter,
         internal val loggingPort: LoggingPort,
         private val executeToolCallUseCase: ExecuteToolCallUseCase,
         internal val voiceChatAudioRouteUseCase: VoiceChatAudioRouteUseCase,
@@ -228,16 +230,22 @@ class LiveVoiceCoordinator
 
         internal fun startCapturePump() {
             val scope = activeScope ?: return
+            val generation = sessionGeneration
             captureJob?.cancel()
             captureJob =
                 captureRealtimeAudioUseCase
                     .captureEvents(captureSampleRateHz)
                     .catch { error ->
-                        loggingPort.error(TAG, "Live Voice capture error: ${error.message}")
-                        dispatchLiveVoiceUiEvent(
-                            LiveVoiceUiEvent.Failed(error.message ?: "Microphone capture failed"),
-                        )
-                        teardown(resetToIdle = false)
+                        emitLiveVoiceFailureOutcome(CAPTURE_OPERATION_NAME, CAPTURE_FAILURE_MESSAGE, error)
+                        // The emit above suspends; a new session may have
+                        // started meanwhile. Skip Failed and teardown then,
+                        // so the stale catch cannot tear down the new session.
+                        if (generation == sessionGeneration) {
+                            dispatchLiveVoiceUiEvent(
+                                LiveVoiceUiEvent.Failed(error.message ?: CAPTURE_FAILURE_MESSAGE),
+                            )
+                            teardown(resetToIdle = false)
+                        }
                     }.onEach { event ->
                         when (event) {
                             is RealtimeCaptureEvent.SessionStarted -> {
@@ -255,8 +263,8 @@ class LiveVoiceCoordinator
                     }.launchIn(
                         scope +
                             errorHandler.chatCoroutineExceptionHandler(
-                                "chat.livevoice.capture",
-                                "Microphone capture failed",
+                                CAPTURE_OPERATION_NAME,
+                                CAPTURE_FAILURE_MESSAGE,
                                 "",
                                 classification = FailureClassification.EXCEPTIONAL,
                             ),
@@ -641,6 +649,10 @@ class LiveVoiceCoordinator
                         ?: CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
             internal const val TAG = "LiveVoiceCoordinator"
+            internal const val START_OPERATION_NAME = "chat.livevoice.start"
+            internal const val CAPTURE_OPERATION_NAME = "chat.livevoice.capture"
+            internal const val START_FAILURE_MESSAGE = "Failed to start Live Voice"
+            internal const val CAPTURE_FAILURE_MESSAGE = "Microphone capture failed"
             private val ALLOWED_LIVE_VOICE_TOOLS: Set<String> =
                 LiveVoiceToolset.tools.map { it.name }.toSet()
             private const val CAPTURE_SAMPLE_RATE_OPENAI_HZ = 24_000

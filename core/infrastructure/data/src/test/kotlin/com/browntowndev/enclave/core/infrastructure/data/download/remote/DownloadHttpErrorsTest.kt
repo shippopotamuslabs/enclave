@@ -118,6 +118,63 @@ class DownloadHttpErrorsTest {
     }
 
     @Test
+    fun operationErrorTypeOrFallback_throwable_keepsMappedTypeAndFallsBackWhenUnknown() {
+        assertEquals(
+            OperationErrorType.INSUFFICIENT_STORAGE,
+            DownloadHttpErrors.operationErrorTypeOrFallback(
+                IOException("No space left on device"),
+                OperationErrorType.HTTP_5XX,
+            ),
+        )
+        assertEquals(
+            OperationErrorType.HTTP_5XX,
+            DownloadHttpErrors.operationErrorTypeOrFallback(
+                RuntimeException("boom"),
+                OperationErrorType.HTTP_5XX,
+            ),
+        )
+        assertEquals(
+            OperationErrorType.VALIDATION_FAILED,
+            DownloadHttpErrors.operationErrorTypeOrFallback(
+                RuntimeException("boom"),
+                OperationErrorType.VALIDATION_FAILED,
+            ),
+        )
+        assertEquals(
+            OperationErrorType.HTTP_5XX,
+            DownloadHttpErrors.operationErrorTypeOrFallback(
+                null as Throwable?,
+                OperationErrorType.HTTP_5XX,
+            ),
+        )
+    }
+
+    @Test
+    fun operationErrorTypeOrFallback_message_keepsMappedTypeAndFallsBackWhenUnknown() {
+        assertEquals(
+            OperationErrorType.RATE_LIMITED,
+            DownloadHttpErrors.operationErrorTypeOrFallback(
+                "HTTP 429: Too Many Requests",
+                OperationErrorType.HTTP_5XX,
+            ),
+        )
+        assertEquals(
+            OperationErrorType.HTTP_5XX,
+            DownloadHttpErrors.operationErrorTypeOrFallback(
+                "something else broke",
+                OperationErrorType.HTTP_5XX,
+            ),
+        )
+        assertEquals(
+            OperationErrorType.VALIDATION_FAILED,
+            DownloadHttpErrors.operationErrorTypeOrFallback(
+                null as String?,
+                OperationErrorType.VALIDATION_FAILED,
+            ),
+        )
+    }
+
+    @Test
     fun operationErrorType_typedCauseSignalBeatsOuterMessageSignal() {
         // Typed precedence preserved: a typed cause anywhere in the chain
         // wins over an outer message that would map by text.

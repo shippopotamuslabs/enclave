@@ -15,17 +15,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -33,28 +27,23 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
-import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
-import com.browntowndev.enclave.core.ui.component.enclave.enclaveGlassBarColor
-import com.browntowndev.enclave.core.ui.component.enclave.enclaveGlassEffect
-import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveBottomBarChrome
 import com.browntowndev.enclave.core.ui.theme.EnclaveTokens
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.core.ui.theme.rememberGlassHazeState
 
 /**
  * A universal container for input bars (Chat, Studio, etc.).
  * Handles the shared "premium" layout, including the bleed-to-bottom background,
  * navigation bar insets, and slot-based vertical structure.
  *
- * Neo-brutalist borders, shadows, and icon treatments are intentional for every Enclave
- * input dock built on this component; feature modules should not swap them for flat M3 chrome.
+ * Hosted in the shared [EnclaveBottomBarChrome] shaped variant (ENC-1220):
+ * the chrome owns the Surface, glass/solid face, and bottom inset; this
+ * composable owns only the dock layout inside it.
  */
 // ENC-943 (LongParameterList, 9 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
@@ -70,52 +59,35 @@ fun UniversalInputBar(
     isExpanded: Boolean = false,
     maxHeightCollapsed: androidx.compose.ui.unit.Dp = 200.dp,
 ) {
-    val borderColor = enclaveBorderColor()
-    val glass = EnclaveThemeAccessor.glass
-    val hazeState = rememberGlassHazeState()
-
-    // Surface matches the bar face so the dock reads full-bleed edge-to-edge.
-    // In glass mode the face is transparent (ENC-426, mirroring
-    // EnclaveAppBarChrome): the bottom-bar tint must composite over the
-    // haze source behind the dock, not over this Surface — with an opaque
-    // face the pending-presentation underlay in enclaveGlassEffect would
-    // tint over the face itself (white tint over white surface in light
-    // mode) and read as no glass at all. Content color stays frozen to
-    // the solid face's pairing so children keep today's colors.
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = enclaveGlassBarColor(backgroundColor),
+    // Shared chrome (ENC-1167, ENC-1220), shaped variant for pixel parity
+    // with the former hand-rolled recipe: the caller's [backgroundColor]
+    // passes through (not the chrome default), content color stays frozen
+    // to the solid face's pairing, no hairline, no chrome vertical padding
+    // (InputBarLayoutMetrics inside the body owns the vertical insets),
+    // the former 16.dp horizontal padding from InputBarLayoutBox is now
+    // chrome-owned, and the bottom inset stays safe-drawing (IME/cutout)
+    // so keyboard lift is unchanged. [shape] keeps the glass clipped to
+    // the rounded top corners (solid: bordered shaped face) in the chrome.
+    EnclaveBottomBarChrome(
+        color = backgroundColor,
         contentColor = contentColorFor(backgroundColor),
+        horizontalPadding = 16.dp,
+        verticalPadding = 0.dp,
+        shape = shape,
+        showHairline = false,
+        useSafeDrawingBottomInset = true,
+        modifier = modifier,
     ) {
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .clip(shape)
-                    .then(
-                        if (hazeState != null) {
-                            Modifier.enclaveGlassEffect(glass.bottomBar)
-                        } else {
-                            Modifier.enclaveSurface(
-                                backgroundColor = backgroundColor,
-                                borderColor = borderColor,
-                                withShadow = false,
-                                shape = shape,
-                            )
-                        },
-                    ),
-        ) {
-            UniversalInputBarBody(
-                universalInputBarBodyArgs = UniversalInputBarBodyArgs(
-                    attachmentContent = attachmentContent,
-                    inputContent = inputContent,
-                    actionContent = actionContent,
-                    trailingAction = trailingAction,
-                    isExpanded = isExpanded,
-                    maxHeightCollapsed = maxHeightCollapsed,
-                ),
-            )
-        }
+        UniversalInputBarBody(
+            universalInputBarBodyArgs = UniversalInputBarBodyArgs(
+                attachmentContent = attachmentContent,
+                inputContent = inputContent,
+                actionContent = actionContent,
+                trailingAction = trailingAction,
+                isExpanded = isExpanded,
+                maxHeightCollapsed = maxHeightCollapsed,
+            ),
+        )
     }
 }
 
@@ -132,12 +104,10 @@ private data class UniversalInputBarBodyArgs(
 private fun UniversalInputBarBody(
     universalInputBarBodyArgs: UniversalInputBarBodyArgs,
 ) {
-    Box(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),
-    ) {
+    // The bottom safe-drawing inset now lives in the enclosing chrome
+    // (ENC-1220, useSafeDrawingBottomInset); this box adds no inset of
+    // its own, so the inset is consumed exactly once, as before.
+    Box(modifier = Modifier.fillMaxWidth()) {
                 val density = LocalDensity.current
                 val attachmentHeightState = remember { mutableStateOf(0.dp) }
                 val inputHeightState = remember { mutableStateOf(0.dp) }
@@ -221,7 +191,7 @@ private fun InputBarLayoutBox(
                     layout(placeable.width, placeable.height) {
                         placeable.placeRelative(0, 0)
                     }
-                }.padding(start = 16.dp, end = 16.dp),
+                },
     ) {
         // TOP CONTENT (Pinned attachments + Scrollable input). The
         // fill-vs-wrap choice is deferred to the Layout phase

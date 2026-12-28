@@ -25,8 +25,13 @@ internal class DownloadFinalizeWorkerOutcomeDelegate(
                 // Classify by the carried fetch cause (message
                 // fallback) instead of a blanket UNKNOWN, so retry
                 // telemetry distinguishes 5xx/timeout/offline (ENC-834).
+                // The bounded message carries the worker retry token
+                // plus the classified code (ENC-1187), never the code
+                // alone or the raw outcome message.
                 val errorType = outcomeErrorType(outcome.cause, outcome.message)
-                recorder.recordFailure(WorkerFailureContext(errorType, errorType.code, outcome.cause))
+                recorder.recordFailure(
+                    WorkerFailureContext(errorType, "finalize_retry;${errorType.code}", outcome.cause),
+                )
                 WorkerRunResult.retry()
             }
             is FinalizeDownloadUseCase.Outcome.Failure -> {
@@ -36,7 +41,8 @@ internal class DownloadFinalizeWorkerOutcomeDelegate(
                     outcome.message,
                     sessionId,
                     requestKindStr,
-                    failure = WorkerFailureContext(errorType, errorType.code, outcome.cause),
+                    failure =
+                        WorkerFailureContext(errorType, "finalize_failed;${errorType.code}", outcome.cause),
                 )
             }
         }

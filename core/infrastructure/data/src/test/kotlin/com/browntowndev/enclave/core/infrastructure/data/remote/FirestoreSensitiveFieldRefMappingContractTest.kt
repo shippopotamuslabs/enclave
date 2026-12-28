@@ -116,6 +116,7 @@ class FirestoreSensitiveFieldRefMappingContractTest {
                     EmitOperationOutcomeUseCase(FakeTelemetryEventPort()),
                     FakeLoggingPort(),
                     SystemClock(),
+                    CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
                 ),
             apiKeyManager = FakeApiKeyManager(),
             embeddingCoordinator =

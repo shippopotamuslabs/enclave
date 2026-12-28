@@ -17,7 +17,7 @@ fun MainViewModel.unlockVault(
     if ((startupState.value as? AppStartupState.Ready)?.isUnlocking == true) return
 
     vmScope.launch(
-        errorHandler.coroutineExceptionHandler(
+        errorHandler.appCoroutineExceptionHandler(
             "vault.unlock",
             "Failed to unlock vault",
             "Failed to unlock",

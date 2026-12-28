@@ -99,6 +99,7 @@ class CompositeToolExecutor
                         success = false,
                         severity = TelemetrySeverity.ERROR,
                         errorMessage = e.message,
+                        errorType = toolExceptionErrorType(e),
                         provider = request.provider,
                         modelId = request.modelId ?: request.modelType.name,
                         loggingPort = loggingPort,
@@ -140,12 +141,14 @@ class CompositeToolExecutor
         ) {
             if (shouldEmitCompositeToolTelemetry(request.toolName)) {
                 if (toolResultIndicatesFailure(result.resultJson)) {
+                    val softFailureCode = toolResultErrorMessage(result.resultJson)
                     telemetryEventPort.emitToolExecutionOutcome(
                         startedAtMs = startedAtMs,
                         toolName = request.toolName,
                         success = false,
                         severity = TelemetrySeverity.WARNING,
-                        errorMessage = toolResultErrorMessage(result.resultJson),
+                        errorMessage = softFailureCode,
+                        errorType = toolSoftFailureErrorType(softFailureCode),
                         provider = request.provider,
                         modelId = request.modelId ?: request.modelType.name,
                         loggingPort = loggingPort,

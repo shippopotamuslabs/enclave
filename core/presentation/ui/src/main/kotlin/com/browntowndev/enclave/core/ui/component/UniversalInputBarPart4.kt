@@ -88,32 +88,31 @@ internal fun VoiceSendMicAction(
     voiceSendMicActionArgs: VoiceSendMicActionArgs,
 ) {
     // Naked treatment (ENC-976): no container carries the state,
-    // so the icon tint does — the role picks error for the stop
-    // action while recording/generating, primary for send, and
-    // resting for the mic; StandardTrailingAction resolves it.
+    // so the icon tint does. Empty field during generation is Stop.
+    // Text in the field is Send, including while a turn is active.
+    val mode = voiceTrailingMode(
+        isGenerating = voiceSendMicActionArgs.isGenerating,
+        isRecording = voiceSendMicActionArgs.isRecording,
+        sending = voiceSendMicActionArgs.sending,
+    )
     StandardTrailingAction(
         onClick = {
-            when {
-                voiceSendMicActionArgs.isGenerating -> if (voiceSendMicActionArgs.canStop) voiceSendMicActionArgs.onStop()
-                voiceSendMicActionArgs.isRecording -> voiceSendMicActionArgs.onMicClick()
-                voiceSendMicActionArgs.sending -> voiceSendMicActionArgs.onSendAction()
-                else -> voiceSendMicActionArgs.onMicClick()
+            when (voiceTrailingClick(mode, voiceSendMicActionArgs.isRecording)) {
+                VoiceTrailingClick.Send -> voiceSendMicActionArgs.onSendAction()
+                VoiceTrailingClick.Stop -> if (voiceSendMicActionArgs.canStop) voiceSendMicActionArgs.onStop()
+                VoiceTrailingClick.Mic -> voiceSendMicActionArgs.onMicClick()
             }
         },
-        icon = voiceActionIcon(voiceSendMicActionArgs.isGenerating, voiceSendMicActionArgs.isRecording, voiceSendMicActionArgs.sending),
-        enabled =
-            voiceActionEnabled(voiceSendMicActionArgs
-                
-                
-                
-                .isGenerating, voiceSendMicActionArgs
-                
-                
-                .isRecording, voiceSendMicActionArgs
-                .canStop, voiceSendMicActionArgs.sending, voiceSendMicActionArgs.isGlobalInferenceBlocked),
-        tint = voiceActionTintRole(voiceSendMicActionArgs.isRecording, voiceSendMicActionArgs.isGenerating, voiceSendMicActionArgs.sending),
-        description =
-            voiceActionDescription(voiceSendMicActionArgs.isGenerating, voiceSendMicActionArgs.isRecording, voiceSendMicActionArgs.sending),
+        icon = voiceActionIcon(mode),
+        enabled = voiceActionEnabled(
+            mode = mode,
+            isRecording = voiceSendMicActionArgs.isRecording,
+            canStop = voiceSendMicActionArgs.canStop,
+            isGlobalInferenceBlocked = voiceSendMicActionArgs.isGlobalInferenceBlocked,
+            isGenerating = voiceSendMicActionArgs.isGenerating,
+        ),
+        tint = voiceActionTintRole(mode),
+        description = voiceActionDescription(mode),
     )
 }
 

@@ -94,6 +94,7 @@ object MultimodalViewModelTestSupport {
             StudioGenerationCoordinator(
                 StudioGenerationSession(studioRepository, dispatcher),
                 errorHandler,
+                fakeOperationOutcomeEmitter(telemetryPort = FakeTelemetryEventPort(), clock = SystemClock(), loggingPort = loggingPort),
             ),
         albumSelectionCoordinator: StudioAlbumSelectionCoordinator =
             StudioAlbumSelectionCoordinator(

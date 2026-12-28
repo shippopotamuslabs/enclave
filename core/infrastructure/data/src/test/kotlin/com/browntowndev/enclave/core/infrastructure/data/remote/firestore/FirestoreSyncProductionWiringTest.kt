@@ -617,6 +617,7 @@ class FirestoreBackedSyncEventQueryGatewayListenerTest {
                         EmitOperationOutcomeUseCase(telemetryEventPort),
                         FakeLoggingPort(),
                         SystemClock(),
+                        CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
                     ),
             )
 

@@ -63,6 +63,7 @@ import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionEvent
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.domain.model.settings.CacConfig
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -80,6 +81,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import java.io.IOException
+import java.net.SocketTimeoutException
 import javax.inject.Provider
 
 @Tag("slow")
@@ -210,6 +212,87 @@ class CompositeToolExecutorTest {
             assertEquals(listOf(request), searchToolExecutor.script.calls)
             val finished = events[1] as ToolExecutionEvent.Finished
             assertEquals(errorMessage, finished.error)
+        }
+
+    // ENC-1186: an escaping exception emits ERROR with the mapped bounded type.
+    @Test
+    fun `execute emits error outcome with bounded error type for a tool exception`() =
+        runTest {
+            val request =
+                ToolCallRequest(
+                    chatId = ChatId("chat-123"),
+                    userMessageId = MessageId("msg-123"),
+                    toolName = ToolDefinition.ATTACHED_IMAGE_INSPECT.name,
+                    argumentsJson = "{}",
+                    provider = "tavily",
+                    modelType = ModelType.FAST,
+                )
+            imageInspectToolExecutor.script.nextFailure = SocketTimeoutException("timed out")
+
+            try {
+                compositeToolExecutor.execute(request)
+            } catch (e: Exception) {
+                // Expected: the exception still propagates after telemetry.
+            }
+
+            val outcome = telemetryEventPort.emittedToolOutcomes.single()
+            assertFalse(outcome.success)
+            assertEquals(TelemetrySeverity.ERROR, outcome.severity)
+            assertEquals("timed out", outcome.errorMessage)
+            assertEquals(OperationErrorType.NETWORK_TIMEOUT, outcome.errorType)
+            assertEquals("tavily", outcome.provider)
+            assertEquals(ModelType.FAST.name, outcome.modelId)
+        }
+
+    // ENC-1186: a soft failure emits WARNING with the code's bounded type.
+    @Test
+    fun `execute emits warning outcome with bounded error type for a soft failure`() =
+        runTest {
+            val request =
+                ToolCallRequest(
+                    chatId = ChatId("chat-123"),
+                    userMessageId = MessageId("msg-123"),
+                    toolName = ToolDefinition.MANAGE_MEMORIES.name,
+                    argumentsJson = "{}",
+                    provider = "tavily",
+                    modelType = ModelType.FAST,
+                )
+            manageMemoriesToolExecutor.script.nextResult =
+                ToolExecutionResult(
+                    toolName = request.toolName,
+                    resultJson = """{"error":"cac_unauthorized","message":"sign in again"}""",
+                )
+
+            compositeToolExecutor.execute(request)
+
+            val outcome = telemetryEventPort.emittedToolOutcomes.single()
+            assertFalse(outcome.success)
+            assertEquals(TelemetrySeverity.WARNING, outcome.severity)
+            assertEquals("cac_unauthorized", outcome.errorMessage)
+            assertEquals(OperationErrorType.AUTH_UNAUTHENTICATED, outcome.errorType)
+        }
+
+    // ENC-1186: success outcomes stay unchanged (no error type).
+    @Test
+    fun `execute emits success outcome without error type`() =
+        runTest {
+            val request =
+                ToolCallRequest(
+                    chatId = ChatId("chat-123"),
+                    userMessageId = MessageId("msg-123"),
+                    toolName = ToolDefinition.ATTACHED_IMAGE_INSPECT.name,
+                    argumentsJson = "{}",
+                    provider = "tavily",
+                    modelType = ModelType.FAST,
+                )
+            imageInspectToolExecutor.script.nextResult =
+                ToolExecutionResult(toolName = request.toolName, resultJson = """{"status":"ok"}""")
+
+            compositeToolExecutor.execute(request)
+
+            val outcome = telemetryEventPort.emittedToolOutcomes.single()
+            assertTrue(outcome.success)
+            assertNull(outcome.errorType)
         }
 
     @Test

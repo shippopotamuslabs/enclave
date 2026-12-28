@@ -200,6 +200,14 @@ internal class MessageAccumulator(
     }
 
     fun markAnswerStreamBoundaryIfNeeded() {
+        if (transcriptSegmentsMutable.lastOrNull()?.kind == TranscriptSegmentKind.THINKING) {
+            finalizeOpenThinkingSegmentIfAny()
+            if (thinkingStartTime != null && thinkingEndTime == null) {
+                thinkingEndTime = clock.currentTimeMillis()
+            }
+            pendingRetrySegmentBoundary = true
+            return
+        }
         if (hasNonEmptyAssistantText()) {
             pendingAnswerStreamBoundary = true
         }

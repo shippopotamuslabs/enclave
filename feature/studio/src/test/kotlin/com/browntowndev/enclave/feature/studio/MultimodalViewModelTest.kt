@@ -29,7 +29,10 @@ import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeShareMediaPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.core.testing.FakeTtsPlaybackController
+import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.core.testing.FakeUiSelectionRepository
+import com.browntowndev.enclave.core.testing.fakeOperationOutcomeEmitter
+import com.browntowndev.enclave.domain.util.SystemClock
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.MediaCapability
@@ -190,7 +193,12 @@ class MultimodalViewModelTest {
             ModelPackTestFixtures.juggernautDiffusionAsset(),
         )
 
-        generationCoordinator = StudioGenerationCoordinator(StudioGenerationSession(studioRepository, dispatcher), errorHandler)
+        generationCoordinator =
+            StudioGenerationCoordinator(
+                StudioGenerationSession(studioRepository, dispatcher),
+                errorHandler,
+                fakeOperationOutcomeEmitter(telemetryPort = FakeTelemetryEventPort(), clock = SystemClock()),
+            )
         albumSelectionCoordinator =
             StudioAlbumSelectionCoordinator(
                 ObserveEphemeralStudioMediaUseCase(studioRepository),

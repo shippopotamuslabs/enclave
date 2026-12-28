@@ -433,7 +433,19 @@ interface AgentLoopHostCallbacks {
     suspend fun summarize(request: AgentSummaryRequest): AgentSummaryResult {
         error("Summarization requested but host did not implement summarize()")
     }
+
+    /** Pending steer for the live cloud turn, or null when this host does not steer. */
+    suspend fun pendingCloudSteer(): CloudSteerSubmit? = null
+
+    /** The engine folded [steerId] into the model request the host is about to send. */
+    suspend fun onCloudSteerFolded(steerId: String) {}
 }
+
+/** Verbatim steer text the cloud loop submits to the live engine. */
+data class CloudSteerSubmit(
+    val id: String,
+    val verbatim: String,
+)
 
 /**
  * Maps [ChatMessage] to engine messages with stable synthetic ids.

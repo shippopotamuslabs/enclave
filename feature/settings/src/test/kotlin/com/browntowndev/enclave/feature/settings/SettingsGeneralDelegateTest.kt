@@ -17,6 +17,7 @@ import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -378,5 +379,150 @@ class SettingsGeneralDelegateTest {
             assertEquals(FailureClassification.EXPECTED, request.classification)
             assertEquals(OperationErrorType.AUTH_UNAUTHENTICATED, request.errorType)
             assertEquals("Failed to sign in with Google", request.devMessage)
+        }
+
+    // ENC-1185: one EXPECTED outcome per typed re-auth Result variant. The
+    // single() assertions also pin the no-double-emit pairing: a returned
+    // variant never reaches the launch handler, so exactly one record lands.
+
+    private fun assertSingleVaultRequest(
+        operationName: String,
+        reason: String,
+        errorType: OperationErrorType,
+    ) {
+        val request = errorHandler.handledRequests.single()
+        assertEquals(operationName, request.operationName)
+        assertEquals(FailureClassification.EXPECTED, request.classification)
+        assertEquals(errorType, request.errorType)
+        assertEquals(reason, request.devMessage)
+    }
+
+    private fun TestScope.submitReauth(): MutableStateFlow<VaultReauthSheetState> {
+        val sheet = MutableStateFlow<VaultReauthSheetState>(VaultReauthSheetState.Hidden)
+        delegate.onSubmitVaultReauthPassword(this, sheet, "password")
+        advanceUntilIdle()
+        return sheet
+    }
+
+    private fun TestScope.driveToConfirmClobber(): MutableStateFlow<VaultReauthSheetState> {
+        detectVaultReconciliationStateUseCase.result =
+            Result.success(
+                VaultReconciliationOutcome.MismatchRequiresClobber(
+                    cloudDek = ByteArray(32) { 0x33 },
+                    cloudSalt = "cloud-salt",
+                    cloudWrappedDek = "cloud-wrapped",
+                    cloudVerification = null,
+                ),
+            )
+        val sheet = submitReauth()
+        assertEquals(VaultReauthSheetState.ConfirmClobber(), sheet.value)
+        assertTrue(errorHandler.handledRequests.isEmpty())
+        return sheet
+    }
+
+    @Test
+    fun `detector failure records one expected vault outcome (ENC-1185)`() =
+        runTest {
+            detectVaultReconciliationStateUseCase.result = Result.failure(IllegalStateException("detector boom"))
+            submitReauth()
+            assertSingleVaultRequest("vault.reconcile", "vault_detector_failed", OperationErrorType.HTTP_5XX)
+        }
+
+    @Test
+    fun `password mismatch records one expected vault outcome (ENC-1185)`() =
+        runTest {
+            detectVaultReconciliationStateUseCase.result = Result.success(VaultReconciliationOutcome.PasswordMismatch)
+            submitReauth()
+            assertSingleVaultRequest("vault.reconcile", "vault_password_mismatch", OperationErrorType.AUTH_UNAUTHENTICATED)
+        }
+
+    @Test
+    fun `unlock failure records one expected vault outcome (ENC-1185)`() =
+        runTest {
+            detectVaultReconciliationStateUseCase.result = Result.success(VaultReconciliationOutcome.AlreadyMatching)
+            unlockVaultFromStoredMetadataUseCase.result = Result.failure(IllegalStateException("bad password"))
+            submitReauth()
+            assertSingleVaultRequest("vault.reconcile", "vault_unlock_failed", OperationErrorType.AUTH_UNAUTHENTICATED)
+        }
+
+    @Test
+    fun `bootstrap failure records one expected vault outcome (ENC-1185)`() =
+        runTest {
+            detectVaultReconciliationStateUseCase.result = Result.success(VaultReconciliationOutcome.NoCloudVault)
+            bootstrapCloudVaultFromLocalUseCase.result = Result.failure(IllegalStateException("bootstrap boom"))
+            vaultMetadataPort.salt = "salt-b64"
+            vaultMetadataPort.wrappedDek = "wrapped-b64"
+            submitReauth()
+            assertSingleVaultRequest("vault.reconcile", "vault_bootstrap_failed", OperationErrorType.HTTP_5XX)
+        }
+
+    @Test
+    fun `vault not initialized records one expected vault outcome (ENC-1185)`() =
+        runTest {
+            detectVaultReconciliationStateUseCase.result = Result.success(VaultReconciliationOutcome.NoCloudVault)
+            vaultMetadataPort.salt = "salt-b64"
+            vaultMetadataPort.wrappedDek = null
+            submitReauth()
+            assertSingleVaultRequest("vault.reconcile", "vault_not_initialized", OperationErrorType.RESOURCE_NOT_FOUND)
+        }
+
+    @Test
+    fun `create vault failure records one expected vault outcome (ENC-1185)`() =
+        runTest {
+            detectVaultReconciliationStateUseCase.result = Result.success(VaultReconciliationOutcome.NoCloudVault)
+            vaultMetadataPort.salt = null
+            vaultMetadataPort.wrappedDek = null
+            cryptoManager.generatedSalt = ByteArray(16) { 0x11 }
+            createVaultUseCase.result = Result.failure(IllegalStateException("create boom"))
+            submitReauth()
+            assertSingleVaultRequest("vault.reconcile", "vault_create_failed", OperationErrorType.HTTP_5XX)
+        }
+
+    @Test
+    fun `sync subscription required records one expected vault outcome (ENC-1185)`() =
+        runTest {
+            detectVaultReconciliationStateUseCase.result = Result.success(VaultReconciliationOutcome.AlreadyMatching)
+            startInitialSyncUseCase.result = StartCloudSyncResult.SubscriptionRequired
+            submitReauth()
+            assertSingleVaultRequest("vault.reconcile", "vault_sync_subscription_required", OperationErrorType.AUTH_NOT_ENTITLED)
+        }
+
+    @Test
+    fun `sync failed records one expected vault outcome (ENC-1185)`() =
+        runTest {
+            detectVaultReconciliationStateUseCase.result = Result.success(VaultReconciliationOutcome.AlreadyMatching)
+            startInitialSyncUseCase.result = StartCloudSyncResult.Failed(IllegalStateException("sync boom"))
+            submitReauth()
+            assertSingleVaultRequest("vault.reconcile", "vault_sync_failed", OperationErrorType.HTTP_5XX)
+        }
+
+    @Test
+    fun `adopt failure records one expected adopt outcome (ENC-1185)`() =
+        runTest {
+            adoptCloudVaultUseCase.result = Result.failure(IllegalStateException("adopt boom"))
+            val sheet = driveToConfirmClobber()
+            delegate.onConfirmAdoptCloud(this, sheet)
+            advanceUntilIdle()
+            assertSingleVaultRequest("vault.cloud.adopt", "vault_adopt_failed", OperationErrorType.HTTP_5XX)
+        }
+
+    @Test
+    fun `confirm sync failed records one expected adopt outcome (ENC-1185)`() =
+        runTest {
+            startInitialSyncUseCase.result = StartCloudSyncResult.Failed(IllegalStateException("sync boom"))
+            val sheet = driveToConfirmClobber()
+            delegate.onConfirmAdoptCloud(this, sheet)
+            advanceUntilIdle()
+            assertSingleVaultRequest("vault.cloud.adopt", "vault_sync_failed", OperationErrorType.HTTP_5XX)
+        }
+
+    @Test
+    fun `confirm subscription required records one expected adopt outcome (ENC-1185)`() =
+        runTest {
+            startInitialSyncUseCase.result = StartCloudSyncResult.SubscriptionRequired
+            val sheet = driveToConfirmClobber()
+            delegate.onConfirmAdoptCloud(this, sheet)
+            advanceUntilIdle()
+            assertSingleVaultRequest("vault.cloud.adopt", "vault_sync_subscription_required", OperationErrorType.AUTH_NOT_ENTITLED)
         }
 }

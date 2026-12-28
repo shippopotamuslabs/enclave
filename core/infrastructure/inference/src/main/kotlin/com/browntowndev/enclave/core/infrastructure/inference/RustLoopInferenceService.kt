@@ -16,10 +16,12 @@ import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
 import com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator
 import com.browntowndev.enclave.application.usecase.chat.ToolSessionActivationRegistry
+import com.browntowndev.enclave.application.usecase.chat.TurnSessionRegistry
 import com.browntowndev.enclave.application.usecase.inference.AgentTurnTaintTracker
 import com.browntowndev.enclave.application.usecase.inference.ResolveCompactionSummaryModelUseCase
 import com.browntowndev.enclave.core.infrastructure.inference.appendonly.clearAppendOnlyOnRustCompactionBoundary
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.emitInferenceExecutionOutcome
+import com.browntowndev.enclave.core.infrastructure.inference.telemetry.inferenceFailureErrorType
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
@@ -95,6 +97,7 @@ class RustLoopInferenceService(
     private val monotonicToolActivation: MonotonicToolActivationPort,
     private val outboundToolConfirmationPort: OutboundToolConfirmationPort,
     private val cacCodingGateWiring: CacCodingGateWiring,
+    private val turnSessionRegistry: TurnSessionRegistry? = null,
 ) : RustCompatibleInferenceService {
     override val baseUrl: String?
         get() = inner.baseUrl
@@ -256,6 +259,7 @@ class RustLoopInferenceService(
             buildContextSidecars = { ids -> buildContextSidecars(ids) },
             onProviderTranscript = { latestProviderTranscript = it },
             sendEvent = { event -> scope.send(event) },
+            cloudTurnSteerFeed = turnSessionRegistry?.let(::CloudTurnSteerFeed),
         )
 
     private suspend fun handleRustLoopEvent(
@@ -363,6 +367,7 @@ class RustLoopInferenceService(
                     success = false,
                     severity = TelemetrySeverity.WARNING,
                     errorMessage = event.message,
+                    errorType = inferenceFailureErrorType(failureKind = event.failureKind, cause = event.cause),
                     baseUrl = baseUrl,
                     loggingPort = loggingPort,
                 )

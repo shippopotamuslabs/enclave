@@ -27,6 +27,7 @@ internal enum class VaultFailureReason(
     ENROLL_FAILED("vault_enroll_failed"),
     SAVE_FAILED("vault_save_failed"),
     DELETE_FAILED("vault_delete_failed"),
+    CONNECTION_TEST_FAILED("connection_test_failed"),
 }
 
 /** ENC-1172: bounded legacy-migration step codes, typed mirroring [VaultFailureReason]. */
@@ -102,10 +103,11 @@ internal class ByokVaultOutcomeEmitter(
         operationName: String,
         errorType: OperationErrorType,
         errorMessage: String,
+        warningPrefix: String = "Failed to emit vault operation outcome $operationName",
     ) {
         operationOutcomeEmitter.emitFailure(
             tag = BYOK_VAULT_LOG_TAG,
-            warningPrefix = "Failed to emit vault operation outcome $operationName",
+            warningPrefix = warningPrefix,
             operationName = operationName,
             failureClass = FailureClassification.EXPECTED,
             errorType = errorType,
@@ -164,6 +166,25 @@ internal class ByokVaultOutcomeEmitter(
                     provider,
                     errorType,
                 ),
+        )
+    }
+
+    /**
+     * ENC-1185: a connection-test Result failure. The error type uses the
+     * settings mapping (not the vault HTTP-status mapping) so the Result
+     * path records the same type the launch handler records for a thrown
+     * failure; the detail carries no provider segment.
+     */
+    suspend fun emitConnectionTestFailure(
+        error: Throwable,
+        operationName: String,
+    ) {
+        val errorType = settingsFailureErrorType(error)
+        emitVaultFailure(
+            operationName = operationName,
+            errorType = errorType,
+            errorMessage = vaultFailureErrorMessage(VaultFailureReason.CONNECTION_TEST_FAILED, null, errorType),
+            warningPrefix = "Failed to emit operation outcome $operationName",
         )
     }
 }

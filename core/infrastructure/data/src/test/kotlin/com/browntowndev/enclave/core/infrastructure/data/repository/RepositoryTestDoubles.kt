@@ -42,7 +42,7 @@ class RecordingCloudSyncTrigger(
     workManager: WorkManager = inertWorkManager(),
     loggingPort: FakeLoggingPort = FakeLoggingPort(),
     userIdProvider: () -> String? = { "test-user" },
-) : CloudSyncTrigger(workManager, loggingPort, FakeEntitlementPort(), SyncExpectedFailureEmitter(EmitOperationOutcomeUseCase(FakeTelemetryEventPort()), loggingPort, SystemClock()), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined), userIdProvider = userIdProvider) {
+) : CloudSyncTrigger(workManager, loggingPort, FakeEntitlementPort(), SyncExpectedFailureEmitter(EmitOperationOutcomeUseCase(FakeTelemetryEventPort()), loggingPort, SystemClock(), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined), userIdProvider = userIdProvider) {
     var triggerCalls = 0
         private set
     var triggerMetadataCalls = 0

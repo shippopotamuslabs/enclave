@@ -9,14 +9,12 @@ import com.browntowndev.enclave.application.usecase.download.ParseDownloadProgre
 import com.browntowndev.enclave.application.usecase.download.SetOptionalPackDecisionUseCase
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.core.ui.error.ViewModelErrorRequest
 import com.browntowndev.enclave.domain.model.download.DownloadBatchTarget
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
 import com.browntowndev.enclave.domain.model.download.DownloadScreenPlanner
 import com.browntowndev.enclave.domain.model.download.DownloadStatus
 import com.browntowndev.enclave.domain.model.download.DownloadWorkLifecycle
 import com.browntowndev.enclave.domain.model.download.FileProgress
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
@@ -212,14 +210,11 @@ class DownloadViewModel
                     modelDownloadOrchestrator.initializeWithStartupResult(modelsResult)
                 }
                 loggingPort.debug(TAG, "[TRACE] init: App initialization failed, setting error and skipping download")
-                errorHandler.handleError(
-                    ViewModelErrorRequest(
-                        operationName = "model.download.init",
-                        classification = FailureClassification.EXPECTED,
-                        userMessage = initialErrorMessage,
-                        cause = Exception(initialErrorMessage),
-                        devMessage = "App initialization failed",
-                    ),
+                errorHandler.handleDownloadFailure(
+                    operationName = "model.download.init",
+                    userMessage = initialErrorMessage,
+                    cause = Exception(initialErrorMessage),
+                    devMessage = "App initialization failed",
                 )
                 modelDownloadOrchestrator.setError(initialErrorMessage)
             } else {

@@ -1,10 +1,31 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
+import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
+import com.browntowndev.enclave.application.usecase.chat.TurnSession
+import com.browntowndev.enclave.application.usecase.chat.TurnSessionFactory
+import com.browntowndev.enclave.application.usecase.chat.TurnSessionRegistry
+import com.browntowndev.enclave.application.usecase.chat.pendingSteer
+import com.browntowndev.enclave.application.usecase.chat.sessionSteerMessages
+import com.browntowndev.enclave.application.usecase.chat.submitSteer
+import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
+import com.browntowndev.enclave.core.testing.FakeChatPort
+import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
+import com.browntowndev.enclave.core.testing.FakeExtractedUrlTracker
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeMessagePort
+import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.core.testing.TestClock
+import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
+import com.browntowndev.enclave.domain.model.chat.Content
+import com.browntowndev.enclave.domain.model.chat.Message
+import com.browntowndev.enclave.domain.model.chat.MessageId
+import com.browntowndev.enclave.domain.model.chat.MessageState
+import com.browntowndev.enclave.domain.model.chat.Mode
 import com.browntowndev.enclave.domain.model.chat.Role
+import com.browntowndev.enclave.domain.model.chat.SteeringEnvelope
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
@@ -17,8 +38,13 @@ import com.browntowndev.enclave.domain.model.inference.GenerationEvent
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
+import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.application.util.FakeToolEnvelopeParserPort
 import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
 import kotlinx.coroutines.flow.flow
@@ -26,10 +52,15 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+
+private const val STEER_VERBATIM = "line one\nplease keep this"
 
 class LlamaInferenceServiceImplTest {
     private val sessionManager = FakeLlamaChatSessionManager()
@@ -511,6 +542,90 @@ class LlamaInferenceServiceImplTest {
             assertEquals("  ", history[6].content)
         }
 
+    @Test
+    fun `stopped llama slice resumes on the append-only kv path with one envelope`() =
+        runTest {
+            val steer = steerHarness()
+            val earlier = AgentLoopMessage(id = "u0", role = Role.USER, content = "earlier")
+            engineFake.generateWithOptionsResults.addAll(
+                listOf(
+                    flowOf(GenerationEvent.Completed("warm")),
+                    tokensUntilStop(token = "Hi", fullText = "Hi", prefixReusedTokens = 8),
+                    flowOf(GenerationEvent.Token("Go"), GenerationEvent.Completed("Go")),
+                ),
+            )
+            steer.turn(listOf(earlier))
+            steer.session.submitSteer(STEER_VERBATIM)
+            val result =
+                steer.turn(
+                    listOf(earlier, AgentLoopMessage(id = "u1", role = Role.USER, content = "next")),
+                )
+            assertEquals(listOf(false, true, true), engineFake.generateWithOptionsCalls.map { it.continuation })
+            assertEquals(listOf(0, 2, 3), engineFake.generateWithOptionsCalls.map { it.prevMessageCount })
+            assertEquals(1, engineFake.stopGenerationCount)
+            assertEquals("HiGo", result.assistantText)
+            val tail = engineFake.setHistoryCalls.last()
+            assertEquals("earlier", tail.first().content)
+            assertEquals("Hi", tail[tail.lastIndex - 1].content)
+            assertEquals(SteeringEnvelope.modelFacing(STEER_VERBATIM), tail.last().content)
+            assertConsumedOnce(steer)
+            assertTrue(steer.outcomes.isEmpty())
+        }
+
+    @Test
+    fun `full prefill fallback still consumes the steer once`() =
+        runTest {
+            val steer = steerHarness()
+            val earlier = AgentLoopMessage(id = "u0", role = Role.USER, content = "earlier")
+            engineFake.generateWithOptionsResults.addAll(
+                listOf(
+                    flowOf(GenerationEvent.Completed("warm")),
+                    tokensUntilStop(token = "Hi", fullText = "Hi", prefixReusedTokens = 0),
+                    flowOf(GenerationEvent.Completed("prefilled")),
+                ),
+            )
+            steer.turn(listOf(earlier))
+            steer.session.submitSteer(STEER_VERBATIM)
+            steer.turn(listOf(earlier, AgentLoopMessage(id = "u1", role = Role.USER, content = "next")))
+            val calls = engineFake.generateWithOptionsCalls
+            assertEquals(listOf(false, true, false), calls.map { it.continuation })
+            assertEquals(listOf(0, 2, 0), calls.map { it.prevMessageCount })
+            assertConsumedOnce(steer)
+            val outcome = steer.outcomes.single()
+            assertEquals(LLAMA_STEER_PREFILL_OPERATION, outcome.operationName)
+            assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
+            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(OperationErrorType.VALIDATION_FAILED, outcome.errorType)
+            assertEquals(false, outcome.isTerminal)
+            assertEquals("stopped generation reused no kv prefix", outcome.errorMessage)
+            assertFalse(outcome.errorMessage.orEmpty().contains(STEER_VERBATIM))
+        }
+
+    @Test
+    fun `steer during an open thought resumes after an answer-stream boundary`() =
+        runTest {
+            val steer = steerHarness()
+            engineFake.generateWithOptionsResults.addAll(
+                listOf(
+                    tokensUntilStop(token = "<think>because", fullText = "<think>because"),
+                    flowOf(GenerationEvent.Token("answer"), GenerationEvent.Completed("answer")),
+                ),
+            )
+            steer.session.submitSteer(STEER_VERBATIM)
+            val seen = mutableListOf<String>()
+            steer.turn(
+                messages = listOf(AgentLoopMessage(id = "u1", role = Role.USER, content = "question")),
+                onThink = { seen += "think:$it" },
+                onText = { seen += "text:$it" },
+                onEvent = { event ->
+                    if (event is InferenceEvent.AnswerStreamBoundary) seen += "boundary"
+                },
+            )
+            assertEquals(listOf("think:because", "boundary", "text:answer"), seen)
+            assertEquals(listOf(false, true), engineFake.generateWithOptionsCalls.map { it.continuation })
+            assertConsumedOnce(steer)
+        }
+
     private suspend fun LlamaInferenceServiceImpl.completeTurnForTest(
         messages: List<AgentLoopMessage>,
         systemPrompt: String,
@@ -552,7 +667,11 @@ class LlamaInferenceServiceImplTest {
         }
     }
 
-    private fun createService(modelType: ModelType = ModelType.FAST): LlamaInferenceServiceImpl =
+    private fun createService(
+        modelType: ModelType = ModelType.FAST,
+        turnSteerFeed: CloudTurnSteerFeed? = null,
+        emitOperationOutcome: EmitOperationOutcomeUseCase? = null,
+    ): LlamaInferenceServiceImpl =
         LlamaInferenceServiceImpl(
             sessionManager = sessionManager,
             processThinkingTokens = ProcessThinkingTokensUseCase(),
@@ -564,5 +683,99 @@ class LlamaInferenceServiceImplTest {
             toolEnvelopeParserPort = FakeToolEnvelopeParserPort(),
             toolStreamGatePort = FakeToolStreamGatePort(),
             modelIntegrityVerifier = com.browntowndev.enclave.core.testing.FakeModelFileIntegrityVerifier(),
+            turnSteerFeed = turnSteerFeed,
+            emitOperationOutcome = emitOperationOutcome,
         )
+
+    private suspend fun steerHarness(): SteerBox {
+        val chatId = ChatId("chat")
+        val assistantId = MessageId("assistant")
+        val chatPort = FakeChatPort()
+        chatPort.seedMessages(
+            listOf(
+                Message(
+                    id = assistantId,
+                    chatId = chatId,
+                    content = Content("partial"),
+                    role = Role.ASSISTANT,
+                    messageState = MessageState.PROCESSING,
+                ),
+            ),
+        )
+        val registry = TurnSessionRegistry()
+        val session =
+            TurnSessionFactory(
+                chatPort = chatPort,
+                snapshotPort = FakeActiveChatTurnSnapshotPort(),
+                clock = TestClock(),
+                embeddingEngine = FakeEmbeddingEngine(),
+                messagePort = FakeMessagePort(),
+                extractedUrlTracker = FakeExtractedUrlTracker(),
+            ).start(
+                mode = Mode.DEFAULT,
+                key = ActiveChatTurnKey(chatId = chatId, assistantMessageId = assistantId),
+                userMessageId = MessageId("user"),
+                primaryModelType = ModelType.DEFAULT,
+            )
+        registry.register(session)
+        session.start()
+        val telemetry = FakeTelemetryEventPort()
+        return SteerBox(
+            session = session,
+            service =
+                createService(
+                    turnSteerFeed = CloudTurnSteerFeed(registry),
+                    emitOperationOutcome = EmitOperationOutcomeUseCase(telemetry),
+                ),
+            options =
+                GenerationOptions(
+                    reasoningBudget = 0,
+                    modelType = ModelType.FAST,
+                    transcriptRevision = 1L,
+                    chatId = chatId,
+                    assistantMessageId = assistantId,
+                ),
+            outcomes = telemetry.emittedOperationOutcomes,
+        )
+    }
+
+    private suspend fun SteerBox.turn(
+        messages: List<AgentLoopMessage>,
+        onText: suspend (String) -> Unit = {},
+        onThink: suspend (String) -> Unit = {},
+        onEvent: suspend (InferenceEvent) -> Unit = {},
+    ) = service.completeSingleTurn(
+        sessionMessages = messages,
+        systemPrompt = "System",
+        availableTools = emptyList(),
+        allowToolCall = false,
+        onTextToken = onText,
+        onThinkingToken = onThink,
+        options = options,
+        onLifecycleEvent = onEvent,
+    )
+
+    private fun tokensUntilStop(
+        token: String,
+        fullText: String,
+        prefixReusedTokens: Int? = null,
+    ) = flow {
+        emit(GenerationEvent.Token(token))
+        while (engineFake.stopGenerationCount == 0) yield()
+        emit(GenerationEvent.Completed(fullText = fullText, prefixReusedTokens = prefixReusedTokens))
+    }
+
+    private suspend fun assertConsumedOnce(steer: SteerBox) {
+        assertNull(steer.session.pendingSteer())
+        val facing = steer.session.sessionSteerMessages().single()
+        assertEquals(SteeringEnvelope.modelFacing(STEER_VERBATIM), facing.content)
+        assertEquals(1, facing.content.split(SteeringEnvelope.MARKER).size - 1)
+    }
+
+    private class SteerBox(
+        val session: TurnSession,
+        val service: LlamaInferenceServiceImpl,
+        val options: GenerationOptions,
+        val outcomes: List<OperationOutcome>,
+    )
 }

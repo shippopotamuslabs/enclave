@@ -36,7 +36,7 @@ import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 /** Presentation controller (ENC-525): export wizard state; document export behind ExportArtifactDocumentsUseCase, message lookup via ChatUseCases, preference persistence via UpdateArtifactExportPreferenceUseCase. */
-// ENC-943 (TooManyFunctions, 15 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+// ENC-943 (TooManyFunctions, 17 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
 @Suppress("TooManyFunctions")
 class ArtifactExportCoordinator
     @Inject
@@ -141,7 +141,7 @@ class ArtifactExportCoordinator
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                if (!outcomeEmitted) emitExportOutcome(startedMs, success = false)
+                if (!outcomeEmitted) emitExportFailure(startedMs, OperationErrorType.UNKNOWN, "export_failed")
                 loggingPort.error(TAG, "Artifact export failed", e)
                 showArtifactExportError(e.message ?: "Export failed")
             }
@@ -157,11 +157,23 @@ class ArtifactExportCoordinator
             val documentJson =
                 resolveExportDocumentJson(visible, currentChatId, initialChatId)
                     ?: run {
-                        showArtifactExportError("Chat is not ready. Try again in a moment.")
+                        emitEarlyExportFailureAndShowError(
+                            startedMs = startedMs,
+                            errorType = OperationErrorType.RESOURCE_NOT_FOUND,
+                            errorMessage = "document_not_ready",
+                            sheetErrorMessage = "Chat is not ready. Try again in a moment.",
+                            onOutcomeEmitted = onOutcomeEmitted,
+                        )
                         return
                     }
             if (documentJson.isBlank()) {
-                showArtifactExportError("Document is still generating. Try again in a moment.")
+                emitEarlyExportFailureAndShowError(
+                    startedMs = startedMs,
+                    errorType = OperationErrorType.VALIDATION_FAILED,
+                    errorMessage = "document_still_generating",
+                    sheetErrorMessage = "Document is still generating. Try again in a moment.",
+                    onOutcomeEmitted = onOutcomeEmitted,
+                )
                 return
             }
             val format = exportFormatFor(visible.selectedFormat)
@@ -178,48 +190,73 @@ class ArtifactExportCoordinator
             result
                 .onSuccess { outcome ->
                     onOutcomeEmitted()
-                    emitExportOutcome(startedMs, success = true)
+                    emitExportSuccess(startedMs)
                     emitOutcomeMessage(outcome)
                     persistFormatPreferenceIfNeeded(visible.artifactId, format)
                     dismissArtifactExportSheet()
                 }.onFailure { error ->
                     onOutcomeEmitted()
-                    emitExportOutcome(startedMs, success = false)
+                    emitExportFailure(startedMs, OperationErrorType.UNKNOWN, "export_failed")
                     loggingPort.error(TAG, "Artifact export failed", error)
                     showArtifactExportError(error.message ?: "Export failed")
                 }
         }
 
         /**
-         * Emits the single operation outcome for one export attempt
+         * Emits the single success outcome for one export attempt
          * (ENC-843), exactly once: the success/failure callbacks mark
-         * emission before calling this, and the catch-Throwable path
-         * emits only when neither callback ran. Expected business
-         * failures (generation/save/share) stay EXPECTED with a bounded
-         * token; emission failure degrades to a local warning.
+         * emission before calling the emitters, and the
+         * catch-Throwable path emits only when neither callback ran.
+         * Emission failure degrades to a local warning.
          */
-        private suspend fun emitExportOutcome(
+        private suspend fun emitExportSuccess(startedMs: Long) {
+            operationOutcomeEmitter.emitSuccess(
+                tag = TAG,
+                warningPrefix = "Failed to emit artifact export outcome",
+                operationName = OPERATION_NAME,
+                startedMs = startedMs,
+            )
+        }
+
+        /**
+         * Emits the single failure outcome for one export attempt
+         * (ENC-843): expected business failures (generation/save/
+         * share) stay EXPECTED with a bounded token; the early
+         * document-not-ready / still-generating branches pass their
+         * own type and token (ENC-1189). Emission failure degrades
+         * to a local warning.
+         */
+        private suspend fun emitExportFailure(
             startedMs: Long,
-            success: Boolean,
+            errorType: OperationErrorType,
+            errorMessage: String,
         ) {
-            if (success) {
-                operationOutcomeEmitter.emitSuccess(
-                    tag = TAG,
-                    warningPrefix = "Failed to emit artifact export outcome",
-                    operationName = OPERATION_NAME,
-                    startedMs = startedMs,
-                )
-            } else {
-                operationOutcomeEmitter.emitFailure(
-                    tag = TAG,
-                    warningPrefix = "Failed to emit artifact export outcome",
-                    operationName = OPERATION_NAME,
-                    failureClass = FailureClassification.EXPECTED,
-                    errorType = OperationErrorType.UNKNOWN,
-                    errorMessage = "export_failed",
-                    startedMs = startedMs,
-                )
-            }
+            operationOutcomeEmitter.emitFailure(
+                tag = TAG,
+                warningPrefix = "Failed to emit artifact export outcome",
+                operationName = OPERATION_NAME,
+                failureClass = FailureClassification.EXPECTED,
+                errorType = errorType,
+                errorMessage = errorMessage,
+                startedMs = startedMs,
+            )
+        }
+
+        /**
+         * Early-exit export failure (ENC-1189): mark the outcome as
+         * emitted, emit the branch's EXPECTED failure, then show the
+         * sheet error, in that order.
+         */
+        private suspend fun emitEarlyExportFailureAndShowError(
+            startedMs: Long,
+            errorType: OperationErrorType,
+            errorMessage: String,
+            sheetErrorMessage: String,
+            onOutcomeEmitted: () -> Unit,
+        ) {
+            onOutcomeEmitted()
+            emitExportFailure(startedMs, errorType, errorMessage)
+            showArtifactExportError(sheetErrorMessage)
         }
 
         suspend fun persistArtifactExportPreference(
