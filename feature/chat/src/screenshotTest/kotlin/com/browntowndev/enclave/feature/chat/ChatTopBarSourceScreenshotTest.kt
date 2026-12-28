@@ -10,10 +10,11 @@ import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 
 /**
- * ENC-593 goldens: the header source badge next to the model name in
- * [ChatTopBar] — green "Local" chip, amber "BYOK" chip, and the bare 16dp
- * Enclave logo mark for Enclave Cloud (no pill, no text), in Tonal Light
- * and Dark so chip contrast is pinned in both modes.
+ * ENC-593 goldens, updated by ENC-1273: the header source badge next to the
+ * model name in [ChatTopBar] — green "Local" chip, the bare warning-tinted
+ * Key icon for BYOK (no chip, no text), and no badge at all for Enclave
+ * Cloud (the model name alone), in Tonal Light and Dark so contrast is
+ * pinned in both modes.
  */
 @Composable
 private fun ChatTopBarSourceSample(
