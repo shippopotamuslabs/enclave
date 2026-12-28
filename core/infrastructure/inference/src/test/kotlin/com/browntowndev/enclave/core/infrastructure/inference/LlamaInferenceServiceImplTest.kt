@@ -556,7 +556,7 @@ class LlamaInferenceServiceImplTest {
             assertEquals(listOf(false, true, true), engineFake.generateWithOptionsCalls.map { it.continuation })
             assertEquals(listOf(0, 2, 3), engineFake.generateWithOptionsCalls.map { it.prevMessageCount })
             assertEquals(1, engineFake.stopGenerationCount)
-            assertEquals("Go", result.assistantText)
+            assertEquals("HiGo", result.assistantText)
             val tail = engineFake.setHistoryCalls.last()
             assertEquals("earlier", tail.first().content)
             assertEquals("Hi", tail[tail.lastIndex - 1].content)

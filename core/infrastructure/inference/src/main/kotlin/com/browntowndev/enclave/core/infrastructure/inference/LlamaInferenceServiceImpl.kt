@@ -326,6 +326,7 @@ class LlamaInferenceServiceImpl
         ): AgentModelTurnResult {
             var current = plan
             var steered = false
+            var carriedText = ""
             lateinit var slice: LlamaSliceOutput
             while (true) {
                 var stopRequested = false
@@ -364,10 +365,11 @@ class LlamaInferenceServiceImpl
                         )
                     }
                 if (resumed == null) break
+                carriedText += slice.buffered.fullText
                 current = resumed
                 steered = true
             }
-            val rawText = slice.buffered.fullText
+            val rawText = carriedText + slice.buffered.fullText
             return AgentModelTurnResult(
                 assistantText = rawText.takeIf { it.isNotBlank() },
                 toolCalls = emptyList(),
@@ -528,7 +530,7 @@ class LlamaInferenceServiceImpl
             planCompleteSingleTurn(
                 sessionMessages = sessionMessages,
                 systemPrompt = systemPrompt,
-                contextSidecars = prior.contextSidecars,
+                contextSidecars = null,
                 availableTools = prior.availableTools,
                 allowToolCall = prior.allowToolCall,
                 options = prior.sourceOptions,
