@@ -11,12 +11,24 @@
  * and never promotes reason codes or operation names into Loki stream labels.
  * The emitted drop counter uses only bounded enum attributes (`drop.reason`,
  * `drop.source`).
+ *
+ * ENC-1293 extends the same policy to spans on `/v1/traces`: spans older
+ * than the same horizon are dropped per span (never re-stamped) with the
+ * same cumulative counter mechanics and a Tempo horizon reason code. Span
+ * names and attributes pass through verbatim sealed vocabulary only; the
+ * proxy invents no free-text span data and never routes spans to Loki.
  */
 
 export const STALE_RECORD_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 export const OUTBOX_DROPPED_INSTRUMENT = 'enclave.telemetry.outbox.dropped';
 export const OUTBOX_DROP_REASON_STALE_PAST_LOKI_HORIZON = 'stale_past_loki_horizon';
+export const OUTBOX_DROP_REASON_STALE_PAST_TEMPO_HORIZON = 'stale_past_tempo_horizon';
 export const OUTBOX_DROP_SOURCE_PROXY = 'proxy';
+
+/** The bounded `drop.reason` enum; callers must choose a value explicitly. */
+export type OutboxDropReason =
+    | typeof OUTBOX_DROP_REASON_STALE_PAST_LOKI_HORIZON
+    | typeof OUTBOX_DROP_REASON_STALE_PAST_TEMPO_HORIZON;
 
 const ZERO = BigInt(0);
 const SEVEN = BigInt(7);
@@ -35,6 +47,9 @@ export interface StaleLogFilterResult {
     keptCount: number;
     isEmpty: boolean;
 }
+
+/** Span filtering shares the log result shape and semantics (ENC-1293). */
+export type StaleSpanFilterResult = StaleLogFilterResult;
 
 export interface ProxyDropCounterSnapshot {
     cumulativeCount: number;
@@ -104,17 +119,37 @@ function parseJsonUnixNano(value: unknown): bigint | null {
     return null;
 }
 
-function extractJsonLogRecordTimeNs(record: unknown): bigint | null {
-    if (!isRecord(record)) {
+interface JsonStaleSignalKeys {
+    resourceKey: string;
+    scopeKey: string;
+    itemKey: string;
+    /** Timestamp keys in priority order; the first usable value wins. */
+    timeKeys: readonly string[];
+}
+
+const JSON_LOG_KEYS: JsonStaleSignalKeys = {
+    resourceKey: 'resourceLogs',
+    scopeKey: 'scopeLogs',
+    itemKey: 'logRecords',
+    timeKeys: ['timeUnixNano', 'observedTimeUnixNano'],
+};
+
+const JSON_TRACE_KEYS: JsonStaleSignalKeys = {
+    resourceKey: 'resourceSpans',
+    scopeKey: 'scopeSpans',
+    itemKey: 'spans',
+    timeKeys: ['startTimeUnixNano', 'endTimeUnixNano'],
+};
+
+function extractJsonItemTimeNs(item: unknown, timeKeys: readonly string[]): bigint | null {
+    if (!isRecord(item)) {
         return null;
     }
-    const timeNs = parseJsonUnixNano(record.timeUnixNano);
-    if (timeNs !== null && timeNs > ZERO) {
-        return timeNs;
-    }
-    const observedNs = parseJsonUnixNano(record.observedTimeUnixNano);
-    if (observedNs !== null && observedNs > ZERO) {
-        return observedNs;
+    for (const key of timeKeys) {
+        const tsNs = parseJsonUnixNano(item[key]);
+        if (tsNs !== null && tsNs > ZERO) {
+            return tsNs;
+        }
     }
     return null;
 }
@@ -125,50 +160,60 @@ interface JsonFilterResult<T> {
     keptCount: number;
 }
 
-function filterJsonScopeLogs(scopeLog: unknown, cutoffNs: bigint): {
+function filterJsonScopeItems(
+    scope: unknown,
+    cutoffNs: bigint,
+    keys: JsonStaleSignalKeys,
+): {
     value: unknown | null;
     droppedCount: number;
     keptCount: number;
 } {
-    if (!isRecord(scopeLog) || !Array.isArray(scopeLog.logRecords)) {
-        return { value: scopeLog, droppedCount: 0, keptCount: 0 };
+    if (!isRecord(scope) || !Array.isArray(scope[keys.itemKey])) {
+        return { value: scope, droppedCount: 0, keptCount: 0 };
     }
-    const keptRecords: unknown[] = [];
+    const items = scope[keys.itemKey] as unknown[];
+    const keptItems: unknown[] = [];
     let droppedCount = 0;
-    for (const rec of scopeLog.logRecords) {
-        const tsNs = extractJsonLogRecordTimeNs(rec);
+    for (const item of items) {
+        const tsNs = extractJsonItemTimeNs(item, keys.timeKeys);
         if (tsNs !== null && tsNs < cutoffNs) {
             droppedCount++;
         } else {
-            keptRecords.push(rec);
+            keptItems.push(item);
         }
     }
     if (droppedCount === 0) {
-        return { value: scopeLog, droppedCount: 0, keptCount: keptRecords.length };
+        return { value: scope, droppedCount: 0, keptCount: keptItems.length };
     }
-    if (keptRecords.length === 0) {
+    if (keptItems.length === 0) {
         return { value: null, droppedCount, keptCount: 0 };
     }
-    return { value: { ...scopeLog, logRecords: keptRecords }, droppedCount, keptCount: keptRecords.length };
+    return { value: { ...scope, [keys.itemKey]: keptItems }, droppedCount, keptCount: keptItems.length };
 }
 
-function filterJsonResourceLogs(resourceLog: unknown, cutoffNs: bigint): {
+function filterJsonResourceItems(
+    resource: unknown,
+    cutoffNs: bigint,
+    keys: JsonStaleSignalKeys,
+): {
     value: unknown | null;
     droppedCount: number;
     keptCount: number;
 } {
-    if (!isRecord(resourceLog) || !Array.isArray(resourceLog.scopeLogs)) {
-        return { value: resourceLog, droppedCount: 0, keptCount: 0 };
+    if (!isRecord(resource) || !Array.isArray(resource[keys.scopeKey])) {
+        return { value: resource, droppedCount: 0, keptCount: 0 };
     }
-    const result = filterJsonContainer(resourceLog.scopeLogs, (sl) => filterJsonScopeLogs(sl, cutoffNs));
+    const scopes = resource[keys.scopeKey] as unknown[];
+    const result = filterJsonContainer(scopes, (s) => filterJsonScopeItems(s, cutoffNs, keys));
     if (result.droppedCount === 0) {
-        return { value: resourceLog, droppedCount: 0, keptCount: result.keptCount };
+        return { value: resource, droppedCount: 0, keptCount: result.keptCount };
     }
     if (result.items.length === 0) {
         return { value: null, droppedCount: result.droppedCount, keptCount: 0 };
     }
     return {
-        value: { ...resourceLog, scopeLogs: result.items },
+        value: { ...resource, [keys.scopeKey]: result.items },
         droppedCount: result.droppedCount,
         keptCount: result.keptCount,
     };
@@ -192,12 +237,7 @@ function filterJsonContainer(
     return { items, droppedCount, keptCount };
 }
 
-/**
- * Filters stale records out of an OTLP JSON `ExportLogsServiceRequest`.
- * Missing/zero/unparseable timestamps pass through unchanged (never re-stamped).
- * When no records are dropped, returns the original raw buffer untouched.
- */
-export function filterStaleJsonLogs(body: Buffer, nowMs: number): StaleLogFilterResult {
+function filterStaleJson(body: Buffer, nowMs: number, keys: JsonStaleSignalKeys): StaleLogFilterResult {
     let parsed: unknown;
     try {
         parsed = JSON.parse(body.toString('utf8'));
@@ -208,22 +248,43 @@ export function filterStaleJsonLogs(body: Buffer, nowMs: number): StaleLogFilter
         }
         throw error;
     }
-    if (!isRecord(parsed) || !Array.isArray(parsed.resourceLogs)) {
+    if (!isRecord(parsed) || !Array.isArray(parsed[keys.resourceKey])) {
         return passthrough(body);
     }
 
+    const resources = parsed[keys.resourceKey] as unknown[];
     const cutoffNs = cutoffUnixNano(nowMs);
-    const result = filterJsonContainer(parsed.resourceLogs, (rl) => filterJsonResourceLogs(rl, cutoffNs));
+    const result = filterJsonContainer(resources, (r) => filterJsonResourceItems(r, cutoffNs, keys));
     if (result.droppedCount === 0) {
         return passthrough(body, result.keptCount);
     }
     return {
-        body: Buffer.from(JSON.stringify({ ...parsed, resourceLogs: result.items }), 'utf8'),
+        body: Buffer.from(JSON.stringify({ ...parsed, [keys.resourceKey]: result.items }), 'utf8'),
         droppedCount: result.droppedCount,
         keptCount: result.keptCount,
         isEmpty: result.items.length === 0,
     };
 }
+
+/**
+ * Filters stale records out of an OTLP JSON `ExportLogsServiceRequest`.
+ * Missing/zero/unparseable timestamps pass through unchanged (never re-stamped).
+ * When no records are dropped, returns the original raw buffer untouched.
+ */
+export function filterStaleJsonLogs(body: Buffer, nowMs: number): StaleLogFilterResult {
+    return filterStaleJson(body, nowMs, JSON_LOG_KEYS);
+}
+
+/**
+ * Filters stale spans out of an OTLP JSON `ExportTraceServiceRequest`.
+ * A span's `startTimeUnixNano` is its occurrence time (falling back to
+ * `endTimeUnixNano`); missing/zero/unparseable timestamps pass through
+ * unchanged (never re-stamped), exactly as for logs.
+ */
+export function filterStaleJsonTraces(body: Buffer, nowMs: number): StaleSpanFilterResult {
+    return filterStaleJson(body, nowMs, JSON_TRACE_KEYS);
+}
+
 
 class MalformedProtobufError extends Error {
     constructor() {
@@ -323,30 +384,35 @@ function wrapLengthDelimited(tagBytes: Buffer, payload: Buffer): Buffer {
     return Buffer.concat([tagBytes, encodeVarint(payload.byteLength), payload]);
 }
 
-function extractProtobufLogRecordTimeNs(buf: Buffer, start: number, end: number): bigint | null {
-    let timeUnixNano: bigint | null = null;
-    let observedTimeUnixNano: bigint | null = null;
+function extractProtobufItemTimeNs(
+    buf: Buffer,
+    start: number,
+    end: number,
+    fieldNumbers: readonly [number, number],
+): bigint | null {
+    let primaryTimeUnixNano: bigint | null = null;
+    let fallbackTimeUnixNano: bigint | null = null;
     let pos = start;
     while (pos < end) {
         const field = readFieldRange(buf, pos, end);
         pos = field.valueEnd;
-        if (field.fieldNumber === 1) {
+        if (field.fieldNumber === fieldNumbers[0]) {
             if (field.wireType !== 1) {
                 throw new MalformedProtobufError();
             }
-            timeUnixNano = buf.readBigUInt64LE(field.valueStart);
-        } else if (field.fieldNumber === 11) {
+            primaryTimeUnixNano = buf.readBigUInt64LE(field.valueStart);
+        } else if (field.fieldNumber === fieldNumbers[1]) {
             if (field.wireType !== 1) {
                 throw new MalformedProtobufError();
             }
-            observedTimeUnixNano = buf.readBigUInt64LE(field.valueStart);
+            fallbackTimeUnixNano = buf.readBigUInt64LE(field.valueStart);
         }
     }
-    if (timeUnixNano !== null && timeUnixNano > ZERO) {
-        return timeUnixNano;
+    if (primaryTimeUnixNano !== null && primaryTimeUnixNano > ZERO) {
+        return primaryTimeUnixNano;
     }
-    if (observedTimeUnixNano !== null && observedTimeUnixNano > ZERO) {
-        return observedTimeUnixNano;
+    if (fallbackTimeUnixNano !== null && fallbackTimeUnixNano > ZERO) {
+        return fallbackTimeUnixNano;
     }
     return null;
 }
@@ -434,22 +500,26 @@ function filterProtobufContainer(
  * All kept fields are preserved byte-for-byte without decoding or re-stamping.
  * Malformed protobuf bytes fail open (forwarded unchanged).
  */
-export function filterStaleProtobufLogs(body: Buffer, nowMs: number): StaleLogFilterResult {
+function filterStaleProtobuf(
+    body: Buffer,
+    nowMs: number,
+    timeFieldNumbers: readonly [number, number],
+): StaleLogFilterResult {
     const cutoffNs = cutoffUnixNano(nowMs);
-    const filterLogRecord = (buf: Buffer, start: number, end: number): ProtoElementResult => {
-        const tsNs = extractProtobufLogRecordTimeNs(buf, start, end);
+    const filterItem = (buf: Buffer, start: number, end: number): ProtoElementResult => {
+        const tsNs = extractProtobufItemTimeNs(buf, start, end, timeFieldNumbers);
         if (tsNs !== null && tsNs < cutoffNs) {
             return { action: 'drop', droppedCount: 1 };
         }
         return { action: 'keep', droppedCount: 0, keptCount: 1 };
     };
-    const filterScopeLogs = (buf: Buffer, start: number, end: number): ProtoElementResult =>
-        filterProtobufContainer(buf, start, end, 2, filterLogRecord);
-    const filterResourceLogs = (buf: Buffer, start: number, end: number): ProtoElementResult =>
-        filterProtobufContainer(buf, start, end, 2, filterScopeLogs);
+    const filterScope = (buf: Buffer, start: number, end: number): ProtoElementResult =>
+        filterProtobufContainer(buf, start, end, 2, filterItem);
+    const filterResource = (buf: Buffer, start: number, end: number): ProtoElementResult =>
+        filterProtobufContainer(buf, start, end, 2, filterScope);
 
     try {
-        const result = filterRepeatedMessageField(body, 0, body.byteLength, 1, filterResourceLogs);
+        const result = filterRepeatedMessageField(body, 0, body.byteLength, 1, filterResource);
         if (result.droppedCount === 0) {
             return passthrough(body, result.keptCount);
         }
@@ -468,6 +538,41 @@ export function filterStaleProtobufLogs(body: Buffer, nowMs: number): StaleLogFi
     }
 }
 
+export function filterStaleProtobufLogs(body: Buffer, nowMs: number): StaleLogFilterResult {
+    return filterStaleProtobuf(body, nowMs, [1, 11]);
+}
+
+/**
+ * Minimal zero-dependency protobuf wire-format filter for
+ * `opentelemetry.proto.collector.trace.v1.ExportTraceServiceRequest`.
+ *
+ * Navigates field 1 (`resource_spans`) -> field 2 (`scope_spans`) ->
+ * field 2 (`spans`) -> field 7 (`start_time_unix_nano`, fixed64) /
+ * field 8 (`end_time_unix_nano`, fixed64). All kept fields are preserved
+ * byte-for-byte without decoding or re-stamping. Malformed protobuf bytes
+ * fail open (forwarded unchanged), exactly as for logs.
+ *
+ * An all-stale batch counts as empty even when resource/scope fields remain
+ * (matching the JSON skip), so the handler posts only the drop counter.
+ */
+export function filterStaleProtobufTraces(body: Buffer, nowMs: number): StaleSpanFilterResult {
+    const result = filterStaleProtobuf(body, nowMs, [7, 8]);
+    if (result.droppedCount > 0 && result.keptCount === 0) {
+        return { ...result, isEmpty: true };
+    }
+    return result;
+}
+
+export function filterStaleTraces(body: Buffer, contentType: string, nowMs: number): StaleSpanFilterResult {
+    if (contentType === 'application/json') {
+        return filterStaleJsonTraces(body, nowMs);
+    }
+    if (contentType === 'application/x-protobuf') {
+        return filterStaleProtobufTraces(body, nowMs);
+    }
+    return passthrough(body);
+}
+
 export function filterStaleLogs(body: Buffer, contentType: string, nowMs: number): StaleLogFilterResult {
     if (contentType === 'application/json') {
         return filterStaleJsonLogs(body, nowMs);
@@ -482,7 +587,10 @@ export function filterStaleLogs(body: Buffer, contentType: string, nowMs: number
  * Builds an OTLP/HTTP JSON `ExportMetricsServiceRequest` recording cumulative
  * dropped stale outbox records with strictly bounded enum attributes.
  */
-export function buildProxyDropCounterPayload(snapshot: ProxyDropCounterSnapshot): Buffer {
+export function buildProxyDropCounterPayload(
+    snapshot: ProxyDropCounterSnapshot,
+    dropReason: OutboxDropReason,
+): Buffer {
     const payload = {
         resourceMetrics: [
             {
@@ -507,7 +615,7 @@ export function buildProxyDropCounterPayload(snapshot: ProxyDropCounterSnapshot)
                                             attributes: [
                                                 {
                                                     key: 'drop.reason',
-                                                    value: { stringValue: OUTBOX_DROP_REASON_STALE_PAST_LOKI_HORIZON },
+                                                    value: { stringValue: dropReason },
                                                 },
                                                 {
                                                     key: 'drop.source',

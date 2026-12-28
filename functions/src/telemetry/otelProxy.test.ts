@@ -17,6 +17,7 @@ import {
     OtlpRawForwarder,
     otlpSignalFromPath,
     OUTBOX_DROP_REASON_STALE_PAST_LOKI_HORIZON,
+    OUTBOX_DROP_REASON_STALE_PAST_TEMPO_HORIZON,
     OUTBOX_DROP_SOURCE_PROXY,
     OUTBOX_DROPPED_INSTRUMENT,
     parseBearerToken,
@@ -80,6 +81,7 @@ function makeDeps(
         forwarder,
         nowMs: 1_700_000_000_000,
         dropCounterAccumulator: new ProxyDropCounterAccumulator(),
+        traceDropCounterAccumulator: new ProxyDropCounterAccumulator(),
         ...overrides,
     };
 }
@@ -94,6 +96,92 @@ function makeRequest(overrides: Partial<OtlpProxyRequest> = {}): OtlpProxyReques
         body: SAMPLE_JSON_LOGS,
         ...overrides,
     };
+}
+
+const NANOS_PER_MS = BigInt(1_000_000);
+const ONE = BigInt(1);
+const NOW_MS = 1_700_000_000_000;
+const CUTOFF_NS = BigInt(NOW_MS - STALE_RECORD_MAX_AGE_MS) * NANOS_PER_MS;
+const FRESH_NS = BigInt(NOW_MS - 60_000) * NANOS_PER_MS;
+const STALE_NS = CUTOFF_NS - NANOS_PER_MS;
+
+function encodeVarint(value: number): Buffer {
+    const bytes: number[] = [];
+    let remaining = value;
+    while (remaining >= 0x80) {
+        bytes.push((remaining & 0x7f) | 0x80);
+        remaining >>>= 7;
+    }
+    bytes.push(remaining);
+    return Buffer.from(bytes);
+}
+
+function pbLen(fieldNumber: number, payload: Buffer): Buffer {
+    return Buffer.concat([encodeVarint((fieldNumber << 3) | 2), encodeVarint(payload.byteLength), payload]);
+}
+
+function pbFixed64(fieldNumber: number, value: bigint): Buffer {
+    const buf = Buffer.alloc(8);
+    buf.writeBigUInt64LE(value, 0);
+    return Buffer.concat([encodeVarint((fieldNumber << 3) | 1), buf]);
+}
+
+function pbString(fieldNumber: number, text: string): Buffer {
+    return pbLen(fieldNumber, Buffer.from(text, 'utf8'));
+}
+
+function pbExport(resources: Array<{ items: Buffer[]; resourceMarker?: string }>): Buffer {
+    const encoded = resources.map(({ items, resourceMarker }) => {
+        const itemParts = items.map((item) => pbLen(2, item));
+        const scope = pbLen(2, Buffer.concat(itemParts));
+        const resourceParts: Buffer[] = [];
+        if (resourceMarker !== undefined) {
+            // Field 1 on the resource container is Resource; keep opaque
+            // bytes to verify preservation.
+            resourceParts.push(pbLen(1, pbString(1, resourceMarker)));
+        }
+        resourceParts.push(scope);
+        return pbLen(1, Buffer.concat(resourceParts));
+    });
+    return Buffer.concat(encoded);
+}
+
+function pbExportLogs(resourceScopes: Array<{ records: Buffer[]; resourceMarker?: string }>): Buffer {
+    return pbExport(
+        resourceScopes.map(({ records, resourceMarker }) => ({ items: records, resourceMarker })),
+    );
+}
+
+function pbExportTraces(resourceScopes: Array<{ spans: Buffer[]; resourceMarker?: string }>): Buffer {
+    return pbExport(
+        resourceScopes.map(({ spans, resourceMarker }) => ({ items: spans, resourceMarker })),
+    );
+}
+
+function expectDropCounterCall(
+    call: { url: string; contentType: string; body: Buffer },
+    expectedCount: number,
+    expectedStartMs: number,
+    expectedNowMs = expectedStartMs,
+    expectedReason: string = OUTBOX_DROP_REASON_STALE_PAST_LOKI_HORIZON,
+): void {
+    expect(call.url).to.equal('https://otlp-gateway.example.com/otlp/v1/metrics');
+    expect(call.contentType).to.equal('application/json');
+    const parsed = JSON.parse(call.body.toString('utf8'));
+    const metric = parsed.resourceMetrics[0].scopeMetrics[0].metrics[0];
+    expect(metric.name).to.equal(OUTBOX_DROPPED_INSTRUMENT);
+    expect(metric.sum.aggregationTemporality).to.equal(2);
+    expect(metric.sum.isMonotonic).to.equal(true);
+    const dp = metric.sum.dataPoints[0];
+    expect(dp.asInt).to.equal(String(expectedCount));
+    const expectedStartNs = (BigInt(expectedStartMs) * NANOS_PER_MS).toString();
+    const expectedNowNs = (BigInt(expectedNowMs) * NANOS_PER_MS).toString();
+    expect(dp.startTimeUnixNano).to.equal(expectedStartNs);
+    expect(dp.timeUnixNano).to.equal(expectedNowNs);
+    expect(dp.attributes).to.deep.equal([
+        { key: 'drop.reason', value: { stringValue: expectedReason } },
+        { key: 'drop.source', value: { stringValue: OUTBOX_DROP_SOURCE_PROXY } },
+    ]);
 }
 
 describe('otelProxy (ENC-482)', () => {
@@ -309,9 +397,9 @@ describe('otelProxy (ENC-482)', () => {
             expect(forwarder.calls).to.have.lengthOf(0);
         });
 
-        it('extracts signals only from /v1/logs|metrics paths', () => {
+        it('extracts signals only from /v1/logs|metrics|traces paths', () => {
             expect(otlpSignalFromPath('/v1/logs')).to.equal('logs');
-            expect(otlpSignalFromPath('/otelProxy/v1/traces')).to.equal(null);
+            expect(otlpSignalFromPath('/otelProxy/v1/traces')).to.equal('traces');
             expect(otlpSignalFromPath('/otelProxy/v1/metrics/')).to.equal('metrics');
             expect(otlpSignalFromPath('/otelProxy/v1/logs/extra')).to.equal(null);
             expect(otlpSignalFromPath('/otelProxy/healthz')).to.equal(null);
@@ -334,6 +422,9 @@ describe('otelProxy (ENC-482)', () => {
             expect(
                 resolveOtlpSignalEndpoint('https://otlp.example.com/otlp/v1/logs', 'metrics'),
             ).to.equal('https://otlp.example.com/otlp/v1/metrics');
+            expect(resolveOtlpSignalEndpoint('https://otlp.example.com/otlp/', 'traces')).to.equal(
+                'https://otlp.example.com/otlp/v1/traces',
+            );
             expect(() => resolveOtlpSignalEndpoint('http://insecure.example.com', 'logs')).to.throw();
             expect(() => resolveOtlpSignalEndpoint('not-a-url', 'logs')).to.throw();
         });
@@ -496,38 +587,6 @@ describe('otelProxy (ENC-482)', () => {
     });
 
     describe('stale outbox policy (ENC-1291)', () => {
-        const NANOS_PER_MS = BigInt(1_000_000);
-        const ONE = BigInt(1);
-        const NOW_MS = 1_700_000_000_000;
-        const CUTOFF_NS = BigInt(NOW_MS - STALE_RECORD_MAX_AGE_MS) * NANOS_PER_MS;
-        const FRESH_NS = BigInt(NOW_MS - 60_000) * NANOS_PER_MS;
-        const STALE_NS = CUTOFF_NS - NANOS_PER_MS;
-
-        function encodeVarint(value: number): Buffer {
-            const bytes: number[] = [];
-            let remaining = value;
-            while (remaining >= 0x80) {
-                bytes.push((remaining & 0x7f) | 0x80);
-                remaining >>>= 7;
-            }
-            bytes.push(remaining);
-            return Buffer.from(bytes);
-        }
-
-        function pbLen(fieldNumber: number, payload: Buffer): Buffer {
-            return Buffer.concat([encodeVarint((fieldNumber << 3) | 2), encodeVarint(payload.byteLength), payload]);
-        }
-
-        function pbFixed64(fieldNumber: number, value: bigint): Buffer {
-            const buf = Buffer.alloc(8);
-            buf.writeBigUInt64LE(value, 0);
-            return Buffer.concat([encodeVarint((fieldNumber << 3) | 1), buf]);
-        }
-
-        function pbString(fieldNumber: number, text: string): Buffer {
-            return pbLen(fieldNumber, Buffer.from(text, 'utf8'));
-        }
-
         function pbLogRecord(opts: { timeNs?: bigint; observedNs?: bigint; severityText?: string }): Buffer {
             const parts: Buffer[] = [];
             if (opts.timeNs !== undefined) {
@@ -540,46 +599,6 @@ describe('otelProxy (ENC-482)', () => {
                 parts.push(pbString(3, opts.severityText));
             }
             return Buffer.concat(parts);
-        }
-
-        function pbExportLogs(resourceScopes: Array<{ records: Buffer[]; resourceMarker?: string }>): Buffer {
-            const resources = resourceScopes.map(({ records, resourceMarker }) => {
-                const scopeParts = records.map((r) => pbLen(2, r));
-                const scopeLogs = pbLen(2, Buffer.concat(scopeParts));
-                const resourceParts: Buffer[] = [];
-                if (resourceMarker !== undefined) {
-                    // Field 1 on ResourceLogs is Resource; keep opaque bytes to verify preservation.
-                    resourceParts.push(pbLen(1, pbString(1, resourceMarker)));
-                }
-                resourceParts.push(scopeLogs);
-                return pbLen(1, Buffer.concat(resourceParts));
-            });
-            return Buffer.concat(resources);
-        }
-
-        function expectDropCounterCall(
-            call: { url: string; contentType: string; body: Buffer },
-            expectedCount: number,
-            expectedStartMs: number,
-            expectedNowMs = expectedStartMs,
-        ): void {
-            expect(call.url).to.equal('https://otlp-gateway.example.com/otlp/v1/metrics');
-            expect(call.contentType).to.equal('application/json');
-            const parsed = JSON.parse(call.body.toString('utf8'));
-            const metric = parsed.resourceMetrics[0].scopeMetrics[0].metrics[0];
-            expect(metric.name).to.equal(OUTBOX_DROPPED_INSTRUMENT);
-            expect(metric.sum.aggregationTemporality).to.equal(2);
-            expect(metric.sum.isMonotonic).to.equal(true);
-            const dp = metric.sum.dataPoints[0];
-            expect(dp.asInt).to.equal(String(expectedCount));
-            const expectedStartNs = (BigInt(expectedStartMs) * NANOS_PER_MS).toString();
-            const expectedNowNs = (BigInt(expectedNowMs) * NANOS_PER_MS).toString();
-            expect(dp.startTimeUnixNano).to.equal(expectedStartNs);
-            expect(dp.timeUnixNano).to.equal(expectedNowNs);
-            expect(dp.attributes).to.deep.equal([
-                { key: 'drop.reason', value: { stringValue: OUTBOX_DROP_REASON_STALE_PAST_LOKI_HORIZON } },
-                { key: 'drop.source', value: { stringValue: OUTBOX_DROP_SOURCE_PROXY } },
-            ]);
         }
 
         it('drops stale JSON log records, preserves fresh timestamps untouched, and emits drop counter', async () => {
@@ -1086,6 +1105,355 @@ describe('otelProxy (ENC-482)', () => {
                 event: 'otel_proxy_forward_failed',
                 signal: 'metrics',
                 failureClass: 'drop_counter_request_failed',
+            });
+        });
+    });
+
+    describe('OTLP traces (ENC-1293)', () => {
+        function pbSpan(opts: { startNs?: bigint; endNs?: bigint; name?: string }): Buffer {
+            const parts: Buffer[] = [];
+            if (opts.name !== undefined) {
+                parts.push(pbString(5, opts.name));
+            }
+            if (opts.startNs !== undefined) {
+                parts.push(pbFixed64(7, opts.startNs));
+            }
+            if (opts.endNs !== undefined) {
+                parts.push(pbFixed64(8, opts.endNs));
+            }
+            return Buffer.concat(parts);
+        }
+
+        function makeTraceRequest(body: Buffer, overrides: Partial<OtlpProxyRequest> = {}): OtlpProxyRequest {
+            return makeRequest({
+                path: '/otelProxy/v1/traces',
+                contentLength: body.byteLength,
+                body,
+                ...overrides,
+            });
+        }
+
+        it('forwards authenticated valid JSON traces to the Tempo /v1/traces upstream byte-for-byte', async () => {
+            const payload = Buffer.from(
+                JSON.stringify({
+                    resourceSpans: [
+                        {
+                            scopeSpans: [
+                                {
+                                    spans: [
+                                        {
+                                            name: 'chat.turn',
+                                            startTimeUnixNano: FRESH_NS.toString(),
+                                            endTimeUnixNano: FRESH_NS.toString(),
+                                        },
+                                    ],
+                                },
+                            ],
+                        },
+                    ],
+                }),
+                'utf8',
+            );
+            const forwarder = new RecordingForwarder();
+            const response = await handleOtlpProxyRequest(
+                makeTraceRequest(payload),
+                makeDeps(forwarder, { nowMs: NOW_MS }),
+            );
+            expect(response.status).to.equal(200);
+            expect(forwarder.calls).to.have.lengthOf(1);
+            expect(forwarder.calls[0].url).to.equal(
+                'https://otlp-gateway.example.com/otlp/v1/traces',
+            );
+            const token = `glc_${Buffer.from('{"o":"99999"}').toString('base64')}`;
+            const expectedBasic = Buffer.from(`12345:${token}`, 'utf8').toString('base64');
+            expect(forwarder.calls[0].authHeader).to.equal(`Basic ${expectedBasic}`);
+            expect(forwarder.calls[0].contentType).to.equal('application/json');
+            expect(forwarder.calls[0].body.equals(payload)).to.equal(true);
+        });
+
+        it('forwards authenticated valid protobuf traces byte-for-byte without transcoding', async () => {
+            const payload = pbExportTraces([
+                { spans: [pbSpan({ startNs: FRESH_NS, endNs: FRESH_NS, name: 'chat.turn' })] },
+            ]);
+            const forwarder = new RecordingForwarder();
+            const response = await handleOtlpProxyRequest(
+                makeTraceRequest(payload, { contentType: 'application/x-protobuf' }),
+                makeDeps(forwarder, { nowMs: NOW_MS }),
+            );
+            expect(response.status).to.equal(200);
+            expect(forwarder.calls).to.have.lengthOf(1);
+            expect(forwarder.calls[0].url).to.equal(
+                'https://otlp-gateway.example.com/otlp/v1/traces',
+            );
+            expect(forwarder.calls[0].contentType).to.equal('application/x-protobuf');
+            expect(forwarder.calls[0].body.equals(payload)).to.equal(true);
+        });
+
+        it('rejects unauthenticated trace callers with 401 and non-entitled callers with 403, never forwarding', async () => {
+            const payload = Buffer.from(
+                JSON.stringify({ resourceSpans: [{ scopeSpans: [{ spans: [{ name: 'x' }] }] }] }),
+                'utf8',
+            );
+            const forwarder = new RecordingForwarder();
+            const missing = await handleOtlpProxyRequest(
+                makeTraceRequest(payload, { authorization: undefined }),
+                makeDeps(forwarder),
+            );
+            expect(missing.status).to.equal(401);
+
+            const badToken = await handleOtlpProxyRequest(
+                makeTraceRequest(payload, { authorization: 'Bearer [REDACTED]' }),
+                makeDeps(forwarder),
+            );
+            expect(badToken.status).to.equal(401);
+            expect(forwarder.calls).to.have.lengthOf(0);
+
+            setEntitlementFirestoreGetter(async () => undefined);
+            const notEntitled = await handleOtlpProxyRequest(
+                makeTraceRequest(payload),
+                makeDeps(forwarder, { assertEntitled: assertUserEntitled }),
+            );
+            expect(notEntitled.status).to.equal(403);
+            expect(notEntitled.body?.toString('utf8')).to.include('Enclave subscription required.');
+            expect(forwarder.calls).to.have.lengthOf(0);
+        });
+
+        it('drops stale JSON spans per span, keeps fresh/boundary/missing-timestamp spans, and emits the bounded-enum drop counter', async () => {
+            const freshSpan = { name: 'fresh', startTimeUnixNano: FRESH_NS.toString() };
+            const boundarySpan = { name: 'boundary', startTimeUnixNano: CUTOFF_NS.toString() };
+            const noTimestampSpan = { name: 'no-timestamp' };
+            const payload = Buffer.from(
+                JSON.stringify({
+                    resourceSpans: [
+                        {
+                            scopeSpans: [
+                                {
+                                    spans: [
+                                        { name: 'stale-start', startTimeUnixNano: STALE_NS.toString() },
+                                        freshSpan,
+                                        boundarySpan,
+                                        noTimestampSpan,
+                                    ],
+                                },
+                                {
+                                    spans: [
+                                        { name: 'stale-end-only', endTimeUnixNano: (CUTOFF_NS - ONE).toString() },
+                                    ],
+                                },
+                            ],
+                        },
+                        {
+                            scopeSpans: [
+                                {
+                                    spans: [{ name: 'stale-other-resource', startTimeUnixNano: STALE_NS.toString() }],
+                                },
+                            ],
+                        },
+                    ],
+                }),
+                'utf8',
+            );
+
+            const warnings: string[] = [];
+            const originalWarn = console.warn;
+            console.warn = (...args: unknown[]) => {
+                warnings.push(args.map(String).join(' '));
+            };
+            const forwarder = new RecordingForwarder();
+            try {
+                const response = await handleOtlpProxyRequest(
+                    makeTraceRequest(payload),
+                    makeDeps(forwarder, { nowMs: NOW_MS }),
+                );
+                expect(response.status).to.equal(200);
+            } finally {
+                console.warn = originalWarn;
+            }
+
+            expect(forwarder.calls.map((c) => c.url)).to.deep.equal([
+                'https://otlp-gateway.example.com/otlp/v1/traces',
+                'https://otlp-gateway.example.com/otlp/v1/metrics',
+            ]);
+            const forwarded = JSON.parse(forwarder.calls[0].body.toString('utf8'));
+            expect(forwarded.resourceSpans).to.have.lengthOf(1);
+            expect(forwarded.resourceSpans[0].scopeSpans).to.have.lengthOf(1);
+            expect(forwarded.resourceSpans[0].scopeSpans[0].spans).to.deep.equal([
+                freshSpan,
+                boundarySpan,
+                noTimestampSpan,
+            ]);
+            expectDropCounterCall(forwarder.calls[1], 3, NOW_MS, NOW_MS, OUTBOX_DROP_REASON_STALE_PAST_TEMPO_HORIZON);
+            expect(JSON.parse(warnings[0])).to.deep.equal({
+                event: 'otel_proxy_stale_spans_dropped',
+                droppedCount: 3,
+                dropReason: OUTBOX_DROP_REASON_STALE_PAST_TEMPO_HORIZON,
+                forwardedCount: 3,
+            });
+        });
+
+        it('skips the /v1/traces forward and returns 200 when all JSON spans are stale', async () => {
+            const payload = Buffer.from(
+                JSON.stringify({
+                    resourceSpans: [
+                        {
+                            scopeSpans: [
+                                {
+                                    spans: [
+                                        { name: 'stale', startTimeUnixNano: STALE_NS.toString() },
+                                    ],
+                                },
+                            ],
+                        },
+                    ],
+                }),
+                'utf8',
+            );
+            const forwarder = new RecordingForwarder();
+            const response = await handleOtlpProxyRequest(
+                makeTraceRequest(payload),
+                makeDeps(forwarder, { nowMs: NOW_MS }),
+            );
+            expect(response.status).to.equal(200);
+            expect(forwarder.calls).to.have.lengthOf(1);
+            expectDropCounterCall(forwarder.calls[0], 1, NOW_MS, NOW_MS, OUTBOX_DROP_REASON_STALE_PAST_TEMPO_HORIZON);
+        });
+
+        it('filters stale protobuf spans while preserving fresh spans byte-for-byte', async () => {
+            const freshSpan = pbSpan({ startNs: FRESH_NS, name: 'fresh' });
+            const missingTsSpan = pbSpan({ name: 'no-timestamp' });
+            const payload = pbExportTraces([
+                {
+                    spans: [
+                        pbSpan({ startNs: STALE_NS, name: 'stale-start' }),
+                        pbSpan({ endNs: STALE_NS, name: 'stale-end-only' }),
+                        freshSpan,
+                        missingTsSpan,
+                    ],
+                    resourceMarker: 'svc-enclave',
+                },
+            ]);
+            const expectedForwarded = pbExportTraces([
+                { spans: [freshSpan, missingTsSpan], resourceMarker: 'svc-enclave' },
+            ]);
+
+            const forwarder = new RecordingForwarder();
+            const response = await handleOtlpProxyRequest(
+                makeTraceRequest(payload, { contentType: 'application/x-protobuf' }),
+                makeDeps(forwarder, { nowMs: NOW_MS }),
+            );
+            expect(response.status).to.equal(200);
+            expect(forwarder.calls).to.have.lengthOf(2);
+            expect(forwarder.calls[0].url).to.equal(
+                'https://otlp-gateway.example.com/otlp/v1/traces',
+            );
+            expect(forwarder.calls[0].contentType).to.equal('application/x-protobuf');
+            expect(forwarder.calls[0].body.equals(expectedForwarded)).to.equal(true);
+            expectDropCounterCall(forwarder.calls[1], 2, NOW_MS, NOW_MS, OUTBOX_DROP_REASON_STALE_PAST_TEMPO_HORIZON);
+        });
+
+        it('accumulates cumulative span drop counts with a stable startTimeUnixNano across batches', async () => {
+            const accumulator = new ProxyDropCounterAccumulator();
+            const makeStaleBatch = (count: number) =>
+                Buffer.from(
+                    JSON.stringify({
+                        resourceSpans: [
+                            {
+                                scopeSpans: [
+                                    {
+                                        spans: Array.from({ length: count }, (_, i) => ({
+                                            name: `stale-${i}`,
+                                            startTimeUnixNano: STALE_NS.toString(),
+                                        })),
+                                    },
+                                ],
+                            },
+                        ],
+                    }),
+                    'utf8',
+                );
+            const forwarder = new RecordingForwarder();
+            const batch1 = makeStaleBatch(2);
+            const batch2 = makeStaleBatch(3);
+            const t1 = NOW_MS;
+            const t2 = NOW_MS + 30_000;
+
+            const r1 = await handleOtlpProxyRequest(
+                makeTraceRequest(batch1),
+                makeDeps(forwarder, { nowMs: t1, traceDropCounterAccumulator: accumulator }),
+            );
+            const r2 = await handleOtlpProxyRequest(
+                makeTraceRequest(batch2),
+                makeDeps(forwarder, { nowMs: t2, traceDropCounterAccumulator: accumulator }),
+            );
+            expect(r1.status).to.equal(200);
+            expect(r2.status).to.equal(200);
+            expect(forwarder.calls).to.have.lengthOf(2);
+            expectDropCounterCall(forwarder.calls[0], 2, t1, t1, OUTBOX_DROP_REASON_STALE_PAST_TEMPO_HORIZON);
+            expectDropCounterCall(forwarder.calls[1], 5, t1, t2, OUTBOX_DROP_REASON_STALE_PAST_TEMPO_HORIZON);
+        });
+
+        it('skips the /v1/traces forward when all protobuf spans are stale even with resource fields present', async () => {
+            const payload = pbExportTraces([
+                {
+                    spans: [pbSpan({ startNs: STALE_NS, name: 'stale' })],
+                    resourceMarker: 'svc-enclave',
+                },
+            ]);
+            const forwarder = new RecordingForwarder();
+            const response = await handleOtlpProxyRequest(
+                makeTraceRequest(payload, { contentType: 'application/x-protobuf' }),
+                makeDeps(forwarder, { nowMs: NOW_MS }),
+            );
+            expect(response.status).to.equal(200);
+            expect(forwarder.calls).to.have.lengthOf(1);
+            expectDropCounterCall(
+                forwarder.calls[0],
+                1,
+                NOW_MS,
+                NOW_MS,
+                OUTBOX_DROP_REASON_STALE_PAST_TEMPO_HORIZON,
+            );
+        });
+
+        it('rejects empty trace bodies with 400 and surfaces upstream rejection of malformed trace JSON as 502 without a drop counter', async () => {
+            const forwarder = new RecordingForwarder();
+            const empty = await handleOtlpProxyRequest(
+                makeTraceRequest(Buffer.alloc(0)),
+                makeDeps(forwarder, { nowMs: NOW_MS }),
+            );
+            expect(empty.status).to.equal(400);
+            expect(forwarder.calls).to.have.lengthOf(0);
+
+            const malformed = Buffer.from('{not valid json', 'utf8');
+            const warnings: string[] = [];
+            const originalWarn = console.warn;
+            console.warn = (...args: unknown[]) => {
+                warnings.push(args.map(String).join(' '));
+            };
+            const rejectingForwarder = new RecordingForwarder();
+            rejectingForwarder.nextOk = false;
+            rejectingForwarder.nextStatus = 400;
+            try {
+                const response = await handleOtlpProxyRequest(
+                    makeTraceRequest(malformed),
+                    makeDeps(rejectingForwarder, { nowMs: NOW_MS }),
+                );
+                expect(response.status).to.equal(502);
+            } finally {
+                console.warn = originalWarn;
+            }
+            // Malformed JSON fails open in the filter exactly as logs do
+            // (ENC-1291); the upstream rejection surfaces as a generic 502
+            // and no drop counter is posted for unparseable spans.
+            expect(rejectingForwarder.calls).to.have.lengthOf(1);
+            expect(rejectingForwarder.calls[0].url).to.equal(
+                'https://otlp-gateway.example.com/otlp/v1/traces',
+            );
+            expect(rejectingForwarder.calls[0].body.equals(malformed)).to.equal(true);
+            expect(JSON.parse(warnings[0])).to.deep.equal({
+                event: 'otel_proxy_stale_filter_failed_open',
+                format: 'json',
+                reason: 'malformed_json',
             });
         });
     });
