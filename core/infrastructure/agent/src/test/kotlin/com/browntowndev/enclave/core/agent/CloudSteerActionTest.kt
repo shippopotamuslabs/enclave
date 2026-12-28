@@ -7,6 +7,7 @@ import com.browntowndev.enclave.application.port.inference.AgentLoopEvent
 import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.chat.SteeringEnvelope
+import com.browntowndev.enclave.domain.model.error.AgentFailureException
 import com.browntowndev.enclave.domain.model.inference.AgentFinishReason
 import com.browntowndev.enclave.domain.model.inference.AgentLoopConfig
 import com.browntowndev.enclave.domain.model.inference.AgentLoopHostCallbacks
@@ -18,9 +19,14 @@ import com.browntowndev.enclave.domain.model.inference.AgentToolResult
 import com.browntowndev.enclave.domain.model.inference.CloudSteerSubmit
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
 import io.mockk.verify
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -203,6 +209,251 @@ class CloudSteerActionTest {
             verify(exactly = 1) { engine.clearSteer(session = session, steerId = "s1") }
         }
 
+    // ENC-1232: the folded call fails permanently and the engine ends the turn.
+    // The steer must roll back to pending (here: restored host-side), never both
+    // consumed and pending, never lost consumed.
+    @Test
+    fun `folded steer rolls back when the provider call fails and the turn ends`() =
+        runTest {
+            val folded = mutableListOf<String>()
+            val rolledBack = mutableListOf<String>()
+            every {
+                engine.submitSteer(session = session, steerId = "s1", verbatim = verbatim)
+            } returns FfiSteerSubmit.ACCEPTED
+            every { engine.nextAction(session) } returnsMany
+                listOf(
+                    FfiAgentAction.CallModel(request(listOf(message("u1", "hello"), message("s1", envelope)))),
+                    FfiAgentAction.Failed(
+                        AgentException.GuardrailExceeded(
+                            kind = "model_api_retries_exhausted",
+                            detail = "provider exploded",
+                        ),
+                    ),
+                )
+            val host =
+                host(
+                    onFolded = { folded += it },
+                    onFoldFailed = { rolledBack += it },
+                    firstTurnError = IllegalStateException("provider exploded"),
+                )
+
+            val events =
+                channelFlow {
+                    with(actionLoop) { runActionLoop(engine = engine, session = session, host = host, config = config()) }
+                }.toList()
+
+            assertEquals(listOf("s1"), folded)
+            assertEquals(listOf("s1"), rolledBack)
+            assertTrue(events.last() is AgentLoopEvent.Failed)
+            verify(exactly = 1) { engine.submitModelTurnFailure(session, any()) }
+        }
+
+    // ENC-1232: a transient failure rolls the steer back, and the retry request
+    // (the engine re-sends the same folded request) folds it again exactly once.
+    @Test
+    fun `folded steer rolls back and folds again when the retry succeeds`() =
+        runTest {
+            val seen = mutableListOf<List<String>>()
+            val folded = mutableListOf<String>()
+            val rolledBack = mutableListOf<String>()
+            every {
+                engine.submitSteer(session = session, steerId = "s1", verbatim = verbatim)
+            } returns FfiSteerSubmit.ACCEPTED
+            val foldedRequest = request(listOf(message("u1", "hello"), message("s1", envelope)))
+            every { engine.nextAction(session) } returnsMany
+                listOf(
+                    FfiAgentAction.CallModel(foldedRequest),
+                    FfiAgentAction.CallModel(foldedRequest),
+                    FfiAgentAction.Finished,
+                )
+            val host =
+                host(
+                    onTurn = { messages -> seen += messages.map { it.content } },
+                    onFolded = { folded += it },
+                    onFoldFailed = { rolledBack += it },
+                    firstTurnError = IllegalStateException("provider exploded"),
+                )
+
+            val events =
+                channelFlow {
+                    with(actionLoop) { runActionLoop(engine = engine, session = session, host = host, config = config()) }
+                }.toList()
+
+            assertEquals(listOf("s1", "s1"), folded)
+            assertEquals(listOf("s1"), rolledBack)
+            assertEquals(listOf("hello", envelope), seen[0])
+            assertEquals(listOf("hello", envelope), seen[1])
+            assertEquals(AgentLoopEvent.Finished, events.last())
+        }
+
+    // ENC-1232: cancelling the folded provider call rolls the steer back
+    // (NonCancellable) before the CancellationException escapes the loop.
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test
+    fun `cancel during the folded provider call rolls the steer back`() =
+        runTest {
+            val folded = mutableListOf<String>()
+            val rolledBack = mutableListOf<String>()
+            every {
+                engine.submitSteer(session = session, steerId = "s1", verbatim = verbatim)
+            } returns FfiSteerSubmit.ACCEPTED
+            every { engine.nextAction(session) } returns
+                FfiAgentAction.CallModel(request(listOf(message("u1", "hello"), message("s1", envelope))))
+            val host =
+                host(
+                    onFolded = { folded += it },
+                    onFoldFailed = { rolledBack += it },
+                    hangFirstTurn = true,
+                )
+
+            val job =
+                backgroundScope.launch {
+                    runCatching {
+                        channelFlow {
+                            with(actionLoop) { runActionLoop(engine = engine, session = session, host = host, config = config()) }
+                        }.toList()
+                    }
+                }
+            runCurrent()
+            assertEquals(listOf("s1"), folded)
+            assertTrue(rolledBack.isEmpty())
+
+            job.cancel()
+            job.join()
+
+            assertEquals(listOf("s1"), rolledBack)
+            assertTrue(job.isCancelled)
+        }
+
+    // ENC-1232 F4: provider success alone is not delivery. Only a successful
+    // engine submit counts, so a submit failure rolls the folded steer back.
+    @Test
+    fun `submit failure after provider success rolls the folded steer back`() =
+        runTest {
+            val folded = mutableListOf<String>()
+            val rolledBack = mutableListOf<String>()
+            every {
+                engine.submitSteer(session = session, steerId = "s1", verbatim = verbatim)
+            } returns FfiSteerSubmit.ACCEPTED
+            every { engine.nextAction(session) } returns
+                FfiAgentAction.CallModel(request(listOf(message("u1", "hello"), message("s1", envelope))))
+            every { engine.submitModelResponse(session, any()) } throws
+                AgentException.RepairFailed("web_search", "boom")
+            val host =
+                host(
+                    onFolded = { folded += it },
+                    onFoldFailed = { rolledBack += it },
+                )
+
+            val events =
+                channelFlow {
+                    with(actionLoop) { runActionLoop(engine = engine, session = session, host = host, config = config()) }
+                }.toList()
+
+            assertEquals(listOf("s1"), folded)
+            assertEquals(listOf("s1"), rolledBack)
+            assertTrue(events.last() is AgentLoopEvent.Failed)
+            verify(exactly = 0) { engine.submitModelTurnFailure(session, any()) }
+        }
+
+    // ENC-1232 F6: a cancel landing after submitModelResponse succeeded keeps
+    // the steer consumed; no rollback fires.
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test
+    fun `cancel after the response submits does not roll the steer back`() =
+        runTest {
+            val folded = mutableListOf<String>()
+            val rolledBack = mutableListOf<String>()
+            var jobRef: Job? = null
+            every {
+                engine.submitSteer(session = session, steerId = "s1", verbatim = verbatim)
+            } returns FfiSteerSubmit.ACCEPTED
+            every { engine.nextAction(session) } returnsMany
+                listOf(
+                    FfiAgentAction.CallModel(request(listOf(message("u1", "hello"), message("s1", envelope)))),
+                    FfiAgentAction.Finished,
+                )
+            every { engine.submitModelResponse(session, any()) } answers {
+                jobRef?.cancel()
+                Unit
+            }
+            val host =
+                host(
+                    onFolded = { folded += it },
+                    onFoldFailed = { rolledBack += it },
+                )
+
+            val job =
+                backgroundScope.launch {
+                    runCatching {
+                        channelFlow {
+                            with(actionLoop) { runActionLoop(engine = engine, session = session, host = host, config = config()) }
+                        }.toList()
+                    }
+                }
+            jobRef = job
+            job.join()
+
+            assertEquals(listOf("s1"), folded)
+            assertTrue(rolledBack.isEmpty())
+            assertTrue(job.isCancelled)
+        }
+
+    // ENC-1232 F6/F1: a failing rollback host never replaces the provider
+    // failure. The Error escapes the rollback helper and lands suppressed on
+    // the original provider error, which surfaces unchanged as the cause.
+    @Test
+    fun `a rollback host failure never replaces the provider failure`() =
+        runTest {
+            val providerError = IllegalStateException("provider exploded")
+            val folded = mutableListOf<String>()
+            val rolledBack = mutableListOf<String>()
+            every {
+                engine.submitSteer(session = session, steerId = "s1", verbatim = verbatim)
+            } returns FfiSteerSubmit.ACCEPTED
+            val reportSlot = slot<FfiModelTurnFailureReport>()
+            every { engine.submitModelTurnFailure(session, capture(reportSlot)) } answers { }
+            var actions = 0
+            every { engine.nextAction(session) } answers {
+                actions += 1
+                if (actions == 1) {
+                    FfiAgentAction.CallModel(request(listOf(message("u1", "hello"), message("s1", envelope))))
+                } else {
+                    FfiAgentAction.Failed(
+                        AgentException.GuardrailExceeded(
+                            kind = "model_api_retries_exhausted",
+                            detail = reportSlot.captured.message,
+                        ),
+                    )
+                }
+            }
+            val host =
+                host(
+                    onFolded = { folded += it },
+                    onFoldFailed = {
+                        rolledBack += it
+                        throw AssertionError("rollback boom")
+                    },
+                    firstTurnError = providerError,
+                )
+
+            val events =
+                channelFlow {
+                    with(actionLoop) { runActionLoop(engine = engine, session = session, host = host, config = config()) }
+                }.toList()
+
+            assertEquals(listOf("s1"), folded)
+            assertEquals(listOf("s1"), rolledBack)
+            val failed = events.last() as AgentLoopEvent.Failed
+            val cause = requireNotNull((failed.cause as AgentFailureException).cause) { "failed cause must carry the provider error" }
+            // Identity is not asserted: stacktrace recovery copies the throwable
+            // across the Dispatchers.IO hop in runModelTurn (same type/message,
+            // new instance), so the provider failure is checked by what it is.
+            assertEquals("provider exploded", cause.message)
+            assertTrue(cause !is AssertionError)
+            assertTrue(cause.suppressed.any { it.message == "rollback boom" })
+        }
+
     private fun request(messages: List<FfiAgentMessage>): FfiModelRequest =
         FfiModelRequest(
             sessionMessages = messages,
@@ -239,16 +490,29 @@ class CloudSteerActionTest {
         onTurn: (List<AgentLoopMessage>) -> Unit = {},
         onTools: suspend (List<AgentToolCall>) -> List<AgentToolResult> = { emptyList() },
         onFolded: (String) -> Unit = {},
+        onFoldFailed: (String) -> Unit = {},
+        firstTurnError: Throwable? = null,
+        hangFirstTurn: Boolean = false,
         retractDuringToolBatch: Boolean = false,
     ): AgentLoopHostCallbacks =
         object : AgentLoopHostCallbacks {
             private var pending: CloudSteerSubmit? = CloudSteerSubmit(id = "s1", verbatim = verbatim)
+            private var foldedId: String? = null
+            private var turns = 0
 
             override suspend fun pendingCloudSteer(): CloudSteerSubmit? = pending
 
             override suspend fun onCloudSteerFolded(steerId: String) {
                 pending = null
+                foldedId = steerId
                 onFolded(steerId)
+            }
+
+            override suspend fun onCloudSteerFoldFailed(steerId: String) {
+                if (steerId == foldedId) {
+                    pending = CloudSteerSubmit(id = steerId, verbatim = verbatim)
+                }
+                onFoldFailed(steerId)
             }
 
             override suspend fun completeModelTurn(
@@ -262,7 +526,14 @@ class CloudSteerActionTest {
                 onTextToken: suspend (String) -> Unit,
                 onThinkingToken: suspend (String) -> Unit,
             ): AgentModelTurnResult {
+                turns += 1
                 onTurn(sessionMessages)
+                if (hangFirstTurn && turns == 1) {
+                    delay(60_000L)
+                }
+                if (turns == 1) {
+                    firstTurnError?.let { throw it }
+                }
                 return AgentModelTurnResult(
                     assistantText = "ok",
                     toolCalls = emptyList(),

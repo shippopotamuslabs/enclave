@@ -97,6 +97,23 @@ internal class TurnSessionSteerView(
             consumed
         }
 
+    /**
+     * Rolls one fold-consumed steer back to pending and drops its transcript segment (ENC-1232).
+     * Runs even when fenced: restoring the stored PENDING row lets a replacement
+     * session or the reconcile sweep rescue it after this session is gone.
+     */
+    suspend fun rollbackConsumedSteer(
+        id: SteerId,
+        assistantMessageId: MessageId,
+    ): Boolean =
+        mutex.withLock {
+            val rolled = steering.rollbackConsumed(id) ?: return false
+            rolled.consumedOrdinal?.let { ordinal ->
+                projector.removeUserSteer(assistantMessageId, ordinal, rolled.row.verbatim)
+            }
+            true
+        }
+
     /** Degrades the pending steer. Caller holds the session mutex (the turn-end settle path). */
     suspend fun degradeIfPending(): DegradedSteerHandoff? = steering.degradeIfPending()
 

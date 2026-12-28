@@ -19,6 +19,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+/** Outcome of one successful rollback (ENC-1232): the restored row plus the consumed ordinal whose transcript segment the caller drops. */
+internal data class RolledBackSteer(
+    val row: SteerRow,
+    val consumedOrdinal: Int?,
+)
+
+// ENC-1232 (TooManyFunctions): Cohesive single-slot steer surface; rollbackConsumed is the fold-failure counterpart of consumeAtBoundary.; grouping rejected: splitting would scatter the slot phase transitions.
+@Suppress("TooManyFunctions")
 internal class TurnSteering(
     private val steerPort: TurnSteerPort,
     private val handoff: SteerHandoffPort,
@@ -31,6 +39,11 @@ internal class TurnSteering(
     private val handoffs = mutableListOf<DegradedSteerHandoff>()
     private val failures = mutableListOf<SteerHandoffFailure>()
     private val handoffsLock = Any()
+
+    // ENC-1232: rolled-back steers the engine has already folded. Retract stays
+    // blocked until a re-consume or the turn-end degrade resolves them, so host
+    // state cannot diverge from the engine-side delivery on retry.
+    private val foldedAwaitingRetry = mutableSetOf<SteerId>()
 
     private fun publish(next: SteerRow?) {
         slot = next
@@ -95,17 +108,24 @@ internal class TurnSteering(
     }
 
     suspend fun retract(id: SteerId): SteerPhase? {
-        val current = slot ?: steerPort.load(id) ?: return null
-        if (current.id != id) return current.phase
-        if (current.phase != SteerPhase.PENDING) return current.phase
-        val retracted = current.copy(phase = SteerPhase.RETRACTED)
-        if (!steerPort.transition(retracted, SteerPhase.PENDING)) {
-            val loaded = steerPort.load(id)
-            publish(loaded)
-            return loaded?.phase
+        val current = slot ?: steerPort.load(id)
+        return when {
+            id in foldedAwaitingRetry -> steerPort.load(id)?.phase ?: current?.phase
+            current == null -> null
+            current.id != id -> current.phase
+            current.phase != SteerPhase.PENDING -> current.phase
+            else -> {
+                val retracted = current.copy(phase = SteerPhase.RETRACTED)
+                if (steerPort.transition(retracted, SteerPhase.PENDING)) {
+                    publish(retracted)
+                    SteerPhase.RETRACTED
+                } else {
+                    val loaded = steerPort.load(id)
+                    publish(loaded)
+                    loaded?.phase
+                }
+            }
         }
-        publish(retracted)
-        return SteerPhase.RETRACTED
     }
 
     suspend fun consumeAtBoundary(transcriptOrdinal: Int): ConsumedSteer? {
@@ -117,6 +137,7 @@ internal class TurnSteering(
             return null
         }
         publish(placed)
+        foldedAwaitingRetry.remove(placed.id)
         val consumedSteer =
             ConsumedSteer(
                 id = placed.id,
@@ -128,10 +149,58 @@ internal class TurnSteering(
         return consumedSteer
     }
 
+    /**
+     * Rolls one fold-consumed steer back to PENDING by id (ENC-1232). Unlike the
+     * ENC-1223 DEGRADED rollback rejected there, no plain save can be in
+     * flight for a CONSUMED row: degrade claims only from PENDING and
+     * adoption takes only PENDING rows, so the CONSUMED -> PENDING CAS is
+     * the only exit and cannot resurrect a saved plain message.
+     *
+     * Works when this session's slot does not own the id — a newer submit may
+     * have overwritten the slot, or a fenced session's rollback may resolve to
+     * its replacement: the stored row is loaded and CASed directly, any local
+     * consumed entry is dropped, and the slot is disturbed only when it is
+     * empty (adopting the restored row) or already holds this id.
+     */
+    suspend fun rollbackConsumed(id: SteerId): RolledBackSteer? {
+        val pending = claimRollbackPending(id) ?: return null
+        if (slot == null || slot?.id == id) publish(pending)
+        return rolledBack(pending, id)
+    }
+
+    /** CASes the stored row for [id] CONSUMED -> PENDING. Null when no rollback claims it. */
+    private suspend fun claimRollbackPending(id: SteerId): SteerRow? {
+        val slotRow = slot
+        if (slotRow?.id == id && slotRow.phase == SteerPhase.CONSUMED) {
+            val pending = slotRow.copy(phase = SteerPhase.PENDING, ordinal = SteerRowText.UNPLACED_ORDINAL)
+            return if (steerPort.transition(pending, SteerPhase.CONSUMED)) {
+                pending
+            } else {
+                publish(steerPort.load(id))
+                null
+            }
+        }
+        val stored = steerPort.load(id) ?: return null
+        if (stored.phase != SteerPhase.CONSUMED) return null
+        val pending = stored.copy(phase = SteerPhase.PENDING, ordinal = SteerRowText.UNPLACED_ORDINAL)
+        return if (steerPort.transition(pending, SteerPhase.CONSUMED)) pending else null
+    }
+
+    private fun rolledBack(
+        pending: SteerRow,
+        id: SteerId,
+    ): RolledBackSteer {
+        val consumedOrdinal = consumed.firstOrNull { steer -> steer.id == id }?.transcriptOrdinal
+        consumed.removeAll { steer -> steer.id == id }
+        foldedAwaitingRetry += id
+        return RolledBackSteer(row = pending, consumedOrdinal = consumedOrdinal)
+    }
+
     suspend fun degradeIfPending(): DegradedSteerHandoff? {
         val current = slot ?: return null
         if (current.phase != SteerPhase.PENDING) return null
         val ready = degradeStoredSteer(steerPort, handoff, current) ?: return null
+        foldedAwaitingRetry.remove(current.id)
         publish(current.copy(phase = SteerPhase.DEGRADED_TO_NEXT_TURN))
         synchronized(handoffsLock) { handoffs += ready }
         return ready

@@ -63,6 +63,31 @@ class CloudTurnSteerFeedTest {
             assertEquals(1, harness.session.sessionSteerMessages().size)
         }
 
+    // ENC-1232: a folded steer whose provider call failed rolls back to pending,
+    // so the turn-end settle degrades it plain instead of losing it consumed.
+    @Test
+    fun `rolled back fold returns to pending and settle degrades plain once`() =
+        runTest {
+            val harness = harness()
+            val submitted = harness.session.submitSteer(verbatim) as SteerSubmitResult.Accepted
+            val feed = CloudTurnSteerFeed(harness.registry)
+
+            feed.consumeFolded(key, submitted.row.id.value)
+            assertNull(feed.peek(key))
+
+            assertTrue(feed.rollbackFolded(key, submitted.row.id.value))
+            assertEquals(verbatim, feed.peek(key)?.verbatim)
+            assertFalse(feed.rollbackFolded(key, submitted.row.id.value))
+
+            harness.session.cancel()
+
+            val saved = harness.messages.messages().filter { it.role == Role.USER }
+            assertEquals(1, saved.size)
+            assertEquals(verbatim, saved.single().content.text)
+            assertFalse(saved.single().content.text.contains(SteeringEnvelope.MARKER))
+            assertTrue(harness.session.sessionSteerMessages().isEmpty())
+        }
+
     @Test
     fun `steer still pending when the turn stops degrades to plain text`() =
         runTest {

@@ -137,6 +137,11 @@ internal class RustLoopAgentLoopHost(
         cloudTurnSteerFeed?.consumeFolded(key, steerId)
     }
 
+    override suspend fun onCloudSteerFoldFailed(steerId: String) {
+        val key = turnKey() ?: return
+        cloudTurnSteerFeed?.rollbackFolded(key, steerId)
+    }
+
     private fun turnKey(): ActiveChatTurnKey? {
         val chatId = options.chatId ?: return null
         val assistantMessageId = options.assistantMessageId ?: return null
