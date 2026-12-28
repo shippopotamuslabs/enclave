@@ -1,9 +1,9 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
-import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.application.port.inference.ConversationManagerPort
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.application.port.inference.OnDeviceConversationPort
+import com.browntowndev.enclave.application.port.inference.toActiveChatTurnKey
 import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.CompletedNativeToolTurn
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.CompletedNativeToolTurnsProvider
@@ -63,9 +63,8 @@ internal class LiteRtSteerSession(
 
     suspend fun peek(options: GenerationOptions): CloudSteerSubmit? {
         val steerFeed = feed ?: return null
-        val chatId = options.chatId ?: return null
-        val assistantMessageId = options.assistantMessageId ?: return null
-        return steerFeed.peek(ActiveChatTurnKey(chatId = chatId, assistantMessageId = assistantMessageId))
+        val key = options.toActiveChatTurnKey() ?: return null
+        return steerFeed.peek(key)
     }
 
     suspend fun cancel(conversation: OnDeviceConversationPort, options: GenerationOptions): Boolean {
@@ -157,10 +156,9 @@ internal class LiteRtSteerSession(
 
     private suspend fun consume(options: GenerationOptions, steerId: String): Boolean {
         val steerFeed = feed ?: return false
-        val chatId = options.chatId ?: return false
-        val assistantMessageId = options.assistantMessageId ?: return false
+        val key = options.toActiveChatTurnKey() ?: return false
         return steerFeed.consumeFolded(
-            key = ActiveChatTurnKey(chatId = chatId, assistantMessageId = assistantMessageId),
+            key = key,
             steerId = steerId,
         )
     }

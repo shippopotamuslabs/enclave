@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
-import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
+import com.browntowndev.enclave.application.port.inference.toActiveChatTurnKey
 import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
 import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.infrastructure.inference.llama.LlamaChatSessionManager
@@ -298,9 +298,8 @@ internal class LlamaSteerResumeRunner(
 
     private suspend fun peekPendingSteer(options: GenerationOptions): CloudSteerSubmit? {
         val feed = turnSteerFeed ?: return null
-        val chatId = options.chatId ?: return null
-        val assistantMessageId = options.assistantMessageId ?: return null
-        return feed.peek(ActiveChatTurnKey(chatId = chatId, assistantMessageId = assistantMessageId))
+        val key = options.toActiveChatTurnKey() ?: return null
+        return feed.peek(key)
     }
 
     private suspend fun commitKvContinuation(
@@ -385,10 +384,9 @@ internal class LlamaSteerResumeRunner(
         steerId: String,
     ): Boolean {
         val feed = turnSteerFeed ?: return false
-        val chatId = options.chatId ?: return false
-        val assistantMessageId = options.assistantMessageId ?: return false
+        val key = options.toActiveChatTurnKey() ?: return false
         return feed.consumeFolded(
-            key = ActiveChatTurnKey(chatId = chatId, assistantMessageId = assistantMessageId),
+            key = key,
             steerId = steerId,
         )
     }

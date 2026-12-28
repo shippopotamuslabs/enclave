@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
-import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
+import com.browntowndev.enclave.application.port.inference.toActiveChatTurnKey
 import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
 import com.browntowndev.enclave.application.usecase.chat.ToolSessionActivationRegistry
 import com.browntowndev.enclave.application.usecase.inference.AgentTurnTaintTracker
@@ -148,24 +148,18 @@ internal class RustLoopAgentLoopHost(
     }
 
     override suspend fun pendingCloudSteer(): CloudSteerSubmit? {
-        val key = turnKey() ?: return null
+        val key = options.toActiveChatTurnKey() ?: return null
         return cloudTurnSteerFeed?.peek(key)
     }
 
     override suspend fun onCloudSteerFolded(steerId: String) {
-        val key = turnKey() ?: return
+        val key = options.toActiveChatTurnKey() ?: return
         cloudTurnSteerFeed?.consumeFolded(key, steerId)
     }
 
     override suspend fun onCloudSteerFoldFailed(steerId: String) {
-        val key = turnKey() ?: return
+        val key = options.toActiveChatTurnKey() ?: return
         cloudTurnSteerFeed?.rollbackFolded(key, steerId)
-    }
-
-    private fun turnKey(): ActiveChatTurnKey? {
-        val chatId = options.chatId ?: return null
-        val assistantMessageId = options.assistantMessageId ?: return null
-        return ActiveChatTurnKey(chatId, assistantMessageId)
     }
 
     override suspend fun summarize(request: AgentSummaryRequest): AgentSummaryResult {
