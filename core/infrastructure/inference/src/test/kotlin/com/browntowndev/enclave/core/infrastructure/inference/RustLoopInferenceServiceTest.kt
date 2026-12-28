@@ -74,6 +74,8 @@ import com.browntowndev.enclave.domain.model.settings.CacConfig
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.util.JTokkitTokenCounter
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.ProducerScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
@@ -102,6 +104,8 @@ import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 
 class RustLoopInferenceServiceTest {
     private val logger = RecordingLogger()
+
+    private val boundaryMarker = "\u0000boundary"
 
     @Test
     fun `LTD-05 disclosure tool activates append_blocks for the next Rust backed model turn`() =
@@ -1337,6 +1341,90 @@ class RustLoopInferenceServiceTest {
             )
         }
 
+    // ENC-1239: a short steered slice enqueues every token on the buffered agent
+    // channel and emits its boundary before the collector forwards the tokens.
+    // The boundary must still land behind the whole slice and ahead of the
+    // resumed tokens on the inference channel.
+    @Test
+    fun sendPrompt_steeredSliceBoundaryStaysBehindSliceTokensWhenCollectorLags() =
+        runTest {
+            val sliceTokens = (1..40).map { "s$it " }
+            val resumedToken = "resumed"
+            val inner = SteerSliceInner(sliceTokens = sliceTokens, resumedToken = resumedToken)
+
+            val events = collectSteeredSliceEvents(inner)
+
+            val markers =
+                events.mapNotNull { event ->
+                    when (event) {
+                        is InferenceEvent.PartialResponse -> event.chunk
+                        is InferenceEvent.AnswerStreamBoundary -> boundaryMarker
+                        else -> null
+                    }
+                }
+            val boundaryIndex = markers.indexOf(boundaryMarker)
+            assertTrue(boundaryIndex > 0, "boundary missing from $events")
+            assertEquals(1, markers.count { it == boundaryMarker })
+            assertEquals(sliceTokens.joinToString(""), markers.subList(0, boundaryIndex).joinToString(""))
+            assertEquals(resumedToken, markers.subList(boundaryIndex + 1, markers.size).joinToString(""))
+            assertTrue(events.last() is InferenceEvent.Finished)
+        }
+
+    // ENC-1239 F1: the slice ends with a suffix the harness StreamBuffer holds
+    // back (unterminated "{" may start a JSON marker). The host must drain that
+    // held text ahead of the boundary; otherwise it flushes only at turn end
+    // and merges into the resumed segment.
+    @Test
+    fun sendPrompt_steeredSliceBoundaryStaysBehindHeldSanitizerText() =
+        runTest {
+            val inner = SteerSliceInner(sliceTokens = listOf("visible {"), resumedToken = "resumed")
+
+            val events = collectSteeredSliceEvents(inner)
+
+            val markers =
+                events.mapNotNull { event ->
+                    when (event) {
+                        is InferenceEvent.PartialResponse -> event.chunk
+                        is InferenceEvent.AnswerStreamBoundary -> boundaryMarker
+                        else -> null
+                    }
+                }
+            val boundaryIndex = markers.indexOf(boundaryMarker)
+            assertTrue(boundaryIndex > 0, "boundary missing from $events")
+            assertEquals(1, markers.count { it == boundaryMarker })
+            assertEquals("visible {", markers.subList(0, boundaryIndex).joinToString(""))
+            assertEquals("resumed", markers.subList(boundaryIndex + 1, markers.size).joinToString(""))
+            assertTrue(events.last() is InferenceEvent.Finished)
+        }
+
+    private suspend fun collectSteeredSliceEvents(inner: SteerSliceInner): List<InferenceEvent> {
+        val port =
+            CapturingAgentLoopPort { host ->
+                val turnChannel = channel
+                // Mirror RustAgentActionLoop: the turn runs off the collecting
+                // coroutine, so its sends land in the buffered channel first.
+                // The stream gate in front of this channel is agent-module
+                // internal; its F1 flush ordering is covered in that module.
+                val turn =
+                    async(Dispatchers.IO) {
+                        host.completeModelTurn(
+                            sessionMessages = emptyList(),
+                            systemPrompt = "system",
+                            allowToolCall = false,
+                            onTextToken = { turnChannel.send(AgentLoopEvent.TextToken(it)) },
+                            onThinkingToken = { turnChannel.send(AgentLoopEvent.ThinkingToken(it)) },
+                            onLifecycleEvent = {
+                                turnChannel.send(AgentLoopEvent.ModelTurnLifecycle(it))
+                            },
+                        )
+                    }
+                turn.await()
+                send(AgentLoopEvent.Finished)
+            }
+        val service = createService(agentLoopPort = port, inner = inner)
+        return service.sendPrompt("steer me").toList()
+    }
+
     @Test
     fun sendPrompt_sanitizesHarnessPayloadsBeforePartialResponseEmission() =
         runTest {
@@ -2398,6 +2486,48 @@ class RustLoopInferenceServiceTest {
                 capturedSessionContext = sessionContext
                 behavior(host)
             }
+    }
+
+    /** ENC-1239: streams a short slice, emits the steer boundary, then resumed tokens. */
+    private class SteerSliceInner(
+        private val sliceTokens: List<String>,
+        private val resumedToken: String,
+    ) : RustCompatibleInferenceService {
+        override fun sendPrompt(
+            prompt: String,
+            closeConversation: Boolean,
+        ): Flow<InferenceEvent> = flowOf(InferenceEvent.Finished(ModelType.THINKING))
+
+        override fun sendPrompt(
+            prompt: String,
+            options: GenerationOptions,
+            closeConversation: Boolean,
+        ): Flow<InferenceEvent> = flowOf(InferenceEvent.Finished(ModelType.THINKING))
+
+        override suspend fun setHistory(messages: List<ChatMessage>) {}
+
+        override suspend fun closeSession() {}
+
+        override suspend fun completeSingleTurn(
+            sessionMessages: List<AgentLoopMessage>,
+            systemPrompt: String,
+            contextSidecars: String?,
+            availableTools: List<ToolDefinition>,
+            allowToolCall: Boolean,
+            onTextToken: suspend (String) -> Unit,
+            onThinkingToken: suspend (String) -> Unit,
+            options: GenerationOptions,
+            onLifecycleEvent: suspend (InferenceEvent) -> Unit,
+        ): AgentModelTurnResult {
+            sliceTokens.forEach { onTextToken(it) }
+            onLifecycleEvent(InferenceEvent.AnswerStreamBoundary(ModelType.THINKING))
+            onTextToken(resumedToken)
+            return AgentModelTurnResult(
+                assistantText = (sliceTokens + resumedToken).joinToString(""),
+                toolCalls = emptyList(),
+                finishReason = AgentFinishReason.Stop,
+            )
+        }
     }
 
     private class RecordingRustCompatibleService(

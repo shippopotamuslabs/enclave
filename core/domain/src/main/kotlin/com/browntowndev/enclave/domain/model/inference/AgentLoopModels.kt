@@ -2,6 +2,7 @@ package com.browntowndev.enclave.domain.model.inference
 
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.chat.Role
+import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry
 
 /**
  * Configuration for a Rust-backed agent session (maps to `FfiAgentConfig` + capabilities + IO).
@@ -421,10 +422,46 @@ data class AgentSummaryResult(
 )
 
 /**
+ * Non-token lifecycle signal emitted from inside one model turn (ENC-1239).
+ * Drivers deliver these through the same channel as the token callbacks, so
+ * a buffered collector observes each signal after the tokens that preceded
+ * it — an answer-stream boundary split a stopped slice must not overtake
+ * that slice's tokens.
+ */
+sealed interface AgentModelTurnLifecycleEvent {
+    data class EngineLoading(
+        val modelType: ModelType,
+    ) : AgentModelTurnLifecycleEvent
+
+    data class Processing(
+        val modelType: ModelType,
+    ) : AgentModelTurnLifecycleEvent
+
+    data class AnswerStreamBoundary(
+        val modelType: ModelType,
+    ) : AgentModelTurnLifecycleEvent
+
+    data class TelemetryCaptured(
+        val telemetry: TurnTelemetry,
+        val modelType: ModelType,
+    ) : AgentModelTurnLifecycleEvent
+}
+
+/**
  * Host-side hooks for model, tool, and optional summary tiers.
  * Implementations must not block the Android main thread.
  */
 interface AgentLoopHostCallbacks {
+    /**
+     * Complete one model turn, streaming tokens through [onTextToken] and
+     * [onThinkingToken].
+     *
+     * ENC-1239 hazard: [onLifecycleEvent] defaults to a no-op for
+     * compatibility with direct/unit-test callers. Omitting it silently
+     * drops mid-turn lifecycle signals — notably AnswerStreamBoundary and
+     * host TelemetryCaptured. Production drivers must wire it onto the same
+     * channel as the token callbacks, in emission order.
+     */
     // ENC-943 (LongParameterList, 9 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
     @Suppress("LongParameterList")
     suspend fun completeModelTurn(
@@ -437,6 +474,8 @@ interface AgentLoopHostCallbacks {
         transcriptRevision: Long = 0L,
         onTextToken: suspend (String) -> Unit = {},
         onThinkingToken: suspend (String) -> Unit = {},
+        // ENC-1239: emit through the same channel as the token callbacks above.
+        onLifecycleEvent: suspend (AgentModelTurnLifecycleEvent) -> Unit = {},
     ): AgentModelTurnResult
 
     suspend fun executeTools(calls: List<AgentToolCall>): List<AgentToolResult>

@@ -10,6 +10,7 @@ import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.inference.AgentLoopHostCallbacks
 import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
 import com.browntowndev.enclave.domain.model.inference.CloudSteerSubmit
+import com.browntowndev.enclave.domain.model.inference.AgentModelTurnLifecycleEvent
 import com.browntowndev.enclave.domain.model.inference.AgentModelTurnResult
 import com.browntowndev.enclave.domain.model.inference.AgentSummaryRequest
 import com.browntowndev.enclave.domain.model.inference.AgentSummaryResult
@@ -62,6 +63,7 @@ internal class RustLoopAgentLoopHost(
         transcriptRevision: Long,
         onTextToken: suspend (String) -> Unit,
         onThinkingToken: suspend (String) -> Unit,
+        onLifecycleEvent: suspend (AgentModelTurnLifecycleEvent) -> Unit,
     ): AgentModelTurnResult {
         // Reset on this producer coroutine, which owns every buffer
         // append. The collector coroutine lags the producer, so
@@ -93,7 +95,25 @@ internal class RustLoopAgentLoopHost(
                     },
                     onThinkingToken = onThinkingToken,
                     options = turnOptions,
-                    onLifecycleEvent = sendEvent,
+                    // ENC-1239: mapped lifecycle signals ride the caller's token
+                    // channel in emission order (RustLoopLifecycleEventMapper),
+                    // never the direct inference send. F1: drain sanitizer-held
+                    // text first, so no signal enqueues ahead of slice text the
+                    // buffer is still holding (it would otherwise flush only in
+                    // the finally below, after the boundary). Direct-routed
+                    // variants keep the legacy send.
+                    onLifecycleEvent = { event ->
+                        when (val route = RustLoopLifecycleEventMapper.map(event)) {
+                            is RustLoopLifecycleEventMapper.Route.Mapped -> {
+                                val heldText = harnessOutputBuffer.flush()
+                                if (heldText.isNotEmpty()) {
+                                    onTextToken(heldText)
+                                }
+                                onLifecycleEvent(route.event)
+                            }
+                            RustLoopLifecycleEventMapper.Route.Direct -> sendEvent(event)
+                        }
+                    },
                 )
             } finally {
                 val trailingHarnessText = harnessOutputBuffer.flush()
@@ -104,7 +124,7 @@ internal class RustLoopAgentLoopHost(
             }
         onProviderTranscript(transcriptBuilder.buildProviderTranscript(sessionMessages, result))
         result.telemetry?.let { telemetry ->
-            sendEvent(InferenceEvent.TelemetryCaptured(telemetry, modelType))
+            onLifecycleEvent(AgentModelTurnLifecycleEvent.TelemetryCaptured(telemetry, modelType))
         }
         telemetrySequenceIndex.incrementAndGet()
         return result

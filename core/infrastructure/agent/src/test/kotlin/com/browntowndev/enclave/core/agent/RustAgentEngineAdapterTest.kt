@@ -9,6 +9,7 @@ import com.browntowndev.enclave.domain.model.inference.AgentLoopConfig
 import com.browntowndev.enclave.domain.model.inference.AgentLoopHostCallbacks
 import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
 import com.browntowndev.enclave.domain.model.inference.AgentLoopSessionIoParams
+import com.browntowndev.enclave.domain.model.inference.AgentModelTurnLifecycleEvent
 import com.browntowndev.enclave.domain.model.inference.AgentModelTurnResult
 import com.browntowndev.enclave.domain.model.inference.AgentRawToolCall
 import com.browntowndev.enclave.domain.model.inference.AgentSummaryRequest
@@ -50,6 +51,7 @@ class RustAgentEngineAdapterTest {
                                     transcriptRevision: Long,
                                     onTextToken: suspend (String) -> Unit,
                                     onThinkingToken: suspend (String) -> Unit,
+                                    onLifecycleEvent: suspend (AgentModelTurnLifecycleEvent) -> Unit,
                                 ): AgentModelTurnResult {
                                     onTextToken("hi")
                                     return AgentModelTurnResult(
@@ -89,6 +91,7 @@ class RustAgentEngineAdapterTest {
                                     transcriptRevision: Long,
                                     onTextToken: suspend (String) -> Unit,
                                     onThinkingToken: suspend (String) -> Unit,
+                                    onLifecycleEvent: suspend (AgentModelTurnLifecycleEvent) -> Unit,
                                 ): AgentModelTurnResult {
                                     turn += 1
                                     return if (turn == 1) {
@@ -149,6 +152,7 @@ class RustAgentEngineAdapterTest {
                                     transcriptRevision: Long,
                                     onTextToken: suspend (String) -> Unit,
                                     onThinkingToken: suspend (String) -> Unit,
+                                    onLifecycleEvent: suspend (AgentModelTurnLifecycleEvent) -> Unit,
                                 ): AgentModelTurnResult =
                                     AgentModelTurnResult(
                                         assistantText = "done",

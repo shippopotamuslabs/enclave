@@ -88,6 +88,40 @@ class ModelTurnStreamGateTest {
             assertEquals(listOf("tail text"), emitted, "FAAL-SG-04 emitted trailingFlush")
         }
 
+    // ENC-1239 F1: flushing held plain text rolls the gate; the finished
+    // gate's buffer stays part of bufferedText() for engine ingest.
+    @Test
+    fun flushHeldText_emitsHeldPlainTextAndRollsGate() =
+        runTest {
+            val gate = ModelTurnStreamGate(FakeToolStreamGatePort(), allowToolCall = true)
+            val emitted = mutableListOf<String>()
+
+            gate.onProviderTextChunk("slice") { emitted.add(it) }
+            gate.flushHeldText { emitted.add(it) }
+            gate.onProviderTextChunk("resumed") { emitted.add(it) }
+
+            assertEquals("sliceresumed", gate.bufferedText())
+            gate.finish(hasNativeToolCalls = false) { emitted.add(it) }
+            assertEquals(listOf("slice", "resumed"), emitted)
+        }
+
+    // ENC-1239 F1: held tool markup must stay suppressed on flush, never leak
+    // as visible text ahead of a lifecycle signal.
+    @Test
+    fun flushHeldText_suppressesHeldToolMarkup() =
+        runTest {
+            val gate = ModelTurnStreamGate(FakeToolStreamGatePort(), allowToolCall = true)
+            val emitted = mutableListOf<String>()
+            val envelope =
+                """<tool_call>{"name":"web_search","arguments":{"query":"kotlin"}}</tool_call>"""
+
+            gate.onProviderTextChunk(envelope) { emitted.add(it) }
+            gate.flushHeldText { emitted.add(it) }
+
+            assertEquals(listOf<String>(), emitted)
+            assertEquals(envelope, gate.bufferedText(), "buffered envelope preserved for engine ingest")
+        }
+
     private class PreambleToolStreamGatePort(
         private val pushResult: ToolStreamGatePushResult,
         private val finishResult: ToolStreamGateFinish,

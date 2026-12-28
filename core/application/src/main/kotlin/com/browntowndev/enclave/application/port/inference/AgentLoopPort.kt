@@ -6,6 +6,7 @@ import com.browntowndev.enclave.domain.model.inference.AgentContextReference
 import com.browntowndev.enclave.domain.model.inference.AgentLoopConfig
 import com.browntowndev.enclave.domain.model.inference.AgentLoopHostCallbacks
 import com.browntowndev.enclave.domain.model.inference.AgentLoopSessionContext
+import com.browntowndev.enclave.domain.model.inference.AgentModelTurnLifecycleEvent
 import com.browntowndev.enclave.domain.model.inference.AgentToolCall
 import kotlinx.coroutines.flow.Flow
 
@@ -62,6 +63,11 @@ sealed interface AgentLoopEvent {
 
     data class ThinkingToken(
         val text: String,
+    ) : AgentLoopEvent
+
+    /** Non-token lifecycle signal from inside one model turn (ENC-1239), in token order. */
+    data class ModelTurnLifecycle(
+        val event: AgentModelTurnLifecycleEvent,
     ) : AgentLoopEvent
 
     /** One ExecuteTools batch is about to execute, in engine order. */
