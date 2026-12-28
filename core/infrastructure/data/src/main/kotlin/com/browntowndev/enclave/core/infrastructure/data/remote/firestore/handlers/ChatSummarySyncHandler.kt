@@ -6,6 +6,7 @@ import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutco
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.*
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.mappers.*
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.chat.*
 import com.browntowndev.enclave.domain.model.config.*
 import com.browntowndev.enclave.domain.model.inference.*
@@ -90,7 +91,7 @@ internal class ChatSummarySyncHandler(
                 }
             ctx.daos.chatSummaryDao.insertOrUpdateSummary(merged)
         } else {
-            ctx.loggingPort.debug(
+            DebugLog.d(
                 FirestoreSyncContext.TAG,
                 "ChatSummary ${entity.chatId.value} local is newer or same age, skipping remote update",
             )

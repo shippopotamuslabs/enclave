@@ -2,7 +2,7 @@
 
 package com.browntowndev.enclave.core.infrastructure.data.remote.telemetry
 
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.withRecordingDebugLog
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import io.mockk.every
@@ -18,52 +18,53 @@ class FirebaseIdTokenCacheTest {
     @Test
     fun `refresh preserves existing cached token and warns when provider returns null`() =
         runTest {
-            var nextToken: String? = "token-1"
-            val loggingPort = FakeLoggingPort()
-            val cache = FirebaseIdTokenCache(FirebaseIdTokenProvider { nextToken }, loggingPort)
+            withRecordingDebugLog { logging ->
+                var nextToken: String? = "token-1"
+                val cache = FirebaseIdTokenCache(FirebaseIdTokenProvider { nextToken })
 
-            cache.refresh()
-            assertEquals("token-1", cache.cachedToken())
+                cache.refresh()
+                assertEquals("token-1", cache.cachedToken())
 
-            nextToken = null
-            cache.refresh()
+                nextToken = null
+                cache.refresh()
 
-            assertEquals("token-1", cache.cachedToken())
-            assertTrue(loggingPort.warningCalls.any { it.second.contains("returned null") })
+                assertEquals("token-1", cache.cachedToken())
+                assertTrue(logging.warningCalls.any { it.second.contains("returned null") })
+            }
         }
 
     @Test
     fun `IdTokenListener clears cached token on sign-out and warns`() =
         runTest {
-            val loggingPort = FakeLoggingPort()
-            val listenerSlot = slot<FirebaseAuth.IdTokenListener>()
-            val firebaseAuth = mockk<FirebaseAuth>(relaxed = true)
-            every { firebaseAuth.currentUser } returns null
-            every { firebaseAuth.addIdTokenListener(capture(listenerSlot)) } returns Unit
+            withRecordingDebugLog { logging ->
+                val listenerSlot = slot<FirebaseAuth.IdTokenListener>()
+                val firebaseAuth = mockk<FirebaseAuth>(relaxed = true)
+                every { firebaseAuth.currentUser } returns null
+                every { firebaseAuth.addIdTokenListener(capture(listenerSlot)) } returns Unit
 
-            val cache = FirebaseIdTokenCache(FirebaseIdTokenProvider { "token-1" }, loggingPort)
-            cache.refresh()
-            assertEquals("token-1", cache.cachedToken())
+                val cache = FirebaseIdTokenCache(FirebaseIdTokenProvider { "token-1" })
+                cache.refresh()
+                assertEquals("token-1", cache.cachedToken())
 
-            cache.start(firebaseAuth)
-            listenerSlot.captured.onIdTokenChanged(firebaseAuth)
+                cache.start(firebaseAuth)
+                listenerSlot.captured.onIdTokenChanged(firebaseAuth)
 
-            assertNull(cache.cachedToken())
-            assertTrue(loggingPort.warningCalls.any { it.second.contains("signed out") })
+                assertNull(cache.cachedToken())
+                assertTrue(logging.warningCalls.any { it.second.contains("signed out") })
+            }
         }
 
     @Test
     fun `IdTokenListener triggers refresh on token rotation`() =
         runTest {
             var token = "token-1"
-            val loggingPort = FakeLoggingPort()
             val listenerSlot = slot<FirebaseAuth.IdTokenListener>()
             val firebaseAuth = mockk<FirebaseAuth>(relaxed = true)
             val user = mockk<FirebaseUser>(relaxed = true)
             every { firebaseAuth.currentUser } returns user
             every { firebaseAuth.addIdTokenListener(capture(listenerSlot)) } returns Unit
 
-            val cache = FirebaseIdTokenCache(FirebaseIdTokenProvider { token }, loggingPort)
+            val cache = FirebaseIdTokenCache(FirebaseIdTokenProvider { token })
             cache.start(firebaseAuth)
 
             token = "token-2"

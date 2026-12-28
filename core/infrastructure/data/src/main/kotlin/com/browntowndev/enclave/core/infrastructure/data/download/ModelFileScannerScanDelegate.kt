@@ -1,5 +1,5 @@
 package com.browntowndev.enclave.core.infrastructure.data.download
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.config.LocalModelArtifact
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.UtilityType
@@ -14,7 +14,6 @@ import com.browntowndev.enclave.domain.model.download.QnnPackUtilityLookup
 import java.io.File
 
 internal class ModelFileScannerScanDelegate(
-    private val logger: LoggingPort,
     private val delegate: ModelFileScannerDelegate,
 ) {
     internal data class ArtifactScanResult(
@@ -66,12 +65,12 @@ internal class ModelFileScannerScanDelegate(
                 }.getOrDefault(false)
             }
         if (classified.localZipReady) {
-            logger.debug(
+            DebugLog.d(
                 MODEL_FILE_SCANNER_TAG,
                 "QNN pack zip ${expectedAsset.metadata.localFileName} is present and SHA-verified for local extraction",
             )
         } else if (!artifactsPresent && zipOutcome.isCompleteArtifact && classified.invalid) {
-            logger.warning(
+            DebugLog.w(
                 MODEL_FILE_SCANNER_TAG,
                 "QNN pack zip ${expectedAsset.metadata.localFileName} failed SHA-256 verification; marking invalid for re-download.",
             )
@@ -126,11 +125,11 @@ internal class ModelFileScannerScanDelegate(
                     tempLength = tempLength,
                 )
             fileExists && file.length() == artifact.sizeInBytes -> {
-                logger.debug(MODEL_FILE_SCANNER_TAG, "Model artifact $filename is valid (size matches)")
+                DebugLog.d(MODEL_FILE_SCANNER_TAG, "Model artifact $filename is valid (size matches)")
                 ArtifactScanResult()
             }
             fileExists -> {
-                logger.warning(
+                DebugLog.w(
                     MODEL_FILE_SCANNER_TAG,
                     "Model artifact $filename has size mismatch! " +
                         "Expected: ${artifact.sizeInBytes}, Actual: ${file.length()}. Will re-download.",
@@ -165,10 +164,10 @@ internal class ModelFileScannerScanDelegate(
                     resumeOffset = resumeOffset,
                 )
         return if (isValidPartial) {
-            logger.debug(MODEL_FILE_SCANNER_TAG, "Model artifact $filename has valid partial download")
+            DebugLog.d(MODEL_FILE_SCANNER_TAG, "Model artifact $filename has valid partial download")
             ArtifactScanResult(partialBytes = resumeOffset)
         } else {
-            logger.warning(MODEL_FILE_SCANNER_TAG, "Model artifact $filename has invalid/stale partial download. Deleting.")
+            DebugLog.w(MODEL_FILE_SCANNER_TAG, "Model artifact $filename has invalid/stale partial download. Deleting.")
             tempFile.delete()
             metaFile.delete()
             ArtifactScanResult(missing = true)
@@ -181,7 +180,7 @@ internal class ModelFileScannerScanDelegate(
         filename: String,
         tempExists: Boolean,
     ): ArtifactScanResult {
-        logger.debug(MODEL_FILE_SCANNER_TAG, "Model artifact $filename is missing")
+        DebugLog.d(MODEL_FILE_SCANNER_TAG, "Model artifact $filename is missing")
         if (tempExists) {
             tempFile.delete()
         }
@@ -209,7 +208,7 @@ internal class ModelFileScannerScanDelegate(
             if (!legacyFile.exists()) {
                 return@forEach
             }
-            logger.info(MODEL_FILE_SCANNER_TAG, "Removing orphaned legacy collision file: $legacyFileName")
+            DebugLog.i(MODEL_FILE_SCANNER_TAG, "Removing orphaned legacy collision file: $legacyFileName")
             legacyFile.delete()
             delegate.getSafeFile(modelsDir, "${legacyFileName}${ModelConfig.TEMP_EXTENSION}").delete()
             delegate.getSafeFile(modelsDir, "${legacyFileName}${ModelConfig.TEMP_META_EXTENSION}").delete()

@@ -5,7 +5,7 @@ import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.core.infrastructure.data.remote.EntitySyncAdapter
 import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.NoOpTelemetry
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
@@ -22,7 +22,6 @@ internal open class FirestoreSyncEntityReconciler(
     private val adapterLookup: Map<String, EntitySyncAdapter<*>>,
     private val localStore: FirestoreSyncLocalStore,
     private val pendingSyncLookup: FirestoreSyncPendingSyncLookup,
-    private val loggingPort: LoggingPort,
     private val telemetry: Telemetry = NoOpTelemetry,
 ) {
     // ENC-1288 (LongParameterList, 7 params): secondary constructor mirroring primary sync collaborator dependencies.
@@ -33,7 +32,6 @@ internal open class FirestoreSyncEntityReconciler(
         adapterLookup: Map<String, EntitySyncAdapter<*>>,
         localStore: FirestoreSyncLocalStore,
         pendingSyncLookup: FirestoreSyncPendingSyncLookup,
-        loggingPort: LoggingPort,
         telemetry: Telemetry = NoOpTelemetry,
     ) : this(
         firestoreProvider = { firestore },
@@ -41,7 +39,6 @@ internal open class FirestoreSyncEntityReconciler(
         adapterLookup = adapterLookup,
         localStore = localStore,
         pendingSyncLookup = pendingSyncLookup,
-        loggingPort = loggingPort,
         telemetry = telemetry,
     )
 
@@ -63,7 +60,7 @@ internal open class FirestoreSyncEntityReconciler(
             upsertsSkipped += outcome.skipped
         }
         val tombstonesApplied = tombstoneSweep(userId)
-        loggingPort.warning(
+        DebugLog.w(
             FirestoreSyncContext.TAG,
             "Entity-source reconciliation for uid=$userId upserts=$upsertsApplied " +
                 "skipped=$upsertsSkipped tombstones=$tombstonesApplied",
@@ -119,7 +116,7 @@ internal open class FirestoreSyncEntityReconciler(
                     is UpsertLocalOutcome.DecodeFailed,
                     -> {
                         skipped += 1
-                        loggingPort.reportUpsertOutcome(
+                        reportUpsertOutcome(
                             collectionPath = collectionPath,
                             entityId = document.id,
                             phase = "reconciliation",
@@ -132,7 +129,7 @@ internal open class FirestoreSyncEntityReconciler(
                 throw e
             } catch (e: SQLiteConstraintException) {
                 skipped += 1
-                loggingPort.warning(
+                DebugLog.w(
                     FirestoreSyncContext.TAG,
                     "Skipping $collectionPath doc ${document.id} during reconciliation: ${e.message}",
                     e,
@@ -163,7 +160,7 @@ internal open class FirestoreSyncEntityReconciler(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: SQLiteConstraintException) {
-                    loggingPort.warning(
+                    DebugLog.w(
                         FirestoreSyncContext.TAG,
                         "Skipping tombstone delete of $collectionPath doc $localId: ${e.message}",
                         e,

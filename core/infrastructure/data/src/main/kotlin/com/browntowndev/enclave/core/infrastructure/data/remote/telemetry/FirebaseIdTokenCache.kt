@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.telemetry
 
-import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
-import com.browntowndev.enclave.core.logging.LocalLoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.CancellationException
@@ -23,7 +22,6 @@ import javax.inject.Singleton
 @Singleton
 class FirebaseIdTokenCache(
     private val idTokenProvider: FirebaseIdTokenProvider,
-    @InternalTelemetryLogging private val loggingPort: LocalLoggingPort,
 ) {
     @Volatile
     private var cached: String? = null
@@ -44,12 +42,12 @@ class FirebaseIdTokenCache(
             if (token != null) {
                 cached = token
             } else {
-                loggingPort.warning(TAG, "Firebase ID token refresh returned null (keeping existing cached token)")
+                DebugLog.w(TAG, "Firebase ID token refresh returned null (keeping existing cached token)")
             }
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            loggingPort.warning(
+            DebugLog.w(
                 TAG,
                 "Failed to refresh Firebase ID token: ${TelemetryPiiScrubber.scrub(error.message).orEmpty()}",
             )
@@ -67,7 +65,7 @@ class FirebaseIdTokenCache(
             FirebaseAuth.IdTokenListener { auth ->
                 if (auth.currentUser == null) {
                     cached = null
-                    loggingPort.warning(TAG, "Firebase auth cleared cached ID token (signed out)")
+                    DebugLog.w(TAG, "Firebase auth cleared cached ID token (signed out)")
                 } else {
                     scope.launch { refresh() }
                 }

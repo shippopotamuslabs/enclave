@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.download
 
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.download.DownloadProgressUpdate
 import com.browntowndev.enclave.domain.model.download.FileProgress
 import com.browntowndev.enclave.domain.model.download.FileStatus
@@ -14,24 +14,20 @@ class WorkProgressParser
     constructor(
         private val sessionManager: DownloadSessionState,
         private val clock: Clock,
-        private val logger: LoggingPort,
-    ) {
+        ) {
         private val runningDelegate =
             WorkProgressParserRunningDelegate(
-                logger = logger,
                 parseFileProgress = { data -> parseFileProgress(data) },
             )
         private val succeededDelegate =
             WorkProgressParserSucceededDelegate(
                 sessionManager = sessionManager,
                 clock = clock,
-                logger = logger,
                 runningDelegate = runningDelegate,
             )
         private val delegate =
             WorkProgressParserDelegate(
                 sessionManager = sessionManager,
-                logger = logger,
                 succeededDelegate = succeededDelegate,
                 runningDelegate = runningDelegate,
             )
@@ -69,7 +65,7 @@ class WorkProgressParser
                     // BLOCKED = chain prerequisite not satisfied (always the finalizer waiting on the
                     // downloader, never a network-constraint issue). Return null so the UI preserves
                     // its current DOWNLOADING state instead of flipping to "Waiting for Wi-Fi".
-                    logger.debug(WORK_PROGRESS_PARSER_TAG, "BLOCKED state (chain dependency) — preserving current UI state")
+                    DebugLog.d(WORK_PROGRESS_PARSER_TAG, "BLOCKED state (chain dependency) — preserving current UI state")
                     null
                 }
                 ObservedDownloadState.CANCELLED -> delegate.parseCancelled(workInfo)
@@ -81,7 +77,7 @@ class WorkProgressParser
             val parts = data.split("|")
             // Check for at least 6 parts (0-5 indices) since we need sha256 at index 5
             if (parts.size < 6) {
-                logger.warning(
+                DebugLog.w(
                     WORK_PROGRESS_PARSER_TAG,
                     "[PARSE_ERROR] parseFileProgress: Not enough parts (need 6, got ${parts.size}): $data",
                 )
@@ -108,7 +104,7 @@ class WorkProgressParser
                     speedMBs = speedMBs,
                 )
             } catch (e: Exception) {
-                logger.warning(WORK_PROGRESS_PARSER_TAG, "Failed to parse file progress: $data", e)
+                DebugLog.w(WORK_PROGRESS_PARSER_TAG, "Failed to parse file progress: $data", e)
                 null
             }
         }

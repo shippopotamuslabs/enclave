@@ -38,6 +38,7 @@ import com.browntowndev.enclave.core.infrastructure.data.sync.EmbeddingRegenerat
 import com.browntowndev.enclave.core.infrastructure.data.sync.SearchToolSettingsSyncQueue
 import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
 import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.chat.Chat
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.security.VaultMetadata
@@ -109,7 +110,6 @@ class FirestoreDataSource
             FirestoreSyncHydrationRecovery(
                 chatDao = syncContext.daos.chatDao,
                 syncStateStore = syncStateStore,
-                loggingPort = syncContext.loggingPort,
             )
 
         override fun startListening() {
@@ -221,7 +221,7 @@ class FirestoreDataSource
                     applied += appliedEvent.appliedCount
                     newLast = maxOf(newLast, appliedEvent.lastAppliedSequence)
                 }
-                syncContext.loggingPort.debug(
+                DebugLog.d(
                     FirestoreSyncContext.TAG,
                     "syncRemoteChangesFromCloud: replay from sequence > $lastApplied, " +
                         "fetched=${page.size}, applied=$applied, lastApplied=$newLast",
@@ -356,7 +356,6 @@ class FirestoreSyncDependenciesFacade
         private val studioSyncDaos: StudioSyncDaos,
         private val apiKeyManager: ApiKeyManager,
         private val cryptoManager: CryptoManagerPort,
-        private val loggingPort: LoggingPort,
         private val emitter: SyncExpectedFailureEmitter,
         private val userIdProvider: () -> String?,
         private val embeddingCoordinator: EmbeddingRegenerationCoordinator,
@@ -402,7 +401,6 @@ class FirestoreSyncDependenciesFacade
             val studioSyncDaos: StudioSyncDaos,
             val localEncryption: LocalDataEncryptionService,
             val cryptoManager: CryptoManagerPort,
-            val loggingPort: LoggingPort,
             val telemetry: Telemetry,
             val emitter: SyncExpectedFailureEmitter,
             val apiKeyManager: ApiKeyManager,
@@ -425,7 +423,6 @@ class FirestoreSyncDependenciesFacade
             studioSyncDaos: StudioSyncDaos,
             apiKeyManager: ApiKeyManager,
             cryptoManager: CryptoManagerPort,
-            loggingPort: LoggingPort,
             userIdProvider: () -> String?,
             embeddingCoordinator: EmbeddingRegenerationCoordinator,
             localEncryption: LocalDataEncryptionService,
@@ -445,7 +442,6 @@ class FirestoreSyncDependenciesFacade
             studioSyncDaos = studioSyncDaos,
             apiKeyManager = apiKeyManager,
             cryptoManager = cryptoManager,
-            loggingPort = loggingPort,
             userIdProvider = userIdProvider,
             embeddingCoordinator = embeddingCoordinator,
             localEncryption = localEncryption,
@@ -470,7 +466,6 @@ class FirestoreSyncDependenciesFacade
             studioSyncDaos: StudioSyncDaos,
             apiKeyManager: ApiKeyManager,
             cryptoManager: CryptoManagerPort,
-            loggingPort: LoggingPort,
             userIdProvider: () -> String?,
             embeddingCoordinator: EmbeddingRegenerationCoordinator,
             localEncryption: LocalDataEncryptionService,
@@ -494,17 +489,16 @@ class FirestoreSyncDependenciesFacade
             studioSyncDaos = studioSyncDaos,
             apiKeyManager = apiKeyManager,
             cryptoManager = cryptoManager,
-            loggingPort = loggingPort,
             emitter = emitter,
             userIdProvider = userIdProvider,
             embeddingCoordinator = embeddingCoordinator,
             localEncryption = localEncryption,
-            sensitiveSelfHealer = SensitivePersistenceSelfHealer(localEncryption, loggingPort),
+            sensitiveSelfHealer = SensitivePersistenceSelfHealer(localEncryption, debugLogPort),
             purgeInProgress = AtomicBoolean(false),
             searchToolSettingsSyncQueue = searchToolSettingsSyncQueue,
             settingsRepository = settingsRepository,
             syncEventFeedClient =
-                buildProductionFeedClient(firestoreProvider, externalScope, loggingPort, emitter),
+                buildProductionFeedClient(firestoreProvider, externalScope, emitter),
             productionParams =
                 ProductionSyncParams(
                     firestoreProvider = firestoreProvider,
@@ -514,7 +508,6 @@ class FirestoreSyncDependenciesFacade
                     studioSyncDaos = studioSyncDaos,
                     localEncryption = localEncryption,
                     cryptoManager = cryptoManager,
-                    loggingPort = loggingPort,
                     telemetry = telemetry,
                     emitter = emitter,
                     apiKeyManager = apiKeyManager,
@@ -546,7 +539,6 @@ class FirestoreSyncDependenciesFacade
                         sensitiveSelfHealer,
                     ),
                 cryptoManager = cryptoManager,
-                loggingPort = loggingPort,
                 emitter = emitter,
                 apiKeyManager = apiKeyManager,
                 embeddingCoordinator = embeddingCoordinator,
@@ -560,7 +552,6 @@ class FirestoreSyncDependenciesFacade
             private fun buildProductionFeedClient(
                 firestoreProvider: () -> FirebaseFirestore,
                 externalScope: CoroutineScope,
-                loggingPort: LoggingPort,
                 emitter: SyncExpectedFailureEmitter,
             ): FirestoreSyncEventFeedClient =
                 FirestoreSyncEventFeedClient(
@@ -569,7 +560,6 @@ class FirestoreSyncDependenciesFacade
                             .FirestoreBackedSyncEventQueryGateway(
                                 firestoreProvider = firestoreProvider,
                                 externalScope = externalScope,
-                                loggingPort = loggingPort,
                                 emitter = emitter,
                             ),
                 )
@@ -584,7 +574,6 @@ class FirestoreSyncDependenciesFacade
                     sourceDocuments = sourceDocStore,
                     localStore = localStore,
                     stateStore = params.stateStore,
-                    loggingPort = syncContext.loggingPort,
                     telemetry = params.telemetry,
                 )
             }
@@ -600,10 +589,9 @@ class FirestoreSyncDependenciesFacade
                     )
                 return FirestoreSyncFeedIntegrityRecovery(
                     metaClient = FirestoreSyncFeedMetaClient(params.firestoreProvider),
-                    callableClient = FirestoreSyncFeedCallableClient(params.firebaseFunctions, params.loggingPort),
+                    callableClient = FirestoreSyncFeedCallableClient(params.firebaseFunctions),
                     entityReconciler = entityReconciler,
                     syncStateStore = params.stateStore,
-                    loggingPort = params.loggingPort,
                 )
             }
 
@@ -626,7 +614,6 @@ class FirestoreSyncDependenciesFacade
                         pendingSyncLookup =
                             com.browntowndev.enclave.core.infrastructure.data.remote.firestore
                                 .FirestoreSyncPendingSyncLookup(params.database),
-                        loggingPort = params.loggingPort,
                         telemetry = params.telemetry,
                     )
                 return localStore to entityReconciler
@@ -644,7 +631,7 @@ class FirestoreSyncDependenciesFacade
                 FirestoreSensitiveFieldRepairer,
                 Map<String, EntitySyncAdapter<*>>,
             > {
-                val healer = SensitivePersistenceSelfHealer(params.localEncryption, params.loggingPort)
+                val healer = SensitivePersistenceSelfHealer(params.localEncryption, debugLogPort)
                 val repairer =
                     FirestoreSensitiveFieldRepairer(
                         StaticSensitiveFieldCatalog(),
@@ -658,7 +645,6 @@ class FirestoreSyncDependenciesFacade
                         sensitiveSelfHealer = healer,
                         firestoreSensitiveFieldRepairer = repairer,
                         cryptoManager = params.cryptoManager,
-                        loggingPort = params.loggingPort,
                         emitter = params.emitter,
                         apiKeyManager = params.apiKeyManager,
                         embeddingCoordinator = params.embeddingCoordinator,
@@ -685,7 +671,6 @@ class FirestoreSyncDependenciesFacade
                     adapterLookup = adapterLookup,
                     repairer = repairer,
                     embeddingCoordinator = params.embeddingCoordinator,
-                    loggingPort = params.loggingPort,
                     stateStore = params.stateStore,
                     cache = params.cache,
                     mediaDownloadTrigger = params.mediaDownloadTrigger,
@@ -700,7 +685,6 @@ class FirestoreSyncDependenciesFacade
                 adapterLookup: Map<String, EntitySyncAdapter<*>>,
                 repairer: FirestoreSensitiveFieldRepairer,
                 embeddingCoordinator: EmbeddingRegenerationCoordinator,
-                loggingPort: LoggingPort,
                 stateStore: FirestoreSyncStateStore,
                 cache: com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncDocumentCache,
                 mediaDownloadTrigger: () -> Unit,
@@ -713,7 +697,6 @@ class FirestoreSyncDependenciesFacade
                         adapterLookup = adapterLookup,
                         repairer = repairer,
                         embeddingCoordinator = embeddingCoordinator,
-                        loggingPort = loggingPort,
                         syncStateStore = stateStore,
                         pendingSyncLookup =
                             com.browntowndev.enclave.core.infrastructure.data.remote.firestore
@@ -730,7 +713,6 @@ class FirestoreSyncDependenciesFacade
                 studioSyncDaos: StudioSyncDaos,
                 apiKeyManager: ApiKeyManager,
                 cryptoManager: CryptoManagerPort,
-                loggingPort: LoggingPort,
                 emitter: SyncExpectedFailureEmitter,
                 userIdProvider: () -> String?,
                 embeddingCoordinator: EmbeddingRegenerationCoordinator,
@@ -755,7 +737,6 @@ class FirestoreSyncDependenciesFacade
                     studioSyncDaos = studioSyncDaos,
                     apiKeyManager = apiKeyManager,
                     cryptoManager = cryptoManager,
-                    loggingPort = loggingPort,
                     emitter = emitter,
                     userIdProvider = userIdProvider,
                     embeddingCoordinator = embeddingCoordinator,
@@ -774,6 +755,42 @@ class FirestoreSyncDependenciesFacade
 
             private const val DELETE_USER_ACCOUNT_CALLABLE = "deleteUserAccount"
         }
+    }
+
+/**
+ * Interim DebugLog-backed [LoggingPort] for the manually built
+ * [SensitivePersistenceSelfHealer] instances in this file: the healer
+ * (security package) still takes a LoggingPort until its own migration
+ * stage, so its repair/decrypt logs keep flowing to local Logcat.
+ */
+private val debugLogPort: LoggingPort =
+    object : LoggingPort {
+        override fun debug(
+            tag: String,
+            message: String,
+        ) = DebugLog.d(tag, message)
+
+        override fun info(
+            tag: String,
+            message: String,
+        ) = DebugLog.i(tag, message)
+
+        override fun warning(
+            tag: String,
+            message: String,
+        ) = DebugLog.w(tag, message)
+
+        override fun warning(
+            tag: String,
+            message: String,
+            throwable: Throwable,
+        ) = DebugLog.w(tag, message, throwable)
+
+        override fun error(
+            tag: String,
+            message: String,
+            throwable: Throwable?,
+        ) = DebugLog.e(tag, message, throwable)
     }
 
 /**

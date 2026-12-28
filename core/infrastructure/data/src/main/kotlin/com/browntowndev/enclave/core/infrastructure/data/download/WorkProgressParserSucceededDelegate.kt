@@ -1,5 +1,5 @@
 package com.browntowndev.enclave.core.infrastructure.data.download
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.download.DownloadKey
 import com.browntowndev.enclave.domain.model.download.DownloadProgressUpdate
 import com.browntowndev.enclave.domain.model.download.DownloadStatus
@@ -14,7 +14,6 @@ internal const val WIFI_BLOCKED_THRESHOLD_MS = 5_000L
 internal class WorkProgressParserSucceededDelegate(
     private val sessionManager: DownloadSessionState,
     private val clock: Clock,
-    private val logger: LoggingPort,
     private val runningDelegate: WorkProgressParserRunningDelegate,
 ) {
     @Volatile
@@ -34,7 +33,7 @@ internal class WorkProgressParserSucceededDelegate(
         val workSessionId = workInfo.outputData.getString(DownloadWorkKeys.KEY_SESSION_ID)
 
         if (sessionManager.isSessionStale(workSessionId)) {
-            logger.warning(WORK_PROGRESS_PARSER_TAG, "Ignoring stale SUCCEEDED: workSessionId=$workSessionId")
+            DebugLog.w(WORK_PROGRESS_PARSER_TAG, "Ignoring stale SUCCEEDED: workSessionId=$workSessionId")
             return null
         }
 
@@ -71,7 +70,7 @@ internal class WorkProgressParserSucceededDelegate(
 
         // Ignore failures from old/stale sessions - these are from previous app runs
         if (sessionManager.isSessionStale(workSessionId)) {
-            logger.warning(WORK_PROGRESS_PARSER_TAG, "Ignoring stale FAILED: workSessionId=$workSessionId")
+            DebugLog.w(WORK_PROGRESS_PARSER_TAG, "Ignoring stale FAILED: workSessionId=$workSessionId")
             return null
         }
 

@@ -7,7 +7,6 @@ import com.browntowndev.enclave.core.infrastructure.data.FakeApiKeyManager
 import com.browntowndev.enclave.core.infrastructure.data.repository.FakeLocalDataEncryptionService
 import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.FirebaseFirestore
@@ -35,7 +34,6 @@ class ApiKeyManagerSyncAdapterTest {
     private val firestore = mockk<FirebaseFirestore>()
     private val apiKeyManager = FakeApiKeyManager()
     private val cryptoManager = FakeCryptoManagerPort()
-    private val loggingPort = FakeLoggingPort()
     private val testScope = TestScope(UnconfinedTestDispatcher())
     private lateinit var dataSource: FirestoreDataSource
 
@@ -49,7 +47,6 @@ class ApiKeyManagerSyncAdapterTest {
                 firestore = firestore,
                 apiKeyManager = apiKeyManager,
                 cryptoManager = cryptoManager,
-                loggingPort = loggingPort,
                 externalScope = testScope,
                 userIdProvider = { "test-user-id" },
                 localEncryption = FakeLocalDataEncryptionService(),

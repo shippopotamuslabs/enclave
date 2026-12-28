@@ -9,7 +9,6 @@ import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersi
 import com.browntowndev.enclave.core.infrastructure.data.sync.EmbeddingRegenerationCoordinator
 import com.browntowndev.enclave.core.infrastructure.data.sync.SearchToolSettingsSyncQueue
 import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.google.firebase.firestore.FirebaseFirestore
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -22,7 +21,6 @@ internal class FirestoreSyncDependencies(
     val sensitiveSelfHealer: SensitivePersistenceSelfHealer,
     val firestoreSensitiveFieldRepairer: FirestoreSensitiveFieldRepairer,
     val cryptoManager: CryptoManagerPort,
-    val loggingPort: LoggingPort,
     val emitter: SyncExpectedFailureEmitter,
     val apiKeyManager: ApiKeyManager,
     val embeddingCoordinator: EmbeddingRegenerationCoordinator,
@@ -40,7 +38,6 @@ internal class FirestoreSyncDependencies(
         sensitiveSelfHealer: SensitivePersistenceSelfHealer,
         firestoreSensitiveFieldRepairer: FirestoreSensitiveFieldRepairer,
         cryptoManager: CryptoManagerPort,
-        loggingPort: LoggingPort,
         emitter: SyncExpectedFailureEmitter,
         apiKeyManager: ApiKeyManager,
         embeddingCoordinator: EmbeddingRegenerationCoordinator,
@@ -55,7 +52,6 @@ internal class FirestoreSyncDependencies(
         sensitiveSelfHealer = sensitiveSelfHealer,
         firestoreSensitiveFieldRepairer = firestoreSensitiveFieldRepairer,
         cryptoManager = cryptoManager,
-        loggingPort = loggingPort,
         emitter = emitter,
         apiKeyManager = apiKeyManager,
         embeddingCoordinator = embeddingCoordinator,
@@ -76,7 +72,6 @@ internal class FirestoreSyncDependencies(
             sensitiveSelfHealer = sensitiveSelfHealer,
             firestoreSensitiveFieldRepairer = firestoreSensitiveFieldRepairer,
             cryptoManager = cryptoManager,
-            loggingPort = loggingPort,
             emitter = emitter,
             apiKeyManager = apiKeyManager,
             embeddingCoordinator = embeddingCoordinator,

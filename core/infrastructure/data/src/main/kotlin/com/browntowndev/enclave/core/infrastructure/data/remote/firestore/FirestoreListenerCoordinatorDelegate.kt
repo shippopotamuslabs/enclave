@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 
 import com.browntowndev.enclave.core.infrastructure.data.sync.syncOperationErrorType
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.util.suspendRunCatching
@@ -71,7 +72,7 @@ internal class FirestoreListenerCoordinatorDelegate(
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (failure: Throwable) {
-            ctx.loggingPort.error(
+            DebugLog.e(
                 FirestoreSyncContext.TAG,
                 "applyListenerOperation: failed for attach=$listenerDesiredAttached",
                 failure,
@@ -81,21 +82,21 @@ internal class FirestoreListenerCoordinatorDelegate(
 
     suspend fun attachListenerIfNeeded() {
         if (eventListenerRegistration != null) {
-            ctx.loggingPort.debug(
+            DebugLog.d(
                 FirestoreSyncContext.TAG,
                 "startListening: sync_events listener already attached",
             )
             return
         }
         if (!ctx.cryptoManager.hasCachedKey()) {
-            ctx.loggingPort.debug(
+            DebugLog.d(
                 FirestoreSyncContext.TAG,
                 "startListening: Vault is locked, skipping",
             )
             return
         }
         val userId = ctx.userIdProvider() ?: return
-        ctx.loggingPort.debug(
+        DebugLog.d(
             FirestoreSyncContext.TAG,
             "startListening: Attaching sync_events listener for UID: $userId",
         )
@@ -211,7 +212,7 @@ internal class FirestoreListenerCoordinatorDelegate(
         pendingLiveEvents[sequence] = event
         if (failure is SyncFeedSequenceGapException) throw failure
         if (failure is CancellationException) throw failure
-        ctx.loggingPort.error(
+        DebugLog.e(
             FirestoreSyncContext.TAG,
             "sync_events listener apply failed at sequence $sequence",
             failure,
@@ -266,7 +267,7 @@ internal class FirestoreListenerCoordinatorDelegate(
         if (walkOutcome == ContiguousWalkOutcome.StoppedByAction) return
         val nextPending = pendingLiveEvents.firstKeyOrNull()
         if (nextPending != null && nextPending > lastApplied + 1) {
-            ctx.loggingPort.warning(
+            DebugLog.w(
                 FirestoreSyncContext.TAG,
                 "sync_events listener waiting for sequence ${lastApplied + 1} before applying $nextPending",
             )

@@ -166,7 +166,6 @@ class FirestoreSyncDocumentCacheTest {
                     ),
                 apiKeyManager = testApiKeyManager(),
                 cryptoManager = cryptoManager,
-                loggingPort = loggingPort,
                 emitter =
                     SyncExpectedFailureEmitter(
                         FakeTelemetry(),
@@ -205,7 +204,6 @@ class FirestoreSyncDocumentCacheTest {
                             FakeFirestoreSyncFeedCallableClient(mockk<FirebaseFunctions>(relaxed = true)),
                         entityReconciler = FakeFirestoreSyncEntityReconciler(firestore = firestore),
                         syncStateStore = syncStateStore,
-                        loggingPort = loggingPort,
                     ),
             )
         return FirestoreDataSource(
@@ -301,7 +299,6 @@ class FirestoreSyncDocumentCacheTest {
                 )
             val repairer = FakeFirestoreSensitiveFieldRepairer()
             val embeddingCoordinator = testEmbeddingRegenerationCoordinator()
-            val loggingPort = FakeLoggingPort()
             val syncStateStore = FakeSyncStateStore()
             val pendingSyncLookup = FirestoreSyncPendingSyncLookup(database)
 
@@ -313,7 +310,6 @@ class FirestoreSyncDocumentCacheTest {
                     adapterLookup = adapterLookup,
                     repairer = repairer,
                     embeddingCoordinator = embeddingCoordinator,
-                    loggingPort = loggingPort,
                     syncStateStore = syncStateStore,
                     pendingSyncLookup = pendingSyncLookup,
                     cache = cache,
@@ -352,7 +348,6 @@ class FirestoreSyncDocumentCacheTest {
                 )
             val repairer = FakeFirestoreSensitiveFieldRepairer()
             val embeddingCoordinator = testEmbeddingRegenerationCoordinator()
-            val loggingPort = FakeLoggingPort()
             val syncStateStore = FakeSyncStateStore()
             val pendingSyncLookup = FirestoreSyncPendingSyncLookup(database)
 
@@ -364,7 +359,6 @@ class FirestoreSyncDocumentCacheTest {
                     adapterLookup = adapterLookup,
                     repairer = repairer,
                     embeddingCoordinator = embeddingCoordinator,
-                    loggingPort = loggingPort,
                     syncStateStore = syncStateStore,
                     pendingSyncLookup = pendingSyncLookup,
                     cache = cache,
@@ -616,7 +610,6 @@ class FirestoreSyncDocumentCacheTest {
                 )
             val repairer = FakeFirestoreSensitiveFieldRepairer()
             val embeddingCoordinator = testEmbeddingRegenerationCoordinator()
-            val loggingPort = FakeLoggingPort()
             val syncStateStore = FakeSyncStateStore()
             val pendingSyncLookup = FirestoreSyncPendingSyncLookup(database)
 
@@ -628,7 +621,6 @@ class FirestoreSyncDocumentCacheTest {
                     adapterLookup = adapterLookup,
                     repairer = repairer,
                     embeddingCoordinator = embeddingCoordinator,
-                    loggingPort = loggingPort,
                     syncStateStore = syncStateStore,
                     pendingSyncLookup = pendingSyncLookup,
                     cache = cache,

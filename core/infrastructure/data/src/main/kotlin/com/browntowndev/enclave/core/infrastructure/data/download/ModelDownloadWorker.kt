@@ -10,6 +10,7 @@ import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetryCoro
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureRecorder
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerRunResult
 import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.browntowndev.enclave.domain.util.Clock
 import dagger.assisted.Assisted
@@ -41,7 +42,6 @@ class ModelDownloadWorker
     ) : TelemetryCoroutineWorker(context, params, telemetry, logger, clock) {
         private val delegate: ModelDownloadWorkerDelegate =
             ModelDownloadWorkerDelegate(
-                logger = logger,
                 notificationManager = notificationManager,
                 progressTracker = progressTracker,
                 outcomeDelegateProvider = { outcomeDelegate },
@@ -52,7 +52,6 @@ class ModelDownloadWorker
             )
         private val outcomeDelegate: ModelDownloadWorkerOutcomeDelegate =
             ModelDownloadWorkerOutcomeDelegate(
-                logger = logger,
                 notificationManager = notificationManager,
                 progressTracker = progressTracker,
                 downloadModelFilesUseCase = downloadModelFilesUseCase,
@@ -96,7 +95,7 @@ class ModelDownloadWorker
             val specs = outcomeDelegate.parseDownloadSpecs() ?: return outcomeDelegate.noSpecsFailure(recorder)
 
             if (specs.isEmpty()) {
-                logger.warning(MODEL_DOWNLOAD_WORKER_TAG, "No valid file specs to download")
+                DebugLog.w(MODEL_DOWNLOAD_WORKER_TAG, "No valid file specs to download")
                 return outcomeDelegate.downloadSuccessResult(
                     sessionId = sessionId,
                     requestKind = requestKind,
@@ -113,7 +112,7 @@ class ModelDownloadWorker
                     targetModelId = targetModelId,
                     uniqueSpecs = uniqueSpecs,
                 )
-            logger.info(
+            DebugLog.i(
                 MODEL_DOWNLOAD_WORKER_TAG,
                 "Starting download of ${uniqueSpecs.size} unique file specs: ${uniqueSpecs.joinToString { it.remoteFileName }}",
             )

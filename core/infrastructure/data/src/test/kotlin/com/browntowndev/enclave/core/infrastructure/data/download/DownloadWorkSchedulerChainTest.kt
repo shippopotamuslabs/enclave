@@ -83,7 +83,7 @@ class DownloadWorkSchedulerChainTest {
         WorkManagerTestInitHelper.initializeTestWorkManager(context, config)
         workManager = WorkManager.getInstance(context)
 
-        scheduler = DownloadWorkScheduler(context, workManager, FakeLoggingPort())
+        scheduler = DownloadWorkScheduler(context, workManager)
     }
 
     private fun chainWork(): List<WorkInfo> = workManager.getWorkInfosForUniqueWork(ModelConfig.WORK_TAG).get()

@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatDao
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 
 /**
  * Detects a stale sync-event cursor: Room was wiped (destructive migration, adopt-cloud, or
@@ -12,13 +12,12 @@ import com.browntowndev.enclave.core.logging.LoggingPort
 internal class FirestoreSyncHydrationRecovery(
     private val chatDao: ChatDao,
     private val syncStateStore: FirestoreSyncStateStore,
-    private val loggingPort: LoggingPort,
 ) {
     suspend fun resetStaleCursorIfLocalStoreEmpty(userId: String): Boolean {
         val lastApplied = syncStateStore.lastAppliedSequence(userId)
         if (lastApplied == 0L) return false
         if (chatDao.countActiveChats() > 0) return false
-        loggingPort.warning(
+        DebugLog.w(
             FirestoreSyncContext.TAG,
             "Local Room has no chats but lastAppliedSequence=$lastApplied; resetting sync cursor to replay cloud events",
         )
