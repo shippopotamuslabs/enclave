@@ -10,7 +10,7 @@ import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailure
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureRecorder
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerRunResult
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.genericOperationErrorType
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.util.Clock
@@ -32,10 +32,9 @@ class CacArtifactIngestWorker
         @Assisted context: Context,
         @Assisted params: WorkerParameters,
         private val ingestArtifacts: IngestCacSessionArtifactsUseCase,
-        private val loggingPort: LoggingPort,
         private val telemetry: Telemetry,
         private val clock: Clock,
-    ) : TelemetryCoroutineWorker(context, params, telemetry, loggingPort, clock) {
+    ) : TelemetryCoroutineWorker(context, params, telemetry, clock) {
         override val telemetryOperationName: String = OPERATION_NAME
 
         override val telemetryTag: String = TAG
@@ -65,7 +64,7 @@ class CacArtifactIngestWorker
                     recorder.recordFailure(WorkerFailureContext.forAttempt(e.genericOperationErrorType(), runAttemptCount, e))
                     return WorkerRunResult.retry()
                 }
-            loggingPort.debug(
+            DebugLog.d(
                 TAG,
                 "CAC artifact ingest for session $sessionId finished: " +
                     "ingested=${result.ingestedItemIds.size} failed=${result.failedArtifactIds.size} " +
@@ -75,7 +74,7 @@ class CacArtifactIngestWorker
             // pass); transient ones also land in failedArtifactIds and retry.
             result.gateFailed.forEach { refusal ->
                 val reasons = refusal.reasons.joinToString { it.reason.name }
-                loggingPort.error(
+                DebugLog.e(
                     TAG,
                     "CAC publish gate refused ${refusal.filename} (artifact ${refusal.artifactId}) " +
                         "for item ${refusal.existingItemId}: $reasons",

@@ -15,7 +15,6 @@ import com.browntowndev.enclave.core.testing.FakeLibraryItemPort
 import com.browntowndev.enclave.core.testing.FakeLibraryItemStatePort
 import com.browntowndev.enclave.core.testing.FakeLivingPublishGatePort
 import com.browntowndev.enclave.core.testing.FakeLibraryItemTitlePort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.TestClock
@@ -39,7 +38,6 @@ import java.security.MessageDigest
 class CacArtifactIngestWorkerTest {
     private lateinit var context: Context
     private val artifactPort = FakeCacArtifactPort()
-    private val loggingPort = FakeLoggingPort()
     private val telemetry = FakeTelemetry()
 
     private inner class IngestWorkerFactory(
@@ -54,7 +52,6 @@ class CacArtifactIngestWorkerTest {
                 appContext,
                 workerParameters,
                 useCase,
-                loggingPort,
                 telemetry,
                 TestClock(0L),
             )
