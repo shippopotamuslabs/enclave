@@ -83,6 +83,8 @@ abstract class EnclaveDatabase : RoomDatabase() {
 
     abstract fun messageTranscriptSegmentDao(): MessageTranscriptSegmentDao
 
+    abstract fun steerSegmentDao(): SteerSegmentDao
+
     abstract fun cleanupDao(): CleanupDao
 
     abstract fun documentDao(): DocumentDao

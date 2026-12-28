@@ -5,6 +5,9 @@ import com.browntowndev.enclave.application.port.repository.ExtractedUrlTrackerP
 import com.browntowndev.enclave.application.port.repository.InferenceTelemetryPort
 import com.browntowndev.enclave.application.port.repository.MemoriesPort
 import com.browntowndev.enclave.application.port.repository.MessagePort
+import com.browntowndev.enclave.application.port.repository.SteerHandoffPort
+import com.browntowndev.enclave.application.port.repository.TurnSteerPort
+import com.browntowndev.enclave.application.usecase.chat.MessagePortSteerHandoffWriter
 import com.browntowndev.enclave.core.infrastructure.data.repository.AllowedExtractUrlStore
 import com.browntowndev.enclave.core.infrastructure.data.repository.ChatRepositoryImpl
 import com.browntowndev.enclave.core.infrastructure.data.repository.ExtractedUrlTracker
@@ -13,6 +16,7 @@ import com.browntowndev.enclave.core.infrastructure.data.repository.MemoriesRepo
 import com.browntowndev.enclave.core.infrastructure.data.repository.MessageRepositoryImpl
 import com.browntowndev.enclave.core.infrastructure.data.repository.OutboundToolConfirmationCoordinator
 import com.browntowndev.enclave.core.infrastructure.data.repository.ProviderAuthPromptCoordinator
+import com.browntowndev.enclave.core.infrastructure.data.repository.RoomTurnSteerStore
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -28,6 +32,14 @@ abstract class DataChatRepositoryModule {
     @Binds
     @Singleton
     abstract fun bindChatRepository(impl: ChatRepositoryImpl): ChatPort
+
+    @Binds
+    @Singleton
+    abstract fun bindTurnSteerPort(impl: RoomTurnSteerStore): TurnSteerPort
+
+    @Binds
+    @Singleton
+    abstract fun bindSteerHandoffWriter(impl: MessagePortSteerHandoffWriter): SteerHandoffPort
 
     @Binds
     @Singleton

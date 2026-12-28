@@ -45,7 +45,8 @@ class TurnSessionFactory
         private val messagePort: MessagePort,
         private val extractedUrlTracker: ExtractedUrlTrackerPort,
     ) {
-        /** ENC-1206: memory until the Room slice assigns the durable port. */
+        /** Tests keep the memory port. Hilt overwrites this with the Room store. */
+        @set:Inject
         var steerPort: TurnSteerPort = MemoryTurnSteerPort()
 
         fun start(

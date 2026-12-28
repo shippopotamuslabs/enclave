@@ -29,7 +29,7 @@ abstract class MessageTranscriptSegmentDao {
         """
         UPDATE message_transcript_segment
         SET deleted = 1, pending_sync = 1, updated_at = :timestamp
-        WHERE message_id = :messageId AND deleted = 0
+        WHERE message_id = :messageId AND deleted = 0 AND kind != 'USER_STEER'
         """,
     )
     abstract suspend fun softDeleteAllActiveForMessage(

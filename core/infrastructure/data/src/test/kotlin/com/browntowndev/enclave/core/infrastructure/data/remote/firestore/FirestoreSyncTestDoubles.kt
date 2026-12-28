@@ -35,6 +35,7 @@ import com.browntowndev.enclave.core.infrastructure.data.local.MessageVisionAnal
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileAnalysisRunDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileCorpusDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileFindingsDao
+import com.browntowndev.enclave.core.infrastructure.data.local.SteerSegmentDao
 import com.browntowndev.enclave.core.infrastructure.data.local.StudioAlbumDao
 import com.browntowndev.enclave.core.infrastructure.data.local.StudioMediaDao
 import com.browntowndev.enclave.core.infrastructure.data.local.TelemetryEventDao
@@ -547,6 +548,8 @@ internal class FakeEnclaveDatabase : EnclaveDatabase() {
     override fun messageFileDao(): MessageFileDao = recordingDao<MessageFileDao>().dao
 
     override fun messageTranscriptSegmentDao(): MessageTranscriptSegmentDao = FakeMessageTranscriptSegmentDao()
+
+    override fun steerSegmentDao(): SteerSegmentDao = recordingDao<SteerSegmentDao>().dao
 
     override fun cleanupDao(): CleanupDao = recordingDao<CleanupDao>().dao
 
