@@ -1,0 +1,481 @@
+package com.browntowndev.enclave.application.usecase.chat
+
+import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
+import com.browntowndev.enclave.application.port.repository.TurnSteerPort
+import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
+import com.browntowndev.enclave.core.testing.FakeChatPort
+import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
+import com.browntowndev.enclave.core.testing.FakeExtractedUrlTracker
+import com.browntowndev.enclave.core.testing.FakeMessagePort
+import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.chat.ConsumedSteer
+import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
+import com.browntowndev.enclave.domain.model.chat.MessageId
+import com.browntowndev.enclave.domain.model.chat.MessageSnapshot
+import com.browntowndev.enclave.domain.model.chat.MessageState
+import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
+import com.browntowndev.enclave.domain.model.chat.Mode
+import com.browntowndev.enclave.domain.model.chat.Role
+import com.browntowndev.enclave.domain.model.chat.SteerId
+import com.browntowndev.enclave.domain.model.chat.SteerPhase
+import com.browntowndev.enclave.domain.model.chat.SteerRow
+import com.browntowndev.enclave.domain.model.chat.SteerSubmitResult
+import com.browntowndev.enclave.domain.model.chat.SteeringEnvelope
+import com.browntowndev.enclave.domain.model.chat.ToolCallStatus
+import com.browntowndev.enclave.domain.model.chat.TurnOutcome
+import com.browntowndev.enclave.domain.model.chat.TurnPhase
+import com.browntowndev.enclave.domain.model.inference.AgentToolCall
+import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.util.SystemClock
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
+
+class TurnSessionSteeringTest {
+    private val chatId = ChatId("chat")
+    private val assistantMessageId = MessageId("assistant")
+    private val key = ActiveChatTurnKey(chatId, assistantMessageId)
+
+    @Test
+    fun `second submit while one steer is pending is rejected and the slot still holds the first steer`() =
+        runTest {
+            val port = MemoryTurnSteerPort()
+            val session = started(port)
+            session.start()
+            val first = session.submitSteer("first").accepted()
+            val second = session.submitSteer("second")
+            assertTrue(second is SteerSubmitResult.RejectedOccupied)
+            assertEquals(first.id, (second as SteerSubmitResult.RejectedOccupied).current.id)
+            assertEquals("first", port.load(first.id)?.verbatim)
+            assertEquals(listOf(first.id), port.pending().map { it.id })
+        }
+
+    @Test
+    fun `submit then stop degrades the pending steer exactly once and settles the turn exactly once`() =
+        runTest {
+            val port = GatedSteerPort().apply { gateInsert = true }
+            val chatPort = FakeChatPort()
+            val messagePort = FakeMessagePort()
+            val session = started(port, chatPort, messagePort)
+            session.start()
+            session.applyGenerationState(MessageGenerationState.GeneratingText("partial answer", ModelType.DEFAULT))
+            val submitting = async { session.submitSteer("steer this") }
+            port.insertEntered.await()
+            val cancelling = async { session.cancel() }
+            yield()
+            port.releaseInsert.complete(Unit)
+            val submitted = submitting.await().accepted()
+            cancelling.await()
+            assertDegradedOnce(session, port, messagePort, submitted, "steer this")
+            assertEquals(1, chatPort.persistTurnMessagesCalls.size)
+            assertEquals("partial answer", session.snapshot().content)
+        }
+
+    @Test
+    fun `stop then submit is rejected and does not create a steer`() =
+        runTest {
+            val port = MemoryTurnSteerPort()
+            val chatPort = FakeChatPort()
+            val messagePort = FakeMessagePort()
+            val entered = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            chatPort.persistTurnMessagesHook = {
+                entered.complete(Unit)
+                release.await()
+            }
+            val session = started(port, chatPort, messagePort)
+            session.start()
+            val cancelling = async { session.cancel() }
+            entered.await()
+            val submitting = async { session.submitSteer("too late") }
+            yield()
+            release.complete(Unit)
+            cancelling.await()
+            assertTrue(submitting.await() is SteerSubmitResult.RejectedNotActive)
+            assertTrue(session.degradedHandoffs().isEmpty())
+            assertTrue(session.sessionSteerMessages().isEmpty())
+            assertTrue(port.pending().isEmpty())
+            assertTrue(messagePort.messages().isEmpty())
+            assertEquals(1, chatPort.persistTurnMessagesCalls.size)
+            assertEquals(TurnPhase.Terminal(TurnOutcome.Cancelled), session.phaseFor(assistantMessageId))
+        }
+
+    @Test
+    fun `pending steer plus stop settles the turn exactly once and the steer degrades exactly once`() =
+        runTest {
+            val port = MemoryTurnSteerPort()
+            val chatPort = FakeChatPort()
+            val messagePort = FakeMessagePort()
+            val session = started(port, chatPort, messagePort)
+            session.start()
+            session.applyGenerationState(MessageGenerationState.GeneratingText("partial answer", ModelType.DEFAULT))
+            val submitted = session.submitSteer("steer this").accepted()
+            session.cancel()
+            assertDegradedOnce(session, port, messagePort, submitted, "steer this")
+            assertEquals(1, chatPort.persistTurnMessagesCalls.size)
+            assertEquals("partial answer", session.snapshot().content)
+            session.cancel()
+            assertEquals(1, messagePort.messages().size)
+            assertEquals(1, chatPort.persistTurnMessagesCalls.size)
+        }
+
+    @Test
+    fun `submit and stop racing at settle degrades at most once and never consumes`() =
+        runTest {
+            val port = MemoryTurnSteerPort()
+            val chatPort = FakeChatPort()
+            val messagePort = FakeMessagePort()
+            val session = started(port, chatPort, messagePort)
+            session.start()
+            val submitted = async { session.submitSteer("race") }
+            val cancelled = async { session.cancel() }
+            val result = submitted.await()
+            cancelled.await()
+            assertEquals(TurnPhase.Terminal(TurnOutcome.Cancelled), session.phaseFor(assistantMessageId))
+            assertEquals(1, chatPort.persistTurnMessagesCalls.size)
+            assertTrue(session.sessionSteerMessages().isEmpty())
+            assertTrue(session.consumedSteers().isEmpty())
+            when (result) {
+                is SteerSubmitResult.Accepted -> {
+                    assertEquals(1, session.degradedHandoffs().size)
+                    assertEquals("race", session.degradedHandoffs().single().plainUserText)
+                    assertTrue(session.degradedHandoffs().single().sendImmediately)
+                    assertEquals("race", messagePort.messages().single().content.text)
+                    assertFalse(messagePort.messages().single().content.text.contains(SteeringEnvelope.MARKER))
+                }
+                SteerSubmitResult.RejectedNotActive -> {
+                    assertTrue(session.degradedHandoffs().isEmpty())
+                    assertTrue(messagePort.messages().isEmpty())
+                }
+                else -> error("unexpected $result")
+            }
+        }
+
+    @Test
+    fun `consume during THINKING appends one envelope and does not change the thinking prefix`() =
+        runTest {
+            val session = started(MemoryTurnSteerPort())
+            session.start()
+            session.applyGenerationState(MessageGenerationState.ThinkingLive("pondering the prefix", ModelType.DEFAULT))
+            val before = session.snapshot()
+            assertTrue(before.thinkingRaw.contains("pondering the prefix"))
+            val consumed = session.consumeSubmitted("steer while thinking")
+            val after = session.snapshot()
+            assertPrefixUnchanged(before, after)
+            assertEquals((before.transcriptSegments.maxOfOrNull { it.ordinal } ?: -1) + 1, consumed.transcriptOrdinal)
+        }
+
+    @Test
+    fun `consume during a tool batch appends one envelope and does not change the tool batch`() =
+        runTest {
+            val session = started(MemoryTurnSteerPort())
+            session.start()
+            session.applyGenerationState(
+                MessageGenerationState.ToolCallsStarted(
+                    listOf(AgentToolCall(callId = "c1", name = "web_search", argumentsJson = """{"q":"cats"}""")),
+                    ModelType.DEFAULT,
+                ),
+            )
+            val before = session.snapshot()
+            val beforeCall =
+                before.transcriptSegments.filterIsInstance<MessageTranscriptSegment.ToolCalls>().single().calls.single()
+            assertEquals(ToolCallStatus.RUNNING, beforeCall.status)
+            session.consumeSubmitted("try the other query")
+            val after = session.snapshot()
+            assertPrefixUnchanged(before, after)
+            val afterCall =
+                after.transcriptSegments.filterIsInstance<MessageTranscriptSegment.ToolCalls>().single().calls.single()
+            assertEquals(ToolCallStatus.RUNNING, afterCall.status)
+            assertEquals("c1", afterCall.callId)
+            assertEquals(beforeCall.argumentsJson, afterCall.argumentsJson)
+        }
+
+    @Test
+    fun `consume during text generation appends one envelope and does not change the answer prefix`() =
+        runTest {
+            val session = started(MemoryTurnSteerPort())
+            session.start()
+            session.applyGenerationState(MessageGenerationState.GeneratingText("visible answer", ModelType.DEFAULT))
+            val before = session.snapshot()
+            assertEquals("visible answer", before.content)
+            val consumed = session.consumeSubmitted("add a caveat")
+            val after = session.snapshot()
+            assertPrefixUnchanged(before, after)
+            assertEquals("visible answer", after.content)
+            assertEquals(1, session.sessionSteerMessages().size)
+            assertEquals(SteeringEnvelope.modelFacing("add a caveat"), consumed.modelFacingText)
+            assertFalse(consumed.modelFacingText.contains("mode"))
+        }
+
+    @Test
+    fun `retract while pending removes the steer`() =
+        runTest {
+            val port = MemoryTurnSteerPort()
+            val session = started(port)
+            session.start()
+            val submitted = session.submitSteer("undo").accepted()
+            assertEquals(SteerPhase.RETRACTED, session.retractSteer(submitted.id))
+            assertEquals(SteerPhase.RETRACTED, port.load(submitted.id)?.phase)
+            assertTrue(port.pending().isEmpty())
+            val replacement = session.submitSteer("next").accepted()
+            assertEquals("next", port.load(replacement.id)?.verbatim)
+        }
+
+    @Test
+    fun `retract after consumption is a no-op and the steer stays consumed`() =
+        runTest {
+            val port = MemoryTurnSteerPort()
+            val session = started(port)
+            session.start()
+            val submitted = session.submitSteer("kept").accepted()
+            val consumed = session.consumePendingAtBoundary()
+            assertEquals(SteerPhase.CONSUMED, session.retractSteer(submitted.id))
+            assertEquals(consumed, session.consumedSteers().single())
+            assertEquals(SteerPhase.CONSUMED, port.load(submitted.id)?.phase)
+            assertEquals(SteeringEnvelope.modelFacing("kept"), session.sessionSteerMessages().single().content)
+        }
+
+    @Test
+    fun `consume twice returns the envelope only on the first call`() =
+        runTest {
+            val session = started(MemoryTurnSteerPort())
+            session.start()
+            session.submitSteer("once").accepted()
+            val first = session.consumePendingAtBoundary()
+            val second = session.consumePendingAtBoundary()
+            assertEquals(SteeringEnvelope.modelFacing("once"), first?.modelFacingText)
+            assertNull(second)
+            assertEquals(1, session.sessionSteerMessages().size)
+        }
+
+    @Test
+    fun `consume that fails to persist leaves the steer pending`() =
+        runTest {
+            val port = MemoryTurnSteerPort()
+            val session = started(port)
+            session.start()
+            val submitted = session.submitSteer("keep").accepted()
+            port.failNextWrite = IllegalStateException("disk")
+            assertThrows<IllegalStateException> { session.consumePendingAtBoundary() }
+
+            assertEquals(SteerPhase.PENDING, port.load(submitted.id)?.phase)
+            assertTrue(session.sessionSteerMessages().isEmpty())
+            assertEquals(SteeringEnvelope.modelFacing("keep"), session.consumePendingAtBoundary()?.modelFacingText)
+            assertEquals(SteerPhase.CONSUMED, port.load(submitted.id)?.phase)
+        }
+
+    @Test
+    fun `submit after the pending steer is consumed is accepted as a new steer`() =
+        runTest {
+            val session = started(MemoryTurnSteerPort())
+            session.start()
+            val first = session.submitSteer("first").accepted()
+            session.consumePendingAtBoundary()
+            val second = session.submitSteer("second").accepted()
+            val consumed = session.consumePendingAtBoundary()
+            assertTrue(first.id != second.id)
+            assertEquals(second.id, consumed?.id)
+            assertEquals(
+                listOf(SteeringEnvelope.modelFacing("first"), SteeringEnvelope.modelFacing("second")),
+                session.sessionSteerMessages().map { it.content },
+            )
+            assertEquals(listOf(Role.USER, Role.USER), session.sessionSteerMessages().map { it.role })
+        }
+
+    @Test
+    fun `settle with a pending steer degrades it and does not consume it`() =
+        runTest {
+            val port = MemoryTurnSteerPort()
+            val messagePort = FakeMessagePort()
+            val session = started(port, messagePort = messagePort)
+            session.start()
+            session.applyGenerationState(MessageGenerationState.GeneratingText("partial answer", ModelType.DEFAULT))
+            val submitted = session.submitSteer("send next").accepted()
+            session.execute {
+                applyGenerationState(MessageGenerationState.Finished(ModelType.DEFAULT))
+            }
+
+            assertDegradedOnce(session, port, messagePort, submitted, "send next", TurnOutcome.Finished)
+            assertEquals("partial answer", session.snapshot().content)
+        }
+
+    @Test
+    fun `a council seat finish leaves a pending steer pending until the driver returns`() =
+        runTest {
+            val port = MemoryTurnSteerPort()
+            val messagePort = FakeMessagePort()
+            val session =
+                started(
+                    steerPort = port,
+                    messagePort = messagePort,
+                    mode = Mode.COUNCIL,
+                    primaryModelType = ModelType.DRAFT_ONE,
+                )
+            session.start()
+            session.execute {
+                applyGenerationState(MessageGenerationState.GeneratingText("one", ModelType.DRAFT_ONE))
+                applyGenerationState(MessageGenerationState.GeneratingText("two", ModelType.DRAFT_TWO))
+                val submitted = submitSteer("wait for the chair").accepted()
+                applyGenerationState(MessageGenerationState.Finished(ModelType.DRAFT_ONE))
+                assertTrue(messagePort.messages().isEmpty())
+                assertEquals(SteerPhase.PENDING, port.load(submitted.id)?.phase)
+                applyGenerationState(MessageGenerationState.Finished(ModelType.DRAFT_TWO))
+            }
+
+            assertEquals(1, session.degradedHandoffs().size)
+            assertEquals("wait for the chair", messagePort.messages().single().content.text)
+            val phase = port.load(session.degradedHandoffs().single().id)?.phase
+            assertEquals(SteerPhase.DEGRADED_TO_NEXT_TURN, phase)
+        }
+
+    @Test
+    fun `a replacement session adopts a pending steer the fenced session did not hand off`() =
+        runTest {
+            val port = MemoryTurnSteerPort()
+            val messagePort = FakeMessagePort()
+            val first = started(port, messagePort = messagePort)
+            first.start()
+            first.applyGenerationState(MessageGenerationState.GeneratingText("partial", ModelType.DEFAULT))
+            val submitted = first.submitSteer("keep me").accepted()
+            first.fence()
+            val second = started(port, messagePort = messagePort)
+            second.start()
+            val consumed = second.consumePendingAtBoundary()
+            assertEquals(submitted.id, consumed?.id)
+            assertEquals(SteeringEnvelope.modelFacing("keep me"), consumed?.modelFacingText)
+            assertTrue(messagePort.messages().isEmpty())
+            assertEquals(SteerPhase.CONSUMED, port.load(submitted.id)?.phase)
+        }
+
+    @Test
+    fun `blank steer text is rejected and the slot stays empty`() =
+        runTest {
+            val port = MemoryTurnSteerPort()
+            val session = started(port)
+            session.start()
+            assertTrue(session.submitSteer("   ") is SteerSubmitResult.RejectedBlank)
+            assertTrue(port.pending().isEmpty())
+        }
+
+    @Test
+    fun `submit before the turn is active is rejected`() =
+        runTest {
+            val port = MemoryTurnSteerPort()
+            val session = started(port)
+            assertTrue(session.submitSteer("early") is SteerSubmitResult.RejectedNotActive)
+            assertTrue(port.pending().isEmpty())
+        }
+
+    private fun started(
+        steerPort: TurnSteerPort,
+        chatPort: FakeChatPort = FakeChatPort(),
+        messagePort: FakeMessagePort = FakeMessagePort(),
+        mode: Mode = Mode.DEFAULT,
+        primaryModelType: ModelType = ModelType.DEFAULT,
+    ): TurnSession {
+        val factory =
+            TurnSessionFactory(
+                chatPort = chatPort,
+                snapshotPort = FakeActiveChatTurnSnapshotPort(),
+                clock = SystemClock(),
+                embeddingEngine = FakeEmbeddingEngine(),
+                messagePort = messagePort,
+                extractedUrlTracker = FakeExtractedUrlTracker(),
+            )
+        factory.steerPort = steerPort
+        return factory.start(
+            mode = mode,
+            key = key,
+            userMessageId = MessageId("user"),
+            primaryModelType = primaryModelType,
+        )
+    }
+
+    private fun TurnSession.snapshot(): MessageSnapshot = currentSnapshot().messages.getValue(assistantMessageId)
+
+    private suspend fun TurnSession.consumeSubmitted(verbatim: String): ConsumedSteer {
+        submitSteer(verbatim).accepted()
+        val consumed = consumePendingAtBoundary()
+        assertEquals(SteeringEnvelope.modelFacing(verbatim), consumed?.modelFacingText)
+        assertEquals(verbatim, consumed?.verbatim)
+        assertEquals(1, sessionSteerMessages().size)
+        assertEquals(consumed?.modelFacingText, sessionSteerMessages().single().content)
+        assertEquals(Role.USER, sessionSteerMessages().single().role)
+        assertEquals(1, consumed?.modelFacingText?.split(SteeringEnvelope.MARKER)?.size?.minus(1))
+        return checkNotNull(consumed)
+    }
+
+    private fun assertPrefixUnchanged(
+        before: MessageSnapshot,
+        after: MessageSnapshot,
+    ) {
+        assertEquals(before.transcriptSegments, after.transcriptSegments)
+        assertEquals(before.content, after.content)
+        assertEquals(before.thinkingRaw, after.thinkingRaw)
+    }
+
+    private suspend fun assertDegradedOnce(
+        session: TurnSession,
+        port: TurnSteerPort,
+        messagePort: FakeMessagePort,
+        submitted: SteerRow,
+        verbatim: String,
+        outcome: TurnOutcome = TurnOutcome.Cancelled,
+    ) {
+        assertEquals(TurnPhase.Terminal(outcome), session.phaseFor(assistantMessageId))
+        assertTrue(session.sessionSteerMessages().isEmpty())
+        assertTrue(session.consumedSteers().isEmpty())
+        val handoff = session.degradedHandoffs().single()
+        assertEquals(submitted.id, handoff.id)
+        assertEquals(verbatim, handoff.plainUserText)
+        assertEquals(MessageId(submitted.id.value), handoff.userMessageId)
+        assertTrue(handoff.sendImmediately)
+        assertFalse(handoff.plainUserText.contains(SteeringEnvelope.MARKER))
+        val saved = messagePort.messages().single()
+        assertEquals(handoff.userMessageId, saved.id)
+        assertEquals(verbatim, saved.content.text)
+        assertEquals(Role.USER, saved.role)
+        assertEquals(MessageState.COMPLETE, saved.messageState)
+        assertNotNull(saved.createdAt)
+        assertEquals(saved.createdAt, saved.updatedAt)
+        assertEquals(SteerPhase.DEGRADED_TO_NEXT_TURN, port.load(submitted.id)?.phase)
+    }
+}
+
+private fun SteerSubmitResult.accepted(): SteerRow {
+    assertTrue(this is SteerSubmitResult.Accepted)
+    return (this as SteerSubmitResult.Accepted).row
+}
+
+private class GatedSteerPort(
+    private val inner: MemoryTurnSteerPort = MemoryTurnSteerPort(),
+) : TurnSteerPort {
+    var gateInsert: Boolean = false
+    val insertEntered = CompletableDeferred<Unit>()
+    val releaseInsert = CompletableDeferred<Unit>()
+
+    override suspend fun insertPending(row: SteerRow): Boolean {
+        if (gateInsert) {
+            insertEntered.complete(Unit)
+            releaseInsert.await()
+        }
+        return inner.insertPending(row)
+    }
+
+    override suspend fun transition(
+        row: SteerRow,
+        from: SteerPhase,
+    ): Boolean = inner.transition(row, from)
+
+    override suspend fun load(id: SteerId): SteerRow? = inner.load(id)
+
+    override suspend fun pending(): List<SteerRow> = inner.pending()
+}
