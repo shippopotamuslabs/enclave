@@ -496,4 +496,42 @@ class AssignmentSelectionBottomSheetTest {
         composeExtension.onNodeWithText("Confirm").assertIsNotEnabled()
         composeExtension.onNodeWithText("Qwen 3 8B").assertIsNotSelected()
     }
+
+    @Test
+    fun `ENC-1271 — headerTitle override replaces the Assign Model title`() {
+        composeExtension.setContent {
+            AssignmentSelectionContent(
+                slotLabel = "Other",
+                headerTitle = "Choose Model",
+                localAssets = emptyList(),
+                apiAssets = emptyList(),
+                ttsAssets = emptyList(),
+                liveVoiceAssets = emptyList(),
+                mediaAssets = emptyList(),
+                onDismiss = {},
+                onSelect = {},
+            )
+        }
+
+        composeExtension.onNodeWithText("Choose Model").assertIsDisplayed()
+        composeExtension.onNodeWithText("Assign Model to Other").assertDoesNotExist()
+    }
+
+    @Test
+    fun `ENC-1271 — default header title stays Assign Model to slotLabel`() {
+        composeExtension.setContent {
+            AssignmentSelectionContent(
+                slotLabel = "Main",
+                localAssets = emptyList(),
+                apiAssets = emptyList(),
+                ttsAssets = emptyList(),
+                liveVoiceAssets = emptyList(),
+                mediaAssets = emptyList(),
+                onDismiss = {},
+                onSelect = {},
+            )
+        }
+
+        composeExtension.onNodeWithText("Assign Model to Main").assertIsDisplayed()
+    }
 }

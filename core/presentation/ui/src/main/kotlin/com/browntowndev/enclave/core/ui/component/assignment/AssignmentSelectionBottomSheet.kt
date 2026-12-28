@@ -17,7 +17,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomShee
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetTabRow
 
-// ENC-943 (LongParameterList, 13 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-943 (LongParameterList, 14 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -35,6 +35,7 @@ fun AssignmentSelectionBottomSheet(
     initialSelection: AssignmentSelection? = null,
     initialTab: AssignmentSelectionTab? = null,
     chrome: AssignmentPickerChrome? = null,
+    headerTitle: String? = null,
     modifier: Modifier = Modifier,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -57,6 +58,7 @@ fun AssignmentSelectionBottomSheet(
             initialSelection = initialSelection,
             initialTab = initialTab,
             chrome = chrome,
+            headerTitle = headerTitle,
             onDismiss = onDismiss,
             onSelect = onSelect,
         )
@@ -92,7 +94,7 @@ private sealed interface AssignmentSelectionView {
     ) : AssignmentSelectionView
 }
 
-// ENC-943 (LongParameterList, 15 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-943 (LongParameterList, 16 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -111,6 +113,7 @@ fun AssignmentSelectionContent(
     initialSelection: AssignmentSelection? = null,
     initialTab: AssignmentSelectionTab? = null,
     chrome: AssignmentPickerChrome? = null,
+    headerTitle: String? = null,
     modifier: Modifier = Modifier,
 ) {
     val allLists =
@@ -137,10 +140,12 @@ fun AssignmentSelectionContent(
     val visibleLists =
         visibleAssignmentLists(allLists, chrome, pickerQueryState.value, pickerSortState.value)
 
+    val title = headerTitle ?: "Assign Model to $slotLabel"
+
     Column(modifier = modifier.fillMaxWidth()) {
         AssignmentSelectionHeader(
             viewState = viewState,
-            slotLabel = slotLabel,
+            title = title,
             onDismiss = onDismiss,
             onBack = onBack,
             onViewStateChange = { viewState = it },
@@ -315,7 +320,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.AssignmentSelectionAn
 @Composable
 private fun AssignmentSelectionHeader(
     viewState: AssignmentSelectionView,
-    slotLabel: String,
+    title: String,
     onDismiss: () -> Unit,
     onBack: (() -> Unit)?,
     onViewStateChange: (AssignmentSelectionView) -> Unit,
@@ -323,7 +328,7 @@ private fun AssignmentSelectionHeader(
     when (val state = viewState) {
         is AssignmentSelectionView.AssetList -> {
             EnclaveSheetHeader(
-                title = "Assign Model to $slotLabel",
+                title = title,
                 onDismiss = onDismiss,
                 onBackClick = onBack,
             )
