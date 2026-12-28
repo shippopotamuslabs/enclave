@@ -157,6 +157,7 @@ class InferenceFactoryImpl
                 modelIntegrityVerifier = modelIntegrityVerifier,
                 turnSessionRegistry = turnSessionRegistry,
                 rustLoopWrapperFactory = rustLoopWrapperFactory,
+                emitOperationOutcome = emitOperationOutcomeUseCase,
             )
 
         private val providedServiceResolver =

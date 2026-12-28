@@ -24,6 +24,7 @@ import com.browntowndev.enclave.application.port.inference.ToolStreamGatePort
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
+import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.domain.model.inference.CloudSteerSubmit
 import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry
 import com.browntowndev.enclave.core.infrastructure.inference.llama.LlamaChatSessionManager
@@ -55,7 +56,7 @@ import java.util.concurrent.CancellationException as JavaCancellationException
 // ENC-943 (LargeClass, 596 lines): Large cohesive implementation/facade over delegated logic; grouping rejected: splitting would scatter one lifecycle across classes.
 @Suppress("TooManyFunctions", "LargeClass")
 class LlamaInferenceServiceImpl
-    // ENC-943 (LongParameterList, 12 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-943 (LongParameterList, 13 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
     @Suppress("LongParameterList")
     @Inject
     internal constructor(
@@ -72,6 +73,7 @@ class LlamaInferenceServiceImpl
         private val telemetrySupport: InferenceTelemetrySupport? = null,
         private val modelIntegrityVerifier: ModelFileIntegrityVerifierPort,
         private val turnSteerFeed: CloudTurnSteerFeed? = null,
+        private val emitOperationOutcome: EmitOperationOutcomeUseCase? = null,
     ) : RustCompatibleInferenceService {
         companion object {
             private const val TAG = "LlamaInferenceService"
@@ -505,6 +507,24 @@ class LlamaInferenceServiceImpl
                     sessionMessages = followUpMessages,
                     systemPrompt = systemPrompt,
                 )
+            if (!followUp.continuation) {
+                emitLlamaSteerPrefillFallback(
+                    emitOperationOutcome,
+                    llamaSteerPrefillWhy(
+                        facts =
+                            LlamaSteerPrefillFacts(
+                                stoppedWithoutPrefix = missedPrefix,
+                                continuationValid = kvContinuationValid,
+                                revision = plan.revision,
+                                storedRevision = kvTranscriptRevision,
+                                systemPrompt = systemPrompt,
+                                storedSystemPrompt = kvSystemPrompt,
+                            ),
+                        sessionMessages = followUpMessages,
+                        storedTranscript = kvRawTranscript,
+                    ),
+                )
+            }
             mutex.withLock { history = followUp.domainHistory }
             return followUp
         }
