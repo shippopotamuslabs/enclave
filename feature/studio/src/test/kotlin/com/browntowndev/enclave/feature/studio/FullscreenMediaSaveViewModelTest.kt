@@ -4,6 +4,7 @@ import app.cash.turbine.test
 import com.browntowndev.enclave.core.testing.FakeMediaSaverPort
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.core.ui.model.AlbumMediaTypeUi
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.application.usecase.media.SaveMediaToGalleryUseCase
@@ -60,7 +61,8 @@ class FullscreenMediaSaveViewModelTest {
             assertEquals(listOf("studio.media.save"), errorHandler.handledOperationNames)
             assertEquals(listOf(FailureClassification.EXPECTED), errorHandler.handledClassifications)
             assertEquals(listOf(FullscreenMediaSaveViewModel.SAVE_FAILURE_MESSAGE), errorHandler.handledUserMessages)
-            assertEquals(listOf("missing"), errorHandler.handledMessages)
+            assertEquals(listOf("studio_media_save_failed"), errorHandler.handledMessages)
+            assertEquals(listOf(OperationErrorType.HTTP_5XX), errorHandler.handledRequests.map { it.errorType })
         }
 
     @Test

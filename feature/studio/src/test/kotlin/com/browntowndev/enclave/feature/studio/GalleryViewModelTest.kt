@@ -4,23 +4,27 @@ import app.cash.turbine.test
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.application.port.media.ShareMediaPort
 import com.browntowndev.enclave.application.port.repository.DEFAULT_GALLERY_ALBUM_ID
 import com.browntowndev.enclave.application.port.repository.DefaultModelPort
 import com.browntowndev.enclave.application.port.repository.StudioAlbumAsset
 import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
 import com.browntowndev.enclave.application.port.repository.StudioPort
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
@@ -316,8 +320,21 @@ class GalleryViewModelTest {
                 expectNoEvents()
                 assertEquals(listOf("studio.gallery.album.create"), errorHandler.handledOperationNames)
                 assertEquals(listOf(FailureClassification.EXPECTED), errorHandler.handledClassifications)
-                assertEquals(listOf("album boom"), errorHandler.handledMessages)
+                assertEquals(listOf("studio_gallery_album_create_failed"), errorHandler.handledMessages)
+                assertEquals(listOf(OperationErrorType.HTTP_5XX), errorHandler.handledRequests.map { it.errorType })
             }
+        }
+
+    @Test
+    fun `add album cancellation emits no handler record`() =
+        runTest {
+            repository.createAlbumFailure = CancellationException("cancelled")
+            val viewModel = galleryViewModel()
+
+            viewModel.addAlbum("Moodboards")
+            advanceUntilIdle()
+
+            assertTrue(errorHandler.handledRequests.isEmpty())
         }
 
     private fun studioMediaAsset(id: String): StudioMediaAsset =

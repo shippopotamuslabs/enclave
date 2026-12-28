@@ -7,6 +7,7 @@ import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorRequest
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.media.AspectRatio
 import com.browntowndev.enclave.domain.model.media.GenerationQuality
 import com.browntowndev.enclave.domain.model.media.GenerationSettings
@@ -141,12 +142,15 @@ class StudioGenerationCoordinator
                     _error.value = GENERATION_ALREADY_ACTIVE_MESSAGE
                 }
                 is StudioGenerationSession.StartOutcome.DispatchFailed -> {
+                    // No throwable survives the session boundary (ENC-1184): the
+                    // dispatch outcome kind itself maps to the bounded upstream bucket.
                     errorHandler.handleError(
                         ViewModelErrorRequest(
                             operationName = "studio.generation.dispatch",
                             classification = FailureClassification.EXPECTED,
                             userMessage = GENERATION_START_FAILED_MESSAGE,
                             cause = null,
+                            errorType = OperationErrorType.HTTP_5XX,
                             devMessage = outcome.message,
                         ),
                     )

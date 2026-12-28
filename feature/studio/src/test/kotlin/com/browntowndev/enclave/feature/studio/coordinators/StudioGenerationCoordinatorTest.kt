@@ -7,6 +7,7 @@ import com.browntowndev.enclave.application.usecase.studio.StudioGenerationSessi
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.media.ImageGenerationProgress
@@ -340,6 +341,7 @@ class StudioGenerationCoordinatorTest {
         assertEquals(listOf("studio.generation.dispatch"), errorHandler.handledOperationNames)
         assertEquals(listOf(FailureClassification.EXPECTED), errorHandler.handledClassifications)
         assertEquals(listOf("queue exploded"), errorHandler.handledMessages)
+        assertEquals(listOf(OperationErrorType.HTTP_5XX), errorHandler.handledRequests.map { it.errorType })
         assertEquals(listOf("Failed to start generation. Please try again."), errorHandler.handledUserMessages)
     }
 }

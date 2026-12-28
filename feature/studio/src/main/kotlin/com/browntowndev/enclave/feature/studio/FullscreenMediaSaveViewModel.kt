@@ -26,10 +26,11 @@ class FullscreenMediaSaveViewModel
                 saveMediaToGalleryUseCase(asset.effectiveLocalUri(), asset.mediaType.toMediaCapability())
                     .onSuccess { _saveFeedback.trySend(SAVE_SUCCESS_MESSAGE) }
                     .onFailure { error ->
-                        errorHandler.handleExpected(
+                        errorHandler.handleStudioFailure(
                             operationName = "studio.media.save",
                             userMessage = SAVE_FAILURE_MESSAGE,
                             cause = error,
+                            devMessage = "studio_media_save_failed",
                         )
                         _saveFeedback.trySend(SAVE_FAILURE_MESSAGE)
                     }

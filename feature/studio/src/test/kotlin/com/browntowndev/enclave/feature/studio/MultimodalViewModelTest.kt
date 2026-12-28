@@ -22,6 +22,7 @@ import com.browntowndev.enclave.application.usecase.studio.ShareStudioMediaUseCa
 import com.browntowndev.enclave.application.usecase.studio.StudioGenerationSession
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
@@ -1207,7 +1208,8 @@ class MultimodalViewModelTest {
             assertEquals("Failed to start generation. Please try again.", viewModel.uiState.value.error)
             assertEquals(listOf("studio.generation.begin"), errorHandler.handledOperationNames)
             assertEquals(listOf(FailureClassification.EXPECTED), errorHandler.handledClassifications)
-            assertEquals(listOf("dispatch boom"), errorHandler.handledMessages)
+            assertEquals(listOf("studio_generation_begin_failed"), errorHandler.handledMessages)
+            assertEquals(listOf(OperationErrorType.HTTP_5XX), errorHandler.handledRequests.map { it.errorType })
             assertEquals(listOf("Failed to start generation. Please try again."), errorHandler.handledUserMessages)
             job.cancel()
         }

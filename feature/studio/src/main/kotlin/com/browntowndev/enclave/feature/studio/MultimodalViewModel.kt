@@ -240,10 +240,11 @@ class MultimodalViewModel
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    errorHandler.handleExpected(
+                    errorHandler.handleStudioFailure(
                         operationName = "studio.generation.begin",
                         userMessage = "Failed to start generation. Please try again.",
                         cause = e,
+                        devMessage = "studio_generation_begin_failed",
                     )
                     loggingPort.error("MultimodalViewModel", "Failed to begin generation", e)
                     generationCoordinator.rejectPrompt("Failed to start generation. Please try again.")

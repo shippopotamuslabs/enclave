@@ -129,7 +129,7 @@ class GalleryViewModel
                 return
             }
 
-            launchHandled("studio.gallery.album.create") {
+            launchHandled("studio.gallery.album.create", "studio_gallery_album_create_failed") {
                 createStudioAlbum(trimmedName)
             }
         }
@@ -142,13 +142,13 @@ class GalleryViewModel
             if (trimmedName.isEmpty()) {
                 return
             }
-            launchHandled("studio.gallery.album.rename") {
+            launchHandled("studio.gallery.album.rename", "studio_gallery_album_rename_failed") {
                 renameStudioAlbum(albumId, trimmedName)
             }
         }
 
         fun deleteMedia(mediaIds: Set<String>) {
-            launchHandled("studio.gallery.media.delete") {
+            launchHandled("studio.gallery.media.delete", "studio_gallery_media_delete_failed") {
                 mediaIds.forEach { id ->
                     deleteStudioMedia(id)
                 }
@@ -156,7 +156,7 @@ class GalleryViewModel
         }
 
         fun deleteAlbums(albumIds: Set<String>) {
-            launchHandled("studio.gallery.album.delete") {
+            launchHandled("studio.gallery.album.delete", "studio_gallery_album_delete_failed") {
                 albumIds.forEach { id ->
                     deleteStudioAlbum(id)
                 }
@@ -164,7 +164,7 @@ class GalleryViewModel
         }
 
         fun shareMedia(mediaIds: Set<String>) {
-            launchHandled("studio.gallery.media.share") {
+            launchHandled("studio.gallery.media.share", "studio_gallery_media_share_failed") {
                 val uris = mutableListOf<String>()
                 val mediaList = uiState.value.albums.flatMap { it.items }
 
@@ -182,7 +182,7 @@ class GalleryViewModel
         }
 
         fun shareSingleMedia(mediaId: String) {
-            launchHandled("studio.gallery.media.shareSingle") {
+            launchHandled("studio.gallery.media.shareSingle", "studio_gallery_media_share_single_failed") {
                 val asset =
                     uiState.value.albums
                         .flatMap { it.items }
@@ -203,13 +203,14 @@ class GalleryViewModel
             mediaIds: Set<String>,
             targetAlbumId: String,
         ) {
-            launchHandled("studio.gallery.media.move") {
+            launchHandled("studio.gallery.media.move", "studio_gallery_media_move_failed") {
                 moveStudioMediaToAlbum(mediaIds.toList(), targetAlbumId)
             }
         }
 
         private fun launchHandled(
             operationName: String,
+            devMessage: String,
             block: suspend () -> Unit,
         ) {
             viewModelScope.launch {
@@ -218,10 +219,11 @@ class GalleryViewModel
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    errorHandler.handleExpected(
+                    errorHandler.handleStudioFailure(
                         operationName = operationName,
                         userMessage = "",
                         cause = e,
+                        devMessage = devMessage,
                     )
                 }
             }
