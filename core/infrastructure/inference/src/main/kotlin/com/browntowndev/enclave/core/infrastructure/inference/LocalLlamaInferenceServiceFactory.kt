@@ -78,7 +78,12 @@ internal class LocalLlamaInferenceServiceFactory(
                     toolExecutionEventPort = toolExecutionEventPort,
                     modelType = modelType,
                     telemetrySupport = telemetrySupport,
-                )
+                ).also { service ->
+                    service.bindSteer(
+                        feed = CloudTurnSteerFeed(turnSessionRegistry),
+                        emitOperationOutcome = emitOperationOutcome,
+                    )
+                }
             }
         }
 }

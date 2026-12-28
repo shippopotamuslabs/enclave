@@ -1,0 +1,232 @@
+package com.browntowndev.enclave.core.infrastructure.inference
+
+import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
+import com.browntowndev.enclave.application.port.inference.ConversationManagerPort
+import com.browntowndev.enclave.application.port.inference.ConversationResponse
+import com.browntowndev.enclave.application.port.inference.ConversationTelemetryContext
+import com.browntowndev.enclave.application.port.inference.InferenceEvent
+import com.browntowndev.enclave.application.port.inference.OnDeviceConversationPort
+import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
+import com.browntowndev.enclave.application.usecase.chat.TurnSession
+import com.browntowndev.enclave.application.usecase.chat.TurnSessionFactory
+import com.browntowndev.enclave.application.usecase.chat.TurnSessionRegistry
+import com.browntowndev.enclave.application.usecase.chat.pendingSteer
+import com.browntowndev.enclave.application.usecase.chat.sessionSteerMessages
+import com.browntowndev.enclave.application.usecase.chat.submitSteer
+import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
+import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
+import com.browntowndev.enclave.core.testing.FakeChatPort
+import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
+import com.browntowndev.enclave.core.testing.FakeExtractedUrlTracker
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeMessagePort
+import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.core.testing.TestClock
+import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.chat.ChatMessage
+import com.browntowndev.enclave.domain.model.chat.Content
+import com.browntowndev.enclave.domain.model.chat.Message
+import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
+import com.browntowndev.enclave.domain.model.chat.MessageId
+import com.browntowndev.enclave.domain.model.chat.MessageSnapshot
+import com.browntowndev.enclave.domain.model.chat.MessageState
+import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
+import com.browntowndev.enclave.domain.model.chat.Mode
+import com.browntowndev.enclave.domain.model.chat.Role
+import com.browntowndev.enclave.domain.model.chat.SteeringEnvelope
+import com.browntowndev.enclave.domain.model.chat.TurnOutcome
+import com.browntowndev.enclave.domain.model.chat.TurnPhase
+import com.browntowndev.enclave.domain.model.inference.GenerationOptions
+import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+
+class LiteRtSteerTest {
+    @Test
+    fun `steer during generation continues the same turn and closes the partial`() = runTest {
+        val harness = harness()
+        harness.conversation.responseFlows += harness.chunkUntilCancel("Hi", 0)
+        harness.conversation.responseFlows += flowOf(ConversationResponse(text = "Go"))
+        harness.session.submitSteer(STEER_A)
+        val events = harness.collect("Hello")
+        val snapshot = harness.snapshot()
+        val envelope = SteeringEnvelope.modelFacing(STEER_A)
+        assertEquals(listOf("Hi", "Go"), snapshot.assistantTexts())
+        assertEquals("Hi\n\nGo", snapshot.content)
+        assertEquals(TurnOutcome.Finished, (snapshot.turnPhase as TurnPhase.Terminal).outcome)
+        assertEquals(listOf("Hello", envelope), harness.conversation.sentMessages)
+        assertEquals(listOf("earlier", "Hello", "Hi"), harness.manager.historyCalls.last().map { it.content })
+        assertEquals(1, harness.conversation.cancelProcessCount)
+        assertEquals(0, harness.manager.cancelProcessCount)
+        assertEquals(1, harness.manager.endedRequestIds.size)
+        assertTrue(events.any { it is InferenceEvent.AnswerStreamBoundary })
+        assertTrue(events.none { it is InferenceEvent.Error })
+        assertNull(harness.session.pendingSteer())
+        assertEquals(listOf(envelope), harness.session.sessionSteerMessages().map { it.content })
+        assertEquals(1, envelope.split(SteeringEnvelope.MARKER).size - 1)
+        val outcome = harness.outcomes.single()
+        assertEquals(LITERT_STEER_PREFILL_OPERATION, outcome.operationName)
+        assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
+        assertEquals(LITERT_STEER_FULL_PREFILL, outcome.errorMessage)
+        assertNull(outcome.failureClass)
+        assertFalse(outcome.errorMessage.orEmpty().contains(STEER_A))
+    }
+
+    @Test
+    fun `two steers in one turn each consume exactly once`() = runTest {
+        val harness = harness()
+        harness.conversation.responseFlows += harness.chunkUntilCancel("Hi", 0)
+        harness.conversation.responseFlows += flow {
+            harness.session.submitSteer(STEER_B)
+            emit(ConversationResponse(text = "Mid"))
+            while (harness.conversation.cancelProcessCount == 1) yield()
+        }
+        harness.conversation.responseFlows += flowOf(ConversationResponse(text = "End"))
+        harness.session.submitSteer(STEER_A)
+        harness.collect("Hello")
+        val envelopeA = SteeringEnvelope.modelFacing(STEER_A)
+        val envelopeB = SteeringEnvelope.modelFacing(STEER_B)
+        val amended = harness.manager.historyCalls.last()
+        assertEquals(listOf("Hello", envelopeA, envelopeB), harness.conversation.sentMessages)
+        assertEquals(1, amended.count { it.content == envelopeA })
+        assertEquals(0, amended.count { it.content == envelopeB })
+        assertEquals("earlier", amended.first().content)
+        assertEquals(listOf(envelopeA, envelopeB), harness.session.sessionSteerMessages().map { it.content })
+        assertEquals(2, listOf(envelopeA, envelopeB).sumOf { it.split(SteeringEnvelope.MARKER).size - 1 })
+        assertNull(harness.session.pendingSteer())
+        assertEquals(listOf("Hi", "Mid", "End"), harness.snapshot().assistantTexts())
+        assertEquals(listOf(LITERT_STEER_FULL_PREFILL, LITERT_STEER_FULL_PREFILL), harness.outcomes.map { it.errorMessage })
+        assertTrue(harness.outcomes.all { it.outcome == OperationOutcomeKind.SUCCESS && it.failureClass == null })
+        assertFalse(harness.outcomes.any { it.errorMessage.orEmpty().contains(STEER_A) || it.errorMessage.orEmpty().contains(STEER_B) })
+    }
+
+    @Test
+    fun `recreate failure is the turn Failed outcome and leaves the steer pending`() = runTest {
+        val harness = harness(failRecreate = true)
+        harness.conversation.responseFlows += harness.chunkUntilCancel("Hi", 0)
+        harness.session.submitSteer(STEER_A)
+        val events = harness.collect("Hello")
+        val snapshot = harness.snapshot()
+        assertEquals("recreate failed", events.filterIsInstance<InferenceEvent.Error>().single().cause.message)
+        assertTrue(events.none { it is InferenceEvent.Finished })
+        assertEquals(MessageState.FAILED, snapshot.messageState)
+        assertTrue((snapshot.turnPhase as TurnPhase.Terminal).outcome is TurnOutcome.Failed)
+        assertEquals(listOf("Hi"), snapshot.assistantTexts())
+        assertEquals(listOf("Hello"), harness.conversation.sentMessages)
+        assertEquals(STEER_A, harness.session.pendingSteer()?.verbatim)
+        assertTrue(harness.session.sessionSteerMessages().isEmpty())
+        assertTrue(harness.outcomes.isEmpty())
+        assertEquals(0, harness.manager.cancelProcessCount)
+    }
+
+    private suspend fun harness(failRecreate: Boolean = false): Harness {
+        val chatId = ChatId("chat")
+        val assistantId = MessageId("assistant")
+        val chatPort = FakeChatPort()
+        chatPort.seedMessages(listOf(Message(
+            id = assistantId, chatId = chatId, content = Content("partial"),
+            role = Role.ASSISTANT, messageState = MessageState.PROCESSING,
+        )))
+        val snapshots = FakeActiveChatTurnSnapshotPort()
+        val key = ActiveChatTurnKey(chatId = chatId, assistantMessageId = assistantId)
+        val registry = TurnSessionRegistry()
+        val session = TurnSessionFactory(
+            chatPort = chatPort, snapshotPort = snapshots, clock = TestClock(),
+            embeddingEngine = FakeEmbeddingEngine(), messagePort = FakeMessagePort(),
+            extractedUrlTracker = FakeExtractedUrlTracker(),
+        ).start(
+            mode = Mode.DEFAULT, key = key, userMessageId = MessageId("user"), primaryModelType = ModelType.FAST,
+        )
+        registry.register(session)
+        session.start()
+        val conversation = FakeLiteRtConversation()
+        val manager = FakeConversationManager()
+        manager.conversation = conversation
+        manager.telemetryContextResult = ConversationTelemetryContext(
+            history = listOf(ChatMessage(role = Role.USER, content = "earlier")), systemPrompt = "sys",
+        )
+        val telemetry = FakeTelemetryEventPort()
+        val service = LiteRtInferenceServiceImpl(
+            conversationManager = if (failRecreate) RecreateFailingManager(manager) else manager,
+            processThinkingTokens = ProcessThinkingTokensUseCase(),
+            toolExecutionEventPort = FakeToolExecutionEventPort(),
+            modelType = ModelType.FAST, loggingPort = FakeLoggingPort(),
+        )
+        service.bindSteer(
+            feed = CloudTurnSteerFeed(registry), emitOperationOutcome = EmitOperationOutcomeUseCase(telemetry),
+        )
+        return Harness(
+            session = session, snapshots = snapshots, key = key, assistantId = assistantId,
+            conversation = conversation, manager = manager, service = service,
+            options = GenerationOptions(
+                reasoningBudget = 0, modelType = ModelType.FAST, chatId = chatId, assistantMessageId = assistantId,
+            ),
+            outcomes = telemetry.emittedOperationOutcomes,
+        )
+    }
+
+    private fun Harness.chunkUntilCancel(text: String, seenCancels: Int): Flow<ConversationResponse> = flow {
+        emit(ConversationResponse(text = text))
+        while (conversation.cancelProcessCount == seenCancels) yield()
+    }
+
+    private suspend fun Harness.collect(prompt: String): List<InferenceEvent> {
+        val events = mutableListOf<InferenceEvent>()
+        service.sendPrompt(prompt, options, false).collect { event ->
+            events += event
+            val state = when (event) {
+                is InferenceEvent.PartialResponse -> MessageGenerationState.GeneratingText(event.chunk, event.modelType)
+                is InferenceEvent.AnswerStreamBoundary -> MessageGenerationState.AnswerStreamBoundary(event.modelType)
+                is InferenceEvent.Finished -> MessageGenerationState.Finished(event.modelType)
+                is InferenceEvent.Error -> MessageGenerationState.Failed(event.cause, event.modelType)
+                else -> null
+            }
+            if (state != null) session.applyGenerationState(state)
+        }
+        return events
+    }
+
+    private suspend fun Harness.snapshot(): MessageSnapshot = snapshots.getSnapshot(key)!!.messages.getValue(assistantId)
+
+    private fun MessageSnapshot.assistantTexts(): List<String> =
+        transcriptSegments.filterIsInstance<MessageTranscriptSegment.AssistantText>().map { it.text }
+
+    private class RecreateFailingManager(private val delegate: FakeConversationManager) : ConversationManagerPort by delegate {
+        private var gets = 0
+
+        override suspend fun getConversation(
+            modelType: ModelType, options: GenerationOptions?, onLoadingStarted: suspend () -> Unit,
+        ): OnDeviceConversationPort {
+            gets += 1
+            if (gets > 1) throw IllegalStateException("recreate failed")
+            return delegate.getConversation(modelType, options, onLoadingStarted)
+        }
+    }
+
+    private class Harness(
+        val session: TurnSession,
+        val snapshots: FakeActiveChatTurnSnapshotPort,
+        val key: ActiveChatTurnKey,
+        val assistantId: MessageId,
+        val conversation: FakeLiteRtConversation,
+        val manager: FakeConversationManager,
+        val service: LiteRtInferenceServiceImpl,
+        val options: GenerationOptions,
+        val outcomes: List<OperationOutcome>,
+    )
+
+    private companion object {
+        const val STEER_A: String = "steer while you work"
+        const val STEER_B: String = "second steer"
+    }
+}
