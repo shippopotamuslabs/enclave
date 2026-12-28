@@ -155,6 +155,49 @@ class RustLoopAgentLoopHostTest {
             )
         }
 
+    @Test
+    fun `folded rollback without a turn key logs the missing key`() =
+        runTest {
+            val harness = harness()
+            val logging = FakeLoggingPort()
+            val host =
+                host(
+                    logging = logging,
+                    feed = harness.feed,
+                    options = GenerationOptions(reasoningBudget = 0),
+                )
+
+            host.onCloudSteerFoldFailed(harness.steerId)
+
+            assertTrue(
+                logging.warningCalls.any {
+                    it.second == "cloud_steer_fold_rollback_missed steerId=${harness.steerId} reason=no_turn_key"
+                },
+            )
+            assertTrue(logging.warningCalls.none { it.second.contains(verbatim) })
+            // Semantics unchanged: the pending steer is still pending.
+            assertEquals(verbatim, harness.feed.peek(key)?.verbatim)
+        }
+
+    @Test
+    fun `folded rollback without a steer feed logs the missing feed`() =
+        runTest {
+            val harness = harness()
+            val logging = FakeLoggingPort()
+            val host = host(logging = logging, feed = null)
+
+            host.onCloudSteerFoldFailed(harness.steerId)
+
+            assertTrue(
+                logging.warningCalls.any {
+                    it.second == "cloud_steer_fold_rollback_missed steerId=${harness.steerId} reason=no_feed"
+                },
+            )
+            assertTrue(logging.warningCalls.none { it.second.contains(verbatim) })
+            // Semantics unchanged: the pending steer is still pending.
+            assertEquals(verbatim, harness.feed.peek(key)?.verbatim)
+        }
+
     private fun host(
         logging: FakeLoggingPort,
         feed: CloudTurnSteerFeed?,
