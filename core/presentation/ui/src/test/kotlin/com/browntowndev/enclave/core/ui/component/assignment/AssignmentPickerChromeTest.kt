@@ -236,7 +236,34 @@ class AssignmentPickerChromeTest {
         assertEquals(1.25, ui.promptUsdPerMillion)
         assertEquals(10.0, ui.completionUsdPerMillion)
         assertTrue(ui.supportsReasoning)
-        assertEquals("400000 context • 1.25/10.0 per M", ui.pickerFooterDetail())
+        assertEquals("400K context • 1.25/10.0 per M", ui.pickerFooterDetail())
+    }
+
+    @Test
+    fun `picker footer formats context length compactly with locale fallback`() {
+        fun footer(
+            contextLength: Int,
+            promptUsdPerMillion: Double = 0.0,
+            completionUsdPerMillion: Double = 0.0,
+        ): String? =
+            ProvidedModelAssetUi(
+                modelId = "m",
+                displayName = "M",
+                contextLength = contextLength,
+                promptUsdPerMillion = promptUsdPerMillion,
+                completionUsdPerMillion = completionUsdPerMillion,
+            ).pickerFooterDetail()
+
+        assertEquals("128K context", footer(128_000))
+        assertEquals("400K context", footer(400_000))
+        assertEquals("1M context", footer(1_000_000))
+        assertEquals("2M context", footer(2_000_000))
+        assertEquals("1,048,576 context", footer(1_048_576))
+        assertEquals("32,768 context", footer(32_768))
+        assertEquals("999 context", footer(999))
+        assertEquals(null, footer(0))
+        assertEquals(null, footer(-1))
+        assertEquals("1.25/10.0 per M", footer(0, promptUsdPerMillion = 1.25, completionUsdPerMillion = 10.0))
     }
 
     private fun apiAsset(
