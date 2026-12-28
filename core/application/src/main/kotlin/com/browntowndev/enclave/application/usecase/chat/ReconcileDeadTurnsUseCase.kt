@@ -78,12 +78,6 @@ open class ReconcileDeadTurnsUseCase
             return reconciled
         }
 
-        /**
-         * A pending steer whose assistant message has no live session is
-         * orphaned. Degrade it once into a plain user message. A live
-         * session still owns its slot. A set [chatId] limits the walk to
-         * that chat; null walks every pending row, matching [invoke].
-         */
         private suspend fun degradeOrphanSteers(chatId: ChatId?): Int {
             val ready =
                 steerPort
@@ -93,7 +87,11 @@ open class ReconcileDeadTurnsUseCase
                         if (turnSessionRegistry.hasLiveSessionForMessage(row.chatId, row.assistantMessageId)) {
                             null
                         } else {
-                            degradeStoredSteer(steerPort, steerHandoff, row)
+                            degradeStoredSteer(
+                                steerPort = steerPort,
+                                handoff = steerHandoff,
+                                row = row,
+                            )
                         }
                     }
             degradedHandoffs = ready
