@@ -481,12 +481,15 @@ class ChatInferenceRequestPreparerToolSearchTest {
         runTest {
             val eligible =
                 eligibleTools(
-                    webSearchConfigured = true,
-                    xSearchConfigured = true,
+                    skillFlags =
+                        ToolSkillFlags(
+                            webSearchConfigured = true,
+                            xSearchConfigured = true,
+                            hasDeferredExtensions = false,
+                        ),
                     cacDocumentPathActive = false,
                     imageHandling = ChatImageHandling.TOOL,
                     mediaTools = MediaToolSelection(null, null, null),
-                    hasDeferredExtensions = false,
                 )
             val activeNames =
                 resolvePreloadedActiveToolNames(

@@ -40,22 +40,10 @@ internal class ChatInferenceToolPlanBuilder(
         val sessionActivatedNames = monotonicToolActivation.activatedNames(chatId)
 
         val eligibleTools =
-            eligibleTools(
-                webSearchConfigured = searchConfig.webSearchConfigured,
-                xSearchConfigured = searchConfig.xSearchConfigured,
-                cacDocumentPathActive =
-                    resolveCacDocumentPathActive(
-                        cacReachable = searchConfig.cacReachable,
-                        isLocalModel = searchConfig.config?.isLocal == true,
-                        sessionActivatedNames = priorActivatedNames,
-                    ),
-                imageHandling = turnResolution.imageHandling,
-                mediaTools =
-                    MediaToolSelection(
-                        imageTool = turnResolution.imageTool,
-                        videoTool = turnResolution.videoTool,
-                        musicTool = turnResolution.musicTool,
-                    ),
+            resolveEligibleTools(
+                searchConfig = searchConfig,
+                turnResolution = turnResolution,
+                priorActivatedNames = priorActivatedNames,
             )
 
         val staticActiveToolNames =
@@ -81,7 +69,11 @@ internal class ChatInferenceToolPlanBuilder(
                 tool.name in activeToolNames
             }
         val deferredCatalog = toolCatalog.filter { it.disclosureMode == ToolDisclosureMode.DISCLOSE_ON_DEMAND }
-        val toolSearchIndex = resolveToolSearchIndex(toolingEnabled = toolingEnabled && deferredCatalog.isNotEmpty(), toolCatalog = deferredCatalog)
+        val toolSearchIndex =
+            resolveToolSearchIndex(
+                toolingEnabled = toolingEnabled && deferredCatalog.isNotEmpty(),
+                toolCatalog = deferredCatalog,
+            )
         return ToolActivationPlan(
             strategy = strategy,
             toolingEnabled = toolingEnabled,
@@ -213,6 +205,32 @@ internal class ChatInferenceToolPlanBuilder(
             volatileTurnContext = volatileTurnContext,
         )
     }
+
+    private fun resolveEligibleTools(
+        searchConfig: SearchConfiguration,
+        turnResolution: TurnResolution,
+        priorActivatedNames: Set<String>,
+    ): List<ToolDefinition> =
+        eligibleTools(
+            skillFlags =
+                ToolSkillFlags(
+                    webSearchConfigured = searchConfig.webSearchConfigured,
+                    xSearchConfigured = searchConfig.xSearchConfigured,
+                ),
+            cacDocumentPathActive =
+                resolveCacDocumentPathActive(
+                    cacReachable = searchConfig.cacReachable,
+                    isLocalModel = searchConfig.config?.isLocal == true,
+                    sessionActivatedNames = priorActivatedNames,
+                ),
+            imageHandling = turnResolution.imageHandling,
+            mediaTools =
+                MediaToolSelection(
+                    imageTool = turnResolution.imageTool,
+                    videoTool = turnResolution.videoTool,
+                    musicTool = turnResolution.musicTool,
+                ),
+        )
 
     internal suspend fun resolveToolSearchIndex(
         toolingEnabled: Boolean,

@@ -94,6 +94,12 @@ internal fun rawIntentActivatedNames(intentDecision: ToolIntentActivationDecisio
         }
     }
 
+internal data class ToolSkillFlags(
+    val webSearchConfigured: Boolean,
+    val xSearchConfigured: Boolean,
+    val hasDeferredExtensions: Boolean = false,
+)
+
 /** The turn's resolved media tools, bundled for eligibility assembly. */
 internal data class MediaToolSelection(
     val imageTool: ToolDefinition?,
@@ -115,19 +121,17 @@ internal data class MediaToolSelection(
  * non-built-in (extension/MCP) tools require deferred discovery.
  */
 internal fun eligibleTools(
-    webSearchConfigured: Boolean,
-    xSearchConfigured: Boolean,
+    skillFlags: ToolSkillFlags,
     cacDocumentPathActive: Boolean,
     imageHandling: ChatImageHandling,
     mediaTools: MediaToolSelection,
-    hasDeferredExtensions: Boolean = false,
 ): List<ToolDefinition> =
     buildList {
-        if (hasDeferredExtensions) {
+        if (skillFlags.hasDeferredExtensions) {
             add(ToolDefinition.SEARCH_TOOLS)
         }
         add(ToolDefinition.READ_CONTEXT_REFERENCE)
-        if (webSearchConfigured) {
+        if (skillFlags.webSearchConfigured) {
             add(ToolDefinition.WEB_SEARCH)
             add(ToolDefinition.WEB_EXTRACT)
         }
@@ -141,7 +145,7 @@ internal fun eligibleTools(
             add(ToolDefinition.APPEND_BLOCKS)
             add(ToolDefinition.SEARCH_CURRENT_ARTIFACT)
         }
-        if (xSearchConfigured) {
+        if (skillFlags.xSearchConfigured) {
             add(ToolDefinition.X_SEARCH)
             // X companions from the domain tool family anchor list (ENC-975);
             // X_SEARCH stays separate — it is deliberately not a hint anchor.
