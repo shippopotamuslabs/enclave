@@ -22,14 +22,16 @@ import javax.inject.Singleton
 
 /**
  * Injected dependencies for [ModelDownloadOrchestratorImpl] (ENC-1187):
- * bundles the constructor graph behind one `@Inject` holder so the
- * orchestrator keeps a single-parameter constructor within Detekt's
- * LongParameterList limit once [InitializeFileProgressUseCase] is
- * restored as an injected use case. Hilt provides this holder like any
+ * bundles most of the constructor graph behind one `@Inject` holder so
+ * the orchestrator stays within Detekt's LongParameterList limit once
+ * [InitializeFileProgressUseCase] is restored as an injected use case.
+ * The holder carries six dependencies; the emitter stays a direct
+ * constructor parameter because a seven-field holder would trip the
+ * same limit on the holder itself. Hilt provides this holder like any
  * other `@Inject` class; tests construct it directly with fakes.
  */
 @Singleton
-internal class ModelDownloadOrchestratorDeps
+class ModelDownloadOrchestratorDeps
     @Inject
     constructor(
         val sessionManager: DownloadSessionManager,
@@ -38,7 +40,6 @@ internal class ModelDownloadOrchestratorDeps
         val workScheduler: DownloadWorkScheduler,
         val logger: LoggingPort,
         val speedTracker: DownloadSpeedTrackerPort,
-        val emitter: SyncExpectedFailureEmitter,
     )
 
 @Singleton
@@ -46,6 +47,7 @@ class ModelDownloadOrchestratorImpl
     @Inject
     constructor(
         private val deps: ModelDownloadOrchestratorDeps,
+        private val emitter: SyncExpectedFailureEmitter,
     ) : ModelDownloadOrchestratorPort {
         companion object {
             private const val TRACE_THROTTLE_MS = 5000L
@@ -66,7 +68,7 @@ class ModelDownloadOrchestratorImpl
                 logger = deps.logger,
                 workScheduler = deps.workScheduler,
                 stateManager = stateManager,
-                emitter = deps.emitter,
+                emitter = emitter,
             )
 
         private var lastTraceTimeMs = 0L
@@ -100,7 +102,10 @@ class ModelDownloadOrchestratorImpl
             startupModelsResult = result
 
             val modelsCount = result.modelsToDownload.size
-            deps.logger.info(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, "Orchestrator initialized from startup result ($modelsCount models to download)")
+            deps.logger.info(
+                MODEL_DOWNLOAD_ORCHESTRATOR_TAG,
+                "Orchestrator initialized from startup result ($modelsCount models to download)",
+            )
 
             val scan = result.scanResult
 
@@ -121,7 +126,13 @@ class ModelDownloadOrchestratorImpl
             if (result.modelsToDownload.isEmpty()) {
                 stateManager.updateStatus(DownloadStatus.READY)
             } else {
-                val initResult = deps.initializeFileProgress(scan, result.allModels, _downloadState.value.currentDownloads, result.utilityAssets)
+                val initResult =
+                    deps.initializeFileProgress(
+                        scan,
+                        result.allModels,
+                        _downloadState.value.currentDownloads,
+                        result.utilityAssets,
+                    )
                 stateManager.applyProgressInit(initResult)
                 stateManager.updateStatus(DownloadStatus.IDLE)
             }
@@ -260,7 +271,10 @@ class ModelDownloadOrchestratorImpl
             // If startupModelsResult is null (edge case), set error and return
             // This can happen if the download screen was opened without proper initialization
             if (startupModelsResult == null) {
-                deps.logger.warning(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, "retryFailed called but startupModelsResult is null - setting error state")
+                deps.logger.warning(
+                    MODEL_DOWNLOAD_ORCHESTRATOR_TAG,
+                    "retryFailed called but startupModelsResult is null - setting error state",
+                )
                 stateManager.updateState {
                     copy(status = DownloadStatus.ERROR, errorMessage = "Download state lost. Please restart the app.")
                 }

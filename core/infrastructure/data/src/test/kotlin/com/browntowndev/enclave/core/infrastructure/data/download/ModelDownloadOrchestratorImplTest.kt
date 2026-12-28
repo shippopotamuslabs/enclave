@@ -156,13 +156,13 @@ class ModelDownloadOrchestratorImplTest {
                         workScheduler = workScheduler,
                         logger = logger,
                         speedTracker = speedTracker,
-                        emitter =
-                            SyncExpectedFailureEmitter(
-                                emitOperationOutcomeUseCase = EmitOperationOutcomeUseCase(telemetryEventPort),
-                                logger = logger,
-                                clock = SystemClock(),
-                                scope = emitterScope,
-                            ),
+                    ),
+                emitter =
+                    SyncExpectedFailureEmitter(
+                        emitOperationOutcomeUseCase = EmitOperationOutcomeUseCase(telemetryEventPort),
+                        logger = logger,
+                        clock = SystemClock(),
+                        scope = emitterScope,
                     ),
             )
     }
