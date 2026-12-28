@@ -9,6 +9,7 @@ import com.browntowndev.enclave.domain.model.inference.AgentLoopConfig
 import com.browntowndev.enclave.domain.model.inference.AgentLoopHostCallbacks
 import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
 import com.browntowndev.enclave.domain.model.inference.AgentLoopSessionIoParams
+import com.browntowndev.enclave.domain.model.inference.AgentModelTurnLifecycleEvent
 import com.browntowndev.enclave.domain.model.inference.AgentModelTurnResult
 import com.browntowndev.enclave.domain.model.inference.AgentToolCall
 import com.browntowndev.enclave.domain.model.inference.AgentToolResult
@@ -150,6 +151,7 @@ class RustAgentEngineAdapterActiveSessionContractTest {
                 transcriptRevision: Long,
                 onTextToken: suspend (String) -> Unit,
                 onThinkingToken: suspend (String) -> Unit,
+                onLifecycleEvent: suspend (AgentModelTurnLifecycleEvent) -> Unit,
             ): AgentModelTurnResult {
                 onTurn()
                 onTextToken("ok")

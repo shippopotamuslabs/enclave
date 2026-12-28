@@ -52,6 +52,8 @@ class AgentEngineActionDriver {
                             transcriptRevision = action.request.providerContext.transcriptRevision.toLong(),
                             onTextToken = { emit(AgentLoopEvent.TextToken(it)) },
                             onThinkingToken = { emit(AgentLoopEvent.ThinkingToken(it)) },
+                            // ENC-1239: same channel as the tokens, in emission order.
+                            onLifecycleEvent = { emit(AgentLoopEvent.ModelTurnLifecycle(it)) },
                         )
                     }
                     is FfiAgentAction.ExecuteTools -> {

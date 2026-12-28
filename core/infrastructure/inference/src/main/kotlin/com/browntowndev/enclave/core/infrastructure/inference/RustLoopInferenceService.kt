@@ -36,6 +36,7 @@ import com.browntowndev.enclave.domain.model.inference.AgentLoopSessionCapabilit
 import com.browntowndev.enclave.domain.model.inference.AgentLoopSessionContext
 import com.browntowndev.enclave.domain.model.inference.AgentLoopSessionIoParams
 import com.browntowndev.enclave.domain.model.inference.AgentLoopToolSchemaEntry
+import com.browntowndev.enclave.domain.model.inference.AgentModelTurnLifecycleEvent
 import com.browntowndev.enclave.domain.model.inference.AgentModelTurnResult
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
@@ -322,6 +323,16 @@ class RustLoopInferenceService(
         }
     }
 
+    private fun AgentModelTurnLifecycleEvent.toInferenceEvent(): InferenceEvent =
+        when (this) {
+            is AgentModelTurnLifecycleEvent.EngineLoading -> InferenceEvent.EngineLoading(modelType)
+            is AgentModelTurnLifecycleEvent.Processing -> InferenceEvent.Processing(modelType)
+            is AgentModelTurnLifecycleEvent.AnswerStreamBoundary ->
+                InferenceEvent.AnswerStreamBoundary(modelType)
+            is AgentModelTurnLifecycleEvent.TelemetryCaptured ->
+                InferenceEvent.TelemetryCaptured(telemetry, modelType)
+        }
+
     private suspend fun handleTextTokenLoopEvent(
         scope: ProducerScope<InferenceEvent>,
         event: AgentLoopEvent.TextToken,
@@ -343,6 +354,9 @@ class RustLoopInferenceService(
         context: RustLoopTurnContext,
     ) {
         when (event) {
+            // ENC-1239: arrived on the agent channel behind the turn's tokens;
+            // forward in place so the boundary splits the streamed slice.
+            is AgentLoopEvent.ModelTurnLifecycle -> scope.send(event.event.toInferenceEvent())
             is AgentLoopEvent.PostCompact ->
                 handlePostCompactLoopEvent(scope = scope, event = event)
             is AgentLoopEvent.Finished ->

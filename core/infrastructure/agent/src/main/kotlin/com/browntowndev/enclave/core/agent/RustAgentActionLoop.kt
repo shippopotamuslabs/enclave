@@ -205,6 +205,13 @@ internal class RustAgentActionLoop(
                     onThinkingToken = { text ->
                         channel.send(AgentLoopEvent.ThinkingToken(text))
                     },
+                    // ENC-1239: lifecycle signals (e.g. a steered slice's answer
+                    // stream boundary) enqueue on this same channel, behind the
+                    // tokens the slice already streamed, so the collector
+                    // forwards them in emission order.
+                    onLifecycleEvent = { lifecycle ->
+                        channel.send(AgentLoopEvent.ModelTurnLifecycle(lifecycle))
+                    },
                 )
             }
         } catch (e: CancellationException) {
