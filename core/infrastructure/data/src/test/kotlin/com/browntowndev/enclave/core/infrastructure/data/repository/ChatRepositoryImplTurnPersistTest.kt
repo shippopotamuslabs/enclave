@@ -51,7 +51,7 @@ class ChatRepositoryImplTurnPersistTest {
         }
 
     @Test
-    fun `persistTurnMessages writes the whole batch sanitized`() =
+    fun `persistTurnMessages writes the whole batch verbatim`() =
         runTest {
             repository.persistTurnMessages(
                 listOf(
@@ -74,7 +74,7 @@ class ChatRepositoryImplTurnPersistTest {
 
             val messages = repository.getMessagesForChat(chatId).first().associateBy { it.id }
             assertEquals(MessageState.COMPLETE, messages.getValue(firstId).messageState)
-            assertEquals("one", messages.getValue(firstId).content.text)
+            assertEquals("one <tool_call>{\"name\":\"x\"}</tool_call>", messages.getValue(firstId).content.text)
             assertEquals(MessageState.COMPLETE, messages.getValue(secondId).messageState)
             assertEquals("two", messages.getValue(secondId).content.text)
         }
