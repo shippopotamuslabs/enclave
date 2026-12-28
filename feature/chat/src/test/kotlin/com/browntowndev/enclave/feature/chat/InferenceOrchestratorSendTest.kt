@@ -1,5 +1,4 @@
 package com.browntowndev.enclave.feature.chat
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 
 import androidx.lifecycle.SavedStateHandle
 import com.browntowndev.enclave.core.testing.FakeChatPort
@@ -73,7 +72,6 @@ class InferenceOrchestratorSendTest {
                 ),
                 errorHandler = errorHandler,
                 savedStateHandle = SavedStateHandle(),
-                loggingPort = com.browntowndev.enclave.core.logging.NoOpLoggingPort,
                 stopPipelineUseCase = com.browntowndev.enclave.application.usecase.inference.StopPipelineUseCase(FakePipelineExecutorPort()),
                 applicationScope = applicationScope,
             )

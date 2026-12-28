@@ -2,7 +2,6 @@ package com.browntowndev.enclave.feature.chat.delegates
 
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.feature.chat.handleChatFailure
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.media.SpeechState
 import com.browntowndev.enclave.application.port.media.isActiveCaptureInput
 import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
@@ -22,7 +21,6 @@ class SpeechInputCoordinator
     constructor(
         private val chatUseCases: ChatUseCases,
         private val errorHandler: ViewModelErrorHandler,
-        private val loggingPort: LoggingPort,
     ) {
         private val _speechState = MutableStateFlow<SpeechState>(SpeechState.Idle)
         val speechState: StateFlow<SpeechState> = _speechState.asStateFlow()
@@ -102,7 +100,6 @@ class SpeechInputCoordinator
                     onFinalText(state.text)
                 }
                 is SpeechState.Error -> {
-                    loggingPort.error(TAG, "Speech recognition error: ${state.message}")
                     errorHandler.handleChatFailure(
                         operationName = "chat.speech.recognition",
                         userMessage = state.message,
@@ -152,10 +149,6 @@ class SpeechInputCoordinator
             speechJob?.cancel()
             speechJob = null
             _speechState.value = SpeechState.Idle
-        }
-
-        private companion object {
-            private const val TAG = "SpeechInputCoordinator"
         }
     }
 

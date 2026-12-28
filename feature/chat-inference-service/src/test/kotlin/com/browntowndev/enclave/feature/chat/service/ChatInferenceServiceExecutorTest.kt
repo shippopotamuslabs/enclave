@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.feature.chat.service
 
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
@@ -16,13 +15,12 @@ import org.junit.jupiter.api.Test
 
 class ChatInferenceServiceExecutorTest {
     private lateinit var serviceStarter: FakeChatInferenceServiceStarter
-    private val loggingPort = FakeLoggingPort()
     private lateinit var executor: ChatInferenceServiceExecutor
 
     @org.junit.jupiter.api.BeforeEach
     fun setUp() {
         serviceStarter = FakeChatInferenceServiceStarter()
-        executor = ChatInferenceServiceExecutor(serviceStarter, loggingPort)
+        executor = ChatInferenceServiceExecutor(serviceStarter)
     }
 
     @Test

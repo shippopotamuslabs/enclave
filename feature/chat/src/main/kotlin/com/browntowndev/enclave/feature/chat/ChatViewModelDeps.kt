@@ -10,7 +10,6 @@ import com.browntowndev.enclave.application.usecase.inference.InferenceLockManag
 import com.browntowndev.enclave.application.usecase.inference.ObserveOutboundToolConfirmationUseCase
 import com.browntowndev.enclave.application.usecase.inference.ResolveOutboundToolConfirmationUseCase
 import com.browntowndev.enclave.application.usecase.studio.ObserveChatStudioMediaUseCase
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackCoordinator
@@ -85,7 +84,6 @@ class ChatToolDeps
     @Inject
     constructor(
         val errorHandler: ViewModelErrorHandler,
-        val loggingPort: LoggingPort,
         val inferenceLockManager: InferenceLockManager,
         val observeOutboundToolConfirmation: ObserveOutboundToolConfirmationUseCase,
         val resolveOutboundToolConfirmation: ResolveOutboundToolConfirmationUseCase,

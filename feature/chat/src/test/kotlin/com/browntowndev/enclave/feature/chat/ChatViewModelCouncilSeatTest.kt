@@ -10,7 +10,6 @@ import com.browntowndev.enclave.core.testing.FakeAuthManager
 import com.browntowndev.enclave.core.testing.FakeEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeProvidedCatalogPort
 import com.browntowndev.enclave.core.testing.FakeChatPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeSetDefaultModelUseCase
 import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.core.testing.FakeTtsPlaybackController
@@ -81,7 +80,6 @@ class ChatViewModelCouncilSeatTest {
             activeModelProvider = FakeActiveModelProvider(),
             toolExecutionEventPort = FakeToolExecutionEventPort(),
             errorHandler = FakeViewModelErrorHandler(),
-            loggingPort = FakeLoggingPort(),
             activeChatTurnSnapshotPort = FakeActiveChatTurnSnapshotPort(),
             playbackController = FakeTtsPlaybackController(),
             studioRepository = FakeStudioPort(),

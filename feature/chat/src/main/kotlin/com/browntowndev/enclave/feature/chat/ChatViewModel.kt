@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.chat
 
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackCoordinator
 
 import androidx.lifecycle.SavedStateHandle
@@ -22,7 +23,6 @@ import com.browntowndev.enclave.application.usecase.inference.InferenceLockManag
 import com.browntowndev.enclave.application.usecase.inference.ObserveOutboundToolConfirmationUseCase
 import com.browntowndev.enclave.application.usecase.inference.ResolveOutboundToolConfirmationUseCase
 import com.browntowndev.enclave.application.usecase.studio.ObserveChatStudioMediaUseCase
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUi
@@ -35,7 +35,6 @@ import com.browntowndev.enclave.domain.model.chat.ChatNavArgs
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.feature.chat.BuildConfig
 import com.browntowndev.enclave.feature.chat.delegates.ArtifactExportCoordinator
 import com.browntowndev.enclave.feature.chat.delegates.CacSessionCoordinator
 import com.browntowndev.enclave.feature.chat.delegates.ChatInputCoordinator
@@ -153,8 +152,6 @@ class ChatViewModel
         internal val errorHandler: ViewModelErrorHandler
             get() = toolDeps.errorHandler
 
-        internal val loggingPort: LoggingPort
-            get() = toolDeps.loggingPort
 
         private val observeChatStudioMedia: ObserveChatStudioMediaUseCase
             get() = inputDeps.observeChatStudioMedia
@@ -239,11 +236,7 @@ class ChatViewModel
                 navigationChatId = navigationChatIdFlow,
                 sessionChatId = inferenceOrchestrator.currentChatId,
                 optimisticUserMessage = inferenceOrchestrator.optimisticUserMessage,
-                debugLog = { tag, message ->
-                    if (BuildConfig.DEBUG) {
-                        loggingPort.debug(tag, message)
-                    }
-                },
+                debugLog = { tag, message -> DebugLog.d(tag, message) },
             )
 
         internal val activeChatIdFlow = chatSessionFlows.activeChatId

@@ -2,11 +2,11 @@ package com.browntowndev.enclave.feature.chat.service
 
 import android.content.Context
 import android.content.Intent
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.core.logging.LoggingPort
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -20,7 +20,6 @@ open class ChatInferenceServiceStarter
     @Inject
     constructor(
         @ApplicationContext private val context: Context,
-        private val loggingPort: LoggingPort,
     ) {
         private companion object {
             private const val TAG = "ChatInferenceStarter"
@@ -36,7 +35,7 @@ open class ChatInferenceServiceStarter
             userHasImage: Boolean,
             modelType: ModelType,
         ) {
-            loggingPort.info(
+            DebugLog.i(
                 TAG,
                 "startService requested chat=${chatId.value} " +
                     "assistantMessageId=${assistantMessageId.value} " +
@@ -52,14 +51,14 @@ open class ChatInferenceServiceStarter
                     putExtra(ChatInferenceService.EXTRA_USER_HAS_IMAGE, userHasImage)
                     putExtra(ChatInferenceService.EXTRA_MODEL_TYPE, modelType.name)
                 }
-            loggingPort.debug(
+            DebugLog.d(
                 TAG,
                 "startForegroundService intent prepared " +
                     "action=${intent.action} chat=${chatId.value} " +
                     "assistantMessageId=${assistantMessageId.value}",
             )
             context.startForegroundService(intent)
-            loggingPort.info(
+            DebugLog.i(
                 TAG,
                 "startForegroundService invoked chat=${chatId.value} assistantMessageId=${assistantMessageId.value}",
             )
@@ -75,7 +74,7 @@ open class ChatInferenceServiceStarter
             userHasImage: Boolean,
             modelOverride: ChatModelOverride,
         ) {
-            loggingPort.info(
+            DebugLog.i(
                 TAG,
                 "startServiceWithOverride requested chat=${chatId.value} " +
                     "assistantMessageId=${assistantMessageId.value} " +
@@ -92,14 +91,14 @@ open class ChatInferenceServiceStarter
                     putExtra(ChatInferenceService.EXTRA_MODEL_TYPE, ModelType.DEFAULT.name)
                     ChatInferenceServiceIntentCodec.putModelOverride(this, modelOverride)
                 }
-            loggingPort.debug(
+            DebugLog.d(
                 TAG,
                 "startForegroundService override intent prepared " +
                     "action=${intent.action} chat=${chatId.value} " +
                     "assistantMessageId=${assistantMessageId.value}",
             )
             context.startForegroundService(intent)
-            loggingPort.info(
+            DebugLog.i(
                 TAG,
                 "startForegroundService override invoked chat=${chatId.value} " +
                     "assistantMessageId=${assistantMessageId.value}",
@@ -107,16 +106,16 @@ open class ChatInferenceServiceStarter
         }
 
         open fun stopInference() {
-            loggingPort.info(TAG, "stopInference requested")
+            DebugLog.i(TAG, "stopInference requested")
             val intent =
                 Intent(context, ChatInferenceService::class.java).apply {
                     action = ChatInferenceService.ACTION_STOP
                 }
             try {
                 context.startService(intent)
-                loggingPort.info(TAG, "stopService intent sent")
+                DebugLog.i(TAG, "stopService intent sent")
             } catch (e: IllegalStateException) {
-                loggingPort.warning(TAG, "stopService ignored; service not running in background: ${e.message}")
+                DebugLog.w(TAG, "stopService ignored; service not running in background: ${e.message}")
             }
         }
     }

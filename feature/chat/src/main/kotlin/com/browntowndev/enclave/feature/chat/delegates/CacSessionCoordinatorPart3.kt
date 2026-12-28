@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
 import com.browntowndev.enclave.application.usecase.cac.CacEnvironmentResult
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentInfo
 import com.browntowndev.enclave.domain.model.cac.deriveEnvironmentName
 import com.browntowndev.enclave.domain.model.cac.toCacAccess
@@ -149,7 +150,7 @@ internal fun CacSessionCoordinator.launchIdleChatCheck(
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            loggingPort.debug(
+            DebugLog.d(
                 CacSessionCoordinator.TAG,
                 "CAC idle check on chat open failed (" + error.javaClass.simpleName + ")",
             )

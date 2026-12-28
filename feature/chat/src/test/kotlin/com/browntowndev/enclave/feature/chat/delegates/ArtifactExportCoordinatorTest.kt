@@ -46,7 +46,6 @@ class ArtifactExportCoordinatorTest {
             updateArtifactExportPreferenceUseCase =
                 UpdateArtifactExportPreferenceUseCase(FakeChatPort()),
             exportArtifactDocumentsUseCase = exportUseCase,
-            loggingPort = loggingPort,
             operationOutcomeEmitter =
                 OperationOutcomeEmitter(
                     telemetry = telemetry,

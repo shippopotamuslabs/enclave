@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.feature.chat
 
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.chat.FileAttachment
@@ -20,7 +21,7 @@ fun ChatViewModel.clearSelectedFile() = chatInputCoordinator.clearSelectedFile()
 fun ChatViewModel.stopGeneration() {
     val currentUiState = uiState.value
     if (!currentUiState.isGenerating || !currentUiState.canStop) {
-        loggingPort.debug(
+        DebugLog.d(
             ChatViewModel.TAG,
             "stopGeneration ignored isGenerating=${currentUiState.isGenerating} canStop=${currentUiState.canStop}",
         )

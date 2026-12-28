@@ -4,7 +4,6 @@ import androidx.lifecycle.SavedStateHandle
 import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeChatPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.core.testing.FakeTtsPlaybackController
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
@@ -26,7 +25,6 @@ class ChatViewModelNavigationTest {
     private lateinit var activeModelProvider: FakeActiveModelProvider
     private lateinit var toolExecutionEventPort: FakeToolExecutionEventPort
     private lateinit var errorHandler: FakeViewModelErrorHandler
-    private lateinit var loggingPort: FakeLoggingPort
     private lateinit var activeChatTurnSnapshotPort: FakeActiveChatTurnSnapshotPort
     private lateinit var playbackController: FakeTtsPlaybackController
     private lateinit var studioRepository: FakeStudioPort
@@ -43,7 +41,6 @@ class ChatViewModelNavigationTest {
         activeModelProvider = FakeActiveModelProvider()
         toolExecutionEventPort = FakeToolExecutionEventPort()
         errorHandler = FakeViewModelErrorHandler()
-        loggingPort = FakeLoggingPort()
         activeChatTurnSnapshotPort = FakeActiveChatTurnSnapshotPort()
         playbackController = FakeTtsPlaybackController()
         studioRepository = FakeStudioPort()
@@ -65,7 +62,6 @@ class ChatViewModelNavigationTest {
             activeModelProvider = activeModelProvider,
             toolExecutionEventPort = toolExecutionEventPort,
             errorHandler = errorHandler,
-            loggingPort = loggingPort,
             activeChatTurnSnapshotPort = activeChatTurnSnapshotPort,
             playbackController = playbackController,
             studioRepository = studioRepository,

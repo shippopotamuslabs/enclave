@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
 import androidx.lifecycle.SavedStateHandle
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.feature.chat.chatCoroutineExceptionHandler
 import com.browntowndev.enclave.feature.chat.handleChatFailure
@@ -92,7 +92,6 @@ open class InferenceOrchestrator
         private val reconcileDeadTurnsUseCase: ReconcileDeadTurnsUseCase,
         private val errorHandler: ViewModelErrorHandler,
         private val savedStateHandle: SavedStateHandle,
-        private val loggingPort: LoggingPort,
         private val stopPipelineUseCase: StopPipelineUseCase,
         @param:ApplicationScope private val applicationScope: CoroutineScope,
         private val steerComposer: SteerComposerUseCase = SteerComposerUseCase.inactive(),
@@ -323,7 +322,7 @@ open class InferenceOrchestrator
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                loggingPort.warning(
+                DebugLog.w(
                     "InferenceOrchestrator",
                     "Degraded steer follow-up failed for chat=${chatId.value}; " +
                         "handoff stays pending: ${e.message}",
@@ -577,7 +576,7 @@ open class InferenceOrchestrator
                 try {
                     val result = reconcileDeadTurnsUseCase(navChatId)
                     result.steerHandoffFailures.forEach { failure ->
-                        loggingPort.warning(
+                        DebugLog.w(
                             "InferenceOrchestrator",
                             "Dead-turn reconciliation could not degrade steer " +
                                 "${failure.steerId?.value} for chat=${navChatId.value}; " +
@@ -599,7 +598,7 @@ open class InferenceOrchestrator
                     throw e
                 } catch (e: Exception) {
                     logDrainedSteerFailures(navChatId)
-                    loggingPort.warning(
+                    DebugLog.w(
                         "InferenceOrchestrator",
                         "Dead-turn reconciliation failed for chat=${navChatId.value}; " +
                             "will retry on next chat open: ${e.message}",
@@ -612,7 +611,7 @@ open class InferenceOrchestrator
         /** Drains the partial outcome a thrown invoke published and logs each failure like the success path. */
         private fun logDrainedSteerFailures(chatId: ChatId) {
             reconcileDeadTurnsUseCase.drainOutcome().steerHandoffFailures.forEach { failure ->
-                loggingPort.warning(
+                DebugLog.w(
                     "InferenceOrchestrator",
                     "Dead-turn reconciliation could not degrade steer " +
                         "${failure.steerId?.value} for chat=${chatId.value}; " +

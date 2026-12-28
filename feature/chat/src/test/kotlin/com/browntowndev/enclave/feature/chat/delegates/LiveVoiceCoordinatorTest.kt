@@ -24,6 +24,7 @@ import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
+import com.browntowndev.enclave.core.testing.withRecordingDebugLog
 import com.browntowndev.enclave.core.ui.error.OperationOutcomeEmitter
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderAsset
@@ -134,7 +135,6 @@ class LiveVoiceCoordinatorTest {
             streamingAudioPlaybackUseCase = com.browntowndev.enclave.application.usecase.media.StreamingAudioPlaybackUseCase(fakePlayer),
             errorHandler = errorHandler,
             operationOutcomeEmitter = emitter,
-            loggingPort = loggingPort,
             executeToolCallUseCase = com.browntowndev.enclave.application.usecase.inference.ExecuteToolCallUseCase(toolExecutorPort),
             voiceChatAudioRouteUseCase = com.browntowndev.enclave.application.usecase.media.VoiceChatAudioRouteUseCase(voiceChatAudioRoute),
             registerAllowedExtractUrlsUseCase = RegisterAllowedExtractUrlsUseCase(DenyAllowedExtractUrlStorePort),
@@ -390,31 +390,35 @@ class LiveVoiceCoordinatorTest {
     @DisplayName("LV-COORD-006: session-open failure surfaces as Error state")
     fun lvCoord006_sessionOpenFailure() =
         runTest {
-            liveVoiceSessionUseCase.result =
-                Result.failure(IllegalStateException("No Live Voice provider assigned."))
-            val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
+            withRecordingDebugLog { logging ->
+                liveVoiceSessionUseCase.result =
+                    Result.failure(IllegalStateException("No Live Voice provider assigned."))
+                val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
 
-            coordinator.state.test {
-                skipItems(1)
-                coordinator.start(scope, chatId = null)
-                assertEquals(LiveVoiceUiState.Connecting, awaitItem())
-                assertEquals(
-                    LiveVoiceUiState.Error("No Live Voice provider assigned."),
-                    awaitItem(),
+                coordinator.state.test {
+                    skipItems(1)
+                    coordinator.start(scope, chatId = null)
+                    assertEquals(LiveVoiceUiState.Connecting, awaitItem())
+                    assertEquals(
+                        LiveVoiceUiState.Error("No Live Voice provider assigned."),
+                        awaitItem(),
+                    )
+                }
+
+                assertEquals(0, fakeCapture.captureEventsCallCount)
+
+                val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
+                assertEquals("chat.livevoice.start", outcome.operationName.value)
+                assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
+                assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
+                assertEquals(OperationErrorType.HTTP_5XX, outcome.errorType)
+                // DebugLog sanitizes throwables (message gains a class prefix),
+                // so assert on the scrubbed message containing the original.
+                assertTrue(
+                    logging.warningWithThrowableCalls.any { it.throwable.message?.contains("No Live Voice provider assigned.") == true },
                 )
+                assertTrue(errorHandler.handledRequests.isEmpty())
             }
-
-            assertEquals(0, fakeCapture.captureEventsCallCount)
-
-            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
-            assertEquals("chat.livevoice.start", outcome.operationName.value)
-            assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
-            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
-            assertEquals(OperationErrorType.HTTP_5XX, outcome.errorType)
-            assertTrue(
-                loggingPort.warningWithThrowableCalls.any { it.throwable.message == "No Live Voice provider assigned." },
-            )
-            assertTrue(errorHandler.handledRequests.isEmpty())
         }
 
     @Test
@@ -464,23 +468,25 @@ class LiveVoiceCoordinatorTest {
     @DisplayName("LV-COORD-030: capture stream error emits one EXPECTED and surfaces Error")
     fun lvCoord030_captureErrorEmitsExpected() =
         runTest {
-            stubOpenSession()
-            fakeCapture.failure = IllegalStateException("mic gone")
-            val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
+            withRecordingDebugLog { logging ->
+                stubOpenSession()
+                fakeCapture.failure = IllegalStateException("mic gone")
+                val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
 
-            coordinator.start(scope, chatId = null)
-            fakeSession.emit(LiveVoiceEvent.Connected)
-            advanceUntilIdle()
+                coordinator.start(scope, chatId = null)
+                fakeSession.emit(LiveVoiceEvent.Connected)
+                advanceUntilIdle()
 
-            assertEquals(LiveVoiceUiState.Error("mic gone"), coordinator.state.value)
-            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
-            assertEquals("chat.livevoice.capture", outcome.operationName.value)
-            assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
-            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
-            assertEquals(OperationErrorType.HTTP_5XX, outcome.errorType)
-            assertTrue(loggingPort.warningWithThrowableCalls.any { it.throwable.message == "mic gone" })
-            assertTrue(loggingPort.errorCalls.isEmpty())
-            assertTrue(errorHandler.handledRequests.isEmpty())
+                assertEquals(LiveVoiceUiState.Error("mic gone"), coordinator.state.value)
+                val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
+                assertEquals("chat.livevoice.capture", outcome.operationName.value)
+                assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
+                assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
+                assertEquals(OperationErrorType.HTTP_5XX, outcome.errorType)
+                assertTrue(logging.warningWithThrowableCalls.any { it.throwable.message?.contains("mic gone") == true })
+                assertTrue(logging.errorCalls.isEmpty())
+                assertTrue(errorHandler.handledRequests.isEmpty())
+            }
         }
 
     @Test
@@ -748,7 +754,6 @@ class LiveVoiceCoordinatorTest {
                     streamingAudioPlaybackUseCase = com.browntowndev.enclave.application.usecase.media.StreamingAudioPlaybackUseCase(slowPlayer),
                     errorHandler = errorHandler,
                     operationOutcomeEmitter = operationOutcomeEmitter,
-                    loggingPort = loggingPort,
                     executeToolCallUseCase = com.browntowndev.enclave.application.usecase.inference.ExecuteToolCallUseCase(toolExecutorPort),
                     voiceChatAudioRouteUseCase = com.browntowndev.enclave.application.usecase.media.VoiceChatAudioRouteUseCase(voiceChatAudioRoute),
                     registerAllowedExtractUrlsUseCase = RegisterAllowedExtractUrlsUseCase(DenyAllowedExtractUrlStorePort),
@@ -1755,7 +1760,6 @@ class LiveVoiceCoordinatorTest {
                     streamingAudioPlaybackUseCase = com.browntowndev.enclave.application.usecase.media.StreamingAudioPlaybackUseCase(fakePlayer),
                     errorHandler = errorHandler,
                     operationOutcomeEmitter = operationOutcomeEmitter,
-                    loggingPort = loggingPort,
                     executeToolCallUseCase = com.browntowndev.enclave.application.usecase.inference.ExecuteToolCallUseCase(toolExecutorPort),
                     voiceChatAudioRouteUseCase = com.browntowndev.enclave.application.usecase.media.VoiceChatAudioRouteUseCase(voiceChatAudioRoute),
                     registerAllowedExtractUrlsUseCase = RegisterAllowedExtractUrlsUseCase(urlStore),

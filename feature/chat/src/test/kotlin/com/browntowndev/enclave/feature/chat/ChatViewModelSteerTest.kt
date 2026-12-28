@@ -14,7 +14,6 @@ import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeExtractedUrlTracker
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.core.testing.FakeTurnSteerPort
@@ -95,7 +94,6 @@ class ChatViewModelSteerTest {
                 activeModelProvider = FakeActiveModelProvider(),
                 toolExecutionEventPort = FakeToolExecutionEventPort(),
                 errorHandler = FakeViewModelErrorHandler(),
-                loggingPort = FakeLoggingPort(),
                 activeChatTurnSnapshotPort = FakeActiveChatTurnSnapshotPort(),
                 playbackController = FakeTtsPlaybackController(),
                 studioRepository = FakeStudioPort(),

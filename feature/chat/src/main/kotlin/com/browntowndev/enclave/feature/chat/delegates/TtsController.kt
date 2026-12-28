@@ -1,9 +1,9 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.feature.chat.chatCoroutineExceptionHandler
 import com.browntowndev.enclave.feature.chat.handleChatFailure
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.usecase.media.ControlTtsPlaybackUseCase
 import com.browntowndev.enclave.application.port.media.TtsPlaybackStatus
 import kotlinx.coroutines.CoroutineScope
@@ -33,7 +33,6 @@ class TtsController
     @Inject
     constructor(
         private val controlTtsPlaybackUseCase: ControlTtsPlaybackUseCase,
-        private val loggingPort: LoggingPort,
         private val errorHandler: ViewModelErrorHandler,
     ) {
         private val _playbackState = MutableStateFlow<TtsPlaybackUiState>(TtsPlaybackUiState.Idle)
@@ -88,25 +87,24 @@ class TtsController
             when (status) {
                 is TtsPlaybackStatus.Initializing -> {
                     setPlaybackState(TtsPlaybackUiState.Loading)
-                    loggingPort.debug(TAG, "TTS initializing")
+                    DebugLog.d(TAG, "TTS initializing")
                 }
                 is TtsPlaybackStatus.Playing -> {
                     setPlaybackState(TtsPlaybackUiState.Playing(text))
-                    loggingPort.debug(TAG, "TTS playing")
+                    DebugLog.d(TAG, "TTS playing")
                 }
                 is TtsPlaybackStatus.Paused -> {
                     setPlaybackState(TtsPlaybackUiState.Paused(text))
-                    loggingPort.debug(TAG, "TTS paused")
+                    DebugLog.d(TAG, "TTS paused")
                 }
                 is TtsPlaybackStatus.Completed -> {
                     setPlaybackState(TtsPlaybackUiState.Idle)
                     streamingTtsJob = null
-                    loggingPort.debug(TAG, "TTS completed")
+                    DebugLog.d(TAG, "TTS completed")
                 }
                 is TtsPlaybackStatus.Error -> {
                     setPlaybackState(TtsPlaybackUiState.Idle)
                     streamingTtsJob = null
-                    loggingPort.error(TAG, "TTS failed: ${status.message}", status.cause)
                     errorHandler.handleChatFailure(
                         operationName = "chat.tts.playback",
                         userMessage = "Audio playback failed: ${status.message}",
@@ -117,7 +115,7 @@ class TtsController
                 is TtsPlaybackStatus.Stopped -> {
                     setPlaybackState(TtsPlaybackUiState.Idle)
                     streamingTtsJob = null
-                    loggingPort.debug(TAG, "TTS stopped")
+                    DebugLog.d(TAG, "TTS stopped")
                 }
             }
         }

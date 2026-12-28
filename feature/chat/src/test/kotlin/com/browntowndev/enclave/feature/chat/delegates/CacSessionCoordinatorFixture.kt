@@ -21,7 +21,6 @@ import com.browntowndev.enclave.core.testing.FakeCacSessionPort
 import com.browntowndev.enclave.core.testing.FakeCacSessionProgressStarterPort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeGitHubConnectionPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
@@ -49,7 +48,6 @@ class CacSessionCoordinatorFixture {
     val starterPort = FakeCacSessionProgressStarterPort()
     val sessionPort = FakeCacSessionPort()
     val environmentPort = FakeCacEnvironmentManagementPort()
-    val loggingPort = FakeLoggingPort()
     val gitHubPort = FakeGitHubConnectionPort().apply {
         seededState = GitHubConnectionResult.Failure(CacConnectionDiagnostic.NOT_CONFIGURED)
     }
@@ -86,7 +84,6 @@ class CacSessionCoordinatorFixture {
             observeEntitlementStateUseCase = ObserveEntitlementStateUseCase(entitlementPort),
             activeChatIdOwner = activeChatIdOwner,
             errorHandler = errorHandler,
-            loggingPort = loggingPort,
         )
 
     val coordinator: CacSessionCoordinator = coordinatorWithGitHubPort(gitHubPort)

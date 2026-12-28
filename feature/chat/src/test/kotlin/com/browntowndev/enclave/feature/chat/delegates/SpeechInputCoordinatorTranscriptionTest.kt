@@ -7,7 +7,6 @@ import com.browntowndev.enclave.application.port.media.SpeechState
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.port.repository.UtilityModelFilePort
 import com.browntowndev.enclave.application.usecase.chat.ListenToSpeechUseCase
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.TestClock
 import com.browntowndev.enclave.feature.chat.FakeChatUseCases
@@ -42,7 +41,6 @@ class SpeechInputCoordinatorTranscriptionTest {
         SpeechInputCoordinator(
             chatUseCases = FakeChatUseCases(listenToSpeechUseCase = fake),
             errorHandler = FakeViewModelErrorHandler(),
-            loggingPort = FakeLoggingPort(),
         )
 
     @Test

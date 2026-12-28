@@ -16,7 +16,6 @@ import com.browntowndev.enclave.application.usecase.chat.TurnSessionFactory
 import com.browntowndev.enclave.application.usecase.chat.TurnSessionRegistry
 import com.browntowndev.enclave.application.usecase.inference.ActiveChatTurnSnapshotUseCase
 import com.browntowndev.enclave.application.usecase.inference.StopPipelineUseCase
-import com.browntowndev.enclave.core.logging.NoOpLoggingPort
 import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
@@ -499,7 +498,6 @@ class InferenceOrchestratorSteerTest {
             ),
             errorHandler = FakeViewModelErrorHandler(),
             savedStateHandle = SavedStateHandle(),
-            loggingPort = NoOpLoggingPort,
             stopPipelineUseCase = StopPipelineUseCase(FakePipelineExecutorPort()),
             applicationScope = CoroutineScope(SupervisorJob() + dispatcher),
             steerComposer = SteerComposerUseCase(registry, effectiveMessagePort),

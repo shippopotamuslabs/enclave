@@ -14,7 +14,7 @@ import com.browntowndev.enclave.application.usecase.cac.StopCacProgressPollingUs
 import com.browntowndev.enclave.application.usecase.cac.StopCacSessionUseCase
 import com.browntowndev.enclave.application.usecase.cac.StopIdleCacSessionsUseCase
 import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.core.ui.cac.CacEnvironmentApprovalPromptUiState
 import com.browntowndev.enclave.core.ui.cac.GITHUB_CONNECT_FAILED_COPY
 import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerUiState
@@ -96,7 +96,6 @@ class CacSessionCoordinator
         internal val observeEntitlementStateUseCase: ObserveEntitlementStateUseCase,
         private val activeChatIdOwner: ActiveChatIdOwner,
         internal val errorHandler: ViewModelErrorHandler,
-        internal val loggingPort: LoggingPort,
     ) {
         internal val _uiState = MutableStateFlow(CacSessionUiState())
         val uiState: StateFlow<CacSessionUiState> = _uiState.asStateFlow()
@@ -283,7 +282,7 @@ class CacSessionCoordinator
                 }
         }
         fun onBrowserOpenFailed(error: Exception) {
-            loggingPort.debug(TAG, "CAC repo picker browser open failed (" + error.javaClass.simpleName + ")")
+            DebugLog.d(TAG, "CAC repo picker browser open failed (" + error.javaClass.simpleName + ")")
             updateChooser { it.copy(repoPicker = GitHubRepoPickerUiState.Disconnected(GITHUB_CONNECT_FAILED_COPY)) }
         }
         internal fun updateChooser(transform: (CacSessionChooserUiState) -> CacSessionChooserUiState) {

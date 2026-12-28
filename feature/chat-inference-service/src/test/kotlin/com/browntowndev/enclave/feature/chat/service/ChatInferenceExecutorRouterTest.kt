@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.feature.chat.service
 
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -22,7 +21,6 @@ class ChatInferenceExecutorRouterTest {
         serviceExecutor =
             FakeChatInferenceServiceExecutor(
                 FakeChatInferenceServiceStarter(),
-                FakeLoggingPort(),
             )
         router = ChatInferenceExecutorRouter(directExecutor, serviceExecutor)
     }
