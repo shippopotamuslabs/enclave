@@ -7,7 +7,7 @@ import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.repository.SettingsPort
 import com.browntowndev.enclave.application.usecase.inference.BuildXQueryUseCase
 import com.browntowndev.enclave.core.infrastructure.data.toolarguments.ToolArgumentsCodec
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
@@ -20,7 +20,6 @@ import javax.inject.Singleton
 open class XSearchToolExecutorImpl
     @Inject
     constructor(
-        private val loggingPort: LoggingPort,
         private val settingsRepository: SettingsPort,
         private val buildXQueryUseCase: BuildXQueryUseCase,
         private val providedSearchRepository: ProvidedSearchRepository? = null,
@@ -46,11 +45,10 @@ open class XSearchToolExecutorImpl
                     .toAccountPresence(settings.accountPresenceChoice)
                     .isNoAccount
             if (!settings.xSearchEnabled || isNoAccount) {
-                loggingPort.warning(TAG, "X Search tool invoked but X search is disabled in settings")
                 throw IllegalStateException("X Search is disabled in settings")
             }
 
-            loggingPort.info(
+            DebugLog.i(
                 TAG,
                 "Executing X search tool provider=${request.provider} " +
                     "modelType=${request.modelType} tool=${request.toolName} " +
@@ -68,7 +66,6 @@ open class XSearchToolExecutorImpl
                 executeProvidedSearchCall(
                     toolName = request.toolName,
                     tag = TAG,
-                    loggingPort = loggingPort,
                     proxyLogPrefix = "Provided X search",
                     networkLogPrefix = "X Search",
                 ) {
@@ -80,7 +77,7 @@ open class XSearchToolExecutorImpl
                     is ProvidedSearchCallOutcome.Failure -> return outcome.result
                 }
 
-            loggingPort.info(
+            DebugLog.i(
                 TAG,
                 "X search tool execution complete provider=${request.provider} " +
                     "modelType=${request.modelType} tool=${request.toolName} " +

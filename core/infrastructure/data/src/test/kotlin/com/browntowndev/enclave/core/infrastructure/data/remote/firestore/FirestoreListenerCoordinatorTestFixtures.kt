@@ -1,10 +1,9 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.util.SystemClock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -76,7 +75,7 @@ internal class FirestoreListenerCoordinatorFixture(
 internal fun TestScope.coordinatorFixture(
     vaultUnlocked: Boolean = true,
     withCache: Boolean = false,
-    telemetryEventPort: FakeTelemetryEventPort? = null,
+    telemetry: FakeTelemetry? = null,
 ): FirestoreListenerCoordinatorFixture {
     val testDispatcher = StandardTestDispatcher(testScheduler)
     val externalScope = TestScope(testDispatcher)
@@ -93,7 +92,7 @@ internal fun TestScope.coordinatorFixture(
                     cryptoManager = cryptoManager,
                     emitter =
                         SyncExpectedFailureEmitter(
-                            EmitOperationOutcomeUseCase(telemetryEventPort ?: FakeTelemetryEventPort()),
+                            telemetry ?: FakeTelemetry(),
                             FakeLoggingPort(),
                             SystemClock(),
                             CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
@@ -119,8 +118,8 @@ internal fun TestScope.coordinatorFixture(
 
 /** A [coordinatorFixture] with the document cache attached and listening already started. */
 @OptIn(ExperimentalCoroutinesApi::class)
-internal fun TestScope.startedCoordinatorFixture(telemetryEventPort: FakeTelemetryEventPort? = null): FirestoreListenerCoordinatorFixture {
-    val fixture = coordinatorFixture(withCache = true, telemetryEventPort = telemetryEventPort)
+internal fun TestScope.startedCoordinatorFixture(telemetry: FakeTelemetry? = null): FirestoreListenerCoordinatorFixture {
+    val fixture = coordinatorFixture(withCache = true, telemetry = telemetry)
     fixture.coordinator.startListening()
     fixture.externalScope.advanceUntilIdle()
     advanceUntilIdle()

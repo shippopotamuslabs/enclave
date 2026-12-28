@@ -5,7 +5,6 @@ import com.browntowndev.enclave.application.port.auth.UserProfile
 import com.browntowndev.enclave.application.port.auth.AuthState
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.usecase.inference.BuildXQueryUseCase
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.domain.model.error.UpstreamProviderException
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -27,7 +26,6 @@ class XSearchToolExecutorImplTest {
         settings: SettingsData,
         provided: FakeProvidedSearchRepository = FakeProvidedSearchRepository(),
     ) = XSearchToolExecutorImpl(
-        loggingPort = FakeLoggingPort(),
         settingsRepository = FakeSettingsPort(settings),
         buildXQueryUseCase = BuildXQueryUseCase(),
         providedSearchRepository = provided,
@@ -40,7 +38,6 @@ class XSearchToolExecutorImplTest {
             val settingsPort = FakeSettingsPort(SettingsData(xSearchEnabled = true))
             val executor =
                 XSearchToolExecutorImpl(
-                    loggingPort = FakeLoggingPort(),
                     settingsRepository = settingsPort,
                     buildXQueryUseCase = BuildXQueryUseCase(),
                     authManager = FakeAuthManager(),

@@ -247,6 +247,7 @@ class FakeLocalStableDiffusionImageGenerator(
         inferenceLockManager = FakeInferenceLockManager(),
         studioRepository = FakeStudioPort(),
         loggingPort = FakeLoggingPort(),
+        telemetry = com.browntowndev.enclave.core.testing.FakeTelemetry(),
         qnnModelDirectoryPort = FakeQnnModelDirectoryPort(),
         dispatcher = Dispatchers.Unconfined,
     ) {

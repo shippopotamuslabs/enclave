@@ -5,10 +5,14 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.browntowndev.enclave.application.port.repository.ThemePreferencesPort
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.application.telemetry.Telemetry
+import com.browntowndev.enclave.application.telemetry.emitFailureOutcomeSafely
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.settings.SettingsPreferenceKeys
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.theme.ColorMode
 import com.browntowndev.enclave.domain.theme.ThemePreferences
+import com.browntowndev.enclave.domain.util.Clock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
@@ -25,16 +29,17 @@ import javax.inject.Inject
  * Tonal spec remains, so no family value is read at runtime. A one-time
  * migration runs on the first observation: a stored `theme_family` value of
  * `Tonal` is deleted silently; any other stored (legacy non-Tonal) value
- * is an exceptional failure (data corruption): it is recorded
- * through [LoggingPort.recordExceptionalFailure], the key is deleted, and the
- * app falls back to Tonal at the stored color mode. An absent value migrates
- * silently. Nothing writes `theme_family` any more.
+ * logs a local warning, emits a bounded [OperationOutcome] via [Telemetry]
+ * (recoverable preference corruption — never CrashBoundary in data, ENC-1288),
+ * deletes the key, and falls back to Tonal at the stored color mode. An absent
+ * value migrates silently. Nothing writes `theme_family` any more.
  */
 class DataStoreThemePreferencesRepository
     @Inject
     constructor(
         private val dataStore: DataStore<Preferences>,
-        private val loggingPort: LoggingPort,
+        private val telemetry: Telemetry,
+        private val clock: Clock,
     ) : ThemePreferencesPort {
         override fun observe(): Flow<ThemePreferences> =
             flow {
@@ -59,7 +64,19 @@ class DataStoreThemePreferencesRepository
             if (storedFamily != LEGACY_TONAL_FAMILY) {
                 val failure =
                     IllegalStateException("Stored theme_family value '$storedFamily' is not supported")
-                loggingPort.recordExceptionalFailure(TAG, failure.message.orEmpty(), failure)
+                DebugLog.w(TAG, failure.message.orEmpty(), failure)
+                telemetry.emitFailureOutcomeSafely(
+                    operationName = MIGRATE_LEGACY_FAMILY_OPERATION,
+                    errorType = OperationErrorType.UNEXPECTED_FAILURE,
+                    isTerminal = false,
+                    timestampMs = clock.currentTimeMillis(),
+                    onFailure = { emitFailure ->
+                        DebugLog.w(
+                            TAG,
+                            "Failed to emit theme family migration outcome: ${emitFailure::class.simpleName}",
+                        )
+                    },
+                )
             }
             dataStore.edit { it.remove(FAMILY_KEY) }
         }
@@ -73,6 +90,7 @@ class DataStoreThemePreferencesRepository
 
         private companion object {
             const val TAG = "DataStoreThemePreferences"
+            const val MIGRATE_LEGACY_FAMILY_OPERATION = "theme.family.migrate"
             const val LEGACY_TONAL_FAMILY = "Tonal"
             val FAMILY_KEY = stringPreferencesKey("theme_family")
             val COLOR_MODE_KEY = stringPreferencesKey("theme_color_mode")

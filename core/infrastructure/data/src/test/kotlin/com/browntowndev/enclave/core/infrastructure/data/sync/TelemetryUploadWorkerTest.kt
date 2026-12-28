@@ -7,13 +7,13 @@ import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
 import com.browntowndev.enclave.application.port.telemetry.TelemetryUploadPort
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.application.usecase.telemetry.UploadTelemetryUseCase
 import com.browntowndev.enclave.core.testing.FakeAutomaticErrorTrackingGate
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.browntowndev.enclave.domain.util.SystemClock
 import kotlinx.coroutines.CancellationException
@@ -33,7 +33,7 @@ import org.robolectric.junit.jupiter.RobolectricExtension
 class TelemetryUploadWorkerTest {
     private lateinit var context: Context
     private val loggingPort = FakeLoggingPort()
-    private val telemetryEventPort = FakeTelemetryEventPort()
+    private val telemetry = FakeTelemetry()
     private val gate = FakeAutomaticErrorTrackingGate(enabled = true)
     private var uploadResult: Result<Unit> = Result.success(Unit)
     private var uploadThrowable: Throwable? = null
@@ -52,7 +52,7 @@ class TelemetryUploadWorkerTest {
         gate.enabled = true
         uploadResult = Result.success(Unit)
         uploadThrowable = null
-        telemetryEventPort.emitFailure = null
+        telemetry.emitFailure = null
     }
 
     private fun buildWorker(): TelemetryUploadWorker {
@@ -69,7 +69,7 @@ class TelemetryUploadWorkerTest {
                         workerParameters,
                         useCase,
                         loggingPort,
-                        EmitOperationOutcomeUseCase(telemetryEventPort),
+                        telemetry,
                         SystemClock(),
                     )
             }
@@ -84,7 +84,7 @@ class TelemetryUploadWorkerTest {
             val result = buildWorker().doWork()
 
             assertEquals(ListenableWorker.Result.success(), result)
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals(TelemetryUploadWorker.OPERATION_NAME, outcome.operationName.value)
             assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
             assertNull(outcome.effectiveFailureClass)
@@ -99,10 +99,10 @@ class TelemetryUploadWorkerTest {
             val result = buildWorker().doWork()
 
             assertEquals(ListenableWorker.Result.success(), result)
-            assertEquals(1, telemetryEventPort.emittedOperationOutcomes.size)
+            assertEquals(1, telemetry.emittedEvents.filterIsInstance<OperationOutcome>().size)
             assertEquals(
                 OperationOutcomeKind.SUCCESS,
-                telemetryEventPort.emittedOperationOutcomes.single().outcome,
+                telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single().outcome,
             )
         }
 
@@ -114,7 +114,7 @@ class TelemetryUploadWorkerTest {
             val result = buildWorker().doWork()
 
             assertEquals(ListenableWorker.Result.retry(), result)
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals(TelemetryUploadWorker.OPERATION_NAME, outcome.operationName.value)
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
@@ -126,6 +126,6 @@ class TelemetryUploadWorkerTest {
             uploadThrowable = CancellationException("cancelled")
 
             assertThrows<CancellationException> { buildWorker().doWork() }
-            assertTrue(telemetryEventPort.emittedOperationOutcomes.isEmpty())
+            assertTrue(telemetry.emittedEvents.filterIsInstance<OperationOutcome>().isEmpty())
         }
 }

@@ -1,22 +1,21 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
-import com.browntowndev.enclave.application.usecase.auth.ObserveAccountPresenceUseCase
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
-import com.browntowndev.enclave.core.testing.FakeSettingsPort
-import com.browntowndev.enclave.core.testing.FakeAuthManager
-import com.browntowndev.enclave.application.port.auth.UserProfile
 import com.browntowndev.enclave.application.port.auth.AuthState
+import com.browntowndev.enclave.application.port.auth.UserProfile
+import com.browntowndev.enclave.application.usecase.auth.ObserveAccountPresenceUseCase
 import com.browntowndev.enclave.application.util.FakeToolEnvelopeParserPort
 import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeApiModelPort
+import com.browntowndev.enclave.core.testing.FakeAuthManager
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeProvidedEndpointsPort
 import com.browntowndev.enclave.core.testing.FakeProvidedInferenceTokenPort
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.core.testing.FakeSettingsPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.core.testing.FakeToolSearchResolverPort
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
@@ -35,7 +34,7 @@ class ByokModelOnPresetInferenceTest {
     private val defaultModelRepository = FakeDefaultModelPort()
     private val apiModelRepository = FakeApiModelPort()
     private val inferenceLockManager = FakeInferenceLockManager()
-    private val telemetryEventPort = FakeTelemetryEventPort()
+    private val telemetry = FakeTelemetry()
     private lateinit var factory: InferenceFactoryImpl
 
     @BeforeEach
@@ -67,8 +66,7 @@ class ByokModelOnPresetInferenceTest {
                 toolStreamGatePort =
                     FakeToolStreamGatePort(),
                 telemetrySupport = testInferenceTelemetrySupport(),
-                telemetryEventPort = telemetryEventPort,
-                emitOperationOutcomeUseCase = EmitOperationOutcomeUseCase(telemetryEventPort),
+                telemetry = telemetry,
                 embeddingEnginePort = FakeEmbeddingEngine(),
                 toolSearchResolverPort = FakeToolSearchResolverPort(),
                 monotonicToolActivation =

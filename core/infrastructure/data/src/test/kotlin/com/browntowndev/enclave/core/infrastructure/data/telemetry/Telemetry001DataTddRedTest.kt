@@ -1,9 +1,5 @@
 package com.browntowndev.enclave.core.infrastructure.data.telemetry
 
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
-import com.browntowndev.enclave.core.testing.FakeAuthManager
-import com.browntowndev.enclave.application.port.auth.UserProfile
-import com.browntowndev.enclave.application.port.auth.AuthState
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
@@ -12,7 +8,10 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.impl.utils.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
-import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
+import com.browntowndev.enclave.application.port.auth.AuthState
+import com.browntowndev.enclave.application.port.auth.UserProfile
+import com.browntowndev.enclave.application.port.telemetry.TelemetryUploadSchedulerPort
+import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.application.usecase.cac.CacCodingToolExecutor
 import com.browntowndev.enclave.application.usecase.chat.AnalyzeImageUseCase
 import com.browntowndev.enclave.application.usecase.inference.BuildXQueryUseCase
@@ -29,6 +28,7 @@ import com.browntowndev.enclave.application.usecase.telemetry.UploadTelemetryUse
 import com.browntowndev.enclave.core.infrastructure.data.DataMessageDaoModule
 import com.browntowndev.enclave.core.infrastructure.data.DataModule
 import com.browntowndev.enclave.core.infrastructure.data.FakeTelemetryEventDao
+import com.browntowndev.enclave.core.infrastructure.data.TelemetryBindingModule
 import com.browntowndev.enclave.core.infrastructure.data.artifact.ArtifactToolExecutor
 import com.browntowndev.enclave.core.infrastructure.data.artifact.SearchArtifactToolExecutor
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
@@ -48,7 +48,6 @@ import com.browntowndev.enclave.core.infrastructure.data.repository.CompositeToo
 import com.browntowndev.enclave.core.infrastructure.data.repository.ExaSearchRepository
 import com.browntowndev.enclave.core.infrastructure.data.repository.ExtractToolExecutorImpl
 import com.browntowndev.enclave.core.infrastructure.data.repository.FakeLocalDataEncryptionService
-import com.browntowndev.enclave.core.infrastructure.data.repository.testSensitiveSelfHealer
 import com.browntowndev.enclave.core.infrastructure.data.repository.FakeProvidedSearchRepository
 import com.browntowndev.enclave.core.infrastructure.data.repository.GetMessageContextToolExecutor
 import com.browntowndev.enclave.core.infrastructure.data.repository.ImageInspectToolExecutor
@@ -59,18 +58,18 @@ import com.browntowndev.enclave.core.infrastructure.data.repository.SearchChatHi
 import com.browntowndev.enclave.core.infrastructure.data.repository.SearchChatToolExecutor
 import com.browntowndev.enclave.core.infrastructure.data.repository.SearchToolExecutorImpl
 import com.browntowndev.enclave.core.infrastructure.data.repository.TavilySearchRepository
-import com.browntowndev.enclave.core.infrastructure.data.repository.TelemetryEventRepositoryImpl
 import com.browntowndev.enclave.core.infrastructure.data.repository.ToolExecutionEventBus
 import com.browntowndev.enclave.core.infrastructure.data.repository.XSearchRepository
 import com.browntowndev.enclave.core.infrastructure.data.repository.XSearchToolExecutorImpl
 import com.browntowndev.enclave.core.infrastructure.data.repository.testApiKeyManager
+import com.browntowndev.enclave.core.infrastructure.data.repository.testSensitiveSelfHealer
 import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
 import com.browntowndev.enclave.core.infrastructure.data.sync.TelemetryUploadConfig
 import com.browntowndev.enclave.core.infrastructure.data.sync.TelemetryUploadScheduler
 import com.browntowndev.enclave.core.infrastructure.data.sync.TelemetryUploadWorker
 import com.browntowndev.enclave.core.infrastructure.data.testWorkerParameters
+import com.browntowndev.enclave.core.testing.FakeAuthManager
 import com.browntowndev.enclave.core.testing.FakeAutomaticErrorTrackingGate
-import com.browntowndev.enclave.core.testing.FakeQnnModelDirectoryPort
 import com.browntowndev.enclave.core.testing.FakeCacChatBindingStorePort
 import com.browntowndev.enclave.core.testing.FakeCacSessionLifecyclePort
 import com.browntowndev.enclave.core.testing.FakeCacSessionPort
@@ -90,10 +89,11 @@ import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeMemoriesPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakeMusicGenerationPort
+import com.browntowndev.enclave.core.testing.FakeQnnModelDirectoryPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.FakeTelemetryCorrelationProvider
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.core.testing.FakeUtilityModelFile
 import com.browntowndev.enclave.core.testing.FakeVideoGenerationPort
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
@@ -103,10 +103,29 @@ import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.settings.SearchProvider
 import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryBaseUrl
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryEventId
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryMetricName
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryModelId
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryProviderName
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryToolName
 import com.browntowndev.enclave.domain.model.telemetry.ToolOutcome
 import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.SystemClock
+import dagger.Binds
+import java.io.IOException
+import java.math.BigDecimal
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.concurrent.Executor
+import java.util.concurrent.TimeUnit
+import javax.inject.Provider
+import kotlin.io.path.readText
+import kotlin.reflect.KVisibility
+import kotlin.reflect.full.declaredFunctions
+import kotlin.reflect.full.findAnnotation
+import kotlin.reflect.full.memberFunctions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -123,16 +142,6 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertDoesNotThrow
 import org.junit.jupiter.api.extension.ExtendWith
 import org.robolectric.junit.jupiter.RobolectricExtension
-import java.io.IOException
-import java.math.BigDecimal
-import java.nio.file.Files
-import java.nio.file.Path
-import java.util.concurrent.Executor
-import java.util.concurrent.TimeUnit
-import javax.inject.Provider
-import kotlin.io.path.readText
-import kotlin.reflect.full.declaredFunctions
-import kotlin.reflect.full.memberFunctions
 
 /**
  * TELEMETRY-001 TDD Red — data layer scenarios TEL-009..TEL-012, TEL-013..TEL-036, TEL-045..TEL-048,
@@ -156,40 +165,37 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
     }
 
     @Test
-    fun `TEL-009 TelemetryEventPort emitInferenceOutcome succeeds`() =
+    fun `TEL-009 Telemetry emit inference outcome succeeds`() =
         runTest {
-            val repository = telemetryEventRepository()
+            val telemetry = telemetryImpl()
             assertDoesNotThrow {
-                repository.emitInferenceOutcome(sampleInferenceOutcome())
+                telemetry.emit(sampleInferenceOutcome())
             }
         }
 
     @Test
-    fun `TEL-010 TelemetryEventPort emitToolOutcome succeeds`() =
+    fun `TEL-010 Telemetry emit tool outcome succeeds`() =
         runTest {
-            val repository = telemetryEventRepository()
+            val telemetry = telemetryImpl()
             assertDoesNotThrow {
-                repository.emitToolOutcome(sampleToolOutcome())
+                telemetry.emit(sampleToolOutcome())
             }
         }
 
-    // ENC-281: the OTLP exception write path is deleted; exceptional
-    // records live in Crashlytics via the router only. The exact port
-    // surface is asserted so a write path cannot quietly return.
     @Test
-    fun `TEL-011 TelemetryEventPort has no exception write path (ENC-281)`() {
+    fun `TEL-011 Telemetry facade exposes only emit and trace`() {
         assertEquals(
-            setOf("emitInferenceOutcome", "emitToolOutcome", "emitOperationOutcome", "emitProviderMetric"),
-            TelemetryEventPort::class.declaredFunctions.map { it.name }.toSet(),
+            setOf("emit", "trace"),
+            Telemetry::class.declaredFunctions.map { it.name }.toSet(),
         )
     }
 
     @Test
-    fun `TEL-012 TelemetryEventPort emitProviderMetric succeeds`() =
+    fun `TEL-012 Telemetry emit provider metric succeeds`() =
         runTest {
-            val repository = telemetryEventRepository()
+            val telemetry = telemetryImpl()
             assertDoesNotThrow {
-                repository.emitProviderMetric(sampleProviderMetric())
+                telemetry.emit(sampleProviderMetric())
             }
         }
 
@@ -343,16 +349,14 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
     fun `TEL-020 TelemetryEventMappers toEntity converts InferenceOutcome`() {
         val outcome =
             InferenceOutcome(
-                eventId = "evt-1",
+                eventId = TelemetryEventId("evt-1"),
                 timestampMs = 1_717_000_000_000L,
-                provider = "OpenAI",
-                modelId = "gpt-4.1",
+                provider = TelemetryProviderName("OpenAI"),
+                modelId = TelemetryModelId("gpt-4.1"),
                 latencyMs = 1500,
                 tokenCount = null,
                 costUsd = null,
                 success = true,
-                errorMessage = null,
-                severity = TelemetrySeverity.INFO,
             )
         val entity = outcome.toEntity()
         assertEquals("evt-1", entity.id)
@@ -374,8 +378,8 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                     """{"eventId":"evt-1","timestampMs":1717000000000,"provider":"OpenAI","modelId":"gpt-4.1","latencyMs":1500,"success":true,"severity":"INFO"}""",
             )
         val domain = entity.decodedEvent() as InferenceOutcome
-        assertEquals("evt-1", domain.eventId)
-        assertEquals("OpenAI", domain.provider)
+        assertEquals(TelemetryEventId("evt-1"), domain.eventId)
+        assertEquals(TelemetryProviderName("OpenAI"), domain.provider)
         assertTrue(domain.success)
     }
 
@@ -407,84 +411,54 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
     }
 
     @Test
-    fun `TEL-024 TelemetryEventRepositoryImpl buffers InferenceOutcome`() =
+    fun `TEL-024 TelemetryImpl buffers InferenceOutcome`() =
         runTest {
             val dao = FakeTelemetryEventDao()
-            val repository =
-                TelemetryEventRepositoryImpl(
-                    dao,
-                    FakeLoggingPort(),
-                    FakeAutomaticErrorTrackingGate(enabled = true),
-                    FakeTelemetryCorrelationProvider(),
-                )
-            repository.emitInferenceOutcome(sampleInferenceOutcome())
+            val telemetry = telemetryImpl(dao = dao)
+            telemetry.emit(sampleInferenceOutcome())
             assertEquals(1, dao.insertedEvents.size)
             assertEquals("INFERENCE_OUTCOME", dao.insertedEvents.single().eventType)
         }
 
     @Test
-    fun `TEL-025 TelemetryEventRepositoryImpl buffers ToolOutcome`() =
+    fun `TEL-025 TelemetryImpl buffers ToolOutcome`() =
         runTest {
             val dao = FakeTelemetryEventDao()
-            val repository =
-                TelemetryEventRepositoryImpl(
-                    dao,
-                    FakeLoggingPort(),
-                    FakeAutomaticErrorTrackingGate(enabled = true),
-                    FakeTelemetryCorrelationProvider(),
-                )
-            repository.emitToolOutcome(sampleToolOutcome())
+            val telemetry = telemetryImpl(dao = dao)
+            telemetry.emit(sampleToolOutcome())
             assertEquals(1, dao.insertedEvents.size)
             assertEquals("TOOL_OUTCOME", dao.insertedEvents.single().eventType)
         }
 
-    // ENC-281: no exception record is buffered anymore — the repository
-    // exposes only the four outcome/metric emits (legacy rows are
-    // dropped at upload; see OtelTelemetryEmitterTest).
     @Test
-    fun `TEL-026 TelemetryEventRepositoryImpl buffers no exception record (ENC-281)`() {
-        val emitMethods =
-            TelemetryEventRepositoryImpl::class
+    fun `TEL-026 TelemetryImpl exposes only emit and trace`() {
+        val methods =
+            TelemetryImpl::class
                 .declaredFunctions
+                .filter { it.visibility == KVisibility.PUBLIC }
                 .map { it.name }
-                .filter { it.startsWith("emit") }
                 .toSet()
-        assertEquals(
-            setOf("emitInferenceOutcome", "emitToolOutcome", "emitOperationOutcome", "emitProviderMetric"),
-            emitMethods,
-        )
+        assertEquals(setOf("emit", "trace"), methods)
     }
 
     @Test
-    fun `TEL-027 TelemetryEventRepositoryImpl triggers eviction at 50k rows`() =
+    fun `TEL-027 TelemetryImpl triggers eviction at 50k rows`() =
         runTest {
             val dao = FakeTelemetryEventDao()
             dao.countResult = 50_001
-            val repository =
-                TelemetryEventRepositoryImpl(
-                    dao,
-                    FakeLoggingPort(),
-                    FakeAutomaticErrorTrackingGate(enabled = true),
-                    FakeTelemetryCorrelationProvider(),
-                )
-            repository.emitInferenceOutcome(sampleInferenceOutcome())
+            val telemetry = telemetryImpl(dao = dao)
+            telemetry.emit(sampleInferenceOutcome())
             assertEquals(listOf(1000), dao.evictOldestCalls)
         }
 
     @Test
-    fun `TEL-028 TelemetryEventRepositoryImpl handles Room insert failure silently`() =
+    fun `TEL-028 TelemetryImpl handles Room insert failure silently`() =
         runTest {
             val dao = FakeTelemetryEventDao()
             dao.insertFailure = RuntimeException("Disk full")
-            val repository =
-                TelemetryEventRepositoryImpl(
-                    dao,
-                    FakeLoggingPort(),
-                    FakeAutomaticErrorTrackingGate(enabled = true),
-                    FakeTelemetryCorrelationProvider(),
-                )
+            val telemetry = telemetryImpl(dao = dao)
             assertDoesNotThrow {
-                repository.emitInferenceOutcome(sampleInferenceOutcome())
+                telemetry.emit(sampleInferenceOutcome())
             }
         }
 
@@ -580,7 +554,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                         FakeAutomaticErrorTrackingGate(enabled = true),
                     ),
                     loggingPort,
-                    EmitOperationOutcomeUseCase(FakeTelemetryEventPort()),
+                    FakeTelemetry(),
                     SystemClock(),
                 )
             val result = worker.doWork()
@@ -622,7 +596,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                         FakeAutomaticErrorTrackingGate(enabled = true),
                     ),
                     loggingPort,
-                    EmitOperationOutcomeUseCase(FakeTelemetryEventPort()),
+                    FakeTelemetry(),
                     SystemClock(),
                 )
             worker.doWork()
@@ -655,7 +629,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                         FakeAutomaticErrorTrackingGate(enabled = true),
                     ),
                     loggingPort,
-                    EmitOperationOutcomeUseCase(FakeTelemetryEventPort()),
+                    FakeTelemetry(),
                     SystemClock(),
                 )
             val result = worker.doWork()
@@ -686,7 +660,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                         FakeAutomaticErrorTrackingGate(enabled = true),
                     ),
                     loggingPort,
-                    EmitOperationOutcomeUseCase(FakeTelemetryEventPort()),
+                    FakeTelemetry(),
                     SystemClock(),
                 )
             val result = worker.doWork()
@@ -764,34 +738,30 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
     }
 
     @Test
-    fun `TEL-036 DataModule binds TelemetryEventPort to repository`() {
+    fun `TEL-036 TelemetryBindingModule binds Telemetry to TelemetryImpl`() {
         val bindsMethod =
-            DataModule::class.memberFunctions.firstOrNull { function ->
-                function.name.contains("TelemetryEventPort", ignoreCase = true) ||
-                    function.annotations.any { it.toString().contains("Binds") }
+            TelemetryBindingModule::class.memberFunctions.firstOrNull { function ->
+                function.findAnnotation<Binds>() != null &&
+                    function.returnType.classifier == Telemetry::class &&
+                    function.parameters.any { it.type.classifier == TelemetryImpl::class }
             }
-        val providesTelemetryPort =
-            DataModule::class.memberFunctions.any { it.name == "provideTelemetryEventPort" } ||
-                DataModule::class.nestedClasses.any { nested ->
-                    nested.simpleName?.contains("Bind", ignoreCase = true) == true
-                }
         assertTrue(
-            bindsMethod != null || providesTelemetryPort,
-            "DataModule must bind TelemetryEventPort to TelemetryEventRepositoryImpl",
+            bindsMethod != null,
+            "TelemetryBindingModule must @Binds TelemetryImpl to Telemetry",
         )
     }
 
     @Test
     fun `TEL-045 CompositeToolExecutor emits ToolOutcome on success`() =
         runTest {
-            val telemetryPort = FakeTelemetryEventPort()
+            val telemetry = FakeTelemetry()
             val extractExecutor = scriptedExtractExecutor()
             extractExecutor.nextResult =
                 com.browntowndev.enclave.domain.model.inference.ToolExecutionResult(
                     toolName = ToolDefinition.WEB_EXTRACT.name,
                     resultJson = "{}",
                 )
-            val executor = createCompositeToolExecutor(telemetryPort, extractToolExecutor = extractExecutor)
+            val executor = createCompositeToolExecutor(telemetry, extractToolExecutor = extractExecutor)
             val request =
                 ToolCallRequest(
                     toolName = ToolDefinition.WEB_EXTRACT.name,
@@ -801,8 +771,8 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                 )
             executor.execute(request)
             assertTrue(
-                telemetryPort.emittedToolOutcomes.any {
-                    it.toolName == "extract" && it.success && it.severity == TelemetrySeverity.INFO
+                telemetry.emittedEvents.filterIsInstance<ToolOutcome>().any {
+                    it.toolName.value == "extract" && it.success && it.severity == TelemetrySeverity.INFO
                 },
             )
         }
@@ -810,10 +780,10 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
     @Test
     fun `TEL-046 CompositeToolExecutor emits ToolOutcome on failure`() =
         runTest {
-            val telemetryPort = FakeTelemetryEventPort()
+            val telemetry = FakeTelemetry()
             val extractExecutor = scriptedExtractExecutor()
             extractExecutor.nextFailure = RuntimeException("Tool failed")
-            val executor = createCompositeToolExecutor(telemetryPort, extractToolExecutor = extractExecutor)
+            val executor = createCompositeToolExecutor(telemetry, extractToolExecutor = extractExecutor)
             val request =
                 ToolCallRequest(
                     toolName = ToolDefinition.WEB_EXTRACT.name,
@@ -826,10 +796,8 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
             } catch (_: RuntimeException) {
             }
             assertTrue(
-                telemetryPort.emittedToolOutcomes.any {
-                    !it.success &&
-                        it.errorMessage == "Tool failed" &&
-                        it.severity == TelemetrySeverity.ERROR
+                telemetry.emittedEvents.filterIsInstance<ToolOutcome>().any {
+                    !it.success && it.severity == TelemetrySeverity.WARNING
                 },
             )
         }
@@ -837,7 +805,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
     @Test
     fun `TEL-047 Individual tool executors emit ToolOutcome`() =
         runTest {
-            val telemetryPort = FakeTelemetryEventPort()
+            val telemetry = FakeTelemetry()
             val settingsRepository =
                 FakeSettingsPort(
                     com.browntowndev.enclave.application.port.repository.SettingsData(
@@ -849,9 +817,8 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
             provided.tavilyResult = """{"results":[]}"""
             val executor =
                 SearchToolExecutorImpl(
-                    loggingPort = FakeLoggingPort(),
                     settingsRepository = settingsRepository,
-                    telemetryEventPort = telemetryPort,
+                    telemetry = telemetry,
                     providedSearchRepository = provided,
                     authManager = FakeAuthManager(AuthState.Authenticated(UserProfile("uid", null, null, null))),
                 )
@@ -864,14 +831,14 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                 ),
             )
             assertTrue(
-                telemetryPort.emittedToolOutcomes.any { it.toolName == "search" && it.success },
+                telemetry.emittedEvents.filterIsInstance<ToolOutcome>().any { it.toolName.value == "search" && it.success },
             )
         }
 
     @Test
     fun `TEL-048 Individual tool executors emit ToolOutcome on failure`() =
         runTest {
-            val telemetryPort = FakeTelemetryEventPort()
+            val telemetry = FakeTelemetry()
             val settingsRepository =
                 FakeSettingsPort(
                     com.browntowndev.enclave.application.port.repository.SettingsData(
@@ -883,9 +850,8 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
             provided.failure = UpstreamProviderException("Network error")
             val executor =
                 SearchToolExecutorImpl(
-                    loggingPort = FakeLoggingPort(),
                     settingsRepository = settingsRepository,
-                    telemetryEventPort = telemetryPort,
+                    telemetry = telemetry,
                     providedSearchRepository = provided,
                     authManager = FakeAuthManager(AuthState.Authenticated(UserProfile("uid", null, null, null))),
                 )
@@ -898,10 +864,8 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                 ),
             )
             assertTrue(
-                telemetryPort.emittedToolOutcomes.any {
-                    !it.success &&
-                        it.errorMessage == "Network error" &&
-                        it.severity == TelemetrySeverity.WARNING
+                telemetry.emittedEvents.filterIsInstance<ToolOutcome>().any {
+                    !it.success && it.severity == TelemetrySeverity.WARNING
                 },
             )
         }
@@ -928,108 +892,119 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
     fun `TEL-059 TelemetryEventMappers round-trip ProviderMetric`() {
         val metric =
             ProviderMetric(
-                eventId = "evt-5",
+                eventId = TelemetryEventId("evt-5"),
                 timestampMs = 1_717_000_000_000L,
-                provider = "OpenAI",
-                metricName = "ttfb_ms",
+                provider = TelemetryProviderName("OpenAI"),
+                metricName = TelemetryMetricName("ttfb_ms"),
                 metricValue = 250.0,
                 severity = TelemetrySeverity.INFO,
             )
         val entity = metric.toEntity()
         val roundTripped = entity.decodedEvent() as ProviderMetric
-        assertEquals("evt-5", roundTripped.eventId)
-        assertEquals("ttfb_ms", roundTripped.metricName)
+        assertEquals(TelemetryEventId("evt-5"), roundTripped.eventId)
+        assertEquals(TelemetryMetricName("ttfb_ms"), roundTripped.metricName)
         assertEquals(250.0, roundTripped.metricValue)
         assertEquals(null, roundTripped.baseUrl)
 
         val metricWithUrl =
             ProviderMetric(
-                eventId = "evt-5-url",
+                eventId = TelemetryEventId("evt-5-url"),
                 timestampMs = 1_717_000_000_000L,
-                provider = "OpenAI",
-                metricName = "cache_hit_rate",
+                provider = TelemetryProviderName("OpenAI"),
+                metricName = TelemetryMetricName("cache_hit_rate"),
                 metricValue = 0.95,
                 severity = TelemetrySeverity.INFO,
-                baseUrl = "https://api.deepseek.com",
+                baseUrl = TelemetryBaseUrl("https://api.deepseek.com"),
             )
         val entityWithUrl = metricWithUrl.toEntity()
         val roundTrippedWithUrl = entityWithUrl.decodedEvent() as ProviderMetric
-        assertEquals("evt-5-url", roundTrippedWithUrl.eventId)
-        assertEquals("cache_hit_rate", roundTrippedWithUrl.metricName)
+        assertEquals(TelemetryEventId("evt-5-url"), roundTrippedWithUrl.eventId)
+        assertEquals(TelemetryMetricName("cache_hit_rate"), roundTrippedWithUrl.metricName)
         assertEquals(0.95, roundTrippedWithUrl.metricValue)
-        assertEquals("https://api.deepseek.com", roundTrippedWithUrl.baseUrl)
+        assertEquals(TelemetryBaseUrl("https://api.deepseek.com"), roundTrippedWithUrl.baseUrl)
     }
 
     @Test
     fun `TEL-062 TelemetryEventMappers round-trip ToolOutcome`() {
         val outcome =
             ToolOutcome(
-                eventId = "evt-6",
+                eventId = TelemetryEventId("evt-6"),
                 timestampMs = 1_717_000_000_000L,
-                toolName = "search",
+                toolName = TelemetryToolName("search"),
                 latencyMs = 1500,
                 success = true,
-                errorMessage = null,
-                severity = TelemetrySeverity.INFO,
-                provider = "Anthropic",
-                modelId = "claude-3-5-sonnet",
+                provider = TelemetryProviderName("Anthropic"),
+                modelId = TelemetryModelId("claude-3-5-sonnet"),
             )
         val entity = outcome.toEntity()
         val roundTripped = entity.decodedEvent() as ToolOutcome
-        assertEquals("evt-6", roundTripped.eventId)
-        assertEquals("search", roundTripped.toolName)
-        assertEquals("Anthropic", roundTripped.provider)
-        assertEquals("claude-3-5-sonnet", roundTripped.modelId)
+        assertEquals(TelemetryEventId("evt-6"), roundTripped.eventId)
+        assertEquals(TelemetryToolName("search"), roundTripped.toolName)
+        assertEquals(TelemetryProviderName("Anthropic"), roundTripped.provider)
+        assertEquals(TelemetryModelId("claude-3-5-sonnet"), roundTripped.modelId)
     }
 
     @Test
-    fun `TEL-060 TelemetryEventRepositoryImpl buffers ProviderMetric`() =
+    fun `TEL-060 TelemetryImpl buffers ProviderMetric`() =
         runTest {
             val dao = FakeTelemetryEventDao()
-            val repository =
-                TelemetryEventRepositoryImpl(
-                    dao,
-                    FakeLoggingPort(),
-                    FakeAutomaticErrorTrackingGate(enabled = true),
-                    FakeTelemetryCorrelationProvider(),
-                )
-            repository.emitProviderMetric(sampleProviderMetric())
+            val telemetry = telemetryImpl(dao = dao)
+            telemetry.emit(sampleProviderMetric())
             assertEquals(1, dao.insertedEvents.size)
             assertEquals("PROVIDER_METRIC", dao.insertedEvents.single().eventType)
         }
 
-    // ENC-281: redaction-before-persistence still applies to every
-    // remaining kind; exercised here via InferenceOutcome errorMessage
-    // (the former exception-record case has no write path anymore).
     @Test
-    fun `TEL-061 TelemetryEventRepositoryImpl redacts sensitive fields before persistence`() =
+    fun `TEL-061 TelemetryImpl redacts sensitive fields before persistence`() =
         runTest {
             val dao = FakeTelemetryEventDao()
-            val repository =
-                TelemetryEventRepositoryImpl(
-                    dao,
-                    FakeLoggingPort(),
-                    FakeAutomaticErrorTrackingGate(enabled = true),
-                    FakeTelemetryCorrelationProvider(),
-                )
-            val outcome =
-                InferenceOutcome(
-                    eventId = "evt-pii",
+            val telemetry = telemetryImpl(dao = dao)
+            val metricOutcome =
+                ProviderMetric(
+                    eventId = TelemetryEventId("evt-pii"),
                     timestampMs = 1_717_000_000_000L,
-                    provider = "OpenAI",
-                    modelId = "gpt-test",
-                    latencyMs = 10L,
-                    tokenCount = null,
-                    costUsd = null,
-                    success = false,
-                    errorMessage = "Failed for user@example.com with card 4111-1111-1111-1111 at /home/user/secret.txt",
+                    provider = TelemetryProviderName("OpenAI"),
+                    metricName = TelemetryMetricName("Failed for user@example.com with card 4111-1111-1111-1111 at /home/user/secret.txt"),
+                    metricValue = 1.0,
                     severity = TelemetrySeverity.ERROR,
                 )
-            repository.emitInferenceOutcome(outcome)
+            telemetry.emit(metricOutcome)
             val entity = dao.insertedEvents.single()
             assertFalse(entity.payloadJson.contains("user@example.com"))
             assertFalse(entity.payloadJson.contains("4111-1111-1111-1111"))
             assertFalse(entity.payloadJson.contains("/home/user/secret.txt"))
+
+            telemetry.emit(
+                InferenceOutcome(
+                    eventId = TelemetryEventId("evt-pii-inf"),
+                    timestampMs = 1_717_000_000_001L,
+                    provider = TelemetryProviderName("user@example.com"),
+                    modelId = TelemetryModelId("sk-1234567890abcdef"),
+                    latencyMs = 10L,
+                    tokenCount = null,
+                    costUsd = null,
+                    success = false,
+                ),
+            )
+            val infEntity = dao.insertedEvents.last()
+            assertFalse(infEntity.payloadJson.contains("user@example.com"))
+            assertFalse(infEntity.payloadJson.contains("sk-1234567890abcdef"))
+
+            telemetry.emit(
+                ToolOutcome(
+                    eventId = TelemetryEventId("evt-pii-tool"),
+                    timestampMs = 1_717_000_000_002L,
+                    toolName = TelemetryToolName("/home/alice/tool"),
+                    latencyMs = 10L,
+                    success = false,
+                    provider = TelemetryProviderName("user@example.com"),
+                    modelId = TelemetryModelId("sk-1234567890abcdef"),
+                ),
+            )
+            val toolEntity = dao.insertedEvents.last()
+            assertFalse(toolEntity.payloadJson.contains("/home/alice/tool"))
+            assertFalse(toolEntity.payloadJson.contains("user@example.com"))
+            assertFalse(toolEntity.payloadJson.contains("sk-1234567890abcdef"))
         }
 
     @Test
@@ -1067,12 +1042,17 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
 
     private fun TelemetryEventEntity.decodedEvent(): Any = (decode() as TelemetryDecodeResult.Decoded).event
 
-    private fun telemetryEventRepository(): TelemetryEventRepositoryImpl =
-        TelemetryEventRepositoryImpl(
-            dao = FakeTelemetryEventDao(),
+    private fun telemetryImpl(
+        dao: TelemetryEventDao = FakeTelemetryEventDao(),
+        errorTrackingGate: FakeAutomaticErrorTrackingGate = FakeAutomaticErrorTrackingGate(enabled = true),
+        telemetryUploadScheduler: TelemetryUploadSchedulerPort? = null,
+    ): TelemetryImpl =
+        TelemetryImpl(
+            dao = dao,
             loggingPort = FakeLoggingPort(),
-            errorTrackingGate = FakeAutomaticErrorTrackingGate(enabled = true),
+            errorTrackingGate = errorTrackingGate,
             correlationProvider = FakeTelemetryCorrelationProvider(),
+            telemetryUploadScheduler = telemetryUploadScheduler,
         )
 
     private fun pendingEntity(
@@ -1087,42 +1067,37 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
     )
 
     private fun createCompositeToolExecutor(
-        telemetryPort: TelemetryEventPort,
+        telemetry: Telemetry,
         extractToolExecutor: ExtractToolExecutorImpl,
     ): CompositeToolExecutor {
         val deps = InertDeps()
         return CompositeToolExecutor(
             searchToolExecutor =
                 SearchToolExecutorImpl(
-                    loggingPort = deps.loggingPort,
                     settingsRepository = deps.settingsRepository,
-                    telemetryEventPort = null,
+                    telemetry = null,
                     providedSearchRepository = FakeProvidedSearchRepository(),
                     authManager = FakeAuthManager(AuthState.Authenticated(UserProfile("uid", null, null, null))),
                 ),
             imageInspectToolExecutor =
                 ImageInspectToolExecutor(
-                    loggingPort = deps.loggingPort,
                     messageRepository = deps.messageRepository,
                     analyzeImageUseCase = deps.analyzeImageUseCase,
                 ),
             extractToolExecutor = extractToolExecutor,
             searchChatHistoryToolExecutor =
                 SearchChatHistoryToolExecutor(
-                    loggingPort = deps.loggingPort,
                     messageRepository = deps.messageRepository,
                     chatRepository = FakeChatPort(),
                     embeddingEngine = FakeEmbeddingEngine(),
                 ),
             searchChatToolExecutor =
                 SearchChatToolExecutor(
-                    loggingPort = deps.loggingPort,
                     messageRepository = deps.messageRepository,
                     embeddingEngine = FakeEmbeddingEngine(),
                 ),
             getMessageContextToolExecutor =
                 GetMessageContextToolExecutor(
-                    loggingPort = deps.loggingPort,
                     messageRepository = deps.messageRepository,
                 ),
             manageMemoriesToolExecutor =
@@ -1149,7 +1124,6 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                 ),
             xSearchToolExecutor =
                 XSearchToolExecutorImpl(
-                    loggingPort = deps.loggingPort,
                     settingsRepository = deps.settingsRepository,
                     buildXQueryUseCase = BuildXQueryUseCase(),
                     providedSearchRepository = FakeProvidedSearchRepository(),
@@ -1158,7 +1132,6 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
             mediaToolExecutor =
                 MediaToolExecutor(
                     generateMediaUseCase = deps.generateMediaUseCase,
-                    loggingPort = deps.loggingPort,
                 ),
             cacCodingToolExecutor =
                 CacCodingToolExecutor(
@@ -1169,14 +1142,13 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                     entitlementPort = FakeEntitlementPort(),
                 ),
             eventBus = ToolExecutionEventBus(),
-            telemetryEventPort = telemetryPort,
+            telemetry = telemetry,
         )
     }
 
     private fun scriptedExtractExecutor(): ScriptedExtractToolExecutor {
         val deps = InertDeps()
         return ScriptedExtractToolExecutor(
-            loggingPort = deps.loggingPort,
             settingsRepository = deps.settingsRepository,
             webSearchSourceDao = database.webSearchSourceDao(),
             eventBus = ToolExecutionEventBus(),
@@ -1187,14 +1159,12 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
 
     /** Extract executor whose [execute] result/failure is scripted per test. */
     private class ScriptedExtractToolExecutor(
-        loggingPort: com.browntowndev.enclave.core.logging.LoggingPort,
         settingsRepository: com.browntowndev.enclave.application.port.repository.SettingsPort,
         webSearchSourceDao: com.browntowndev.enclave.core.infrastructure.data.local.WebSearchSourceDao,
         eventBus: ToolExecutionEventBus,
         extractedUrlTracker: com.browntowndev.enclave.application.port.repository.ExtractedUrlTrackerPort,
         providedSearchRepository: ProvidedSearchRepository,
     ) : ExtractToolExecutorImpl(
-            loggingPort,
             settingsRepository,
             webSearchSourceDao,
             eventBus,
@@ -1232,8 +1202,6 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
     private inner class InertDeps {
         private val context = ApplicationProvider.getApplicationContext<Context>()
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val apiKeyManager: ApiKeyManager = testApiKeyManager(context, scope, "tel_composite_prefs")
-        val loggingPort = FakeLoggingPort()
         val settingsRepository = FakeSettingsPort()
         val messageRepository = FakeMessagePort()
         val tavilySearchRepository = TavilySearchRepository()
@@ -1298,35 +1266,31 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
 
     private fun sampleInferenceOutcome() =
         InferenceOutcome(
-            eventId = "evt-1",
+            eventId = TelemetryEventId("evt-1"),
             timestampMs = 1_717_000_000_000L,
-            provider = "OpenAI",
-            modelId = "gpt-4.1",
+            provider = TelemetryProviderName("OpenAI"),
+            modelId = TelemetryModelId("gpt-4.1"),
             latencyMs = 1500,
             tokenCount = 500,
             costUsd = BigDecimal("0.0025"),
             success = true,
-            errorMessage = null,
-            severity = TelemetrySeverity.INFO,
         )
 
     private fun sampleToolOutcome() =
         ToolOutcome(
-            eventId = "evt-2",
+            eventId = TelemetryEventId("evt-2"),
             timestampMs = 1_717_000_000_000L,
-            toolName = "search",
+            toolName = TelemetryToolName("search"),
             latencyMs = 3000,
             success = true,
-            errorMessage = null,
-            severity = TelemetrySeverity.INFO,
         )
 
     private fun sampleProviderMetric() =
         ProviderMetric(
-            eventId = "evt-4",
+            eventId = TelemetryEventId("evt-4"),
             timestampMs = 1_717_000_000_000L,
-            provider = "OpenAI",
-            metricName = "ttfb_ms",
+            provider = TelemetryProviderName("OpenAI"),
+            metricName = TelemetryMetricName("ttfb_ms"),
             metricValue = 250.0,
             severity = TelemetrySeverity.INFO,
         )
@@ -1357,7 +1321,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
     }
 
     @Test
-    fun `TEL-063 TelemetryEventRepositoryImpl triggers immediate upload on emit`() =
+    fun `TEL-063 TelemetryImpl triggers immediate upload on emit`() =
         runTest {
             val dao = FakeTelemetryEventDao()
             val workManager = holdingWorkManager()
@@ -1368,15 +1332,8 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                     entitlementPort = FakeEntitlementPort(),
                     errorTrackingGate = FakeAutomaticErrorTrackingGate(enabled = true),
                 )
-            val repository =
-                TelemetryEventRepositoryImpl(
-                    dao = dao,
-                    loggingPort = FakeLoggingPort(),
-                    errorTrackingGate = FakeAutomaticErrorTrackingGate(enabled = true),
-                    correlationProvider = FakeTelemetryCorrelationProvider(),
-                    telemetryUploadScheduler = scheduler,
-                )
-            repository.emitInferenceOutcome(sampleInferenceOutcome())
+            val telemetry = telemetryImpl(dao = dao, telemetryUploadScheduler = scheduler)
+            telemetry.emit(sampleInferenceOutcome())
             // triggerImmediateUpload() on a configured scheduler enqueues exactly
             // one one-time upload under ONE_TIME_WORK_NAME (the KEEP policy itself
             // is proven behaviorally in TEL-062).
@@ -1433,7 +1390,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                         FakeAutomaticErrorTrackingGate(enabled = true),
                     ),
                     FakeLoggingPort(),
-                    EmitOperationOutcomeUseCase(FakeTelemetryEventPort()),
+                    FakeTelemetry(),
                     SystemClock(),
                 )
             val result = worker.doWork()
@@ -1448,7 +1405,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
         }
 
     @Test
-    fun `ENC-354 TelemetryEventRepositoryImpl persists nothing and schedules nothing when opted out`() =
+    fun `ENC-354 TelemetryImpl persists nothing and schedules nothing when opted out`() =
         runTest {
             val dao = FakeTelemetryEventDao()
             val workManager = holdingWorkManager()
@@ -1460,11 +1417,11 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                     entitlementPort = FakeEntitlementPort(EntitlementState.Entitled()),
                     errorTrackingGate = gate,
                 )
-            val repository = TelemetryEventRepositoryImpl(dao, FakeLoggingPort(), gate, FakeTelemetryCorrelationProvider(), scheduler)
+            val telemetry = telemetryImpl(dao = dao, errorTrackingGate = gate, telemetryUploadScheduler = scheduler)
 
-            repository.emitInferenceOutcome(sampleInferenceOutcome())
-            repository.emitToolOutcome(sampleToolOutcome())
-            repository.emitProviderMetric(sampleProviderMetric())
+            telemetry.emit(sampleInferenceOutcome())
+            telemetry.emit(sampleToolOutcome())
+            telemetry.emit(sampleProviderMetric())
 
             assertTrue(dao.insertedEvents.isEmpty())
             assertTrue(uniqueWorkInfos(workManager, TelemetryUploadScheduler.ONE_TIME_WORK_NAME).isEmpty())
@@ -1524,7 +1481,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                         FakeAutomaticErrorTrackingGate(enabled = false),
                     ),
                     FakeLoggingPort(),
-                    EmitOperationOutcomeUseCase(FakeTelemetryEventPort()),
+                    FakeTelemetry(),
                     SystemClock(),
                 )
             val result = worker.doWork()

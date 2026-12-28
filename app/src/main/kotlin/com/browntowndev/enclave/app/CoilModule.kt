@@ -6,10 +6,15 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import com.browntowndev.enclave.application.media.EncryptedMediaFileCipher
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.browntowndev.enclave.application.port.security.decryptBytesLegacyFallback
+import com.browntowndev.enclave.core.crashboundary.BoundarySite
+import com.browntowndev.enclave.core.crashboundary.CrashBoundary
+import com.browntowndev.enclave.core.crashboundary.UnexpectedFailure
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.ui.error.ExceptionalFailureRecorder
 import com.browntowndev.enclave.core.ui.util.EncryptedLocalMediaFetcher
 import com.browntowndev.enclave.core.ui.util.StudioMediaFetcher
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationName
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -21,12 +26,27 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 object CoilModule {
-    /** Binds the :core:presentation:ui exceptional-failure callback to logging (ENC-231 inversion). */
+    /**
+     * Binds the :core:presentation:ui uncaught-coroutine fallback callback
+     * (`GlobalErrorHandler`) to local logging and [CrashBoundary]
+     * (ENC-231, ENC-1288).
+     */
     @Provides
     @Singleton
-    fun provideExceptionalFailureRecorder(loggingPort: LoggingPort): ExceptionalFailureRecorder =
+    fun provideExceptionalFailureRecorder(
+        loggingPort: LoggingPort,
+        crashBoundary: CrashBoundary,
+    ): ExceptionalFailureRecorder =
         ExceptionalFailureRecorder { tag, message, throwable ->
-            loggingPort.recordExceptionalFailure(tag, message, throwable)
+            loggingPort.error(tag, message, throwable)
+            crashBoundary.recordUnexpected(
+                UnexpectedFailure(
+                    site = BoundarySite.GLOBAL_HANDLER,
+                    operation = OperationName("app.uncaught_coroutine"),
+                    reason = OperationErrorType.UNEXPECTED_FAILURE,
+                    throwable = throwable,
+                ),
+            )
         }
 
     @Provides

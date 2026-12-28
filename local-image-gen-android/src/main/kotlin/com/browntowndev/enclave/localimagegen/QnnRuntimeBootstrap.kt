@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.localimagegen
 
 import android.content.Context
-import android.util.Log
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.device.SnapdragonSocClassifier
 import com.browntowndev.enclave.domain.model.media.QnnRuntimeLibraryCatalog
 import java.io.File
@@ -54,7 +54,7 @@ internal object QnnRuntimeBootstrap {
                 ?.sorted()
                 ?: emptyList()
         }.getOrElse { error ->
-            Log.w(TAG, "Failed to list $ASSET_DIR assets: ${error.message}")
+            DebugLog.w(TAG, "Failed to list $ASSET_DIR assets: ${error.message}")
             emptyList()
         }
 
@@ -93,9 +93,9 @@ internal object QnnRuntimeBootstrap {
             dest.writeBytes(assetBytes)
             dest.setReadable(true, /* ownerOnly */ false)
             dest.setExecutable(true, /* ownerOnly */ false)
-            Log.d(TAG, "Installed QNN runtime library: $libraryName (${dest.length()} bytes)")
+            DebugLog.d(TAG, "Installed QNN runtime library: $libraryName (${dest.length()} bytes)")
         }.onFailure { error ->
-            Log.e(TAG, "QNN runtime asset missing or unreadable: $libraryName (${error.message})")
+            DebugLog.e(TAG, "QNN runtime asset missing or unreadable: $libraryName (${error.message})")
         }
     }
 }

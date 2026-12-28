@@ -5,7 +5,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiModelConfigurationsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatDao
@@ -38,7 +37,7 @@ import com.browntowndev.enclave.core.infrastructure.data.security.StaticSensitiv
 import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.util.SystemClock
@@ -194,7 +193,7 @@ internal fun buildTestSyncContext(
         loggingPort = loggingPort,
         emitter =
             SyncExpectedFailureEmitter(
-                EmitOperationOutcomeUseCase(FakeTelemetryEventPort()),
+                FakeTelemetry(),
                 FakeLoggingPort(),
                 SystemClock(),
                 CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),

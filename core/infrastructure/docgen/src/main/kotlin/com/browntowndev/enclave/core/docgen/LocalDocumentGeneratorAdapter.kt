@@ -1,15 +1,12 @@
 package com.browntowndev.enclave.core.docgen
 
 import com.browntowndev.enclave.application.port.docgen.DocumentGeneratorPort
-import com.browntowndev.enclave.core.logging.LoggingPort
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 
 class LocalDocumentGeneratorAdapter
     @Inject
-    constructor(
-        private val loggingPort: LoggingPort,
-    ) : DocumentGeneratorPort {
+    constructor() : DocumentGeneratorPort {
         override suspend fun generateWordDocument(json: String): Result<ByteArray> =
             try {
                 val bytes =
@@ -19,7 +16,6 @@ class LocalDocumentGeneratorAdapter
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                loggingPort.error("DocGenAdapter", "generateWordDocument failed", e)
                 Result.failure(Exception(e.message ?: "Word generation failed", e))
             }
 
@@ -32,7 +28,6 @@ class LocalDocumentGeneratorAdapter
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                loggingPort.error("DocGenAdapter", "generatePdfDocument failed", e)
                 Result.failure(Exception(e.message ?: "PDF generation failed", e))
             }
     }

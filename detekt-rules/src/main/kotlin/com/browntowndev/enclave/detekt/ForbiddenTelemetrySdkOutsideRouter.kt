@@ -10,15 +10,9 @@ import io.gitlab.arturbosch.detekt.api.Severity
 import org.jetbrains.kotlin.psi.KtImportDirective
 
 /**
- * Enforces the telemetry-router doctrine (ENC-281,
- * `contracts/gospel/reference/observability.md`): the telemetry router
- * in `:core:infrastructure:data` is the only code referencing the
- * Crashlytics SDK or the OpenTelemetry exporter in main sources, so
- * scrubbing, consent and correlation are applied in exactly one place.
- * The single bootstrap exception is `OtelSdkInitializer` in `:app`,
- * which initializes the OTel SDK and touches no emission surface.
- * Test sources are skipped: tests may stub the SDK boundary directly.
- * Syntax-only (imports), like `ForbiddenDomainLogging`.
+ * Enforces the telemetry-router doctrine (ENC-281, ENC-1283): Crashlytics and
+ * OpenTelemetry SDK imports belong only inside their allowlisted files,
+ * single-sourced in [TelemetryPolicyAllowlists].
  */
 class ForbiddenTelemetrySdkOutsideRouter(config: Config) : Rule(config) {
     override val issue =
@@ -27,9 +21,9 @@ class ForbiddenTelemetrySdkOutsideRouter(config: Config) : Rule(config) {
             severity = Severity.CodeSmell,
             description =
                 "Telemetry SDK imports (Crashlytics/OpenTelemetry) belong only inside " +
-                    "the telemetry router in :core:infrastructure:data (plus OTel SDK " +
-                    "bootstrap in OtelSdkInitializer). Declare facts through the " +
-                    "layer facades instead.",
+                    "CrashBoundaryImpl in :app, " +
+                    "OtelTelemetryEmitter in :core:infrastructure:data, and OtelSdkInitializer " +
+                    "bootstrap in :app. Declare facts through the layer facades instead.",
             debt = Debt.FIVE_MINS,
         )
 
@@ -39,46 +33,30 @@ class ForbiddenTelemetrySdkOutsideRouter(config: Config) : Rule(config) {
         if (TestPathFilters.isTestSource(path)) return
         val imported = importDirective.importPath?.pathStr ?: return
         if (isAllowlisted(path, imported)) return
-        if (imported.startsWith(FORBIDDEN_CRASHLYTICS_PREFIX) ||
-            imported.startsWith(FORBIDDEN_OTEL_PREFIX)
+        if (imported.startsWith(TelemetryPolicyAllowlists.CRASHLYTICS_PREFIX) ||
+            imported.startsWith(TelemetryPolicyAllowlists.OTEL_PREFIX)
         ) {
-            report(CodeSmell(issue, Entity.from(importDirective), "Main source outside the telemetry router must not import `$imported`. Route the fact through LoggingPort / TelemetryEventPort / ExceptionalFailurePort instead. See contracts/TELEMETRY_POLICY.md."))
+            report(
+                CodeSmell(
+                    issue,
+                    Entity.from(importDirective),
+                    "Main source outside the telemetry SDK allowlist must not import `$imported`. Outer boundaries use CrashBoundary; infrastructure modules emit bounded outcomes via Telemetry and must never reference CrashBoundary. See contracts/TELEMETRY_POLICY.md.",
+                ),
+            )
         }
     }
 
-    /**
-     * Exact-file allowlist keyed by SDK (ENC-281): Crashlytics only in the
-     * router file; OpenTelemetry only in the emitter file and the app-shell
-     * bootstrap file. Any other file — including siblings in the same
-     * packages — is flagged for either prefix.
-     */
     private fun isAllowlisted(
         path: String,
         imported: String,
-    ): Boolean {
-        val normalized = path.replace('\\', '/')
-        return when {
-            imported.startsWith(FORBIDDEN_CRASHLYTICS_PREFIX) ->
-                normalized.endsWith(CRASHLYTICS_FILE_SUFFIX, ignoreCase = true)
+    ): Boolean =
+        when {
+            imported.startsWith(TelemetryPolicyAllowlists.CRASHLYTICS_PREFIX) ->
+                TelemetryPolicyAllowlists.isCrashlyticsAllowed(path)
 
-            imported.startsWith(FORBIDDEN_OTEL_PREFIX) ->
-                normalized.endsWith(OTEL_EMITTER_FILE_SUFFIX, ignoreCase = true) ||
-                    normalized.endsWith(BOOTSTRAP_FILE_SUFFIX, ignoreCase = true)
+            imported.startsWith(TelemetryPolicyAllowlists.OTEL_PREFIX) ->
+                TelemetryPolicyAllowlists.isOtelAllowed(path)
 
             else -> false
         }
-    }
-
-    private companion object {
-        const val FORBIDDEN_CRASHLYTICS_PREFIX = "com.google.firebase.crashlytics"
-        const val FORBIDDEN_OTEL_PREFIX = "io.opentelemetry"
-
-        const val CRASHLYTICS_FILE_SUFFIX =
-            "/core/infrastructure/data/src/main/kotlin/com/browntowndev/enclave/core/infrastructure/data/telemetry/TelemetryRouter.kt"
-        const val OTEL_EMITTER_FILE_SUFFIX =
-            "/core/infrastructure/data/src/main/kotlin/com/browntowndev/enclave/core/infrastructure/data/remote/telemetry/OtelTelemetryEmitter.kt"
-
-        // OTel SDK bootstrap only (app shell); emission stays in :data.
-        const val BOOTSTRAP_FILE_SUFFIX = "/app/src/main/kotlin/com/browntowndev/enclave/app/telemetry/OtelSdkInitializer.kt"
-    }
 }

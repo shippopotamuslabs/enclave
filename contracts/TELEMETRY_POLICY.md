@@ -12,7 +12,7 @@ adopted controls as binding local rules. Enforce with
 | System | Contents | Destination |
 |---|---|---|
 | Turn telemetry (`message_inference_telemetry`) | Per-message provider/model/token/cost accounting for in-app usage views | Local Room, synced to Firestore. Not OTLP. |
-| Operational telemetry (`telemetry_events` outbox) | Outcome/metric events via `TelemetryEventPort` (future unified `Telemetry` facade), outer layers only | OTLP logs/metrics → Grafana Cloud via `otelProxy` |
+| Operational telemetry (`telemetry_events` outbox) | Outcome/metric events via the unified `Telemetry` facade, outer layers only | OTLP logs/metrics → Grafana Cloud via `otelProxy` |
 
 Operational event kinds implement the closed `sealed interface TelemetryEvent`
 (ENC-1283): `InferenceOutcome` and `ToolOutcome` (logs), `OperationOutcome`
@@ -25,7 +25,9 @@ are permitted (enforced by `TelemetryConsolidationKonsistTest`). Free-form
 ENC-1283; every `OperationErrorType` owns its `FailureClassification` by
 construction, and `UNKNOWN` / missing reasons fail closed to `EXCEPTIONAL`
 (`TRANSIENT_RETRY` is `EXPECTED` for transient worker retries;
-`UNEXPECTED_FAILURE` is `EXCEPTIONAL` for explicit terminal failures).
+`UNEXPECTED_FAILURE` is `EXCEPTIONAL` for explicit unexpected failures,
+including non-terminal recoverable corruption such as legacy preference
+migration where `isTerminal = false`).
 `InferenceOutcome`, `ToolOutcome`, and `OperationOutcome` all derive both
 `effectiveFailureClass` and `severity` (`INFO` success / `WARNING` expected /
 `ERROR` exceptional) so contradictory states are unrepresentable.
@@ -81,19 +83,24 @@ export: expected failures are outcome values, not crashes or alerts.
 
 ## Exceptional-failure routing (ENC-672, decided; router in ENC-281)
 
-Crashlytics is the single home for exceptional failure records
+Crashlytics is the single home for unexpected failure records
 (`contracts/gospel/engineering/failures.md`; profile:
-`contracts/gospel/reference/observability.md`). `recordExceptionalFailure`
-delegates through `TelemetryLoggingAdapter` to `AndroidLoggingAdapter`,
-which logs locally (scrubbed) and forwards to the telemetry router
-(`ExceptionalFailurePort` -> `TelemetryRouter` in
-`:core:infrastructure:data`). The router reports to Crashlytics only
-when automatic error tracking is opted in, after scrubbing
-(`TelemetryPiiScrubber`); with the gate off, nothing reaches Crashlytics
-and no OTLP record is emitted either. No persisted exception record is
-written from this path (the type and plumbing were deleted in ENC-281;
-legacy outbox rows are dropped at upload, see above). `error()` and
-`warning()` remain strictly local Logcat in both adapters.
+`contracts/gospel/reference/observability.md`). Approved outer boundaries
+(`EnclaveApplication`, `CoilModule`, `ViewModelErrorHandlerImpl`) record
+unexpected failures directly through `CrashBoundary` (`:core:crash-boundary`),
+implemented by `CrashBoundaryImpl` in `:app` (ENC-1286, ENC-1288).
+`CrashBoundaryImpl` reports to Crashlytics only when automatic error tracking
+is opted in, after scrubbing (`TelemetryPiiScrubber`); with the gate off,
+nothing reaches Crashlytics and no OTLP record is emitted either.
+`CrashCollectionConsentPort` (`:core:application`, bound to
+`CrashBoundaryImpl`) toggles Crashlytics collection and deletes unsent
+queued reports on opt-out. `LoggingPort` is strictly local Logcat only;
+`ExceptionalFailurePort` and `LoggingPort.recordExceptionalFailure` were
+deleted in ENC-1288. No persisted exception record is written from this
+path (the type and plumbing were deleted in ENC-281; legacy outbox rows
+are dropped at upload, see above). Infrastructure layers (`:core:infrastructure:data`,
+`:core:infrastructure:inference`) never reference `CrashBoundary` and
+instead emit bounded `OperationOutcome` events via `Telemetry`.
 
 Bare-counter clarification (ENC-281): no `enclave.exceptional.occurred`
 instrument is built and the router emits no counter.
@@ -101,26 +108,24 @@ instrument is built and the router emits no counter.
 (ENC-840) is the sanctioned bare counter for exceptional-rate alerting;
 callers' outcome emission owns it, never the router.
 
-## Telemetry router (ENC-281)
+## Telemetry router (ENC-281; consolidated in ENC-1286–1289)
 
-One router owns both SDKs. `TelemetryRouter`
-(`:core:infrastructure:data` `data/telemetry/`) is the only Crashlytics
-SDK touchpoint in main sources, and `OtelTelemetryEmitter`
-(`data/remote/telemetry/`) is the only OpenTelemetry emission
-touchpoint; `OtelSdkInitializer` (`:app`) is bootstrap-only (SDK init,
-no emission). The mapping fact -> store lives in the router behind
-plain application ports; scrubbing, the consent gate and correlation
-are applied there and nowhere else. Detekt rule
-`ForbiddenTelemetrySdkOutsideRouter` (`:detekt-rules`, active) flags
-`com.google.firebase.crashlytics.*` / `io.opentelemetry.*` imports in
-main sources outside the router allowlist and the bootstrap file;
-test sources are skipped.
+`CrashBoundaryImpl` (`:app` `app/telemetry/`) is the sole Crashlytics SDK
+touchpoint for unexpected failures and consent toggling, and
+`OtelTelemetryEmitter` (`data/remote/telemetry/`) is
+the only OpenTelemetry emission touchpoint; `OtelSdkInitializer` (`:app`) is
+bootstrap-only (SDK init, no emission). Scrubbing, the consent gate and
+correlation are applied inside those SDK boundaries and nowhere else. Detekt
+rule `ForbiddenTelemetrySdkOutsideRouter` (`:detekt-rules`, active) flags
+`com.google.firebase.crashlytics.*` / `io.opentelemetry.*` imports in main
+sources outside the allowlist and the bootstrap file; test sources are skipped.
 
 | Facade | Legal emit |
 |---|---|
-| `LoggingPort` | Operational local log only (`debug`/`info`/`warning`/`error` never leave Logcat); `recordExceptionalFailure` is the exceptional entry, delegated to the router |
-| `TelemetryEventPort` | Outcome emission to the outbox (`InferenceOutcome`, `ToolOutcome`, `OperationOutcome`, `ProviderMetric`) — no exception write path |
-| `ExceptionalFailurePort` | Router inbound: exceptional recording and the Crashlytics collection toggle |
+| `LoggingPort` | Operational local log only (`debug`/`info`/`warning`/`error` never leave Logcat) |
+| `Telemetry` | Outcome emission to the outbox (`InferenceOutcome`, `ToolOutcome`, `OperationOutcome`, `ProviderMetric`) — no exception write path |
+| `CrashBoundary` | Approved outer boundaries only (`:core:crash-boundary` -> `CrashBoundaryImpl` in `:app`): unexpected failure recording in Crashlytics |
+| `CrashCollectionConsentPort` | Runtime Crashlytics collection consent toggle (deletes unsent queued reports when disabled) |
 
 ## BigQuery bridge + Grafana migration (manual runbook)
 
@@ -184,8 +189,8 @@ the key on account deletion is future work, not implemented in ENC-840. `correla
 `XXXX-XXXX` support reference from `CorrelationIdGenerator` (8 chars,
 uppercase alphanumeric excluding `0/O/1/I`), stamped when the emitting
 boundary supplies one. The same session/install/version values are mirrored
-as Crashlytics custom keys on the `recordExceptionalFailure` path only
-(the router, ENC-281); expected failures never reach Crashlytics.
+as Crashlytics custom keys on the `CrashBoundary.recordUnexpected` path only
+(ENC-1288); expected failures never reach Crashlytics.
 
 ## Export proxy (`otelProxy`)
 

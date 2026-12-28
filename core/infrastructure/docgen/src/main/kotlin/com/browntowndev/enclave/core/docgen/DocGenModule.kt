@@ -3,7 +3,6 @@ package com.browntowndev.enclave.core.docgen
 import com.browntowndev.enclave.application.port.cloud.CloudDocumentExtractorPort
 import com.browntowndev.enclave.application.port.docgen.DocumentGeneratorPort
 import com.browntowndev.enclave.application.port.docgen.DocumentValidationPort
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.inference.DynamicToolSchemaProvider
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import dagger.Module
@@ -25,7 +24,7 @@ object DocGenModule {
 
     @Provides
     @Singleton
-    fun provideDocumentGeneratorPort(loggingPort: LoggingPort): DocumentGeneratorPort = LocalDocumentGeneratorAdapter(loggingPort)
+    fun provideDocumentGeneratorPort(): DocumentGeneratorPort = LocalDocumentGeneratorAdapter()
 
     @Provides
     @Singleton

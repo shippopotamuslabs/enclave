@@ -11,11 +11,9 @@ import javax.inject.Singleton
  * Local-only implementation of [LocalLoggingPort] that uses Android's
  * Log utility. Debug and info logs are gated on [BuildConfig.DEBUG],
  * and warning/error messages plus exception chains are scrubbed before
- * reaching logcat. Exceptional-failure egress (gate, scrub,
- * Crashlytics) is owned by the telemetry router behind
- * `ExceptionalFailurePort` (ENC-281); the app-shell composite adapter
- * pairs this local log with that egress, which keeps the DI graph
- * acyclic (no Provider-masked cycle).
+ * reaching logcat. Unexpected-failure egress (gate, scrub, Crashlytics)
+ * is owned by `CrashBoundaryImpl` in `:app` (ENC-1286, ENC-1288); this
+ * adapter is strictly local-only and retained until Slice 5 removes it.
  */
 @Singleton
 class AndroidLoggingAdapter
@@ -63,10 +61,9 @@ class AndroidLoggingAdapter
             )
         }
 
-        // ENC-271: error() is local operational logging only. It never
-        // reaches the crash sink, so expected failures/handled errors
-        // cannot pollute it. Exceptional failures go through the
-        // composite adapter's recordExceptionalFailure (ENC-281).
+        // ENC-271 / ENC-1288: error() is local operational logging only. It
+        // never reaches the crash sink; unexpected failures go directly
+        // through CrashBoundary at outer boundaries.
         override fun error(
             tag: String,
             message: String,

@@ -1,6 +1,8 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
+import com.browntowndev.enclave.application.port.inference.InferenceEvent
+import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
 import com.browntowndev.enclave.application.usecase.chat.TurnSession
 import com.browntowndev.enclave.application.usecase.chat.TurnSessionFactory
 import com.browntowndev.enclave.application.usecase.chat.TurnSessionRegistry
@@ -9,6 +11,8 @@ import com.browntowndev.enclave.application.usecase.chat.pendingSteer
 import com.browntowndev.enclave.application.usecase.chat.retractPendingSteer
 import com.browntowndev.enclave.application.usecase.chat.sessionSteerMessages
 import com.browntowndev.enclave.application.usecase.chat.submitSteer
+import com.browntowndev.enclave.application.util.FakeToolEnvelopeParserPort
+import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
 import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeChatPort
@@ -18,7 +22,7 @@ import com.browntowndev.enclave.core.testing.FakeExtractedUrlTracker
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.TestClock
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
@@ -45,11 +49,6 @@ import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
-import com.browntowndev.enclave.application.port.inference.InferenceEvent
-import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
-import com.browntowndev.enclave.application.util.FakeToolEnvelopeParserPort
-import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -979,7 +978,7 @@ class LlamaInferenceServiceImplTest {
     private fun createService(
         modelType: ModelType = ModelType.DEFAULT,
         turnSteerFeed: CloudTurnSteerFeed? = null,
-        emitOperationOutcome: EmitOperationOutcomeUseCase? = null,
+        telemetry: com.browntowndev.enclave.application.telemetry.Telemetry? = null,
         telemetrySupport: com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTelemetrySupport? = null,
     ): LlamaInferenceServiceImpl =
         LlamaInferenceServiceImpl(
@@ -995,7 +994,7 @@ class LlamaInferenceServiceImplTest {
             telemetrySupport = telemetrySupport,
             modelIntegrityVerifier = com.browntowndev.enclave.core.testing.FakeModelFileIntegrityVerifier(),
             turnSteerFeed = turnSteerFeed,
-            emitOperationOutcome = emitOperationOutcome,
+            telemetry = telemetry,
         )
 
     private suspend fun steerHarness(withTelemetry: Boolean = false): SteerBox {
@@ -1030,13 +1029,13 @@ class LlamaInferenceServiceImplTest {
             )
         registry.register(session)
         session.start()
-        val telemetry = FakeTelemetryEventPort()
+        val telemetry = FakeTelemetry()
         return SteerBox(
             session = session,
             service =
                 createService(
                     turnSteerFeed = CloudTurnSteerFeed(registry),
-                    emitOperationOutcome = EmitOperationOutcomeUseCase(telemetry),
+                    telemetry = telemetry,
                     telemetrySupport = if (withTelemetry) testInferenceTelemetrySupport() else null,
                 ),
             options =
@@ -1047,7 +1046,7 @@ class LlamaInferenceServiceImplTest {
                     chatId = chatId,
                     assistantMessageId = assistantId,
                 ),
-            outcomes = telemetry.emittedOperationOutcomes,
+            telemetry = telemetry,
         )
     }
 
@@ -1090,6 +1089,9 @@ class LlamaInferenceServiceImplTest {
         val session: TurnSession,
         val service: LlamaInferenceServiceImpl,
         val options: GenerationOptions,
-        val outcomes: List<OperationOutcome>,
-    )
+        private val telemetry: FakeTelemetry,
+    ) {
+        val outcomes: List<OperationOutcome>
+            get() = telemetry.emittedEvents.filterIsInstance<OperationOutcome>()
+    }
 }

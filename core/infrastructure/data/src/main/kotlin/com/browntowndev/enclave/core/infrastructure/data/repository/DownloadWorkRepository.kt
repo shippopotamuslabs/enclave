@@ -3,7 +3,7 @@ package com.browntowndev.enclave.core.infrastructure.data.repository
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import com.browntowndev.enclave.core.infrastructure.data.download.DownloadWorkKeys
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.download.DownloadKey
 import com.browntowndev.enclave.domain.model.download.ModelConfig
 import kotlinx.coroutines.CancellationException
@@ -33,7 +33,6 @@ class DownloadWorkRepository
     constructor(
         private val workManager: WorkManager,
         private val ioDispatcher: CoroutineDispatcher,
-        private val loggingPort: LoggingPort,
     ) {
         private val delegate = DownloadWorkRepositoryDelegate()
 
@@ -54,7 +53,7 @@ class DownloadWorkRepository
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                loggingPort.error(TAG, "Error getting work ID: ${e.message}")
+                DebugLog.e(TAG, "Error getting work ID: ${e.message}")
                 null
             }
 
@@ -66,12 +65,12 @@ class DownloadWorkRepository
          * a stale UUID from a previous snapshot.
          */
         fun observeDownloadProgress(): Flow<WorkInfo?> {
-            loggingPort.debug(TAG, "[FLOW] Starting chain-aware progress observation")
+            DebugLog.d(TAG, "[FLOW] Starting chain-aware progress observation")
             return workManager
                 .getWorkInfosForUniqueWorkFlow(ModelConfig.WORK_TAG)
                 .map { workInfos -> selectBestWorkInfo(workInfos) }
                 .catch { e ->
-                    loggingPort.error(TAG, "[FLOW] Error observing work: ${e.message}", e)
+                    DebugLog.e(TAG, "[FLOW] Error observing work: ${e.message}", e)
                     emit(null)
                 }.flowOn(ioDispatcher)
         }
@@ -87,13 +86,13 @@ class DownloadWorkRepository
                 if (info != null) {
                     val progress = info.progress.getLong(DownloadKey.PROGRESS.key, -1)
                     val downloaded = info.progress.getLong(DownloadKey.BYTES_DOWNLOADED.key, -1)
-                    loggingPort.debug(TAG, "getCurrentWorkInfo: state=${info.state}, progress=$progress%, downloaded=$downloaded bytes")
+                    DebugLog.d(TAG, "getCurrentWorkInfo: state=${info.state}, progress=$progress%, downloaded=$downloaded bytes")
                 }
                 info
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                loggingPort.error(TAG, "Error getting work info: ${e.message}")
+                DebugLog.e(TAG, "Error getting work info: ${e.message}")
                 null
             }
 
@@ -124,7 +123,7 @@ class DownloadWorkRepository
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    loggingPort.error(TAG, "Error checking if work is running: ${e.message}")
+                    DebugLog.e(TAG, "Error checking if work is running: ${e.message}")
                     false
                 }
             }

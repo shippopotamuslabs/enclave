@@ -1,19 +1,5 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeToolSearchResolverPort
-import com.browntowndev.enclave.domain.model.chat.ChatId
-import com.browntowndev.enclave.domain.model.chat.MessageId
-import com.browntowndev.enclave.domain.model.inference.AgentLoopSessionContext
-import com.browntowndev.enclave.domain.model.inference.AgentLoopConfig
-import com.browntowndev.enclave.domain.model.inference.AgentLoopHostCallbacks
-import com.browntowndev.enclave.domain.model.inference.AgentToolCall
-import com.browntowndev.enclave.domain.model.inference.AgentToolResult
-import com.browntowndev.enclave.domain.model.inference.GenerationOptions
-import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
-import com.browntowndev.enclave.domain.model.inference.ToolDefinition
-import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.application.port.device.DeviceMemoryProbePort
 import com.browntowndev.enclave.application.port.inference.AgentLoopEvent
 import com.browntowndev.enclave.application.port.inference.AgentLoopPort
@@ -30,7 +16,23 @@ import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.repository.NoopDeviceEnvironmentRepository
 import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
 import com.browntowndev.enclave.application.usecase.inference.ResolveCompactionSummaryModelUseCase
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
+import com.browntowndev.enclave.core.testing.FakeToolSearchResolverPort
+import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.chat.MessageId
+import com.browntowndev.enclave.domain.model.inference.AgentLoopConfig
+import com.browntowndev.enclave.domain.model.inference.AgentLoopHostCallbacks
+import com.browntowndev.enclave.domain.model.inference.AgentLoopSessionContext
+import com.browntowndev.enclave.domain.model.inference.AgentToolCall
+import com.browntowndev.enclave.domain.model.inference.AgentToolResult
+import com.browntowndev.enclave.domain.model.inference.GenerationOptions
+import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
+import com.browntowndev.enclave.domain.model.inference.ToolDefinition
+import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.domain.util.JTokkitTokenCounter
+import javax.inject.Provider
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -42,7 +44,6 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import javax.inject.Provider
 
 class RustLoopInferenceServiceTaintGuardTest {
     private val logger = FakeLoggingPort()
@@ -204,9 +205,9 @@ class RustLoopInferenceServiceTaintGuardTest {
             deviceMemoryProbe = DeviceMemoryProbePort.Permissive,
             committedInferencePrompts = NoopCommittedInferencePromptPort,
             committedInferenceTranscripts = NoopCommittedInferenceTranscriptPort,
-            telemetryEventPort = null,
             monotonicToolActivation = NoopMonotonicToolActivationPort,
             cacCodingGateWiring = CacCodingGateWiring(),
+            telemetry = FakeTelemetry(),
         )
 
     private class ScriptedConfirmationPort(

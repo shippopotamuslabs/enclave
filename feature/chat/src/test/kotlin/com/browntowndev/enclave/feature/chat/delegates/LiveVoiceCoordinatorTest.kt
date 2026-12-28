@@ -1,26 +1,31 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
 import app.cash.turbine.test
-import com.browntowndev.enclave.core.testing.FakeAllowedExtractUrlStore
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
-import com.browntowndev.enclave.core.testing.FakeToolExecutor
-import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
-import com.browntowndev.enclave.core.testing.MainDispatcherRule
-import com.browntowndev.enclave.core.testing.fakeOperationOutcomeEmitter
-import com.browntowndev.enclave.core.ui.error.OperationOutcomeEmitter
-import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.application.port.inference.DenyOutboundToolConfirmationPort
 import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
 import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationRequest
-import com.browntowndev.enclave.application.port.inference.DenyOutboundToolConfirmationPort
+import com.browntowndev.enclave.application.port.media.LiveVoiceEvent
+import com.browntowndev.enclave.application.port.media.LiveVoiceSessionPort
+import com.browntowndev.enclave.application.port.media.RealtimeAudioCapturePort
+import com.browntowndev.enclave.application.port.media.RealtimeCaptureEvent
+import com.browntowndev.enclave.application.port.media.RealtimeCaptureSessionInfo
+import com.browntowndev.enclave.application.port.media.StreamingAudioConfig
+import com.browntowndev.enclave.application.port.media.StreamingAudioPlayerPort
 import com.browntowndev.enclave.application.port.repository.DenyAllowedExtractUrlStorePort
-import com.browntowndev.enclave.application.port.telemetry.OperationOutcomePass
-import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
+import com.browntowndev.enclave.application.telemetry.Telemetry
+import com.browntowndev.enclave.application.usecase.chat.LiveVoiceSessionController
+import com.browntowndev.enclave.application.usecase.chat.LiveVoiceSessionOpenResult
 import com.browntowndev.enclave.application.usecase.inference.ParseWebSearchResultUseCase
 import com.browntowndev.enclave.application.usecase.inference.RegisterAllowedExtractUrlsUseCase
 import com.browntowndev.enclave.application.usecase.inference.RequestOutboundToolConfirmationUseCase
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
+import com.browntowndev.enclave.core.testing.FakeAllowedExtractUrlStore
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
+import com.browntowndev.enclave.core.testing.FakeToolExecutor
+import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
+import com.browntowndev.enclave.core.testing.MainDispatcherRule
+import com.browntowndev.enclave.core.ui.error.OperationOutcomeEmitter
+import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderAsset
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
@@ -29,44 +34,36 @@ import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
-import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
-import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
-import com.browntowndev.enclave.domain.model.telemetry.ToolOutcome
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryEvent
+import com.browntowndev.enclave.domain.model.telemetry.TraceSpan
 import com.browntowndev.enclave.domain.util.SystemClock
-import com.browntowndev.enclave.application.port.media.LiveVoiceEvent
-import com.browntowndev.enclave.application.port.media.LiveVoiceSessionPort
-import com.browntowndev.enclave.application.port.media.RealtimeAudioCapturePort
-import com.browntowndev.enclave.application.port.media.RealtimeCaptureEvent
-import com.browntowndev.enclave.application.port.media.RealtimeCaptureSessionInfo
-import com.browntowndev.enclave.application.port.media.StreamingAudioConfig
-import com.browntowndev.enclave.application.port.media.StreamingAudioPlayerPort
-import com.browntowndev.enclave.application.usecase.chat.LiveVoiceSessionController
-import com.browntowndev.enclave.application.usecase.chat.LiveVoiceSessionOpenResult
 import com.browntowndev.enclave.feature.chat.FakeLiveVoiceSessionUseCase
 import com.browntowndev.enclave.feature.chat.FakePersistVoiceTurnUseCase
 import com.browntowndev.enclave.feature.chat.FakeVoiceChatAudioRoutePort
 import com.browntowndev.enclave.feature.chat.LiveVoiceUiState
 import com.browntowndev.enclave.feature.chat.ToolCallBannerKind
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -79,11 +76,9 @@ class LiveVoiceCoordinatorTest {
     private val persistVoiceTurnUseCase = FakePersistVoiceTurnUseCase()
     private val errorHandler = FakeViewModelErrorHandler()
     private val loggingPort = FakeLoggingPort()
-    private val telemetryEventPort = FakeTelemetryEventPort()
+    private val telemetry = FakeTelemetry()
     private val operationOutcomeEmitter =
-        fakeOperationOutcomeEmitter(
-            telemetryPort = telemetryEventPort,
-            clock = SystemClock(),
+        OperationOutcomeEmitter(telemetry = telemetry, clock = SystemClock(),
             loggingPort = loggingPort,
         )
     private val toolExecutorPort = FakeToolExecutor()
@@ -150,36 +145,26 @@ class LiveVoiceCoordinatorTest {
         )
 
     /**
-     * Emitter whose telemetry port runs [onEmit] inside
-     * emitOperationOutcome, before recording to the shared fake. Code
-     * there runs while the caller's outcome emit is in flight, which
-     * simulates a new session starting during the suspend-emit window.
+     * Emitter whose telemetry facade runs [onEmit] inside [Telemetry.emit],
+     * before recording to the shared fake. Code there runs while the caller's
+     * outcome emit is in flight, which simulates a new session starting during
+     * the suspend-emit window.
      */
     private fun generationBumpingEmitter(onEmit: () -> Unit): OperationOutcomeEmitter {
         val gatingPort =
-            object : TelemetryEventPort {
-                override suspend fun emitInferenceOutcome(outcome: InferenceOutcome) {
-                    telemetryEventPort.emitInferenceOutcome(outcome)
+            object : Telemetry {
+                override suspend fun emit(event: TelemetryEvent) {
+                    if (event is OperationOutcome) onEmit()
+                    telemetry.emit(event)
                 }
 
-                override suspend fun emitOperationOutcome(
-                    outcome: OperationOutcome,
-                    pass: OperationOutcomePass,
-                ) {
-                    onEmit()
-                    telemetryEventPort.emitOperationOutcome(outcome, pass)
-                }
-
-                override suspend fun emitProviderMetric(metric: ProviderMetric) {
-                    telemetryEventPort.emitProviderMetric(metric)
-                }
-
-                override suspend fun emitToolOutcome(outcome: ToolOutcome) {
-                    telemetryEventPort.emitToolOutcome(outcome)
-                }
+                override suspend fun <T> trace(
+                    span: TraceSpan,
+                    block: suspend () -> T,
+                ): T = telemetry.trace(span, block)
             }
-        return fakeOperationOutcomeEmitter(
-            telemetryPort = gatingPort,
+        return OperationOutcomeEmitter(
+            telemetry = gatingPort,
             clock = SystemClock(),
             loggingPort = loggingPort,
         )
@@ -421,7 +406,7 @@ class LiveVoiceCoordinatorTest {
 
             assertEquals(0, fakeCapture.captureEventsCallCount)
 
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("chat.livevoice.start", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
@@ -444,7 +429,7 @@ class LiveVoiceCoordinatorTest {
             advanceUntilIdle()
 
             assertEquals(LiveVoiceUiState.Error("bad provider config"), coordinator.state.value)
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("chat.livevoice.start", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
@@ -472,7 +457,7 @@ class LiveVoiceCoordinatorTest {
             assertEquals(FailureClassification.EXCEPTIONAL, request.classification)
             assertEquals(OperationErrorType.HTTP_5XX, request.errorType)
             assertEquals("Failed to start Live Voice", request.devMessage)
-            assertTrue(telemetryEventPort.emittedOperationOutcomes.isEmpty())
+            assertTrue(telemetry.emittedEvents.filterIsInstance<OperationOutcome>().isEmpty())
         }
 
     @Test
@@ -488,7 +473,7 @@ class LiveVoiceCoordinatorTest {
             advanceUntilIdle()
 
             assertEquals(LiveVoiceUiState.Error("mic gone"), coordinator.state.value)
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("chat.livevoice.capture", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
@@ -514,7 +499,7 @@ class LiveVoiceCoordinatorTest {
             advanceUntilIdle()
 
             assertTrue(errorHandler.handledRequests.isEmpty())
-            assertTrue(telemetryEventPort.emittedOperationOutcomes.isEmpty())
+            assertTrue(telemetry.emittedEvents.filterIsInstance<OperationOutcome>().isEmpty())
             assertEquals(LiveVoiceUiState.Idle, coordinator.state.value)
         }
 
@@ -544,7 +529,7 @@ class LiveVoiceCoordinatorTest {
             // The old attempt's outcome is recorded, but its Failed
             // dispatch is skipped, so Connecting survives.
             assertEquals(LiveVoiceUiState.Connecting, coordinator.state.value)
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("chat.livevoice.start", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
@@ -578,7 +563,7 @@ class LiveVoiceCoordinatorTest {
             // recording. The outcome is recorded, but no Failed is
             // dispatched and the new session is not torn down.
             assertEquals(LiveVoiceUiState.Connecting, coordinator.state.value)
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("chat.livevoice.capture", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)

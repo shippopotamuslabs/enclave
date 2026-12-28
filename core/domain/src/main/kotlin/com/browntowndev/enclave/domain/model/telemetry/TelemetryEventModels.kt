@@ -40,43 +40,59 @@ private fun deriveOutcomeSeverity(
     }
 
 data class InferenceOutcome(
-    val eventId: String,
-    val timestampMs: Long,
-    val provider: String,
-    val modelId: String,
+    override val eventId: TelemetryEventId,
+    override val timestampMs: Long,
+    val provider: TelemetryProviderName,
+    val modelId: TelemetryModelId,
     val latencyMs: Long,
     val tokenCount: Int?,
     val costUsd: BigDecimal?,
     val success: Boolean,
-    val errorMessage: String?,
-    val severity: TelemetrySeverity,
-    val failureClass: FailureClassification? = null,
     val errorType: OperationErrorType? = null,
-)
+) : TelemetryEvent {
+    /**
+     * Derived classification: null on success; on failure owned by [errorType],
+     * defaulting a missing reason to [FailureClassification.EXCEPTIONAL] (fail-closed).
+     */
+    val effectiveFailureClass: FailureClassification?
+        get() = deriveEffectiveFailureClass(isFailure = !success, errorType = errorType)
+
+    /** Derived log severity: INFO success / WARN expected / ERROR exceptional. */
+    override val severity: TelemetrySeverity
+        get() = deriveOutcomeSeverity(isSuccess = success, effectiveFailureClass = effectiveFailureClass)
+}
 
 data class ToolOutcome(
-    val eventId: String,
-    val timestampMs: Long,
-    val toolName: String,
+    override val eventId: TelemetryEventId,
+    override val timestampMs: Long,
+    val toolName: TelemetryToolName,
     val latencyMs: Long,
     val success: Boolean,
-    val errorMessage: String?,
-    val severity: TelemetrySeverity,
-    val provider: String? = null,
-    val modelId: String? = null,
-    val failureClass: FailureClassification? = null,
+    val provider: TelemetryProviderName? = null,
+    val modelId: TelemetryModelId? = null,
     val errorType: OperationErrorType? = null,
-)
+) : TelemetryEvent {
+    /**
+     * Derived classification: null on success; on failure owned by [errorType],
+     * defaulting a missing reason to [FailureClassification.EXCEPTIONAL] (fail-closed).
+     */
+    val effectiveFailureClass: FailureClassification?
+        get() = deriveEffectiveFailureClass(isFailure = !success, errorType = errorType)
+
+    /** Derived log severity: INFO success / WARN expected / ERROR exceptional. */
+    override val severity: TelemetrySeverity
+        get() = deriveOutcomeSeverity(isSuccess = success, effectiveFailureClass = effectiveFailureClass)
+}
 
 data class ProviderMetric(
-    val eventId: String,
-    val timestampMs: Long,
-    val provider: String,
-    val metricName: String,
+    override val eventId: TelemetryEventId,
+    override val timestampMs: Long,
+    val provider: TelemetryProviderName,
+    val metricName: TelemetryMetricName,
     val metricValue: Double,
-    val severity: TelemetrySeverity,
-    val baseUrl: String? = null,
-)
+    override val severity: TelemetrySeverity,
+    val baseUrl: TelemetryBaseUrl? = null,
+) : TelemetryEvent
 
 enum class OperationOutcomeKind(
     val code: String,
@@ -92,9 +108,10 @@ enum class OperationOutcomeKind(
 }
 
 /**
- * Bounded low-cardinality error taxonomy for [OperationOutcome] (OTel
- * semantic-convention style `error.type` codes). Unknown wire codes decode
- * as [UNKNOWN] so the taxonomy stays bounded as it grows.
+ * Bounded low-cardinality error taxonomy for telemetry outcomes (OTel
+ * semantic-convention style `error.type` codes). Each entry owns its
+ * [failureClass] by construction (ENC-1283); unknown wire codes decode
+ * as [UNKNOWN], which fails closed to [FailureClassification.EXCEPTIONAL].
  */
 enum class OperationErrorType(
     val code: String,
@@ -114,6 +131,16 @@ enum class OperationErrorType(
     CANCELED_BY_POLICY("canceled_by_policy", FailureClassification.EXPECTED),
     BYOK_VAULT_PROVIDER_UNSUPPORTED("byok_vault_provider_unsupported", FailureClassification.EXPECTED),
     TRANSIENT_RETRY("transient_retry", FailureClassification.EXPECTED),
+    CLOUD_STEER_CLEAR_MISSED("cloud_steer_clear_missed", FailureClassification.EXPECTED),
+    CLOUD_STEER_SUBMIT_REJECTED_BLANK("cloud_steer_submit_rejected_blank", FailureClassification.EXPECTED),
+    CLOUD_STEER_SUBMIT_REJECTED_NOT_ACCEPTING("cloud_steer_submit_rejected_not_accepting", FailureClassification.EXPECTED),
+    CLOUD_STEER_SUBMIT_REJECTED_ALREADY_PENDING("cloud_steer_submit_rejected_already_pending", FailureClassification.EXPECTED),
+    CLOUD_STEER_SUBMIT_REJECTED_ALREADY_CONSUMED("cloud_steer_submit_rejected_already_consumed", FailureClassification.EXPECTED),
+    CLOUD_STEER_FOLD_COPY_COUNT_MISMATCH("cloud_steer_fold_copy_count_mismatch", FailureClassification.EXPECTED),
+    CLOUD_STEER_NO_TURN_KEY("cloud_steer_no_turn_key", FailureClassification.EXPECTED),
+    CLOUD_STEER_NO_FEED("cloud_steer_no_feed", FailureClassification.EXPECTED),
+    CLOUD_STEER_CONSUME_RETURNED_FALSE("cloud_steer_consume_returned_false", FailureClassification.EXPECTED),
+    CLOUD_STEER_ROLLBACK_RETURNED_FALSE("cloud_steer_rollback_returned_false", FailureClassification.EXPECTED),
     UNEXPECTED_FAILURE("unexpected_failure", FailureClassification.EXCEPTIONAL),
     UNKNOWN("unknown", FailureClassification.EXCEPTIONAL),
     ;
@@ -134,7 +161,6 @@ enum class OperationErrorType(
                 httpStatus in HttpStatusCodes.SERVER_ERROR_MIN..HttpStatusCodes.SERVER_ERROR_MAX -> HTTP_5XX
                 else -> UNKNOWN
             }
-
     }
 }
 

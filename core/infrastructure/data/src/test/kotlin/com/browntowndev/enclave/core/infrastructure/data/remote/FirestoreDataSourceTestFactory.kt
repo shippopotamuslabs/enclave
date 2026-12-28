@@ -4,7 +4,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote
 
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.infrastructure.data.FakeApiCredentialsDao
 import com.browntowndev.enclave.core.infrastructure.data.FakeApiKeyManager
 import com.browntowndev.enclave.core.infrastructure.data.FakeApiModelConfigurationsDao
@@ -89,15 +88,15 @@ import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailur
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.util.SystemClock
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.functions.FirebaseFunctions
 import io.mockk.mockk
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import java.util.concurrent.atomic.AtomicBoolean
 
 /** No-op feed meta client: the feed is never initialized and no event ever arrives. */
 internal class FakeFirestoreSyncFeedMetaClient(
@@ -247,14 +246,13 @@ internal fun createTestFirestoreDataSource(
 ): FirestoreDataSource {
     val healer = sensitiveSelfHealer ?: SensitivePersistenceSelfHealer(localEncryption, loggingPort)
     val emitter =
-        SyncExpectedFailureEmitter(EmitOperationOutcomeUseCase(FakeTelemetryEventPort()), FakeLoggingPort(), SystemClock(), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined))
+        SyncExpectedFailureEmitter(FakeTelemetry(), FakeLoggingPort(), SystemClock(), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined))
     val resolvedSettingsRepository =
         settingsRepository
             ?: SettingsRepositoryImpl(
                 dataStore = defaultSettingsDataStore(),
                 apiKeyManager = apiKeyManager,
                 localEncryption = localEncryption,
-                loggingPort = loggingPort,
                 searchToolSettingsSyncQueue = searchToolSettingsSyncQueue,
             )
     val resolvedFeedIntegrityRecovery =
@@ -389,7 +387,7 @@ internal fun testFeedIntegrityRecovery(
             loggingPort = loggingPort,
             emitter =
                 SyncExpectedFailureEmitter(
-                    EmitOperationOutcomeUseCase(FakeTelemetryEventPort()),
+                    FakeTelemetry(),
                     FakeLoggingPort(),
                     SystemClock(),
                     CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),

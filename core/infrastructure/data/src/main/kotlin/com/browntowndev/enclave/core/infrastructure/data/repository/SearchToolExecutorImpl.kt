@@ -8,31 +8,29 @@ import com.browntowndev.enclave.application.port.repository.AllowedExtractUrlSto
 import com.browntowndev.enclave.application.port.repository.DenyAllowedExtractUrlStorePort
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.port.repository.SettingsPort
-import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
+import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.core.infrastructure.data.toolarguments.ToolArgumentsCodec
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.domain.model.inference.WebSearchParams
 import com.browntowndev.enclave.domain.model.settings.SearchProvider
-import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
-import javax.inject.Inject
-import javax.inject.Singleton
 
 @Singleton
 open class SearchToolExecutorImpl
     @Inject
     constructor(
-        private val loggingPort: LoggingPort,
         private val settingsRepository: SettingsPort,
-        private val telemetryEventPort: TelemetryEventPort? = null,
+        private val telemetry: Telemetry? = null,
         private val allowedExtractUrlStore: AllowedExtractUrlStorePort = DenyAllowedExtractUrlStorePort,
         private val providedSearchRepository: ProvidedSearchRepository? = null,
         private val authManager: AuthManagerPort,
@@ -54,7 +52,7 @@ open class SearchToolExecutorImpl
             val settings = settingsRepository.settingsFlow.first()
             requireSearchEnabled(settings)
 
-            loggingPort.info(
+            DebugLog.i(
                 TAG,
                 "Executing search tool provider=${request.provider} " +
                     "modelType=${request.modelType} tool=${request.toolName} " +
@@ -104,20 +102,16 @@ open class SearchToolExecutorImpl
             executeProvidedSearchCall(
                 toolName = request.toolName,
                 tag = TAG,
-                loggingPort = loggingPort,
                 proxyLogPrefix = "Provided search",
                 networkLogPrefix = "Search",
-                onFailure = { errorMessage, errorType ->
-                    telemetryEventPort?.emitToolExecutionOutcome(
+                onFailure = { _, errorType ->
+                    telemetry?.emitToolExecutionOutcome(
                         startedAtMs = startedAtMs,
                         toolName = request.toolName,
                         success = false,
-                        severity = TelemetrySeverity.WARNING,
-                        errorMessage = errorMessage,
                         provider = request.provider,
                         modelId = request.modelId ?: request.modelType.name,
                         errorType = errorType,
-                        loggingPort = loggingPort,
                     )
                 },
             ) {
@@ -134,18 +128,17 @@ open class SearchToolExecutorImpl
         ): ToolExecutionResult {
             registerResultUrls(request = request, resultJson = resultJson)
 
-            loggingPort.info(
+            DebugLog.i(
                 TAG,
                 "Search tool execution complete provider=${request.provider} " +
                     "modelType=${request.modelType} tool=${request.toolName} " +
                     "resultChars=${resultJson.length}",
             )
 
-            telemetryEventPort?.emitToolExecutionOutcome(
+            telemetry?.emitToolExecutionOutcome(
                 startedAtMs = startedAtMs,
                 toolName = request.toolName,
                 success = true,
-                loggingPort = loggingPort,
             )
 
             return ToolExecutionResult(
@@ -160,7 +153,6 @@ open class SearchToolExecutorImpl
                     .toAccountPresence(settings.accountPresenceChoice)
                     .isNoAccount
             if (!settings.searchEnabled || isNoAccount) {
-                loggingPort.warning(TAG, "Search tool invoked but search is disabled in settings")
                 throw IllegalStateException("Search is disabled in settings")
             }
         }

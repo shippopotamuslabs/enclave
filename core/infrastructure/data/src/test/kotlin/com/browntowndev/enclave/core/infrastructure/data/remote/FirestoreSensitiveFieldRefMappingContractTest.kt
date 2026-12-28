@@ -4,7 +4,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote
 
 import androidx.test.core.app.ApplicationProvider
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.infrastructure.data.FakeApiKeyManager
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncAdapterRegistry
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncContext
@@ -18,10 +17,11 @@ import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailur
 import com.browntowndev.enclave.core.infrastructure.data.testWorkManager
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.util.SystemClock
 import com.google.firebase.firestore.FirebaseFirestore
 import io.mockk.mockk
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -33,7 +33,6 @@ import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.robolectric.junit.jupiter.RobolectricExtension
-import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Cross-table contract: [StaticSensitiveFieldCatalog], [FirestoreSensitiveFieldRefMapping],
@@ -113,7 +112,7 @@ class FirestoreSensitiveFieldRefMappingContractTest {
             loggingPort = loggingPort,
             emitter =
                 SyncExpectedFailureEmitter(
-                    EmitOperationOutcomeUseCase(FakeTelemetryEventPort()),
+                    FakeTelemetry(),
                     FakeLoggingPort(),
                     SystemClock(),
                     CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),

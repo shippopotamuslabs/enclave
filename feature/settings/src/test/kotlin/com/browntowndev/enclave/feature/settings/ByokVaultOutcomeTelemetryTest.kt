@@ -5,7 +5,7 @@ import com.browntowndev.enclave.application.usecase.settings.PreparedModelDeleti
 import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
 import com.browntowndev.enclave.core.testing.FakeApiModelPort
 import com.browntowndev.enclave.core.testing.FakeByokVaultPort
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
@@ -14,6 +14,7 @@ import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -35,16 +36,16 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
     @Test
     fun `signed-out blocked save emits one auth blocked outcome for a new row`() =
         runTest {
-            val telemetryEventPort = FakeTelemetryEventPort()
+            val telemetry = FakeTelemetry()
             val coordinator =
-                coordinator(FakeSettingsApiProviderUseCases(), FakeByokVaultPort(), FakeApiModelPort(), telemetryEventPort = telemetryEventPort)
+                coordinator(FakeSettingsApiProviderUseCases(), FakeByokVaultPort(), FakeApiModelPort(), telemetry = telemetry)
             val apiState = MutableStateFlow(ApiProvidersTransientState(assetDraft = draftUi()))
 
             saveApiCredentials(coordinator, this, apiState, isSignedIn = false)
             advanceUntilIdle()
 
             assertVaultFailureOutcome(
-                telemetryEventPort.emittedOperationOutcomes.single(),
+                telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
                 "settings.provider.vault_save.blocked",
                 OperationErrorType.AUTH_UNAUTHENTICATED,
             )
@@ -53,9 +54,9 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
     @Test
     fun `signed-out blocked save on a vaulted draft emits the vaulted row shape`() =
         runTest {
-            val telemetryEventPort = FakeTelemetryEventPort()
+            val telemetry = FakeTelemetry()
             val coordinator =
-                coordinator(FakeSettingsApiProviderUseCases(), FakeByokVaultPort(), FakeApiModelPort(), telemetryEventPort = telemetryEventPort)
+                coordinator(FakeSettingsApiProviderUseCases(), FakeByokVaultPort(), FakeApiModelPort(), telemetry = telemetry)
             val apiState =
                 MutableStateFlow(
                     ApiProvidersTransientState(assetDraft = draftUi(credentialsId = "local-9", vaultId = "cred-1")),
@@ -65,7 +66,7 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
             advanceUntilIdle()
 
             assertVaultFailureOutcome(
-                telemetryEventPort.emittedOperationOutcomes.single(),
+                telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
                 "settings.provider.vault_save.blocked",
                 OperationErrorType.AUTH_UNAUTHENTICATED,
             )
@@ -74,9 +75,9 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
     @Test
     fun `unsupported provider blocked save emits the unsupported outcome`() =
         runTest {
-            val telemetryEventPort = FakeTelemetryEventPort()
+            val telemetry = FakeTelemetry()
             val coordinator =
-                coordinator(FakeSettingsApiProviderUseCases(), FakeByokVaultPort(), FakeApiModelPort(), telemetryEventPort = telemetryEventPort)
+                coordinator(FakeSettingsApiProviderUseCases(), FakeByokVaultPort(), FakeApiModelPort(), telemetry = telemetry)
             val apiState =
                 MutableStateFlow(ApiProvidersTransientState(assetDraft = draftUi(provider = ApiProvider.ANTHROPIC)))
             val save = saveApiCredentials(coordinator, this, apiState, isSignedIn = true)
@@ -87,7 +88,7 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
                 save.snackbar,
             )
             assertVaultFailureOutcome(
-                telemetryEventPort.emittedOperationOutcomes.single(),
+                telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
                 "settings.provider.vault_save.blocked",
                 OperationErrorType.BYOK_VAULT_PROVIDER_UNSUPPORTED,
             )
@@ -96,7 +97,7 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
     @Test
     fun `typed-key save over a legacy row migrates and emits the migration success outcome`() =
         runTest {
-            val telemetryEventPort = FakeTelemetryEventPort()
+            val telemetry = FakeTelemetry()
             val apiProviderUseCases = FakeSettingsApiProviderUseCases()
             val vaultPort = FakeByokVaultPort()
             val repository = legacySeededRepository()
@@ -109,7 +110,7 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
                     apiProviderUseCases,
                     vaultPort,
                     repository,
-                    telemetryEventPort = telemetryEventPort,
+                    telemetry = telemetry,
                     keyProvider = keyProvider,
                 )
             val apiState =
@@ -126,7 +127,7 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
             assertNull(persisted?.encryptedApiKey)
             assertEquals(listOf("api-local-3"), keyProvider.deleteApiKeyCalls)
             assertNull(keyProvider.getApiKey("api-local-3"))
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("settings.provider.vault_save", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
             assertNull(outcome.errorType)
@@ -136,7 +137,7 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
     @Test
     fun `legacy migration enroll failure emits the step=enroll outcome and leaves the legacy row untouched`() =
         runTest {
-            val telemetryEventPort = FakeTelemetryEventPort()
+            val telemetry = FakeTelemetry()
             val vaultPort = FakeByokVaultPort()
             vaultPort.enrollFailure = ProvidedInferenceException.Upstream(500, "boom")
             val repository = legacySeededRepository()
@@ -147,7 +148,7 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
                     FakeSettingsApiProviderUseCases(),
                     vaultPort,
                     repository,
-                    telemetryEventPort = telemetryEventPort,
+                    telemetry = telemetry,
                     keyProvider = keyProvider,
                 )
             val apiState =
@@ -165,7 +166,7 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
             assertEquals("sk-device-old", keyProvider.getApiKey("api-local-3"))
             assertTrue(keyProvider.deleteApiKeyCalls.isEmpty())
             assertVaultFailureOutcome(
-                telemetryEventPort.emittedOperationOutcomes.single(),
+                telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
                 "settings.provider.vault_save",
                 OperationErrorType.HTTP_5XX,
             )
@@ -174,7 +175,7 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
     @Test
     fun `legacy migration repoint failure emits the step=repoint outcome and leaves the legacy row untouched`() =
         runTest {
-            val telemetryEventPort = FakeTelemetryEventPort()
+            val telemetry = FakeTelemetry()
             val vaultPort = FakeByokVaultPort()
             val repository = legacySeededRepository()
             repository.saveCredentialsFailure = IllegalStateException("db boom")
@@ -185,7 +186,7 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
                     FakeSettingsApiProviderUseCases(),
                     vaultPort,
                     repository,
-                    telemetryEventPort = telemetryEventPort,
+                    telemetry = telemetry,
                     keyProvider = keyProvider,
                 )
             val apiState =
@@ -201,7 +202,7 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
             assertEquals("api-local-3", persisted?.credentialAlias)
             assertEquals("sk-device-old", keyProvider.getApiKey("api-local-3"))
             assertVaultFailureOutcome(
-                telemetryEventPort.emittedOperationOutcomes.single(),
+                telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
                 "settings.provider.vault_save",
                 OperationErrorType.UNKNOWN,
             )
@@ -210,7 +211,7 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
     @Test
     fun `legacy migration clear failure emits the step=legacy_delete outcome`() =
         runTest {
-            val telemetryEventPort = FakeTelemetryEventPort()
+            val telemetry = FakeTelemetry()
             val apiProviderUseCases = FakeSettingsApiProviderUseCases()
             apiProviderUseCases.getApiModelAssets.flow =
                 MutableStateFlow(listOf(domainAsset("local-3", ByokVaultCredentialMarker.aliasFor("cred-1"))))
@@ -226,7 +227,7 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
                     apiProviderUseCases,
                     vaultPort,
                     repository,
-                    telemetryEventPort = telemetryEventPort,
+                    telemetry = telemetry,
                     keyProvider = keyProvider,
                 )
             val apiState =
@@ -242,7 +243,7 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
                 repository.getCredentialsById(ApiCredentialsId("local-3"))?.credentialAlias,
             )
             assertVaultFailureOutcome(
-                telemetryEventPort.emittedOperationOutcomes.single(),
+                telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
                 "settings.provider.vault_save",
                 OperationErrorType.UNKNOWN,
             )
@@ -251,7 +252,7 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
     @Test
     fun `legacy migration post-enroll failure emits exactly one step-less save failure`() =
         runTest {
-            val telemetryEventPort = FakeTelemetryEventPort()
+            val telemetry = FakeTelemetry()
             val apiProviderUseCases = FakeSettingsApiProviderUseCases()
             val vaultPort = FakeByokVaultPort()
             val repository = legacySeededRepository()
@@ -262,7 +263,7 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
                     apiProviderUseCases,
                     vaultPort,
                     repository,
-                    telemetryEventPort = telemetryEventPort,
+                    telemetry = telemetry,
                     keyProvider = keyProvider,
                 )
             val apiState =
@@ -277,9 +278,9 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
             assertNotNull(apiState.value.vaultSaveError)
             assertEquals(1, vaultPort.enrollCalls.size)
             assertEquals(listOf("api-local-3"), keyProvider.deleteApiKeyCalls)
-            assertEquals(1, telemetryEventPort.emittedOperationOutcomes.size)
+            assertEquals(1, telemetry.emittedEvents.filterIsInstance<OperationOutcome>().size)
             assertVaultFailureOutcome(
-                telemetryEventPort.emittedOperationOutcomes.single(),
+                telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
                 "settings.provider.vault_save",
                 OperationErrorType.UNKNOWN,
             )
@@ -303,14 +304,14 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
     @Test
     fun `provider-switched vaulted draft with alias-only marker enrolls and cleans up the alias credential`() =
         runTest {
-            val telemetryEventPort = FakeTelemetryEventPort()
+            val telemetry = FakeTelemetry()
             val apiProviderUseCases = FakeSettingsApiProviderUseCases()
             val vaultPort = FakeByokVaultPort()
             val repository = FakeApiModelPort()
             apiProviderUseCases.getApiModelAssets.flow =
                 MutableStateFlow(listOf(domainAsset("local-5", ByokVaultCredentialMarker.aliasFor("cred-1"))))
             val coordinator =
-                coordinator(apiProviderUseCases, vaultPort, repository, telemetryEventPort = telemetryEventPort)
+                coordinator(apiProviderUseCases, vaultPort, repository, telemetry = telemetry)
             // Provider-switch shape: the raw vaulted:<id> alias survives
             // while byokVaultCredentialId was cleared by the mapper.
             val switchedDraft =
@@ -327,13 +328,13 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
             assertEquals(1, vaultPort.enrollCalls.size)
             // Rotation cleanup uses the alias-derived previous id.
             assertEquals(listOf("cred-old"), vaultPort.deleteCalls)
-            assertTrue(telemetryEventPort.emittedOperationOutcomes.isEmpty())
+            assertTrue(telemetry.emittedEvents.filterIsInstance<OperationOutcome>().isEmpty())
         }
 
     @Test
     fun `rotation cleanup delete failure emits the delete outcome and still succeeds`() =
         runTest {
-            val telemetryEventPort = FakeTelemetryEventPort()
+            val telemetry = FakeTelemetry()
             val apiProviderUseCases = FakeSettingsApiProviderUseCases()
             val vaultPort = FakeByokVaultPort()
             vaultPort.deleteFailure = ProvidedInferenceException.Upstream(500, "boom")
@@ -341,7 +342,7 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
             apiProviderUseCases.getApiModelAssets.flow =
                 MutableStateFlow(listOf(domainAsset("local-5", ByokVaultCredentialMarker.aliasFor("cred-1"))))
             val coordinator =
-                coordinator(apiProviderUseCases, vaultPort, repository, telemetryEventPort = telemetryEventPort)
+                coordinator(apiProviderUseCases, vaultPort, repository, telemetry = telemetry)
             val switchedDraft =
                 draftUi(credentialsId = "local-5", vaultId = "cred-old").copy(byokVaultCredentialId = null)
             val apiState = MutableStateFlow(ApiProvidersTransientState(assetDraft = switchedDraft))
@@ -354,7 +355,7 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
             assertNull(apiState.value.vaultSaveError)
             assertEquals(listOf("cred-old"), vaultPort.deleteCalls)
             assertVaultFailureOutcome(
-                telemetryEventPort.emittedOperationOutcomes.single(),
+                telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
                 "settings.provider.vault_delete",
                 OperationErrorType.HTTP_5XX,
             )
@@ -363,7 +364,7 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
     @Test
     fun `alias draft with a device key enrolls and clears the legacy key`() =
         runTest {
-            val telemetryEventPort = FakeTelemetryEventPort()
+            val telemetry = FakeTelemetry()
             val apiProviderUseCases = FakeSettingsApiProviderUseCases()
             apiProviderUseCases.getApiModelAssets.flow =
                 MutableStateFlow(listOf(domainAsset("local-3", ByokVaultCredentialMarker.aliasFor("cred-1"))))
@@ -389,7 +390,7 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
                     apiProviderUseCases,
                     vaultPort,
                     repository,
-                    telemetryEventPort = telemetryEventPort,
+                    telemetry = telemetry,
                     keyProvider = keyProvider,
                 )
             // Stored vaulted:<id> alias plus an existing credentials id
@@ -412,15 +413,15 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
             assertNull(persisted?.encryptedApiKey)
             assertNull(keyProvider.getApiKey(ByokVaultCredentialMarker.aliasFor("cred-old")))
             // Row shape is vaulted, not legacy: no migration outcome.
-            assertTrue(telemetryEventPort.emittedOperationOutcomes.isEmpty())
+            assertTrue(telemetry.emittedEvents.filterIsInstance<OperationOutcome>().isEmpty())
         }
 
     @Test
     fun `blank-key salvage with a device source while signed out emits the auth blocked outcome`() =
         runTest {
-            val telemetryEventPort = FakeTelemetryEventPort()
+            val telemetry = FakeTelemetry()
             val coordinator =
-                coordinator(FakeSettingsApiProviderUseCases(), FakeByokVaultPort(), FakeApiModelPort(), telemetryEventPort = telemetryEventPort)
+                coordinator(FakeSettingsApiProviderUseCases(), FakeByokVaultPort(), FakeApiModelPort(), telemetry = telemetry)
             val apiState =
                 MutableStateFlow(
                     ApiProvidersTransientState(
@@ -433,7 +434,7 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
 
             assertEquals("Sign in to store your provider key in your vault.", save.snackbar)
             assertVaultFailureOutcome(
-                telemetryEventPort.emittedOperationOutcomes.single(),
+                telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
                 "settings.provider.vault_save.blocked",
                 OperationErrorType.AUTH_UNAUTHENTICATED,
             )
@@ -442,9 +443,9 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
     @Test
     fun `blank-key salvage with a device source while signed in emits the device-key-retired outcome`() =
         runTest {
-            val telemetryEventPort = FakeTelemetryEventPort()
+            val telemetry = FakeTelemetry()
             val coordinator =
-                coordinator(FakeSettingsApiProviderUseCases(), FakeByokVaultPort(), FakeApiModelPort(), telemetryEventPort = telemetryEventPort)
+                coordinator(FakeSettingsApiProviderUseCases(), FakeByokVaultPort(), FakeApiModelPort(), telemetry = telemetry)
             val apiState =
                 MutableStateFlow(
                     ApiProvidersTransientState(
@@ -460,7 +461,7 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
                 save.snackbar,
             )
             assertVaultFailureOutcome(
-                telemetryEventPort.emittedOperationOutcomes.single(),
+                telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
                 "settings.provider.vault_save.blocked",
                 OperationErrorType.UNKNOWN,
             )
@@ -469,35 +470,35 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
     @Test
     fun `successful enroll emits no vault outcome`() =
         runTest {
-            val telemetryEventPort = FakeTelemetryEventPort()
+            val telemetry = FakeTelemetry()
             val apiProviderUseCases = FakeSettingsApiProviderUseCases()
             apiProviderUseCases.getApiModelAssets.flow =
                 MutableStateFlow(listOf(domainAsset("local-1", ByokVaultCredentialMarker.aliasFor("cred-1"))))
             val coordinator =
-                coordinator(apiProviderUseCases, FakeByokVaultPort(), FakeApiModelPort(), telemetryEventPort = telemetryEventPort)
+                coordinator(apiProviderUseCases, FakeByokVaultPort(), FakeApiModelPort(), telemetry = telemetry)
             val apiState = MutableStateFlow(ApiProvidersTransientState(assetDraft = draftUi()))
 
             saveApiCredentials(coordinator, this, apiState, isSignedIn = true)
             advanceUntilIdle()
 
-            assertTrue(telemetryEventPort.emittedOperationOutcomes.isEmpty())
+            assertTrue(telemetry.emittedEvents.filterIsInstance<OperationOutcome>().isEmpty())
         }
 
     @Test
     fun `enroll unauthenticated failure emits the auth-mapped vault save outcome`() =
         runTest {
-            val telemetryEventPort = FakeTelemetryEventPort()
+            val telemetry = FakeTelemetry()
             val vaultPort = FakeByokVaultPort()
             vaultPort.enrollFailure = ProvidedInferenceException.Unauthenticated()
             val coordinator =
-                coordinator(FakeSettingsApiProviderUseCases(), vaultPort, FakeApiModelPort(), telemetryEventPort = telemetryEventPort)
+                coordinator(FakeSettingsApiProviderUseCases(), vaultPort, FakeApiModelPort(), telemetry = telemetry)
             val apiState = MutableStateFlow(ApiProvidersTransientState(assetDraft = draftUi()))
 
             saveApiCredentials(coordinator, this, apiState, isSignedIn = true)
             advanceUntilIdle()
 
             assertVaultFailureOutcome(
-                telemetryEventPort.emittedOperationOutcomes.single(),
+                telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
                 "settings.provider.vault_save",
                 OperationErrorType.AUTH_UNAUTHENTICATED,
             )
@@ -506,18 +507,18 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
     @Test
     fun `enroll upstream 5xx failure emits the http-5xx vault save outcome`() =
         runTest {
-            val telemetryEventPort = FakeTelemetryEventPort()
+            val telemetry = FakeTelemetry()
             val vaultPort = FakeByokVaultPort()
             vaultPort.enrollFailure = ProvidedInferenceException.Upstream(500, "boom")
             val coordinator =
-                coordinator(FakeSettingsApiProviderUseCases(), vaultPort, FakeApiModelPort(), telemetryEventPort = telemetryEventPort)
+                coordinator(FakeSettingsApiProviderUseCases(), vaultPort, FakeApiModelPort(), telemetry = telemetry)
             val apiState = MutableStateFlow(ApiProvidersTransientState(assetDraft = draftUi()))
 
             saveApiCredentials(coordinator, this, apiState, isSignedIn = true)
             advanceUntilIdle()
 
             assertVaultFailureOutcome(
-                telemetryEventPort.emittedOperationOutcomes.single(),
+                telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
                 "settings.provider.vault_save",
                 OperationErrorType.HTTP_5XX,
             )
@@ -526,12 +527,12 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
     @Test
     fun `enroll succeeds but the local save fails emits vault_save_failed`() =
         runTest {
-            val telemetryEventPort = FakeTelemetryEventPort()
+            val telemetry = FakeTelemetry()
             val vaultPort = FakeByokVaultPort()
             val repository = FakeApiModelPort()
             repository.saveCredentialsFailure = IllegalStateException("db boom")
             val coordinator =
-                coordinator(FakeSettingsApiProviderUseCases(), vaultPort, repository, telemetryEventPort = telemetryEventPort)
+                coordinator(FakeSettingsApiProviderUseCases(), vaultPort, repository, telemetry = telemetry)
             val apiState = MutableStateFlow(ApiProvidersTransientState(assetDraft = draftUi()))
 
             val save = saveApiCredentials(coordinator, this, apiState, isSignedIn = true)
@@ -542,7 +543,7 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
             assertFalse(save.succeeded)
             assertNotNull(apiState.value.vaultSaveError)
             assertVaultFailureOutcome(
-                telemetryEventPort.emittedOperationOutcomes.single(),
+                telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
                 "settings.provider.vault_save",
                 OperationErrorType.UNKNOWN,
             )
@@ -551,11 +552,11 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
     @Test
     fun `enroll cancellation emits no outcome and sets no sheet error`() =
         runTest {
-            val telemetryEventPort = FakeTelemetryEventPort()
+            val telemetry = FakeTelemetry()
             val vaultPort = FakeByokVaultPort()
             vaultPort.enrollFailure = CancellationException("cancelled")
             val coordinator =
-                coordinator(FakeSettingsApiProviderUseCases(), vaultPort, FakeApiModelPort(), telemetryEventPort = telemetryEventPort)
+                coordinator(FakeSettingsApiProviderUseCases(), vaultPort, FakeApiModelPort(), telemetry = telemetry)
             val apiState = MutableStateFlow(ApiProvidersTransientState(assetDraft = draftUi()))
 
             val save = saveApiCredentials(coordinator, this, apiState, isSignedIn = true)
@@ -563,13 +564,13 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
 
             assertFalse(save.succeeded)
             assertNull(apiState.value.vaultSaveError)
-            assertTrue(telemetryEventPort.emittedOperationOutcomes.isEmpty())
+            assertTrue(telemetry.emittedEvents.filterIsInstance<OperationOutcome>().isEmpty())
         }
 
     @Test
     fun `vault delete failure emits the delete outcome without a provider when unresolvable`() =
         runTest {
-            val telemetryEventPort = FakeTelemetryEventPort()
+            val telemetry = FakeTelemetry()
             val vaultPort = FakeByokVaultPort()
             vaultPort.deleteFailure = ProvidedInferenceException.Upstream(500, "boom")
             val deletionUseCases = FakeSettingsDeletionUseCases()
@@ -581,7 +582,7 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
                     vaultPort,
                     seededVaultRepository(),
                     deletionUseCases,
-                    telemetryEventPort = telemetryEventPort,
+                    telemetry = telemetry,
                 )
             var succeeded = false
 
@@ -597,7 +598,7 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
 
             assertFalse(succeeded)
             assertVaultFailureOutcome(
-                telemetryEventPort.emittedOperationOutcomes.single(),
+                telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
                 "settings.provider.vault_delete",
                 OperationErrorType.HTTP_5XX,
             )
@@ -606,7 +607,7 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
     @Test
     fun `vault delete failure carries the captured provider after the local row is gone`() =
         runTest {
-            val telemetryEventPort = FakeTelemetryEventPort()
+            val telemetry = FakeTelemetry()
             val vaultPort = FakeByokVaultPort()
             vaultPort.deleteFailure = ProvidedInferenceException.Upstream(503, "boom")
             val apiProviderUseCases = FakeSettingsApiProviderUseCases()
@@ -626,7 +627,7 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
                     vaultPort,
                     seededVaultRepository(),
                     deletionUseCases,
-                    telemetryEventPort = telemetryEventPort,
+                    telemetry = telemetry,
                 )
             var succeeded = false
 
@@ -643,7 +644,7 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
             assertFalse(succeeded)
             assertTrue(assetsFlow.value.isEmpty())
             assertVaultFailureOutcome(
-                telemetryEventPort.emittedOperationOutcomes.single(),
+                telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
                 "settings.provider.vault_delete",
                 OperationErrorType.HTTP_5XX,
             )
@@ -652,7 +653,7 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
     @Test
     fun `editor delete prefers the stored provider over an edited draft provider`() =
         runTest {
-            val telemetryEventPort = FakeTelemetryEventPort()
+            val telemetry = FakeTelemetry()
             val vaultPort = FakeByokVaultPort()
             vaultPort.deleteFailure = ProvidedInferenceException.Upstream(503, "boom")
             val deletionUseCases = FakeSettingsDeletionUseCases()
@@ -664,7 +665,7 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
                     vaultPort,
                     seededVaultRepository(),
                     deletionUseCases,
-                    telemetryEventPort = telemetryEventPort,
+                    telemetry = telemetry,
                 )
             var succeeded = false
 
@@ -690,7 +691,7 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
 
             assertFalse(succeeded)
             assertVaultFailureOutcome(
-                telemetryEventPort.emittedOperationOutcomes.single(),
+                telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
                 "settings.provider.vault_delete",
                 OperationErrorType.HTTP_5XX,
             )
@@ -718,7 +719,7 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
     @Test
     fun `swipe-delete-shaped vault delete failure carries the threaded provider`() =
         runTest {
-            val telemetryEventPort = FakeTelemetryEventPort()
+            val telemetry = FakeTelemetry()
             val vaultPort = FakeByokVaultPort()
             vaultPort.deleteFailure = ProvidedInferenceException.Upstream(500, "boom")
             val deletionUseCases = FakeSettingsDeletionUseCases()
@@ -730,7 +731,7 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
                     vaultPort,
                     seededVaultRepository(),
                     deletionUseCases,
-                    telemetryEventPort = telemetryEventPort,
+                    telemetry = telemetry,
                 )
             var succeeded = false
 
@@ -749,7 +750,7 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
 
             assertFalse(succeeded)
             assertVaultFailureOutcome(
-                telemetryEventPort.emittedOperationOutcomes.single(),
+                telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
                 "settings.provider.vault_delete",
                 OperationErrorType.HTTP_5XX,
             )
@@ -758,11 +759,11 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
     @Test
     fun `vault delete cancellation emits no outcome`() =
         runTest {
-            val telemetryEventPort = FakeTelemetryEventPort()
+            val telemetry = FakeTelemetry()
             val deleteUseCase = FakeDeleteByokVaultCredentialUseCase()
             deleteUseCase.failure = CancellationException("cancelled")
             val coordinator =
-                vaultCoordinator(FakeSettingsApiProviderUseCases(), deleteUseCase, telemetryEventPort)
+                vaultCoordinator(FakeSettingsApiProviderUseCases(), deleteUseCase, telemetry)
             var cancelled = false
 
             try {
@@ -773,16 +774,16 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
             }
 
             assertTrue(cancelled)
-            assertTrue(telemetryEventPort.emittedOperationOutcomes.isEmpty())
+            assertTrue(telemetry.emittedEvents.filterIsInstance<OperationOutcome>().isEmpty())
         }
 
     @Test
     fun `blocked save on a mapper-shaped vaulted Anthropic draft emits the vaulted row shape`() =
         runTest {
-            val telemetryEventPort = FakeTelemetryEventPort()
+            val telemetry = FakeTelemetry()
             val vaultPort = FakeByokVaultPort()
             val coordinator =
-                coordinator(FakeSettingsApiProviderUseCases(), vaultPort, FakeApiModelPort(), telemetryEventPort = telemetryEventPort)
+                coordinator(FakeSettingsApiProviderUseCases(), vaultPort, FakeApiModelPort(), telemetry = telemetry)
             // Mapper shape for a non-proxy provider: the raw vaulted
             // marker stays in the alias while byokVaultCredentialId is
             // cleared (AssignmentSelectionUiMappers proxy-eligible gate).
@@ -800,7 +801,7 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
             assertEquals("Anthropic cloud chat is not available through Enclave functions yet.", save.snackbar)
             assertTrue(vaultPort.enrollCalls.isEmpty())
             assertVaultFailureOutcome(
-                telemetryEventPort.emittedOperationOutcomes.single(),
+                telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
                 "settings.provider.vault_save.blocked",
                 OperationErrorType.BYOK_VAULT_PROVIDER_UNSUPPORTED,
             )
@@ -809,7 +810,7 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
     @Test
     fun `alias-only vaulted Anthropic delete reaches the server delete and emits the anthropic segment`() =
         runTest {
-            val telemetryEventPort = FakeTelemetryEventPort()
+            val telemetry = FakeTelemetry()
             val vaultPort = FakeByokVaultPort()
             vaultPort.deleteFailure = ProvidedInferenceException.Upstream(503, "boom")
             val deletionUseCases = FakeSettingsDeletionUseCases()
@@ -821,7 +822,7 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
                     vaultPort,
                     seededVaultRepository(),
                     deletionUseCases,
-                    telemetryEventPort = telemetryEventPort,
+                    telemetry = telemetry,
                 )
             // Mapper-shaped non-proxy asset: the vaulted:<id> alias
             // survives while the UI vault id field is cleared, so the
@@ -851,7 +852,7 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
             assertFalse(succeeded)
             assertEquals(listOf("cred-7"), vaultPort.deleteCalls)
             assertVaultFailureOutcome(
-                telemetryEventPort.emittedOperationOutcomes.single(),
+                telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
                 "settings.provider.vault_delete",
                 OperationErrorType.HTTP_5XX,
             )
@@ -860,12 +861,12 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
     @Test
     fun `post-enroll persisted lookup failure emits vault_save_failed not vault_enroll_failed`() =
         runTest {
-            val telemetryEventPort = FakeTelemetryEventPort()
+            val telemetry = FakeTelemetry()
             val apiProviderUseCases = FakeSettingsApiProviderUseCases()
             val vaultPort = FakeByokVaultPort()
             val repository = FakeApiModelPort()
             val coordinator =
-                coordinator(apiProviderUseCases, vaultPort, repository, telemetryEventPort = telemetryEventPort)
+                coordinator(apiProviderUseCases, vaultPort, repository, telemetry = telemetry)
             val apiState = MutableStateFlow(ApiProvidersTransientState(assetDraft = draftUi()))
 
             val save = saveApiCredentials(coordinator, this, apiState, isSignedIn = true)
@@ -878,7 +879,7 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
             assertFalse(save.succeeded)
             assertNotNull(apiState.value.vaultSaveError)
             assertVaultFailureOutcome(
-                telemetryEventPort.emittedOperationOutcomes.single(),
+                telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
                 "settings.provider.vault_save",
                 OperationErrorType.UNKNOWN,
             )

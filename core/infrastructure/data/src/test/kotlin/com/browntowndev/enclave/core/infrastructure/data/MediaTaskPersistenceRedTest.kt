@@ -3,7 +3,6 @@
 
 package com.browntowndev.enclave.core.infrastructure.data
 
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabaseMigrations
 import com.browntowndev.enclave.core.infrastructure.data.local.MediaProviderEntity
@@ -20,7 +19,7 @@ import com.browntowndev.enclave.core.infrastructure.data.security.StaticSensitiv
 import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
@@ -33,6 +32,7 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import io.mockk.every
 import io.mockk.mockk
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -47,7 +47,6 @@ import org.objectweb.asm.AnnotationVisitor
 import org.objectweb.asm.ClassReader
 import org.objectweb.asm.ClassVisitor
 import org.objectweb.asm.Opcodes
-import java.util.concurrent.atomic.AtomicBoolean
 
 // No real database is opened (ENC-452): the read-repair applier is the real
 // implementation over the map-backed fakes in FakeEnclaveDatabase, and DB-01
@@ -190,7 +189,7 @@ class MediaTaskPersistenceRedTest {
             loggingPort = loggingPort,
             emitter =
                 SyncExpectedFailureEmitter(
-                    EmitOperationOutcomeUseCase(FakeTelemetryEventPort()),
+                    FakeTelemetry(),
                     FakeLoggingPort(),
                     SystemClock(),
                     CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),

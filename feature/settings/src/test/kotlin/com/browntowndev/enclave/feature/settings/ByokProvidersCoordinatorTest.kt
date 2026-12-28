@@ -8,32 +8,34 @@ import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoverySc
 import com.browntowndev.enclave.application.usecase.settings.ApiProviderDraftSaveResult
 import com.browntowndev.enclave.application.usecase.settings.ModelDeletionTarget
 import com.browntowndev.enclave.application.usecase.settings.PreparedModelDeletion
+import com.browntowndev.enclave.core.testing.FakeCrashBoundary
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
-import com.browntowndev.enclave.core.testing.fakeOperationOutcomeEmitter
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
 import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
 import com.browntowndev.enclave.core.ui.component.byok.ApiConnectionTestStatus
+import com.browntowndev.enclave.core.ui.error.OperationOutcomeEmitter
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandlerImpl
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelAsset
 import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
-import com.browntowndev.enclave.domain.model.inference.ApiProvider
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandlerImpl
-import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
+import com.browntowndev.enclave.domain.model.inference.ApiProvider
+import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.util.SystemClock
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -56,9 +58,9 @@ class ByokProvidersCoordinatorTest {
     private val loggingPort =
         com.browntowndev.enclave.core.testing
             .FakeLoggingPort()
-    private val telemetryEventPort =
+    private val telemetry =
         com.browntowndev.enclave.core.testing
-            .FakeTelemetryEventPort()
+            .FakeTelemetry()
 
     private lateinit var coordinator: ByokProvidersCoordinator
 
@@ -71,7 +73,7 @@ class ByokProvidersCoordinatorTest {
                 apiModelAssetUiMapper = ApiModelAssetUiMapper(),
                 errorHandler = errorHandler,
                 loggingPort = loggingPort,
-                operationOutcomeEmitter = fakeOperationOutcomeEmitter(telemetryPort = telemetryEventPort, clock = SystemClock()),
+                operationOutcomeEmitter = OperationOutcomeEmitter(telemetry = telemetry, clock = SystemClock(), loggingPort = FakeLoggingPort()),
                 clock =
                     com.browntowndev.enclave.domain.util
                         .SystemClock(),
@@ -281,7 +283,7 @@ class ByokProvidersCoordinatorTest {
             )
             advanceUntilIdle()
 
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("settings.providers.api.connection.test", outcome.operationName.value)
             assertEquals(com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind.FAILURE, outcome.outcome)
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
@@ -435,7 +437,7 @@ class ByokProvidersCoordinatorTest {
             assertTrue(apiState.value.openRouterEndpoints.isEmpty())
             assertFalse(apiState.value.endpointFetchError)
 
-            val outcomes = telemetryEventPort.emittedOperationOutcomes
+            val outcomes = telemetry.emittedEvents.filterIsInstance<OperationOutcome>()
             assertEquals(1, outcomes.size)
             val outcome = outcomes.single()
             assertEquals("settings.provider.openrouter.endpoints", outcome.operationName.value)
@@ -533,14 +535,15 @@ class ByokProvidersCoordinatorTest {
                     apiModelAssetUiMapper = ApiModelAssetUiMapper(),
                     errorHandler =
                         ViewModelErrorHandlerImpl(
-                            FakeLoggingPort(),
-                            SystemClock(),
-                            fakeOperationOutcomeEmitter(telemetryPort = telemetryEventPort, clock = SystemClock()),
-                            appScope,
+                            loggingPort = FakeLoggingPort(),
+                            crashBoundary = FakeCrashBoundary(),
+                            clock = SystemClock(),
+                            operationOutcomeEmitter = OperationOutcomeEmitter(telemetry = telemetry, clock = SystemClock(), loggingPort = FakeLoggingPort()),
+                            applicationScope = appScope,
                         ),
                     loggingPort = loggingPort,
                     operationOutcomeEmitter =
-                        fakeOperationOutcomeEmitter(telemetryPort = telemetryEventPort, clock = SystemClock()),
+                        OperationOutcomeEmitter(telemetry = telemetry, clock = SystemClock(), loggingPort = FakeLoggingPort()),
                     clock = SystemClock(),
                     enrollByokVaultCredentialUseCase = FakeEnrollByokVaultCredentialUseCase(),
                     deleteByokVaultCredentialUseCase = FakeDeleteByokVaultCredentialUseCase(),
@@ -557,7 +560,7 @@ class ByokProvidersCoordinatorTest {
             advanceUntilIdle()
             appScope.advanceUntilIdle()
 
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("settings.providers.api.models.fetch", outcome.operationName.value)
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.HTTP_5XX, outcome.errorType)
@@ -577,14 +580,15 @@ class ByokProvidersCoordinatorTest {
                     apiModelAssetUiMapper = ApiModelAssetUiMapper(),
                     errorHandler =
                         ViewModelErrorHandlerImpl(
-                            FakeLoggingPort(),
-                            SystemClock(),
-                            fakeOperationOutcomeEmitter(telemetryPort = telemetryEventPort, clock = SystemClock()),
-                            appScope,
+                            loggingPort = FakeLoggingPort(),
+                            crashBoundary = FakeCrashBoundary(),
+                            clock = SystemClock(),
+                            operationOutcomeEmitter = OperationOutcomeEmitter(telemetry = telemetry, clock = SystemClock(), loggingPort = FakeLoggingPort()),
+                            applicationScope = appScope,
                         ),
                     loggingPort = loggingPort,
                     operationOutcomeEmitter =
-                        fakeOperationOutcomeEmitter(telemetryPort = telemetryEventPort, clock = SystemClock()),
+                        OperationOutcomeEmitter(telemetry = telemetry, clock = SystemClock(), loggingPort = FakeLoggingPort()),
                     clock = SystemClock(),
                     enrollByokVaultCredentialUseCase = FakeEnrollByokVaultCredentialUseCase(),
                     deleteByokVaultCredentialUseCase = FakeDeleteByokVaultCredentialUseCase(),
@@ -601,7 +605,7 @@ class ByokProvidersCoordinatorTest {
             advanceUntilIdle()
             appScope.advanceUntilIdle()
 
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("settings.providers.api.models.fetch", outcome.operationName.value)
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.AUTH_UNAUTHENTICATED, outcome.errorType)
@@ -620,14 +624,15 @@ class ByokProvidersCoordinatorTest {
                 apiModelAssetUiMapper = ApiModelAssetUiMapper(),
                 errorHandler =
                     ViewModelErrorHandlerImpl(
-                        FakeLoggingPort(),
-                        SystemClock(),
-                        fakeOperationOutcomeEmitter(telemetryPort = telemetryEventPort, clock = SystemClock()),
-                        appScope,
+                        loggingPort = FakeLoggingPort(),
+                        crashBoundary = FakeCrashBoundary(),
+                        clock = SystemClock(),
+                        operationOutcomeEmitter = OperationOutcomeEmitter(telemetry = telemetry, clock = SystemClock(), loggingPort = FakeLoggingPort()),
+                        applicationScope = appScope,
                     ),
                 loggingPort = loggingPort,
                 operationOutcomeEmitter =
-                    fakeOperationOutcomeEmitter(telemetryPort = telemetryEventPort, clock = SystemClock()),
+                    OperationOutcomeEmitter(telemetry = telemetry, clock = SystemClock(), loggingPort = FakeLoggingPort()),
                 clock = SystemClock(),
                 enrollByokVaultCredentialUseCase = FakeEnrollByokVaultCredentialUseCase(),
                 deleteByokVaultCredentialUseCase = FakeDeleteByokVaultCredentialUseCase(),
@@ -643,7 +648,7 @@ class ByokProvidersCoordinatorTest {
         realCoordinator.onFetchApiModels(this, apiState, MutableStateFlow("sk-test"))
         advanceUntilIdle()
         appScope.advanceUntilIdle()
-        return telemetryEventPort.emittedOperationOutcomes.single() to apiState
+        return telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single() to apiState
     }
 
     @Test

@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.localimagegen
 
-import android.util.Log
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 
 /**
  * JNI surface for the Enclave in-process diffusion engine (QNN + MNN CLIP).
@@ -16,7 +16,7 @@ internal object LocalImageGenNative {
         try {
             System.loadLibrary("cdsprpc")
         } catch (e: UnsatisfiedLinkError) {
-            Log.e(TAG, "Failed to load vendor libcdsprpc.so", e)
+            DebugLog.e(TAG, "Failed to load vendor libcdsprpc.so", e)
         }
         System.loadLibrary("local_image_gen_jni")
     }

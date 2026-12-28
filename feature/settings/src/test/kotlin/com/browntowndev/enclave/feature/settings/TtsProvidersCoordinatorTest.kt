@@ -1,16 +1,17 @@
 package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
-import com.browntowndev.enclave.core.testing.fakeOperationOutcomeEmitter
 import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
+import com.browntowndev.enclave.core.ui.error.OperationOutcomeEmitter
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.util.SystemClock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -229,7 +230,7 @@ class TtsProvidersCoordinatorTest {
     fun `onFetchTtsModels failure emits bounded expected outcome with provider code`() =
         runTest {
             apiProviderUseCases.discoverApiModels.failure = ProvidedInferenceException.Upstream(500, "x")
-            val telemetryPort = FakeTelemetryEventPort()
+            val telemetryPort = FakeTelemetry()
             val appScope = TestScope()
             val realCoordinator =
                 TtsProvidersCoordinator(
@@ -237,10 +238,11 @@ class TtsProvidersCoordinatorTest {
                     ttsUseCases = ttsUseCases,
                     errorHandler =
                         com.browntowndev.enclave.core.ui.error.ViewModelErrorHandlerImpl(
-                            FakeLoggingPort(),
-                            SystemClock(),
-                            fakeOperationOutcomeEmitter(telemetryPort = telemetryPort, clock = SystemClock()),
-                            appScope,
+                            loggingPort = FakeLoggingPort(),
+                            crashBoundary = com.browntowndev.enclave.core.testing.FakeCrashBoundary(),
+                            clock = SystemClock(),
+                            operationOutcomeEmitter = OperationOutcomeEmitter(telemetry = telemetryPort, clock = SystemClock(), loggingPort = FakeLoggingPort()),
+                            applicationScope = appScope,
                         ),
                 )
             val ttsState =
@@ -254,7 +256,7 @@ class TtsProvidersCoordinatorTest {
             advanceUntilIdle()
             appScope.advanceUntilIdle()
 
-            val outcome = telemetryPort.emittedOperationOutcomes.single()
+            val outcome = telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("settings.providers.tts.models.fetch", outcome.operationName.value)
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.HTTP_5XX, outcome.errorType)

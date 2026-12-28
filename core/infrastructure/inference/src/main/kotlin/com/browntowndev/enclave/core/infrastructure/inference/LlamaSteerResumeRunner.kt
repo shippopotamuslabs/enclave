@@ -2,12 +2,13 @@ package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.application.port.inference.toActiveChatTurnKey
+import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.infrastructure.inference.llama.LlamaChatSessionManager
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTelemetrySupport
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTurnTiming
 import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.domain.model.chat.ChatMessage as DomainChatMessage
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.chat.SteeringEnvelope
 import com.browntowndev.enclave.domain.model.inference.AgentFinishReason
@@ -20,7 +21,6 @@ import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import com.browntowndev.enclave.domain.model.chat.ChatMessage as DomainChatMessage
 
 /** Service surface the steer-resume runner needs from its host. */
 internal interface LlamaSteerHost {
@@ -103,7 +103,7 @@ internal class LlamaSteerResumeRunner(
     private val processThinkingTokens: ProcessThinkingTokensUseCase,
     private val telemetrySupport: InferenceTelemetrySupport?,
     private val turnSteerFeed: CloudTurnSteerFeed?,
-    private val emitOperationOutcome: EmitOperationOutcomeUseCase?,
+    private val telemetry: Telemetry?,
     private val modelType: ModelType,
     private val loggingPort: LoggingPort,
     private val mutex: Mutex,
@@ -381,7 +381,7 @@ internal class LlamaSteerResumeRunner(
                 systemPrompt = systemPrompt,
             )
         if (!followUp.continuation) {
-            emitLlamaSteerPrefillFallback(emitOperationOutcome)
+            emitLlamaSteerPrefillFallback(telemetry)
         }
         host.recordHistory(followUp.domainHistory)
         return followUp

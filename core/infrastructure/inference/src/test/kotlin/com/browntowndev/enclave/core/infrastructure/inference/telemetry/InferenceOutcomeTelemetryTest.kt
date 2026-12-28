@@ -1,7 +1,8 @@
 package com.browntowndev.enclave.core.infrastructure.inference.telemetry
 
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
+import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -16,14 +17,13 @@ class InferenceOutcomeTelemetryTest {
         runTest {
             val loggingPort = FakeLoggingPort()
             val telemetryPort =
-                FakeTelemetryEventPort().apply { emitFailure = IllegalStateException("db exploded") }
+                FakeTelemetry().apply { emitFailure = IllegalStateException("db exploded") }
 
             telemetryPort.emitInferenceExecutionOutcome(
                 startedAtMs = 0L,
                 provider = "OpenAI",
                 modelId = "gpt-test",
                 success = false,
-                errorMessage = "rate limited",
                 loggingPort = loggingPort,
             )
 
@@ -41,19 +41,18 @@ class InferenceOutcomeTelemetryTest {
     @Test
     fun `error type passes through to the emitted inference outcome`() =
         runTest {
-            val telemetryPort = FakeTelemetryEventPort()
+            val telemetryPort = FakeTelemetry()
 
             telemetryPort.emitInferenceExecutionOutcome(
                 startedAtMs = 0L,
                 provider = "OpenAI",
                 modelId = "gpt-test",
                 success = false,
-                errorMessage = "offline",
                 errorType = OperationErrorType.NETWORK_OFFLINE,
             )
 
-            val outcome = telemetryPort.emittedInferenceOutcomes.single()
+            val outcome = telemetryPort.emittedEvents.filterIsInstance<InferenceOutcome>().single()
             assertEquals(OperationErrorType.NETWORK_OFFLINE, outcome.errorType)
-            assertEquals(null, outcome.failureClass)
+            assertEquals(com.browntowndev.enclave.domain.model.telemetry.FailureClassification.EXPECTED, outcome.effectiveFailureClass)
         }
 }
