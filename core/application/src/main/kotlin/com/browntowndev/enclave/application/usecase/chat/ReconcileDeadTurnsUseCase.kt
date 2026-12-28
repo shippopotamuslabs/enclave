@@ -1,7 +1,10 @@
 package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.application.port.repository.ChatPort
+import com.browntowndev.enclave.application.port.repository.SteerHandoffPort
+import com.browntowndev.enclave.application.port.repository.TurnSteerPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.chat.DegradedSteerHandoff
 import com.browntowndev.enclave.domain.model.chat.TurnOutcome
 import com.browntowndev.enclave.domain.model.chat.persistedFailureKindCode
 import com.browntowndev.enclave.domain.model.chat.persistedMessageState
@@ -29,10 +32,18 @@ open class ReconcileDeadTurnsUseCase
     constructor(
         private val chatPort: ChatPort,
         private val turnSessionRegistry: TurnSessionRegistry,
+        private val steerPort: TurnSteerPort = MemoryTurnSteerPort(),
+        private val steerHandoff: SteerHandoffPort = NoopSteerHandoffWriter,
     ) {
+        /** Steers degraded by the latest [invoke]. Each one is ready to send. */
+        var degradedHandoffs: List<DegradedSteerHandoff> = emptyList()
+            private set
+
         open suspend operator fun invoke(chatId: ChatId? = null): Int {
             val chats = chatId?.let { listOf(it) } ?: chatPort.getAllChats().first().map { it.id }
-            return chats.sumOf { reconcileChat(it) }
+            val turns = chats.sumOf { reconcileChat(it) }
+            val steers = degradeOrphanSteers(chatId)
+            return turns + steers
         }
 
         private suspend fun reconcileChat(chatId: ChatId): Int {
@@ -65,5 +76,25 @@ open class ReconcileDeadTurnsUseCase
                     }
                 }
             return reconciled
+        }
+
+        private suspend fun degradeOrphanSteers(chatId: ChatId?): Int {
+            val ready =
+                steerPort
+                    .pending()
+                    .filter { row -> chatId == null || row.chatId == chatId }
+                    .mapNotNull { row ->
+                        if (turnSessionRegistry.hasLiveSessionForMessage(row.chatId, row.assistantMessageId)) {
+                            null
+                        } else {
+                            degradeStoredSteer(
+                                steerPort = steerPort,
+                                handoff = steerHandoff,
+                                row = row,
+                            )
+                        }
+                    }
+            degradedHandoffs = ready
+            return ready.size
         }
     }
