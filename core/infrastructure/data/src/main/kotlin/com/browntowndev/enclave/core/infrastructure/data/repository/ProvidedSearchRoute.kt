@@ -6,6 +6,8 @@ import com.browntowndev.enclave.domain.model.config.isByokVaultSearchEligible
 import com.browntowndev.enclave.domain.model.error.UpstreamProviderException
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.domain.model.settings.SearchProvider
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.typedSignalOperationErrorType
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -164,14 +166,14 @@ internal suspend fun executeProvidedSearchCall(
     loggingPort: LoggingPort,
     proxyLogPrefix: String,
     networkLogPrefix: String,
-    onFailure: suspend (errorMessage: String?) -> Unit = {},
+    onFailure: suspend (errorMessage: String?, errorType: OperationErrorType) -> Unit = { _, _ -> },
     call: suspend () -> String,
 ): ProvidedSearchCallOutcome =
     try {
         ProvidedSearchCallOutcome.Success(call())
     } catch (e: ProvidedSearchProxyException) {
         loggingPort.warning(tag, "$proxyLogPrefix failed code=${e.code}")
-        onFailure(e.message)
+        onFailure(e.message, providedSearchProxyErrorType(e.code))
         ProvidedSearchCallOutcome.Failure(
             ToolExecutionResult(toolName = toolName, resultJson = providedProxyErrorJson(e)),
         )
@@ -180,7 +182,10 @@ internal suspend fun executeProvidedSearchCall(
             tag,
             "$networkLogPrefix failed with network error: ${TelemetryPiiScrubber.scrub(e.message).orEmpty()}",
         )
-        onFailure(e.message)
+        onFailure(
+            e.message,
+            typedSignalOperationErrorType(e) ?: OperationErrorType.NETWORK_OFFLINE,
+        )
         ProvidedSearchCallOutcome.Failure(
             ToolExecutionResult(
                 toolName = toolName,
