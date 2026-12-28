@@ -3,6 +3,7 @@ package com.browntowndev.enclave.core.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -13,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveAppBarChrome
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveBottomBarChrome
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
 import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
 import com.browntowndev.enclave.core.ui.theme.rememberGlassHazeState
@@ -42,10 +44,17 @@ internal fun GlassBarBands(modifier: Modifier = Modifier) {
  * overlay-top-bar composition (GlassHost test) over the bands-as-source
  * composition with the bar overlaid in the same box (AppBarChrome test).
  * [useHost] wraps the scene in `EnclaveGlassHost`; [barTextColor] keeps each
- * test's own text-color source.
+ * test's own text-color source. [bottomBar] swaps the top chrome for
+ * `EnclaveBottomBarChrome` pinned at the foot of the box, sharing the same
+ * host/haze wiring (`useScaffold` applies only to the top chrome).
  */
 @Composable
-internal fun GlassBarScene(useHost: Boolean, useScaffold: Boolean, barTextColor: Color) {
+internal fun GlassBarScene(
+    useHost: Boolean,
+    useScaffold: Boolean,
+    barTextColor: Color,
+    bottomBar: Boolean = false,
+) {
     val content: @Composable () -> Unit = {
         Box(modifier = Modifier.width(280.dp).height(180.dp)) {
             if (useScaffold) {
@@ -72,11 +81,23 @@ internal fun GlassBarScene(useHost: Boolean, useScaffold: Boolean, barTextColor:
                 } else {
                     GlassBarBands()
                 }
-                EnclaveAppBarChrome {
-                    Text(
-                        text = "Glass Bar",
-                        color = barTextColor,
-                    )
+                if (bottomBar) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        Spacer(modifier = Modifier.weight(1f))
+                        EnclaveBottomBarChrome {
+                            Text(
+                                text = "Glass Bottom Bar",
+                                color = barTextColor,
+                            )
+                        }
+                    }
+                } else {
+                    EnclaveAppBarChrome {
+                        Text(
+                            text = "Glass Bar",
+                            color = barTextColor,
+                        )
+                    }
                 }
             }
         }
