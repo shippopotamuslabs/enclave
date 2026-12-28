@@ -52,7 +52,7 @@ fun UniversalVoiceTrailingAction(
         VoiceTrailingProgressIndicator(modifier = modifier)
     } else {
         val isRecording = voiceIsRecording(speechState)
-        val isSending = voiceIsSending(hasSendableContent, isGenerating, speechState)
+        val isSending = voiceIsSending(hasSendableContent, speechState)
         val showLiveVoiceButton = voiceShowsLiveButton(onLiveVoiceClick, isSending, isGenerating, speechState)
 
         Row(
@@ -102,13 +102,37 @@ fun UniversalVoiceTrailingAction(
     }
 }
 
+internal enum class VoiceTrailingMode { Stop, Send, Mic }
+
+internal enum class VoiceTrailingClick { Send, Stop, Mic }
+
+internal fun voiceTrailingMode(
+    isGenerating: Boolean,
+    isRecording: Boolean,
+    sending: Boolean,
+): VoiceTrailingMode = when {
+    isRecording -> VoiceTrailingMode.Stop
+    sending -> VoiceTrailingMode.Send
+    isGenerating -> VoiceTrailingMode.Stop
+    else -> VoiceTrailingMode.Mic
+}
+
+/** Recording still clicks the mic control. Generating with an empty field clicks Stop. */
+internal fun voiceTrailingClick(
+    mode: VoiceTrailingMode,
+    isRecording: Boolean,
+): VoiceTrailingClick = when (mode) {
+    VoiceTrailingMode.Send -> VoiceTrailingClick.Send
+    VoiceTrailingMode.Mic -> VoiceTrailingClick.Mic
+    VoiceTrailingMode.Stop -> if (isRecording) VoiceTrailingClick.Mic else VoiceTrailingClick.Stop
+}
+
 private fun voiceIsRecording(speechState: SpeechState): Boolean = speechState.isActiveCaptureInput
 
 private fun voiceIsSending(
     hasSendableContent: Boolean,
-    isGenerating: Boolean,
     speechState: SpeechState,
-): Boolean = hasSendableContent && !isGenerating && !speechState.isActiveVoiceInput
+): Boolean = hasSendableContent && !speechState.isActiveVoiceInput
 
 private fun voiceShowsLiveButton(
     onLiveVoiceClick: (() -> Unit)?,
@@ -121,48 +145,31 @@ private fun voiceShowsLiveButton(
         !isGenerating &&
         !speechState.isActiveVoiceInput
 
-internal fun voiceActionIcon(
-    isGenerating: Boolean,
-    isRecording: Boolean,
-    sending: Boolean,
-): androidx.compose.ui.graphics.vector.ImageVector =
-    when {
-        isGenerating || isRecording -> Icons.Default.Stop
-        sending -> Icons.AutoMirrored.Filled.Send
-        else -> Icons.Default.Mic
-    }
+internal fun voiceActionIcon(mode: VoiceTrailingMode): ImageVector = when (mode) {
+    VoiceTrailingMode.Stop -> Icons.Default.Stop
+    VoiceTrailingMode.Send -> Icons.AutoMirrored.Filled.Send
+    VoiceTrailingMode.Mic -> Icons.Default.Mic
+}
 
-internal fun voiceActionTintRole(
-    isRecording: Boolean,
-    isGenerating: Boolean,
-    sending: Boolean,
-): StandardTrailingActionTint =
-    when {
-        isRecording || isGenerating -> StandardTrailingActionTint.Error
-        sending -> StandardTrailingActionTint.Primary
-        else -> StandardTrailingActionTint.Resting
-    }
+internal fun voiceActionTintRole(mode: VoiceTrailingMode): StandardTrailingActionTint = when (mode) {
+    VoiceTrailingMode.Stop -> StandardTrailingActionTint.Error
+    VoiceTrailingMode.Send -> StandardTrailingActionTint.Primary
+    VoiceTrailingMode.Mic -> StandardTrailingActionTint.Resting
+}
 
-internal fun voiceActionDescription(
-    isGenerating: Boolean,
-    isRecording: Boolean,
-    sending: Boolean,
-): String =
-    when {
-        isGenerating || isRecording -> "Stop"
-        sending -> "Send"
-        else -> "Voice input"
-    }
+internal fun voiceActionDescription(mode: VoiceTrailingMode): String = when (mode) {
+    VoiceTrailingMode.Stop -> "Stop"
+    VoiceTrailingMode.Send -> "Send"
+    VoiceTrailingMode.Mic -> "Voice input"
+}
 
 internal fun voiceActionEnabled(
-    isGenerating: Boolean,
+    mode: VoiceTrailingMode,
     isRecording: Boolean,
     canStop: Boolean,
-    sending: Boolean,
     isGlobalInferenceBlocked: Boolean,
-): Boolean {
-    val stopEnabled = (isGenerating && canStop) || isRecording
-    val micEnabled = !isGenerating && !isRecording && !isGlobalInferenceBlocked
-    val sendEnabled = sending && !isGenerating && !isRecording && !isGlobalInferenceBlocked
-    return stopEnabled || micEnabled || sendEnabled
+): Boolean = when (mode) {
+    VoiceTrailingMode.Stop -> isRecording || canStop
+    VoiceTrailingMode.Send -> !isGlobalInferenceBlocked
+    VoiceTrailingMode.Mic -> !isGlobalInferenceBlocked
 }

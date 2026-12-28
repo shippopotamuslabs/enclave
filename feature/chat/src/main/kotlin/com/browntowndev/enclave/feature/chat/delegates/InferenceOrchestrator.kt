@@ -23,6 +23,8 @@ import com.browntowndev.enclave.domain.model.chat.UserPromptResult
 import com.browntowndev.enclave.application.qualifier.ApplicationScope
 import com.browntowndev.enclave.application.usecase.chat.ReconcileDeadTurnsUseCase
 import com.browntowndev.enclave.application.usecase.chat.RequestTurnCancelUseCase
+import com.browntowndev.enclave.application.usecase.chat.SteerComposerUseCase
+import com.browntowndev.enclave.application.usecase.chat.SteerDuringTurn
 import com.browntowndev.enclave.application.usecase.inference.ActiveChatTurnSnapshotUseCase
 import com.browntowndev.enclave.application.usecase.inference.CancelInferenceUseCase
 import com.browntowndev.enclave.application.usecase.inference.StopPipelineUseCase
@@ -89,6 +91,7 @@ open class InferenceOrchestrator
         private val loggingPort: LoggingPort,
         private val stopPipelineUseCase: StopPipelineUseCase,
         @param:ApplicationScope private val applicationScope: CoroutineScope,
+        private val steerComposer: SteerComposerUseCase = SteerComposerUseCase.inactive(),
     ) : ActiveChatIdOwner {
         private val _currentChatId = MutableStateFlow<ChatId?>(null)
         val currentChatId: StateFlow<ChatId?> = _currentChatId.asStateFlow()
@@ -120,9 +123,6 @@ open class InferenceOrchestrator
             initialChatId: ChatId?,
             onInputCleared: () -> Unit,
         ) {
-            cancelActiveInferenceJob()
-            cancelInferenceUseCase()
-
             sendJob?.cancel()
             sendJob =
                 scope.launch(
@@ -132,6 +132,14 @@ open class InferenceOrchestrator
                     "Could not send message. Please try again.",
                 ),
             ) {
+                val steered = submitLiveSteer(
+                    input = input,
+                    selectedImageUris = selectedImageUris,
+                    fileAttachments = fileAttachments,
+                    initialChatId = initialChatId,
+                    onInputCleared = onInputCleared,
+                )
+                if (steered) return@launch
                 sendMessageNow(
                     sendMessageNowArgs = SendMessageNowArgs(
                         input = input,
@@ -142,6 +150,29 @@ open class InferenceOrchestrator
                         onInputCleared = onInputCleared,
                     ),
                 )
+            }
+        }
+
+        private suspend fun submitLiveSteer(
+            input: String,
+            selectedImageUris: List<String>,
+            fileAttachments: List<FileAttachment>,
+            initialChatId: ChatId?,
+            onInputCleared: () -> Unit,
+        ): Boolean {
+            val chatId = _currentChatId.value ?: initialChatId ?: return false
+            val outcome = steerComposer.dispatchDuringLiveTurn(
+                chatId = chatId,
+                text = input,
+                hasAttachments = selectedImageUris.isNotEmpty() || fileAttachments.isNotEmpty(),
+            )
+            return when (outcome) {
+                null -> false
+                SteerDuringTurn.Submitted -> {
+                    onInputCleared()
+                    true
+                }
+                SteerDuringTurn.KeptDraft -> true
             }
         }
 

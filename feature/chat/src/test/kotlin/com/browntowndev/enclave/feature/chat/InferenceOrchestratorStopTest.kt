@@ -136,7 +136,7 @@ class InferenceOrchestratorStopTest {
             )
             advanceUntilIdle()
 
-            assertEquals(2, cancelInferenceUseCase.callCount)
+            assertEquals(1, cancelInferenceUseCase.callCount)
             // E9: the UI layer writes no DB rows and clears no snapshot
             // on the stop path; the owning session is the only writer.
             assertTrue(chatRepository.updateMessageContentCalls.isEmpty())
