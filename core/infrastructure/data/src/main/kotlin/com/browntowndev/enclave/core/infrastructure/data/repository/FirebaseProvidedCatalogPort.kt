@@ -3,7 +3,7 @@ package com.browntowndev.enclave.core.infrastructure.data.repository
 import android.content.Context
 import com.browntowndev.enclave.application.port.repository.ProvidedCatalogPort
 import com.browntowndev.enclave.core.infrastructure.data.R
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.config.ProvidedRosterSnapshot
 import com.google.firebase.remoteconfig.FirebaseRemoteConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -60,7 +60,6 @@ class FirebaseProvidedCatalogPort
     constructor(
         @ApplicationContext context: Context,
         private val remoteConfig: ProvidedModelsRemoteConfig,
-        private val loggingPort: LoggingPort,
     ) : ProvidedCatalogPort {
         private companion object {
             const val TAG = "ProvidedCatalog"
@@ -90,7 +89,7 @@ class FirebaseProvidedCatalogPort
                 } else {
                     // Blank/malformed fetched JSON: keep prior values, but
                     // log it like a fetch failure (ENC-1042 R4).
-                    loggingPort.warning(
+                    DebugLog.w(
                         TAG,
                         "Provided roster refresh returned malformed roster; keeping prior snapshot",
                     )
@@ -99,7 +98,7 @@ class FirebaseProvidedCatalogPort
                 throw error
             } catch (error: Exception) {
                 // Keep prior values on any fetch/parse failure.
-                loggingPort.warning(TAG, "Provided roster refresh failed; keeping prior snapshot", error)
+                DebugLog.w(TAG, "Provided roster refresh failed; keeping prior snapshot", error)
             }
         }
 

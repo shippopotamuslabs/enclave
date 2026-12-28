@@ -11,7 +11,7 @@ import kotlinx.coroutines.CancellationException
  * nothing and still chains.
  */
 class UncaughtExceptionBoundary(
-    private val recordExceptionalFailure: (tag: String, message: String, throwable: Throwable) -> Unit,
+    private val onUncaughtException: (tag: String, message: String, throwable: Throwable) -> Unit,
     private val previousHandler: Thread.UncaughtExceptionHandler?,
 ) : Thread.UncaughtExceptionHandler {
     override fun uncaughtException(
@@ -20,7 +20,7 @@ class UncaughtExceptionBoundary(
     ) {
         if (throwable !is CancellationException) {
             runCatching {
-                recordExceptionalFailure(TAG, "Uncaught exception on thread ${thread.name}", throwable)
+                onUncaughtException(TAG, "Uncaught exception on thread ${thread.name}", throwable)
             }
         }
         previousHandler?.uncaughtException(thread, throwable)
@@ -30,10 +30,10 @@ class UncaughtExceptionBoundary(
         private const val TAG = "UncaughtExceptionBoundary"
 
         /** Installs the boundary once; re-installing returns the existing instance. */
-        fun install(recordExceptionalFailure: (String, String, Throwable) -> Unit): UncaughtExceptionBoundary {
+        fun install(onUncaughtException: (String, String, Throwable) -> Unit): UncaughtExceptionBoundary {
             val current = Thread.getDefaultUncaughtExceptionHandler()
             if (current is UncaughtExceptionBoundary) return current
-            val boundary = UncaughtExceptionBoundary(recordExceptionalFailure, current)
+            val boundary = UncaughtExceptionBoundary(onUncaughtException, current)
             Thread.setDefaultUncaughtExceptionHandler(boundary)
             return boundary
         }

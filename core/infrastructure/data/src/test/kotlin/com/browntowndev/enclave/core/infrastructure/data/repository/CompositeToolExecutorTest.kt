@@ -1,8 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
-import com.browntowndev.enclave.core.testing.FakeAuthManager
-import com.browntowndev.enclave.application.port.auth.UserProfile
 import com.browntowndev.enclave.application.port.auth.AuthState
+import com.browntowndev.enclave.application.port.auth.UserProfile
 import com.browntowndev.enclave.application.port.docgen.DocumentValidationPort
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.usecase.cac.CacCodingToolExecutor
@@ -23,8 +22,8 @@ import com.browntowndev.enclave.core.infrastructure.data.artifact.ArtifactToolEx
 import com.browntowndev.enclave.core.infrastructure.data.artifact.SearchArtifactToolExecutor
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
+import com.browntowndev.enclave.core.testing.FakeAuthManager
 import com.browntowndev.enclave.core.testing.FakeCacChatBindingStorePort
-import com.browntowndev.enclave.core.testing.FakeQnnModelDirectoryPort
 import com.browntowndev.enclave.core.testing.FakeCacSessionLifecyclePort
 import com.browntowndev.enclave.core.testing.FakeCacSessionPort
 import com.browntowndev.enclave.core.testing.FakeChatPort
@@ -37,14 +36,14 @@ import com.browntowndev.enclave.core.testing.FakeImageGenerationPort
 import com.browntowndev.enclave.core.testing.FakeInferenceFactory
 import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeMemoriesPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakeMusicGenerationPort
+import com.browntowndev.enclave.core.testing.FakeQnnModelDirectoryPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.FakeUtilityModelFile
 import com.browntowndev.enclave.core.testing.FakeVideoGenerationPort
 import com.browntowndev.enclave.core.testing.TestClock
@@ -65,6 +64,10 @@ import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.domain.model.settings.CacConfig
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
+import com.browntowndev.enclave.domain.model.telemetry.ToolOutcome
+import java.io.IOException
+import java.net.SocketTimeoutException
+import javax.inject.Provider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -80,9 +83,6 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import java.io.IOException
-import java.net.SocketTimeoutException
-import javax.inject.Provider
 
 @Tag("slow")
 class CompositeToolExecutorTest {
@@ -101,7 +101,7 @@ class CompositeToolExecutorTest {
     private lateinit var cacBindingStore: FakeCacChatBindingStorePort
     private lateinit var cacSettingsPort: FakeSettingsPort
     private lateinit var cacEntitlementPort: FakeEntitlementPort
-    private lateinit var telemetryEventPort: FakeTelemetryEventPort
+    private lateinit var telemetry: FakeTelemetry
     private lateinit var eventBus: ToolExecutionEventBus
     private lateinit var compositeToolExecutor: CompositeToolExecutor
 
@@ -124,7 +124,7 @@ class CompositeToolExecutorTest {
         cacBindingStore = FakeCacChatBindingStorePort()
         cacSettingsPort = FakeSettingsPort()
         cacEntitlementPort = FakeEntitlementPort()
-        telemetryEventPort = FakeTelemetryEventPort()
+        telemetry = FakeTelemetry()
         eventBus = ToolExecutionEventBus()
         compositeToolExecutor =
             CompositeToolExecutor(
@@ -165,7 +165,7 @@ class CompositeToolExecutorTest {
                             ),
                     ),
                 eventBus = eventBus,
-                telemetryEventPort = telemetryEventPort,
+                telemetry = telemetry,
             )
     }
 
@@ -231,7 +231,7 @@ class CompositeToolExecutorTest {
             assertEquals(errorMessage, finished.error)
         }
 
-    // ENC-1186: an escaping exception emits ERROR with the mapped bounded type.
+    // ENC-1186 / ENC-1283: an escaping exception emits derived severity for the mapped bounded type.
     @Test
     fun `execute emits error outcome with bounded error type for a tool exception`() =
         runTest {
@@ -252,13 +252,12 @@ class CompositeToolExecutorTest {
                 // Expected: the exception still propagates after telemetry.
             }
 
-            val outcome = telemetryEventPort.emittedToolOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<ToolOutcome>().single()
             assertFalse(outcome.success)
-            assertEquals(TelemetrySeverity.ERROR, outcome.severity)
-            assertEquals("timed out", outcome.errorMessage)
+            assertEquals(TelemetrySeverity.WARNING, outcome.severity)
             assertEquals(OperationErrorType.NETWORK_TIMEOUT, outcome.errorType)
-            assertEquals("tavily", outcome.provider)
-            assertEquals(ModelType.DEFAULT.name, outcome.modelId)
+            assertEquals("tavily", outcome.provider?.value)
+            assertEquals(ModelType.DEFAULT.name, outcome.modelId?.value)
         }
 
     // ENC-1186: a soft failure emits WARNING with the code's bounded type.
@@ -282,10 +281,9 @@ class CompositeToolExecutorTest {
 
             compositeToolExecutor.execute(request)
 
-            val outcome = telemetryEventPort.emittedToolOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<ToolOutcome>().single()
             assertFalse(outcome.success)
             assertEquals(TelemetrySeverity.WARNING, outcome.severity)
-            assertEquals("cac_unauthorized", outcome.errorMessage)
             assertEquals(OperationErrorType.AUTH_UNAUTHENTICATED, outcome.errorType)
         }
 
@@ -307,7 +305,7 @@ class CompositeToolExecutorTest {
 
             compositeToolExecutor.execute(request)
 
-            val outcome = telemetryEventPort.emittedToolOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<ToolOutcome>().single()
             assertTrue(outcome.success)
             assertNull(outcome.errorType)
         }
@@ -709,10 +707,9 @@ class CompositeToolExecutorTest {
                 listOf("write tests", "ship it"),
                 cacSessionPort.getState("session-1").todos.map { it.text },
             )
-            val outcome = telemetryEventPort.emittedToolOutcomes.single()
-            assertEquals(ToolDefinition.SET_CODING_TODOS.name, outcome.toolName)
+            val outcome = telemetry.emittedEvents.filterIsInstance<ToolOutcome>().single()
+            assertEquals(ToolDefinition.SET_CODING_TODOS.name, outcome.toolName.value)
             assertTrue(outcome.success)
-            assertNull(outcome.errorMessage)
         }
 
     @Test
@@ -757,12 +754,11 @@ class CompositeToolExecutorTest {
 
             assertTrue(result.resultJson.contains("cac_unauthorized"), result.resultJson)
             assertFalse(result.resultJson.contains("session-1"), result.resultJson)
-            val outcome = telemetryEventPort.emittedToolOutcomes.single()
-            assertEquals(ToolDefinition.SET_CODING_TODOS.name, outcome.toolName)
+            val outcome = telemetry.emittedEvents.filterIsInstance<ToolOutcome>().single()
+            assertEquals(ToolDefinition.SET_CODING_TODOS.name, outcome.toolName.value)
             assertFalse(outcome.success)
             assertEquals(TelemetrySeverity.WARNING, outcome.severity)
-            // Telemetry carries the failure code, never credential/session data.
-            assertEquals("cac_unauthorized", outcome.errorMessage)
+            assertEquals(OperationErrorType.AUTH_UNAUTHENTICATED, outcome.errorType)
         }
 
     @Test
@@ -836,7 +832,6 @@ class CompositeToolExecutorTest {
         database: EnclaveDatabase,
         apiKeyManager: ApiKeyManager,
     ) {
-        val loggingPort = FakeLoggingPort()
         val settingsRepository = FakeSettingsPort()
         val messageRepository = FakeMessagePort()
         val tavilySearchRepository = TavilySearchRepository()
@@ -916,9 +911,8 @@ class CompositeToolExecutorTest {
     private class FakeSearchToolExecutor(
         deps: InertDeps,
     ) : SearchToolExecutorImpl(
-            loggingPort = deps.loggingPort,
             settingsRepository = deps.settingsRepository,
-            telemetryEventPort = null,
+            telemetry = null,
             authManager = FakeAuthManager(AuthState.Authenticated(UserProfile("uid", null, null, null))),
         ) {
         val script = ExecutorScript()
@@ -929,7 +923,6 @@ class CompositeToolExecutorTest {
     private class FakeExtractToolExecutor(
         deps: InertDeps,
     ) : ExtractToolExecutorImpl(
-            loggingPort = deps.loggingPort,
             settingsRepository = deps.settingsRepository,
             webSearchSourceDao = deps.webSearchSourceDao,
             eventBus = deps.toolExecutionEventBus,
@@ -944,7 +937,6 @@ class CompositeToolExecutorTest {
     private class FakeImageInspectToolExecutor(
         deps: InertDeps,
     ) : ImageInspectToolExecutor(
-            loggingPort = deps.loggingPort,
             messageRepository = deps.messageRepository,
             analyzeImageUseCase = deps.analyzeImageUseCase,
         ) {
@@ -956,7 +948,6 @@ class CompositeToolExecutorTest {
     private class FakeSearchChatHistoryToolExecutor(
         deps: InertDeps,
     ) : SearchChatHistoryToolExecutor(
-            loggingPort = deps.loggingPort,
             messageRepository = deps.messageRepository,
             chatRepository = FakeChatPort(),
             embeddingEngine = FakeEmbeddingEngine(),
@@ -969,7 +960,6 @@ class CompositeToolExecutorTest {
     private class FakeSearchChatToolExecutor(
         deps: InertDeps,
     ) : SearchChatToolExecutor(
-            loggingPort = deps.loggingPort,
             messageRepository = deps.messageRepository,
             embeddingEngine = FakeEmbeddingEngine(),
         ) {
@@ -981,7 +971,6 @@ class CompositeToolExecutorTest {
     private class FakeGetMessageContextToolExecutor(
         deps: InertDeps,
     ) : GetMessageContextToolExecutor(
-            loggingPort = deps.loggingPort,
             messageRepository = deps.messageRepository,
         ) {
         val script = ExecutorScript()
@@ -1032,7 +1021,6 @@ class CompositeToolExecutorTest {
     private class FakeXSearchToolExecutor(
         deps: InertDeps,
     ) : XSearchToolExecutorImpl(
-            loggingPort = deps.loggingPort,
             settingsRepository = deps.settingsRepository,
             buildXQueryUseCase = BuildXQueryUseCase(),
             authManager = FakeAuthManager(AuthState.Authenticated(UserProfile("uid", null, null, null))),
@@ -1046,7 +1034,6 @@ class CompositeToolExecutorTest {
         deps: InertDeps,
     ) : MediaToolExecutor(
             generateMediaUseCase = deps.generateMediaUseCase,
-            loggingPort = deps.loggingPort,
         ) {
         val script = ExecutorScript()
 

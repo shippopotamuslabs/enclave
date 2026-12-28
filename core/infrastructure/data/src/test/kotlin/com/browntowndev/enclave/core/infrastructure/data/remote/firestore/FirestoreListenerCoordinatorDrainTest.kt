@@ -1,8 +1,9 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
@@ -132,13 +133,13 @@ class FirestoreListenerCoordinatorDrainTest {
     @Test
     fun failedApplyEmitsOneExpectedListenerOutcomeWithBoundedCollection() =
         runTest {
-            val telemetryEventPort = FakeTelemetryEventPort()
-            val fixture = startedCoordinatorFixture(telemetryEventPort)
+            val telemetry = FakeTelemetry()
+            val fixture = startedCoordinatorFixture(telemetry)
             fixture.dispatcher.applyThrowable = IllegalStateException("apply boom")
 
             fixture.deliver(listOf(coordinatorSyncEvent(1L).copy(collectionPath = "messages")))
 
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals(OPERATION_SYNC_LISTENER, outcome.operationName.value)
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.TRANSIENT_RETRY, outcome.errorType)
@@ -147,13 +148,13 @@ class FirestoreListenerCoordinatorDrainTest {
     @Test
     fun failedApplyWithUnknownCollectionEmitsBoundedUnknownCollection() =
         runTest {
-            val telemetryEventPort = FakeTelemetryEventPort()
-            val fixture = startedCoordinatorFixture(telemetryEventPort)
+            val telemetry = FakeTelemetry()
+            val fixture = startedCoordinatorFixture(telemetry)
             fixture.dispatcher.applyThrowable = IllegalStateException("apply boom")
 
             fixture.deliver(listOf(coordinatorSyncEvent(1L).copy(collectionPath = "bogus_collection")))
 
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals(OPERATION_SYNC_LISTENER, outcome.operationName.value)
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.TRANSIENT_RETRY, outcome.errorType)
@@ -162,13 +163,13 @@ class FirestoreListenerCoordinatorDrainTest {
     @Test
     fun cancellingApplyEmitsNoListenerOutcome() =
         runTest {
-            val telemetryEventPort = FakeTelemetryEventPort()
-            val fixture = startedCoordinatorFixture(telemetryEventPort)
+            val telemetry = FakeTelemetry()
+            val fixture = startedCoordinatorFixture(telemetry)
             fixture.dispatcher.applyThrowable = CancellationException("cancelled")
 
             assertThrows<CancellationException> {
                 fixture.deliver(listOf(coordinatorSyncEvent(1L)))
             }
-            assertTrue(telemetryEventPort.emittedOperationOutcomes.isEmpty())
+            assertTrue(telemetry.emittedEvents.filterIsInstance<OperationOutcome>().isEmpty())
         }
 }

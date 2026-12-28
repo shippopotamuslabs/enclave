@@ -4,7 +4,6 @@
 
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
@@ -47,7 +46,6 @@ class FirestoreShareRepositoryTest {
     private val functions = mockk<FirebaseFunctions>(relaxed = true)
     private val storage = mockk<FirebaseStorage>(relaxed = true)
     private val studioRepository = FakeStudioPort()
-    private val loggingPort = FakeLoggingPort()
     private lateinit var repository: FirestoreShareRepository
 
     @BeforeEach
@@ -74,7 +72,6 @@ class FirestoreShareRepositoryTest {
                 functions,
                 storage,
                 studioRepository,
-                loggingPort,
             )
     }
 

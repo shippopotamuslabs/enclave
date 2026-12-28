@@ -78,7 +78,6 @@ class ChatRepositoryImpl
                 healer = healer,
                 readRepairApplier = readRepairApplier,
                 activeChatTurnSnapshotPort = activeChatTurnSnapshotPort,
-                loggingPort = loggingPort,
             )
 
         private val delegate = ChatRepositoryImplDelegate(messageDao = messageDao, healer = healer, triggerSync = { triggerSync() })

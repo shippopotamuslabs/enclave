@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.agent
 
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 
 /**
  * Defense-in-depth size guard applied just before lowering a model turn result across the UniFFI
@@ -16,13 +16,10 @@ internal object FfiPayloadGuard {
         """{"_client_error":"tool_arguments_exceeded_ffi_limit","_max_bytes":10485760}"""
     private const val TAG = "RustAgentEngineAdapter"
 
-    fun capAssistantText(
-        text: String?,
-        loggingPort: LoggingPort? = null,
-    ): String? {
+    fun capAssistantText(text: String?): String? {
         if (text == null) return null
         if (text.length <= MAX_ASSISTANT_TEXT_CHARS) return text
-        loggingPort?.warning(
+        DebugLog.w(
             TAG,
             "FFI guard truncating assistantText originalChars=${text.length} max=$MAX_ASSISTANT_TEXT_CHARS",
         )
@@ -40,10 +37,9 @@ internal object FfiPayloadGuard {
     fun capToolArgs(
         argumentsJson: String,
         toolName: String?,
-        loggingPort: LoggingPort? = null,
     ): String {
         if (argumentsJson.length <= MAX_TOOL_ARGS_CHARS) return argumentsJson
-        loggingPort?.warning(
+        DebugLog.w(
             TAG,
             "FFI guard replacing oversized tool args toolName=${toolName ?: "<unknown>"} " +
                 "originalChars=${argumentsJson.length} max=$MAX_TOOL_ARGS_CHARS",

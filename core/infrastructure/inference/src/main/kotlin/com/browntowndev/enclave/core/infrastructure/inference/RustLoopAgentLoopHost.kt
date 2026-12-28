@@ -3,6 +3,9 @@ package com.browntowndev.enclave.core.infrastructure.inference
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.application.port.inference.toActiveChatTurnKey
+import com.browntowndev.enclave.application.telemetry.Telemetry
+import com.browntowndev.enclave.application.telemetry.emitCloudSteerDiscardSafely
+import com.browntowndev.enclave.application.telemetry.emitCloudSteerSuccessSafely
 import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
 import com.browntowndev.enclave.application.usecase.chat.ToolSessionActivationRegistry
 import com.browntowndev.enclave.application.usecase.inference.AgentTurnTaintTracker
@@ -20,6 +23,7 @@ import com.browntowndev.enclave.domain.model.inference.AgentToolResult
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.util.HarnessOutputSanitizer
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -53,6 +57,7 @@ internal class RustLoopAgentLoopHost(
     private val buildContextSidecars: suspend (contextReferenceIds: List<String>) -> String?,
     private val onProviderTranscript: (List<ChatMessage>) -> Unit,
     private val sendEvent: suspend (InferenceEvent) -> Unit,
+    private val telemetry: Telemetry,
     private val cloudTurnSteerFeed: CloudTurnSteerFeed? = null,
 ) : AgentLoopHostCallbacks {
     override suspend fun completeModelTurn(
@@ -156,33 +161,39 @@ internal class RustLoopAgentLoopHost(
 
     override suspend fun onCloudSteerFolded(steerId: String) {
         val (key, feed) = resolveSteerFeed(steerId, "cloud_steer_fold_consume_missed") ?: return
-        if (!feed.consumeFolded(key, steerId)) {
-            // ENC-1259: the host pending steer was not this id (already
+        if (feed.consumeFolded(key, steerId)) {
+            emitCloudSteerSuccess()
+        } else {
+            // ENC-1259 / ENC-1282: the host pending steer was not this id (already
             // consumed, retracted, or no live session). The steer stays
             // wherever the session left it; only the id is logged.
             loggingPort.warning(
                 TAG,
                 "cloud_steer_fold_consume_missed steerId=$steerId reason=consume_returned_false",
             )
+            emitCloudSteerDiscard(OperationErrorType.CLOUD_STEER_CONSUME_RETURNED_FALSE)
         }
     }
 
     override suspend fun onCloudSteerFoldFailed(steerId: String) {
         val (key, feed) = resolveSteerFeed(steerId, "cloud_steer_fold_rollback_missed") ?: return
-        if (!feed.rollbackFolded(key, steerId)) {
-            // ENC-1259: this steer was not fold-consumed host-side, so no
+        if (feed.rollbackFolded(key, steerId)) {
+            emitCloudSteerSuccess()
+        } else {
+            // ENC-1259 / ENC-1282: this steer was not fold-consumed host-side, so no
             // pending steer was restored for the retry/settle-degrade path.
             loggingPort.warning(
                 TAG,
                 "cloud_steer_fold_rollback_missed steerId=$steerId reason=rollback_returned_false",
             )
+            emitCloudSteerDiscard(OperationErrorType.CLOUD_STEER_ROLLBACK_RETURNED_FALSE)
         }
     }
 
-    // ENC-1259: resolve the turn key and steer feed for a folded callback.
-    // A missing key or feed logs one missed warning under [missedEvent] and
-    // returns null, so the caller returns without touching steer state.
-    private fun resolveSteerFeed(
+    // ENC-1259 / ENC-1282: resolve the turn key and steer feed for a folded callback.
+    // A missing key or feed logs one missed warning under [missedEvent], emits a
+    // bounded OperationOutcome, and returns null without touching steer state.
+    private suspend fun resolveSteerFeed(
         steerId: String,
         missedEvent: String,
     ): Pair<ActiveChatTurnKey, CloudTurnSteerFeed>? {
@@ -192,6 +203,7 @@ internal class RustLoopAgentLoopHost(
                 TAG,
                 "$missedEvent steerId=$steerId reason=no_turn_key",
             )
+            emitCloudSteerDiscard(OperationErrorType.CLOUD_STEER_NO_TURN_KEY)
             return null
         }
         val feed = cloudTurnSteerFeed
@@ -200,9 +212,35 @@ internal class RustLoopAgentLoopHost(
                 TAG,
                 "$missedEvent steerId=$steerId reason=no_feed",
             )
+            emitCloudSteerDiscard(OperationErrorType.CLOUD_STEER_NO_FEED)
             return null
         }
         return key to feed
+    }
+
+    private suspend fun emitCloudSteerDiscard(errorType: OperationErrorType) {
+        telemetry.emitCloudSteerDiscardSafely(
+            errorType = errorType,
+            timestampMs = System.currentTimeMillis(),
+            onFailure = { emitFailure ->
+                loggingPort.warning(
+                    TAG,
+                    "Failed to emit cloud steer outcome (${errorType.code}): ${emitFailure::class.simpleName}",
+                )
+            },
+        )
+    }
+
+    private suspend fun emitCloudSteerSuccess() {
+        telemetry.emitCloudSteerSuccessSafely(
+            timestampMs = System.currentTimeMillis(),
+            onFailure = { emitFailure ->
+                loggingPort.warning(
+                    TAG,
+                    "Failed to emit cloud steer success outcome: ${emitFailure::class.simpleName}",
+                )
+            },
+        )
     }
 
     companion object {

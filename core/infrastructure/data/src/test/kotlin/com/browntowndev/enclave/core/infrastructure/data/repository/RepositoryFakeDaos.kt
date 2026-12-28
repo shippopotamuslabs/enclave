@@ -37,7 +37,6 @@ import com.browntowndev.enclave.core.testing.FakeGpuCapability
 import com.browntowndev.enclave.core.testing.FakeImageGenerationPort
 import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeMusicGenerationPort
 import com.browntowndev.enclave.core.testing.FakeProvidedEndpointsPort
@@ -777,7 +776,6 @@ class FakeProvidedSearchRepository(
         OkHttpClient(),
         tokenPort,
         endpointsPort,
-        FakeLoggingPort(),
         FakeTavilySearchRepository(),
         FakeExaSearchRepository(),
         FakeXSearchRepository(),

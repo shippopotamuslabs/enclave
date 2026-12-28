@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.browntowndev.enclave.application.port.repository.ApiModelPort
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
+import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
@@ -15,8 +15,8 @@ import com.browntowndev.enclave.domain.model.telemetry.OperationName
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryEventId
-import kotlinx.coroutines.CancellationException
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 
 internal sealed interface ApiAssignmentResolution {
     /**
@@ -42,7 +42,7 @@ internal sealed interface ApiAssignmentResolution {
 internal class ApiAssignmentResolver(
     private val apiModelRepository: ApiModelPort,
     private val loggingPort: LoggingPort,
-    private val emitOperationOutcomeUseCase: EmitOperationOutcomeUseCase,
+    private val telemetry: Telemetry,
 ) {
     companion object {
         private const val TAG = "InferenceFactory"
@@ -158,7 +158,7 @@ internal class ApiAssignmentResolver(
 
         loggingPort.error(TAG, mismatch.logMessage)
         try {
-            emitOperationOutcomeUseCase(
+            telemetry.emit(
                 OperationOutcome(
                     eventId = TelemetryEventId(UUID.randomUUID().toString()),
                     timestampMs = System.currentTimeMillis(),

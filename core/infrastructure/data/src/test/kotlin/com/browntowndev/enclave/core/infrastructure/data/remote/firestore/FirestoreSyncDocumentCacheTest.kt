@@ -7,7 +7,6 @@ package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncListeningUseCase
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncResult
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiModelConfigurationsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatDao
@@ -42,7 +41,7 @@ import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.sync.CloudSyncReplayProgress
 import com.browntowndev.enclave.domain.util.SystemClock
@@ -50,6 +49,7 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.functions.FirebaseFunctions
 import io.mockk.*
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -61,7 +61,6 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.extension.ExtendWith
 import org.robolectric.junit.jupiter.RobolectricExtension
-import java.util.concurrent.atomic.AtomicBoolean
 
 @ExtendWith(RobolectricExtension::class)
 @Tag("slow")
@@ -170,7 +169,7 @@ class FirestoreSyncDocumentCacheTest {
                 loggingPort = loggingPort,
                 emitter =
                     SyncExpectedFailureEmitter(
-                        EmitOperationOutcomeUseCase(FakeTelemetryEventPort()),
+                        FakeTelemetry(),
                         FakeLoggingPort(),
                         SystemClock(),
                         CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
@@ -216,7 +215,7 @@ class FirestoreSyncDocumentCacheTest {
                 testWorkManager(ApplicationProvider.getApplicationContext()),
                 FakeLoggingPort(),
                 FakeEntitlementPort(),
-                SyncExpectedFailureEmitter(EmitOperationOutcomeUseCase(FakeTelemetryEventPort()), FakeLoggingPort(), SystemClock(), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)),
+                SyncExpectedFailureEmitter(FakeTelemetry(), FakeLoggingPort(), SystemClock(), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)),
                 CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
             ),
         )
@@ -566,7 +565,7 @@ class FirestoreSyncDocumentCacheTest {
                     cryptoManager = cryptoManager,
                     emitter =
                         SyncExpectedFailureEmitter(
-                            EmitOperationOutcomeUseCase(FakeTelemetryEventPort()),
+                            FakeTelemetry(),
                             FakeLoggingPort(),
                             SystemClock(),
                             CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),

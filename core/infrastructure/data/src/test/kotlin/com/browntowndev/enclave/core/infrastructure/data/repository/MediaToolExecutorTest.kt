@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
 import com.browntowndev.enclave.application.usecase.media.GenerateImageUseCase
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -18,16 +17,14 @@ import kotlin.test.assertFailsWith
 /**
  * Translated from MockK to a hand-written subclass fake (ENC-28):
  * [FakeGenerateMediaUseCase] overrides the open use-case invoke with canned
- * results/failures, and the logging port is the `:core:support:testing` fake.
+ * results/failures.
  */
 class MediaToolExecutorTest {
     private val generateMediaUseCase = FakeGenerateMediaUseCase()
-    private val loggingPort = FakeLoggingPort()
 
     private val executor =
         MediaToolExecutor(
             generateMediaUseCase = generateMediaUseCase,
-            loggingPort = loggingPort,
         )
 
     @Test

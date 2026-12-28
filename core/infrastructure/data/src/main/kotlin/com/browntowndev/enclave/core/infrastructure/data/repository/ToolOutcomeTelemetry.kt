@@ -1,52 +1,47 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
-import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.application.telemetry.Telemetry
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
-import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryEventId
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryModelId
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryProviderName
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryToolName
 import com.browntowndev.enclave.domain.model.telemetry.ToolOutcome
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import java.util.UUID
 
-// ENC-943 (LongParameterList, 9 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+// ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
-internal suspend fun TelemetryEventPort?.emitToolExecutionOutcome(
+internal suspend fun Telemetry?.emitToolExecutionOutcome(
     startedAtMs: Long,
     toolName: String,
     success: Boolean,
-    errorMessage: String? = null,
     provider: String? = null,
     modelId: String? = null,
-    // ENC-312: expected tool failures (returned success:false values, network
-    // errors) are WARNING; only unexpected failures are stamped ERROR by callers.
-    severity: TelemetrySeverity = if (success) TelemetrySeverity.INFO else TelemetrySeverity.WARNING,
     // ENC-843: bounded error taxonomy from the caller's typed failure signal;
-    // null leaves the emitter default (unknown).
+    // null fails closed to EXCEPTIONAL / ERROR via ToolOutcome derivation.
     errorType: OperationErrorType? = null,
-    // ENC-315: surface emit failures once via the caller's logging port.
-    loggingPort: LoggingPort? = null,
 ) {
-    val port = this ?: return
+    val telemetry = this ?: return
     val completedAtMs = System.currentTimeMillis()
     suspendRunCatching {
-        port.emitToolOutcome(
+        telemetry.emit(
             ToolOutcome(
-                eventId = UUID.randomUUID().toString(),
+                eventId = TelemetryEventId(UUID.randomUUID().toString()),
                 timestampMs = completedAtMs,
-                toolName = telemetryToolName(toolName),
+                toolName = TelemetryToolName(telemetryToolName(toolName)),
                 latencyMs = (completedAtMs - startedAtMs).coerceAtLeast(0),
                 success = success,
-                errorMessage = errorMessage,
-                severity = severity,
-                provider = provider,
-                modelId = modelId,
+                provider = provider?.let(::TelemetryProviderName),
+                modelId = modelId?.let(::TelemetryModelId),
                 errorType = errorType,
             ),
         )
     }.onFailure { error ->
-        loggingPort?.warning(
+        DebugLog.w(
             "ToolOutcomeTelemetry",
             "Failed to emit tool outcome telemetry: ${TelemetryPiiScrubber.scrub(error.message).orEmpty()}",
         )

@@ -18,6 +18,10 @@ android {
             jniLibs.srcDirs("src/main/jniLibs")
         }
     }
+
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 tasks.withType<Test>().configureEach {
@@ -25,7 +29,7 @@ tasks.withType<Test>().configureEach {
 }
 
 dependencies {
-    implementation(project(":core:infrastructure:logging"))
+    implementation(project(":core:support:debuglog"))
     implementation(project(":core:domain"))
     implementation(project(":core:application"))
     implementation(libs.uniffi.kotlin.runtime) {
@@ -42,6 +46,7 @@ dependencies {
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.kotlin.test.junit5)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(project(":core:support:testing"))
     testImplementation(testFixtures(project(":core:domain")))
     testImplementation(testFixtures(project(":core:application")))
     testImplementation(libs.turbine)

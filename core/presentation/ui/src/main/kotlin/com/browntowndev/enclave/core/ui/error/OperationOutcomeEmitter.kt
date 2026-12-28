@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.ui.error
 
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
+import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.telemetry.CorrelationId
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
@@ -28,7 +28,7 @@ import javax.inject.Singleton
 class OperationOutcomeEmitter
     @Inject
     constructor(
-        private val emitOperationOutcomeUseCase: EmitOperationOutcomeUseCase,
+        private val telemetry: Telemetry,
         private val clock: Clock,
         private val loggingPort: LoggingPort,
     ) {
@@ -109,7 +109,7 @@ class OperationOutcomeEmitter
     ) {
         val failure =
             suspendRunCatching {
-                emitOperationOutcomeUseCase(outcome)
+                telemetry.emit(outcome)
             }.exceptionOrNull()
         if (failure != null) {
             loggingPort.warning(tag, "$warningPrefix: ${failure::class.simpleName}")

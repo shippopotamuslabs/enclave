@@ -13,7 +13,7 @@ class UncaughtExceptionBoundaryTest {
         val recorded = mutableListOf<Recorded>()
         val chained = mutableListOf<Chained>()
         val boundary = UncaughtExceptionBoundary(
-            recordExceptionalFailure = { tag, message, throwable -> recorded += Recorded(tag, message, throwable) },
+            onUncaughtException = { tag, message, throwable -> recorded += Recorded(tag, message, throwable) },
             previousHandler = Thread.UncaughtExceptionHandler { thread, throwable -> chained += Chained(thread, throwable) },
         )
         val thread = Thread("worker-1")
@@ -30,7 +30,7 @@ class UncaughtExceptionBoundaryTest {
         val recorded = mutableListOf<Recorded>()
         val chained = mutableListOf<Chained>()
         val boundary = UncaughtExceptionBoundary(
-            recordExceptionalFailure = { tag, message, throwable -> recorded += Recorded(tag, message, throwable) },
+            onUncaughtException = { tag, message, throwable -> recorded += Recorded(tag, message, throwable) },
             previousHandler = Thread.UncaughtExceptionHandler { thread, throwable -> chained += Chained(thread, throwable) },
         )
         val thread = Thread("worker-2")
@@ -46,7 +46,7 @@ class UncaughtExceptionBoundaryTest {
     fun `recorder failure does not prevent chaining to previous handler`() {
         val chained = mutableListOf<Chained>()
         val boundary = UncaughtExceptionBoundary(
-            recordExceptionalFailure = { _, _, _ -> throw IllegalStateException("recorder down") },
+            onUncaughtException = { _, _, _ -> throw IllegalStateException("recorder down") },
             previousHandler = Thread.UncaughtExceptionHandler { thread, throwable -> chained += Chained(thread, throwable) },
         )
         val thread = Thread("worker-3")

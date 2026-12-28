@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
+@OptIn(DebugLogTestApi::class)
 class DebugLogTest {
     private data class Entry(
         val level: String,
@@ -14,7 +15,7 @@ class DebugLogTest {
         val throwable: Throwable?,
     )
 
-    private class RecordingSink : LogSink {
+    private class RecordingSink : DebugLogSink {
         val entries = mutableListOf<Entry>()
 
         override fun d(
@@ -50,15 +51,14 @@ class DebugLogTest {
 
     @AfterEach
     fun tearDown() {
-        DebugLog.sink = AndroidLogSink
-        DebugLog.isDebug = BuildConfig.DEBUG
+        DebugLog.resetForTesting()
     }
 
     @Test
     fun `scrubs tag, message, and throwable before forwarding to sink`() {
         val sink = RecordingSink()
-        DebugLog.sink = sink
-        DebugLog.isDebug = true
+        DebugLog.setSinkForTesting(sink)
+        DebugLog.setDebugForTesting(true)
 
         DebugLog.d("user@example.com", "token=sk-1234567890abcdef")
         DebugLog.w(
@@ -85,8 +85,8 @@ class DebugLogTest {
     @Test
     fun `d and i are suppressed when isDebug is false while w and e still emit`() {
         val sink = RecordingSink()
-        DebugLog.sink = sink
-        DebugLog.isDebug = false
+        DebugLog.setSinkForTesting(sink)
+        DebugLog.setDebugForTesting(false)
 
         DebugLog.d("Tag", "debug")
         DebugLog.i("Tag", "info")
@@ -95,5 +95,27 @@ class DebugLogTest {
 
         assertEquals(listOf("W", "E"), sink.entries.map { it.level })
         assertTrue(sink.entries.none { it.level == "D" || it.level == "I" })
+    }
+
+    @Test
+    fun `setSinkForTesting and setDebugForTesting return previous values for restoration`() {
+        val outerSink = RecordingSink()
+        val innerSink = RecordingSink()
+        DebugLog.setSinkForTesting(outerSink)
+        DebugLog.setDebugForTesting(false)
+
+        val previousSink = DebugLog.setSinkForTesting(innerSink)
+        val previousDebug = DebugLog.setDebugForTesting(true)
+        assertEquals(outerSink, previousSink)
+        assertFalse(previousDebug)
+
+        DebugLog.d("Tag", "inner-debug")
+        DebugLog.setSinkForTesting(previousSink)
+        DebugLog.setDebugForTesting(previousDebug)
+        DebugLog.d("Tag", "outer-debug-suppressed")
+        DebugLog.w("Tag", "outer-warn")
+
+        assertEquals(listOf("D"), innerSink.entries.map { it.level })
+        assertEquals(listOf("W"), outerSink.entries.map { it.level })
     }
 }

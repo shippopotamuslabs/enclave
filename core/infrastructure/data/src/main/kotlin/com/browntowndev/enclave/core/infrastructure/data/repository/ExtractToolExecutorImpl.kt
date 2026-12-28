@@ -11,7 +11,7 @@ import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.port.repository.SettingsPort
 import com.browntowndev.enclave.core.infrastructure.data.local.WebSearchSourceDao
 import com.browntowndev.enclave.core.infrastructure.data.toolarguments.ToolArgumentsCodec
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionEvent
@@ -32,7 +32,6 @@ open class ExtractToolExecutorImpl
     @Suppress("LongParameterList")
     @Inject
     constructor(
-        private val loggingPort: LoggingPort,
         private val settingsRepository: SettingsPort,
         private val webSearchSourceDao: WebSearchSourceDao,
         private val eventBus: ToolExecutionEventBus,
@@ -79,7 +78,6 @@ open class ExtractToolExecutorImpl
                 executeProvidedSearchCall(
                     toolName = request.toolName,
                     tag = TAG,
-                    loggingPort = loggingPort,
                     proxyLogPrefix = "Provided extract",
                     networkLogPrefix = "Extract",
                 ) {
@@ -117,7 +115,7 @@ open class ExtractToolExecutorImpl
             extractDepth: String,
             format: String,
         ) {
-            loggingPort.info(
+            DebugLog.i(
                 TAG,
                 "Executing extract tool provider=${request.provider} " +
                     "modelType=${request.modelType} tool=${request.toolName} " +
@@ -133,7 +131,6 @@ open class ExtractToolExecutorImpl
                     .toAccountPresence(settings.accountPresenceChoice)
                     .isNoAccount
             if (!settings.searchEnabled || isNoAccount) {
-                loggingPort.warning(TAG, "Extract tool invoked but search is disabled in settings")
                 throw IllegalStateException("Search is disabled in settings")
             }
             return settings
@@ -146,7 +143,7 @@ open class ExtractToolExecutorImpl
         ): ToolExecutionResult {
             markUrlsExtracted(urls)
 
-            loggingPort.info(
+            DebugLog.i(
                 TAG,
                 "Extract tool execution complete provider=${request.provider} " +
                     "modelType=${request.modelType} tool=${request.toolName} " +
@@ -165,7 +162,7 @@ open class ExtractToolExecutorImpl
         ): ToolExecutionResult? {
             val disallowedUrls = urls.filterNot { allowedExtractUrlStore.isAllowed(request.chatId, it) }
             if (disallowedUrls.isEmpty()) return null
-            loggingPort.warning(TAG, "Blocked web_extract for ${disallowedUrls.size} unapproved URL(s)")
+            DebugLog.w(TAG, "Blocked web_extract for ${disallowedUrls.size} unapproved URL(s)")
             return ToolExecutionResult(
                 toolName = request.toolName,
                 resultJson =
@@ -203,7 +200,7 @@ open class ExtractToolExecutorImpl
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    loggingPort.warning(TAG, "Failed to mark source as extracted for url=$url: ${e.message}")
+                    DebugLog.w(TAG, "Failed to mark source as extracted for url=$url: ${e.message}")
                 }
                 extractedUrlTracker.add(url)
             }

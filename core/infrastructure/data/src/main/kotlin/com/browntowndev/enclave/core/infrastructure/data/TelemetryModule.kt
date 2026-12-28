@@ -4,6 +4,7 @@ import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackin
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProviderPort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryUploadPort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryUploadSchedulerPort
+import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.FirebaseAuthIdTokenProvider
 import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.FirebaseIdTokenCache
 import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.FirebaseIdTokenProvider
@@ -14,6 +15,7 @@ import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.Teleme
 import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.TelemetryUploadAdapter
 import com.browntowndev.enclave.core.infrastructure.data.sync.TelemetryUploadScheduler
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.AutomaticErrorTrackingGateImpl
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetryImpl
 import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
 import com.browntowndev.enclave.core.logging.LocalLoggingPort
 import com.google.firebase.auth.FirebaseAuth
@@ -71,4 +73,8 @@ abstract class TelemetryBindingModule {
     @Binds
     @Singleton
     abstract fun bindTelemetryUploadSchedulerPort(impl: TelemetryUploadScheduler): TelemetryUploadSchedulerPort
+
+    @Binds
+    @Singleton
+    abstract fun bindTelemetry(impl: TelemetryImpl): Telemetry
 }

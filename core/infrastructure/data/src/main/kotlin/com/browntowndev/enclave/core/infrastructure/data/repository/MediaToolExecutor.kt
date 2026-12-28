@@ -3,7 +3,7 @@ package com.browntowndev.enclave.core.infrastructure.data.repository
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.usecase.media.GenerateMediaUseCase
 import com.browntowndev.enclave.core.infrastructure.data.toolarguments.ToolArgumentsCodec
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.mapper.MediaGenerationRequestMapper
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
@@ -20,7 +20,6 @@ open class MediaToolExecutor
     @Inject
     constructor(
         private val generateMediaUseCase: GenerateMediaUseCase,
-        private val loggingPort: LoggingPort,
     ) : ToolExecutorPort {
         open override suspend fun execute(request: ToolCallRequest): ToolExecutionResult =
             when (request.toolName) {
@@ -32,7 +31,7 @@ open class MediaToolExecutor
                         val decodedRequest =
                             request.copy(parameters = ToolArgumentsCodec.decode(request))
                         val mediaRequest = MediaGenerationRequestMapper.fromToolCall(decodedRequest)
-                        loggingPort.debug(TAG, "Executing ${request.toolName}: promptChars=${mediaRequest.prompt.length}")
+                        DebugLog.d(TAG, "Executing ${request.toolName}: promptChars=${mediaRequest.prompt.length}")
                         generateMediaUseCase(mediaRequest).fold(
                             onSuccess = { assets ->
                                 ToolExecutionResult(
@@ -54,7 +53,7 @@ open class MediaToolExecutor
                             },
                         )
                     } catch (e: java.io.IOException) {
-                        loggingPort.warning(
+                        DebugLog.w(
                             TAG,
                             "Media generation failed with network error: ${
                                 com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber

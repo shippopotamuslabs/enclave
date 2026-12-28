@@ -1,10 +1,25 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
+import com.browntowndev.enclave.application.port.download.ModelFileIntegrityVerifierPort
+import com.browntowndev.enclave.application.port.inference.InferenceEvent
+import com.browntowndev.enclave.application.port.inference.ToolEnvelopeParserPort
+import com.browntowndev.enclave.application.port.inference.ToolStreamGatePort
+import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
+import com.browntowndev.enclave.application.port.repository.LocalModelPort
+import com.browntowndev.enclave.application.telemetry.Telemetry
+import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
+import com.browntowndev.enclave.core.infrastructure.inference.llama.LlamaChatSessionManager
+import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTelemetrySupport
+import com.browntowndev.enclave.core.infrastructure.inference.wire.AgentLoopRowKind
+import com.browntowndev.enclave.core.infrastructure.inference.wire.classify
+import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.domain.model.chat.ChatMessage as DomainChatMessage
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.chat.SteeringEnvelope
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
+import com.browntowndev.enclave.domain.model.download.DownloadedModelPath
 import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
 import com.browntowndev.enclave.domain.model.inference.AgentModelTurnResult
 import com.browntowndev.enclave.domain.model.inference.GenerationEvent
@@ -13,20 +28,9 @@ import com.browntowndev.enclave.domain.model.inference.LlamaModelConfig
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.media.EncryptedMediaFileFormat
-import com.browntowndev.enclave.application.port.download.ModelFileIntegrityVerifierPort
-import com.browntowndev.enclave.domain.model.download.DownloadedModelPath
-import com.browntowndev.enclave.application.port.inference.InferenceEvent
-import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.application.port.inference.ToolEnvelopeParserPort
-import com.browntowndev.enclave.application.port.inference.ToolStreamGatePort
-import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
-import com.browntowndev.enclave.application.port.repository.LocalModelPort
-import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
-import com.browntowndev.enclave.core.infrastructure.inference.llama.LlamaChatSessionManager
-import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTelemetrySupport
-import com.browntowndev.enclave.core.infrastructure.inference.wire.AgentLoopRowKind
-import com.browntowndev.enclave.core.infrastructure.inference.wire.classify
+import java.io.File
+import java.util.concurrent.CancellationException as JavaCancellationException
+import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.ProducerScope
@@ -35,10 +39,6 @@ import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.io.File
-import javax.inject.Inject
-import com.browntowndev.enclave.domain.model.chat.ChatMessage as DomainChatMessage
-import java.util.concurrent.CancellationException as JavaCancellationException
 
 /**
  * Implementation of LlmInferencePort using llama.cpp via JNI.
@@ -67,7 +67,7 @@ class LlamaInferenceServiceImpl
         private val telemetrySupport: InferenceTelemetrySupport? = null,
         private val modelIntegrityVerifier: ModelFileIntegrityVerifierPort,
         private val turnSteerFeed: CloudTurnSteerFeed? = null,
-        private val emitOperationOutcome: EmitOperationOutcomeUseCase? = null,
+        private val telemetry: Telemetry? = null,
     ) : RustCompatibleInferenceService, LlamaSteerHost {
         companion object {
             private const val TAG = "LlamaInferenceService"
@@ -299,7 +299,7 @@ class LlamaInferenceServiceImpl
                     processThinkingTokens = processThinkingTokens,
                     telemetrySupport = telemetrySupport,
                     turnSteerFeed = turnSteerFeed,
-                    emitOperationOutcome = emitOperationOutcome,
+                    telemetry = telemetry,
                     modelType = modelType,
                     loggingPort = loggingPort,
                     mutex = mutex,

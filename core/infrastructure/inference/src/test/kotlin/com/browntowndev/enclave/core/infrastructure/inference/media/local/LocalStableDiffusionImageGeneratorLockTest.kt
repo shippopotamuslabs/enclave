@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.inference.media.local
 
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeQnnModelDirectoryPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
@@ -51,6 +52,7 @@ class LocalStableDiffusionImageGeneratorLockTest {
                     inferenceLockManager = lockManager,
                     studioRepository = FakeStudioPort(),
                     loggingPort = FakeLoggingPort(),
+                    telemetry = FakeTelemetry(),
                     qnnModelDirectoryPort = FakeQnnModelDirectoryPort(),
                     dispatcher = Dispatchers.Unconfined,
                 )

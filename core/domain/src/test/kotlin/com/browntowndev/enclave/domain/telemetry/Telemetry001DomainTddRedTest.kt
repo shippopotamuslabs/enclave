@@ -28,7 +28,7 @@ class Telemetry001DomainTddRedTest {
                 .mapNotNull { it.javaMethod?.name }
                 .toSet()
         assertEquals(setOf("debug", "info", "warning", "error"), localNames)
-        assertEquals(setOf("recordExceptionalFailure"), methodNames)
+        assertEquals(emptySet<String>(), methodNames)
         assertFalse((localNames + methodNames).contains("recordException"))
     }
 

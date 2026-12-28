@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.telemetry
 
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
+import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
@@ -9,8 +9,8 @@ import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryEventId
 import com.browntowndev.enclave.domain.util.suspendRunCatching
-import kotlinx.coroutines.CancellationException
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 
 /**
  * App-owned WorkManager outcome classification used by [WorkerOperationTelemetry]
@@ -25,11 +25,11 @@ internal enum class WorkerResultKind {
 
 /**
  * Failure context captured at a worker failure site and consumed once by
- * the worker-boundary emission wrapper (ENC-834, generalized ENC-842).
- * [throwable] is the real failure cause where the site has one; null where
- * the outcome collapses failure to a bounded token (the emission path
- * synthesizes a bounded `IllegalStateException` for terminal recording
- * only). [boundedMessage] carries only error-type codes/tokens/counts —
+ * the worker-boundary emission wrapper (ENC-834, generalized ENC-842,
+ * ENC-1288). [throwable] is the real failure cause where the site has one,
+ * or null where the outcome collapses failure to a bounded token; terminal
+ * failures log locally via [LoggingPort.error] without synthesizing a
+ * throwable. [boundedMessage] carries only error-type codes/tokens/counts —
  * never raw exception text, paths, ids, or URLs.
  */
 internal data class WorkerFailureContext(
@@ -54,43 +54,24 @@ internal data class WorkerFailureContext(
     }
 }
 
-/** Bundled local/Crashlytics record for terminal worker failures (ENC-1283). */
-internal data class TerminalFailureRecord(
-    val message: String,
-    val throwable: Throwable,
-)
-
 /**
  * Centralized operation-outcome emission for `:core:infrastructure:data`.
  * Worker entry point ([emitForResult]): called exactly once per `doWork()`
  * invocation by the worker wrapper — never per item, never per retry.
- * Terminal (exceptional) failures additionally record through
- * [LoggingPort.recordExceptionalFailure] exactly once; expected failures
- * never record there.
+ * Terminal (exceptional) failures emit [OperationOutcome] with
+ * [OperationErrorType.UNEXPECTED_FAILURE] (or [OperationErrorType.UNKNOWN]
+ * fallback), driving `enclave.operation.outcomes{enclave.failure.class="exceptional"}`
+ * without calling `CrashBoundary` from `:core:infrastructure:data` (ENC-1288).
  */
 internal object WorkerOperationTelemetry {
     suspend fun emit(
-        emitOperationOutcomeUseCase: EmitOperationOutcomeUseCase,
+        telemetry: Telemetry,
         logger: LoggingPort,
         tag: String,
         outcome: OperationOutcome,
-        terminalFailure: TerminalFailureRecord? = null,
     ) {
-        if (terminalFailure != null) {
-            try {
-                logger.recordExceptionalFailure(
-                    tag,
-                    terminalFailure.message,
-                    terminalFailure.throwable,
-                )
-            } catch (e: CancellationException) {
-                throw e
-            } catch (t: Throwable) {
-                warnSafely(logger, tag, "Failed to record exceptional failure: ${t::class.simpleName}")
-            }
-        }
         suspendRunCatching {
-            emitOperationOutcomeUseCase(outcome)
+            telemetry.emit(outcome)
         }.exceptionOrNull()?.let { failure ->
             warnSafely(logger, tag, "Failed to emit operation outcome: ${failure::class.simpleName}")
         }
@@ -110,10 +91,25 @@ internal object WorkerOperationTelemetry {
         }
     }
 
+    private fun logTerminalFailureSafely(
+        logger: LoggingPort,
+        tag: String,
+        message: String,
+        throwable: Throwable?,
+    ) {
+        try {
+            logger.error(tag, message, throwable)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            warnSafely(logger, tag, "Failed to log terminal failure: ${t::class.simpleName}")
+        }
+    }
+
     // ENC-943 (LongParameterList, 11 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
     @Suppress("LongParameterList")
     suspend fun emitForResult(
-        emitOperationOutcomeUseCase: EmitOperationOutcomeUseCase,
+        telemetry: Telemetry,
         logger: LoggingPort,
         tag: String,
         operationName: String,
@@ -154,25 +150,15 @@ internal object WorkerOperationTelemetry {
                     val failure =
                         pendingFailure
                             ?: WorkerFailureContext(OperationErrorType.UNKNOWN, failureFallbackMessage)
+                    logTerminalFailureSafely(logger, tag, failure.boundedMessage, failure.throwable)
                     exceptionalFailureOutcome(operationName, nowMs, latencyMs, retryAttempt, failure)
                 }
             }
-        val terminalFailure =
-            if (resultKind == WorkerResultKind.FAILURE) {
-                val message = pendingFailure?.boundedMessage ?: failureFallbackMessage
-                TerminalFailureRecord(
-                    message = message,
-                    throwable = pendingFailure?.throwable ?: IllegalStateException(message),
-                )
-            } else {
-                null
-            }
         emit(
-            emitOperationOutcomeUseCase = emitOperationOutcomeUseCase,
+            telemetry = telemetry,
             logger = logger,
             tag = tag,
             outcome = outcome,
-            terminalFailure = terminalFailure,
         )
     }
 

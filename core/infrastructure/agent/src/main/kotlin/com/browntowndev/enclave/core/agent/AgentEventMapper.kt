@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.agent
 
 import com.browntowndev.enclave.application.port.inference.AgentLoopEvent
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 
 object AgentEventMapper {
     private const val TAG = "AgentCore"
@@ -65,22 +65,16 @@ object AgentEventMapper {
                 )
         }
 
-    fun log(
-        event: FfiAgentEvent,
-        loggingPort: LoggingPort,
-    ) {
-        if (!logCompactionEvent(event, loggingPort)) {
-            logDomainEvent(event, loggingPort)
+    fun log(event: FfiAgentEvent) {
+        if (!logCompactionEvent(event)) {
+            logDomainEvent(event)
         }
     }
 
-    private fun logCompactionEvent(
-        event: FfiAgentEvent,
-        loggingPort: LoggingPort,
-    ): Boolean =
+    private fun logCompactionEvent(event: FfiAgentEvent): Boolean =
         when (event) {
             is FfiAgentEvent.CompactionApplied -> {
-                loggingPort.info(
+                DebugLog.i(
                     TAG,
                     "compaction_applied tier=${event.event.tier.name} " +
                         "trigger=${event.event.trigger.name} " +
@@ -89,15 +83,15 @@ object AgentEventMapper {
                 true
             }
             is FfiAgentEvent.KvCacheInvalidated -> {
-                loggingPort.info(TAG, "kv_cache_invalidated reason=${event.reason}")
+                DebugLog.i(TAG, "kv_cache_invalidated reason=${event.reason}")
                 true
             }
             is FfiAgentEvent.ContextPressure -> {
-                loggingPort.debug(TAG, "context_pressure ratio=${event.ratio}")
+                DebugLog.d(TAG, "context_pressure ratio=${event.ratio}")
                 true
             }
             is FfiAgentEvent.CompactionBoundary -> {
-                loggingPort.debug(
+                DebugLog.d(
                     TAG,
                     "compaction_boundary id=${event.boundary.boundaryId} " +
                         "revision=${event.boundary.revisionBefore}->${event.boundary.revisionAfter} " +
@@ -106,43 +100,40 @@ object AgentEventMapper {
                 true
             }
             is FfiAgentEvent.PreCompact -> {
-                loggingPort.debug(TAG, "pre_compact trigger=${event.trigger.name}")
+                DebugLog.d(TAG, "pre_compact trigger=${event.trigger.name}")
                 true
             }
             is FfiAgentEvent.PostCompact -> {
-                loggingPort.debug(TAG, "post_compact trigger=${event.trigger.name} historyRef=${event.historyRef}")
+                DebugLog.d(TAG, "post_compact trigger=${event.trigger.name} historyRef=${event.historyRef}")
                 true
             }
             else -> false
         }
 
-    private fun logDomainEvent(
-        event: FfiAgentEvent,
-        loggingPort: LoggingPort,
-    ) {
+    private fun logDomainEvent(event: FfiAgentEvent) {
         when (event) {
             is FfiAgentEvent.ToolRepaired ->
-                loggingPort.info(
+                DebugLog.i(
                     TAG,
                     "tool_repaired original=${event.originalName} " +
                         "resolved=${event.resolvedName} confidence=${event.confidence}",
                 )
             is FfiAgentEvent.ToolSoftFailure ->
-                loggingPort.warning(
+                DebugLog.w(
                     TAG,
                     "tool_soft_failure tool=${event.toolName} turn=${event.turnIndex}",
                 )
             is FfiAgentEvent.HookInvoked ->
-                loggingPort.debug(TAG, "hook_invoked checkpoint=${event.checkpoint}")
+                DebugLog.d(TAG, "hook_invoked checkpoint=${event.checkpoint}")
             is FfiAgentEvent.ToolPolicyDenied ->
-                loggingPort.warning(TAG, "tool_policy_denied tool=${event.toolName}")
+                DebugLog.w(TAG, "tool_policy_denied tool=${event.toolName}")
             is FfiAgentEvent.ToolTimedOut ->
-                loggingPort.warning(
+                DebugLog.w(
                     TAG,
                     "tool_timed_out tool=${event.toolName} timeoutMs=${event.timeoutMs}",
                 )
             is FfiAgentEvent.ModelApiRetryScheduled ->
-                loggingPort.warning(
+                DebugLog.w(
                     TAG,
                     "model_api_retry_scheduled attempt=${event.attempt}/${event.maxAttempts} " +
                         "delayMs=${event.delayMs} reason=${event.reason}",

@@ -2,7 +2,6 @@ package com.browntowndev.enclave.core.infrastructure.data.repository
 
 import com.browntowndev.enclave.application.port.repository.SharePort
 import com.browntowndev.enclave.application.port.repository.StudioPort
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.error.UpstreamProviderException
@@ -21,14 +20,12 @@ class FirestoreShareRepository
         private val functions: FirebaseFunctions,
         private val storage: FirebaseStorage,
         private val studioRepository: StudioPort,
-        private val loggingPort: LoggingPort,
     ) : SharePort {
         private val delegate =
             FirestoreShareRepositoryDelegate(
                 functions = functions,
                 storage = storage,
                 studioRepository = studioRepository,
-                loggingPort = loggingPort,
                 firestore = firestore,
             )
 
@@ -38,13 +35,11 @@ class FirestoreShareRepository
             functions: FirebaseFunctions,
             storage: FirebaseStorage,
             studioRepository: StudioPort,
-            loggingPort: LoggingPort,
         ) : this(
             firestoreProvider = { firestoreProvider.get() },
             functions = functions,
             storage = storage,
             studioRepository = studioRepository,
-            loggingPort = loggingPort,
         )
 
         constructor(
@@ -52,13 +47,11 @@ class FirestoreShareRepository
             functions: FirebaseFunctions,
             storage: FirebaseStorage,
             studioRepository: StudioPort,
-            loggingPort: LoggingPort,
         ) : this(
             firestoreProvider = { firestore },
             functions = functions,
             storage = storage,
             studioRepository = studioRepository,
-            loggingPort = loggingPort,
         )
 
         private val firestore: FirebaseFirestore

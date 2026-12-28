@@ -3,8 +3,6 @@
 
 package com.browntowndev.enclave.core.infrastructure.data
 
-import com.browntowndev.enclave.domain.util.SystemClock
-import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.room.DatabaseConfiguration
@@ -25,6 +23,7 @@ import androidx.work.impl.utils.taskexecutor.TaskExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiModelConfigurationsDao
+import com.browntowndev.enclave.core.infrastructure.data.local.ArtifactBlockEmbeddingDao
 import com.browntowndev.enclave.core.infrastructure.data.local.CacChatBindingDao
 import com.browntowndev.enclave.core.infrastructure.data.local.CacChatBindingEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatDao
@@ -32,7 +31,6 @@ import com.browntowndev.enclave.core.infrastructure.data.local.ChatEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatSummaryDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatSummaryEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.CleanupDao
-import com.browntowndev.enclave.core.infrastructure.data.local.ArtifactBlockEmbeddingDao
 import com.browntowndev.enclave.core.infrastructure.data.local.DefaultModelAssignmentView
 import com.browntowndev.enclave.core.infrastructure.data.local.DefaultModelEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.DefaultModelsDao
@@ -96,10 +94,10 @@ import com.browntowndev.enclave.core.infrastructure.data.local.dao.message.Messa
 import com.browntowndev.enclave.core.infrastructure.data.repository.InMemoryPreferencesDataStore
 import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
 import com.browntowndev.enclave.core.infrastructure.data.sync.CloudSyncTrigger
+import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.artifact.MimeType
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -114,8 +112,11 @@ import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.PipelineStep
 import com.browntowndev.enclave.domain.model.memory.MemoryCategory
+import com.browntowndev.enclave.domain.util.SystemClock
 import com.google.common.util.concurrent.Futures
 import io.mockk.mockk
+import java.util.UUID
+import java.util.concurrent.Executor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -123,8 +124,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
-import java.util.UUID
-import java.util.concurrent.Executor
 
 /**
  * Hand-written test doubles for the core/data test source set (ENC-28).
@@ -355,7 +354,7 @@ fun inertWorkManager(): WorkManager = mockk(relaxed = true)
 /** No-op [CloudSyncTrigger] recording which trigger entry points fired. */
 class FakeCloudSyncTrigger(
     workManager: WorkManager = inertWorkManager(),
-) : CloudSyncTrigger(workManager, FakeLoggingPort(), FakeEntitlementPort(), SyncExpectedFailureEmitter(EmitOperationOutcomeUseCase(FakeTelemetryEventPort()), FakeLoggingPort(), SystemClock(), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)) {
+) : CloudSyncTrigger(workManager, FakeLoggingPort(), FakeEntitlementPort(), SyncExpectedFailureEmitter(FakeTelemetry(), FakeLoggingPort(), SystemClock(), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)) {
     var triggerCallCount = 0
     var triggerMetadataCallCount = 0
     var triggerMediaCallCount = 0

@@ -1,8 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
-import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
 import com.browntowndev.enclave.application.port.auth.isNoAccount
-import com.browntowndev.enclave.application.usecase.auth.ObserveAccountPresenceUseCase
 import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
 import com.browntowndev.enclave.application.port.cac.NoopCacSessionLifecyclePort
 import com.browntowndev.enclave.application.port.device.DeviceMemoryProbePort
@@ -34,27 +32,28 @@ import com.browntowndev.enclave.application.port.repository.DefaultModelPort
 import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentPort
 import com.browntowndev.enclave.application.port.repository.EntitlementPort
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
+import com.browntowndev.enclave.application.port.repository.NoopDeviceEnvironmentRepository
 import com.browntowndev.enclave.application.port.repository.NoopProvidedModelRoutingPort
 import com.browntowndev.enclave.application.port.repository.ProvidedModelRoutingPort
-import com.browntowndev.enclave.application.port.repository.NoopDeviceEnvironmentRepository
-import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
+import com.browntowndev.enclave.application.telemetry.Telemetry
+import com.browntowndev.enclave.application.usecase.auth.ObserveAccountPresenceUseCase
 import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
 import com.browntowndev.enclave.application.usecase.chat.TurnSessionRegistry
 import com.browntowndev.enclave.application.usecase.library.BuildLivingDocumentEditContextUseCase
 import com.browntowndev.enclave.application.usecase.inference.InferenceLockManager
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.infrastructure.inference.llama.LlamaChatSessionManager
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTelemetrySupport
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.error.InferenceIOException
+import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Provider
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 
 /**
  * Dynamic InferenceFactoryPort implementation.
@@ -83,8 +82,7 @@ class InferenceFactoryImpl
         private val toolStreamGatePort: ToolStreamGatePort,
         private val inferenceFactoryProvider: Provider<InferenceFactoryPort>? = null,
         private val telemetrySupport: InferenceTelemetrySupport,
-        private val telemetryEventPort: TelemetryEventPort,
-        private val emitOperationOutcomeUseCase: EmitOperationOutcomeUseCase,
+        private val telemetry: Telemetry,
         private val committedInferencePrompts: CommittedInferencePromptPort = NoopCommittedInferencePromptPort,
         private val committedInferenceTranscripts: CommittedInferenceTranscriptPort = NoopCommittedInferenceTranscriptPort,
         private val deviceEnvironmentRepository: DeviceEnvironmentPort = NoopDeviceEnvironmentRepository,
@@ -114,13 +112,13 @@ class InferenceFactoryImpl
             ApiAssignmentResolver(
                 apiModelRepository = apiModelRepository,
                 loggingPort = loggingPort,
-                emitOperationOutcomeUseCase = emitOperationOutcomeUseCase,
+                telemetry = telemetry,
             )
 
         private val rustLoopWrapperFactory =
             RustLoopWrapperFactory(
                 loggingPort = loggingPort,
-                telemetryEventPort = telemetryEventPort,
+                telemetry = telemetry,
                 wiring =
                     RustLoopWiring(
                         agentLoopPort = agentLoopPort,
@@ -160,7 +158,7 @@ class InferenceFactoryImpl
                 modelIntegrityVerifier = modelIntegrityVerifier,
                 turnSessionRegistry = turnSessionRegistry,
                 rustLoopWrapperFactory = rustLoopWrapperFactory,
-                emitOperationOutcome = emitOperationOutcomeUseCase,
+                telemetry = telemetry,
             )
 
         private val providedServiceResolver =

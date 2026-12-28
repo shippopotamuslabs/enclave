@@ -8,9 +8,8 @@ import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.workDataOf
 import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacPendingStopOutcome
 import com.browntowndev.enclave.domain.model.cac.CacReattachOutcome
@@ -19,6 +18,7 @@ import com.browntowndev.enclave.domain.model.cac.CacSessionState
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.browntowndev.enclave.domain.util.SystemClock
 import kotlinx.coroutines.flow.Flow
@@ -40,7 +40,7 @@ class CacSessionStopWorkerTest {
     private lateinit var context: Context
     private lateinit var lifecycle: ScriptedLifecyclePort
     private val loggingPort = FakeLoggingPort()
-    private val telemetryEventPort = FakeTelemetryEventPort()
+    private val telemetry = FakeTelemetry()
 
     private class ScriptedLifecyclePort : CacSessionLifecyclePort {
         var nextOutcome: CacPendingStopOutcome = CacPendingStopOutcome.Cleared
@@ -99,7 +99,7 @@ class CacSessionStopWorkerTest {
             appContext: Context,
             workerClassName: String,
             workerParameters: WorkerParameters,
-        ): ListenableWorker = CacSessionStopWorker(appContext, workerParameters, lifecycle, loggingPort, EmitOperationOutcomeUseCase(telemetryEventPort), SystemClock())
+        ): ListenableWorker = CacSessionStopWorker(appContext, workerParameters, lifecycle, loggingPort, telemetry, SystemClock())
     }
 
     @BeforeEach
@@ -124,10 +124,9 @@ class CacSessionStopWorkerTest {
             val result = buildWorker("chat-1").doWork()
 
             assertEquals(ListenableWorker.Result.success(), result)
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("cac.session.stop", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
-            assertTrue(loggingPort.exceptionalCalls.isEmpty())
             assertEquals(1, lifecycle.processPendingStopCalls)
         }
 
@@ -139,12 +138,11 @@ class CacSessionStopWorkerTest {
             val result = buildWorker("chat-1").doWork()
 
             assertEquals(ListenableWorker.Result.retry(), result)
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("cac.session.stop", outcome.operationName.value)
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.NETWORK_OFFLINE, outcome.errorType)
             assertEquals(false, outcome.isTerminal)
-            assertTrue(loggingPort.exceptionalCalls.isEmpty())
             assertEquals(1, lifecycle.processPendingStopCalls)
         }
 
@@ -156,12 +154,11 @@ class CacSessionStopWorkerTest {
             val result = buildWorker("chat-1").doWork()
 
             assertEquals(ListenableWorker.Result.failure(), result)
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("cac.session.stop", outcome.operationName.value)
             assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
             assertEquals(true, outcome.isTerminal)
-            assertEquals(1, loggingPort.exceptionalCalls.size)
             assertEquals(1, lifecycle.processPendingStopCalls)
         }
 
@@ -173,12 +170,11 @@ class CacSessionStopWorkerTest {
             val result = buildWorker("chat-1").doWork()
 
             assertEquals(ListenableWorker.Result.retry(), result)
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("cac.session.stop", outcome.operationName.value)
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.NETWORK_TIMEOUT, outcome.errorType)
             assertEquals(false, outcome.isTerminal)
-            assertTrue(loggingPort.exceptionalCalls.isEmpty())
             assertEquals(1, lifecycle.processPendingStopCalls)
         }
 
@@ -195,8 +191,7 @@ class CacSessionStopWorkerTest {
             }
 
             assertTrue(thrown != null)
-            assertTrue(telemetryEventPort.emittedOperationOutcomes.isEmpty())
-            assertTrue(loggingPort.exceptionalCalls.isEmpty())
+            assertTrue(telemetry.emittedEvents.filterIsInstance<OperationOutcome>().isEmpty())
         }
 
     @Test
@@ -205,11 +200,10 @@ class CacSessionStopWorkerTest {
             val result = buildWorker(null).doWork()
 
             assertEquals(ListenableWorker.Result.failure(), result)
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("cac.session.stop", outcome.operationName.value)
             assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
-            assertEquals(1, loggingPort.exceptionalCalls.size)
             assertEquals(0, lifecycle.processPendingStopCalls)
         }
 }

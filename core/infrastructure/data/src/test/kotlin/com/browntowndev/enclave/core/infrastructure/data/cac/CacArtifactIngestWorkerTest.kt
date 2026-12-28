@@ -9,7 +9,6 @@ import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.workDataOf
 import com.browntowndev.enclave.application.usecase.cac.IngestCacSessionArtifactsUseCase
 import com.browntowndev.enclave.application.usecase.library.IngestLibraryItemUseCase
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.testing.FakeCacArtifactPort
 import com.browntowndev.enclave.core.testing.FakeLibraryFileStorePort
 import com.browntowndev.enclave.core.testing.FakeLibraryItemPort
@@ -18,7 +17,7 @@ import com.browntowndev.enclave.core.testing.FakeLivingPublishGatePort
 import com.browntowndev.enclave.core.testing.FakeLibraryItemTitlePort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.TestClock
 import com.browntowndev.enclave.domain.model.cac.CacArtifactDownload
 import com.browntowndev.enclave.domain.model.cac.CacArtifactInfo
@@ -41,7 +40,7 @@ class CacArtifactIngestWorkerTest {
     private lateinit var context: Context
     private val artifactPort = FakeCacArtifactPort()
     private val loggingPort = FakeLoggingPort()
-    private val telemetryEventPort = FakeTelemetryEventPort()
+    private val telemetry = FakeTelemetry()
 
     private inner class IngestWorkerFactory(
         private val useCase: IngestCacSessionArtifactsUseCase,
@@ -56,7 +55,7 @@ class CacArtifactIngestWorkerTest {
                 workerParameters,
                 useCase,
                 loggingPort,
-                EmitOperationOutcomeUseCase(telemetryEventPort),
+                telemetry,
                 TestClock(0L),
             )
     }
