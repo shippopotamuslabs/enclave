@@ -1,0 +1,46 @@
+package com.browntowndev.enclave.application.usecase.chat
+
+import com.browntowndev.enclave.domain.model.chat.ChatMessage
+import com.browntowndev.enclave.domain.model.chat.ConsumedSteer
+import com.browntowndev.enclave.domain.model.chat.DegradedSteerHandoff
+import com.browntowndev.enclave.domain.model.chat.SteerId
+import com.browntowndev.enclave.domain.model.chat.SteerPhase
+import com.browntowndev.enclave.domain.model.chat.SteerRowText
+import com.browntowndev.enclave.domain.model.chat.SteerSubmitResult
+import com.browntowndev.enclave.domain.model.chat.TurnPhase
+import kotlinx.coroutines.sync.withLock
+
+/** One pending slot. A second submit is rejected and does not replace the first. */
+suspend fun TurnSession.submitSteer(text: String): SteerSubmitResult =
+    mutex.withLock {
+        hooks.steering.submit(
+            turnActive = !fenced && phasesByMessage.values.any { it is TurnPhase.Active },
+            assistantMessageId = key.assistantMessageId,
+            chatId = key.chatId,
+            text = text,
+        )
+    }
+
+/** Retract is allowed only while the steer is pending. Otherwise the phase is unchanged. */
+suspend fun TurnSession.retractSteer(id: SteerId): SteerPhase? = mutex.withLock { hooks.steering.retract(id) }
+
+/** Consumes the pending steer once. The assistant prefix is not edited. */
+suspend fun TurnSession.consumePendingAtBoundary(): ConsumedSteer? =
+    mutex.withLock {
+        if (fenced) return null
+        val prefix =
+            projector
+                .projectAll()
+                .messages[key.assistantMessageId]
+                ?.transcriptSegments
+                .orEmpty()
+        val ordinal = (prefix.maxOfOrNull { it.ordinal } ?: SteerRowText.UNPLACED_ORDINAL) + 1
+        hooks.steering.consumeAtBoundary(ordinal)
+    }
+
+fun TurnSession.consumedSteers(): List<ConsumedSteer> = hooks.steering.consumedSteers()
+
+fun TurnSession.degradedHandoffs(): List<DegradedSteerHandoff> = hooks.steering.degradedHandoffs()
+
+/** Model-facing session messages for steers consumed in this turn, in order. */
+fun TurnSession.sessionSteerMessages(): List<ChatMessage> = hooks.steering.sessionSteerMessages()

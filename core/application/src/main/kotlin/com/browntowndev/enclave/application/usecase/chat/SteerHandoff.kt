@@ -1,0 +1,46 @@
+package com.browntowndev.enclave.application.usecase.chat
+
+import com.browntowndev.enclave.application.port.repository.MessagePort
+import com.browntowndev.enclave.application.port.repository.SteerHandoffWriter
+import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.chat.Content
+import com.browntowndev.enclave.domain.model.chat.Message
+import com.browntowndev.enclave.domain.model.chat.MessageId
+import com.browntowndev.enclave.domain.model.chat.MessageState
+import com.browntowndev.enclave.domain.model.chat.Role
+import com.browntowndev.enclave.domain.model.chat.SteerId
+import javax.inject.Inject
+
+/** Drops a degraded steer. Tests that do not pass a writer use this. */
+object NoopSteerHandoffWriter : SteerHandoffWriter {
+    override suspend fun savePlainUserMessage(
+        chatId: ChatId,
+        steerId: SteerId,
+        verbatim: String,
+    ) = Unit
+}
+
+/** Plain user message keyed by the steer id, so a retry cannot insert a second row. */
+class MessagePortSteerHandoffWriter
+    @Inject
+    constructor(
+        private val messagePort: MessagePort,
+    ) : SteerHandoffWriter {
+        override suspend fun savePlainUserMessage(
+            chatId: ChatId,
+            steerId: SteerId,
+            verbatim: String,
+        ) {
+            val id = MessageId(steerId.value)
+            if (messagePort.getMessageById(id) != null) return
+            messagePort.saveMessage(
+                Message(
+                    id = id,
+                    chatId = chatId,
+                    content = Content(text = verbatim),
+                    role = Role.USER,
+                    messageState = MessageState.COMPLETE,
+                ),
+            )
+        }
+    }

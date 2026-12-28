@@ -5,14 +5,13 @@ import com.browntowndev.enclave.application.port.inference.ActiveChatTurnSnapsho
 import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.application.port.repository.ChatPort
 import com.browntowndev.enclave.application.port.repository.ExtractedUrlTrackerPort
-import com.browntowndev.enclave.application.port.repository.MessagePersistenceMapper
 import com.browntowndev.enclave.application.port.repository.MessagePort
+import com.browntowndev.enclave.application.port.repository.TurnSteerPort
 import com.browntowndev.enclave.domain.model.chat.AccumulatedMessages
 import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageSnapshot
-import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.Mode
 import com.browntowndev.enclave.domain.model.chat.TurnFailureKind
 import com.browntowndev.enclave.domain.model.chat.TurnOutcome
@@ -46,6 +45,9 @@ class TurnSessionFactory
         private val messagePort: MessagePort,
         private val extractedUrlTracker: ExtractedUrlTrackerPort,
     ) {
+        /** Memory until the Room slice assigns the durable port. Not a constructor parameter. */
+        var steerPort: TurnSteerPort = MemoryTurnSteerPort()
+
         fun start(
             mode: Mode,
             key: ActiveChatTurnKey,
@@ -76,6 +78,11 @@ class TurnSessionFactory
                                 embeddingEngine = embeddingEngine,
                                 messagePort = messagePort,
                                 extractedUrlTracker = extractedUrlTracker,
+                            ),
+                        steering =
+                            TurnSteering(
+                                steerPort = steerPort,
+                                handoff = MessagePortSteerHandoffWriter(messagePort),
                             ),
                     ),
             )
@@ -113,16 +120,18 @@ class TurnSession internal constructor(
     private val chatPort: ChatPort,
     private val snapshotPort: ActiveChatTurnSnapshotPort,
     private val primaryModelType: ModelType,
-    private val hooks: TurnSessionHooks = TurnSessionHooks(),
+    internal val hooks: TurnSessionHooks = TurnSessionHooks(),
 ) {
-    private val mutex = Mutex()
+    // Internal so the steering API can live outside this class (LargeClass).
+    internal val mutex = Mutex()
+
     // Phases and drops use concurrent collections only: composite writes stay
     // under mutex, reads need no lock. One discipline for both maps/lists.
-    private val phasesByMessage = ConcurrentHashMap<MessageId, TurnPhase>()
-    private val projector = TurnMessageProjector(accumulatorManager, phasesByMessage)
+    internal val phasesByMessage = ConcurrentHashMap<MessageId, TurnPhase>()
+    internal val projector = TurnMessageProjector(accumulatorManager, phasesByMessage)
     private val dropped = CopyOnWriteArrayList<TurnPhaseTransition.Dropped>()
 
-    @Volatile private var fenced = false
+    @Volatile internal var fenced = false
 
     /** Every dropped event, in order. */
     val droppedEventsSnapshot: List<TurnPhaseTransition.Dropped>
@@ -383,6 +392,8 @@ class TurnSession internal constructor(
      */
     private suspend fun settleTerminalLocked(events: Map<MessageId, TurnPhaseEvent>): List<MessageSnapshot> {
         if (fenced) return emptyList()
+        // A steer still pending at settle is the next turn's plain user message.
+        hooks.steering.degradeIfPending()
         // Extracted flags land on the persisted snapshots even when extraction
         // happened after the accumulator snapshot was taken (legacy parity).
         syncExtractedSourcesLocked()
