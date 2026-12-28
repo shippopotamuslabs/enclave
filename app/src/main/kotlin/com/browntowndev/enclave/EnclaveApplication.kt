@@ -159,7 +159,19 @@ class EnclaveApplication :
         // and startup continues, and the next launch (or chat open)
         // retries the reconciliation.
         applicationScope.launch {
-            suspendRunCatching { entryPoint.reconcileDeadTurnsUseCase()() }
+            val reconcileDeadTurnsUseCase = entryPoint.reconcileDeadTurnsUseCase()
+            suspendRunCatching { reconcileDeadTurnsUseCase() }
+                .onSuccess {
+                    reconcileDeadTurnsUseCase.steerHandoffFailures.forEach { failure ->
+                        loggingPort.warning(
+                            "EnclaveApplication",
+                            "Dead-turn reconciliation could not degrade steer " +
+                                "${failure.steerId?.value}; will retry next launch: " +
+                                "${failure.cause.message}",
+                            failure.cause,
+                        )
+                    }
+                }
                 .onFailure { throwable ->
                     loggingPort.warning(
                         "EnclaveApplication",

@@ -24,14 +24,17 @@ import com.browntowndev.enclave.domain.model.chat.SteerRowText
 import com.browntowndev.enclave.domain.model.chat.SteerSubmitResult
 import com.browntowndev.enclave.domain.model.chat.SteeringEnvelope
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 
 class ReconcileDeadTurnsSteerTest {
     private val chatId = ChatId("chat")
@@ -391,6 +394,165 @@ class ReconcileDeadTurnsSteerTest {
             assertEquals(1, messages.messages().size)
         }
 
+    // ENC-1253: the plain save throws on row 2. Rows 1 and 3 still degrade
+    // and report in this invoke, row 2 stays resumable with its cause
+    // recorded, and a retry with the fault cleared degrades it exactly once.
+    @Test
+    fun `a row 2 save failure reports rows 1 and 3, keeps row 2 resumable, and retries clean`() =
+        runTest {
+            val first = SteerId("steer-1")
+            val second = SteerId("steer-2")
+            val third = SteerId("steer-3")
+            val port = FakeTurnSteerPort()
+            seedPending(port, first, "first", MessageId("assistant-1"))
+            seedPending(port, second, "second", MessageId("assistant-2"))
+            seedPending(port, third, "third", MessageId("assistant-3"))
+            val messages = FakeMessagePort()
+            val diskError = IllegalStateException("disk full")
+            val handoff = FailingSaveSteerHandoffPort(MessagePortSteerHandoffWriter(messages, TestClock()))
+            handoff.failingIds += second
+            handoff.failure = diskError
+            val useCase = useCase(port, messages, handoff)
+
+            assertEquals(2, useCase(chatId))
+
+            assertEquals(listOf(first, third), useCase.degradedHandoffs.map { it.id })
+            val failure = useCase.steerHandoffFailures.single()
+            assertEquals(second, failure.steerId)
+            assertSame(diskError, failure.cause)
+            assertEquals(SteerPhase.DEGRADED_TO_NEXT_TURN, port.load(first)?.phase)
+            assertEquals(SteerPhase.DEGRADED_TO_NEXT_TURN, port.load(second)?.phase)
+            assertEquals(SteerPhase.DEGRADED_TO_NEXT_TURN, port.load(third)?.phase)
+            val savedById = messages.messages().associate { it.id to it.content.text }
+            assertEquals("first", savedById[MessageId(first.value)])
+            assertEquals("third", savedById[MessageId(third.value)])
+            assertFalse(savedById.containsKey(MessageId(second.value)))
+
+            handoff.failingIds.clear()
+
+            assertEquals(1, useCase(chatId))
+
+            assertEquals(listOf(second), useCase.degradedHandoffs.map { it.id })
+            assertTrue(useCase.steerHandoffFailures.isEmpty())
+            assertEquals(3, messages.messages().size)
+            assertEquals("second", messages.messages().single { it.id == MessageId(second.value) }.content.text)
+        }
+
+    // ENC-1253: when every save fails, no handoffs are reported and the
+    // prior invoke's list is not retained. Every cause is recorded, every
+    // row stays resumable, and a clean retry degrades them all.
+    @Test
+    fun `an all-fail sweep clears prior handoffs, records every failure, and retries clean`() =
+        runTest {
+            val seeded = SteerId("steer-seed")
+            val first = SteerId("steer-1")
+            val second = SteerId("steer-2")
+            val port = FakeTurnSteerPort()
+            seedPending(port, seeded, "seed", MessageId("assistant-0"))
+            val messages = FakeMessagePort()
+            val diskError = IllegalStateException("disk full")
+            val handoff = FailingSaveSteerHandoffPort(MessagePortSteerHandoffWriter(messages, TestClock()))
+            val useCase = useCase(port, messages, handoff)
+
+            assertEquals(1, useCase(chatId))
+            assertEquals(listOf(seeded), useCase.degradedHandoffs.map { it.id })
+
+            seedPending(port, first, "first", MessageId("assistant-1"))
+            seedPending(port, second, "second", MessageId("assistant-2"))
+            handoff.failingIds += first
+            handoff.failingIds += second
+            handoff.failure = diskError
+
+            assertEquals(0, useCase(chatId))
+
+            assertTrue(useCase.degradedHandoffs.isEmpty())
+            assertEquals(listOf(first, second), useCase.steerHandoffFailures.map { it.steerId })
+            useCase.steerHandoffFailures.forEach { failure -> assertSame(diskError, failure.cause) }
+            assertEquals(SteerPhase.DEGRADED_TO_NEXT_TURN, port.load(first)?.phase)
+            assertEquals(SteerPhase.DEGRADED_TO_NEXT_TURN, port.load(second)?.phase)
+            assertEquals(1, messages.messages().size)
+
+            handoff.failingIds.clear()
+
+            assertEquals(2, useCase(chatId))
+            assertEquals(listOf(first, second), useCase.degradedHandoffs.map { it.id })
+            assertTrue(useCase.steerHandoffFailures.isEmpty())
+            assertEquals(3, messages.messages().size)
+        }
+
+    @Test
+    fun `an all-success sweep degrades every row and reports no failures`() =
+        runTest {
+            val first = SteerId("steer-1")
+            val second = SteerId("steer-2")
+            val third = SteerId("steer-3")
+            val port = FakeTurnSteerPort()
+            seedPending(port, first, "first", MessageId("assistant-1"))
+            seedPending(port, second, "second", MessageId("assistant-2"))
+            seedPending(port, third, "third", MessageId("assistant-3"))
+            val messages = FakeMessagePort()
+            val useCase = useCase(port, messages)
+
+            assertEquals(3, useCase(chatId))
+
+            assertEquals(listOf(first, second, third), useCase.degradedHandoffs.map { it.id })
+            assertTrue(useCase.steerHandoffFailures.isEmpty())
+            assertEquals(SteerPhase.DEGRADED_TO_NEXT_TURN, port.load(first)?.phase)
+            assertEquals(SteerPhase.DEGRADED_TO_NEXT_TURN, port.load(second)?.phase)
+            assertEquals(SteerPhase.DEGRADED_TO_NEXT_TURN, port.load(third)?.phase)
+            assertEquals(
+                mapOf(
+                    MessageId(first.value) to "first",
+                    MessageId(second.value) to "second",
+                    MessageId(third.value) to "third",
+                ),
+                messages.messages().associate { it.id to it.content.text },
+            )
+        }
+
+    // ENC-1253: cancellation mirrors the turn-end path. It propagates
+    // unchanged, records no failure, still reports the rows degraded
+    // before it, and leaves later rows untouched.
+    @Test
+    fun `cancellation during a save propagates, records no failure, and keeps earlier handoffs`() =
+        runTest {
+            val first = SteerId("steer-1")
+            val second = SteerId("steer-2")
+            val third = SteerId("steer-3")
+            val port = FakeTurnSteerPort()
+            seedPending(port, first, "first", MessageId("assistant-1"))
+            seedPending(port, second, "second", MessageId("assistant-2"))
+            seedPending(port, third, "third", MessageId("assistant-3"))
+            val messages = FakeMessagePort()
+            val handoff = FailingSaveSteerHandoffPort(MessagePortSteerHandoffWriter(messages, TestClock()))
+            handoff.failingIds += second
+            handoff.failure = CancellationException("cancelled")
+            val useCase = useCase(port, messages, handoff)
+            val reconciling = async { useCase(chatId) }
+
+            assertThrows<CancellationException> { reconciling.await() }
+
+            assertEquals(listOf(first), useCase.degradedHandoffs.map { it.id })
+            assertTrue(useCase.steerHandoffFailures.isEmpty())
+            assertEquals(SteerPhase.DEGRADED_TO_NEXT_TURN, port.load(first)?.phase)
+            assertEquals(SteerPhase.DEGRADED_TO_NEXT_TURN, port.load(second)?.phase)
+            assertEquals(SteerPhase.PENDING, port.load(third)?.phase)
+            assertEquals(1, messages.messages().size)
+        }
+
+    private suspend fun seedPending(
+        port: FakeTurnSteerPort,
+        id: SteerId,
+        verbatim: String,
+        assistantMessageId: MessageId,
+    ) {
+        assertTrue(
+            port.insertPending(
+                pendingRow(id, verbatim, rowAssistantMessageId = assistantMessageId),
+            ),
+        )
+    }
+
     private fun pendingRow(
         id: SteerId,
         verbatim: String,
@@ -409,12 +571,14 @@ class ReconcileDeadTurnsSteerTest {
     private fun useCase(
         port: FakeTurnSteerPort,
         messages: FakeMessagePort,
+        steerHandoffPort: SteerHandoffPort =
+            MessagePortSteerHandoffWriter(messages, TestClock()),
     ): ReconcileDeadTurnsUseCase =
         ReconcileDeadTurnsUseCase(
             chatPort = FakeChatPort(),
             turnSessionRegistry = TurnSessionRegistry(),
             steerPort = port,
-            steerHandoff = MessagePortSteerHandoffWriter(messages, TestClock()),
+            steerHandoff = steerHandoffPort,
         )
 }
 
@@ -483,6 +647,29 @@ private class ReconcileGatedSteerHandoffPort(
             saveEntered.complete(Unit)
             releaseSave.await()
         }
+        inner.savePlainUserMessage(chatId, steerId, verbatim)
+    }
+
+    override suspend fun plainMessageExists(steerId: SteerId): Boolean = inner.plainMessageExists(steerId)
+}
+
+/**
+ * [SteerHandoffPort] fault for ENC-1253: saves for ids in [failingIds]
+ * throw [failure] instead of delegating, so one row fails mid-sweep while
+ * the rows around it still degrade through the production writer.
+ */
+private class FailingSaveSteerHandoffPort(
+    private val inner: SteerHandoffPort,
+) : SteerHandoffPort {
+    val failingIds = mutableSetOf<SteerId>()
+    var failure: Throwable = IllegalStateException("disk full")
+
+    override suspend fun savePlainUserMessage(
+        chatId: ChatId,
+        steerId: SteerId,
+        verbatim: String,
+    ) {
+        if (steerId in failingIds) throw failure
         inner.savePlainUserMessage(chatId, steerId, verbatim)
     }
 
