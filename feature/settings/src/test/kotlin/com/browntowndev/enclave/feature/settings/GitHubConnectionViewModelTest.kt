@@ -219,4 +219,85 @@ class GitHubConnectionViewModelTest {
         assertFalse(isValidGitHubConnectUrl("intent://github.com/login#Intent;scheme=https;end"))
         assertFalse(isValidGitHubConnectUrl("not a url"))
     }
+
+    @Test
+    fun connectInvalidUrl_recordsOneExpectedValidationOutcome() =
+        runTest {
+            port.seededConnectUrl = GitHubConnectionResult.Success("https://evil.example.com/phish")
+            val opened = mutableListOf<String>()
+            viewModel.uiState.test {
+                assertEquals(GitHubSectionUiState.Loading, awaitItem())
+                viewModel.refresh()
+                assertEquals(GitHubSectionUiState.Disconnected(), awaitItem())
+                viewModel.onConnectClick { opened.add(it) }
+                assertEquals(GitHubSectionUiState.Disconnected(GITHUB_CONNECT_FAILED_COPY), awaitItem())
+                cancelAndIgnoreRemainingEvents()
+            }
+            assertTrue(opened.isEmpty())
+            val request = errorHandler.handledRequests.single()
+            assertEquals("settings.github.connection.connect", request.operationName)
+            assertEquals(FailureClassification.EXPECTED, request.classification)
+            assertEquals(OperationErrorType.VALIDATION_FAILED, request.errorType)
+            assertEquals("GitHub connect browser open failed", request.devMessage)
+        }
+
+    @Test
+    fun connectUrlUnavailable_recordsOneExpectedOutcomeWithDiagnosticAndErrorType() =
+        runTest {
+            port.seededConnectUrl =
+                GitHubConnectionResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO, OperationErrorType.HTTP_5XX)
+            val opened = mutableListOf<String>()
+            viewModel.uiState.test {
+                assertEquals(GitHubSectionUiState.Loading, awaitItem())
+                viewModel.refresh()
+                assertEquals(GitHubSectionUiState.Disconnected(), awaitItem())
+                viewModel.onConnectClick { opened.add(it) }
+                assertEquals(GitHubSectionUiState.Disconnected(GITHUB_CONNECT_FAILED_COPY), awaitItem())
+                cancelAndIgnoreRemainingEvents()
+            }
+            assertTrue(opened.isEmpty())
+            val request = errorHandler.handledRequests.single()
+            assertEquals("settings.github.connection.connect", request.operationName)
+            assertEquals(FailureClassification.EXPECTED, request.classification)
+            assertEquals(OperationErrorType.HTTP_5XX, request.errorType)
+            assertEquals("GitHub connect failed: diagnostic=TRANSPORT_IO errorType=HTTP_5XX", request.devMessage)
+        }
+
+    @Test
+    fun browserOpenFailure_recordsOneExpectedOutcome() =
+        runTest {
+            viewModel.uiState.test {
+                assertEquals(GitHubSectionUiState.Loading, awaitItem())
+                viewModel.onBrowserOpenFailed(IllegalStateException("no browser"))
+                assertEquals(GitHubSectionUiState.Disconnected(GITHUB_CONNECT_FAILED_COPY), awaitItem())
+                cancelAndIgnoreRemainingEvents()
+            }
+            val request = errorHandler.handledRequests.single()
+            assertEquals("settings.github.connection.connect", request.operationName)
+            assertEquals(FailureClassification.EXPECTED, request.classification)
+            assertEquals(OperationErrorType.HTTP_5XX, request.errorType)
+            assertEquals("GitHub connect browser open failed", request.devMessage)
+        }
+
+    @Test
+    fun disconnectFailure_recordsOneExpectedOutcomeWithDiagnosticAndErrorType() =
+        runTest {
+            seedConnected()
+            port.seededDisconnect =
+                GitHubConnectionResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO, OperationErrorType.HTTP_5XX)
+            viewModel.uiState.test {
+                assertEquals(GitHubSectionUiState.Loading, awaitItem())
+                viewModel.refresh()
+                assertEquals(connectedUi, awaitItem())
+                viewModel.onDisconnectClick()
+                assertEquals(connectedUi.copy(isBusy = true), awaitItem())
+                assertEquals(connectedUi.copy(message = GITHUB_DISCONNECT_FAILED_COPY), awaitItem())
+                cancelAndIgnoreRemainingEvents()
+            }
+            val request = errorHandler.handledRequests.single()
+            assertEquals("settings.github.connection.disconnect", request.operationName)
+            assertEquals(FailureClassification.EXPECTED, request.classification)
+            assertEquals(OperationErrorType.HTTP_5XX, request.errorType)
+            assertEquals("GitHub disconnect failed: diagnostic=TRANSPORT_IO errorType=HTTP_5XX", request.devMessage)
+        }
 }

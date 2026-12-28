@@ -26,6 +26,8 @@ import javax.inject.Inject
 internal const val GITHUB_LOAD_FAILED_COPY = "Could not load your GitHub connection. Try again."
 internal const val GITHUB_DISCONNECT_FAILED_COPY = "Disconnect failed. Your connection is still active. Try again."
 internal const val GITHUB_CONNECTION_LOAD_OPERATION = "settings.github.connection.load"
+internal const val GITHUB_CONNECTION_CONNECT_OPERATION = "settings.github.connection.connect"
+internal const val GITHUB_CONNECTION_DISCONNECT_OPERATION = "settings.github.connection.disconnect"
 
 /** Presentation state for the signed-in-only GitHub section (ENC-1024). Carries no tokens or ids. */
 @Immutable
@@ -113,11 +115,27 @@ class GitHubConnectionViewModel
             operationInFlight = true
             viewModelScope.launch {
                 try {
-                    val url = (getGitHubConnectUrl() as? GitHubConnectionResult.Success)?.value
-                    if (url != null && isValidGitHubConnectUrl(url)) {
-                        openUrl(url)
-                    } else {
-                        onBrowserOpenFailed(IllegalArgumentException("Invalid GitHub connect URL"))
+                    when (val result = getGitHubConnectUrl()) {
+                        is GitHubConnectionResult.Success ->
+                            if (isValidGitHubConnectUrl(result.value)) {
+                                openUrl(result.value)
+                            } else {
+                                onBrowserOpenFailed(IllegalArgumentException("Invalid GitHub connect URL"))
+                            }
+                        is GitHubConnectionResult.Failure -> {
+                            // ENC-1185: unavailable connect URL records one
+                            // EXPECTED outcome carrying the bounded diagnostic
+                            // and error type; the invalid-URL path above
+                            // records through onBrowserOpenFailed instead.
+                            reportExpectedCacFailure(
+                                operationName = GITHUB_CONNECTION_CONNECT_OPERATION,
+                                label = "GitHub connect failed",
+                                userMessage = GITHUB_CONNECT_FAILED_COPY,
+                                failure = result,
+                            )
+                            lastOpenError = IllegalStateException("Invalid GitHub connect URL")
+                            showConnectFailedState()
+                        }
                     }
                 } finally {
                     operationInFlight = false
@@ -127,6 +145,19 @@ class GitHubConnectionViewModel
 
         fun onBrowserOpenFailed(error: Exception) {
             lastOpenError = error
+            // ENC-1185: invalid URLs funnel here from onConnectClick and
+            // real browser-open failures arrive from the UI; each call
+            // records exactly one EXPECTED outcome.
+            errorHandler.handleSettingsFailure(
+                operationName = GITHUB_CONNECTION_CONNECT_OPERATION,
+                userMessage = GITHUB_CONNECT_FAILED_COPY,
+                cause = error,
+                devMessage = "GitHub connect browser open failed",
+            )
+            showConnectFailedState()
+        }
+
+        private fun showConnectFailedState() {
             mutableUiState.update { current ->
                 when (current) {
                     is GitHubSectionUiState.Connected -> current.copy(message = GITHUB_CONNECT_FAILED_COPY)
@@ -142,9 +173,15 @@ class GitHubConnectionViewModel
             operationInFlight = true
             viewModelScope.launch {
                 try {
-                    when (disconnectGitHub()) {
+                    when (val result = disconnectGitHub()) {
                         is GitHubConnectionResult.Success -> mutableUiState.value = GitHubSectionUiState.Disconnected()
-                        is GitHubConnectionResult.Failure ->
+                        is GitHubConnectionResult.Failure -> {
+                            reportExpectedCacFailure(
+                                operationName = GITHUB_CONNECTION_DISCONNECT_OPERATION,
+                                label = "GitHub disconnect failed",
+                                userMessage = GITHUB_DISCONNECT_FAILED_COPY,
+                                failure = result,
+                            )
                             mutableUiState.update { latest ->
                                 if (latest is GitHubSectionUiState.Connected && latest.accountLogin == current.accountLogin) {
                                     latest.copy(isBusy = false, message = GITHUB_DISCONNECT_FAILED_COPY)
@@ -152,6 +189,7 @@ class GitHubConnectionViewModel
                                     latest
                                 }
                             }
+                        }
                     }
                 } finally {
                     operationInFlight = false
@@ -166,6 +204,28 @@ class GitHubConnectionViewModel
          * cause — never a raw HTTP code, token or response body. UI state
          * is unchanged.
          */
+        /**
+         * ENC-1185: one EXPECTED outcome for a typed CAC connect/disconnect
+         * failure; the diagnostic and bounded error type ride the dev
+         * message — never a raw HTTP code, token or response body. Mirrors
+         * [reportLoadFailure]'s bounded shape at EXPECTED classification.
+         */
+        private fun reportExpectedCacFailure(
+            operationName: String,
+            label: String,
+            userMessage: String,
+            failure: GitHubConnectionResult.Failure,
+        ) {
+            val devMessage = "$label: diagnostic=${failure.diagnostic} errorType=${failure.errorType}"
+            errorHandler.handleSettingsFailure(
+                operationName = operationName,
+                userMessage = userMessage,
+                cause = IllegalStateException(devMessage),
+                devMessage = devMessage,
+                errorTypeForCause = { failure.errorType },
+            )
+        }
+
         private fun reportLoadFailure(failure: GitHubConnectionResult.Failure) {
             errorHandler.reportCacFailure(
                 GITHUB_CONNECTION_LOAD_OPERATION,
