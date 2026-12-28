@@ -74,6 +74,7 @@ internal class MessageAccumulator(
     private var cachedSnapshot: MessageSnapshot? = null
     private var pendingAnswerStreamBoundary = false
     private var pendingRetrySegmentBoundary = false
+    private var pendingAnswerStreamThinkingBoundary = false
 
     val webSearchSources: MutableList<WebSearchSource> = webSearchSourcesList
     val artifacts: MutableList<ArtifactGenerationRequest> = artifactsList
@@ -208,11 +209,8 @@ internal class MessageAccumulator(
 
     fun markAnswerStreamBoundaryIfNeeded() {
         if (transcriptSegmentsMutable.lastOrNull()?.kind == TranscriptSegmentKind.THINKING) {
-            finalizeOpenThinkingSegmentIfAny()
-            if (thinkingStartTime != null && thinkingEndTime == null) {
-                thinkingEndTime = clock.currentTimeMillis()
-            }
-            pendingRetrySegmentBoundary = true
+            sealOpenThinkingSegment()
+            pendingAnswerStreamThinkingBoundary = true
             return
         }
         if (hasNonEmptyAssistantText()) {
@@ -237,8 +235,11 @@ internal class MessageAccumulator(
                 )
         val startsFreshThinkingAfterRetry =
             consumeRetryBoundaryFor(TranscriptSegmentKind.THINKING)
+        val startsFreshThinkingAfterAnswerStreamBoundary =
+            consumeAnswerStreamThinkingBoundary()
         val startsNewThinkingSegment =
-            startsNewThinkingWaveAfterAnswer || startsFreshThinkingAfterRetry
+            startsNewThinkingWaveAfterAnswer || startsFreshThinkingAfterRetry ||
+                startsFreshThinkingAfterAnswerStreamBoundary
         if (startsNewThinkingSegment) {
             pendingAnswerStreamBoundary = false
             thinkingRaw.appendSegmentSeparatorIfNeeded()
@@ -484,10 +485,7 @@ internal class MessageAccumulator(
 
     fun closeOpenSegmentForRetry() {
         finalizeRunningToolCalls()
-        finalizeOpenThinkingSegmentIfAny()
-        if (thinkingStartTime != null && thinkingEndTime == null) {
-            thinkingEndTime = clock.currentTimeMillis()
-        }
+        sealOpenThinkingSegment()
         if (transcriptSegmentsMutable.isNotEmpty()) {
             pendingRetrySegmentBoundary = true
         }
@@ -511,6 +509,12 @@ internal class MessageAccumulator(
         if (!pendingAnswerStreamBoundary) return false
         pendingAnswerStreamBoundary = false
         return true
+    }
+
+    private fun consumeAnswerStreamThinkingBoundary(): Boolean {
+        if (!pendingAnswerStreamThinkingBoundary) return false
+        pendingAnswerStreamThinkingBoundary = false
+        return transcriptSegmentsMutable.lastOrNull()?.kind == TranscriptSegmentKind.THINKING
     }
 
     fun addTelemetry(row: TurnTelemetry) {
@@ -538,6 +542,13 @@ internal class MessageAccumulator(
         if (last.kind == TranscriptSegmentKind.THINKING && last.thinkingEndMs == null && last.thinkingStartMs != null) {
             last.thinkingEndMs = clock.currentTimeMillis()
             markTranscriptSegmentsDirty()
+        }
+    }
+
+    private fun sealOpenThinkingSegment() {
+        finalizeOpenThinkingSegmentIfAny()
+        if (thinkingStartTime != null && thinkingEndTime == null) {
+            thinkingEndTime = clock.currentTimeMillis()
         }
     }
 
