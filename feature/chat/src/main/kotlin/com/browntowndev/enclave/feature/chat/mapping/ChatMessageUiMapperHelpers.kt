@@ -39,6 +39,8 @@ internal fun mapTranscriptSegmentsToUi(message: Message): List<TranscriptSegment
                         !isMessageComplete &&
                             index == lastAnswerIndex &&
                             !message.messageState.isTerminal,
+                    // ENC-1210: a steer as the next surviving segment closed this partial.
+                    interrupted = nextSurvivingSegmentIsUserSteer(segments, index),
                 )
             is MessageTranscriptSegment.UserSteer ->
                 TranscriptSegmentUi.UserSteer(
@@ -60,6 +62,18 @@ internal fun mapTranscriptSegmentsToUi(message: Message): List<TranscriptSegment
         }
     }
 }
+
+// ENC-1210: empty ToolCalls waves drop out of the UI mapping below, so the
+// steer-closed check must scan past them to the next surviving segment.
+private fun nextSurvivingSegmentIsUserSteer(
+    segments: List<MessageTranscriptSegment>,
+    index: Int,
+): Boolean =
+    segments
+        .drop(index + 1)
+        .firstOrNull { segment ->
+            !(segment is MessageTranscriptSegment.ToolCalls && segment.calls.isEmpty())
+        } is MessageTranscriptSegment.UserSteer
 
 internal fun formatTimestamp(timestamp: Long?): String {
     if (timestamp == null || timestamp == 0L) return ""
