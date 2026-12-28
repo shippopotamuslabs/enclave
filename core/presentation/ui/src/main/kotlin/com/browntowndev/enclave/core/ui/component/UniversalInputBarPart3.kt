@@ -102,29 +102,79 @@ fun UniversalVoiceTrailingAction(
     }
 }
 
-internal enum class VoiceTrailingMode { Stop, Send, Mic }
-
 internal enum class VoiceTrailingClick { Send, Stop, Mic }
 
-internal fun voiceTrailingMode(
+/**
+ * The one resolved trailing action for the current voice/generation state
+ * (ENC-1251): icon, tint, description, enabled, and click outcome travel as
+ * a single value, so the UI consumes one resolution instead of re-deriving
+ * mode, click, and enabled separately. Recording keeps the Stop icon but
+ * clicks the mic control; generating with an empty field clicks Stop; text
+ * in the field sends even while a turn is active.
+ *
+ * Construction is restricted to [resolveVoiceTrailingAction] (ENC-1251
+ * review F4): the private constructor plus this factory mean callers cannot
+ * assemble combinations the resolver never produces, such as a Stop icon
+ * that clicks Send. There is deliberately no `copy()`.
+ */
+internal class VoiceTrailingAction private constructor(
+    val icon: ImageVector,
+    val tintRole: StandardTrailingActionTint,
+    val description: String,
+    val enabled: Boolean,
+    val click: VoiceTrailingClick,
+) {
+    internal companion object {
+        fun create(
+            icon: ImageVector,
+            tintRole: StandardTrailingActionTint,
+            description: String,
+            enabled: Boolean,
+            click: VoiceTrailingClick,
+        ): VoiceTrailingAction = VoiceTrailingAction(icon, tintRole, description, enabled, click)
+    }
+}
+
+internal fun resolveVoiceTrailingAction(
     isGenerating: Boolean,
     isRecording: Boolean,
     sending: Boolean,
-): VoiceTrailingMode = when {
-    isRecording -> VoiceTrailingMode.Stop
-    sending -> VoiceTrailingMode.Send
-    isGenerating -> VoiceTrailingMode.Stop
-    else -> VoiceTrailingMode.Mic
-}
-
-/** Recording still clicks the mic control. Generating with an empty field clicks Stop. */
-internal fun voiceTrailingClick(
-    mode: VoiceTrailingMode,
-    isRecording: Boolean,
-): VoiceTrailingClick = when (mode) {
-    VoiceTrailingMode.Send -> VoiceTrailingClick.Send
-    VoiceTrailingMode.Mic -> VoiceTrailingClick.Mic
-    VoiceTrailingMode.Stop -> if (isRecording) VoiceTrailingClick.Mic else VoiceTrailingClick.Stop
+    canStop: Boolean,
+    isGlobalInferenceBlocked: Boolean,
+): VoiceTrailingAction = when {
+    isRecording ->
+        VoiceTrailingAction.create(
+            icon = Icons.Default.Stop,
+            tintRole = StandardTrailingActionTint.Error,
+            description = "Stop",
+            enabled = true,
+            click = VoiceTrailingClick.Mic,
+        )
+    sending ->
+        VoiceTrailingAction.create(
+            icon = Icons.AutoMirrored.Filled.Send,
+            tintRole = StandardTrailingActionTint.Primary,
+            description = "Send",
+            // The on-device lock is held by this turn. Send steers it; it does not start another load.
+            enabled = isGenerating || !isGlobalInferenceBlocked,
+            click = VoiceTrailingClick.Send,
+        )
+    isGenerating ->
+        VoiceTrailingAction.create(
+            icon = Icons.Default.Stop,
+            tintRole = StandardTrailingActionTint.Error,
+            description = "Stop",
+            enabled = canStop,
+            click = VoiceTrailingClick.Stop,
+        )
+    else ->
+        VoiceTrailingAction.create(
+            icon = Icons.Default.Mic,
+            tintRole = StandardTrailingActionTint.Resting,
+            description = "Voice input",
+            enabled = !isGlobalInferenceBlocked,
+            click = VoiceTrailingClick.Mic,
+        )
 }
 
 private fun voiceIsRecording(speechState: SpeechState): Boolean = speechState.isActiveCaptureInput
@@ -145,33 +195,4 @@ private fun voiceShowsLiveButton(
         !isGenerating &&
         !speechState.isActiveVoiceInput
 
-internal fun voiceActionIcon(mode: VoiceTrailingMode): ImageVector = when (mode) {
-    VoiceTrailingMode.Stop -> Icons.Default.Stop
-    VoiceTrailingMode.Send -> Icons.AutoMirrored.Filled.Send
-    VoiceTrailingMode.Mic -> Icons.Default.Mic
-}
 
-internal fun voiceActionTintRole(mode: VoiceTrailingMode): StandardTrailingActionTint = when (mode) {
-    VoiceTrailingMode.Stop -> StandardTrailingActionTint.Error
-    VoiceTrailingMode.Send -> StandardTrailingActionTint.Primary
-    VoiceTrailingMode.Mic -> StandardTrailingActionTint.Resting
-}
-
-internal fun voiceActionDescription(mode: VoiceTrailingMode): String = when (mode) {
-    VoiceTrailingMode.Stop -> "Stop"
-    VoiceTrailingMode.Send -> "Send"
-    VoiceTrailingMode.Mic -> "Voice input"
-}
-
-internal fun voiceActionEnabled(
-    mode: VoiceTrailingMode,
-    isRecording: Boolean,
-    canStop: Boolean,
-    isGlobalInferenceBlocked: Boolean,
-    isGenerating: Boolean = false,
-): Boolean = when (mode) {
-    VoiceTrailingMode.Stop -> isRecording || canStop
-    // The on-device lock is held by this turn. Send steers it; it does not start another load.
-    VoiceTrailingMode.Send -> isGenerating || !isGlobalInferenceBlocked
-    VoiceTrailingMode.Mic -> !isGlobalInferenceBlocked
-}

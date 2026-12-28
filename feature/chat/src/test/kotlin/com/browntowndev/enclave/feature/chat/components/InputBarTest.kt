@@ -10,6 +10,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.ui.testing.ComposeRuleExtension
 import com.browntowndev.enclave.feature.chat.ChatSpeechStateUi
 import com.browntowndev.enclave.feature.chat.ChatModeUi
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
@@ -249,5 +250,115 @@ class InputBarTest {
 
         // Verify that it is collapsed now (Expand toggle is shown)
         composeExtension.onNodeWithContentDescription("Expand").assertIsDisplayed()
+    }
+
+    // ENC-1251: semantic interaction tests for the trailing action states.
+    // Text during generation is Send; an empty generating field is Stop.
+    @Test
+    fun `text during generation shows Send and clicks it`() {
+        var sentText: String? = null
+
+        composeExtension.setContent {
+            InputBar(
+                inputText = "steer this",
+                speechState = ChatSpeechStateUi.Idle,
+                selectedImageUris = emptyList(),
+                selectedFileName = null,
+                isPhotoAttachmentEnabled = true,
+                photoAttachmentMaxItems = 1,
+                photoAttachmentDisabledReason = null,
+                selectedMode = ChatModeUi.FAST,
+                isGenerating = true,
+                canStop = true,
+                isGlobalInferenceBlocked = false,
+                onInputChange = {},
+                onModeChange = {},
+                onSend = { sentText = it },
+                onStopGenerating = {},
+                onImageAttach = {},
+                onFileAttach = {},
+                onClearImage = { _ -> },
+                onClearFile = {},
+                onMicClick = {},
+            )
+        }
+
+        composeExtension.onNodeWithContentDescription("Send").assertIsDisplayed()
+        composeExtension.onNodeWithContentDescription("Send").performClick()
+
+        assertEquals("steer this", sentText)
+    }
+
+    @Test
+    fun `empty field during generation shows Stop and clicks it`() {
+        var stopClicked = false
+
+        composeExtension.setContent {
+            InputBar(
+                inputText = "",
+                speechState = ChatSpeechStateUi.Idle,
+                selectedImageUris = emptyList(),
+                selectedFileName = null,
+                isPhotoAttachmentEnabled = true,
+                photoAttachmentMaxItems = 1,
+                photoAttachmentDisabledReason = null,
+                selectedMode = ChatModeUi.FAST,
+                isGenerating = true,
+                canStop = true,
+                isGlobalInferenceBlocked = false,
+                onInputChange = {},
+                onModeChange = {},
+                onSend = {},
+                onStopGenerating = { stopClicked = true },
+                onImageAttach = {},
+                onFileAttach = {},
+                onClearImage = { _ -> },
+                onClearFile = {},
+                onMicClick = {},
+            )
+        }
+
+        composeExtension.onNodeWithContentDescription("Stop").assertIsDisplayed()
+        composeExtension.onNodeWithContentDescription("Send").assertDoesNotExist()
+        composeExtension.onNodeWithContentDescription("Stop").performClick()
+
+        assertTrue(stopClicked)
+    }
+
+    @Test
+    fun `recording shows the Stop icon but clicks the mic control`() {
+        var onMicClickCalled = false
+        val application = ApplicationProvider.getApplicationContext<Application>()
+        shadowOf(application).grantPermissions(Manifest.permission.RECORD_AUDIO)
+
+        composeExtension.setContent {
+            InputBar(
+                inputText = "",
+                speechState = ChatSpeechStateUi.Listening(volume = 0.5f, tick = 1L),
+                selectedImageUris = emptyList(),
+                selectedFileName = null,
+                isPhotoAttachmentEnabled = true,
+                photoAttachmentMaxItems = 1,
+                photoAttachmentDisabledReason = null,
+                selectedMode = ChatModeUi.FAST,
+                isGenerating = false,
+                canStop = false,
+                isGlobalInferenceBlocked = false,
+                onInputChange = {},
+                onModeChange = {},
+                onSend = {},
+                onStopGenerating = {},
+                onImageAttach = {},
+                onFileAttach = {},
+                onClearImage = { _ -> },
+                onClearFile = {},
+                onMicClick = { onMicClickCalled = true },
+            )
+        }
+
+        composeExtension.onNodeWithContentDescription("Stop").assertIsDisplayed()
+        composeExtension.onNodeWithContentDescription("Stop").performClick()
+
+        assertTrue(onMicClickCalled)
     }
 }
