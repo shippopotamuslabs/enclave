@@ -405,7 +405,7 @@ class ModelConfigFetcherImplTest {
                           "maxTokens": 2048,
                           "contextWindow": 4096,
                           "thinkingEnabled": false,
-                          "defaultAssignments": ["main", "fast"]
+                          "defaultAssignments": ["main", "default"]
                         }
                       ]
                     }
@@ -427,7 +427,6 @@ class ModelConfigFetcherImplTest {
             assertTrue(assets[0].metadata.isMultimodal)
             assertEquals(1, assets[0].configurations.size)
             assertEquals("Test Model", assets[0].configurations[0].displayName)
-            // ENC-654: legacy "fast" wire value collapses to DEFAULT in the mapper.
             assertEquals(listOf(ModelType.MAIN, ModelType.DEFAULT), assets[0].configurations[0].defaultAssignments)
         }
 
@@ -615,7 +614,7 @@ class ModelConfigFetcherImplTest {
                           "repetitionPenalty": 1.1,
                           "maxTokens": 2048,
                           "contextWindow": 4096,
-                          "defaultAssignments": ["fast"]
+                          "defaultAssignments": ["default"]
                         }
                       ]
                     }
@@ -714,7 +713,7 @@ class ModelConfigFetcherImplTest {
                           "repetitionPenalty": 1.05,
                           "maxTokens": 2048,
                           "contextWindow": 8192,
-                          "defaultAssignments": ["fast"]
+                          "defaultAssignments": ["default"]
                         },
                         {
                           "configId": "config-thinking-1",
@@ -728,7 +727,7 @@ class ModelConfigFetcherImplTest {
                           "maxTokens": 2048,
                           "contextWindow": 8192,
                           "thinkingEnabled": true,
-                          "defaultAssignments": ["thinking"]
+                          "defaultAssignments": ["default"]
                         }
                       ]
                     }

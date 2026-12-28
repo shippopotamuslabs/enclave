@@ -276,6 +276,28 @@ object EnclaveDatabaseMigrations {
             }
         }
 
+    // ENC-1275 (schema v15): purge the retired FAST/THINKING slots.
+    // default_models legacy rows (live or tombstone) are deleted outright;
+    // message and message_vision_analysis rows keep their history and
+    // read as the DEFAULT slot. Data-only migration (no DDL), mirroring
+    // MIGRATION_8_9. Runs after MIGRATION_13_14 in the chain.
+    val MIGRATION_14_15 =
+        object : Migration(14, 15) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "DELETE FROM default_models WHERE model_type IN ('fast', 'thinking')",
+                )
+                db.execSQL(
+                    "UPDATE message SET model_type = 'default' " +
+                        "WHERE model_type IN ('fast', 'thinking')",
+                )
+                db.execSQL(
+                    "UPDATE message_vision_analysis SET model_type = 'default' " +
+                        "WHERE model_type IN ('fast', 'thinking')",
+                )
+            }
+        }
+
     /** Canonical ordered migration chain; DataModule and certification tests both derive from this list. */
     val ALL_MIGRATIONS: List<Migration> =
         listOf(
@@ -292,6 +314,7 @@ object EnclaveDatabaseMigrations {
             MIGRATION_11_12,
             MIGRATION_12_13,
             MIGRATION_13_14,
+            MIGRATION_14_15,
         )
 
     /** Current schema version, derived from the chain tail (never hand-maintained separately). */

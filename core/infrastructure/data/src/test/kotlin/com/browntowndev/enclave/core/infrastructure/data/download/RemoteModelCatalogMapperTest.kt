@@ -33,7 +33,7 @@ class RemoteModelCatalogMapperTest {
                             repetitionPenalty = 1.1,
                             maxTokens = 2048,
                             contextWindow = 4096,
-                            defaultAssignments = listOf("main", "fast"),
+                            defaultAssignments = listOf("main", "default"),
                         ),
                     ),
             )
@@ -45,32 +45,29 @@ class RemoteModelCatalogMapperTest {
         assertEquals(UtilityType.WHISPER, asset.utilityType)
         val config = asset.configurations.single()
         assertEquals(LocalModelConfigurationId("config-main-1"), config.configId)
-        // ENC-654: legacy "fast" assignment wire value collapses to DEFAULT.
         assertEquals(listOf(ModelType.MAIN, ModelType.DEFAULT), config.defaultAssignments)
     }
 
     @Test
-    fun mapConfiguration_mapsLegacyFastAndThinkingAssignmentsToDefault() {
-        val config =
-            RemoteModelCatalogMapper.mapConfiguration(
-                RemoteModelConfigurationDto(
-                    configId = "config-thinking-1",
-                    displayName = "Thinking Model",
-                    systemPrompt = "Think deeply.",
-                    temperature = 0.05,
-                    topK = 50,
-                    topP = 0.9,
-                    repetitionPenalty = 1.05,
-                    maxTokens = 2048,
-                    contextWindow = 8192,
-                    defaultAssignments = listOf("thinking", "fast"),
-                ),
-            )
-
-        assertEquals(
-            listOf(ModelType.DEFAULT, ModelType.DEFAULT),
-            config.defaultAssignments,
-        )
+    fun mapConfiguration_rejectsRetiredFastAndThinkingAssignments() {
+        listOf("thinking", "fast").forEach { retired ->
+            assertThrows(IllegalArgumentException::class.java) {
+                RemoteModelCatalogMapper.mapConfiguration(
+                    RemoteModelConfigurationDto(
+                        configId = "config-thinking-1",
+                        displayName = "Thinking Model",
+                        systemPrompt = "Think deeply.",
+                        temperature = 0.05,
+                        topK = 50,
+                        topP = 0.9,
+                        repetitionPenalty = 1.05,
+                        maxTokens = 2048,
+                        contextWindow = 8192,
+                        defaultAssignments = listOf(retired),
+                    ),
+                )
+            }
+        }
     }
 
     @Test
