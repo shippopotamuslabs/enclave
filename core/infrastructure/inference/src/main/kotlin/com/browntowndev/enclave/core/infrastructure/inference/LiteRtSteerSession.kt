@@ -143,6 +143,10 @@ internal class LiteRtSteerSession(
         val consumed = consume(turn.options, pending.id)
         committed =
             if (consumed) preface + ChatMessage(role = Role.USER, content = envelope) else preface
+        // ENC-1244: history has changed in this turn (both outcomes above
+        // committed the preface). A later non-cancellation failure must not
+        // take the one-shot retry, which resends the original prompt.
+        turn.state.steerPrefaceCommitted = true
         textMark = turn.state.accumulatedText.length
         thoughtMark = turn.state.accumulatedThought.length
         toolMark = settledTurns.size

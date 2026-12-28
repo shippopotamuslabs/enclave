@@ -31,6 +31,11 @@ internal class LiteRtTurnState {
     val accumulatedText = StringBuilder()
     var buffer = ""
 
+    // ENC-1244: set by LiteRtSteerSession.resume once a preface is committed
+    // (consume hit or ENC-1247 miss). The one-shot retry must not resend the
+    // original prompt on that amended preface, so the turn fails instead.
+    var steerPrefaceCommitted = false
+
     fun resetForRetry() {
         isThinking = false
         accumulatedThought.clear()
@@ -84,7 +89,11 @@ internal class LiteRtTurnRunner(
         } catch (e: LiteRtSteerRecreateException) {
             scope.send(InferenceEvent.Error(e, targetModelType))
         } catch (e: Exception) {
-            if (retryOnFail) {
+            // ENC-1244: after a steer resume committed its preface, the retry
+            // below would resend the original prompt on the amended history
+            // with the consumed steer lost. Fail the turn instead; the
+            // consumed steer stays committed in the transcript.
+            if (retryOnFail && !state.steerPrefaceCommitted) {
                 loggingPort.warning(TAG, "LiteRT inference failed; resetting engine and retrying once", e)
                 resetLiteRtEngineForRetry()
                 state.resetForRetry()

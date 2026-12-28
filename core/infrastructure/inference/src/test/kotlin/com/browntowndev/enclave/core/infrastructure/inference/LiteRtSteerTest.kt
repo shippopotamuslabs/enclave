@@ -272,30 +272,63 @@ class LiteRtSteerTest {
     }
 
     @Test
-    fun `retry after a failed envelope send counts the original prompt once`() = runTest {
+    fun `failure after a consumed steer fails the turn and never resends the original prompt`() = runTest {
         val harness = harness(withTelemetry = true)
         val envelope = SteeringEnvelope.modelFacing(STEER_A)
         harness.conversation.responseFlows += harness.chunkUntilCancel("Hi<", 0)
-        // The envelope send fails after the steer preface reached the cache, so the
-        // turn retries once on a reset engine with the preface still in history.
+        // The envelope send fails after the steer was consumed and its preface
+        // committed, so no one-shot retry may resend the original prompt on
+        // the amended history (ENC-1244).
         harness.conversation.responseFlows += flow {
             emit(ConversationResponse(text = "Go"))
             throw IllegalStateException("envelope send failed")
         }
-        harness.conversation.responseFlows += flowOf(ConversationResponse(text = "Again"))
         harness.session.submitSteer(STEER_A)
         val events = harness.collect("Hello")
-        assertEquals(1, harness.manager.closeEngineCount)
-        assertEquals(listOf("Hello", envelope, "Hello"), harness.conversation.sentMessages)
-        // The retry emits telemetry from the surviving cached preface: Hello counts
-        // once from history (44), not again as the resent current prompt (54).
-        val telemetry = events.filterIsInstance<InferenceEvent.TelemetryCaptured>().single().telemetry
-        assertEquals(44, telemetry.inputTokens)
+        assertEquals("envelope send failed", events.filterIsInstance<InferenceEvent.Error>().single().cause.message)
+        assertTrue(events.none { it is InferenceEvent.Finished })
+        assertTrue(events.none { it is InferenceEvent.TelemetryCaptured })
+        assertEquals(0, harness.manager.closeEngineCount)
+        assertEquals(listOf("Hello", envelope), harness.conversation.sentMessages)
+        // The consumed steer stays committed in the transcript; it is not
+        // pending again and was not re-consumed by a retry.
+        assertNull(harness.session.pendingSteer())
+        assertEquals(listOf(envelope), harness.session.sessionSteerMessages().map { it.content })
+        val snapshot = harness.snapshot()
+        assertEquals(MessageState.FAILED, snapshot.messageState)
+        assertTrue((snapshot.turnPhase as TurnPhase.Terminal).outcome is TurnOutcome.Failed)
+        assertEquals(listOf("Hi<", "Go"), snapshot.assistantTexts())
         val outcome = harness.outcomes.single()
         assertEquals(LITERT_STEER_FULL_PREFILL, outcome.errorMessage)
         assertFalse(outcome.errorMessage.orEmpty().contains(STEER_A))
+    }
+
+    @Test
+    fun `failure before any steer is consumed keeps the one shot retry`() = runTest {
+        val harness = harness()
+        val envelope = SteeringEnvelope.modelFacing(STEER_A)
+        // First attempt fails before any steer arrives; the retry resends the
+        // original prompt once, then a steer submitted during the retry is
+        // consumed and answered normally (ENC-1244 pre-steer behavior).
+        harness.conversation.responseFlows += flow {
+            emit(ConversationResponse(text = "Hi"))
+            throw IllegalStateException("first attempt failed")
+        }
+        harness.conversation.responseFlows += flow {
+            harness.session.submitSteer(STEER_A)
+            emit(ConversationResponse(text = "Mid"))
+            while (harness.conversation.cancelProcessCount == 0) yield()
+        }
+        harness.conversation.responseFlows += flowOf(ConversationResponse(text = "Go"))
+        val events = harness.collect("Hello")
+        assertEquals(1, harness.manager.closeEngineCount)
+        assertEquals(listOf("Hello", "Hello", envelope), harness.conversation.sentMessages)
+        assertEquals(listOf("earlier", "Hello", "Mid"), harness.manager.historyCalls.last().map { it.content })
         assertTrue(events.none { it is InferenceEvent.Error })
         assertTrue(events.any { it is InferenceEvent.Finished })
+        assertTrue(events.any { it is InferenceEvent.AnswerStreamBoundary })
+        assertNull(harness.session.pendingSteer())
+        assertEquals(listOf(envelope), harness.session.sessionSteerMessages().map { it.content })
     }
 
     @Test
