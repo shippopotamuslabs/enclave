@@ -73,7 +73,12 @@ suspend fun TurnSession.consumePendingAtBoundary(expectedId: SteerId? = null): C
                 ?.transcriptSegments
                 .orEmpty()
         val ordinal = (prefix.maxOfOrNull { it.ordinal } ?: SteerRowText.UNPLACED_ORDINAL) + 1
-        hooks.steering.consumeAtBoundary(ordinal)
+        val consumed = hooks.steering.consumeAtBoundary(ordinal) ?: return null
+        // ENC-1210: commit the consumed steer into the transcript in the same
+        // mutex hold, at the next ordinal. The append is what makes a second
+        // consume compute a higher ordinal (ENC-1254 duplicate-ordinal fix).
+        projector.appendUserSteer(key.assistantMessageId, consumed.verbatim)
+        consumed
     }
 
 fun TurnSession.consumedSteers(): List<ConsumedSteer> = hooks.steering.consumedSteers()

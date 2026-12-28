@@ -46,6 +46,8 @@ import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.chat.FileAttachmentUi
 import com.browntowndev.enclave.feature.chat.ChatMessage
+import com.browntowndev.enclave.feature.chat.ContentUi
+import com.browntowndev.enclave.feature.chat.MessageRole
 import com.browntowndev.enclave.feature.chat.R
 import com.browntowndev.enclave.core.ui.util.rememberCopyToClipboard
 
@@ -111,6 +113,30 @@ internal fun UserBubble(
             )
         }
     }
+}
+
+/**
+ * Text-only bubble (ENC-1210 F5): the same production bubble chrome for a
+ * bare user text with no attachments or timestamp, e.g. a consumed steer
+ * rendered in place inside an assistant transcript. Delegates to the
+ * message overload so pixels match a real user bubble exactly.
+ */
+@Composable
+internal fun UserBubble(
+    modifier: Modifier = Modifier,
+    text: String,
+) {
+    UserBubble(
+        modifier = modifier,
+        message =
+            ChatMessage(
+                id = "",
+                chatId = "",
+                role = MessageRole.User,
+                content = ContentUi(text = text),
+                formattedTimestamp = "",
+            ),
+    )
 }
 
 @Composable

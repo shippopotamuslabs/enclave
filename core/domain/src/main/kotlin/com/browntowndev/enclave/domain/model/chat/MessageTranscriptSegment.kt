@@ -29,6 +29,16 @@ sealed class MessageTranscriptSegment {
         override val ordinal: Int,
         val calls: List<ToolCallRecord>,
     ) : MessageTranscriptSegment()
+
+    /**
+     * A user steer consumed mid-turn (ENC-1210). [verbatim] is the user's own
+     * text as typed; the model-facing envelope derives via
+     * [SteeringEnvelope.modelFacing] and is never stored here.
+     */
+    data class UserSteer(
+        override val ordinal: Int,
+        val verbatim: String,
+    ) : MessageTranscriptSegment()
 }
 
 enum class ToolCallStatus {

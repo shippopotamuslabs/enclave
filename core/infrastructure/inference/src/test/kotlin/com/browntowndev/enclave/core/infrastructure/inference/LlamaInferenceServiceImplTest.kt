@@ -55,6 +55,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
@@ -564,6 +565,15 @@ class LlamaInferenceServiceImplTest {
             assertEquals(listOf(0, 2, 3), engineFake.generateWithOptionsCalls.map { it.prevMessageCount })
             assertEquals(1, engineFake.stopGenerationCount)
             assertEquals("HiGo", result.assistantText)
+            assertEquals(
+                listOf(Role.ASSISTANT, Role.USER),
+                result.midTurnMessages.map { it.role },
+            )
+            assertEquals(
+                listOf("Hi", SteeringEnvelope.modelFacing(STEER_VERBATIM)),
+                result.midTurnMessages.map { it.content },
+            )
+            assertEquals("Hi", result.foldedPartialText)
             val tail = engineFake.setHistoryCalls.last()
             assertEquals("earlier", tail.first().content)
             assertEquals("Hi", tail[tail.lastIndex - 1].content)
@@ -599,6 +609,62 @@ class LlamaInferenceServiceImplTest {
             assertEquals(false, outcome.isTerminal)
             assertEquals("stopped generation reused no kv prefix", outcome.errorMessage)
             assertFalse(outcome.errorMessage.orEmpty().contains(STEER_VERBATIM))
+        }
+
+    @Test
+    fun `stopped slice telemetry and final slice telemetry are both kept`() =
+        runTest {
+            val steer = steerHarness(withTelemetry = true)
+            val earlier = AgentLoopMessage(id = "u0", role = Role.USER, content = "earlier")
+            engineFake.generateWithOptionsResults.addAll(
+                listOf(
+                    flowOf(GenerationEvent.Completed("warm")),
+                    tokensUntilStop(token = "Hi", fullText = "Hi", prefixReusedTokens = 8),
+                    flowOf(GenerationEvent.Token("Go"), GenerationEvent.Completed("Go")),
+                ),
+            )
+            steer.turn(listOf(earlier))
+            steer.session.submitSteer(STEER_VERBATIM)
+            val captured = mutableListOf<InferenceEvent.TelemetryCaptured>()
+            val result =
+                steer.turn(
+                    messages =
+                        listOf(earlier, AgentLoopMessage(id = "u1", role = Role.USER, content = "next")),
+                    onEvent = { event ->
+                        if (event is InferenceEvent.TelemetryCaptured) captured += event
+                    },
+                )
+            assertEquals(1, captured.size)
+            assertNotNull(result.telemetry)
+            assertTrue(captured.single().telemetry.id != result.telemetry?.id)
+            assertConsumedOnce(steer)
+        }
+
+    @Test
+    fun `full prefill follow-up restores sidecars on the original user message not the envelope`() =
+        runTest {
+            val steer = steerHarness()
+            val earlier = AgentLoopMessage(id = "u0", role = Role.USER, content = "earlier")
+            engineFake.generateWithOptionsResults.addAll(
+                listOf(
+                    flowOf(GenerationEvent.Completed("warm")),
+                    tokensUntilStop(token = "Hi", fullText = "Hi", prefixReusedTokens = 0),
+                    flowOf(GenerationEvent.Completed("prefilled")),
+                ),
+            )
+            steer.turn(listOf(earlier))
+            steer.session.submitSteer(STEER_VERBATIM)
+            steer.turn(
+                messages = listOf(earlier, AgentLoopMessage(id = "u1", role = Role.USER, content = "next")),
+                contextSidecars = "sidecar-body",
+            )
+            val tail = engineFake.setHistoryCalls.last()
+            val originalUser = tail.first { it.content.contains("next") }
+            assertEquals("[context]\nsidecar-body\n[/context]\n\nnext", originalUser.content)
+            val envelope = tail.last()
+            assertEquals(SteeringEnvelope.modelFacing(STEER_VERBATIM), envelope.content)
+            assertFalse(envelope.content.contains("sidecar-body"))
+            assertConsumedOnce(steer)
         }
 
     @Test
@@ -671,6 +737,7 @@ class LlamaInferenceServiceImplTest {
         modelType: ModelType = ModelType.FAST,
         turnSteerFeed: CloudTurnSteerFeed? = null,
         emitOperationOutcome: EmitOperationOutcomeUseCase? = null,
+        telemetrySupport: com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTelemetrySupport? = null,
     ): LlamaInferenceServiceImpl =
         LlamaInferenceServiceImpl(
             sessionManager = sessionManager,
@@ -682,12 +749,13 @@ class LlamaInferenceServiceImplTest {
             modelType = modelType,
             toolEnvelopeParserPort = FakeToolEnvelopeParserPort(),
             toolStreamGatePort = FakeToolStreamGatePort(),
+            telemetrySupport = telemetrySupport,
             modelIntegrityVerifier = com.browntowndev.enclave.core.testing.FakeModelFileIntegrityVerifier(),
             turnSteerFeed = turnSteerFeed,
             emitOperationOutcome = emitOperationOutcome,
         )
 
-    private suspend fun steerHarness(): SteerBox {
+    private suspend fun steerHarness(withTelemetry: Boolean = false): SteerBox {
         val chatId = ChatId("chat")
         val assistantId = MessageId("assistant")
         val chatPort = FakeChatPort()
@@ -726,6 +794,7 @@ class LlamaInferenceServiceImplTest {
                 createService(
                     turnSteerFeed = CloudTurnSteerFeed(registry),
                     emitOperationOutcome = EmitOperationOutcomeUseCase(telemetry),
+                    telemetrySupport = if (withTelemetry) testInferenceTelemetrySupport() else null,
                 ),
             options =
                 GenerationOptions(
@@ -744,9 +813,11 @@ class LlamaInferenceServiceImplTest {
         onText: suspend (String) -> Unit = {},
         onThink: suspend (String) -> Unit = {},
         onEvent: suspend (InferenceEvent) -> Unit = {},
+        contextSidecars: String? = null,
     ) = service.completeSingleTurn(
         sessionMessages = messages,
         systemPrompt = "System",
+        contextSidecars = contextSidecars,
         availableTools = emptyList(),
         allowToolCall = false,
         onTextToken = onText,

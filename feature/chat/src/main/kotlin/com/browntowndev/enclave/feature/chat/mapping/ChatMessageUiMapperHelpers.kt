@@ -40,6 +40,11 @@ internal fun mapTranscriptSegmentsToUi(message: Message): List<TranscriptSegment
                             index == lastAnswerIndex &&
                             !message.messageState.isTerminal,
                 )
+            is MessageTranscriptSegment.UserSteer ->
+                TranscriptSegmentUi.UserSteer(
+                    ordinal = seg.ordinal,
+                    verbatim = seg.verbatim,
+                )
             is MessageTranscriptSegment.ToolCalls ->
                 if (seg.calls.isEmpty()) {
                     null

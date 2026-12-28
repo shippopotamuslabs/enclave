@@ -216,6 +216,49 @@ class TurnSessionSteeringTest {
         }
 
     @Test
+    fun `consume appends a UserSteer segment at the next ordinal and the next consume increments`() =
+        runTest {
+            val session = started(MemoryTurnSteerPort())
+            session.start()
+            session.applyGenerationState(MessageGenerationState.GeneratingText("visible answer", ModelType.DEFAULT))
+            val first = session.consumeSubmitted("add a caveat")
+            val afterFirst = session.snapshot().transcriptSegments
+            assertEquals(
+                MessageTranscriptSegment.UserSteer(ordinal = first.transcriptOrdinal, verbatim = "add a caveat"),
+                afterFirst.last(),
+            )
+            assertEquals(1, first.transcriptOrdinal)
+            val second = session.consumeSubmitted("and cite sources")
+            val afterSecond = session.snapshot().transcriptSegments
+            assertEquals(2, second.transcriptOrdinal)
+            assertEquals(
+                MessageTranscriptSegment.UserSteer(ordinal = 2, verbatim = "and cite sources"),
+                afterSecond.last(),
+            )
+            assertEquals(afterFirst, afterSecond.dropLast(1))
+        }
+
+    @Test
+    fun `answer text after a consumed steer opens a new segment instead of merging into the steer`() =
+        runTest {
+            val session = started(MemoryTurnSteerPort())
+            session.start()
+            session.applyGenerationState(MessageGenerationState.GeneratingText("first part", ModelType.DEFAULT))
+            val consumed = session.consumeSubmitted("change direction")
+            session.applyGenerationState(MessageGenerationState.GeneratingText("second part", ModelType.DEFAULT))
+            val segments = session.snapshot().transcriptSegments
+            assertEquals(
+                MessageTranscriptSegment.UserSteer(
+                    ordinal = consumed.transcriptOrdinal,
+                    verbatim = "change direction",
+                ),
+                segments[1],
+            )
+            assertEquals(MessageTranscriptSegment.AssistantText(ordinal = 2, text = "second part"), segments[2])
+            assertEquals("first partsecond part", session.snapshot().content)
+        }
+
+    @Test
     fun `retract while pending removes the steer`() =
         runTest {
             val port = MemoryTurnSteerPort()
@@ -406,21 +449,35 @@ class TurnSessionSteeringTest {
         val consumed = consumePendingAtBoundary()
         assertEquals(SteeringEnvelope.modelFacing(verbatim), consumed?.modelFacingText)
         assertEquals(verbatim, consumed?.verbatim)
-        assertEquals(1, sessionSteerMessages().size)
-        assertEquals(consumed?.modelFacingText, sessionSteerMessages().single().content)
-        assertEquals(Role.USER, sessionSteerMessages().single().role)
+        assertTrue(sessionSteerMessages().map { it.content }.contains(consumed?.modelFacingText))
+        assertTrue(sessionSteerMessages().all { it.role == Role.USER })
         assertEquals(1, consumed?.modelFacingText?.split(SteeringEnvelope.MARKER)?.size?.minus(1))
         return checkNotNull(consumed)
     }
 
+    // ENC-1210: consume appends exactly one UserSteer segment after the
+    // untouched prefix; content and thinking buffers never change. Segment
+    // shape comparison ignores thinking end/duration fields, which the steer
+    // boundary legitimately seals on an open thinking segment.
     private fun assertPrefixUnchanged(
         before: MessageSnapshot,
         after: MessageSnapshot,
     ) {
-        assertEquals(before.transcriptSegments, after.transcriptSegments)
+        assertEquals(before.transcriptSegments.prefixShape(), after.transcriptSegments.dropLast(1).prefixShape())
+        assertTrue(after.transcriptSegments.last() is MessageTranscriptSegment.UserSteer)
         assertEquals(before.content, after.content)
         assertEquals(before.thinkingRaw, after.thinkingRaw)
     }
+
+    private fun List<MessageTranscriptSegment>.prefixShape(): List<Any> =
+        map { segment ->
+            when (segment) {
+                is MessageTranscriptSegment.Thinking -> "thinking:${segment.text}"
+                is MessageTranscriptSegment.AssistantText -> "answer:${segment.text}"
+                is MessageTranscriptSegment.ToolCalls -> segment.calls
+                is MessageTranscriptSegment.UserSteer -> "steer:${segment.verbatim}"
+            }
+        }
 
     private suspend fun assertDegradedOnce(
         session: TurnSession,

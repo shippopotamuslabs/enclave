@@ -213,6 +213,13 @@ sealed class TranscriptSegmentUi {
         /** Failed calls in this wave; drives the row's "M failed" chip on mixed waves (ENC-1197 golden review). */
         val failedCount: Int = 0,
     ) : TranscriptSegmentUi()
+
+    /** A consumed mid-turn user steer (ENC-1210): the user's verbatim text, shown in place. */
+    @Immutable
+    data class UserSteer(
+        override val ordinal: Int,
+        val verbatim: String,
+    ) : TranscriptSegmentUi()
 }
 
 data class ChatMessage(

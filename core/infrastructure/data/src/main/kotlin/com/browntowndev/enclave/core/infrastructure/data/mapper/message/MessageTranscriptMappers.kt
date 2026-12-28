@@ -4,6 +4,7 @@ import com.browntowndev.enclave.core.infrastructure.data.local.MessageTranscript
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageTranscriptSegmentEntity
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
+import com.browntowndev.enclave.domain.model.chat.SteerPhase
 import com.browntowndev.enclave.domain.model.chat.ToolCallRecord
 import com.browntowndev.enclave.domain.model.chat.ToolCallStatus
 import kotlinx.serialization.json.Json
@@ -46,13 +47,34 @@ fun MessageTranscriptSegmentEntity.toDomain(): MessageTranscriptSegment? =
             decodeToolCalls(text)?.let { calls ->
                 MessageTranscriptSegment.ToolCalls(ordinal = ordinal, calls = calls)
             }
+        MessageTranscriptKindEntity.USER_STEER -> decodeUserSteer(ordinal, text)
         else -> null
     }
+
+/**
+ * A consumed steer row is the canonical persisted [MessageTranscriptSegment.UserSteer]
+ * (ENC-1210): the steer store is its only writer (see [toEntity] below) and
+ * writes [SteerRowCodec]-encoded text at consume time, so decode is the
+ * single read path. Anything that does not decode as a CONSUMED codec
+ * payload — pending/degraded rows, or still-encrypted text — is not
+ * transcript and maps to null, never to raw payload text.
+ */
+private fun decodeUserSteer(
+    ordinal: Int,
+    text: String,
+): MessageTranscriptSegment.UserSteer? {
+    val decoded = SteerRowCodec.decode(text) ?: return null
+    return if (decoded.first == SteerPhase.CONSUMED) {
+        MessageTranscriptSegment.UserSteer(ordinal = ordinal, verbatim = decoded.third)
+    } else {
+        null
+    }
+}
 
 fun MessageTranscriptSegment.toEntity(
     messageId: MessageId,
     id: String,
-): MessageTranscriptSegmentEntity =
+): MessageTranscriptSegmentEntity? =
     when (this) {
         is MessageTranscriptSegment.Thinking ->
             MessageTranscriptSegmentEntity(
@@ -96,6 +118,12 @@ fun MessageTranscriptSegment.toEntity(
                 updatedAt = 0L,
                 deleted = false,
             )
+        // ENC-1210 (F2): the steer store is the single writer of USER_STEER
+        // rows (steer id, real chatId, codec text, encrypted at consume time).
+        // This mapper never writes them, so no caller can duplicate the
+        // ordinal by following the transcript persist path. Read-back still
+        // decodes consumed rows via decodeUserSteer above.
+        is MessageTranscriptSegment.UserSteer -> null
     }
 
 private fun encodeToolCalls(calls: List<ToolCallRecord>): String =

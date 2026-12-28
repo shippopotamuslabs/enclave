@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 import com.browntowndev.enclave.core.ui.component.markdown.StreamableMarkdownText
 import com.browntowndev.enclave.feature.chat.ChatMessage
 import com.browntowndev.enclave.feature.chat.TranscriptSegmentUi
+import com.browntowndev.enclave.feature.chat.components.messagebubble.UserBubble
 import com.browntowndev.enclave.feature.chat.components.messagelist.ThoughtForHeader
 import com.browntowndev.enclave.feature.chat.components.toolcalls.ToolCallSummaryRow
 import com.browntowndev.enclave.feature.chat.components.messagelist.formatThinkingDuration
@@ -112,6 +113,12 @@ private fun TranscriptSegmentRow(
                 isPreview = isPreview,
                 bodyStyle = AssistantResponseBodyTextStyle,
             )
+        }
+        is TranscriptSegmentUi.UserSteer -> {
+            // ENC-1210 (F5): the row owns this variant. The consumed steer
+            // renders in place as the production user bubble, showing the
+            // user's verbatim text (never the envelope marker).
+            UserBubble(text = segment.verbatim)
         }
     }
 }

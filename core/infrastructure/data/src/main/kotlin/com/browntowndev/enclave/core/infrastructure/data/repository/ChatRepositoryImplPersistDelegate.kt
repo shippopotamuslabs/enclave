@@ -16,7 +16,6 @@ import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveField
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageState
-import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
 import com.browntowndev.enclave.domain.model.chat.ThinkingData
 import com.browntowndev.enclave.domain.model.chat.WebSearchSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -272,12 +271,15 @@ internal class ChatRepositoryImplPersistDelegate(
     }
 
     private suspend fun replaceSegmentsAndTelemetry(params: PersistAllMessageDataParams) {
+        // ENC-1210 (F2): the mapper returns null for UserSteer segments — the
+        // steer store already persisted the consumed row at consume time and
+        // segment replace never deletes USER_STEER rows. mapNotNull therefore
+        // writes no second row for a steer, so the ordinal cannot duplicate.
         val segmentEntities =
-            params.transcriptSegments.map { segment ->
-                SensitiveEntityFieldEncryptors.encrypt(
-                    segment.toEntity(params.messageId, UUID.randomUUID().toString()),
-                    healer,
-                )
+            params.transcriptSegments.mapNotNull { segment ->
+                segment
+                    .toEntity(params.messageId, UUID.randomUUID().toString())
+                    ?.let { entity -> SensitiveEntityFieldEncryptors.encrypt(entity, healer) }
             }
         messageTranscriptSegmentDao.replaceSegmentsForMessage(params.messageId, segmentEntities)
         messageInferenceTelemetryDao.replaceTelemetryForMessage(

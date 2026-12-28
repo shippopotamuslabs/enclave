@@ -9,7 +9,9 @@ import com.browntowndev.enclave.domain.model.chat.ChatSummary
 import com.browntowndev.enclave.domain.model.chat.Content
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
+import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
 import com.browntowndev.enclave.domain.model.chat.Role
+import com.browntowndev.enclave.domain.model.chat.SteeringEnvelope
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -228,6 +230,132 @@ class ChatHistoryRehydratorTest {
                     .single()
                     .content
                     .contains(summary.content),
+            )
+        }
+
+    @Test
+    fun `prior assistant UserSteer segment expands to one envelope user message in segment order`() =
+        runTest {
+            val priorUser =
+                Message(
+                    id = MessageId("prior-user"),
+                    chatId = ChatId("chat"),
+                    content = Content(text = "write the plan"),
+                    role = Role.USER,
+                )
+            val priorAssistant =
+                Message(
+                    id = MessageId("prior-assistant"),
+                    chatId = ChatId("chat"),
+                    content = Content(text = "HiGo"),
+                    role = Role.ASSISTANT,
+                    transcriptSegments =
+                        listOf(
+                            MessageTranscriptSegment.Thinking(ordinal = 0, text = "pondering"),
+                            MessageTranscriptSegment.AssistantText(ordinal = 1, text = "Hi"),
+                            MessageTranscriptSegment.UserSteer(ordinal = 2, verbatim = "use rust"),
+                            MessageTranscriptSegment.AssistantText(ordinal = 3, text = "Go"),
+                        ),
+                )
+            val currentUser =
+                Message(
+                    id = MessageId("current-user"),
+                    chatId = ChatId("chat"),
+                    content = Content(text = "follow up"),
+                    role = Role.USER,
+                )
+            val activeAssistant =
+                Message(
+                    id = MessageId("active-assistant"),
+                    chatId = ChatId("chat"),
+                    content = Content(text = ""),
+                    role = Role.ASSISTANT,
+                )
+            val repository =
+                FakeMessagePort(
+                    initial = listOf(priorUser, priorAssistant, currentUser, activeAssistant),
+                )
+            val service = FakeInferenceService()
+
+            ChatHistoryRehydrator(messageRepository = repository)(
+                chatId = ChatId("chat"),
+                userMessageId = currentUser.id,
+                assistantMessageId = activeAssistant.id,
+                service = service,
+            )
+
+            val history = service.getHistory()
+            assertEquals(
+                listOf("write the plan", "Hi", SteeringEnvelope.modelFacing("use rust"), "Go"),
+                history.map { it.content },
+            )
+            assertEquals(
+                listOf(Role.USER, Role.ASSISTANT, Role.USER, Role.ASSISTANT),
+                history.map { it.role },
+            )
+            assertEquals(
+                1,
+                history.count { it.content == SteeringEnvelope.modelFacing("use rust") },
+            )
+        }
+
+    @Test
+    fun `blank-content assistant turn with a UserSteer segment still emits the envelope once`() =
+        runTest {
+            val priorUser =
+                Message(
+                    id = MessageId("prior-user"),
+                    chatId = ChatId("chat"),
+                    content = Content(text = "write the plan"),
+                    role = Role.USER,
+                )
+            val priorAssistant =
+                Message(
+                    id = MessageId("prior-assistant"),
+                    chatId = ChatId("chat"),
+                    content = Content(text = ""),
+                    role = Role.ASSISTANT,
+                    transcriptSegments =
+                        listOf(
+                            MessageTranscriptSegment.Thinking(ordinal = 0, text = "pondering"),
+                            MessageTranscriptSegment.UserSteer(ordinal = 1, verbatim = "use rust"),
+                        ),
+                )
+            val currentUser =
+                Message(
+                    id = MessageId("current-user"),
+                    chatId = ChatId("chat"),
+                    content = Content(text = "follow up"),
+                    role = Role.USER,
+                )
+            val activeAssistant =
+                Message(
+                    id = MessageId("active-assistant"),
+                    chatId = ChatId("chat"),
+                    content = Content(text = ""),
+                    role = Role.ASSISTANT,
+                )
+            val repository =
+                FakeMessagePort(
+                    initial = listOf(priorUser, priorAssistant, currentUser, activeAssistant),
+                )
+            val service = FakeInferenceService()
+
+            ChatHistoryRehydrator(messageRepository = repository)(
+                chatId = ChatId("chat"),
+                userMessageId = currentUser.id,
+                assistantMessageId = activeAssistant.id,
+                service = service,
+            )
+
+            val history = service.getHistory()
+            assertEquals(
+                listOf("write the plan", SteeringEnvelope.modelFacing("use rust")),
+                history.map { it.content },
+            )
+            assertEquals(
+                1,
+                history.count { it.content == SteeringEnvelope.modelFacing("use rust") },
             )
         }
 }

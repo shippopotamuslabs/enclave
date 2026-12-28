@@ -5,8 +5,10 @@ import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.chat.ChatSummary
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
+import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
 import com.browntowndev.enclave.domain.model.chat.MessageVisionAnalysis
 import com.browntowndev.enclave.domain.model.chat.Role
+import com.browntowndev.enclave.domain.model.chat.SteeringEnvelope
 import com.browntowndev.enclave.application.port.inference.CommittedInferencePromptPort
 import com.browntowndev.enclave.application.port.inference.LlmInferencePort
 import com.browntowndev.enclave.application.port.inference.NoopCommittedInferencePromptPort
@@ -50,7 +52,16 @@ class ChatHistoryRehydrator(
 
         val filteredMessages =
             relevantMessages
-                .filter { it.content.text.isNotBlank() || it.content.imageUris.isNotEmpty() || it.content.fileAttachments.isNotEmpty() }
+                .filter {
+                    // ENC-1210 (F1): a steer consumed before the first answer
+                    // token leaves blank content but a UserSteer segment. Keep
+                    // such turns so segment expansion can emit the envelope;
+                    // the UI already keeps them visible the same way.
+                    it.content.text.isNotBlank() ||
+                        it.content.imageUris.isNotEmpty() ||
+                        it.content.fileAttachments.isNotEmpty() ||
+                        it.transcriptSegments.any { segment -> segment is MessageTranscriptSegment.UserSteer }
+                }
                 .filter { it.id != userMessageId }
                 .filter { it.id != assistantMessageId }
 
@@ -143,14 +154,65 @@ class ChatHistoryRehydrator(
             chatMessages.add(ChatMessage(role = Role.SYSTEM, content = "Summary of previous conversation:\n${summary.content}"))
         }
         chatMessages.addAll(
-            filteredMessages.map { message ->
-                ChatMessage(
-                    role = message.role,
-                    content = buildHistoryContent(message, analysesByMessage[message.id].orEmpty(), committedByMessageId[message.id]),
+            filteredMessages.flatMap { message ->
+                historyMessagesFor(
+                    message = message,
+                    visionAnalyses = analysesByMessage[message.id].orEmpty(),
+                    committedPrompt = committedByMessageId[message.id],
                 )
             },
         )
         return chatMessages
+    }
+
+    /**
+     * One stored message expands to its history chat messages. A prior
+     * assistant turn carrying consumed UserSteer segments (ENC-1210) expands
+     * in segment order: each answer run becomes one ASSISTANT message and
+     * each steer becomes one USER message with the model-facing envelope, so
+     * direct-service next-turn history (llama/LiteRT `setHistory`) contains
+     * the envelope exactly once. Turns without steers keep the single-message
+     * shape byte-for-byte. Rust-loop backends prefer the committed provider
+     * transcript over this fallback, so cloud turns (whose engine folds the
+     * envelope into that transcript) never emit it twice.
+     */
+    private fun historyMessagesFor(
+        message: Message,
+        visionAnalyses: List<MessageVisionAnalysis>,
+        committedPrompt: String?,
+    ): List<ChatMessage> {
+        val single =
+            ChatMessage(
+                role = message.role,
+                content = buildHistoryContent(message, visionAnalyses, committedPrompt),
+            )
+        if (message.role != Role.ASSISTANT || message.transcriptSegments.none { it is MessageTranscriptSegment.UserSteer }) {
+            return listOf(single)
+        }
+        val expanded = mutableListOf<ChatMessage>()
+        val runText = StringBuilder()
+        fun flushRun() {
+            if (runText.isNotBlank()) {
+                expanded += ChatMessage(role = Role.ASSISTANT, content = runText.toString())
+            }
+            runText.clear()
+        }
+        message.transcriptSegments.forEach { segment ->
+            when (segment) {
+                is MessageTranscriptSegment.AssistantText -> runText.append(segment.text)
+                is MessageTranscriptSegment.UserSteer -> {
+                    flushRun()
+                    expanded +=
+                        ChatMessage(
+                            role = Role.USER,
+                            content = SteeringEnvelope.modelFacing(segment.verbatim),
+                        )
+                }
+                else -> Unit
+            }
+        }
+        flushRun()
+        return expanded.ifEmpty { listOf(single) }
     }
 
     private fun buildHistoryContent(

@@ -194,6 +194,13 @@ internal class MessageAccumulator(
                             toolCalls = seg.calls.toMutableList(),
                         ),
                     )
+                is MessageTranscriptSegment.UserSteer ->
+                    transcriptSegmentsMutable.add(
+                        MutableTranscriptSegment(
+                            kind = TranscriptSegmentKind.USER_STEER,
+                            text = StringBuilder(seg.verbatim),
+                        ),
+                    )
             }
         }
         markTranscriptSegmentsDirty()
@@ -225,7 +232,8 @@ internal class MessageAccumulator(
             transcriptSegmentsMutable.isNotEmpty() &&
                 (
                     transcriptSegmentsMutable.last().kind == TranscriptSegmentKind.ASSISTANT_TEXT ||
-                        transcriptSegmentsMutable.last().kind == TranscriptSegmentKind.TOOL_CALLS
+                        transcriptSegmentsMutable.last().kind == TranscriptSegmentKind.TOOL_CALLS ||
+                        transcriptSegmentsMutable.last().kind == TranscriptSegmentKind.USER_STEER
                 )
         val startsFreshThinkingAfterRetry =
             consumeRetryBoundaryFor(TranscriptSegmentKind.THINKING)
@@ -295,15 +303,9 @@ internal class MessageAccumulator(
                     ),
                 )
             }
-            transcriptSegmentsMutable.last().kind == TranscriptSegmentKind.TOOL_CALLS -> {
-                transcriptSegmentsMutable.add(
-                    MutableTranscriptSegment(
-                        kind = TranscriptSegmentKind.ASSISTANT_TEXT,
-                        text = StringBuilder(chunk),
-                    ),
-                )
-            }
-            shouldStartNewAnswerSegment -> {
+            transcriptSegmentsMutable.last().kind == TranscriptSegmentKind.TOOL_CALLS ||
+                transcriptSegmentsMutable.last().kind == TranscriptSegmentKind.USER_STEER ||
+                shouldStartNewAnswerSegment -> {
                 transcriptSegmentsMutable.add(
                     MutableTranscriptSegment(
                         kind = TranscriptSegmentKind.ASSISTANT_TEXT,
@@ -313,6 +315,30 @@ internal class MessageAccumulator(
             }
             else -> transcriptSegmentsMutable.last().text.append(chunk)
         }
+        markTranscriptSegmentsDirty()
+        markScalarDirty()
+    }
+
+    /**
+     * Opens a [TranscriptSegmentKind.USER_STEER] segment for one consumed steer
+     * (ENC-1210). Always a new segment at the next ordinal: the verbatim text
+     * never merges into a neighboring thinking or answer segment, and later
+     * deltas open fresh segments after it (see [appendContent]/[appendThinking]).
+     * Closes any open Thinking segment first, like a boundary.
+     */
+    fun appendUserSteer(verbatim: String) {
+        if (transcriptSegmentsMutable.lastOrNull()?.kind == TranscriptSegmentKind.THINKING) {
+            finalizeOpenThinkingSegment()
+        }
+        if (thinkingStartTime != null && thinkingEndTime == null) {
+            thinkingEndTime = clock.currentTimeMillis()
+        }
+        transcriptSegmentsMutable.add(
+            MutableTranscriptSegment(
+                kind = TranscriptSegmentKind.USER_STEER,
+                text = StringBuilder(verbatim),
+            ),
+        )
         markTranscriptSegmentsDirty()
         markScalarDirty()
     }
@@ -564,6 +590,11 @@ internal class MessageAccumulator(
                         ordinal = index,
                         calls = seg.toolCalls.toList(),
                     )
+                TranscriptSegmentKind.USER_STEER ->
+                    MessageTranscriptSegment.UserSteer(
+                        ordinal = index,
+                        verbatim = seg.text.toString(),
+                    )
             }
         }
 
@@ -632,6 +663,7 @@ internal enum class TranscriptSegmentKind {
     THINKING,
     ASSISTANT_TEXT,
     TOOL_CALLS,
+    USER_STEER,
 }
 
 internal data class MutableTranscriptSegment(

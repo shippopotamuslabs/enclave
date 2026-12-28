@@ -15,6 +15,12 @@ internal class TurnMessageProjector(
     private val accumulatorManager: ChatGenerationAccumulatorManager,
     private val phasesByMessage: ConcurrentHashMap<MessageId, TurnPhase>,
 ) {
+    /** Commits one consumed steer into [messageId]'s transcript (ENC-1210), under the caller's session lock. */
+    fun appendUserSteer(
+        messageId: MessageId,
+        verbatim: String,
+    ) = accumulatorManager.appendUserSteer(messageId, verbatim)
+
     fun projectAll(): AccumulatedMessages {
         val accumulated = accumulatorManager.toMessagesState()
         return AccumulatedMessages(

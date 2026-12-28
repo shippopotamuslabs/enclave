@@ -248,6 +248,7 @@ private fun MessageTranscriptSegment.isBlankText(): Boolean =
         is MessageTranscriptSegment.Thinking -> text.isBlank()
         is MessageTranscriptSegment.AssistantText -> text.isBlank()
         is MessageTranscriptSegment.ToolCalls -> calls.isEmpty()
+        is MessageTranscriptSegment.UserSteer -> verbatim.isBlank()
     }
 
 private fun Message.mergeWebSearchSourcesFrom(snapshot: MessageSnapshot?): Message {

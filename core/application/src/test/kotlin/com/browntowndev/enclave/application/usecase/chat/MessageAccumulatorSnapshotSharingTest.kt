@@ -5,8 +5,10 @@ import com.browntowndev.enclave.domain.util.SystemClock
 import com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest
 import com.browntowndev.enclave.domain.model.artifact.MimeType
 import com.browntowndev.enclave.domain.model.chat.MessageId
+import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
 import com.browntowndev.enclave.domain.model.chat.WebSearchSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotSame
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Test
@@ -43,6 +45,37 @@ class MessageAccumulatorSnapshotSharingTest {
         assertSame(first.generatedMediaTypes, second.generatedMediaTypes)
         assertSame(first.generatedMediaPrompts, second.generatedMediaPrompts)
         assertSame(first.transcriptSegments, second.transcriptSegments)
+    }
+
+    @Test
+    fun `appendUserSteer opens a new segment and restore round-trips it (ENC-1210)`() {
+        val accumulator =
+            MessageAccumulator(
+                messageId = MessageId("assistant"),
+                modelType = ModelType.FAST,
+                clock = SystemClock(),
+            )
+        accumulator.appendContent("first")
+        accumulator.appendUserSteer("steer verbatim")
+        accumulator.appendContent("second")
+        val segments = accumulator.toTranscriptSegments()
+        assertEquals(
+            listOf(
+                MessageTranscriptSegment.AssistantText(ordinal = 0, text = "first"),
+                MessageTranscriptSegment.UserSteer(ordinal = 1, verbatim = "steer verbatim"),
+                MessageTranscriptSegment.AssistantText(ordinal = 2, text = "second"),
+            ),
+            segments,
+        )
+
+        val restored =
+            MessageAccumulator(
+                messageId = MessageId("assistant"),
+                modelType = ModelType.FAST,
+                clock = SystemClock(),
+            )
+        restored.restoreTranscriptSegments(segments)
+        assertEquals(segments, restored.toTranscriptSegments())
     }
 
     private fun populatedAccumulator(): MessageAccumulator =

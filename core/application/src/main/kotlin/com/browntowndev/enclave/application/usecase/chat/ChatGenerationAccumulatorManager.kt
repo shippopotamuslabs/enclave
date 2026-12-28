@@ -218,6 +218,14 @@ internal class ChatGenerationAccumulatorManager(
     }
 }
 
+/** Appends one consumed steer segment to [messageId]'s accumulator (ENC-1210). No accumulator, no-op. */
+internal fun ChatGenerationAccumulatorManager.appendUserSteer(
+    messageId: MessageId,
+    verbatim: String,
+) {
+    messages[messageId]?.appendUserSteer(verbatim)
+}
+
 /** Processing only advances the state when not thinking and not already generating content. */
 internal fun applyProcessing(accumulator: MessageAccumulator) {
     when (accumulator.currentState) {
