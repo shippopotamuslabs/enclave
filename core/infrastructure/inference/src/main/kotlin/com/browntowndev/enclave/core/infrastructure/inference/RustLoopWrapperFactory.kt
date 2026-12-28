@@ -101,7 +101,6 @@ internal class RustLoopWrapperFactory(
                         lifecycle = wiring.cacSessionLifecyclePort,
                         entitlementPort = wiring.entitlementPort,
                     ),
-                steerAtModelBoundary = service is ProvidedProxyInferenceServiceBase,
                 turnSessionRegistry =
                     if (service is ProvidedProxyInferenceServiceBase) {
                         wiring.turnSessionRegistry

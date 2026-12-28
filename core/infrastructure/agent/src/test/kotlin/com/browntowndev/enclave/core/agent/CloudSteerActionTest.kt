@@ -23,7 +23,6 @@ import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -39,15 +38,19 @@ class CloudSteerActionTest {
         runTest {
             val seen = mutableListOf<List<String>>()
             var folded = 0
+            var foldedAt = 0
             var polls = 0
-            every { engine.submitSteer(session, "s1", verbatim) } returns FfiSteerSubmit.ACCEPTED
+            val prior = message("chat-0", envelope)
+            every {
+                engine.submitSteer(session = session, steerId = "s1", verbatim = verbatim)
+            } returns FfiSteerSubmit.ACCEPTED
             every { engine.nextAction(session) } answers {
                 polls += 1
                 when (polls) {
-                    1 -> FfiAgentAction.CallModel(request(listOf(message("u1", "hello"))))
+                    1 -> FfiAgentAction.CallModel(request(listOf(message("u1", "hello"), prior)))
                     2 ->
                         FfiAgentAction.CallModel(
-                            request(listOf(message("u1", "hello"), message("s1", envelope))),
+                            request(listOf(message("u1", "hello"), prior, message("s1", envelope))),
                         )
                     else -> FfiAgentAction.Finished
                 }
@@ -55,20 +58,22 @@ class CloudSteerActionTest {
             val host =
                 host(
                     onTurn = { messages -> seen += messages.map { it.content } },
-                    onFolded = { folded += 1 },
+                    onFolded = {
+                        folded += 1
+                        foldedAt = polls
+                    },
                 )
 
             channelFlow {
-                with(actionLoop) { runActionLoop(engine, session, host, config()) }
+                with(actionLoop) { runActionLoop(engine = engine, session = session, host = host, config = config()) }
             }.toList()
 
-            assertEquals(listOf("hello"), seen[0])
-            assertFalse(seen[0].any { it.contains(SteeringEnvelope.MARKER) })
-            assertEquals(listOf("hello", envelope), seen[1])
-            assertEquals(1, seen[1].count { it == envelope })
-            assertTrue(seen[1][1].endsWith(verbatim))
+            assertEquals(listOf("hello", envelope), seen[0])
+            assertEquals(listOf("hello", envelope, envelope), seen[1])
+            assertTrue(seen[1].last().endsWith(verbatim))
             assertEquals(1, folded)
-            verify(atLeast = 1) { engine.submitSteer(session, "s1", verbatim) }
+            assertEquals(2, foldedAt)
+            verify(atLeast = 1) { engine.submitSteer(session = session, steerId = "s1", verbatim = verbatim) }
         }
 
     @Test
@@ -83,11 +88,11 @@ class CloudSteerActionTest {
             val host = host(onFolded = { folded += 1 })
 
             channelFlow {
-                with(actionLoop) { runActionLoop(engine, session, host, config()) }
+                with(actionLoop) { runActionLoop(engine = engine, session = session, host = host, config = config()) }
             }.toList()
 
             assertEquals(0, folded)
-            verify(atLeast = 1) { engine.submitSteer(session, "s1", verbatim) }
+            verify(atLeast = 1) { engine.submitSteer(session = session, steerId = "s1", verbatim = verbatim) }
         }
 
     @Test
@@ -127,12 +132,12 @@ class CloudSteerActionTest {
 
             val events =
                 channelFlow {
-                    with(actionLoop) { runActionLoop(engine, session, host, config()) }
+                    with(actionLoop) { runActionLoop(engine = engine, session = session, host = host, config = config()) }
                 }.toList()
 
             assertEquals(1, tools)
             assertEquals(0, folded)
-            verify(atLeast = 1) { engine.submitSteer(session, "s1", verbatim) }
+            verify(atLeast = 1) { engine.submitSteer(session = session, steerId = "s1", verbatim = verbatim) }
             assertEquals(1, events.filterIsInstance<AgentLoopEvent.ToolCallsStarted>().size)
             assertEquals(AgentLoopEvent.Finished, events.last())
         }

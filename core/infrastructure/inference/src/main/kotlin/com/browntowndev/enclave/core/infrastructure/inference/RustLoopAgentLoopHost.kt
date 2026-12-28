@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
+import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
 import com.browntowndev.enclave.application.usecase.chat.ToolSessionActivationRegistry
@@ -30,7 +31,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * owned by the service and is passed in, and context sidecars remain
  * built by the service because they mutate its offline-session flag.
  */
-// ENC-943 (LongParameterList, 16 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+// ENC-943 (LongParameterList, 17 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
 internal class RustLoopAgentLoopHost(
     private val inner: RustCompatibleInferenceService,
@@ -49,7 +50,6 @@ internal class RustLoopAgentLoopHost(
     private val buildContextSidecars: suspend (contextReferenceIds: List<String>) -> String?,
     private val onProviderTranscript: (List<ChatMessage>) -> Unit,
     private val sendEvent: suspend (InferenceEvent) -> Unit,
-    private val steerAtModelBoundary: Boolean = false,
     private val cloudTurnSteerFeed: CloudTurnSteerFeed? = null,
 ) : AgentLoopHostCallbacks {
     override suspend fun completeModelTurn(
@@ -128,15 +128,19 @@ internal class RustLoopAgentLoopHost(
     }
 
     override suspend fun pendingCloudSteer(): CloudSteerSubmit? {
-        if (!steerAtModelBoundary) return null
-        val chatId = options.chatId ?: return null
-        return cloudTurnSteerFeed?.peek(chatId)
+        val key = turnKey() ?: return null
+        return cloudTurnSteerFeed?.peek(key)
     }
 
     override suspend fun onCloudSteerFolded(steerId: String) {
-        if (!steerAtModelBoundary) return
-        val chatId = options.chatId ?: return
-        cloudTurnSteerFeed?.consumeFolded(chatId, steerId)
+        val key = turnKey() ?: return
+        cloudTurnSteerFeed?.consumeFolded(key, steerId)
+    }
+
+    private fun turnKey(): ActiveChatTurnKey? {
+        val chatId = options.chatId ?: return null
+        val assistantMessageId = options.assistantMessageId ?: return null
+        return ActiveChatTurnKey(chatId, assistantMessageId)
     }
 
     override suspend fun summarize(request: AgentSummaryRequest): AgentSummaryResult {

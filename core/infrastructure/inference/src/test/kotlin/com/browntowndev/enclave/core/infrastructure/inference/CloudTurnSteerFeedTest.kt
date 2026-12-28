@@ -34,6 +34,7 @@ import org.junit.jupiter.api.Test
 class CloudTurnSteerFeedTest {
     private val chatId = ChatId("chat")
     private val assistantMessageId = MessageId("assistant")
+    private val key = ActiveChatTurnKey(chatId, assistantMessageId)
     private val verbatim = "line one\nplease keep this"
 
     @Test
@@ -43,14 +44,14 @@ class CloudTurnSteerFeedTest {
             val submitted = harness.session.submitSteer(verbatim) as SteerSubmitResult.Accepted
             val feed = CloudTurnSteerFeed(harness.registry)
 
-            val peeked = feed.peek(chatId)
+            val peeked = feed.peek(key)
             assertEquals(submitted.row.id.value, peeked?.id)
             assertEquals(verbatim, peeked?.verbatim)
 
-            feed.consumeFolded(chatId, "someone-else")
+            feed.consumeFolded(key, "someone-else")
             assertEquals(SteerPhase.PENDING, harness.session.pendingSteer()?.phase)
 
-            feed.consumeFolded(chatId, submitted.row.id.value)
+            feed.consumeFolded(key, submitted.row.id.value)
             val facing = harness.session.sessionSteerMessages().single()
             assertEquals(Role.USER, facing.role)
             assertEquals(SteeringEnvelope.modelFacing(verbatim), facing.content)
@@ -58,7 +59,7 @@ class CloudTurnSteerFeedTest {
             assertTrue(facing.content.endsWith(verbatim))
             assertNull(harness.session.pendingSteer())
 
-            feed.consumeFolded(chatId, submitted.row.id.value)
+            feed.consumeFolded(key, submitted.row.id.value)
             assertEquals(1, harness.session.sessionSteerMessages().size)
         }
 
@@ -68,7 +69,7 @@ class CloudTurnSteerFeedTest {
             val harness = harness()
             harness.session.submitSteer(verbatim)
             val feed = CloudTurnSteerFeed(harness.registry)
-            assertEquals(verbatim, feed.peek(chatId)?.verbatim)
+            assertEquals(verbatim, feed.peek(key)?.verbatim)
 
             harness.session.cancel()
 
@@ -76,7 +77,7 @@ class CloudTurnSteerFeedTest {
             assertEquals(1, saved.size)
             assertEquals(verbatim, saved.single().content.text)
             assertFalse(saved.single().content.text.contains(SteeringEnvelope.MARKER))
-            assertNull(feed.peek(chatId))
+            assertNull(feed.peek(key))
         }
 
     private suspend fun harness(): Harness {

@@ -97,7 +97,6 @@ class RustLoopInferenceService(
     private val monotonicToolActivation: MonotonicToolActivationPort,
     private val outboundToolConfirmationPort: OutboundToolConfirmationPort,
     private val cacCodingGateWiring: CacCodingGateWiring,
-    private val steerAtModelBoundary: Boolean = false,
     private val turnSessionRegistry: TurnSessionRegistry? = null,
 ) : RustCompatibleInferenceService {
     override val baseUrl: String?
@@ -260,13 +259,7 @@ class RustLoopInferenceService(
             buildContextSidecars = { ids -> buildContextSidecars(ids) },
             onProviderTranscript = { latestProviderTranscript = it },
             sendEvent = { event -> scope.send(event) },
-            steerAtModelBoundary = steerAtModelBoundary,
-            cloudTurnSteerFeed =
-                if (steerAtModelBoundary) {
-                    turnSessionRegistry?.let(::CloudTurnSteerFeed)
-                } else {
-                    null
-                },
+            cloudTurnSteerFeed = turnSessionRegistry?.let(::CloudTurnSteerFeed),
         )
 
     private suspend fun handleRustLoopEvent(
