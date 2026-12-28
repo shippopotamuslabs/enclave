@@ -257,4 +257,154 @@ class ProfileBuilderViewModelTest {
             assertEquals(OperationErrorType.HTTP_5XX, request.errorType)
             assertEquals("profile_save_failed", request.devMessage)
         }
+
+    @Test
+    fun `non-zip file selection records one expected outcome with bounded reason (ENC-1185)`() =
+        runTest {
+            collectUiState(viewModel)
+
+            viewModel.onFilesSelected(listOf("file://export.txt"), listOf("export.txt"))
+            advanceUntilIdle()
+
+            assertEquals(
+                "Only .zip export files are supported. Unsupported: export.txt",
+                viewModel.uiState.value.errorMessage,
+            )
+            val request = errorHandler.handledRequests.single()
+            assertEquals("profile.files.select", request.operationName)
+            assertEquals(FailureClassification.EXPECTED, request.classification)
+            assertEquals(OperationErrorType.VALIDATION_FAILED, request.errorType)
+            assertEquals("profile_files_non_zip_rejected", request.devMessage)
+        }
+
+    @Test
+    fun `progress error records one expected outcome (ENC-1185)`() =
+        runTest {
+            collectUiState(viewModel)
+            viewModel.onModelSelected("config-abc")
+            viewModel.startAnalysis()
+            advanceUntilIdle()
+
+            progressFlow.value =
+                ProfileAnalysisProgress(
+                    currentPass = 1,
+                    totalPasses = 4,
+                    isRunning = false,
+                    isComplete = false,
+                    error = "pass failed",
+                )
+            advanceUntilIdle()
+
+            assertEquals("pass failed", viewModel.uiState.value.analysisError)
+            val request = errorHandler.handledRequests.single()
+            assertEquals("profile.analysis.progress", request.operationName)
+            assertEquals(FailureClassification.EXPECTED, request.classification)
+            assertEquals(OperationErrorType.HTTP_5XX, request.errorType)
+            assertEquals("profile_analysis_progress_failed", request.devMessage)
+        }
+
+    @Test
+    fun `complete without profile records one expected outcome (ENC-1185)`() =
+        runTest {
+            collectUiState(viewModel)
+            viewModel.onModelSelected("config-abc")
+            viewModel.startAnalysis()
+            advanceUntilIdle()
+
+            progressFlow.value =
+                ProfileAnalysisProgress(
+                    currentPass = 4,
+                    totalPasses = 4,
+                    isRunning = false,
+                    isComplete = true,
+                    error = null,
+                )
+            advanceUntilIdle()
+
+            assertEquals(
+                "Analysis completed but no profile was generated. Please try again.",
+                viewModel.uiState.value.analysisError,
+            )
+            val request = errorHandler.handledRequests.single()
+            assertEquals("profile.analysis.complete", request.operationName)
+            assertEquals(FailureClassification.EXPECTED, request.classification)
+            assertEquals(OperationErrorType.HTTP_5XX, request.errorType)
+            assertEquals("profile_analysis_no_profile", request.devMessage)
+        }
+
+    @Test
+    fun `progress error with completion records exactly one surface outcome (ENC-1185)`() =
+        runTest {
+            collectUiState(viewModel)
+            viewModel.onModelSelected("config-abc")
+            viewModel.startAnalysis()
+            advanceUntilIdle()
+
+            progressFlow.value =
+                ProfileAnalysisProgress(
+                    currentPass = 4,
+                    totalPasses = 4,
+                    isRunning = false,
+                    isComplete = true,
+                    error = "pass failed",
+                )
+            advanceUntilIdle()
+
+            val request = errorHandler.handledRequests.single()
+            assertEquals("profile.analysis.progress", request.operationName)
+            assertEquals("profile_analysis_progress_failed", request.devMessage)
+        }
+
+    @Test
+    fun `progress error records once per attempt across restart (ENC-1185)`() =
+        runTest {
+            collectUiState(viewModel)
+            viewModel.onModelSelected("config-abc")
+            viewModel.startAnalysis()
+            advanceUntilIdle()
+
+            progressFlow.value =
+                ProfileAnalysisProgress(
+                    currentPass = 1,
+                    totalPasses = 4,
+                    isRunning = false,
+                    isComplete = false,
+                    error = "pass failed",
+                )
+            advanceUntilIdle()
+            assertEquals(1, errorHandler.handledRequests.count { it.operationName == "profile.analysis.progress" })
+
+            // A repeated emission within the same attempt records nothing more.
+            progressFlow.value =
+                ProfileAnalysisProgress(
+                    currentPass = 2,
+                    totalPasses = 4,
+                    isRunning = false,
+                    isComplete = false,
+                    error = "pass failed",
+                )
+            advanceUntilIdle()
+            assertEquals(1, errorHandler.handledRequests.count { it.operationName == "profile.analysis.progress" })
+
+            // Restart: the new attempt records its own progress outcome even
+            // though the stale error string is still on screen.
+            viewModel.startAnalysis()
+            advanceUntilIdle()
+
+            progressFlow.value =
+                ProfileAnalysisProgress(
+                    currentPass = 1,
+                    totalPasses = 4,
+                    isRunning = false,
+                    isComplete = false,
+                    error = "pass failed again",
+                )
+            advanceUntilIdle()
+
+            assertEquals("pass failed again", viewModel.uiState.value.analysisError)
+            assertEquals(
+                2,
+                errorHandler.handledRequests.count { it.operationName == "profile.analysis.progress" },
+            )
+        }
 }
