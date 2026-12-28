@@ -110,12 +110,12 @@ class InferenceOrchestratorNavigationDetachTest {
             advanceUntilIdle()
             generationStarted.await()
 
-            assertEquals(1, cancelInferenceUseCase.callCount)
+            assertEquals(0, cancelInferenceUseCase.callCount)
 
             orchestrator.detachOnViewModelCleared()
             advanceUntilIdle()
 
-            assertEquals(1, cancelInferenceUseCase.callCount)
+            assertEquals(0, cancelInferenceUseCase.callCount)
             assertFalse(
                 generationCancelled.isCompleted,
                 "Inference must survive ChatViewModel clear / navigation detach",

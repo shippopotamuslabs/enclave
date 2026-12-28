@@ -300,7 +300,7 @@ class InferenceOrchestratorSendTest {
     }
 
     @Test
-    @DisplayName("DOPG-O-07 — rapid double-send only launches one inference")
+    @DisplayName("DOPG-O-07 — rapid double-send keeps the in-flight inference")
     fun dopgO07_rapidDoubleSendLaunchesSingleInference() =
         runTest(testDispatcher) {
             val gateStarted = CompletableDeferred<Unit>()
@@ -342,6 +342,24 @@ class InferenceOrchestratorSendTest {
             advanceUntilIdle()
 
             val generation = chatUseCases.generateChatResponseUseCase.calls.single()
-            assertEquals("second", generation.prompt)
+            assertEquals("first", generation.prompt)
         }
+
+    @Test
+    fun `new chat during a joined startup cancels every send`() = runTest(testDispatcher) {
+        val gate = CompletableDeferred<Unit>()
+        chatUseCases.submitPromptUseCase.behavior = {
+            gate.await()
+            UserPromptResult(userMessageId = MessageId("user-stop"), chatId = ChatId("chat-stop"), userMessageCreatedAtMillis = 1L)
+        }
+        listOf("first", "second").forEach { text ->
+            launch { orchestrator.sendMessage(this, text, ChatResponseMode.Default, emptyList(), emptyList(), null) {} }
+            runCurrent()
+        }
+        orchestrator.createNewChat()
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(0, chatUseCases.generateChatResponseUseCase.calls.size)
+        assertNull(orchestrator.currentChatId.value)
+    }
 }
