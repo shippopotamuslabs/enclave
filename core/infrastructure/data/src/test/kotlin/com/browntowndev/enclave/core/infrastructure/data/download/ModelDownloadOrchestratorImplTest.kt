@@ -6,6 +6,7 @@ import androidx.work.Configuration
 import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.browntowndev.enclave.application.port.download.DownloadSpeedTrackerPort
+import com.browntowndev.enclave.application.usecase.download.InitializeFileProgressUseCase
 import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
 import com.browntowndev.enclave.core.testing.FakeDeviceEnvironmentPort
@@ -147,17 +148,21 @@ class ModelDownloadOrchestratorImplTest {
         workScheduler = FakeDownloadWorkScheduler(context, WorkManager.getInstance(context))
         orchestrator =
             ModelDownloadOrchestratorImpl(
-                sessionManager = sessionManager,
-                deviceEnvironmentRepository = deviceEnvironment,
-                workScheduler = workScheduler,
-                logger = logger,
-                speedTracker = speedTracker,
-                emitter =
-                    SyncExpectedFailureEmitter(
-                        emitOperationOutcomeUseCase = EmitOperationOutcomeUseCase(telemetryEventPort),
+                deps =
+                    ModelDownloadOrchestratorDeps(
+                        sessionManager = sessionManager,
+                        deviceEnvironmentRepository = deviceEnvironment,
+                        initializeFileProgress = InitializeFileProgressUseCase(),
+                        workScheduler = workScheduler,
                         logger = logger,
-                        clock = SystemClock(),
-                        scope = emitterScope,
+                        speedTracker = speedTracker,
+                        emitter =
+                            SyncExpectedFailureEmitter(
+                                emitOperationOutcomeUseCase = EmitOperationOutcomeUseCase(telemetryEventPort),
+                                logger = logger,
+                                clock = SystemClock(),
+                                scope = emitterScope,
+                            ),
                     ),
             )
     }

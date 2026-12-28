@@ -20,20 +20,38 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/**
+ * Injected dependencies for [ModelDownloadOrchestratorImpl] (ENC-1187):
+ * bundles the constructor graph behind one `@Inject` holder so the
+ * orchestrator keeps a single-parameter constructor within Detekt's
+ * LongParameterList limit once [InitializeFileProgressUseCase] is
+ * restored as an injected use case. Hilt provides this holder like any
+ * other `@Inject` class; tests construct it directly with fakes.
+ */
+@Singleton
+internal class ModelDownloadOrchestratorDeps
+    @Inject
+    constructor(
+        val sessionManager: DownloadSessionManager,
+        val deviceEnvironmentRepository: DeviceEnvironmentPort,
+        val initializeFileProgress: InitializeFileProgressUseCase,
+        val workScheduler: DownloadWorkScheduler,
+        val logger: LoggingPort,
+        val speedTracker: DownloadSpeedTrackerPort,
+        val emitter: SyncExpectedFailureEmitter,
+    )
+
 @Singleton
 class ModelDownloadOrchestratorImpl
     @Inject
     constructor(
-        private val sessionManager: DownloadSessionManager,
-        private val deviceEnvironmentRepository: DeviceEnvironmentPort,
-        private val workScheduler: DownloadWorkScheduler,
-        private val logger: LoggingPort,
-        override val speedTracker: DownloadSpeedTrackerPort,
-        private val emitter: SyncExpectedFailureEmitter,
+        private val deps: ModelDownloadOrchestratorDeps,
     ) : ModelDownloadOrchestratorPort {
         companion object {
             private const val TRACE_THROTTLE_MS = 5000L
         }
+
+        override val speedTracker: DownloadSpeedTrackerPort = deps.speedTracker
 
         private val _snackbarMessages = Channel<String>(Channel.BUFFERED)
         override val snackbarMessages = _snackbarMessages.receiveAsFlow()
@@ -43,17 +61,12 @@ class ModelDownloadOrchestratorImpl
 
         private val stateManager = DownloadStateManager(_downloadState)
 
-        // Stateless use case (no-arg @Inject constructor): constructed
-        // internally like the delegate/state manager above, keeping the
-        // DI surface to stateful ports and collaborators (ENC-1187).
-        private val initializeFileProgress = InitializeFileProgressUseCase()
-
         private val delegate =
             ModelDownloadOrchestratorImplDelegate(
-                logger = logger,
-                workScheduler = workScheduler,
+                logger = deps.logger,
+                workScheduler = deps.workScheduler,
                 stateManager = stateManager,
-                emitter = emitter,
+                emitter = deps.emitter,
             )
 
         private var lastTraceTimeMs = 0L
@@ -63,33 +76,6 @@ class ModelDownloadOrchestratorImpl
 
         private var requestedWifiOnly: Boolean = true
 
-        // Binds the orchestrator tag + operation name once (ENC-1187) so
-        // call sites pass only the error type and bounded message. The
-        // async wrapper serves the non-suspend directory-error surface.
-        private suspend fun emitExpectedFailure(
-            errorType: OperationErrorType,
-            boundedMessage: String,
-        ) {
-            emitter.emitExpectedFailure(
-                tag = MODEL_DOWNLOAD_ORCHESTRATOR_TAG,
-                operationName = OPERATION_NAME,
-                errorType = errorType,
-                boundedMessage = boundedMessage,
-            )
-        }
-
-        private fun emitExpectedFailureAsync(
-            errorType: OperationErrorType,
-            boundedMessage: String,
-        ) {
-            emitter.emitExpectedFailureAsync(
-                tag = MODEL_DOWNLOAD_ORCHESTRATOR_TAG,
-                operationName = OPERATION_NAME,
-                errorType = errorType,
-                boundedMessage = boundedMessage,
-            )
-        }
-
         /**
          * Initialize the orchestrator with a pre-computed result from startup model check.
          * This avoids duplicate scanning when called from InitializeModelsUseCase.
@@ -97,8 +83,8 @@ class ModelDownloadOrchestratorImpl
         override fun initializeWithStartupResult(result: DownloadModelsResult) {
             // Drop failed/succeeded chains from a previous session so the download screen does not
             // inherit a stale finalize error (e.g. QNN zip missing) before a new session starts.
-            workScheduler.cancel()
-            sessionManager.clearSession()
+            deps.workScheduler.cancel()
+            deps.sessionManager.clearSession()
             stateManager.updateState {
                 copy(
                     status = DownloadStatus.CHECKING,
@@ -114,7 +100,7 @@ class ModelDownloadOrchestratorImpl
             startupModelsResult = result
 
             val modelsCount = result.modelsToDownload.size
-            logger.info(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, "Orchestrator initialized from startup result ($modelsCount models to download)")
+            deps.logger.info(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, "Orchestrator initialized from startup result ($modelsCount models to download)")
 
             val scan = result.scanResult
 
@@ -125,7 +111,7 @@ class ModelDownloadOrchestratorImpl
                 // Non-suspend surface (ENC-1187): emission rides the
                 // emitter's application scope. No work enqueues on this
                 // path, so no worker outcome can fire for this failure.
-                emitExpectedFailureAsync(
+                delegate.emitExpectedFailureAsync(
                     errorType = OperationErrorType.INSUFFICIENT_STORAGE,
                     boundedMessage = "models_directory_create_failed",
                 )
@@ -135,7 +121,7 @@ class ModelDownloadOrchestratorImpl
             if (result.modelsToDownload.isEmpty()) {
                 stateManager.updateStatus(DownloadStatus.READY)
             } else {
-                val initResult = initializeFileProgress(scan, result.allModels, _downloadState.value.currentDownloads, result.utilityAssets)
+                val initResult = deps.initializeFileProgress(scan, result.allModels, _downloadState.value.currentDownloads, result.utilityAssets)
                 stateManager.applyProgressInit(initResult)
                 stateManager.updateStatus(DownloadStatus.IDLE)
             }
@@ -162,14 +148,14 @@ class ModelDownloadOrchestratorImpl
             // Without this, API onboarding would re-enqueue suppressed local LLMs on resume.
             startupModelsResult = modelsResult
 
-            val sessionId = sessionManager.createNewSession()
-            logger.debug(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, "Starting download session with pre-computed result: $sessionId")
+            val sessionId = deps.sessionManager.createNewSession()
+            deps.logger.debug(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, "Starting download session with pre-computed result: $sessionId")
 
             val modelsToDownload = modelsResult.modelsToDownload
             val scan = modelsResult.scanResult
 
             if (modelsToDownload.isEmpty()) {
-                logger.info(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, "No models to download - returning READY")
+                deps.logger.info(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, "No models to download - returning READY")
                 stateManager.updateStatus(DownloadStatus.READY)
                 return true
             }
@@ -178,11 +164,11 @@ class ModelDownloadOrchestratorImpl
             // WiFi gating is handled by WorkManager's UNMETERED constraint, not a pre-check.
             // The pre-check caused a race condition where ConnectivityManager hadn't
             // updated WiFi state during app startup, blocking downloads that should start.
-            if (!deviceEnvironmentRepository.hasRequiredStorage()) {
+            if (!deps.deviceEnvironmentRepository.hasRequiredStorage()) {
                 val errorMsg = ModelConfig.INSUFFICIENT_STORAGE_MESSAGE
-                logger.info(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, "Validation failed - $errorMsg")
+                deps.logger.info(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, "Validation failed - $errorMsg")
                 val initResult =
-                    initializeFileProgress(
+                    deps.initializeFileProgress(
                         scan,
                         modelsResult.allModels,
                         _downloadState.value.currentDownloads,
@@ -190,7 +176,7 @@ class ModelDownloadOrchestratorImpl
                     )
                 stateManager.applyProgressInit(initResult)
                 stateManager.updateState { copy(status = DownloadStatus.ERROR, errorMessage = errorMsg) }
-                emitExpectedFailure(
+                delegate.emitExpectedFailure(
                     errorType = OperationErrorType.INSUFFICIENT_STORAGE,
                     boundedMessage = "insufficient_storage",
                 )
@@ -198,11 +184,11 @@ class ModelDownloadOrchestratorImpl
             }
 
             requestedWifiOnly = wifiOnly
-            logger.info(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, "Starting downloads for ${modelsToDownload.size} models (wifiOnly=$wifiOnly)")
+            deps.logger.info(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, "Starting downloads for ${modelsToDownload.size} models (wifiOnly=$wifiOnly)")
             speedTracker.clearAll()
 
             val initResult =
-                initializeFileProgress(
+                deps.initializeFileProgress(
                     scan,
                     modelsResult.allModels,
                     _downloadState.value.currentDownloads,
@@ -228,10 +214,10 @@ class ModelDownloadOrchestratorImpl
             val shouldTrace = (now - lastTraceTimeMs) >= TRACE_THROTTLE_MS
 
             if (shouldTrace) {
-                logger.debug(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, "[TRACE] updateFromProgressUpdate: status=${update.status}")
+                deps.logger.debug(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, "[TRACE] updateFromProgressUpdate: status=${update.status}")
                 lastTraceTimeMs = now
                 update.currentDownloads?.forEach { dl ->
-                    logger.debug(
+                    deps.logger.debug(
                         MODEL_DOWNLOAD_ORCHESTRATOR_TAG,
                         "[TRACE] File: ${dl.filename}, bytes=${dl.bytesDownloaded}/${dl.totalBytes}, status=${dl.status}",
                     )
@@ -239,26 +225,26 @@ class ModelDownloadOrchestratorImpl
             }
 
             if (update.clearSession) {
-                sessionManager.clearSession()
+                deps.sessionManager.clearSession()
             }
             stateManager.applyProgressUpdate(update)
         }
 
         override fun pauseDownloads() {
-            logger.info(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, "Pausing downloads")
-            workScheduler.cancel()
+            deps.logger.info(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, "Pausing downloads")
+            deps.workScheduler.cancel()
             stateManager.updateStatus(DownloadStatus.PAUSED)
         }
 
         override suspend fun resumeDownloads() {
-            logger.info(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, "Resuming downloads (wifiOnly=$requestedWifiOnly)")
+            deps.logger.info(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, "Resuming downloads (wifiOnly=$requestedWifiOnly)")
             startDownloads(wifiOnly = requestedWifiOnly)
         }
 
         override suspend fun cancelDownloads() {
-            logger.info(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, "Cancelling downloads and cleaning up")
-            workScheduler.cancel()
-            workScheduler.cleanupTempFiles()
+            deps.logger.info(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, "Cancelling downloads and cleaning up")
+            deps.workScheduler.cancel()
+            deps.workScheduler.cleanupTempFiles()
             speedTracker.clearAll()
             stateManager.updateState {
                 copy(
@@ -274,11 +260,11 @@ class ModelDownloadOrchestratorImpl
             // If startupModelsResult is null (edge case), set error and return
             // This can happen if the download screen was opened without proper initialization
             if (startupModelsResult == null) {
-                logger.warning(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, "retryFailed called but startupModelsResult is null - setting error state")
+                deps.logger.warning(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, "retryFailed called but startupModelsResult is null - setting error state")
                 stateManager.updateState {
                     copy(status = DownloadStatus.ERROR, errorMessage = "Download state lost. Please restart the app.")
                 }
-                emitExpectedFailure(
+                delegate.emitExpectedFailure(
                     errorType = OperationErrorType.RESOURCE_NOT_FOUND,
                     boundedMessage = "download_state_lost",
                 )
@@ -292,14 +278,14 @@ class ModelDownloadOrchestratorImpl
             stateManager.updateState { copy(waitingForUnmeteredNetwork = false) }
             // If startupModelsResult is null (edge case), set error and return
             if (startupModelsResult == null) {
-                logger.warning(
+                deps.logger.warning(
                     MODEL_DOWNLOAD_ORCHESTRATOR_TAG,
                     "downloadOnMobileData called but startupModelsResult is null - setting error state",
                 )
                 stateManager.updateState {
                     copy(status = DownloadStatus.ERROR, errorMessage = "Download state lost. Please restart the app.")
                 }
-                emitExpectedFailure(
+                delegate.emitExpectedFailure(
                     errorType = OperationErrorType.RESOURCE_NOT_FOUND,
                     boundedMessage = "download_state_lost",
                 )

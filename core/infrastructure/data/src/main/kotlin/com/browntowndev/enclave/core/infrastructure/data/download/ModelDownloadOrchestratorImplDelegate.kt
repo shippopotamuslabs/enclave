@@ -119,12 +119,27 @@ internal class ModelDownloadOrchestratorImplDelegate(
         }
 
     // Binds the orchestrator tag + operation name once (ENC-1187) so
-    // call sites pass only the error type and bounded message.
-    private suspend fun emitExpectedFailure(
+    // call sites pass only the error type and bounded message. The
+    // async entry serves the orchestrator's non-suspend directory-error
+    // surface; bindings live here, not on the orchestrator, to keep its
+    // function count within Detekt's TooManyFunctions limit.
+    internal suspend fun emitExpectedFailure(
         errorType: OperationErrorType,
         boundedMessage: String,
     ) {
         emitter.emitExpectedFailure(
+            tag = MODEL_DOWNLOAD_ORCHESTRATOR_TAG,
+            operationName = OPERATION_NAME,
+            errorType = errorType,
+            boundedMessage = boundedMessage,
+        )
+    }
+
+    internal fun emitExpectedFailureAsync(
+        errorType: OperationErrorType,
+        boundedMessage: String,
+    ) {
+        emitter.emitExpectedFailureAsync(
             tag = MODEL_DOWNLOAD_ORCHESTRATOR_TAG,
             operationName = OPERATION_NAME,
             errorType = errorType,
