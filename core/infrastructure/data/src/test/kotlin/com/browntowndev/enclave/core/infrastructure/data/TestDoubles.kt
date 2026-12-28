@@ -723,8 +723,13 @@ class FakeMessageInferenceTelemetryDao : MessageInferenceTelemetryDao() {
     }
 }
 
-class FakeSteerSegmentDao : SteerSegmentDao {
-    override suspend fun activeSteers(): List<MessageTranscriptSegmentEntity> = emptyList()
+class FakeSteerSegmentDao(
+    private val segments: FakeMessageTranscriptSegmentDao,
+) : SteerSegmentDao {
+    override suspend fun activeSteers(): List<MessageTranscriptSegmentEntity> =
+        segments.segmentsById.values.filter { segment ->
+            !segment.deleted && segment.kind == MessageTranscriptKindEntity.USER_STEER
+        }
 }
 
 class FakeMessageTranscriptSegmentDao : MessageTranscriptSegmentDao() {
@@ -749,7 +754,11 @@ class FakeMessageTranscriptSegmentDao : MessageTranscriptSegmentDao() {
     override fun observeSegmentsForChat(chatId: ChatId): Flow<List<MessageTranscriptSegmentEntity>> =
         segmentsFlow.map { segments ->
             segments
-                .filter { !it.deleted && chatIdsByMessageId[it.messageId] == chatId }
+                .filter {
+                    !it.deleted &&
+                        it.kind != MessageTranscriptKindEntity.USER_STEER &&
+                        chatIdsByMessageId[it.messageId] == chatId
+                }
                 .sortedWith(compareBy<MessageTranscriptSegmentEntity> { it.messageId.value }.thenBy { it.ordinal })
         }
 
@@ -3087,6 +3096,7 @@ class FakeEnclaveDatabase : EnclaveDatabase() {
     private val fakeStudioAlbumDao = FakeStudioAlbumDao()
     private val fakeMessageFileDao = FakeMessageFileDao()
     private val fakeMessageTranscriptSegmentDao = FakeMessageTranscriptSegmentDao()
+    private val fakeSteerSegmentDao = FakeSteerSegmentDao(fakeMessageTranscriptSegmentDao)
     private val fakeCleanupDao = FakeCleanupDao()
     private val fakeDocumentDao = FakeDocumentDao()
     private val fakeUtilityModelsDao = FakeUtilityModelsDao()
@@ -3141,7 +3151,7 @@ class FakeEnclaveDatabase : EnclaveDatabase() {
 
     override fun messageTranscriptSegmentDao(): MessageTranscriptSegmentDao = fakeMessageTranscriptSegmentDao
 
-    override fun steerSegmentDao(): SteerSegmentDao = FakeSteerSegmentDao()
+    override fun steerSegmentDao(): SteerSegmentDao = fakeSteerSegmentDao
 
     override fun cleanupDao(): CleanupDao = fakeCleanupDao
 

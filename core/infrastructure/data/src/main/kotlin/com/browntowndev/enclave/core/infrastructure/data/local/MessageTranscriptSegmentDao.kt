@@ -16,7 +16,7 @@ abstract class MessageTranscriptSegmentDao {
         """
         SELECT s.* FROM message_transcript_segment s
         INNER JOIN message m ON m.id = s.message_id
-        WHERE m.chat_id = :chatId AND m.deleted = 0 AND s.deleted = 0
+        WHERE m.chat_id = :chatId AND m.deleted = 0 AND s.deleted = 0 AND s.kind != 'USER_STEER'
         ORDER BY s.message_id ASC, s.ordinal ASC
         """,
     )

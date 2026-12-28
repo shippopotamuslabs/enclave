@@ -60,10 +60,6 @@ object MessageTranscriptKindEntity {
     const val ASSISTANT_TEXT = "ASSISTANT_TEXT"
     const val TOOL_CALLS = "TOOL_CALLS"
 
-    /**
-     * Mid-turn steering row (ENC-1206). Not an assistant transcript kind.
-     * The transcript mapper skips unknown kinds, and segment replace does
-     * not delete this one.
-     */
+    /** Not assistant transcript text. Segment replace must not delete this kind. */
     const val USER_STEER = "USER_STEER"
 }

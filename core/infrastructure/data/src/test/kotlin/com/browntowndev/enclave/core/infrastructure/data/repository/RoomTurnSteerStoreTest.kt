@@ -16,6 +16,10 @@ import com.browntowndev.enclave.domain.model.chat.SteerId
 import com.browntowndev.enclave.domain.model.chat.SteerPhase
 import com.browntowndev.enclave.domain.model.chat.SteerRow
 import com.browntowndev.enclave.domain.model.chat.SteerRowText
+import com.browntowndev.enclave.core.infrastructure.data.security.PrefixLocalDataEncryptionService
+import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
+import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
+import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveRoomReadRepair
 import com.browntowndev.enclave.domain.model.chat.SteeringEnvelope
 import com.browntowndev.enclave.domain.util.SystemClock
 import java.util.Date
@@ -30,15 +34,11 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.robolectric.junit.jupiter.RobolectricExtension
 
-/**
- * Steering rows persist in the existing segment table (ENC-1206). No schema
- * version bump: kind USER_STEER is skipped by the transcript mapper, and
- * assistant segment replace does not delete it.
- */
 @ExtendWith(RobolectricExtension::class)
 class RoomTurnSteerStoreTest {
     private val chatId = ChatId("chat-steer")
     private val assistantMessageId = MessageId("assistant")
+    private val healer: SensitivePersistenceSelfHealer = testSensitiveSelfHealer(PrefixLocalDataEncryptionService())
     private lateinit var database: EnclaveDatabase
     private lateinit var store: RoomTurnSteerStore
 
@@ -50,6 +50,7 @@ class RoomTurnSteerStoreTest {
                 segments = database.messageTranscriptSegmentDao(),
                 steers = database.steerSegmentDao(),
                 clock = SystemClock(),
+                healer = healer,
             )
     }
 
@@ -73,7 +74,13 @@ class RoomTurnSteerStoreTest {
             assertEquals(SteerRowText.UNPLACED_ORDINAL, loaded?.ordinal)
             val entity = database.messageTranscriptSegmentDao().getById(row.id.value)
             assertEquals(MessageTranscriptKindEntity.USER_STEER, entity?.kind)
-            assertNull(entity?.toDomain())
+            assertTrue(entity!!.text.startsWith("PCENC:v1:aes-gcm:"))
+            assertFalse(entity.text.contains(verbatim))
+            assertNull(entity.toDomain())
+            val repairs = mutableListOf<SensitiveRoomReadRepair>()
+            SensitiveEntityFieldEncryptors.decrypt(entity, healer, repairs)
+            assertTrue(repairs.isEmpty())
+            assertEquals(verbatim, store.load(row.id)?.verbatim)
         }
 
     @Test

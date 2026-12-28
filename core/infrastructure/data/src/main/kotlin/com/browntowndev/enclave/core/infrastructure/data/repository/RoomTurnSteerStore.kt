@@ -5,22 +5,20 @@ import com.browntowndev.enclave.core.infrastructure.data.local.MessageTranscript
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageTranscriptSegmentDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageTranscriptSegmentEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.SteerSegmentDao
+import com.browntowndev.enclave.core.infrastructure.data.mapper.message.SteerRowCodec
+import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
+import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.SteerId
 import com.browntowndev.enclave.domain.model.chat.SteerPhase
 import com.browntowndev.enclave.domain.model.chat.SteerRow
-import com.browntowndev.enclave.domain.model.chat.SteerRowText
 import com.browntowndev.enclave.domain.util.Clock
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/**
- * Steering rows live in [message_transcript_segment] as kind USER_STEER.
- * The row id is the steer id. Assistant segment replace does not delete
- * this kind. Unknown kinds are omitted from the assistant transcript.
- */
+/** Persists one steer row per assistant message in the transcript table. */
 @Singleton
 class RoomTurnSteerStore
     @Inject
@@ -28,6 +26,7 @@ class RoomTurnSteerStore
         private val segments: MessageTranscriptSegmentDao,
         private val steers: SteerSegmentDao,
         private val clock: Clock,
+        private val healer: SensitivePersistenceSelfHealer,
     ) : TurnSteerPort {
         private val mutex = Mutex()
 
@@ -35,10 +34,10 @@ class RoomTurnSteerStore
             mutex.withLock {
                 val occupied =
                     steers.activeSteers().any { entity ->
-                        entity.messageId == row.assistantMessageId && entity.toSteerRow()?.phase == SteerPhase.PENDING
+                        entity.messageId == row.assistantMessageId && entity.toSteerRow(healer)?.phase == SteerPhase.PENDING
                     }
                 if (occupied) return false
-                segments.upsert(row.toEntity(clock.currentTimeMillis()))
+                segments.upsert(row.toEntity(now = clock.currentTimeMillis(), healer = healer))
                 true
             }
 
@@ -47,40 +46,56 @@ class RoomTurnSteerStore
             from: SteerPhase,
         ): Boolean =
             mutex.withLock {
-                val current = segments.getById(row.id.value)?.toSteerRow() ?: return false
+                val current = segments.getById(row.id.value)?.toSteerRow(healer) ?: return false
                 if (current.phase != from) return false
-                segments.upsert(row.toEntity(clock.currentTimeMillis(), deleted = row.phase == SteerPhase.RETRACTED))
+                segments.upsert(
+                    row.toEntity(
+                        now = clock.currentTimeMillis(),
+                        healer = healer,
+                        deleted = row.phase == SteerPhase.RETRACTED,
+                    ),
+                )
                 true
             }
 
-        override suspend fun load(id: SteerId): SteerRow? = segments.getById(id.value)?.toSteerRow()
+        override suspend fun load(id: SteerId): SteerRow? = segments.getById(id.value)?.toSteerRow(healer)
 
         override suspend fun pending(): List<SteerRow> =
             mutex.withLock {
                 steers.activeSteers().mapNotNull { entity ->
-                    entity.toSteerRow()?.takeIf { it.phase == SteerPhase.PENDING }
+                    entity.toSteerRow(healer)?.takeIf { it.phase == SteerPhase.PENDING }
                 }
             }
     }
 
 private fun SteerRow.toEntity(
     now: Long,
+    healer: SensitivePersistenceSelfHealer,
     deleted: Boolean = false,
-): MessageTranscriptSegmentEntity =
-    MessageTranscriptSegmentEntity(
-        id = id.value,
-        messageId = assistantMessageId,
-        ordinal = ordinal,
-        kind = MessageTranscriptKindEntity.USER_STEER,
-        text = SteerRowText.encode(phase, chatId.value, verbatim),
-        pendingSync = 1,
-        updatedAt = now,
-        deleted = deleted,
-    )
+): MessageTranscriptSegmentEntity {
+    val plain =
+        MessageTranscriptSegmentEntity(
+            id = id.value,
+            messageId = assistantMessageId,
+            ordinal = ordinal,
+            kind = MessageTranscriptKindEntity.USER_STEER,
+            text =
+                SteerRowCodec.encode(
+                    phase = phase,
+                    chatId = chatId.value,
+                    verbatim = verbatim,
+                ),
+            pendingSync = 1,
+            updatedAt = now,
+            deleted = deleted,
+        )
+    return SensitiveEntityFieldEncryptors.encrypt(plain, healer)
+}
 
-private fun MessageTranscriptSegmentEntity.toSteerRow(): SteerRow? {
+private fun MessageTranscriptSegmentEntity.toSteerRow(healer: SensitivePersistenceSelfHealer): SteerRow? {
     if (kind != MessageTranscriptKindEntity.USER_STEER) return null
-    val decoded = SteerRowText.decode(text) ?: return null
+    val plain = SensitiveEntityFieldEncryptors.decrypt(this, healer)
+    val decoded = SteerRowCodec.decode(plain.text) ?: return null
     val (phase, chatId, verbatim) = decoded
     return SteerRow(
         id = SteerId(id),
