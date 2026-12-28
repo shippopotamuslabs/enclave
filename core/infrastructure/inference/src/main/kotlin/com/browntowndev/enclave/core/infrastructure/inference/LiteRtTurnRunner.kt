@@ -6,6 +6,7 @@ import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.application.port.inference.OnDeviceConversationPort
 import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
 import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase.SegmentKind
+import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTelemetrySupport
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTurnTiming
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.TokenCounts
@@ -39,6 +40,8 @@ internal class LiteRtTurnRunner(
     private val processThinkingTokens: ProcessThinkingTokensUseCase,
     private val loggingPort: LoggingPort,
     private val telemetrySupport: InferenceTelemetrySupport?,
+    private val steerFeed: CloudTurnSteerFeed? = null,
+    private val emitOperationOutcome: EmitOperationOutcomeUseCase? = null,
 ) {
     // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
     @Suppress("LongParameterList")
@@ -71,6 +74,8 @@ internal class LiteRtTurnRunner(
             )
             scope.send(InferenceEvent.Finished(targetModelType))
             throw e
+        } catch (e: LiteRtSteerRecreateException) {
+            scope.send(InferenceEvent.Error(e, targetModelType))
         } catch (e: Exception) {
             if (retryOnFail) {
                 loggingPort.warning(TAG, "LiteRT inference failed; resetting engine and retrying once", e)
@@ -100,45 +105,17 @@ internal class LiteRtTurnRunner(
         state: LiteRtTurnState,
         captureContext: InferenceTelemetrySupport.CaptureContext?,
     ) {
-        val conversation =
-            conversationManager.getConversation(targetModelType, options) {
-                scope.send(InferenceEvent.EngineLoading(targetModelType))
-            }
-        scope.send(InferenceEvent.Processing(targetModelType))
-
-        if (BuildConfig.DEBUG) {
-            loggingPort.debug(
-                TAG,
-                "Sending prompt promptChars=${prompt.length} modelType=$targetModelType",
-            )
-        }
-
         val timing = telemetrySupport?.let { InferenceTurnTiming() }
-        conversation.sendMessageAsync(prompt, options).collect { response ->
-            handleConversationResponse(
-                scope = scope,
-                response = response,
-                state = state,
-                timing = timing,
-                targetModelType = targetModelType,
-            )
-        }
-        flushRemainingBuffer(
-            scope = scope,
-            state = state,
-            targetModelType = targetModelType,
+        LiteRtSteerSession(
+            feed = steerFeed, emitOperationOutcome = emitOperationOutcome,
+            conversationManager = conversationManager, loggingPort = loggingPort,
+        ).run(
+            runner = this, prompt = prompt,
+            turn = LiteRtOpenTurn(
+                scope = scope, options = options, targetModelType = targetModelType,
+                state = state, captureContext = captureContext, timing = timing,
+            ),
         )
-        emitLiteRtTurnTelemetry(
-            scope = scope,
-            conversation = conversation,
-            state = state,
-            prompt = prompt,
-            options = options,
-            timing = timing,
-            captureContext = captureContext,
-            targetModelType = targetModelType,
-        )
-        scope.send(InferenceEvent.Finished(targetModelType))
     }
 
     internal suspend fun resetLiteRtEngineForRetry() {
@@ -229,6 +206,7 @@ internal class LiteRtTurnRunner(
             state.accumulatedText.append(state.buffer)
             scope.send(InferenceEvent.PartialResponse(state.buffer, targetModelType))
         }
+        state.buffer = ""
     }
 
     // ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.

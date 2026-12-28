@@ -361,6 +361,7 @@ class FakeAgentLoopPort : com.browntowndev.enclave.application.port.inference.Ag
 /** Fake [OnDeviceConversationPort]: sendMessageAsync replays [responseFlow]. */
 class FakeLiteRtConversation : OnDeviceConversationPort {
     var responseFlow: kotlinx.coroutines.flow.Flow<ConversationResponse> = kotlinx.coroutines.flow.emptyFlow()
+    val responseFlows = ArrayDeque<kotlinx.coroutines.flow.Flow<ConversationResponse>>()
     var benchmarkSnapshot: ConversationBenchmarkSnapshot? = null
     val sentMessages = mutableListOf<String>()
     val sendMessageCalls = mutableListOf<Pair<String, GenerationOptions?>>()
@@ -372,7 +373,7 @@ class FakeLiteRtConversation : OnDeviceConversationPort {
     ): kotlinx.coroutines.flow.Flow<ConversationResponse> {
         sentMessages += message
         sendMessageCalls += message to options
-        return responseFlow
+        return if (responseFlows.isNotEmpty()) responseFlows.removeFirst() else responseFlow
     }
 
     override fun cancelProcess() {

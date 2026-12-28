@@ -5,6 +5,7 @@ import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.application.port.inference.LlmInferencePort
 import com.browntowndev.enclave.application.port.inference.ToolExecutionEventPort
 import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
+import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTelemetrySupport
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatMessage as DomainChatMessage
@@ -26,15 +27,28 @@ class LiteRtInferenceServiceImpl
         private val loggingPort: LoggingPort,
         private val telemetrySupport: InferenceTelemetrySupport? = null,
     ) : LlmInferencePort {
+        private var steerFeed: CloudTurnSteerFeed? = null
+        private var emitSteerOutcome: EmitOperationOutcomeUseCase? = null
         private val toolEventForwarder =
             LiteRtToolEventForwarder(toolExecutionEventPort = toolExecutionEventPort, loggingPort = loggingPort)
-        private val turnRunner =
-            LiteRtTurnRunner(
-                conversationManager = conversationManager,
-                processThinkingTokens = processThinkingTokens,
-                loggingPort = loggingPort,
-                telemetrySupport = telemetrySupport,
-            )
+        private val turnRunner: LiteRtTurnRunner
+            get() =
+                LiteRtTurnRunner(
+                    conversationManager = conversationManager,
+                    processThinkingTokens = processThinkingTokens,
+                    loggingPort = loggingPort,
+                    telemetrySupport = telemetrySupport,
+                    steerFeed = steerFeed,
+                    emitOperationOutcome = emitSteerOutcome,
+                )
+
+        internal fun bindSteer(
+            feed: CloudTurnSteerFeed,
+            emitOperationOutcome: EmitOperationOutcomeUseCase,
+        ) {
+            steerFeed = feed
+            emitSteerOutcome = emitOperationOutcome
+        }
 
         override fun sendPrompt(
             prompt: String,
