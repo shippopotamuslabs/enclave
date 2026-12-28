@@ -7,8 +7,10 @@ import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.browntowndev.enclave.application.port.download.DownloadSpeedTrackerPort
 import com.browntowndev.enclave.application.usecase.download.InitializeFileProgressUseCase
+import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.testing.FakeDeviceEnvironmentPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.download.ModelFileName
 import com.browntowndev.enclave.domain.model.config.LocalModelId
@@ -21,6 +23,11 @@ import com.browntowndev.enclave.domain.model.download.DownloadWorkRequest
 import com.browntowndev.enclave.domain.model.download.ModelScanResult
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
+import com.browntowndev.enclave.domain.util.SystemClock
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -93,6 +100,8 @@ class ModelDownloadOrchestratorImplTest {
     private val logger = FakeLoggingPort()
     private val speedTracker = FakeDownloadSpeedTracker()
     private val initializeFileProgress = InitializeFileProgressUseCase()
+    private val telemetryEventPort = FakeTelemetryEventPort()
+    private val emitterScope = TestScope()
 
     private lateinit var orchestrator: ModelDownloadOrchestratorImpl
 
@@ -145,7 +154,28 @@ class ModelDownloadOrchestratorImplTest {
                 workScheduler = workScheduler,
                 logger = logger,
                 speedTracker = speedTracker,
+                emitter =
+                    DownloadExpectedFailureEmitter(
+                        emitOperationOutcomeUseCase = EmitOperationOutcomeUseCase(telemetryEventPort),
+                        logger = logger,
+                        clock = SystemClock(),
+                        scope = emitterScope,
+                    ),
             )
+    }
+
+    /** Settles async (non-suspend surface) orchestrator emissions (ENC-1187). */
+    private fun flushEmitterScope() {
+        emitterScope.testScheduler.advanceUntilIdle()
+    }
+
+    /** The single orchestrator-layer outcome; also pins the worker-layer count to zero. */
+    private fun singleOrchestratorOutcome(): OperationOutcome {
+        assertEquals(
+            0,
+            telemetryEventPort.emittedOperationOutcomes.count { it.operationName == "model.download" },
+        )
+        return telemetryEventPort.emittedOperationOutcomes.single()
     }
 
     @Test
@@ -472,5 +502,158 @@ class ModelDownloadOrchestratorImplTest {
             assertEquals(listOf("remote-sha"), request.files.map { it.sha256 })
             assertEquals(listOf("zip-sha"), request.localInstallShas)
             assertEquals(DownloadStatus.DOWNLOADING, orchestrator.downloadState.value.status)
+        }
+
+    // ===== ENC-1187 orchestrator-layer EXPECTED outcome emission =====
+
+    @Test
+    @DisplayName("directoryError init emits one orchestrator EXPECTED outcome and no worker outcome")
+    fun initializeWithStartupResult_directoryError_emitsExpectedOutcomeOnce() {
+        val directoryErrorResult =
+            modelsResult.copy(
+                scanResult = modelsResult.scanResult.copy(directoryError = true),
+            )
+
+        orchestrator.initializeWithStartupResult(directoryErrorResult)
+        flushEmitterScope()
+
+        assertEquals(DownloadStatus.ERROR, orchestrator.downloadState.value.status)
+        val outcome = singleOrchestratorOutcome()
+        assertEquals(ModelDownloadOrchestratorImpl.OPERATION_NAME, outcome.operationName)
+        assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+        assertEquals(OperationErrorType.INSUFFICIENT_STORAGE, outcome.errorType)
+        assertEquals("models_directory_create_failed", outcome.errorMessage)
+        assertEquals(false, outcome.isTerminal)
+    }
+
+    @Test
+    @DisplayName("insufficient storage emits one orchestrator EXPECTED outcome and no worker outcome")
+    fun startDownloads_insufficientStorage_emitsExpectedOutcomeOnce() =
+        runTest {
+            deviceEnvironment.hasStorage = false
+            orchestrator.initializeWithStartupResult(modelsResult)
+
+            val started = orchestrator.startDownloads(wifiOnly = true)
+
+            assertFalse(started)
+            val outcome = singleOrchestratorOutcome()
+            assertEquals(ModelDownloadOrchestratorImpl.OPERATION_NAME, outcome.operationName)
+            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(OperationErrorType.INSUFFICIENT_STORAGE, outcome.errorType)
+            assertEquals("insufficient_storage", outcome.errorMessage)
+        }
+
+    @Test
+    @DisplayName("payload too large emits one orchestrator EXPECTED outcome and no worker outcome")
+    fun startDownloads_payloadTooLarge_emitsExpectedOutcomeOnce() =
+        runTest {
+            orchestrator.initializeWithStartupResult(modelsResult)
+            workScheduler.enqueueFailure = DownloadWorkPayloadTooLargeException(fileSpecCount = 30)
+
+            val started = orchestrator.startDownloads(wifiOnly = true)
+
+            assertFalse(started)
+            val outcome = singleOrchestratorOutcome()
+            assertEquals(ModelDownloadOrchestratorImpl.OPERATION_NAME, outcome.operationName)
+            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(OperationErrorType.VALIDATION_FAILED, outcome.errorType)
+            assertEquals("payload_too_large;files=30", outcome.errorMessage)
+        }
+
+    @Test
+    @DisplayName("generic enqueue failure emits one orchestrator EXPECTED outcome and sets ERROR")
+    fun startDownloads_genericEnqueueFailure_emitsExpectedOutcomeOnce() =
+        runTest {
+            orchestrator.initializeWithStartupResult(modelsResult)
+            workScheduler.enqueueFailure = RuntimeException("boom at /secret/path")
+
+            val started = orchestrator.startDownloads(wifiOnly = true)
+
+            assertFalse(started)
+            assertEquals(DownloadStatus.ERROR, orchestrator.downloadState.value.status)
+            assertEquals(
+                "Failed to start download. Please try again.",
+                orchestrator.downloadState.value.errorMessage,
+            )
+            val outcome = singleOrchestratorOutcome()
+            assertEquals(ModelDownloadOrchestratorImpl.OPERATION_NAME, outcome.operationName)
+            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(OperationErrorType.UNKNOWN, outcome.errorType)
+            assertEquals("enqueue_failed", outcome.errorMessage)
+        }
+
+    @Test
+    @DisplayName("generic enqueue storage failure keeps the mapped error type")
+    fun startDownloads_genericEnqueueStorageFailure_keepsMappedErrorType() =
+        runTest {
+            orchestrator.initializeWithStartupResult(modelsResult)
+            workScheduler.enqueueFailure = java.io.IOException("No space left on device")
+
+            val started = orchestrator.startDownloads(wifiOnly = true)
+
+            assertFalse(started)
+            val outcome = singleOrchestratorOutcome()
+            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(OperationErrorType.INSUFFICIENT_STORAGE, outcome.errorType)
+            assertEquals("enqueue_failed", outcome.errorMessage)
+        }
+
+    @Test
+    @DisplayName("retryFailed with lost state emits one orchestrator EXPECTED outcome")
+    fun retryFailed_lostState_emitsExpectedOutcomeOnce() =
+        runTest {
+            orchestrator.retryFailed()
+
+            assertEquals(DownloadStatus.ERROR, orchestrator.downloadState.value.status)
+            val outcome = singleOrchestratorOutcome()
+            assertEquals(ModelDownloadOrchestratorImpl.OPERATION_NAME, outcome.operationName)
+            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(OperationErrorType.UNKNOWN, outcome.errorType)
+            assertEquals("download_state_lost", outcome.errorMessage)
+        }
+
+    @Test
+    @DisplayName("downloadOnMobileData with lost state emits one orchestrator EXPECTED outcome")
+    fun downloadOnMobileData_lostState_emitsExpectedOutcomeOnce() =
+        runTest {
+            orchestrator.downloadOnMobileData()
+
+            assertEquals(DownloadStatus.ERROR, orchestrator.downloadState.value.status)
+            val outcome = singleOrchestratorOutcome()
+            assertEquals(ModelDownloadOrchestratorImpl.OPERATION_NAME, outcome.operationName)
+            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(OperationErrorType.UNKNOWN, outcome.errorType)
+            assertEquals("download_state_lost", outcome.errorMessage)
+        }
+
+    @Test
+    @DisplayName("setError emits one orchestrator EXPECTED outcome with a bounded token, not the raw message")
+    fun setError_emitsExpectedOutcomeWithBoundedToken() {
+        orchestrator.setError("HTTP 503 from upstream at /secret/path")
+        flushEmitterScope()
+
+        assertEquals(DownloadStatus.ERROR, orchestrator.downloadState.value.status)
+        assertEquals(
+            "HTTP 503 from upstream at /secret/path",
+            orchestrator.downloadState.value.errorMessage,
+        )
+        val outcome = singleOrchestratorOutcome()
+        assertEquals(ModelDownloadOrchestratorImpl.OPERATION_NAME, outcome.operationName)
+        assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+        assertEquals(OperationErrorType.HTTP_5XX, outcome.errorType)
+        assertEquals("download_error", outcome.errorMessage)
+    }
+
+    @Test
+    @DisplayName("successful startDownloads emits no orchestrator outcome")
+    fun startDownloads_success_emitsNoOutcome() =
+        runTest {
+            orchestrator.initializeWithStartupResult(modelsResult)
+
+            val started = orchestrator.startDownloads(wifiOnly = true)
+
+            assertTrue(started)
+            assertEquals(DownloadStatus.DOWNLOADING, orchestrator.downloadState.value.status)
+            assertTrue(telemetryEventPort.emittedOperationOutcomes.isEmpty())
         }
 }
