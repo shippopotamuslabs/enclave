@@ -192,13 +192,6 @@ class StudioGenerationCoordinator
 
         suspend fun isGenerationActive(): Boolean = session.isGenerationActive()
 
-        fun setVideoGenerationError(
-            sourceAssetId: String?,
-            message: String,
-        ) {
-            _videoGenerationState.value = VideoGenerationState.Error(sourceAssetId, message)
-        }
-
         suspend fun startDetailVideoGeneration(
             asset: StudioMediaAsset,
             customPrompt: String? = null,
