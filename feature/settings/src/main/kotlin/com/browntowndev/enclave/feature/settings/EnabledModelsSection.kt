@@ -50,6 +50,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
+import java.time.ZoneId
 
 internal const val ENABLED_MODELS_PARTNER_LINE = "Runs on partner infrastructure via OpenRouter"
 internal const val ENABLED_MODELS_FAILED_TITLE = "Failed to load models"
@@ -110,7 +111,7 @@ internal fun enabledModelsSourceSegmentLabels(state: EnabledModelsUiState): List
         "${tab.label} · $count"
     }
 
-// ENC-943 (LongParameterList, 12 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-943 (LongParameterList, 13 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 // ENC-943 (LongMethod, 76 lines): Compose screen body: declarative layout in reading order.; grouping rejected: extracting would fragment the declarative reading order.
 @Suppress("LongParameterList", "LongMethod")
 @Composable
@@ -131,6 +132,7 @@ internal fun EnabledModelsList(
     onAvailableOnlyChange: (Boolean) -> Unit = { _ -> },
     onEnabledOnlyChange: (Boolean) -> Unit = { _ -> },
     onRefreshCatalog: () -> Unit = {},
+    lastFetchedZone: ZoneId = ZoneId.systemDefault(),
     modifier: Modifier = Modifier,
 ) {
     if (state.accountPresence == AccountPresenceUi.NO_ACCOUNT) {
@@ -175,6 +177,7 @@ internal fun EnabledModelsList(
                     onOpenProvidedModel = onOpenProvidedModel,
                     onRetryCatalog = onRetryCatalog,
                     onRefreshCatalog = onRefreshCatalog,
+                    lastFetchedZone = lastFetchedZone,
                     modifier = Modifier.weight(1f),
                 )
             EnabledModelsSourceTabUi.BYOK ->
@@ -245,6 +248,7 @@ private fun EnclaveCloudModelsTab(
     onOpenProvidedModel: (String) -> Unit,
     onRetryCatalog: () -> Unit,
     onRefreshCatalog: () -> Unit,
+    lastFetchedZone: ZoneId,
     modifier: Modifier = Modifier,
 ) {
     if (state.catalogStatus != EnabledModelsCatalogStatusUi.LOADED) {
@@ -268,6 +272,7 @@ private fun EnclaveCloudModelsTab(
             onAvailableOnlyChange = onAvailableOnlyChange,
             onEnabledOnlyChange = onEnabledOnlyChange,
             onRefreshCatalog = onRefreshCatalog,
+            lastFetchedZone = lastFetchedZone,
         )
         if (state.models.isEmpty()) {
             item(key = "enabled-models-empty") {
@@ -538,6 +543,7 @@ private fun LazyListScope.enabledModelsHeaderItems(
     onAvailableOnlyChange: (Boolean) -> Unit,
     onEnabledOnlyChange: (Boolean) -> Unit,
     onRefreshCatalog: () -> Unit,
+    lastFetchedZone: ZoneId,
 ) {
     item(key = "enabled-models-search") {
         EnclaveSearchField(
@@ -585,12 +591,13 @@ private fun LazyListScope.enabledModelsHeaderItems(
             EnabledOnlyChip(enabledOnly = state.enabledOnly, onEnabledOnlyChange = onEnabledOnlyChange)
         }
     }
-    enabledModelsCountItem(state = state, onRefreshCatalog = onRefreshCatalog)
+    enabledModelsCountItem(state = state, onRefreshCatalog = onRefreshCatalog, lastFetchedZone = lastFetchedZone)
 }
 
 private fun LazyListScope.enabledModelsCountItem(
     state: EnabledModelsUiState,
     onRefreshCatalog: () -> Unit,
+    lastFetchedZone: ZoneId,
 ) {
     item(key = "enabled-models-count") {
         Column(verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4)) {
@@ -601,7 +608,7 @@ private fun LazyListScope.enabledModelsCountItem(
             )
             state.builtAtMillis?.let { builtAtMillis ->
                 Text(
-                    text = formatEnabledModelsLastFetched(builtAtMillis),
+                    text = formatEnabledModelsLastFetched(builtAtMillis, lastFetchedZone),
                     style = EnclaveThemeAccessor.spec.typography.bodySmall,
                     color = EnclaveThemeAccessor.colors.textMuted,
                 )
