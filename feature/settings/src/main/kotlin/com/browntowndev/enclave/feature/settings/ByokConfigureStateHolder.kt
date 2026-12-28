@@ -1,11 +1,25 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import javax.inject.Inject
 import javax.inject.Singleton
+
+/**
+ * ENC-1165 post-save destination rule for Save Credentials, in one place:
+ * a save that created the asset's first preset (`createdPreset != null`,
+ * a brand-new provider) stays on the configure screen — the save sets
+ * `presetDraft`, so the screen shows Configure Preset for that required
+ * next step. A save with no created preset (editing keys on an existing
+ * asset) returns to Settings. The same action with the same pre-state
+ * always lands in the same place; the confirmation snackbar is sent
+ * before navigation runs.
+ */
+internal fun byokShouldReturnToSettingsAfterCredentialSave(createdPreset: ApiModelConfigUi?): Boolean =
+    createdPreset == null
 
 /**
  * Single source of truth for the BYOK/search transient form state (ENC-521).

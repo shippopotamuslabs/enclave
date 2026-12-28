@@ -78,6 +78,9 @@ internal data class ApiProvidersTransientState(
     val connectionTestStatus: ApiConnectionTestStatus = ApiConnectionTestStatus.IDLE,
     val connectionTestFingerprint: String? = null,
     val vaultSaveError: String? = null,
+    // ENC-1165: true while a credential save is in flight; guards re-entry
+    // and drives the disabled/progress Save button.
+    val isSavingCredentials: Boolean = false,
     val isOpenRouterProvidersSheetOpen: Boolean = false,
     val isLoadingEndpoints: Boolean = false,
     val endpointFetchError: Boolean = false,

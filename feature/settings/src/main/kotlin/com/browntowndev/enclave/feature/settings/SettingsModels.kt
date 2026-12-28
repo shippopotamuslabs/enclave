@@ -338,6 +338,7 @@ data class ApiProviderEditorUiState(
     val connectionTestStatus: ApiConnectionTestStatus = ApiConnectionTestStatus.IDLE,
     val vaultEnrollmentApplies: Boolean = false,
     val vaultSaveError: String? = null,
+    val isSavingCredentials: Boolean = false,
     val isOpenRouterProvidersSheetOpen: Boolean = false,
     val openRouterEndpointsState: OpenRouterEndpointsUiState = OpenRouterEndpointsUiState(),
 )

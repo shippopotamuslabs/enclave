@@ -653,8 +653,13 @@ class FakeSaveApiProviderDraftUseCase :
     var result: Result<ApiProviderDraftSaveResult> =
         Result.failure(IllegalStateException("FakeSaveApiProviderDraftUseCase.result not set"))
 
+    // ENC-1165: when set, invoke suspends until the gate completes, so a
+    // test can observe the in-flight save and tap Save again mid-flight.
+    var gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
     override suspend fun invoke(draft: ApiProviderDraft): Result<ApiProviderDraftSaveResult> {
         calls += draft
+        gate?.await()
         return result
     }
 }

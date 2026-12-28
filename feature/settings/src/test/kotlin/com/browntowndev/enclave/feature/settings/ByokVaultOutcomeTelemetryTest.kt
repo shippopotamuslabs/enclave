@@ -122,7 +122,7 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
             advanceUntilIdle()
 
             assertTrue(save.succeeded)
-            assertNull(save.snackbar)
+            assertEquals("Credentials saved", save.snackbar)
             assertEquals(1, vaultPort.enrollCalls.size)
             val persisted = repository.getCredentialsById(ApiCredentialsId("local-3"))
             assertEquals(ByokVaultCredentialMarker.aliasFor("cred-1"), persisted?.credentialAlias)
@@ -331,7 +331,7 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
             advanceUntilIdle()
 
             assertTrue(save.succeeded)
-            assertNull(save.snackbar)
+            assertEquals("Credentials saved", save.snackbar)
             assertEquals(1, vaultPort.enrollCalls.size)
             // Rotation cleanup uses the alias-derived previous id.
             assertEquals(listOf("cred-old"), vaultPort.deleteCalls)
@@ -413,7 +413,7 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
             advanceUntilIdle()
 
             assertTrue(save.succeeded)
-            assertNull(save.snackbar)
+            assertEquals("Credentials saved", save.snackbar)
             assertEquals(1, vaultPort.enrollCalls.size)
             assertEquals(listOf("cred-old"), vaultPort.deleteCalls)
             val persisted = repository.getCredentialsById(ApiCredentialsId("local-3"))

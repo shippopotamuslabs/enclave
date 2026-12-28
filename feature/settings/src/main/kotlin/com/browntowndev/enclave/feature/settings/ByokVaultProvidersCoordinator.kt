@@ -232,13 +232,19 @@ internal class ByokVaultProvidersCoordinator(
                     onSuccess = onSuccess,
                     onShowSnackbar = onShowSnackbar,
                 )
-            val metadata = enrollVaultCredentialOrNull(args) ?: return@launch
+            // ENC-1165: finally clears the in-flight flag (set by the parent
+            // coordinator) on success, handled failure, and cancellation.
             try {
-                saveVaultedCredentialsNow(args, metadata)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                handleSaveFailure(VaultFailureReason.SAVE_FAILED, e, args)
+                val metadata = enrollVaultCredentialOrNull(args) ?: return@launch
+                try {
+                    saveVaultedCredentialsNow(args, metadata)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    handleSaveFailure(VaultFailureReason.SAVE_FAILED, e, args)
+                }
+            } finally {
+                args.apiState.update { it.copy(isSavingCredentials = false) }
             }
         }
     }
@@ -345,6 +351,10 @@ internal class ByokVaultProvidersCoordinator(
         if (oldVaultRemovalError != null) {
             outcomeEmitter.emitDeleteFailure(oldVaultRemovalError, saveVaultedCredentialsNowArgs.provider)
             saveVaultedCredentialsNowArgs.onShowSnackbar("Stored in your vault, but the old vault key couldn't be removed.")
+        } else {
+            // ENC-1165: confirmation before onSuccess navigates (shared
+            // buffered snackbar channel survives the navigation).
+            saveVaultedCredentialsNowArgs.onShowSnackbar("Credentials saved")
         }
         // ENC-1172: exactly one outcome per save attempt, so the
         // migration success fires only after the post-enroll save
@@ -432,4 +442,3 @@ internal class ByokVaultProvidersCoordinator(
         const val TAG = BYOK_VAULT_LOG_TAG
     }
 }
-
