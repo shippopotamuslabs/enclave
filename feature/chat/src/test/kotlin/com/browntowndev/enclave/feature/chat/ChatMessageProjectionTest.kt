@@ -200,6 +200,56 @@ class ChatMessageProjectionTest {
         assertEquals(MessageState.COMPLETE, retiredResult.messages.single().messageState)
     }
 
+    // Row 15 (ENC-1215): the snapshot retires while the DB row is still
+    // PROCESSING (partial persist landed the text but not the terminal
+    // state). The projector then falls back to the DB row verbatim: the
+    // text stays continuous and the row reads PROCESSING until the
+    // terminal row lands, closing the window at COMPLETE.
+    @Test
+    fun `projectChatMessages stays continuous when snapshot retires over a still-processing row`() {
+        val liveResult =
+            projectChatMessages(
+                dbMessages =
+                    listOf(
+                        assistantMessage(content = "", state = MessageState.PROCESSING),
+                    ),
+                activeSnapshot =
+                    snapshot(
+                        assistantMessageId = assistantMessageId,
+                        content = "done",
+                        state = MessageState.COMPLETE,
+                    ),
+                activeKey = ActiveChatTurnKey(chatId, assistantMessageId),
+            )
+        assertEquals("done", liveResult.messages.single().content.text)
+        assertEquals(MessageState.COMPLETE, liveResult.messages.single().messageState)
+
+        val retiredResult =
+            projectChatMessages(
+                dbMessages =
+                    listOf(
+                        assistantMessage(content = "done", state = MessageState.PROCESSING),
+                    ),
+                activeSnapshot = null,
+                activeKey = null,
+            )
+        val retiredRow = retiredResult.messages.single()
+        assertEquals("done", retiredRow.content.text)
+        assertEquals(MessageState.PROCESSING, retiredRow.messageState)
+
+        val settledResult =
+            projectChatMessages(
+                dbMessages =
+                    listOf(
+                        assistantMessage(content = "done", state = MessageState.COMPLETE),
+                    ),
+                activeSnapshot = null,
+                activeKey = null,
+            )
+        assertEquals("done", settledResult.messages.single().content.text)
+        assertEquals(MessageState.COMPLETE, settledResult.messages.single().messageState)
+    }
+
     @Test
     fun `projectChatMessages prefers Room when db row matches snapshot content`() {
         val result =

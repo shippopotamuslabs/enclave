@@ -1046,6 +1046,137 @@ class ChatGenerationAccumulatorManagerTest {
             assertEquals("after", (segs[1] as MessageTranscriptSegment.AssistantText).text)
         }
 
+    // Record-landing pins (ENC-1195 R3 / ENC-1215): the four families whose
+    // dispatch paths stamp duration in RustLoopToolDispatchDurationTest
+    // land ToolCallRecords with the same outcome/duration semantics here.
+    // Result shapes mirror the dispatcher outputs verbatim.
+
+    @Test
+    fun `cac gate soft fail lands FAILED record with duration`() =
+        runTest {
+            val manager = toolCallManager()
+
+            manager.reduce(
+                MessageGenerationState.ToolCallsStarted(
+                    listOf(toolCall("c1", "run_command", """{"command":"ls"}""")),
+                    ModelType.FAST,
+                ),
+            )
+            manager.reduce(
+                finished(
+                    "c1",
+                    "run_command",
+                    resultJson =
+                        """{"error":"no_active_coding_session",""" +
+                            """"message":"No active coding session for this chat. Call start_coding_session first."}""",
+                    softFailure = true,
+                    durationMs = 5L,
+                ),
+            )
+
+            val record =
+                (manager.messages.getValue(MessageId("assistant")).toTranscriptSegments().single()
+                    as MessageTranscriptSegment.ToolCalls).calls.single()
+            assertEquals("run_command", record.toolName)
+            assertEquals(ToolCallStatus.FAILED, record.status)
+            assertEquals("no_active_coding_session", record.failureMessage)
+            assertEquals(5L, record.durationMs)
+        }
+
+    @Test
+    fun `tool discovery lands COMPLETED record with duration`() =
+        runTest {
+            val manager = toolCallManager()
+
+            manager.reduce(
+                MessageGenerationState.ToolCallsStarted(
+                    listOf(toolCall("c1", "tool_discovery_tool", """{"query":"generate image"}""")),
+                    ModelType.FAST,
+                ),
+            )
+            manager.reduce(
+                finished(
+                    "c1",
+                    "tool_discovery_tool",
+                    resultJson =
+                        """{"status":"ok","query":"generate image",""" +
+                            """"activated_tools":["generate_image"],"already_active_tools":[],"tools":[]}""",
+                    durationMs = 9L,
+                ),
+            )
+
+            val record =
+                (manager.messages.getValue(MessageId("assistant")).toTranscriptSegments().single()
+                    as MessageTranscriptSegment.ToolCalls).calls.single()
+            assertEquals("tool_discovery_tool", record.toolName)
+            assertEquals(ToolCallStatus.COMPLETED, record.status)
+            assertNull(record.failureMessage)
+            assertEquals(9L, record.durationMs)
+        }
+
+    @Test
+    fun `read context reference lands COMPLETED record with duration`() =
+        runTest {
+            val manager = toolCallManager()
+
+            manager.reduce(
+                MessageGenerationState.ToolCallsStarted(
+                    listOf(toolCall("c1", "read_context_reference", """{"reference_id":"ref-1"}""")),
+                    ModelType.FAST,
+                ),
+            )
+            // The dispatcher returns the referenced content verbatim (plain
+            // text, not JSON); landing keeps it whole as a completed call.
+            manager.reduce(
+                finished(
+                    "c1",
+                    "read_context_reference",
+                    resultJson = "context-content-ref-1",
+                    durationMs = 3L,
+                ),
+            )
+
+            val record =
+                (manager.messages.getValue(MessageId("assistant")).toTranscriptSegments().single()
+                    as MessageTranscriptSegment.ToolCalls).calls.single()
+            assertEquals("read_context_reference", record.toolName)
+            assertEquals(ToolCallStatus.COMPLETED, record.status)
+            assertEquals("context-content-ref-1", record.resultJson)
+            assertEquals(3L, record.durationMs)
+        }
+
+    @Test
+    fun `offline soft fail lands FAILED record with duration`() =
+        runTest {
+            val manager = toolCallManager()
+
+            manager.reduce(
+                MessageGenerationState.ToolCallsStarted(
+                    listOf(toolCall("c1", "web_search", """{"query":"cats"}""")),
+                    ModelType.FAST,
+                ),
+            )
+            manager.reduce(
+                finished(
+                    "c1",
+                    "web_search",
+                    resultJson =
+                        """{"error":"network_unavailable",""" +
+                            """"message":"No internet access. Web search and X tools are currently disabled."}""",
+                    softFailure = true,
+                    durationMs = 1L,
+                ),
+            )
+
+            val record =
+                (manager.messages.getValue(MessageId("assistant")).toTranscriptSegments().single()
+                    as MessageTranscriptSegment.ToolCalls).calls.single()
+            assertEquals("web_search", record.toolName)
+            assertEquals(ToolCallStatus.FAILED, record.status)
+            assertEquals("network_unavailable", record.failureMessage)
+            assertEquals(1L, record.durationMs)
+        }
+
     @Test
     fun `tool arguments at cap stay whole and over cap truncate with flag`() =
         runTest {
