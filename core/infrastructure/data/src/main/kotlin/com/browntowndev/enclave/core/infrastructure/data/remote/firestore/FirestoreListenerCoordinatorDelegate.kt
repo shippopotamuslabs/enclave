@@ -78,21 +78,6 @@ internal class FirestoreListenerCoordinatorDelegate(
         }
     }
 
-    // Listener-layer error branches (ENC-1183): one EXPECTED outcome per
-    // failure branch, carrying only the bounded error type and token.
-    private suspend fun emitListenerFailure(
-        failure: Throwable,
-        boundedMessage: String,
-    ) {
-        val syncEmitter = emitter ?: return
-        syncEmitter.emitExpectedFailure(
-            tag = FirestoreSyncContext.TAG,
-            operationName = OPERATION_SYNC_LISTENER,
-            errorType = failure.syncOperationErrorType(),
-            boundedMessage = boundedMessage,
-        )
-    }
-
     suspend fun attachListenerIfNeeded() {
         if (eventListenerRegistration != null) {
             ctx.loggingPort.debug(
@@ -236,7 +221,13 @@ internal class FirestoreListenerCoordinatorDelegate(
             } else {
                 "unknown"
             }
-        emitListenerFailure(failure, "sync_events_apply_failed;collection=$collection")
+        // Listener-layer EXPECTED outcome (ENC-1183): bounded error type and token only.
+        emitter?.emitExpectedFailure(
+            tag = FirestoreSyncContext.TAG,
+            operationName = OPERATION_SYNC_LISTENER,
+            errorType = failure.syncOperationErrorType(),
+            boundedMessage = "sync_events_apply_failed;collection=$collection",
+        )
         return ContiguousWalkStep.Stop
     }
 
