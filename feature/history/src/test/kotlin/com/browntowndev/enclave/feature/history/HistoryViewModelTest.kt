@@ -16,6 +16,7 @@ import com.browntowndev.enclave.domain.model.chat.Content
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
@@ -306,6 +307,7 @@ class HistoryViewModelTest {
             val recorded = fakeErrorHandler.handledRequests.single()
             assertEquals("chat.history.delete", recorded.operationName)
             assertEquals(FailureClassification.EXPECTED, recorded.classification)
+            assertEquals(OperationErrorType.HTTP_5XX, recorded.errorType)
             assertEquals("Failed to delete chat", recorded.devMessage)
             assertEquals(exception, recorded.cause)
             assertEquals("Failed to delete chat", recorded.userMessage)
