@@ -111,7 +111,6 @@ internal suspend fun ensureConversationExists(
     val conversationConfig =
         setupPlanner.buildSetupConversationConfig(
             modelType = modelType,
-            desiredSignature = desiredSignature,
             resolvedSystemPrompt = resolvedSystemPrompt,
             targetSamplerConfig = targetSamplerConfig,
             options = options,

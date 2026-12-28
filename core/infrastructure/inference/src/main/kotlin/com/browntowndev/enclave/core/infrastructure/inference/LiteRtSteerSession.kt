@@ -5,6 +5,7 @@ import com.browntowndev.enclave.application.port.inference.ConversationManagerPo
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.application.port.inference.OnDeviceConversationPort
 import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
+import com.browntowndev.enclave.core.infrastructure.inference.conversation.ConversationHistoryHandler
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTelemetrySupport
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTurnTiming
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
@@ -64,7 +65,16 @@ internal class LiteRtSteerSession(
         val pending = peek(turn.options) ?: return null
         turn.scope.send(InferenceEvent.AnswerStreamBoundary(turn.targetModelType))
         val partial = slicePartial(turn.state)
-        val base = committed ?: (conversationManager.telemetryContext().history + ChatMessage(role = Role.USER, content = originalPrompt))
+        // ENC-1245: the amended original turn carries the turn's image URIs so the recreated
+        // preface still shows the photo; the envelope send itself stays image-free (ENC-1209).
+        // Text-only turns encode "null" metadata, byte-identical to plain text rows.
+        val base = committed ?: (
+            conversationManager.telemetryContext().history +
+                ChatMessage(
+                    role = Role.USER, content = originalPrompt,
+                    metadataJson = ConversationHistoryHandler.imageUrisMetadataJson(turn.options.imageUris),
+                )
+            )
         // Always close the slice with an assistant row before the envelope, even when no
         // visible text landed (ENC-1241); a thought-only slice keeps its thought text there.
         val preface = base + ChatMessage(role = Role.ASSISTANT, content = partial.ifEmpty { sliceThought(turn.state) })
