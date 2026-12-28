@@ -142,11 +142,15 @@ internal class LiteRtTurnRunner(
         var stripImages = false
         var steering = true
         while (steering) {
-            val epochAtHandoff = collectUntilSteer(session, conversation, nextPrompt, turn, stripImages)
+            val epochAtHandoff =
+                collectUntilSteer(
+                    session = session, conversation = conversation, prompt = nextPrompt,
+                    turn = turn, stripImages = stripImages,
+                )
             val resumed = if (epochAtHandoff == null) {
                 null
             } else {
-                session.resume(turn, prompt, epochAtHandoff)
+                session.resume(turn = turn, originalPrompt = prompt, epochAtHandoff = epochAtHandoff)
             }
             nextPrompt = resumed?.envelope ?: nextPrompt
             conversation = resumed?.conversation ?: conversation
@@ -183,7 +187,7 @@ internal class LiteRtTurnRunner(
                 steerStop = true
                 throw LiteRtSteerInterrupt()
             }
-            flushRemainingBuffer(turn.scope, turn.state, turn.targetModelType)
+            flushRemainingBuffer(scope = turn.scope, state = turn.state, targetModelType = turn.targetModelType)
             null
         } catch (_: LiteRtSteerInterrupt) {
             steerHandoff(turn, originalCancellation = null)
@@ -194,7 +198,7 @@ internal class LiteRtTurnRunner(
     }
 
     private suspend fun steerHandoff(turn: LiteRtOpenTurn, originalCancellation: CancellationException?): Int {
-        flushRemainingBuffer(turn.scope, turn.state, turn.targetModelType)
+        flushRemainingBuffer(scope = turn.scope, state = turn.state, targetModelType = turn.targetModelType)
         turn.state.isThinking = false
         // ENC-1243: a user stop latched on the manager must abort the steer
         // handoff, not resume it. The steer's own port cancel never latches
