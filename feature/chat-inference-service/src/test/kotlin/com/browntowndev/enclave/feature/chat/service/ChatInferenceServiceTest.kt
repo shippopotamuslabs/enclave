@@ -38,6 +38,7 @@ import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.core.testing.FatalTestError
+import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageSnapshot
 import com.browntowndev.enclave.domain.model.chat.MessageState
@@ -452,10 +453,13 @@ class ChatInferenceServiceTest {
             service.onStartCommand(startIntent(), 0, 1)
             advanceUntilIdle()
 
-            // Exactly one terminal publish, persisted COMPLETE in the repository.
+            // Exactly one terminal publish. ENC-1194 slice G: a stream that
+            // ends without a terminal settles Failed, so the row persists
+            // durably as FAILED with TRANSPORT_FAILURE instead of COMPLETE.
             assertEquals(1, assistantSnapshots().count { it.isComplete })
             val stored = chatRepository.messages().single { it.id == MessageId("a1") }
-            assertEquals(MessageState.COMPLETE, stored.messageState)
+            assertEquals(MessageState.FAILED, stored.messageState)
+            assertEquals(ChatInferenceFailureKind.TRANSPORT_FAILURE.name, stored.failureKind)
             assertTrue(
                 chatRepository.persistTurnMessagesCalls.flatten().any { it.messageId == MessageId("a1") },
                 "expected the stream-ended turn persisted; calls=${chatRepository.persistTurnMessagesCalls}",

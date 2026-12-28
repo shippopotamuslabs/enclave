@@ -23,6 +23,7 @@ import com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest
 import com.browntowndev.enclave.domain.model.artifact.MimeType
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageSnapshot
+import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
@@ -214,16 +215,22 @@ class GenerateChatResponseUseCaseBackgroundServicePersistenceTest {
 
             // ENC-275: the terminal row persists with no baked error text; the
             // typed failure classification lives on the live snapshot instead.
+            // ENC-1194 slice G: the failed row now persists durably as FAILED
+            // with its classified failure kind instead of COMPLETE.
             val matchingIndexes =
                 chatRepository.persistAllMessageDataCalls
                     .withIndex()
                     .filter { (_, call) ->
                         call.messageId == assistantMessageId &&
-                            call.messageState == MessageState.COMPLETE &&
+                            call.messageState == MessageState.FAILED &&
                             !call.content.contains("service start failed")
                     }.map { it.index }
             assertEquals(1, matchingIndexes.size)
             val persistedIndex = matchingIndexes.single()
+            assertEquals(
+                ChatInferenceFailureKind.UNKNOWN.name,
+                chatRepository.persistAllMessageDataCalls[persistedIndex].failureKind,
+            )
             assertEquals(ModelType.FAST, chatRepository.persistAllMessageDataModelTypes[persistedIndex])
             assertNull(chatRepository.persistAllMessageDataThinkingRaw[persistedIndex])
         }
