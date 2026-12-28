@@ -4,6 +4,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote
 
 import androidx.test.core.app.ApplicationProvider
+import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.infrastructure.data.FakeApiKeyManager
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncAdapterRegistry
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncContext
@@ -13,9 +14,12 @@ import com.browntowndev.enclave.core.infrastructure.data.repository.FakeLocalDat
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
 import com.browntowndev.enclave.core.infrastructure.data.security.StaticSensitiveFieldCatalog
 import com.browntowndev.enclave.core.infrastructure.data.sync.EmbeddingRegenerationCoordinator
+import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
 import com.browntowndev.enclave.core.infrastructure.data.testWorkManager
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.domain.util.SystemClock
 import com.google.firebase.firestore.FirebaseFirestore
 import io.mockk.mockk
 import kotlinx.coroutines.CoroutineScope
@@ -107,6 +111,12 @@ class FirestoreSensitiveFieldRefMappingContractTest {
                 ),
             cryptoManager = FakeCryptoManagerPort(),
             loggingPort = loggingPort,
+            emitter =
+                SyncExpectedFailureEmitter(
+                    EmitOperationOutcomeUseCase(FakeTelemetryEventPort()),
+                    FakeLoggingPort(),
+                    SystemClock(),
+                ),
             apiKeyManager = FakeApiKeyManager(),
             embeddingCoordinator =
                 EmbeddingRegenerationCoordinator(

@@ -5,6 +5,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
+import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiModelConfigurationsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatDao
@@ -32,8 +33,11 @@ import com.browntowndev.enclave.core.infrastructure.data.repository.FakeStudioMe
 import com.browntowndev.enclave.core.infrastructure.data.repository.testSensitiveSelfHealer
 import com.browntowndev.enclave.core.infrastructure.data.security.LocalDataEncryptionService
 import com.browntowndev.enclave.core.infrastructure.data.security.StaticSensitiveFieldCatalog
+import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.domain.util.SystemClock
 import com.google.firebase.firestore.DocumentSnapshot
 import io.mockk.every
 import io.mockk.mockk
@@ -175,6 +179,12 @@ internal fun buildTestSyncContext(
             ),
         cryptoManager = cryptoManager,
         loggingPort = loggingPort,
+        emitter =
+            SyncExpectedFailureEmitter(
+                EmitOperationOutcomeUseCase(FakeTelemetryEventPort()),
+                FakeLoggingPort(),
+                SystemClock(),
+            ),
         apiKeyManager = testApiKeyManager(),
         embeddingCoordinator = testEmbeddingRegenerationCoordinator(),
         userIdProvider = { "alice" },

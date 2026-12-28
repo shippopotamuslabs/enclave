@@ -35,6 +35,7 @@ import com.browntowndev.enclave.core.infrastructure.data.security.StaticSensitiv
 import com.browntowndev.enclave.core.infrastructure.data.sync.CloudSyncTrigger
 import com.browntowndev.enclave.core.infrastructure.data.sync.EmbeddingRegenerationCoordinator
 import com.browntowndev.enclave.core.infrastructure.data.sync.SearchToolSettingsSyncQueue
+import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.chat.Chat
 import com.browntowndev.enclave.domain.model.chat.Message
@@ -355,6 +356,7 @@ class FirestoreSyncDependenciesFacade
         private val apiKeyManager: ApiKeyManager,
         private val cryptoManager: CryptoManagerPort,
         private val loggingPort: LoggingPort,
+        private val emitter: SyncExpectedFailureEmitter,
         private val userIdProvider: () -> String?,
         private val embeddingCoordinator: EmbeddingRegenerationCoordinator,
         private val localEncryption: LocalDataEncryptionService,
@@ -401,6 +403,7 @@ class FirestoreSyncDependenciesFacade
             val localEncryption: LocalDataEncryptionService,
             val cryptoManager: CryptoManagerPort,
             val loggingPort: LoggingPort,
+            val emitter: SyncExpectedFailureEmitter,
             val apiKeyManager: ApiKeyManager,
             val embeddingCoordinator: EmbeddingRegenerationCoordinator,
             val userIdProvider: () -> String?,
@@ -434,6 +437,7 @@ class FirestoreSyncDependenciesFacade
             cloudSyncTrigger: com.browntowndev.enclave.core.infrastructure.data.sync.CloudSyncTrigger,
             firebaseFunctions: FirebaseFunctions,
             legacyThinkingCapture: CaptureLegacyThinkingTargetUseCase,
+            emitter: SyncExpectedFailureEmitter,
         ) : this(
             firestoreProvider = { firestoreProvider.get() },
             chatSyncDaos = chatSyncDaos,
@@ -454,9 +458,10 @@ class FirestoreSyncDependenciesFacade
             mediaDownloadTrigger = cloudSyncTrigger::triggerMediaDownload,
             firebaseFunctions = firebaseFunctions,
             legacyThinkingCapture = legacyThinkingCapture,
+            emitter = emitter,
         )
 
-        // ENC-943 (LongParameterList, 20 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+        // ENC-943 (LongParameterList, 21 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
         @Suppress("LongParameterList")
         private constructor(
             firestoreProvider: () -> FirebaseFirestore,
@@ -481,6 +486,7 @@ class FirestoreSyncDependenciesFacade
                 com.browntowndev.enclave.core.infrastructure.data.remote.firestore
                     .FirestoreSyncDocumentCache(firestoreProvider),
             firebaseFunctions: FirebaseFunctions,
+            emitter: SyncExpectedFailureEmitter,
         ) : this(
             firestoreProvider = firestoreProvider,
             chatSyncDaos = chatSyncDaos,
@@ -489,6 +495,7 @@ class FirestoreSyncDependenciesFacade
             apiKeyManager = apiKeyManager,
             cryptoManager = cryptoManager,
             loggingPort = loggingPort,
+            emitter = emitter,
             userIdProvider = userIdProvider,
             embeddingCoordinator = embeddingCoordinator,
             localEncryption = localEncryption,
@@ -498,7 +505,7 @@ class FirestoreSyncDependenciesFacade
             settingsRepository = settingsRepository,
             legacyThinkingCapture = legacyThinkingCapture,
             syncEventFeedClient =
-                buildProductionFeedClient(firestoreProvider, externalScope, loggingPort),
+                buildProductionFeedClient(firestoreProvider, externalScope, loggingPort, emitter),
             productionParams =
                 ProductionSyncParams(
                     firestoreProvider = firestoreProvider,
@@ -509,6 +516,7 @@ class FirestoreSyncDependenciesFacade
                     localEncryption = localEncryption,
                     cryptoManager = cryptoManager,
                     loggingPort = loggingPort,
+                    emitter = emitter,
                     apiKeyManager = apiKeyManager,
                     embeddingCoordinator = embeddingCoordinator,
                     userIdProvider = userIdProvider,
@@ -540,6 +548,7 @@ class FirestoreSyncDependenciesFacade
                     ),
                 cryptoManager = cryptoManager,
                 loggingPort = loggingPort,
+                emitter = emitter,
                 apiKeyManager = apiKeyManager,
                 embeddingCoordinator = embeddingCoordinator,
                 userIdProvider = userIdProvider,
@@ -554,6 +563,7 @@ class FirestoreSyncDependenciesFacade
                 firestoreProvider: () -> FirebaseFirestore,
                 externalScope: CoroutineScope,
                 loggingPort: LoggingPort,
+                emitter: SyncExpectedFailureEmitter,
             ): FirestoreSyncEventFeedClient =
                 FirestoreSyncEventFeedClient(
                     gateway =
@@ -562,6 +572,7 @@ class FirestoreSyncDependenciesFacade
                                 firestoreProvider = firestoreProvider,
                                 externalScope = externalScope,
                                 loggingPort = loggingPort,
+                                emitter = emitter,
                             ),
                 )
 
@@ -648,6 +659,7 @@ class FirestoreSyncDependenciesFacade
                         firestoreSensitiveFieldRepairer = repairer,
                         cryptoManager = params.cryptoManager,
                         loggingPort = params.loggingPort,
+                        emitter = params.emitter,
                         apiKeyManager = params.apiKeyManager,
                         embeddingCoordinator = params.embeddingCoordinator,
                         userIdProvider = params.userIdProvider,
@@ -720,6 +732,7 @@ class FirestoreSyncDependenciesFacade
                 apiKeyManager: ApiKeyManager,
                 cryptoManager: CryptoManagerPort,
                 loggingPort: LoggingPort,
+                emitter: SyncExpectedFailureEmitter,
                 userIdProvider: () -> String?,
                 embeddingCoordinator: EmbeddingRegenerationCoordinator,
                 localEncryption: LocalDataEncryptionService,
@@ -745,6 +758,7 @@ class FirestoreSyncDependenciesFacade
                     apiKeyManager = apiKeyManager,
                     cryptoManager = cryptoManager,
                     loggingPort = loggingPort,
+                    emitter = emitter,
                     userIdProvider = userIdProvider,
                     embeddingCoordinator = embeddingCoordinator,
                     localEncryption = localEncryption,

@@ -12,6 +12,7 @@ import com.browntowndev.enclave.core.infrastructure.data.security.LocalDataEncry
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
 import com.browntowndev.enclave.core.infrastructure.data.sync.EmbeddingRegenerationCoordinator
 import com.browntowndev.enclave.core.infrastructure.data.sync.SearchToolSettingsSyncQueue
+import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -20,7 +21,7 @@ import com.browntowndev.enclave.domain.model.chat.Role
 import com.google.firebase.firestore.FirebaseFirestore
 import java.util.concurrent.atomic.AtomicBoolean
 
-// ENC-943 (LongParameterList, 14 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+// ENC-943 (LongParameterList, 15 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
 internal class FirestoreSyncContext(
     private val firestoreProvider: () -> FirebaseFirestore,
@@ -30,6 +31,7 @@ internal class FirestoreSyncContext(
     val firestoreSensitiveFieldRepairer: FirestoreSensitiveFieldRepairer,
     val cryptoManager: CryptoManagerPort,
     val loggingPort: LoggingPort,
+    val emitter: SyncExpectedFailureEmitter,
     val apiKeyManager: ApiKeyManager,
     val embeddingCoordinator: EmbeddingRegenerationCoordinator,
     val userIdProvider: () -> String?,
@@ -43,7 +45,7 @@ internal class FirestoreSyncContext(
     // enabled-models set. Null in tests that do not exercise that path.
     val legacyThinkingCapture: CaptureLegacyThinkingTargetUseCase? = null,
 ) {
-    // ENC-943 (LongParameterList, 14 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-943 (LongParameterList, 15 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
     @Suppress("LongParameterList")
     constructor(
         firestore: FirebaseFirestore,
@@ -53,6 +55,7 @@ internal class FirestoreSyncContext(
         firestoreSensitiveFieldRepairer: FirestoreSensitiveFieldRepairer,
         cryptoManager: CryptoManagerPort,
         loggingPort: LoggingPort,
+        emitter: SyncExpectedFailureEmitter,
         apiKeyManager: ApiKeyManager,
         embeddingCoordinator: EmbeddingRegenerationCoordinator,
         userIdProvider: () -> String?,
@@ -68,6 +71,7 @@ internal class FirestoreSyncContext(
         firestoreSensitiveFieldRepairer = firestoreSensitiveFieldRepairer,
         cryptoManager = cryptoManager,
         loggingPort = loggingPort,
+        emitter = emitter,
         apiKeyManager = apiKeyManager,
         embeddingCoordinator = embeddingCoordinator,
         userIdProvider = userIdProvider,

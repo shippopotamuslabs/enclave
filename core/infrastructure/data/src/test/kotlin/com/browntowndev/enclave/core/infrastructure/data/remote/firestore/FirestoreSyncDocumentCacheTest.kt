@@ -4,11 +4,6 @@
 
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.CoroutineScope
-import com.browntowndev.enclave.domain.util.SystemClock
-import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
 import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncListeningUseCase
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncResult
@@ -39,6 +34,7 @@ import com.browntowndev.enclave.core.infrastructure.data.repository.SettingsRepo
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
 import com.browntowndev.enclave.core.infrastructure.data.sync.CloudSyncTrigger
 import com.browntowndev.enclave.core.infrastructure.data.sync.SearchToolSettingsSyncQueue
+import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
 import com.browntowndev.enclave.core.infrastructure.data.testWorkManager
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
@@ -47,10 +43,14 @@ import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.sync.CloudSyncReplayProgress
+import com.browntowndev.enclave.domain.util.SystemClock
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.functions.FirebaseFunctions
 import io.mockk.*
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.*
@@ -160,6 +160,12 @@ class FirestoreSyncDocumentCacheTest {
                 apiKeyManager = testApiKeyManager(),
                 cryptoManager = cryptoManager,
                 loggingPort = loggingPort,
+                emitter =
+                    SyncExpectedFailureEmitter(
+                        EmitOperationOutcomeUseCase(FakeTelemetryEventPort()),
+                        FakeLoggingPort(),
+                        SystemClock(),
+                    ),
                 userIdProvider = { "user_123" },
                 embeddingCoordinator = testEmbeddingRegenerationCoordinator(),
                 localEncryption = localEncryption,
@@ -549,6 +555,12 @@ class FirestoreSyncDocumentCacheTest {
             val ctx =
                 testSyncContext(
                     cryptoManager = cryptoManager,
+                    emitter =
+                        SyncExpectedFailureEmitter(
+                            EmitOperationOutcomeUseCase(FakeTelemetryEventPort()),
+                            FakeLoggingPort(),
+                            SystemClock(),
+                        ),
                     userId = "user_123",
                 )
 
