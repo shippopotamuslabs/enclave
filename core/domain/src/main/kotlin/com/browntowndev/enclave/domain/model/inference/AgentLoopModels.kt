@@ -452,6 +452,16 @@ sealed interface AgentModelTurnLifecycleEvent {
  * Implementations must not block the Android main thread.
  */
 interface AgentLoopHostCallbacks {
+    /**
+     * Complete one model turn, streaming tokens through [onTextToken] and
+     * [onThinkingToken].
+     *
+     * ENC-1239 hazard: [onLifecycleEvent] defaults to a no-op for
+     * compatibility with direct/unit-test callers. Omitting it silently
+     * drops mid-turn lifecycle signals — notably AnswerStreamBoundary and
+     * host TelemetryCaptured. Production drivers must wire it onto the same
+     * channel as the token callbacks, in emission order.
+     */
     // ENC-943 (LongParameterList, 9 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
     @Suppress("LongParameterList")
     suspend fun completeModelTurn(

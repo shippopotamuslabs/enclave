@@ -71,37 +71,7 @@ class RustAgentActionLoopTest {
                     FfiAgentAction.CallModel(modelRequest(allowToolCall = false)),
                     FfiAgentAction.Finished,
                 )
-            val host =
-                object : AgentLoopHostCallbacks {
-                    override suspend fun completeModelTurn(
-                        sessionMessages: List<AgentLoopMessage>,
-                        systemPrompt: String,
-                        activeToolNames: List<String>,
-                        allowToolCall: Boolean,
-                        contextReferenceIds: List<String>,
-                        cacheHints: List<String>,
-                        transcriptRevision: Long,
-                        onTextToken: suspend (String) -> Unit,
-                        onThinkingToken: suspend (String) -> Unit,
-                        onLifecycleEvent: suspend (AgentModelTurnLifecycleEvent) -> Unit,
-                    ): AgentModelTurnResult {
-                        onTextToken("slice")
-                        onLifecycleEvent(
-                            AgentModelTurnLifecycleEvent.AnswerStreamBoundary(ModelType.MAIN),
-                        )
-                        onTextToken("resumed")
-                        return AgentModelTurnResult(
-                            assistantText = "slice resumed",
-                            toolCalls = emptyList(),
-                            finishReason = AgentFinishReason.Stop,
-                        )
-                    }
-
-                    override suspend fun executeTools(calls: List<AgentToolCall>): List<AgentToolResult> =
-                        emptyList()
-                }
-
-            val events = collectLoop(host)
+            val events = collectLoop(steerSliceHost())
 
             assertEquals(
                 listOf(
@@ -114,6 +84,63 @@ class RustAgentActionLoopTest {
                 events.filter { it is AgentLoopEvent.TextToken || it is AgentLoopEvent.ModelTurnLifecycle },
             )
             assertEquals(AgentLoopEvent.Finished, events.last())
+        }
+
+    // ENC-1239 F1: on a gated turn (allowToolCall=true) the fake gate holds
+    // every chunk until finish. The lifecycle callback must flush the held
+    // slice text before the boundary enqueues; without the flush the boundary
+    // lands first and the held text arrives merged after it.
+    @Test
+    fun callModelGatedTurnFlushesHeldTextBeforeLifecycleEvent() =
+        runTest {
+            every { engine.nextAction(session) } returnsMany
+                listOf(
+                    FfiAgentAction.CallModel(modelRequest()),
+                    FfiAgentAction.Finished,
+                )
+
+            val events = collectLoop(steerSliceHost())
+
+            assertEquals(
+                listOf(
+                    AgentLoopEvent.TextToken("slice"),
+                    AgentLoopEvent.ModelTurnLifecycle(
+                        AgentModelTurnLifecycleEvent.AnswerStreamBoundary(ModelType.MAIN),
+                    ),
+                    AgentLoopEvent.TextToken("resumed"),
+                ),
+                events.filter { it is AgentLoopEvent.TextToken || it is AgentLoopEvent.ModelTurnLifecycle },
+            )
+            assertEquals(AgentLoopEvent.Finished, events.last())
+        }
+
+    private fun steerSliceHost(): AgentLoopHostCallbacks =
+        object : AgentLoopHostCallbacks {
+            override suspend fun completeModelTurn(
+                sessionMessages: List<AgentLoopMessage>,
+                systemPrompt: String,
+                activeToolNames: List<String>,
+                allowToolCall: Boolean,
+                contextReferenceIds: List<String>,
+                cacheHints: List<String>,
+                transcriptRevision: Long,
+                onTextToken: suspend (String) -> Unit,
+                onThinkingToken: suspend (String) -> Unit,
+                onLifecycleEvent: suspend (AgentModelTurnLifecycleEvent) -> Unit,
+            ): AgentModelTurnResult {
+                onTextToken("slice")
+                onLifecycleEvent(
+                    AgentModelTurnLifecycleEvent.AnswerStreamBoundary(ModelType.MAIN),
+                )
+                onTextToken("resumed")
+                return AgentModelTurnResult(
+                    assistantText = "slice resumed",
+                    toolCalls = emptyList(),
+                    finishReason = AgentFinishReason.Stop,
+                )
+            }
+
+            override suspend fun executeTools(calls: List<AgentToolCall>): List<AgentToolResult> = emptyList()
         }
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)

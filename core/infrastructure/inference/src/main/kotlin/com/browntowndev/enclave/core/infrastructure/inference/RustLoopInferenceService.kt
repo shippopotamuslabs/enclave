@@ -36,7 +36,6 @@ import com.browntowndev.enclave.domain.model.inference.AgentLoopSessionCapabilit
 import com.browntowndev.enclave.domain.model.inference.AgentLoopSessionContext
 import com.browntowndev.enclave.domain.model.inference.AgentLoopSessionIoParams
 import com.browntowndev.enclave.domain.model.inference.AgentLoopToolSchemaEntry
-import com.browntowndev.enclave.domain.model.inference.AgentModelTurnLifecycleEvent
 import com.browntowndev.enclave.domain.model.inference.AgentModelTurnResult
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
@@ -276,20 +275,15 @@ class RustLoopInferenceService(
             is AgentLoopEvent.TextToken ->
                 handleTextTokenLoopEvent(scope = scope, event = event, context = context)
             is AgentLoopEvent.ThinkingToken -> scope.send(InferenceEvent.Thinking(event.text, modelType))
-            is AgentLoopEvent.ToolCallsStarted ->
-                scope.send(InferenceEvent.ToolCallsStarted(event.calls, modelType))
-            is AgentLoopEvent.ToolCallFinished ->
-                scope.send(
-                    InferenceEvent.ToolCallFinished(
-                        callId = event.callId,
-                        toolName = event.toolName,
-                        resultJson = event.resultJson,
-                        softFailure = event.softFailure,
-                        truncated = event.truncated,
-                        durationMs = event.durationMs,
-                        modelType = modelType,
-                    ),
-                )
+            // ENC-1239: arrived on the agent channel behind the turn's tokens;
+            // forward in place so the boundary splits the streamed slice.
+            is AgentLoopEvent.ModelTurnLifecycle ->
+                scope.send(RustLoopLifecycleEventMapper.toInferenceEvent(event.event))
+            is AgentLoopEvent.ToolCallsStarted,
+            is AgentLoopEvent.ToolCallFinished,
+            is AgentLoopEvent.ToolRepaired,
+            ->
+                handleToolLoopEvent(scope = scope, event = event)
             is AgentLoopEvent.TurnCompleted -> Unit
             is AgentLoopEvent.CompactionApplied ->
                 scope.send(
@@ -301,8 +295,6 @@ class RustLoopInferenceService(
                         trigger = event.trigger,
                     ),
                 )
-            is AgentLoopEvent.ToolRepaired ->
-                scope.send(InferenceEvent.ToolRepaired(event.originalName, event.resolvedName, event.confidence, modelType))
             is AgentLoopEvent.KvCacheInvalidated -> {
                 inner.clearAppendOnlyOnRustCompactionBoundary()
                 loggingPort.info(TAG, "KV cache invalidated reason=${event.reason}")
@@ -323,15 +315,37 @@ class RustLoopInferenceService(
         }
     }
 
-    private fun AgentModelTurnLifecycleEvent.toInferenceEvent(): InferenceEvent =
-        when (this) {
-            is AgentModelTurnLifecycleEvent.EngineLoading -> InferenceEvent.EngineLoading(modelType)
-            is AgentModelTurnLifecycleEvent.Processing -> InferenceEvent.Processing(modelType)
-            is AgentModelTurnLifecycleEvent.AnswerStreamBoundary ->
-                InferenceEvent.AnswerStreamBoundary(modelType)
-            is AgentModelTurnLifecycleEvent.TelemetryCaptured ->
-                InferenceEvent.TelemetryCaptured(telemetry, modelType)
+    private suspend fun handleToolLoopEvent(
+        scope: ProducerScope<InferenceEvent>,
+        event: AgentLoopEvent,
+    ) {
+        when (event) {
+            is AgentLoopEvent.ToolCallsStarted ->
+                scope.send(InferenceEvent.ToolCallsStarted(event.calls, modelType))
+            is AgentLoopEvent.ToolCallFinished ->
+                scope.send(
+                    InferenceEvent.ToolCallFinished(
+                        callId = event.callId,
+                        toolName = event.toolName,
+                        resultJson = event.resultJson,
+                        softFailure = event.softFailure,
+                        truncated = event.truncated,
+                        durationMs = event.durationMs,
+                        modelType = modelType,
+                    ),
+                )
+            is AgentLoopEvent.ToolRepaired ->
+                scope.send(
+                    InferenceEvent.ToolRepaired(
+                        event.originalName,
+                        event.resolvedName,
+                        event.confidence,
+                        modelType,
+                    ),
+                )
+            else -> Unit
         }
+    }
 
     private suspend fun handleTextTokenLoopEvent(
         scope: ProducerScope<InferenceEvent>,
@@ -354,9 +368,6 @@ class RustLoopInferenceService(
         context: RustLoopTurnContext,
     ) {
         when (event) {
-            // ENC-1239: arrived on the agent channel behind the turn's tokens;
-            // forward in place so the boundary splits the streamed slice.
-            is AgentLoopEvent.ModelTurnLifecycle -> scope.send(event.event.toInferenceEvent())
             is AgentLoopEvent.PostCompact ->
                 handlePostCompactLoopEvent(scope = scope, event = event)
             is AgentLoopEvent.Finished ->

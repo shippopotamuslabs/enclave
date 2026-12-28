@@ -1351,30 +1351,8 @@ class RustLoopInferenceServiceTest {
             val sliceTokens = (1..40).map { "s$it " }
             val resumedToken = "resumed"
             val inner = SteerSliceInner(sliceTokens = sliceTokens, resumedToken = resumedToken)
-            val port =
-                CapturingAgentLoopPort { host ->
-                    val turnChannel = channel
-                    // Mirror RustAgentActionLoop: the turn runs off the collecting
-                    // coroutine, so its sends land in the buffered channel first.
-                    val turn =
-                        async(Dispatchers.IO) {
-                            host.completeModelTurn(
-                                sessionMessages = emptyList(),
-                                systemPrompt = "system",
-                                allowToolCall = false,
-                                onTextToken = { turnChannel.send(AgentLoopEvent.TextToken(it)) },
-                                onThinkingToken = { turnChannel.send(AgentLoopEvent.ThinkingToken(it)) },
-                                onLifecycleEvent = {
-                                    turnChannel.send(AgentLoopEvent.ModelTurnLifecycle(it))
-                                },
-                            )
-                        }
-                    turn.await()
-                    send(AgentLoopEvent.Finished)
-                }
-            val service = createService(agentLoopPort = port, inner = inner)
 
-            val events = service.sendPrompt("steer me").toList()
+            val events = collectSteeredSliceEvents(inner)
 
             val markers =
                 events.mapNotNull { event ->
@@ -1391,6 +1369,61 @@ class RustLoopInferenceServiceTest {
             assertEquals(resumedToken, markers.subList(boundaryIndex + 1, markers.size).joinToString(""))
             assertTrue(events.last() is InferenceEvent.Finished)
         }
+
+    // ENC-1239 F1: the slice ends with a suffix the harness StreamBuffer holds
+    // back (unterminated "{" may start a JSON marker). The host must drain that
+    // held text ahead of the boundary; otherwise it flushes only at turn end
+    // and merges into the resumed segment.
+    @Test
+    fun sendPrompt_steeredSliceBoundaryStaysBehindHeldSanitizerText() =
+        runTest {
+            val inner = SteerSliceInner(sliceTokens = listOf("visible {"), resumedToken = "resumed")
+
+            val events = collectSteeredSliceEvents(inner)
+
+            val markers =
+                events.mapNotNull { event ->
+                    when (event) {
+                        is InferenceEvent.PartialResponse -> event.chunk
+                        is InferenceEvent.AnswerStreamBoundary -> boundaryMarker
+                        else -> null
+                    }
+                }
+            val boundaryIndex = markers.indexOf(boundaryMarker)
+            assertTrue(boundaryIndex > 0, "boundary missing from $events")
+            assertEquals(1, markers.count { it == boundaryMarker })
+            assertEquals("visible {", markers.subList(0, boundaryIndex).joinToString(""))
+            assertEquals("resumed", markers.subList(boundaryIndex + 1, markers.size).joinToString(""))
+            assertTrue(events.last() is InferenceEvent.Finished)
+        }
+
+    private suspend fun collectSteeredSliceEvents(inner: SteerSliceInner): List<InferenceEvent> {
+        val port =
+            CapturingAgentLoopPort { host ->
+                val turnChannel = channel
+                // Mirror RustAgentActionLoop: the turn runs off the collecting
+                // coroutine, so its sends land in the buffered channel first.
+                // The stream gate in front of this channel is agent-module
+                // internal; its F1 flush ordering is covered in that module.
+                val turn =
+                    async(Dispatchers.IO) {
+                        host.completeModelTurn(
+                            sessionMessages = emptyList(),
+                            systemPrompt = "system",
+                            allowToolCall = false,
+                            onTextToken = { turnChannel.send(AgentLoopEvent.TextToken(it)) },
+                            onThinkingToken = { turnChannel.send(AgentLoopEvent.ThinkingToken(it)) },
+                            onLifecycleEvent = {
+                                turnChannel.send(AgentLoopEvent.ModelTurnLifecycle(it))
+                            },
+                        )
+                    }
+                turn.await()
+                send(AgentLoopEvent.Finished)
+            }
+        val service = createService(agentLoopPort = port, inner = inner)
+        return service.sendPrompt("steer me").toList()
+    }
 
     @Test
     fun sendPrompt_sanitizesHarnessPayloadsBeforePartialResponseEmission() =

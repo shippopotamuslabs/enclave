@@ -208,8 +208,13 @@ internal class RustAgentActionLoop(
                     // ENC-1239: lifecycle signals (e.g. a steered slice's answer
                     // stream boundary) enqueue on this same channel, behind the
                     // tokens the slice already streamed, so the collector
-                    // forwards them in emission order.
+                    // forwards them in emission order. F1: flush gate-held text
+                    // first, so the signal never enqueues ahead of held slice
+                    // text the gate has not emitted yet.
                     onLifecycleEvent = { lifecycle ->
+                        textGate.flushHeldText { emitted ->
+                            channel.send(AgentLoopEvent.TextToken(emitted))
+                        }
                         channel.send(AgentLoopEvent.ModelTurnLifecycle(lifecycle))
                     },
                 )

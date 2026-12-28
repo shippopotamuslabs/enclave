@@ -33,8 +33,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * built by the service because they mutate its offline-session flag.
  */
 // ENC-943 (LongParameterList, 17 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-// ENC-1239 (TooManyFunctions, 11 functions): forwardLifecycleEvent is the in-turn counterpart of the sendEvent deliveries; grouping rejected: splitting would scatter one turn's event routing across delegates.
-@Suppress("LongParameterList", "TooManyFunctions")
+@Suppress("LongParameterList")
 internal class RustLoopAgentLoopHost(
     private val inner: RustCompatibleInferenceService,
     private val options: GenerationOptions,
@@ -96,9 +95,25 @@ internal class RustLoopAgentLoopHost(
                     },
                     onThinkingToken = onThinkingToken,
                     options = turnOptions,
-                    // ENC-1239: lifecycle signals ride the caller's token channel
-                    // (see forwardLifecycleEvent), never the direct inference send.
-                    onLifecycleEvent = { event -> forwardLifecycleEvent(event, onLifecycleEvent) },
+                    // ENC-1239: mapped lifecycle signals ride the caller's token
+                    // channel in emission order (RustLoopLifecycleEventMapper),
+                    // never the direct inference send. F1: drain sanitizer-held
+                    // text first, so no signal enqueues ahead of slice text the
+                    // buffer is still holding (it would otherwise flush only in
+                    // the finally below, after the boundary). Direct-routed
+                    // variants keep the legacy send.
+                    onLifecycleEvent = { event ->
+                        when (val route = RustLoopLifecycleEventMapper.map(event)) {
+                            is RustLoopLifecycleEventMapper.Route.Mapped -> {
+                                val heldText = harnessOutputBuffer.flush()
+                                if (heldText.isNotEmpty()) {
+                                    onTextToken(heldText)
+                                }
+                                onLifecycleEvent(route.event)
+                            }
+                            RustLoopLifecycleEventMapper.Route.Direct -> sendEvent(event)
+                        }
+                    },
                 )
             } finally {
                 val trailingHarnessText = harnessOutputBuffer.flush()
@@ -113,36 +128,6 @@ internal class RustLoopAgentLoopHost(
         }
         telemetrySequenceIndex.incrementAndGet()
         return result
-    }
-
-    /**
-     * ENC-1239: a lifecycle signal emitted inside the turn must observe the
-     * same order as the tokens that already streamed. Token callbacks enqueue
-     * on the agent-loop channel, whose collector forwards to the inference
-     * channel afterwards; sending a boundary straight to the inference
-     * channel let it overtake a short stopped slice still buffered in the
-     * agent channel, so the accumulator never split the slice. Mapped
-     * signals therefore go through the caller's [onLifecycleEvent] (the
-     * token channel in production drivers); unmapped types keep the legacy
-     * direct send so no provider signal is dropped.
-     */
-    private suspend fun forwardLifecycleEvent(
-        event: InferenceEvent,
-        onLifecycleEvent: suspend (AgentModelTurnLifecycleEvent) -> Unit,
-    ) {
-        when (event) {
-            is InferenceEvent.EngineLoading ->
-                onLifecycleEvent(AgentModelTurnLifecycleEvent.EngineLoading(event.modelType))
-            is InferenceEvent.Processing ->
-                onLifecycleEvent(AgentModelTurnLifecycleEvent.Processing(event.modelType))
-            is InferenceEvent.AnswerStreamBoundary ->
-                onLifecycleEvent(AgentModelTurnLifecycleEvent.AnswerStreamBoundary(event.modelType))
-            is InferenceEvent.TelemetryCaptured ->
-                onLifecycleEvent(
-                    AgentModelTurnLifecycleEvent.TelemetryCaptured(event.telemetry, event.modelType),
-                )
-            else -> sendEvent(event)
-        }
     }
 
     override suspend fun executeTools(calls: List<AgentToolCall>): List<AgentToolResult> =
