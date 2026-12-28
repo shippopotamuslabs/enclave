@@ -332,7 +332,7 @@ internal class ByokProvidersCoordinator
                     is VaultedCredentialSaveOutcome.Blocked -> {
                         // ENC-1168: exactly one blocked outcome per blocked
                         // save, emitted here alongside the snackbar.
-                        clearSavingCredentials(apiState)
+                        apiState.clearSavingCredentials()
                         enqueueBlockedSave(scope, outcome.reason, onShowSnackbar)
                         return
                     }
@@ -356,7 +356,7 @@ internal class ByokProvidersCoordinator
                 // only via the shared gate codes; emission converges
                 // here with the gate-blocked path above.
                 val blockedReason = salvageBlockedReason(isSignedIn, notApplicable.provider, notApplicable.rowShape)
-                clearSavingCredentials(apiState)
+                apiState.clearSavingCredentials()
                 enqueueBlockedSave(scope, blockedReason, onShowSnackbar)
                 return
             }
@@ -405,7 +405,7 @@ internal class ByokProvidersCoordinator
                 try {
                     launchSaveApiCredentialsNow(launchSaveApiCredentialsArgs)
                 } finally {
-                    clearSavingCredentials(launchSaveApiCredentialsArgs.apiState)
+                    launchSaveApiCredentialsArgs.apiState.clearSavingCredentials()
                 }
             }
         }
@@ -457,11 +457,6 @@ internal class ByokProvidersCoordinator
                 launchSaveApiCredentialsArgs.onShowSnackbar("Credentials saved")
             }
             launchSaveApiCredentialsArgs.onSuccess(updatedAsset, createdPreset)
-        }
-
-        // ENC-1165: the one place the in-flight credential-save flag clears.
-        private fun clearSavingCredentials(apiState: MutableStateFlow<ApiProvidersTransientState>) {
-            apiState.update { it.copy(isSavingCredentials = false) }
         }
 
         fun onStartCreateApiModelAsset(apiState: MutableStateFlow<ApiProvidersTransientState>) {

@@ -49,12 +49,13 @@ internal fun byokConfigureDerived(uiState: SettingsUiState): ByokConfigureDerive
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ByokConfigureScaffold(byokConfigureScaffoldArgs: ByokConfigureScaffoldArgs) {
-    // ENC-1165: a credential save in flight disables Save and shows progress.
+    // ENC-1165: a credential save in flight shows progress; the scaffold
+    // disables Save from isSaving, so saveEnabled passes through unchanged.
     val isSavingCredentials = byokConfigureScaffoldArgs.uiState.apiProviderEditor.isSavingCredentials
     EnclaveProviderConfigureScaffold(
         title = byokConfigureScaffoldArgs.derived.title,
         saveText = byokSaveTextFor(byokConfigureScaffoldArgs.derived.isSearchMode, byokConfigureScaffoldArgs.derived.isPresetMode),
-        saveEnabled = byokConfigureScaffoldArgs.isSaveEnabled && !isSavingCredentials,
+        saveEnabled = byokConfigureScaffoldArgs.isSaveEnabled,
         isSaving = isSavingCredentials,
         onNavigateBack = byokConfigureScaffoldArgs.onNavigateBack,
         onSave =

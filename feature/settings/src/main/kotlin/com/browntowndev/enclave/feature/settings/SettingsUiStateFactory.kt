@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.update
 import java.math.BigDecimal
 import javax.inject.Inject
 
@@ -86,6 +87,12 @@ internal data class ApiProvidersTransientState(
     val endpointFetchError: Boolean = false,
     val openRouterEndpoints: List<com.browntowndev.enclave.domain.model.config.OpenRouterModelEndpoint> = emptyList(),
 )
+
+// ENC-1165: the one place the in-flight credential-save flag clears; both
+// credential-save coordinators call it, so the clear points stay in sync.
+internal fun MutableStateFlow<ApiProvidersTransientState>.clearSavingCredentials() {
+    update { it.copy(isSavingCredentials = false) }
+}
 
 internal data class MemoriesTransientState(
     val memoryDraft: StoredMemory? = null,

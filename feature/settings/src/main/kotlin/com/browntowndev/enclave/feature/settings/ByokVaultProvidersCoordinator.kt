@@ -244,7 +244,7 @@ internal class ByokVaultProvidersCoordinator(
                     handleSaveFailure(VaultFailureReason.SAVE_FAILED, e, args)
                 }
             } finally {
-                args.apiState.update { it.copy(isSavingCredentials = false) }
+                args.apiState.clearSavingCredentials()
             }
         }
     }
