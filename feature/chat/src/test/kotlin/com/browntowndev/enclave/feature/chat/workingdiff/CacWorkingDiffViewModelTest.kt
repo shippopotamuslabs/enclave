@@ -116,6 +116,7 @@ class CacWorkingDiffViewModelTest {
             assertEquals("chat.workingdiff.load", request.operationName)
             assertEquals(FailureClassification.EXCEPTIONAL, request.classification)
             assertEquals("CAC working diff load failed unexpectedly", request.devMessage)
+            assertEquals(OperationErrorType.HTTP_5XX, request.errorType)
             assertTrue(request.cause is IllegalStateException)
         }
 

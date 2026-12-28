@@ -25,6 +25,8 @@ import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentStatus
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
+import com.browntowndev.enclave.feature.chat.handleChatExceptionalFailure
+import com.browntowndev.enclave.feature.chat.handleChatFailure
 import com.browntowndev.enclave.feature.chat.CacAccessUi
 import com.browntowndev.enclave.feature.chat.CacChooserStepUi
 import com.browntowndev.enclave.feature.chat.CacSessionBannerUi
@@ -249,7 +251,7 @@ class CacSessionCoordinator
                     } catch (error: CancellationException) {
                         throw error
                     } catch (error: Exception) {
-                        errorHandler.handleExceptional(
+                        errorHandler.handleChatExceptionalFailure(
                             operationName = ChatOperationNames.CAC_REPOSITORIES_LOAD,
                             cause = error,
                             devMessage = "CAC repo picker load failed (" + error.javaClass.simpleName + ")",
@@ -392,14 +394,14 @@ class CacSessionCoordinator
                     } catch (error: CancellationException) {
                         throw error
                     } catch (error: CacRemoteException) {
-                        errorHandler.handleExpected(
+                        errorHandler.handleChatFailure(
                             operationName = ChatOperationNames.CAC_SESSION_START,
                             userMessage = cacRemoteExceptionCopy(error),
                             cause = error,
                             devMessage = "Failed to start CAC session",
                         )
                     } catch (error: Exception) {
-                        errorHandler.handleExceptional(
+                        errorHandler.handleChatExceptionalFailure(
                             operationName = ChatOperationNames.CAC_SESSION_START,
                             cause = error,
                             devMessage = "Failed to start CAC session",
@@ -536,7 +538,7 @@ class CacSessionCoordinator
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {
-                    errorHandler.handleExpected(
+                    errorHandler.handleChatFailure(
                         operationName = launchCacActionArgs.operationName,
                         userMessage = launchCacActionArgs.userMessage(error),
                         cause = error,

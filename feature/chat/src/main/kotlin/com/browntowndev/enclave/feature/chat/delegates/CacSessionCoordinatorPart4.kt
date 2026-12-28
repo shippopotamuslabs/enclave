@@ -5,6 +5,7 @@ import com.browntowndev.enclave.core.ui.cac.cacRemoteExceptionCopy
 import com.browntowndev.enclave.feature.chat.CacChooserStepUi
 import com.browntowndev.enclave.feature.chat.WorkbenchEnvironmentRowUi
 import com.browntowndev.enclave.feature.chat.ChatOperationNames
+import com.browntowndev.enclave.feature.chat.handleChatFailure
 import kotlinx.coroutines.flow.update
 
 internal fun CacSessionCoordinator.applyBindSuccess(
@@ -53,7 +54,7 @@ internal fun CacSessionCoordinator.applyBindFailure(
 }
 
 internal fun CacSessionCoordinator.reportBindFailure(result: CacEnvironmentResult.RemoteFailure) {
-    errorHandler.handleExpected(
+    errorHandler.handleChatFailure(
         operationName = ChatOperationNames.CAC_ENVIRONMENT_BIND,
         userMessage = cacRemoteExceptionCopy(result.error),
         cause = result.error,

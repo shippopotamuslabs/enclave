@@ -4,6 +4,8 @@ import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTtsPlaybackController
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.application.port.media.TtsPlaybackStatus
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flow
@@ -39,6 +41,11 @@ class TtsControllerTest {
                         it.contains("API key not found for TTS provider: Grok TTS")
                 },
             )
+            val request = errorHandler.handledRequests.single()
+            assertEquals("chat.tts.playback", request.operationName)
+            assertEquals(FailureClassification.EXPECTED, request.classification)
+            assertEquals(OperationErrorType.HTTP_5XX, request.errorType)
+            assertEquals("TTS playback failed", request.devMessage)
             assertFalse(controller.isPlayingTts.value)
         }
 

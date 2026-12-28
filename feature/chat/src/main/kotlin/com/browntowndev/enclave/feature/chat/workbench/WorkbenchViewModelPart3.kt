@@ -6,6 +6,7 @@ import com.browntowndev.enclave.core.ui.cac.GITHUB_CONNECT_FAILED_COPY
 import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerUiState
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentApprovalSummary
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionState
+import com.browntowndev.enclave.feature.chat.handleChatFailure
 import com.browntowndev.enclave.feature.chat.toEnvironmentRowUi
 import kotlinx.coroutines.flow.update
 
@@ -33,7 +34,7 @@ internal fun WorkbenchViewModel.setupStepForConnection(
     }
 
 fun WorkbenchViewModel.onBrowserOpenFailed(error: Exception) {
-    errorHandler.handleExpected(
+    errorHandler.handleChatFailure(
         operationName = WORKBENCH_GITHUB_CONNECT_OPERATION,
         userMessage = GITHUB_CONNECT_FAILED_COPY,
         cause = error,

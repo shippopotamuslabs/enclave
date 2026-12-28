@@ -1,6 +1,8 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
 import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.feature.chat.chatCoroutineExceptionHandler
 import com.browntowndev.enclave.application.usecase.chat.LiveVoiceSessionOpenResult
 import com.browntowndev.enclave.feature.chat.LiveVoiceUiState
 import com.browntowndev.enclave.domain.util.RealtimeAudioCaptureGain
@@ -46,7 +48,12 @@ internal fun LiveVoiceCoordinator.startSessionOpen(
 ) {
     startJob =
         scope.launch(
-            errorHandler.coroutineExceptionHandler("chat.livevoice.start", "Failed to start Live Voice", ""),
+            errorHandler.chatCoroutineExceptionHandler(
+                "chat.livevoice.start",
+                "Failed to start Live Voice",
+                "",
+                classification = FailureClassification.EXCEPTIONAL,
+            ),
         ) {
             liveVoiceSessionController.open().fold(
                 onSuccess = { openResult -> onSessionOpened(scope, generation, openResult) },

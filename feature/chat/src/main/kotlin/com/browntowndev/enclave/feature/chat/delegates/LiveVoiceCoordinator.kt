@@ -2,6 +2,8 @@ package com.browntowndev.enclave.feature.chat.delegates
 
 import androidx.annotation.VisibleForTesting
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.feature.chat.chatCoroutineExceptionHandler
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.WebSearchSource
@@ -146,7 +148,12 @@ class LiveVoiceCoordinator
 
             endJob =
                 scope.launch(
-                    errorHandler.coroutineExceptionHandler("chat.livevoice.end", "Failed to end Live Voice", ""),
+                    errorHandler.chatCoroutineExceptionHandler(
+                        "chat.livevoice.end",
+                        "Failed to end Live Voice",
+                        "",
+                        classification = FailureClassification.EXCEPTIONAL,
+                    ),
                 ) {
                     lifecycleMutex.withLock {
                         if (generation != sessionGeneration) return@withLock
@@ -247,10 +254,11 @@ class LiveVoiceCoordinator
                         }
                     }.launchIn(
                         scope +
-                            errorHandler.coroutineExceptionHandler(
+                            errorHandler.chatCoroutineExceptionHandler(
                                 "chat.livevoice.capture",
                                 "Microphone capture failed",
                                 "",
+                                classification = FailureClassification.EXCEPTIONAL,
                             ),
                     )
         }

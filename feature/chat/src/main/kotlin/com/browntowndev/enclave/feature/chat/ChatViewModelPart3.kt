@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.feature.chat
 
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.chat.FileAttachment
@@ -81,11 +80,10 @@ fun ChatViewModel.onSendMessage() {
     val fileName = chatInputCoordinator.selectedFileName.value
 
     vmScope.launch(
-        errorHandler.coroutineExceptionHandler(
+        errorHandler.chatCoroutineExceptionHandler(
             "chat.message.send",
             "Failed to send message",
             "Could not send message. Please try again.",
-            classification = FailureClassification.EXPECTED,
         ),
     ) {
         if (!hasConfiguredChatModelFlow.first() && chatInputCoordinator.selectedModelOverride.value == null) {

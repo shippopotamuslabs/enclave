@@ -9,6 +9,8 @@ import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacSessionState
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
 import com.browntowndev.enclave.domain.model.settings.CacConfig
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionResult
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionState
 import com.browntowndev.enclave.feature.chat.CacAccessUi
@@ -641,6 +643,10 @@ class CacSessionCoordinatorTest {
             assertEquals(false, coordinator.uiState.value.isStarting)
             assertTrue(lifecyclePort.calls.none { it.startsWith("createAndBind:") })
             assertEquals(1, errorHandler.handledRequests.size)
+            val startRequest = errorHandler.handledRequests.single()
+            assertEquals(ChatOperationNames.CAC_SESSION_START, startRequest.operationName)
+            assertEquals(FailureClassification.EXCEPTIONAL, startRequest.classification)
+            assertEquals(OperationErrorType.HTTP_5XX, startRequest.errorType)
         }
 
     @Test
@@ -911,6 +917,8 @@ class CacSessionCoordinatorTest {
             assertEquals(GitHubRepoPickerUiState.Failed(), localCoordinator.uiState.value.chooser?.repoPicker)
             val request = errorHandler.handledRequests.single()
             assertEquals(ChatOperationNames.CAC_REPOSITORIES_LOAD, request.operationName)
+            assertEquals(FailureClassification.EXCEPTIONAL, request.classification)
+            assertEquals(OperationErrorType.HTTP_5XX, request.errorType)
             assertTrue(request.cause is IllegalStateException)
             assertTrue(request.devMessage?.contains("IllegalStateException") == true)
         }
