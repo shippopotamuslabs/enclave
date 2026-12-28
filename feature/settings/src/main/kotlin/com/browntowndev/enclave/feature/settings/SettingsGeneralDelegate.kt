@@ -189,26 +189,13 @@ internal class SettingsGeneralDelegate
             ) {
                 when (val result = vaultReconciler.reconcile(password, dekAlreadyCached = false)) {
                     is VaultReconcileResult.SyncStarted -> vaultReauthSheet.value = VaultReauthSheetState.Hidden
-                    is VaultReconcileResult.SyncSubscriptionRequired ->
-                        showReauthError(vaultReauthSheet, "Cloud sync needs an Enclave subscription.")
-                    is VaultReconcileResult.SyncFailed ->
-                        showReauthError(vaultReauthSheet, "Failed to start cloud sync")
-                    is VaultReconcileResult.DetectorFailed ->
-                        showReauthError(vaultReauthSheet, "Reconciliation failed. Try again.")
-                    is VaultReconcileResult.PasswordMismatch,
-                    is VaultReconcileResult.UnlockFailed,
-                    -> showReauthError(vaultReauthSheet, "Incorrect Vault Password")
-                    is VaultReconcileResult.BootstrapFailed,
-                    is VaultReconcileResult.VaultNotInitialized,
-                    -> showReauthError(vaultReauthSheet, "Vault not initialized yet")
-                    is VaultReconcileResult.CreateVaultFailed ->
-                        showReauthError(vaultReauthSheet, "Failed to initialize vault")
                     is VaultReconcileResult.RequiresClobber -> {
                         pendingCloudClobberPayload = result.payload
                         vaultReauthSheet.value = VaultReauthSheetState.ConfirmClobber()
                     }
-                    is VaultReconcileResult.AdoptFailed ->
-                        showReauthError(vaultReauthSheet, "Reconciliation failed. Try again.")
+                    else -> vaultReauthFailureSignal(result)?.let { signal ->
+                        showReauthError(vaultReauthSheet, reportVaultReauthFailure(signal, "vault.reconcile"))
+                    }
                 }
             }
         }
@@ -234,23 +221,50 @@ internal class SettingsGeneralDelegate
                     "Failed to replace local data",
                 ),
             ) {
-                when (val result = vaultReconciler.confirmAdoption(payload)) {
-                    is VaultReconcileResult.SyncStarted -> {
-                        pendingCloudClobberPayload = null
-                        vaultReauthSheet.value = VaultReauthSheetState.Hidden
-                    }
-                    is VaultReconcileResult.SyncSubscriptionRequired -> {
-                        pendingCloudClobberPayload = null
-                        showReauthError(vaultReauthSheet, "Cloud sync needs an Enclave subscription.")
-                    }
-                    is VaultReconcileResult.SyncFailed -> {
-                        pendingCloudClobberPayload = null
-                        showReauthError(vaultReauthSheet, "Failed to start cloud sync")
-                    }
-                    is VaultReconcileResult.AdoptFailed ->
-                        showReauthError(vaultReauthSheet, "Failed to replace local data with cloud")
-                    else -> showReauthError(vaultReauthSheet, "Failed to replace local data with cloud")
+                handleAdoptionResult(vaultReconciler.confirmAdoption(payload), vaultReauthSheet)
+            }
+        }
+
+        private fun handleAdoptionResult(
+            result: VaultReconcileResult,
+            vaultReauthSheet: MutableStateFlow<VaultReauthSheetState>,
+        ) {
+            when (result) {
+                is VaultReconcileResult.SyncStarted -> {
+                    pendingCloudClobberPayload = null
+                    vaultReauthSheet.value = VaultReauthSheetState.Hidden
                 }
+                is VaultReconcileResult.SyncSubscriptionRequired,
+                is VaultReconcileResult.SyncFailed,
+                -> {
+                    val message =
+                        vaultReauthFailureSignal(result)?.let { signal ->
+                            reportVaultReauthFailure(signal, ViewModelOperationNames.VAULT_CLOUD_ADOPT)
+                        } ?: "Failed to start cloud sync"
+                    pendingCloudClobberPayload = null
+                    showReauthError(vaultReauthSheet, message)
+                }
+                is VaultReconcileResult.AdoptFailed -> {
+                    val message =
+                        vaultReauthFailureSignal(result)?.let { signal ->
+                            reportVaultReauthFailure(
+                                signal,
+                                ViewModelOperationNames.VAULT_CLOUD_ADOPT,
+                                "Failed to replace local data with cloud",
+                            )
+                        } ?: "Failed to replace local data with cloud"
+                    showReauthError(vaultReauthSheet, message)
+                }
+                else -> showReauthError(
+                    vaultReauthSheet,
+                    vaultReauthFailureSignal(result)?.let { signal ->
+                        reportVaultReauthFailure(
+                            signal,
+                            ViewModelOperationNames.VAULT_CLOUD_ADOPT,
+                            "Failed to replace local data with cloud",
+                        )
+                    } ?: "Failed to replace local data with cloud",
+                )
             }
         }
 
@@ -260,6 +274,69 @@ internal class SettingsGeneralDelegate
             vaultReauthSheet.value = VaultReauthSheetState.Hidden
         }
 
+        /**
+         * ENC-1185: maps one typed re-auth failure variant to its bounded
+         * signal, or null for non-failure variants (SyncStarted and
+         * RequiresClobber record nothing). The dev message is the bounded
+         * reason; the error type derives from the carried cause when
+         * present, else the variant's forced type.
+         */
+        private fun vaultReauthFailureSignal(result: VaultReconcileResult): VaultReauthFailureSignal? =
+            when (result) {
+                is VaultReconcileResult.SyncStarted, is VaultReconcileResult.RequiresClobber -> null
+                is VaultReconcileResult.SyncSubscriptionRequired ->
+                    VaultReauthFailureSignal(
+                        "vault_sync_subscription_required", result.bootstrapCause,
+                        "Cloud sync needs an Enclave subscription.", OperationErrorType.AUTH_NOT_ENTITLED,
+                    )
+                is VaultReconcileResult.SyncFailed ->
+                    VaultReauthFailureSignal("vault_sync_failed", result.cause, "Failed to start cloud sync")
+                is VaultReconcileResult.DetectorFailed ->
+                    VaultReauthFailureSignal("vault_detector_failed", result.cause, "Reconciliation failed. Try again.")
+                is VaultReconcileResult.PasswordMismatch ->
+                    VaultReauthFailureSignal(
+                        "vault_password_mismatch", null, "Incorrect Vault Password",
+                        OperationErrorType.AUTH_UNAUTHENTICATED,
+                    )
+                is VaultReconcileResult.UnlockFailed ->
+                    VaultReauthFailureSignal(
+                        "vault_unlock_failed", null, "Incorrect Vault Password",
+                        OperationErrorType.AUTH_UNAUTHENTICATED,
+                    )
+                is VaultReconcileResult.BootstrapFailed ->
+                    VaultReauthFailureSignal("vault_bootstrap_failed", result.cause, "Vault not initialized yet")
+                is VaultReconcileResult.VaultNotInitialized ->
+                    VaultReauthFailureSignal(
+                        "vault_not_initialized", null, "Vault not initialized yet",
+                        OperationErrorType.RESOURCE_NOT_FOUND,
+                    )
+                is VaultReconcileResult.CreateVaultFailed ->
+                    VaultReauthFailureSignal("vault_create_failed", result.cause, "Failed to initialize vault")
+                is VaultReconcileResult.AdoptFailed ->
+                    VaultReauthFailureSignal("vault_adopt_failed", result.cause, "Reconciliation failed. Try again.")
+            }
+
+        /**
+         * ENC-1185: records exactly one EXPECTED outcome for [signal] under
+         * the phase's launch-handler operation name, so a thrown failure
+         * (handler) and a returned variant (here) each record once and
+         * never both. Returns the user copy for the sheet error.
+         */
+        private fun reportVaultReauthFailure(
+            signal: VaultReauthFailureSignal,
+            operationName: String,
+            userMessage: String? = null,
+        ): String {
+            val message = userMessage ?: signal.userMessage
+            errorHandler.handleSettingsFailure(
+                operationName = operationName,
+                userMessage = message,
+                cause = signal.cause ?: IllegalStateException(signal.reason),
+                devMessage = signal.reason,
+                errorTypeForCause = signal.forcedErrorType?.let { forced -> { forced } } ?: ::settingsFailureErrorType,
+            )
+            return message
+        }
         fun onRetrySyncAndIndexing(scope: CoroutineScope) {
             scope.launch(
                 errorHandler.settingsCoroutineExceptionHandler(
@@ -385,6 +462,14 @@ internal class SettingsGeneralDelegate
             sheetVisibility.update { it.copy(feedback = false) }
         }
     }
+
+/** ENC-1185: bounded failure detail for one typed vault re-auth variant. */
+private data class VaultReauthFailureSignal(
+    val reason: String,
+    val cause: Throwable?,
+    val userMessage: String,
+    val forcedErrorType: OperationErrorType? = null,
+)
 
 private fun SettingsGeneralDelegate.showReauthError(
     vaultReauthSheet: MutableStateFlow<VaultReauthSheetState>,
