@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.download
 import com.browntowndev.enclave.core.infrastructure.data.download.remote.DownloadHttpErrors
+import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.download.DownloadFileSpec
@@ -11,11 +12,19 @@ import kotlinx.coroutines.CancellationException
 
 internal const val MODEL_DOWNLOAD_ORCHESTRATOR_TAG = "ModelDownloadOrchestrator"
 
+/**
+ * Orchestrator-layer operation name (ENC-1187): distinct from the
+ * worker-level `model.download` so per-layer outcome counts stay
+ * separable. Every emission site fires before any work enqueues, so
+ * no worker outcome can fire for the same failure.
+ */
+internal const val OPERATION_NAME = "model.download.orchestrator"
+
 internal class ModelDownloadOrchestratorImplDelegate(
     private val logger: LoggingPort,
     private val workScheduler: DownloadWorkScheduler,
     private val stateManager: DownloadStateManager,
-    private val emitter: DownloadExpectedFailureEmitter,
+    private val emitter: SyncExpectedFailureEmitter,
 ) {
     suspend fun dispatchDownloadOrLocalInstall(
         assetsToEnqueue: List<LocalModelAsset>,
@@ -87,13 +96,9 @@ internal class ModelDownloadOrchestratorImplDelegate(
             stateManager.updateState { copy(status = DownloadStatus.ERROR, errorMessage = errorMsg) }
             // The exception is an IllegalArgumentException, so the
             // concrete fallback is VALIDATION_FAILED.
-            emitter.emitExpectedFailure(
-                tag = MODEL_DOWNLOAD_ORCHESTRATOR_TAG,
-                operationName = ModelDownloadOrchestratorImpl.OPERATION_NAME,
+            emitExpectedFailure(
                 errorType =
-                    DownloadHttpErrors.operationErrorType(e)
-                        .takeIf { it != OperationErrorType.UNKNOWN }
-                        ?: OperationErrorType.VALIDATION_FAILED,
+                    DownloadHttpErrors.operationErrorTypeOrFallback(e, OperationErrorType.VALIDATION_FAILED),
                 boundedMessage = "payload_too_large;files=${e.fileSpecCount}",
             )
             false
@@ -105,17 +110,27 @@ internal class ModelDownloadOrchestratorImplDelegate(
             stateManager.updateState { copy(status = DownloadStatus.ERROR, errorMessage = errorMsg) }
             // Typed causes keep their mapped type; unclassified causes
             // fall back to HTTP_5XX, never UNKNOWN.
-            emitter.emitExpectedFailure(
-                tag = MODEL_DOWNLOAD_ORCHESTRATOR_TAG,
-                operationName = ModelDownloadOrchestratorImpl.OPERATION_NAME,
+            emitExpectedFailure(
                 errorType =
-                    DownloadHttpErrors.operationErrorType(e)
-                        .takeIf { it != OperationErrorType.UNKNOWN }
-                        ?: OperationErrorType.HTTP_5XX,
+                    DownloadHttpErrors.operationErrorTypeOrFallback(e, OperationErrorType.HTTP_5XX),
                 boundedMessage = "enqueue_failed",
             )
             false
         }
+
+    // Binds the orchestrator tag + operation name once (ENC-1187) so
+    // call sites pass only the error type and bounded message.
+    private suspend fun emitExpectedFailure(
+        errorType: OperationErrorType,
+        boundedMessage: String,
+    ) {
+        emitter.emitExpectedFailure(
+            tag = MODEL_DOWNLOAD_ORCHESTRATOR_TAG,
+            operationName = OPERATION_NAME,
+            errorType = errorType,
+            boundedMessage = boundedMessage,
+        )
+    }
 
     fun toDownloadFileSpec(asset: LocalModelAsset): DownloadFileSpec =
         DownloadFileSpec(

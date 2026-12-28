@@ -4,6 +4,7 @@ import com.browntowndev.enclave.application.port.download.DownloadSpeedTrackerPo
 import com.browntowndev.enclave.application.port.download.ModelDownloadOrchestratorPort
 import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentPort
 import com.browntowndev.enclave.application.usecase.download.InitializeFileProgressUseCase
+import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
 import com.browntowndev.enclave.domain.model.download.DownloadProgressUpdate
@@ -28,19 +29,10 @@ class ModelDownloadOrchestratorImpl
         private val workScheduler: DownloadWorkScheduler,
         private val logger: LoggingPort,
         override val speedTracker: DownloadSpeedTrackerPort,
-        private val emitter: DownloadExpectedFailureEmitter,
+        private val emitter: SyncExpectedFailureEmitter,
     ) : ModelDownloadOrchestratorPort {
         companion object {
             private const val TRACE_THROTTLE_MS = 5000L
-
-            /**
-             * Orchestrator-layer operation name (ENC-1187): distinct from
-             * the worker-level `model.download` so per-layer outcome
-             * counts stay separable. Every site below fires before any
-             * work enqueues, so no worker outcome can fire for the same
-             * failure.
-             */
-            const val OPERATION_NAME = "model.download.orchestrator"
         }
 
         private val _snackbarMessages = Channel<String>(Channel.BUFFERED)
@@ -70,6 +62,33 @@ class ModelDownloadOrchestratorImpl
         private var startupModelsResult: DownloadModelsResult? = null
 
         private var requestedWifiOnly: Boolean = true
+
+        // Binds the orchestrator tag + operation name once (ENC-1187) so
+        // call sites pass only the error type and bounded message. The
+        // async wrapper serves the non-suspend directory-error surface.
+        private suspend fun emitExpectedFailure(
+            errorType: OperationErrorType,
+            boundedMessage: String,
+        ) {
+            emitter.emitExpectedFailure(
+                tag = MODEL_DOWNLOAD_ORCHESTRATOR_TAG,
+                operationName = OPERATION_NAME,
+                errorType = errorType,
+                boundedMessage = boundedMessage,
+            )
+        }
+
+        private fun emitExpectedFailureAsync(
+            errorType: OperationErrorType,
+            boundedMessage: String,
+        ) {
+            emitter.emitExpectedFailureAsync(
+                tag = MODEL_DOWNLOAD_ORCHESTRATOR_TAG,
+                operationName = OPERATION_NAME,
+                errorType = errorType,
+                boundedMessage = boundedMessage,
+            )
+        }
 
         /**
          * Initialize the orchestrator with a pre-computed result from startup model check.
@@ -106,9 +125,7 @@ class ModelDownloadOrchestratorImpl
                 // Non-suspend surface (ENC-1187): emission rides the
                 // emitter's application scope. No work enqueues on this
                 // path, so no worker outcome can fire for this failure.
-                emitter.emitExpectedFailureAsync(
-                    tag = MODEL_DOWNLOAD_ORCHESTRATOR_TAG,
-                    operationName = OPERATION_NAME,
+                emitExpectedFailureAsync(
                     errorType = OperationErrorType.INSUFFICIENT_STORAGE,
                     boundedMessage = "models_directory_create_failed",
                 )
@@ -173,9 +190,7 @@ class ModelDownloadOrchestratorImpl
                     )
                 stateManager.applyProgressInit(initResult)
                 stateManager.updateState { copy(status = DownloadStatus.ERROR, errorMessage = errorMsg) }
-                emitter.emitExpectedFailure(
-                    tag = MODEL_DOWNLOAD_ORCHESTRATOR_TAG,
-                    operationName = OPERATION_NAME,
+                emitExpectedFailure(
                     errorType = OperationErrorType.INSUFFICIENT_STORAGE,
                     boundedMessage = "insufficient_storage",
                 )
@@ -263,9 +278,7 @@ class ModelDownloadOrchestratorImpl
                 stateManager.updateState {
                     copy(status = DownloadStatus.ERROR, errorMessage = "Download state lost. Please restart the app.")
                 }
-                emitter.emitExpectedFailure(
-                    tag = MODEL_DOWNLOAD_ORCHESTRATOR_TAG,
-                    operationName = OPERATION_NAME,
+                emitExpectedFailure(
                     errorType = OperationErrorType.RESOURCE_NOT_FOUND,
                     boundedMessage = "download_state_lost",
                 )
@@ -286,9 +299,7 @@ class ModelDownloadOrchestratorImpl
                 stateManager.updateState {
                     copy(status = DownloadStatus.ERROR, errorMessage = "Download state lost. Please restart the app.")
                 }
-                emitter.emitExpectedFailure(
-                    tag = MODEL_DOWNLOAD_ORCHESTRATOR_TAG,
-                    operationName = OPERATION_NAME,
+                emitExpectedFailure(
                     errorType = OperationErrorType.RESOURCE_NOT_FOUND,
                     boundedMessage = "download_state_lost",
                 )

@@ -108,5 +108,27 @@ object DownloadHttpErrors {
         return OperationErrorType.UNKNOWN
     }
 
+    /**
+     * [operationErrorType] for [message], or [fallback] when the message
+     * classifies as [OperationErrorType.UNKNOWN] (ENC-1187): callers that
+     * must emit a concrete type pass their site-specific fallback instead
+     * of repeating the UNKNOWN check inline.
+     */
+    fun operationErrorTypeOrFallback(
+        message: String?,
+        fallback: OperationErrorType,
+    ): OperationErrorType =
+        operationErrorType(message).takeIf { it != OperationErrorType.UNKNOWN } ?: fallback
+
+    /**
+     * [operationErrorType] for [throwable], or [fallback] when the
+     * throwable classifies as [OperationErrorType.UNKNOWN] (ENC-1187).
+     */
+    fun operationErrorTypeOrFallback(
+        throwable: Throwable?,
+        fallback: OperationErrorType,
+    ): OperationErrorType =
+        operationErrorType(throwable).takeIf { it != OperationErrorType.UNKNOWN } ?: fallback
+
     private val RETRYABLE_CLIENT_ERROR_CODES = setOf(HTTP_REQUEST_TIMEOUT, HTTP_TOO_MANY_REQUESTS)
 }
