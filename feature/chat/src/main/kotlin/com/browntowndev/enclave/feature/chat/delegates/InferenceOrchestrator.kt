@@ -98,6 +98,7 @@ open class InferenceOrchestrator
 
         private var inferenceJob: Job? = null
         private var sendJob: Job? = null
+        private val liveSends = mutableListOf<Job>()
 
         private val _optimisticUserMessage = MutableStateFlow<Message?>(null)
         val optimisticUserMessage: StateFlow<Message?> = _optimisticUserMessage.asStateFlow()
@@ -140,7 +141,6 @@ open class InferenceOrchestrator
                     onInputCleared = onInputCleared,
                 )
                 if (steered) return@launch
-                // Joining keeps a just-submitted turn alive. Cancelling it here orphans the placeholder.
                 if (previousSend?.isActive == true) {
                     previousSend.join()
                     val steeredAfterStartup = submitLiveSteer(
@@ -163,8 +163,12 @@ open class InferenceOrchestrator
                         onInputCleared = onInputCleared,
                     ),
                 )
-            }
+            }.rememberSend()
         }
+
+        private fun Job.rememberSend() = also { job -> liveSends += job; job.invokeOnCompletion { liveSends.remove(job) } }
+
+        private fun cancelLiveSends() { liveSends.toList().forEach { it.cancel() }; liveSends.clear(); sendJob = null }
 
         private suspend fun submitLiveSteer(
             input: String,
@@ -456,13 +460,11 @@ open class InferenceOrchestrator
          * holds live state for reattachment when the user returns.
          */
         fun detachOnViewModelCleared() {
-            sendJob?.cancel()
-            sendJob = null
+            cancelLiveSends()
         }
 
         private fun cancelActiveInferenceJob() {
-            sendJob?.cancel()
-            sendJob = null
+            cancelLiveSends()
             inferenceJob?.cancel()
             inferenceJob = null
         }

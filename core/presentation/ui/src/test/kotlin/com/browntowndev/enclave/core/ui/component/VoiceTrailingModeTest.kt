@@ -32,12 +32,6 @@ class VoiceTrailingModeTest {
     }
 
     @Test
-    fun `a surface without a steer slot stays on Stop while generating`() {
-        val mode = voiceTrailingMode(isGenerating = true, isRecording = false, sending = true, stopWhileGenerating = true)
-        assertEquals(VoiceTrailingMode.Stop, mode)
-    }
-
-    @Test
     fun `idle empty field is the mic`() {
         val mode = voiceTrailingMode(isGenerating = false, isRecording = false, sending = false)
         assertEquals(VoiceTrailingMode.Mic, mode)

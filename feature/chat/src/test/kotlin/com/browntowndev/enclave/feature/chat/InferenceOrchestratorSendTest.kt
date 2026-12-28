@@ -344,4 +344,22 @@ class InferenceOrchestratorSendTest {
             val generation = chatUseCases.generateChatResponseUseCase.calls.single()
             assertEquals("first", generation.prompt)
         }
+
+    @Test
+    fun `new chat during a joined startup cancels every send`() = runTest(testDispatcher) {
+        val gate = CompletableDeferred<Unit>()
+        chatUseCases.submitPromptUseCase.behavior = {
+            gate.await()
+            UserPromptResult(userMessageId = MessageId("user-stop"), chatId = ChatId("chat-stop"), userMessageCreatedAtMillis = 1L)
+        }
+        listOf("first", "second").forEach { text ->
+            launch { orchestrator.sendMessage(this, text, ChatResponseMode.Default, emptyList(), emptyList(), null) {} }
+            runCurrent()
+        }
+        orchestrator.createNewChat()
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(0, chatUseCases.generateChatResponseUseCase.calls.size)
+        assertNull(orchestrator.currentChatId.value)
+    }
 }

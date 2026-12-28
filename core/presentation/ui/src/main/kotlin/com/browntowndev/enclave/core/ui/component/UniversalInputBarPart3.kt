@@ -26,7 +26,7 @@ import com.browntowndev.enclave.application.port.media.isActiveVoiceInput
  * A shared trailing action that handles swapping between Mic, Send, and Stop buttons
  * based on the current speech and generation states.
  */
-// ENC-943 (LongParameterList, 16 params): Compose hoisting: parameters are this composable's state/callback surface; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-943 (LongParameterList, 15 params): Compose hoisting: parameters are this composable's state/callback surface; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @Composable
 fun UniversalVoiceTrailingAction(
@@ -39,7 +39,6 @@ fun UniversalVoiceTrailingAction(
     onMicClick: () -> Unit,
     modifier: Modifier = Modifier,
     isGlobalInferenceBlocked: Boolean = false,
-    stopWhileGenerating: Boolean = false,
     hasSendableContent: Boolean = inputText.isNotBlank(),
     onCollapse: (() -> Unit)? = null,
     onLiveVoiceClick: (() -> Unit)? = null,
@@ -81,7 +80,6 @@ fun UniversalVoiceTrailingAction(
                         isRecording = isRecording,
                         canStop = canStop,
                         isGlobalInferenceBlocked = isGlobalInferenceBlocked,
-                        stopWhileGenerating = stopWhileGenerating,
                         onStop = onStop,
                         onMicClick = onMicClick,
                         onSendAction = {
@@ -112,10 +110,8 @@ internal fun voiceTrailingMode(
     isGenerating: Boolean,
     isRecording: Boolean,
     sending: Boolean,
-    stopWhileGenerating: Boolean = false,
 ): VoiceTrailingMode = when {
     isRecording -> VoiceTrailingMode.Stop
-    stopWhileGenerating && isGenerating -> VoiceTrailingMode.Stop
     sending -> VoiceTrailingMode.Send
     isGenerating -> VoiceTrailingMode.Stop
     else -> VoiceTrailingMode.Mic

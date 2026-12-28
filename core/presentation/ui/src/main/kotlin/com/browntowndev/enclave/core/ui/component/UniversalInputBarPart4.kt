@@ -81,7 +81,6 @@ internal data class VoiceSendMicActionArgs(
     val onStop: () -> Unit,
     val onMicClick: () -> Unit,
     val onSendAction: () -> Unit,
-    val stopWhileGenerating: Boolean = false,
 )
 
 @Composable
@@ -95,7 +94,6 @@ internal fun VoiceSendMicAction(
         isGenerating = voiceSendMicActionArgs.isGenerating,
         isRecording = voiceSendMicActionArgs.isRecording,
         sending = voiceSendMicActionArgs.sending,
-        stopWhileGenerating = voiceSendMicActionArgs.stopWhileGenerating,
     )
     StandardTrailingAction(
         onClick = {
