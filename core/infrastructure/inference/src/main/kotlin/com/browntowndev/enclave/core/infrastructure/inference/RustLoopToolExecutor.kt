@@ -8,7 +8,6 @@ import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentPor
 import com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator
 import com.browntowndev.enclave.application.usecase.chat.ToolSessionActivationRegistry
 import com.browntowndev.enclave.application.usecase.inference.AgentTurnTaintTracker
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.inference.AgentToolCall
 import com.browntowndev.enclave.domain.model.inference.AgentToolResult
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
@@ -36,7 +35,6 @@ internal fun toolDefinitionLookupPool(options: GenerationOptions): List<ToolDefi
 @Suppress("LongParameterList")
 internal class RustLoopToolExecutor(
     private val toolExecutor: ToolExecutorPort,
-    private val loggingPort: LoggingPort,
     private val provider: String,
     private val modelType: ModelType,
     private val toolActivationRegistry: ToolSessionActivationRegistry,
@@ -49,7 +47,6 @@ internal class RustLoopToolExecutor(
     private val toolDispatch =
         RustLoopToolDispatch(
             toolExecutor = toolExecutor,
-            loggingPort = loggingPort,
             provider = provider,
             modelType = modelType,
             toolActivationRegistry = toolActivationRegistry,
@@ -61,10 +58,9 @@ internal class RustLoopToolExecutor(
     private val toolBatchExecutor =
         RustLoopToolBatchExecutor(
             dispatch = toolDispatch,
-            loggingPort = loggingPort,
             outboundToolConfirmationPort = outboundToolConfirmationPort,
         )
-    private val toolSideEffects = RustLoopToolSideEffects(modelType = modelType, loggingPort = loggingPort)
+    private val toolSideEffects = RustLoopToolSideEffects(modelType = modelType)
 
     suspend fun executeToolsWithTaintGuard(
         calls: List<AgentToolCall>,

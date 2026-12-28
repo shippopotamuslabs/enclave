@@ -24,13 +24,13 @@ import com.browntowndev.enclave.core.infrastructure.inference.conversation.Conve
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.LiteRtToolCallLoop
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.NativeToolTurnRecorder
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.NoopAgentPolicyPort
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeCacChatBindingStorePort
 import com.browntowndev.enclave.core.testing.FakeCacSessionLifecyclePort
 import com.browntowndev.enclave.core.testing.FakeCacSessionPort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.withRecordingDebugLog
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
@@ -106,7 +106,6 @@ import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 
 class RustLoopInferenceServiceTest {
-    private val logger = RecordingLogger()
 
     private val boundaryMarker = "\u0000boundary"
 
@@ -219,7 +218,7 @@ class RustLoopInferenceServiceTest {
                 LiteRtToolCallLoop(
                     cache = cache,
                     toolExecutor = executor,
-                    loggingPort = logger,
+                    loggingPort = FakeLoggingPort(),
                     agentPolicyPort = NoopAgentPolicyPort,
                     cancellationGate = cancellationGate,
                     nativeToolTurnRecorder = NativeToolTurnRecorder(),
@@ -1060,30 +1059,31 @@ class RustLoopInferenceServiceTest {
     @DisplayName("SC-FMT-04 DEBUG log on cacheHints")
     fun SC_FMT_04_logsCacheHintsAtDebugWithPromptCacheTag() =
         runTest {
-            val mockLogger = FakeLoggingPort()
-            val inner = RecordingRustCompatibleService()
-            val port =
-                CapturingAgentLoopPort { host ->
-                    host.completeModelTurn(
-                        sessionMessages = emptyList(),
-                        systemPrompt = "base system",
-                        activeToolNames = emptyList(),
-                        allowToolCall = false,
-                        cacheHints = listOf("breakpoint:system", "reuse:prefix"),
-                    )
-                    send(AgentLoopEvent.Finished)
-                }
-            val service = createService(agentLoopPort = port, inner = inner, loggingPort = mockLogger)
+            withRecordingDebugLog { logging ->
+                val inner = RecordingRustCompatibleService()
+                val port =
+                    CapturingAgentLoopPort { host ->
+                        host.completeModelTurn(
+                            sessionMessages = emptyList(),
+                            systemPrompt = "base system",
+                            activeToolNames = emptyList(),
+                            allowToolCall = false,
+                            cacheHints = listOf("breakpoint:system", "reuse:prefix"),
+                        )
+                        send(AgentLoopEvent.Finished)
+                    }
+                val service = createService(agentLoopPort = port, inner = inner)
 
-            service.sendPrompt("log hints").toList()
+                service.sendPrompt("log hints").toList()
 
-            assertTrue(
-                mockLogger.debugCalls.any { (tag, message) ->
-                    tag == "PROMPT_CACHE" && message.contains("breakpoint:system") && message.contains("reuse:prefix")
-                },
-            )
-            assertNull(inner.lastContextSidecars)
-            inner.lastContextSidecars?.let { assertFalse(it.contains("Cache hints:")) }
+                assertTrue(
+                    logging.debugCalls.any { (tag, message) ->
+                        tag == "PROMPT_CACHE" && message.contains("breakpoint:system") && message.contains("reuse:prefix")
+                    },
+                )
+                assertNull(inner.lastContextSidecars)
+                inner.lastContextSidecars?.let { assertFalse(it.contains("Cache hints:")) }
+            }
         }
 
     @Test
@@ -2439,7 +2439,6 @@ class RustLoopInferenceServiceTest {
     private fun createService(
         agentLoopPort: AgentLoopPort,
         inner: RustCompatibleInferenceService = RecordingRustCompatibleService(),
-        loggingPort: LoggingPort = logger,
         toolExecutor: ToolExecutorPort =
             object : ToolExecutorPort {
                 override suspend fun execute(request: ToolCallRequest): ToolExecutionResult =
@@ -2464,7 +2463,6 @@ class RustLoopInferenceServiceTest {
             inner = inner,
             agentLoopPort = agentLoopPort,
             toolExecutor = toolExecutor,
-            loggingPort = loggingPort,
             provider = provider,
             modelType = ModelType.DEFAULT,
             inferenceFactoryProvider = inferenceFactoryProvider,
@@ -2705,26 +2703,4 @@ class RustLoopInferenceServiceTest {
         override suspend fun readContextReference(referenceId: String): String = throw ContextReferenceNotFoundException(referenceId)
     }
 
-    private class RecordingLogger : LoggingPort {
-        override fun debug(
-            tag: String,
-            message: String,
-        ) {}
-
-        override fun info(
-            tag: String,
-            message: String,
-        ) {}
-
-        override fun warning(
-            tag: String,
-            message: String,
-        ) {}
-
-        override fun error(
-            tag: String,
-            message: String,
-            throwable: Throwable?,
-        ) {}
-    }
 }

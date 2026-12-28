@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
-import com.browntowndev.enclave.core.logging.LocalLoggingPort
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -231,7 +230,6 @@ internal object ProvidedHttpSupport {
     /** Reads (on IO) and parses the error info of a failed [response]. */
     suspend fun readErrorInfo(
         response: Response,
-        loggingPort: LocalLoggingPort,
         tag: String,
     ): ProvidedHttpErrorInfo {
         val text =
@@ -241,14 +239,13 @@ internal object ProvidedHttpSupport {
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    loggingPort.debug(tag, "Failed to read Provided error body: ${e.message}")
+                    DebugLog.d(tag, "Failed to read Provided error body: ${e.message}")
                     ""
                 }
             }
         return parseErrorInfo(
             status = response.code,
             body = text,
-            loggingPort = loggingPort,
             tag = tag,
             retryAfterMs = parseRetryAfterMs(response.header("Retry-After")),
         )
@@ -258,12 +255,11 @@ internal object ProvidedHttpSupport {
     fun parseErrorInfo(
         status: Int,
         body: String,
-        loggingPort: LocalLoggingPort,
         tag: String,
         retryAfterMs: Long? = null,
     ): ProvidedHttpErrorInfo {
         if (body.isBlank()) return ProvidedHttpErrorInfo(status, "", "", retryAfterMs)
-        val root = parseObject(body, loggingPort, tag)
+        val root = parseObject(body, tag)
         val error = root?.get("error") as? JsonObject
         return ProvidedHttpErrorInfo(
             status = status,
@@ -275,7 +271,6 @@ internal object ProvidedHttpSupport {
 
     fun parseObject(
         body: String,
-        loggingPort: LocalLoggingPort,
         tag: String,
     ): JsonObject? =
         try {
@@ -283,7 +278,7 @@ internal object ProvidedHttpSupport {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            loggingPort.debug(tag, "Failed to parse Provided body: ${e.message}")
+            DebugLog.d(tag, "Failed to parse Provided body: ${e.message}")
             null
         }
 }

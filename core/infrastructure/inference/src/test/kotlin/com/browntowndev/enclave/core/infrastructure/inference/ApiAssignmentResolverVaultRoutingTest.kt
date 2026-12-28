@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.browntowndev.enclave.core.testing.FakeApiModelPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
@@ -41,7 +40,6 @@ class ApiAssignmentResolverVaultRoutingTest {
         val resolver =
             ApiAssignmentResolver(
                 apiModelRepository = repository,
-                loggingPort = FakeLoggingPort(),
                 telemetry = FakeTelemetry(),
             )
         return resolver to configId
@@ -157,7 +155,6 @@ class ApiAssignmentResolverVaultRoutingTest {
             val resolver =
                 ApiAssignmentResolver(
                     apiModelRepository = repository,
-                    loggingPort = FakeLoggingPort(),
                     telemetry = FakeTelemetry(),
                 )
 

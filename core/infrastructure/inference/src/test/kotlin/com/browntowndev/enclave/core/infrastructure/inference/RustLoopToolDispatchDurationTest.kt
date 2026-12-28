@@ -7,7 +7,6 @@ import com.browntowndev.enclave.core.testing.FakeCacSessionLifecyclePort
 import com.browntowndev.enclave.core.testing.FakeDeviceEnvironmentPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.core.testing.FakeToolSearchResolverPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
@@ -60,7 +59,6 @@ class RustLoopToolDispatchDurationTest {
     ): RustLoopToolDispatch =
         RustLoopToolDispatch(
             toolExecutor = toolExecutor,
-            loggingPort = FakeLoggingPort(),
             provider = "TEST",
             modelType = ModelType.DEFAULT,
             toolActivationRegistry = ToolSessionActivationRegistry(),
@@ -72,7 +70,6 @@ class RustLoopToolDispatchDurationTest {
                 CacCodingToolGate(
                     FakeCacSessionLifecyclePort(),
                     ApprovingConfirmationPort(),
-                    FakeLoggingPort(),
                     FakeEntitlementPort(EntitlementState.Entitled()),
                 ),
         )

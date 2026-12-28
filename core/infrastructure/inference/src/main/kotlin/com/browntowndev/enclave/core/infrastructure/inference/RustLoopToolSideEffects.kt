@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -27,7 +27,6 @@ private val MEDIA_SIDE_EFFECT_TOOL_NAMES =
 
 internal class RustLoopToolSideEffects(
     private val modelType: ModelType,
-    private val loggingPort: LoggingPort,
 ) {
 suspend fun emitToolSideEffects(
     toolName: String,
@@ -72,7 +71,7 @@ internal suspend fun emitWebSearchSideEffect(
         }
     }
     webSearchOutcome.malformedReasonOrNull()?.let { reason ->
-        loggingPort.warning(TAG, "web search result malformed reason=$reason")
+        DebugLog.w(TAG, "web search result malformed reason=$reason")
     }
 }
 
@@ -103,7 +102,7 @@ internal suspend fun emitAppendBlocksSideEffect(
         }
     }
     appendBlocksOutcome.malformedReasonOrNull()?.let { reason ->
-        loggingPort.warning(TAG, "append_blocks result malformed reason=$reason")
+        DebugLog.w(TAG, "append_blocks result malformed reason=$reason")
     }
 }
 
@@ -139,7 +138,7 @@ internal suspend fun emitMediaSideEffect(
         }
     }
     mediaOutcome.malformedReasonOrNull()?.let { reason ->
-        loggingPort.warning(TAG, "media result malformed reason=$reason")
+        DebugLog.w(TAG, "media result malformed reason=$reason")
     }
 }
 }

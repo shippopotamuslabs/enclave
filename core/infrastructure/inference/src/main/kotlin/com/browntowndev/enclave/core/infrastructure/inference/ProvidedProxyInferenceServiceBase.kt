@@ -4,7 +4,7 @@ import com.browntowndev.enclave.application.port.inference.PROVIDED_INFERENCE_PR
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.application.port.inference.ProvidedEndpointsPort
 import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
@@ -41,10 +41,9 @@ import java.io.IOException
 internal abstract class ProvidedProxyInferenceServiceBase(
     protected val tokenPort: ProvidedInferenceTokenPort,
     protected val endpointPort: ProvidedEndpointsPort,
-    protected val loggingPort: LoggingPort,
     protected val okHttpClient: OkHttpClient,
 ) : RustCompatibleInferenceService {
-    protected val sseParser = ProvidedSseParser(loggingPort)
+    protected val sseParser = ProvidedSseParser()
 
     protected abstract val logTag: String
 
@@ -100,7 +99,7 @@ internal abstract class ProvidedProxyInferenceServiceBase(
         options: GenerationOptions,
         onLifecycleEvent: suspend (InferenceEvent) -> Unit,
     ): AgentModelTurnResult {
-        loggingPort.debug(logTag, turnDebugMessage())
+        DebugLog.d(logTag, turnDebugMessage())
         try {
             val idToken =
                 tokenPort.idToken()?.takeIf { it.isNotBlank() }

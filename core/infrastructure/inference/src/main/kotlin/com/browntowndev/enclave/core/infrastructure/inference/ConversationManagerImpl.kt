@@ -37,6 +37,7 @@ import com.browntowndev.enclave.core.infrastructure.inference.conversation.Nativ
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.NoopAgentPolicyPort
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.resolveModelPath
 import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
@@ -153,15 +154,15 @@ class ConversationManagerImpl
         }
 
         override fun cancelCurrentGeneration() {
-            loggingPort.debug(TAG, "cancelCurrentGeneration called")
+            DebugLog.d(TAG, "cancelCurrentGeneration called")
             cancellationGate.cancelCurrentGeneration()
         }
 
         override fun cancelProcess() {
-            loggingPort.info(TAG, "cancelProcess requested - resetting manager state")
+            DebugLog.i(TAG, "cancelProcess requested - resetting manager state")
             cancellationGate.cancelProcess()
             cache.conversationPort?.let { port ->
-                loggingPort.debug(TAG, "Triggering native cancelProcess on active port")
+                DebugLog.d(TAG, "Triggering native cancelProcess on active port")
                 port.cancelProcess()
             }
         }

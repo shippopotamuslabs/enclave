@@ -4,7 +4,7 @@ import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
 import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase.SegmentKind
 import com.browntowndev.enclave.core.infrastructure.inference.llama.LlamaChatSessionManager
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
@@ -139,12 +139,11 @@ internal fun resolveTurnHistoryPlan(
 
 internal fun truncateLlamaImageUris(
     options: GenerationOptions,
-    loggingPort: LoggingPort,
     tag: String,
 ): List<String> {
     val imageUris = options.imageUris
     if (imageUris.size <= 1) return imageUris
-    loggingPort.warning(tag, "Llama supports only 1 image per request. Ignoring extra images.")
+    DebugLog.w(tag, "Llama supports only 1 image per request. Ignoring extra images.")
     return listOf(imageUris.first())
 }
 
@@ -189,7 +188,6 @@ internal fun buildSessionSignature(
 
 internal suspend fun stopLlamaGenerationQuietly(
     sessionManager: LlamaChatSessionManager,
-    loggingPort: LoggingPort,
     tag: String,
 ) {
     // Stop the native llama.cpp engine if still generating
@@ -199,6 +197,6 @@ internal suspend fun stopLlamaGenerationQuietly(
         throw e
     } catch (e: Exception) {
         // Best-effort stop; engine may already be idle or shut down
-        loggingPort.warning(tag, "Failed to stop current generation", e)
+        DebugLog.w(tag, "Failed to stop current generation", e)
     }
 }

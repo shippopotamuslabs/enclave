@@ -4,7 +4,7 @@ import com.browntowndev.enclave.application.port.inference.PROVIDED_USAGE_FUNCTI
 import com.browntowndev.enclave.application.port.inference.ProvidedEndpointsPort
 import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
 import com.browntowndev.enclave.application.port.inference.ProvidedMonthlyUsagePort
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.inference.ProvidedMonthlyUsage
 import com.browntowndev.enclave.domain.model.inference.ProvidedMonthlyUsageResult
 import kotlinx.coroutines.CancellationException
@@ -37,7 +37,6 @@ class ProvidedUsageClientImpl
     constructor(
         private val tokenPort: ProvidedInferenceTokenPort,
         private val endpointPort: ProvidedEndpointsPort,
-        private val loggingPort: LoggingPort,
         private val okHttpClient: OkHttpClient,
     ) : ProvidedMonthlyUsagePort {
         override suspend fun monthlyUsage(): ProvidedMonthlyUsageResult =
@@ -46,10 +45,10 @@ class ProvidedUsageClientImpl
             } catch (e: CancellationException) {
                 throw e
             } catch (e: IOException) {
-                loggingPort.warning(TAG, "Provided usage request failed: ${e.message}")
+                DebugLog.w(TAG, "Provided usage request failed: ${e.message}")
                 ProvidedMonthlyUsageResult.Unavailable(CODE_NETWORK)
             } catch (e: Exception) {
-                loggingPort.warning(TAG, "Provided usage request failed: ${e.message}")
+                DebugLog.w(TAG, "Provided usage request failed: ${e.message}")
                 ProvidedMonthlyUsageResult.Unavailable(CODE_UNAVAILABLE)
             }
 
@@ -75,7 +74,7 @@ class ProvidedUsageClientImpl
         }
 
         private fun parseSuccess(body: String): ProvidedMonthlyUsageResult.Success? {
-            val root = ProvidedHttpSupport.parseObject(body, loggingPort, TAG) ?: return null
+            val root = ProvidedHttpSupport.parseObject(body, TAG) ?: return null
             if ((root["ok"] as? JsonPrimitive)?.contentOrNull != "true") return null
             val strings = stringFields(root, "periodKey", "planKey") ?: return null
             val longs =
@@ -124,8 +123,8 @@ class ProvidedUsageClientImpl
             status: Int,
             body: String,
         ): ProvidedMonthlyUsageResult {
-            val info = ProvidedHttpSupport.parseErrorInfo(status, body, loggingPort, TAG)
-            loggingPort.warning(TAG, "Provided usage HTTP $status code=${info.code}")
+            val info = ProvidedHttpSupport.parseErrorInfo(status, body, TAG)
+            DebugLog.w(TAG, "Provided usage HTTP $status code=${info.code}")
             return when (info.kind) {
                 ProvidedHttpErrorKind.UNAUTHENTICATED ->
                     ProvidedMonthlyUsageResult.Unauthenticated

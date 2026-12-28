@@ -4,7 +4,7 @@ import com.browntowndev.enclave.application.port.inference.ProvidedEndpointsPort
 import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
 import com.browntowndev.enclave.application.port.repository.NoopProvidedModelRoutingPort
 import com.browntowndev.enclave.application.port.repository.ProvidedModelRoutingPort
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.config.OpenRouterRoutingConfiguration
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -36,10 +36,9 @@ internal class ProvidedInferenceServiceImpl(
     private val modelType: ModelType,
     tokenPort: ProvidedInferenceTokenPort,
     endpointPort: ProvidedEndpointsPort,
-    loggingPort: LoggingPort,
     okHttpClient: OkHttpClient = OkHttpClient(),
     private val providedModelRoutingPort: ProvidedModelRoutingPort = NoopProvidedModelRoutingPort,
-) : ProvidedProxyInferenceServiceBase(tokenPort, endpointPort, loggingPort, okHttpClient) {
+) : ProvidedProxyInferenceServiceBase(tokenPort, endpointPort, okHttpClient) {
     override val logTag: String get() = TAG
 
     override val unsupportedSendPromptName: String get() = "ProvidedInferenceServiceImpl"
@@ -60,15 +59,15 @@ internal class ProvidedInferenceServiceImpl(
     }
 
     override suspend fun mapHttpError(response: Response): ProvidedInferenceException {
-        val info = ProvidedHttpSupport.readErrorInfo(response, loggingPort, TAG)
-        loggingPort.warning(TAG, "Provided inference HTTP ${response.code} code=${info.code}")
+        val info = ProvidedHttpSupport.readErrorInfo(response, TAG)
+        DebugLog.w(TAG, "Provided inference HTTP ${response.code} code=${info.code}")
         return mapProxyErrorByCode(
             status = response.code,
             code = info.code,
             fallbackCode = "provided_upstream_error",
             includeProvidedOnlyCodes = true,
             retryAfterMs = info.retryAfterMs,
-        ).also { if (info.message.isNotBlank()) loggingPort.debug(TAG, "Provided inference error: ${info.message}") }
+        ).also { if (info.message.isNotBlank()) DebugLog.d(TAG, "Provided inference error: ${info.message}") }
     }
 
     private companion object {

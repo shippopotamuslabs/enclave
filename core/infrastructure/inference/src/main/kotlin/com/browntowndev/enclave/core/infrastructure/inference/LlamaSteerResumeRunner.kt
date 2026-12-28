@@ -7,7 +7,6 @@ import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUs
 import com.browntowndev.enclave.core.infrastructure.inference.llama.LlamaChatSessionManager
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTelemetrySupport
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTurnTiming
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatMessage as DomainChatMessage
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.chat.SteeringEnvelope
@@ -105,7 +104,6 @@ internal class LlamaSteerResumeRunner(
     private val turnSteerFeed: CloudTurnSteerFeed?,
     private val telemetry: Telemetry?,
     private val modelType: ModelType,
-    private val loggingPort: LoggingPort,
     private val mutex: Mutex,
     private val kvHolder: LlamaKvContinuationHolder,
 ) {
@@ -413,14 +411,12 @@ internal class LlamaSteerResumeRunner(
                 allowToolCall = prior.allowToolCall,
                 options = prior.sourceOptions,
                 modelType = modelType,
-                loggingPort = loggingPort,
                 tag = TAG,
                 kvState = kvHolder.snapshot(),
                 toDomainMessage = host::toDomainMessage,
                 injectSidecar = ::injectSidecarIntoLastUserMessage,
                 logDecision = { revision, prompt, messages, mismatchIndex ->
                     kvHolder.snapshot().logKvContinuationDecision(
-                        loggingPort = loggingPort,
                         revision = revision,
                         systemPrompt = prompt,
                         sessionMessages = messages,

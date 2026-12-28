@@ -6,7 +6,6 @@ import com.browntowndev.enclave.application.port.inference.ConversationTelemetry
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTelemetrySupport
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -46,7 +45,6 @@ class LiteRtInferenceServiceImplTelemetryTest {
                 processThinkingTokens = ProcessThinkingTokensUseCase(),
                 toolExecutionEventPort = toolExecutionEventPort,
                 modelType = ModelType.DEFAULT,
-                loggingPort = FakeLoggingPort(),
                 telemetrySupport = telemetrySupport,
             )
     }

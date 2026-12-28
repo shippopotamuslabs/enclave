@@ -3,7 +3,6 @@ package com.browntowndev.enclave.core.infrastructure.inference.conversation
 import com.browntowndev.enclave.application.port.inference.OnDeviceConversationPort
 import com.browntowndev.enclave.application.usecase.chat.ToolSessionActivationRegistry
 import com.browntowndev.enclave.core.infrastructure.inference.ConversationImpl
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatMessage as DomainChatMessage
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
@@ -107,7 +106,6 @@ internal class ConversationSignatureCache {
 
     fun wrapConversation(
         liteRtConversation: Conversation,
-        loggingPort: LoggingPort,
         imageToPngBytes: suspend (String) -> ByteArray,
     ): OnDeviceConversationPort {
         val existing = conversationPort
@@ -116,7 +114,6 @@ internal class ConversationSignatureCache {
         }
         return ConversationImpl(
             conversation = liteRtConversation,
-            loggingPort = loggingPort,
             imageToPngBytes = imageToPngBytes,
         ).also { conversationPort = it }
     }

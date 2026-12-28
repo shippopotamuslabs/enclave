@@ -2,7 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.application.port.inference.ToolExecutionEventPort
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -19,7 +19,6 @@ private const val TAG = "LiteRtInferenceService"
 
 internal class LiteRtToolEventForwarder(
     private val toolExecutionEventPort: ToolExecutionEventPort,
-    private val loggingPort: LoggingPort,
 ) {
     internal fun forwardToolExecutionEvents(
         scope: ProducerScope<InferenceEvent>,
@@ -78,7 +77,7 @@ internal class LiteRtToolEventForwarder(
             }
         }
         webSearchOutcome.malformedReasonOrNull()?.let { reason ->
-            loggingPort.warning(
+            DebugLog.w(
                 TAG,
                 "web search result malformed reason=$reason",
             )
@@ -106,7 +105,7 @@ internal class LiteRtToolEventForwarder(
             }
         }
         mediaOutcome.malformedReasonOrNull()?.let { reason ->
-            loggingPort.warning(
+            DebugLog.w(
                 TAG,
                 "media result malformed reason=$reason",
             )

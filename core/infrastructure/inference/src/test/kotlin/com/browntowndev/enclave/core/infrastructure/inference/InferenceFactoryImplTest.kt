@@ -18,13 +18,13 @@ import com.browntowndev.enclave.core.testing.FakeApiModelPort
 import com.browntowndev.enclave.core.testing.FakeAuthManager
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeProvidedEndpointsPort
 import com.browntowndev.enclave.core.testing.FakeProvidedInferenceTokenPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.core.testing.FakeToolSearchResolverPort
+import com.browntowndev.enclave.core.testing.withRecordingDebugLog
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
@@ -65,7 +65,6 @@ class InferenceFactoryImplTest {
     private val llamaEngine = FakeLlamaEnginePort()
     private val llamaSessionManager = LlamaChatSessionManager(llamaEngine)
     private val conversationProvider: Provider<ConversationManagerPort> = providerOf(FakeConversationManager())
-    private val loggingPort = FakeLoggingPort()
     private val inferenceLockManager = FakeInferenceLockManager()
     private val agentLoopPort = FakeAgentLoopPort()
     private val toolExecutor = FakeToolExecutor()
@@ -91,7 +90,6 @@ class InferenceFactoryImplTest {
                 processThinkingTokens = processThinkingTokens,
                 llamaChatSessionManagerProvider = providerOf(llamaSessionManager),
                 conversationManagerProvider = conversationProvider,
-                loggingPort = loggingPort,
                 inferenceLockManager = inferenceLockManager,
                 toolExecutionEventPort = FakeToolExecutionEventPort(),
                 agentLoopPort = agentLoopPort,
@@ -688,41 +686,43 @@ class InferenceFactoryImplTest {
     @Test
     fun `withInferenceService fails loudly with vault telemetry instead of misleading no-config error when credential is not vaulted`() =
         runTest {
-            val credentials = apiCredentials(provider = ApiProvider.OPENROUTER, id = ApiCredentialsId("cred-fast"))
-            val apiConfig =
-                apiModelConfiguration(
-                    id = ApiModelConfigurationId("cfg-fast"),
-                    apiCredentialsId = credentials.id,
-                    modelId = "muse-ember-1.1",
-                    displayName = "Muse Ember 1.1",
+            withRecordingDebugLog { logging ->
+                val credentials = apiCredentials(provider = ApiProvider.OPENROUTER, id = ApiCredentialsId("cred-fast"))
+                val apiConfig =
+                    apiModelConfiguration(
+                        id = ApiModelConfigurationId("cfg-fast"),
+                        apiCredentialsId = credentials.id,
+                        modelId = "muse-ember-1.1",
+                        displayName = "Muse Ember 1.1",
+                    )
+                apiModelRepository.seedCredentials(listOf(credentials))
+                apiModelRepository.seedConfigurations(listOf(apiConfig))
+                defaultModelRepository.seed(
+                    DefaultModelAssignment(
+                        modelType = ModelType.DEFAULT,
+                        apiConfigId = apiConfig.id,
+                    ),
                 )
-            apiModelRepository.seedCredentials(listOf(credentials))
-            apiModelRepository.seedConfigurations(listOf(apiConfig))
-            defaultModelRepository.seed(
-                DefaultModelAssignment(
-                    modelType = ModelType.DEFAULT,
-                    apiConfigId = apiConfig.id,
-                ),
-            )
 
-            val thrown =
-                runCatching {
-                    factory.withInferenceService(ModelType.DEFAULT) { it }
-                }.exceptionOrNull()
+                val thrown =
+                    runCatching {
+                        factory.withInferenceService(ModelType.DEFAULT) { it }
+                    }.exceptionOrNull()
 
-            assertTrue(thrown is InferenceModelNotConfiguredException, "expected InferenceModelNotConfiguredException but was $thrown")
-            assertTrue(
-                thrown?.message?.contains("must be stored in your BYOK vault") == true,
-                "Expected explicit vault-required message, got: ${thrown?.message}",
-            )
-            assertTrue(
-                loggingPort.errorCalls.any { it.message.contains("Assignment mismatch: device API key cannot drive cloud chat") },
-            )
-            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
-            assertEquals("inference.assignment_resolve", outcome.operationName.value)
-            assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
-            assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
-            assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
+                assertTrue(thrown is InferenceModelNotConfiguredException, "expected InferenceModelNotConfiguredException but was $thrown")
+                assertTrue(
+                    thrown?.message?.contains("must be stored in your BYOK vault") == true,
+                    "Expected explicit vault-required message, got: ${thrown?.message}",
+                )
+                assertTrue(
+                    logging.errorCalls.any { it.second.contains("Assignment mismatch: device API key cannot drive cloud chat") },
+                )
+                val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
+                assertEquals("inference.assignment_resolve", outcome.operationName.value)
+                assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
+                assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
+                assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
+            }
         }
 
     @Test
@@ -751,50 +751,52 @@ class InferenceFactoryImplTest {
     @Test
     fun `withInferenceService logs warning without terminal failure telemetry when falling back to local config`() =
         runTest {
-            val credentials = apiCredentials(provider = ApiProvider.OPENROUTER, id = ApiCredentialsId("cred-both"))
-            val apiConfig =
-                apiModelConfiguration(
-                    id = ApiModelConfigurationId("cfg-both"),
-                    apiCredentialsId = credentials.id,
-                    modelId = "muse-ember-1.1",
+            withRecordingDebugLog { logging ->
+                val credentials = apiCredentials(provider = ApiProvider.OPENROUTER, id = ApiCredentialsId("cred-both"))
+                val apiConfig =
+                    apiModelConfiguration(
+                        id = ApiModelConfigurationId("cfg-both"),
+                        apiCredentialsId = credentials.id,
+                        modelId = "muse-ember-1.1",
+                    )
+                apiModelRepository.seedCredentials(listOf(credentials))
+                apiModelRepository.seedConfigurations(listOf(apiConfig))
+                val localConfigId = LocalModelConfigurationId("local-fallback")
+                localModelRepository.seedAssetForConfig(
+                    localConfigId,
+                    com.browntowndev.enclave.domain.model.config.LocalModelAsset(
+                        metadata =
+                            com.browntowndev.enclave.domain.model.config.LocalModelMetadata(
+                                id = LocalModelId("1"),
+                                huggingFaceModelName = "test/model",
+                                remoteFileName = "model.gguf",
+                                localFileName = "model.gguf",
+                                sha256 = "12345",
+                                sizeInBytes = 1000L,
+                                modelFileFormat = com.browntowndev.enclave.domain.model.inference.ModelFileFormat.GGUF,
+                            ),
+                        configurations = emptyList(),
+                    ),
                 )
-            apiModelRepository.seedCredentials(listOf(credentials))
-            apiModelRepository.seedConfigurations(listOf(apiConfig))
-            val localConfigId = LocalModelConfigurationId("local-fallback")
-            localModelRepository.seedAssetForConfig(
-                localConfigId,
-                com.browntowndev.enclave.domain.model.config.LocalModelAsset(
-                    metadata =
-                        com.browntowndev.enclave.domain.model.config.LocalModelMetadata(
-                            id = LocalModelId("1"),
-                            huggingFaceModelName = "test/model",
-                            remoteFileName = "model.gguf",
-                            localFileName = "model.gguf",
-                            sha256 = "12345",
-                            sizeInBytes = 1000L,
-                            modelFileFormat = com.browntowndev.enclave.domain.model.inference.ModelFileFormat.GGUF,
-                        ),
-                    configurations = emptyList(),
-                ),
-            )
-            defaultModelRepository.seed(
-                DefaultModelAssignment(
-                    modelType = ModelType.DEFAULT,
-                    localConfigId = localConfigId,
-                    apiConfigId = apiConfig.id,
-                ),
-            )
+                defaultModelRepository.seed(
+                    DefaultModelAssignment(
+                        modelType = ModelType.DEFAULT,
+                        localConfigId = localConfigId,
+                        apiConfigId = apiConfig.id,
+                    ),
+                )
 
-            val service = factory.withInferenceService(ModelType.DEFAULT) { it }
+                val service = factory.withInferenceService(ModelType.DEFAULT) { it }
 
-            assertTrue(service is RustLoopInferenceService)
-            assertTrue(telemetry.emittedEvents.filterIsInstance<OperationOutcome>().isEmpty())
-            assertTrue(
-                loggingPort.warningCalls.any { (_, message) ->
-                    message.contains("Assignment mismatch: device API key cannot drive cloud chat") &&
-                        message.contains("falling back to assigned local configuration")
-                },
-            )
+                assertTrue(service is RustLoopInferenceService)
+                assertTrue(telemetry.emittedEvents.filterIsInstance<OperationOutcome>().isEmpty())
+                assertTrue(
+                    logging.warningCalls.any { (_, message) ->
+                        message.contains("Assignment mismatch: device API key cannot drive cloud chat") &&
+                            message.contains("falling back to assigned local configuration")
+                    },
+                )
+            }
         }
 
     @Test

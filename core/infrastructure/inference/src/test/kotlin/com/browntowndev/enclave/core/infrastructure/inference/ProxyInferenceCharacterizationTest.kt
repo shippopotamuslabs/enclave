@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeProvidedEndpointsPort
 import com.browntowndev.enclave.core.testing.FakeProvidedInferenceTokenPort
 import com.browntowndev.enclave.domain.model.chat.Role
@@ -67,7 +66,6 @@ class ProxyInferenceCharacterizationTest {
             modelType = ModelType.MAIN,
             tokenPort = FakeProvidedInferenceTokenPort(token),
             endpointPort = FakeProvidedEndpointsPort(inferenceUrl = inferenceUrl),
-            loggingPort = FakeLoggingPort(),
             okHttpClient = clientReturning(code, bodyText),
         )
 
@@ -82,7 +80,6 @@ class ProxyInferenceCharacterizationTest {
             modelType = ModelType.MAIN,
             tokenPort = FakeProvidedInferenceTokenPort(token),
             endpointPort = FakeProvidedEndpointsPort(inferenceUrl = inferenceUrl),
-            loggingPort = FakeLoggingPort(),
             okHttpClient = clientReturning(code, bodyText),
         )
 

@@ -19,7 +19,7 @@ import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeExtractedUrlTracker
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.withRecordingDebugLog
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.TestClock
@@ -59,212 +59,221 @@ class RustLoopAgentLoopHostTest {
     @Test
     fun `folded consume returning false logs the missed consume`() =
         runTest {
-            val harness = harness()
-            val steerId = harness.steerId
-            val logging = FakeLoggingPort()
-            val telemetry = FakeTelemetry()
-            val host = host(logging = logging, telemetry = telemetry, feed = harness.feed)
+            withRecordingDebugLog { logging ->
+                val harness = harness()
+                val steerId = harness.steerId
+                val telemetry = FakeTelemetry()
+                val host = host(telemetry = telemetry, feed = harness.feed)
 
-            host.onCloudSteerFolded("someone-else")
+                host.onCloudSteerFolded("someone-else")
 
-            assertTrue(
-                logging.warningCalls.any {
-                    it.second ==
-                        "cloud_steer_fold_consume_missed steerId=someone-else reason=consume_returned_false"
-                },
-            )
-            assertTrue(logging.warningCalls.none { it.second.contains(verbatim) })
-            assertCloudSteerOutcome(
-                outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
-                expectedErrorType = OperationErrorType.CLOUD_STEER_CONSUME_RETURNED_FALSE,
-            )
-            // Semantics unchanged: the pending steer is still pending.
-            assertEquals(steerId, harness.feed.peek(key)?.id)
+                assertTrue(
+                    logging.warningCalls.any {
+                        it.second ==
+                            "cloud_steer_fold_consume_missed steerId=someone-else reason=consume_returned_false"
+                    },
+                )
+                assertTrue(logging.warningCalls.none { it.second.contains(verbatim) })
+                assertCloudSteerOutcome(
+                    outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
+                    expectedErrorType = OperationErrorType.CLOUD_STEER_CONSUME_RETURNED_FALSE,
+                )
+                // Semantics unchanged: the pending steer is still pending.
+                assertEquals(steerId, harness.feed.peek(key)?.id)
+            }
         }
 
     @Test
     fun `folded consume returning true logs nothing and consumes`() =
         runTest {
-            val harness = harness()
-            val logging = FakeLoggingPort()
-            val telemetry = FakeTelemetry()
-            val host = host(logging = logging, telemetry = telemetry, feed = harness.feed)
+            withRecordingDebugLog { logging ->
+                val harness = harness()
+                val telemetry = FakeTelemetry()
+                val host = host(telemetry = telemetry, feed = harness.feed)
 
-            host.onCloudSteerFolded(harness.steerId)
+                host.onCloudSteerFolded(harness.steerId)
 
-            assertTrue(logging.warningCalls.none { it.second.contains("cloud_steer") })
-            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
-            assertEquals(CLOUD_STEER_FEED_OPERATION, outcome.operationName.value)
-            assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
-            assertEquals(null, outcome.errorType)
-            assertNull(harness.feed.peek(key))
+                assertTrue(logging.warningCalls.none { it.second.contains("cloud_steer") })
+                val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
+                assertEquals(CLOUD_STEER_FEED_OPERATION, outcome.operationName.value)
+                assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
+                assertEquals(null, outcome.errorType)
+                assertNull(harness.feed.peek(key))
+            }
         }
 
     @Test
     fun `folded rollback returning false logs the missed rollback`() =
         runTest {
-            val harness = harness()
-            val logging = FakeLoggingPort()
-            val telemetry = FakeTelemetry()
-            val host = host(logging = logging, telemetry = telemetry, feed = harness.feed)
+            withRecordingDebugLog { logging ->
+                val harness = harness()
+                val telemetry = FakeTelemetry()
+                val host = host(telemetry = telemetry, feed = harness.feed)
 
-            host.onCloudSteerFoldFailed("someone-else")
+                host.onCloudSteerFoldFailed("someone-else")
 
-            assertTrue(
-                logging.warningCalls.any {
-                    it.second ==
-                        "cloud_steer_fold_rollback_missed steerId=someone-else reason=rollback_returned_false"
-                },
-            )
-            assertTrue(logging.warningCalls.none { it.second.contains(verbatim) })
-            assertCloudSteerOutcome(
-                outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
-                expectedErrorType = OperationErrorType.CLOUD_STEER_ROLLBACK_RETURNED_FALSE,
-            )
-            assertEquals(harness.steerId, harness.feed.peek(key)?.id)
+                assertTrue(
+                    logging.warningCalls.any {
+                        it.second ==
+                            "cloud_steer_fold_rollback_missed steerId=someone-else reason=rollback_returned_false"
+                    },
+                )
+                assertTrue(logging.warningCalls.none { it.second.contains(verbatim) })
+                assertCloudSteerOutcome(
+                    outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
+                    expectedErrorType = OperationErrorType.CLOUD_STEER_ROLLBACK_RETURNED_FALSE,
+                )
+                assertEquals(harness.steerId, harness.feed.peek(key)?.id)
+            }
         }
 
     @Test
     fun `folded rollback returning true logs nothing and restores pending`() =
         runTest {
-            val harness = harness()
-            val logging = FakeLoggingPort()
-            val telemetry = FakeTelemetry()
-            val host = host(logging = logging, telemetry = telemetry, feed = harness.feed)
+            withRecordingDebugLog { logging ->
+                val harness = harness()
+                val telemetry = FakeTelemetry()
+                val host = host(telemetry = telemetry, feed = harness.feed)
 
-            host.onCloudSteerFolded(harness.steerId)
-            host.onCloudSteerFoldFailed(harness.steerId)
+                host.onCloudSteerFolded(harness.steerId)
+                host.onCloudSteerFoldFailed(harness.steerId)
 
-            assertTrue(logging.warningCalls.none { it.second.contains("cloud_steer") })
-            val outcomes = telemetry.emittedEvents.filterIsInstance<OperationOutcome>()
-            assertEquals(2, outcomes.size)
-            outcomes.forEach { outcome ->
-                assertEquals(CLOUD_STEER_FEED_OPERATION, outcome.operationName.value)
-                assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
-                assertEquals(null, outcome.errorType)
+                assertTrue(logging.warningCalls.none { it.second.contains("cloud_steer") })
+                val outcomes = telemetry.emittedEvents.filterIsInstance<OperationOutcome>()
+                assertEquals(2, outcomes.size)
+                outcomes.forEach { outcome ->
+                    assertEquals(CLOUD_STEER_FEED_OPERATION, outcome.operationName.value)
+                    assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
+                    assertEquals(null, outcome.errorType)
+                }
+                assertEquals(verbatim, harness.feed.peek(key)?.verbatim)
             }
-            assertEquals(verbatim, harness.feed.peek(key)?.verbatim)
         }
 
     @Test
     fun `folded consume without a turn key logs the missing key`() =
         runTest {
-            val harness = harness()
-            val logging = FakeLoggingPort()
-            val telemetry = FakeTelemetry()
-            val host =
-                host(
-                    logging = logging,
-                    telemetry = telemetry,
-                    feed = harness.feed,
-                    options = GenerationOptions(reasoningBudget = 0),
+            withRecordingDebugLog { logging ->
+                val harness = harness()
+                val telemetry = FakeTelemetry()
+                val host =
+                    host(
+
+                        telemetry = telemetry,
+                        feed = harness.feed,
+                        options = GenerationOptions(reasoningBudget = 0),
+                    )
+
+                host.onCloudSteerFolded(harness.steerId)
+
+                assertTrue(
+                    logging.warningCalls.any {
+                        it.second == "cloud_steer_fold_consume_missed steerId=${harness.steerId} reason=no_turn_key"
+                    },
                 )
-
-            host.onCloudSteerFolded(harness.steerId)
-
-            assertTrue(
-                logging.warningCalls.any {
-                    it.second == "cloud_steer_fold_consume_missed steerId=${harness.steerId} reason=no_turn_key"
-                },
-            )
-            assertCloudSteerOutcome(
-                outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
-                expectedErrorType = OperationErrorType.CLOUD_STEER_NO_TURN_KEY,
-            )
-            assertEquals(verbatim, harness.feed.peek(key)?.verbatim)
+                assertCloudSteerOutcome(
+                    outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
+                    expectedErrorType = OperationErrorType.CLOUD_STEER_NO_TURN_KEY,
+                )
+                assertEquals(verbatim, harness.feed.peek(key)?.verbatim)
+            }
         }
 
     @Test
     fun `folded consume without a steer feed logs the missing feed`() =
         runTest {
-            val harness = harness()
-            val logging = FakeLoggingPort()
-            val telemetry = FakeTelemetry()
-            val host = host(logging = logging, telemetry = telemetry, feed = null)
+            withRecordingDebugLog { logging ->
+                val harness = harness()
+                val telemetry = FakeTelemetry()
+                val host = host(telemetry = telemetry, feed = null)
 
-            host.onCloudSteerFolded(harness.steerId)
+                host.onCloudSteerFolded(harness.steerId)
 
-            assertTrue(
-                logging.warningCalls.any {
-                    it.second == "cloud_steer_fold_consume_missed steerId=${harness.steerId} reason=no_feed"
-                },
-            )
-            assertCloudSteerOutcome(
-                outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
-                expectedErrorType = OperationErrorType.CLOUD_STEER_NO_FEED,
-            )
+                assertTrue(
+                    logging.warningCalls.any {
+                        it.second == "cloud_steer_fold_consume_missed steerId=${harness.steerId} reason=no_feed"
+                    },
+                )
+                assertCloudSteerOutcome(
+                    outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
+                    expectedErrorType = OperationErrorType.CLOUD_STEER_NO_FEED,
+                )
+            }
         }
 
     @Test
     fun `folded rollback without a turn key logs the missing key`() =
         runTest {
-            val harness = harness()
-            val logging = FakeLoggingPort()
-            val telemetry = FakeTelemetry()
-            val host =
-                host(
-                    logging = logging,
-                    telemetry = telemetry,
-                    feed = harness.feed,
-                    options = GenerationOptions(reasoningBudget = 0),
+            withRecordingDebugLog { logging ->
+                val harness = harness()
+                val telemetry = FakeTelemetry()
+                val host =
+                    host(
+
+                        telemetry = telemetry,
+                        feed = harness.feed,
+                        options = GenerationOptions(reasoningBudget = 0),
+                    )
+
+                host.onCloudSteerFoldFailed(harness.steerId)
+
+                assertTrue(
+                    logging.warningCalls.any {
+                        it.second == "cloud_steer_fold_rollback_missed steerId=${harness.steerId} reason=no_turn_key"
+                    },
                 )
-
-            host.onCloudSteerFoldFailed(harness.steerId)
-
-            assertTrue(
-                logging.warningCalls.any {
-                    it.second == "cloud_steer_fold_rollback_missed steerId=${harness.steerId} reason=no_turn_key"
-                },
-            )
-            assertTrue(logging.warningCalls.none { it.second.contains(verbatim) })
-            assertCloudSteerOutcome(
-                outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
-                expectedErrorType = OperationErrorType.CLOUD_STEER_NO_TURN_KEY,
-            )
-            // Semantics unchanged: the pending steer is still pending.
-            assertEquals(verbatim, harness.feed.peek(key)?.verbatim)
+                assertTrue(logging.warningCalls.none { it.second.contains(verbatim) })
+                assertCloudSteerOutcome(
+                    outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
+                    expectedErrorType = OperationErrorType.CLOUD_STEER_NO_TURN_KEY,
+                )
+                // Semantics unchanged: the pending steer is still pending.
+                assertEquals(verbatim, harness.feed.peek(key)?.verbatim)
+            }
         }
 
     @Test
     fun `folded rollback without a steer feed logs the missing feed`() =
         runTest {
-            val harness = harness()
-            val logging = FakeLoggingPort()
-            val telemetry = FakeTelemetry()
-            val host = host(logging = logging, telemetry = telemetry, feed = null)
+            withRecordingDebugLog { logging ->
+                val harness = harness()
+                val telemetry = FakeTelemetry()
+                val host = host(telemetry = telemetry, feed = null)
 
-            host.onCloudSteerFoldFailed(harness.steerId)
+                host.onCloudSteerFoldFailed(harness.steerId)
 
-            assertTrue(
-                logging.warningCalls.any {
-                    it.second == "cloud_steer_fold_rollback_missed steerId=${harness.steerId} reason=no_feed"
-                },
-            )
-            assertTrue(logging.warningCalls.none { it.second.contains(verbatim) })
-            assertCloudSteerOutcome(
-                outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
-                expectedErrorType = OperationErrorType.CLOUD_STEER_NO_FEED,
-            )
-            // Semantics unchanged: the pending steer is still pending.
-            assertEquals(verbatim, harness.feed.peek(key)?.verbatim)
+                assertTrue(
+                    logging.warningCalls.any {
+                        it.second == "cloud_steer_fold_rollback_missed steerId=${harness.steerId} reason=no_feed"
+                    },
+                )
+                assertTrue(logging.warningCalls.none { it.second.contains(verbatim) })
+                assertCloudSteerOutcome(
+                    outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
+                    expectedErrorType = OperationErrorType.CLOUD_STEER_NO_FEED,
+                )
+                // Semantics unchanged: the pending steer is still pending.
+                assertEquals(verbatim, harness.feed.peek(key)?.verbatim)
+            }
         }
 
     @Test
     fun `telemetry emit failure on missed consume degrades cleanly and logs warning`() =
         runTest {
-            val harness = harness()
-            val logging = FakeLoggingPort()
-            val telemetry = FakeTelemetry().apply { emitFailure = RuntimeException("outbox full") }
-            val host = host(logging = logging, telemetry = telemetry, feed = harness.feed)
+            withRecordingDebugLog { logging ->
+                val harness = harness()
+                val telemetry = FakeTelemetry().apply { emitFailure = RuntimeException("outbox full") }
+                val host = host(telemetry = telemetry, feed = harness.feed)
 
-            host.onCloudSteerFolded("someone-else")
+                host.onCloudSteerFolded("someone-else")
 
-            assertTrue(
-                logging.warningCalls.any {
-                    it.second.contains("Failed to emit cloud steer outcome (cloud_steer_consume_returned_false): RuntimeException")
-                },
-            )
-            assertEquals(harness.steerId, harness.feed.peek(key)?.id)
+                assertTrue(
+                    logging.warningCalls.any {
+                        it.second.contains("Failed to emit cloud steer outcome (cloud_steer_consume_returned_false): RuntimeException")
+                    },
+                )
+                assertEquals(harness.steerId, harness.feed.peek(key)?.id)
+            }
         }
 
     private fun assertCloudSteerOutcome(
@@ -280,7 +289,6 @@ class RustLoopAgentLoopHostTest {
     }
 
     private fun host(
-        logging: FakeLoggingPort,
         feed: CloudTurnSteerFeed?,
         telemetry: FakeTelemetry = FakeTelemetry(),
         options: GenerationOptions = GenerationOptions(
@@ -298,7 +306,6 @@ class RustLoopAgentLoopHostTest {
             rollingSummarizer = mockk(relaxed = true),
             transcriptBuilder = RustLoopTranscriptBuilder(NoopCommittedInferenceTranscriptPort),
             modelType = ModelType.DEFAULT,
-            loggingPort = logging,
             toolActivationRegistry = ToolSessionActivationRegistry(),
             harnessOutputBuffer = HarnessOutputSanitizer.StreamBuffer(),
             modelTurnInProgress = AtomicBoolean(false),

@@ -223,7 +223,7 @@ class LiveProvidedCatalogRepositoryImpl
                 handleHttpFailure(capturedGeneration, status, text)
                 return false
             }
-            val parsed = parseModels(text, loggingPort, TAG)
+            val parsed = parseModels(text, TAG)
             if (parsed == null || parsed.models.isEmpty() || parsed.skippedRows > 0) {
                 recordFailureIfUnloaded(
                     capturedGeneration,
@@ -280,7 +280,7 @@ class LiveProvidedCatalogRepositoryImpl
             status: Int,
             text: String,
         ) {
-            val info = ProvidedHttpSupport.parseErrorInfo(status, text, loggingPort, TAG)
+            val info = ProvidedHttpSupport.parseErrorInfo(status, text, TAG)
             val reason =
                 if (info.kind == ProvidedHttpErrorKind.UNAUTHENTICATED) {
                     ProvidedCatalogFailureReason.UNAUTHENTICATED
@@ -312,10 +312,9 @@ private data class ParsedCatalog(
 
 private fun parseModels(
     text: String,
-    loggingPort: LoggingPort,
     tag: String,
 ): ParsedCatalog? {
-    val root = ProvidedHttpSupport.parseObject(text, loggingPort, tag) ?: return null
+    val root = ProvidedHttpSupport.parseObject(text, tag) ?: return null
     val rows =
         try {
             root["models"]?.jsonArray

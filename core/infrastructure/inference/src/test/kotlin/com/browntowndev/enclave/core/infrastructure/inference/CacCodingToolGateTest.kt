@@ -4,7 +4,6 @@ import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmat
 import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationRequest
 import com.browntowndev.enclave.core.testing.FakeCacSessionLifecyclePort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
@@ -60,7 +59,7 @@ class CacCodingToolGateTest {
         lifecycle = FakeCacSessionLifecyclePort()
         confirmation = ScriptedConfirmationPort(approved = true)
         entitlement = FakeEntitlementPort(EntitlementState.Entitled())
-        gate = CacCodingToolGate(lifecycle, confirmation, FakeLoggingPort(), entitlement)
+        gate = CacCodingToolGate(lifecycle, confirmation, entitlement)
     }
 
     private fun call(
@@ -154,7 +153,6 @@ class CacCodingToolGateTest {
                 CacCodingToolGate(
                     lifecycle,
                     confirmation,
-                    FakeLoggingPort(),
                     entitlement,
                     livingDocumentEditContext = { context },
                 )
@@ -172,7 +170,6 @@ class CacCodingToolGateTest {
                 CacCodingToolGate(
                     lifecycle,
                     confirmation,
-                    FakeLoggingPort(),
                     entitlement,
                     livingDocumentEditContext = { throw IllegalStateException("decrypt failed") },
                 )

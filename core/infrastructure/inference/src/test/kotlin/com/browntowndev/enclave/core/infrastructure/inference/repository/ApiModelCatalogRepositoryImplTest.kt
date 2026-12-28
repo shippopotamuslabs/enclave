@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.core.infrastructure.inference.repository
 
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeProvidedEndpointsPort
 import com.browntowndev.enclave.core.testing.FakeProvidedInferenceTokenPort
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
@@ -64,7 +63,6 @@ class ApiModelCatalogRepositoryImplTest {
                     byokDiscoveryUrl = "https://example.test/byokModelDiscovery",
                     falModelCatalogUrl = "https://example.test/providedFalModelCatalog",
                 ),
-            loggingPort = FakeLoggingPort(),
             okHttpClient = OkHttpClient.Builder().addInterceptor(interceptor).build(),
         )
     }
@@ -416,7 +414,6 @@ class ApiModelCatalogRepositoryImplTest {
                 ApiModelCatalogRepositoryImpl(
                     tokenPort = com.browntowndev.enclave.core.testing.FakeProvidedInferenceTokenPort(token = null),
                     endpointsPort = com.browntowndev.enclave.core.testing.FakeProvidedEndpointsPort(),
-                    loggingPort = com.browntowndev.enclave.core.testing.FakeLoggingPort(),
                     okHttpClient = OkHttpClient(),
                 )
             val err =
@@ -440,7 +437,6 @@ class ApiModelCatalogRepositoryImplTest {
                 ApiModelCatalogRepositoryImpl(
                     tokenPort = throwingTokenPort,
                     endpointsPort = com.browntowndev.enclave.core.testing.FakeProvidedEndpointsPort(),
-                    loggingPort = com.browntowndev.enclave.core.testing.FakeLoggingPort(),
                     okHttpClient = OkHttpClient(),
                 )
             val err =
@@ -466,7 +462,6 @@ class ApiModelCatalogRepositoryImplTest {
                 ApiModelCatalogRepositoryImpl(
                     tokenPort = throwingTokenPort,
                     endpointsPort = com.browntowndev.enclave.core.testing.FakeProvidedEndpointsPort(),
-                    loggingPort = com.browntowndev.enclave.core.testing.FakeLoggingPort(),
                     okHttpClient = OkHttpClient(),
                 )
             val err =
@@ -491,7 +486,6 @@ class ApiModelCatalogRepositoryImplTest {
                             byokDiscoveryUrl = null,
                             falModelCatalogUrl = null,
                         ),
-                    loggingPort = com.browntowndev.enclave.core.testing.FakeLoggingPort(),
                     okHttpClient = OkHttpClient(),
                 )
             val err =
@@ -514,7 +508,6 @@ class ApiModelCatalogRepositoryImplTest {
                             byokDiscoveryUrl = null,
                             falModelCatalogUrl = null,
                         ),
-                    loggingPort = com.browntowndev.enclave.core.testing.FakeLoggingPort(),
                     okHttpClient = OkHttpClient(),
                 )
             val err =
@@ -560,7 +553,6 @@ class ApiModelCatalogRepositoryImplTest {
                 ApiModelCatalogRepositoryImpl(
                     tokenPort = com.browntowndev.enclave.core.testing.FakeProvidedInferenceTokenPort(token = "id-token"),
                     endpointsPort = com.browntowndev.enclave.core.testing.FakeProvidedEndpointsPort(),
-                    loggingPort = com.browntowndev.enclave.core.testing.FakeLoggingPort(),
                     okHttpClient = OkHttpClient.Builder().addInterceptor { throw ioCause }.build(),
                 )
             val typed =
@@ -618,7 +610,6 @@ class ApiModelCatalogRepositoryImplTest {
                         com.browntowndev.enclave.core.testing.FakeProvidedEndpointsPort(
                             falModelCatalogUrl = "not-a-valid-url",
                         ),
-                    loggingPort = com.browntowndev.enclave.core.testing.FakeLoggingPort(),
                     okHttpClient = OkHttpClient(),
                 )
             val urlErr =

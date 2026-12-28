@@ -22,7 +22,7 @@ import com.browntowndev.enclave.application.usecase.inference.ResolveCompactionS
 import com.browntowndev.enclave.core.infrastructure.inference.appendonly.clearAppendOnlyOnRustCompactionBoundary
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.emitInferenceExecutionOutcome
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.inferenceFailureErrorType
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
@@ -81,7 +81,6 @@ class RustLoopInferenceService(
     private val inner: RustCompatibleInferenceService,
     private val agentLoopPort: AgentLoopPort,
     private val toolExecutor: ToolExecutorPort,
-    private val loggingPort: LoggingPort,
     private val provider: String,
     private val modelType: ModelType,
     private val inferenceFactoryProvider: Provider<InferenceFactoryPort>,
@@ -106,7 +105,6 @@ class RustLoopInferenceService(
         CacCodingToolGate(
             cacCodingGateWiring.lifecycle,
             outboundToolConfirmationPort,
-            loggingPort,
             cacCodingGateWiring.entitlementPort,
             cacCodingGateWiring.livingDocumentEditContext,
         )
@@ -123,7 +121,6 @@ class RustLoopInferenceService(
         RustLoopCompactionSummarizer(
             provider = provider,
             modelType = modelType,
-            loggingPort = loggingPort,
             compactionSummarizer = compactionSummarizer,
             deviceMemoryProbe = deviceMemoryProbe,
             inferenceFactoryProvider = inferenceFactoryProvider,
@@ -133,7 +130,6 @@ class RustLoopInferenceService(
     private val rustLoopToolExecutor =
         RustLoopToolExecutor(
             toolExecutor = toolExecutor,
-            loggingPort = loggingPort,
             provider = provider,
             modelType = modelType,
             toolActivationRegistry = toolActivationRegistry,
@@ -201,7 +197,7 @@ class RustLoopInferenceService(
                 // LiteRtTurnRunner): the driver cancel settle owns the outcome.
                 throw e
             } catch (e: CancellationException) {
-                loggingPort.debug(TAG, "sendPrompt cancelled provider=$provider")
+                DebugLog.d(TAG, "sendPrompt cancelled provider=$provider")
                 send(InferenceEvent.Finished(modelType))
                 throw e
             } catch (e: Exception) {
@@ -256,7 +252,6 @@ class RustLoopInferenceService(
             rollingSummarizer = rollingSummarizer,
             transcriptBuilder = transcriptBuilder,
             modelType = modelType,
-            loggingPort = loggingPort,
             toolActivationRegistry = toolActivationRegistry,
             harnessOutputBuffer = harnessOutputBuffer,
             modelTurnInProgress = modelTurnInProgress,
@@ -303,16 +298,16 @@ class RustLoopInferenceService(
                 )
             is AgentLoopEvent.KvCacheInvalidated -> {
                 inner.clearAppendOnlyOnRustCompactionBoundary()
-                loggingPort.info(TAG, "KV cache invalidated reason=${event.reason}")
+                DebugLog.i(TAG, "KV cache invalidated reason=${event.reason}")
             }
             is AgentLoopEvent.PreCompact ->
                 scope.send(InferenceEvent.PreCompact(event.trigger, modelType)).also {
-                    loggingPort.debug(TAG, "pre_compact trigger=${event.trigger}")
+                    DebugLog.d(TAG, "pre_compact trigger=${event.trigger}")
                 }
             is AgentLoopEvent.CompactionBoundaryApplied -> {
                 inner.clearAppendOnlyOnRustCompactionBoundary(event.revisionAfter)
                 lastSeenRevision = event.revisionAfter
-                loggingPort.debug(
+                DebugLog.d(
                     TAG,
                     "append_only cleared on destructive compaction revision=${event.revisionAfter}",
                 )
@@ -398,7 +393,6 @@ class RustLoopInferenceService(
                     success = false,
                     errorType = inferenceFailureErrorType(failureKind = event.failureKind, cause = event.cause),
                     baseUrl = baseUrl,
-                    loggingPort = loggingPort,
                 )
                 val errorToEmit =
                     event.cause ?: AgentFailureException(
@@ -426,7 +420,7 @@ class RustLoopInferenceService(
                 modelType = modelType,
             ),
         )
-        loggingPort.debug(
+        DebugLog.d(
             TAG,
             "post_compact trigger=${event.trigger} historyRef=${event.historyRef} " +
                 "transcriptRevisionAfter=${event.transcriptRevisionAfter}",
@@ -443,7 +437,6 @@ class RustLoopInferenceService(
             modelId = modelType.name,
             success = true,
             baseUrl = baseUrl,
-            loggingPort = loggingPort,
         )
         context.options.userMessageId?.let { userMessageId ->
             committedInferencePrompts.commit(

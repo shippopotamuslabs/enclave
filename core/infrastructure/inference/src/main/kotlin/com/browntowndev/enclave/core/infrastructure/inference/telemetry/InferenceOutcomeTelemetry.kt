@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.inference.telemetry
 
 import com.browntowndev.enclave.application.telemetry.Telemetry
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
@@ -32,9 +32,6 @@ internal suspend fun Telemetry.emitInferenceExecutionOutcome(
     // ENC-843: bounded error taxonomy from the caller's typed failure signal;
     // null fails closed to EXCEPTIONAL / ERROR via InferenceOutcome derivation.
     errorType: OperationErrorType? = null,
-    // ENC-315: emit failures are surfaced once at this boundary via the caller's
-    // logging port instead of being swallowed (canon section 10/E4).
-    loggingPort: LoggingPort? = null,
 ) {
     val completedAtMs = System.currentTimeMillis()
     val latencyMs = (completedAtMs - startedAtMs).coerceAtLeast(0)
@@ -77,7 +74,7 @@ internal suspend fun Telemetry.emitInferenceExecutionOutcome(
             baseUrl = baseUrl,
         )
     }.onFailure { error ->
-        loggingPort?.warning(
+        DebugLog.w(
             TAG,
             "Failed to emit inference outcome telemetry: ${TelemetryPiiScrubber.scrub(error.message).orEmpty()}",
         )

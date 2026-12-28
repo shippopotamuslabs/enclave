@@ -43,7 +43,6 @@ import com.browntowndev.enclave.application.usecase.library.BuildLivingDocumentE
 import com.browntowndev.enclave.application.usecase.inference.InferenceLockManager
 import com.browntowndev.enclave.core.infrastructure.inference.llama.LlamaChatSessionManager
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTelemetrySupport
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.error.InferenceIOException
 import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
@@ -73,7 +72,6 @@ class InferenceFactoryImpl
         private val processThinkingTokens: ProcessThinkingTokensUseCase,
         private val llamaChatSessionManagerProvider: Provider<LlamaChatSessionManager>,
         private val conversationManagerProvider: Provider<ConversationManagerPort>,
-        private val loggingPort: LoggingPort,
         private val inferenceLockManager: InferenceLockManager,
         private val toolExecutionEventPort: ToolExecutionEventPort,
         private val agentLoopPort: AgentLoopPort,
@@ -111,13 +109,11 @@ class InferenceFactoryImpl
         private val apiAssignmentResolver =
             ApiAssignmentResolver(
                 apiModelRepository = apiModelRepository,
-                loggingPort = loggingPort,
                 telemetry = telemetry,
             )
 
         private val rustLoopWrapperFactory =
             RustLoopWrapperFactory(
-                loggingPort = loggingPort,
                 telemetry = telemetry,
                 wiring =
                     RustLoopWiring(
@@ -147,7 +143,6 @@ class InferenceFactoryImpl
                 llamaChatSessionManagerProvider = llamaChatSessionManagerProvider,
                 conversationManagerProvider = conversationManagerProvider,
                 processThinkingTokens = processThinkingTokens,
-                loggingPort = loggingPort,
                 localModelRepository = localModelRepository,
                 activeModelProvider = activeModelProvider,
                 llamaInferenceFiles = llamaInferenceFiles,
@@ -167,7 +162,6 @@ class InferenceFactoryImpl
                 tokenPort = providedTokenPort,
                 endpointPort = providedEndpointPort,
                 httpClient = providedHttpClient,
-                loggingPort = loggingPort,
                 rustLoopWrapperFactory = rustLoopWrapperFactory,
                 providedModelRoutingPort = providedModelRoutingPort,
             )
@@ -178,7 +172,6 @@ class InferenceFactoryImpl
                 providedTokenPort = providedTokenPort,
                 providedEndpointPort = providedEndpointPort,
                 providedHttpClient = providedHttpClient,
-                loggingPort = loggingPort,
                 rustLoopWrapperFactory = rustLoopWrapperFactory,
                 activeCache = activeCache,
             )
@@ -198,7 +191,6 @@ class InferenceFactoryImpl
             InferenceFactoryLocalRunner(
                 defaultModelRepository = defaultModelRepository,
                 inferenceLockManager = inferenceLockManager,
-                loggingPort = loggingPort,
                 providedServiceResolver = providedServiceResolver,
                 localServiceResolver = localServiceResolver,
             )

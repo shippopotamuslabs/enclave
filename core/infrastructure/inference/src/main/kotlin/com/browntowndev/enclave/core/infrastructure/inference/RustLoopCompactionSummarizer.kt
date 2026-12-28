@@ -5,7 +5,7 @@ import com.browntowndev.enclave.application.port.inference.CompactionSummarizerP
 import com.browntowndev.enclave.application.port.inference.InferenceFactoryPort
 import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
 import com.browntowndev.enclave.application.usecase.inference.ResolveCompactionSummaryModelUseCase
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
 import com.browntowndev.enclave.domain.model.inference.AgentSummaryRequest
@@ -27,7 +27,6 @@ private const val TAG = "RustLoopInferenceService"
 internal class RustLoopCompactionSummarizer(
     private val provider: String,
     private val modelType: ModelType,
-    private val loggingPort: LoggingPort,
     private val compactionSummarizer: CompactionSummarizerPort,
     private val deviceMemoryProbe: DeviceMemoryProbePort,
     private val inferenceFactoryProvider: Provider<InferenceFactoryPort>,
@@ -48,7 +47,7 @@ internal class RustLoopCompactionSummarizer(
     ): String? =
         when {
             resolveUtilitySummarizerCapability() -> {
-                loggingPort.debug(
+                DebugLog.d(
                     TAG,
                     "compaction_summary lane=utility_onnx messageCount=${messages.size} " +
                         "trigger=${request.trigger.name}",
@@ -61,7 +60,7 @@ internal class RustLoopCompactionSummarizer(
                     request = request,
                 )
             else -> {
-                loggingPort.debug(
+                DebugLog.d(
                     TAG,
                     "compaction_summary lane=skipped provider=$provider " +
                         "messageCount=${messages.size} trigger=${request.trigger.name}",
@@ -79,7 +78,7 @@ internal class RustLoopCompactionSummarizer(
                 activeTurnModelType = modelType,
                 messagesToSummarize = messages,
             )
-        loggingPort.debug(
+        DebugLog.d(
             TAG,
             "compaction_summary lane=hosted provider=$provider activeTurn=$modelType " +
                 "selectedModel=$summaryModelType messageCount=${messages.size} " +
@@ -105,7 +104,7 @@ internal class RustLoopCompactionSummarizer(
             // degrades to no summary — the same outcome as the skipped lane —
             // instead of failing the whole turn across the agent-loop bridge.
             // Genuine summarizer failures propagate so they stay visible.
-            loggingPort.warning(
+            DebugLog.w(
                 TAG,
                 "compaction_summary lane=hosted_failed selectedModel=$summaryModelType trigger=${request.trigger.name}",
                 e,

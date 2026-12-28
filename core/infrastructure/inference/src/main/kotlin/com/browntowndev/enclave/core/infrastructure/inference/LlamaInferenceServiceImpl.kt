@@ -12,7 +12,7 @@ import com.browntowndev.enclave.core.infrastructure.inference.llama.LlamaChatSes
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTelemetrySupport
 import com.browntowndev.enclave.core.infrastructure.inference.wire.AgentLoopRowKind
 import com.browntowndev.enclave.core.infrastructure.inference.wire.classify
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.chat.ChatMessage as DomainChatMessage
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.chat.SteeringEnvelope
@@ -56,7 +56,6 @@ class LlamaInferenceServiceImpl
     internal constructor(
         private val sessionManager: LlamaChatSessionManager,
         private val processThinkingTokens: ProcessThinkingTokensUseCase,
-        private val loggingPort: LoggingPort,
         private val localModelRepository: LocalModelPort,
         private val activeModelProvider: ActiveModelProviderPort,
         private val files: LlamaInferenceFiles,
@@ -219,7 +218,7 @@ class LlamaInferenceServiceImpl
                     isInitialized = false
                     currentSignature = null
                 } catch (e: Exception) {
-                    loggingPort.warning(TAG, "Error shutting down session", e)
+                    DebugLog.w(TAG, "Error shutting down session", e)
                 }
             }
         }
@@ -235,7 +234,7 @@ class LlamaInferenceServiceImpl
                 try {
                     sessionManager.clearConversation()
                 } catch (e: Exception) {
-                    loggingPort.warning(TAG, "Error clearing conversation", e)
+                    DebugLog.w(TAG, "Error clearing conversation", e)
                 }
             }
         }
@@ -273,14 +272,12 @@ class LlamaInferenceServiceImpl
                     allowToolCall = allowToolCall,
                     options = options,
                     modelType = modelType,
-                    loggingPort = loggingPort,
                     tag = TAG,
                     kvState = kvHolder.snapshot(),
                     toDomainMessage = ::toDomainMessage,
                     injectSidecar = ::injectSidecarIntoLastUserMessage,
                     logDecision = { revision, prompt, messages, mismatchIndex ->
                         kvHolder.snapshot().logKvContinuationDecision(
-                            loggingPort = loggingPort,
                             revision = revision,
                             systemPrompt = prompt,
                             sessionMessages = messages,
@@ -301,7 +298,6 @@ class LlamaInferenceServiceImpl
                     turnSteerFeed = turnSteerFeed,
                     telemetry = telemetry,
                     modelType = modelType,
-                    loggingPort = loggingPort,
                     mutex = mutex,
                     kvHolder = kvHolder,
                 ).executeCompleteSingleTurn(
@@ -339,7 +335,6 @@ class LlamaInferenceServiceImpl
                     prepareLlamaPrompt(
                         scope = producerScope,
                         options = options,
-                        loggingPort = loggingPort,
                         tag = TAG,
                         downscaleImages = ::downscaleLlamaImages,
                         prepareEngine = ::prepareLlamaEngine,
@@ -396,7 +391,7 @@ class LlamaInferenceServiceImpl
                     sessionManager.clearConversation()
                 }
             } catch (e: CancellationException) {
-                loggingPort.debug(TAG, "sendPrompt cancelled targetModelType=$targetModelType")
+                DebugLog.d(TAG, "sendPrompt cancelled targetModelType=$targetModelType")
                 scope.send(InferenceEvent.Finished(targetModelType))
                 throw e
             } catch (e: Exception) {
@@ -404,7 +399,6 @@ class LlamaInferenceServiceImpl
             } finally {
                 stopLlamaGenerationQuietly(
                     sessionManager = sessionManager,
-                    loggingPort = loggingPort,
                     tag = TAG,
                 )
                 cleanupLlamaTempImages(
@@ -454,7 +448,7 @@ class LlamaInferenceServiceImpl
                 if (isEncryptedAtRest(uri)) {
                     failClosedOnEncryptedImage(uri, e, createdTempFiles)
                 }
-                loggingPort.warning(TAG, "Failed to downscale image $uri", e)
+                DebugLog.w(TAG, "Failed to downscale image $uri", e)
                 uri // fallback to original if it fails
             }
 
@@ -535,10 +529,10 @@ class LlamaInferenceServiceImpl
                 val file = File(path)
                 if (file.exists() && files.isTemporaryImage(file)) {
                     file.delete()
-                    loggingPort.debug(TAG, "Cleaned up temp image: $path")
+                    DebugLog.d(TAG, "Cleaned up temp image: $path")
                 }
             } catch (e: Exception) {
-                loggingPort.warning(TAG, "Failed to clean up temp image $uriString", e)
+                DebugLog.w(TAG, "Failed to clean up temp image $uriString", e)
             }
         }
 
@@ -650,7 +644,6 @@ internal fun injectSidecarIntoLastUserMessage(
 private const val LLAMA_KV_LOG_TAG = "LlamaInferenceService"
 
 internal fun KvContinuationState.logKvContinuationDecision(
-    loggingPort: LoggingPort,
     revision: Long?,
     systemPrompt: String,
     sessionMessages: List<AgentLoopMessage>,
@@ -663,7 +656,7 @@ internal fun KvContinuationState.logKvContinuationDecision(
             prefixMismatchIndex = prefixMismatchIndex,
             previewLength = MISMATCH_LOG_PREVIEW_LENGTH,
         )
-    loggingPort.debug(
+    DebugLog.d(
         LLAMA_KV_LOG_TAG,
         "kv_continuation=false valid=$continuationValid" +
             " revisionMatch=${revision == this.revision}" +
@@ -685,7 +678,6 @@ internal fun planCompleteSingleTurn(
     allowToolCall: Boolean,
     options: GenerationOptions,
     modelType: ModelType,
-    loggingPort: LoggingPort,
     tag: String,
     kvState: KvContinuationState,
     toDomainMessage: (AgentLoopMessage) -> DomainChatMessage,
@@ -694,7 +686,7 @@ internal fun planCompleteSingleTurn(
 ): SingleTurnPlan {
     val targetModelType = options.modelType ?: modelType
     if (options.imageUris.isNotEmpty()) {
-        loggingPort.warning(tag, "Images are not supported in Llama agent loop turns; imageUris will be ignored")
+        DebugLog.w(tag, "Images are not supported in Llama agent loop turns; imageUris will be ignored")
     }
     val revision = options.transcriptRevision
     // Ids and metadata are session-local; only role+content affect the rendered prompt.
@@ -783,7 +775,6 @@ private class PreparedLlamaPrompt(
 private suspend fun prepareLlamaPrompt(
     scope: ProducerScope<InferenceEvent>,
     options: GenerationOptions,
-    loggingPort: LoggingPort,
     tag: String,
     downscaleImages: suspend (GenerationOptions, List<String>) -> GenerationOptions,
     prepareEngine: suspend (ProducerScope<InferenceEvent>, ModelType, GenerationOptions) -> Boolean,
@@ -794,7 +785,6 @@ private suspend fun prepareLlamaPrompt(
     val imageUrisToProcess =
         truncateLlamaImageUris(
             options = options,
-            loggingPort = loggingPort,
             tag = tag,
         )
 

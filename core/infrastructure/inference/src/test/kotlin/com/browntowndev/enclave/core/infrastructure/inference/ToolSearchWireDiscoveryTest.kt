@@ -15,7 +15,6 @@ import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
 import com.browntowndev.enclave.application.usecase.inference.ResolveCompactionSummaryModelUseCase
 import com.browntowndev.enclave.core.infrastructure.inference.InMemoryCommittedInferenceTranscriptStore
 import com.browntowndev.enclave.core.infrastructure.inference.InMemoryMonotonicToolActivationStore
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeInferenceFactory
 import com.browntowndev.enclave.core.testing.FakeTelemetry
@@ -58,7 +57,6 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class ToolSearchWireDiscoveryTest {
-    private val logger = RecordingLogger()
 
     @Test
     fun `TSD-11 RustLoopInferenceService handles search_tools without ToolExecutorPort`() =
@@ -381,7 +379,6 @@ class ToolSearchWireDiscoveryTest {
             inner = inner,
             agentLoopPort = agentLoopPort,
             toolExecutor = toolExecutor,
-            loggingPort = logger,
             provider = "OPENAI",
             modelType = ModelType.DEFAULT,
             inferenceFactoryProvider = Provider { FakeInferenceFactory() },
@@ -439,28 +436,6 @@ class ToolSearchWireDiscoveryTest {
             }
     }
 
-    private class RecordingLogger : LoggingPort {
-        override fun debug(
-            tag: String,
-            message: String,
-        ) = Unit
-
-        override fun info(
-            tag: String,
-            message: String,
-        ) = Unit
-
-        override fun warning(
-            tag: String,
-            message: String,
-        ) = Unit
-
-        override fun error(
-            tag: String,
-            message: String,
-            throwable: Throwable?,
-        ) = Unit
-    }
 
     private class RecordingWireToolsService : RustCompatibleInferenceService {
         val toolsPerInvocation = mutableListOf<List<ToolDefinition>>()

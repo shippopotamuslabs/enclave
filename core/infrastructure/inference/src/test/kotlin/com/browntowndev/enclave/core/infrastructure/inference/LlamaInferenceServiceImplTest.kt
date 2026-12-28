@@ -20,7 +20,6 @@ import com.browntowndev.enclave.core.testing.FakeCommittedInferenceTranscriptPor
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeExtractedUrlTracker
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.TestClock
@@ -69,7 +68,6 @@ private const val SECOND_STEER_VERBATIM = "second line\nplease also keep this"
 
 class LlamaInferenceServiceImplTest {
     private val sessionManager = FakeLlamaChatSessionManager()
-    private val loggingPort = FakeLoggingPort()
     private val localModelRepository = FakeLocalModelPort()
     private val activeModelProvider = FakeActiveModelProvider()
 
@@ -984,7 +982,6 @@ class LlamaInferenceServiceImplTest {
         LlamaInferenceServiceImpl(
             sessionManager = sessionManager,
             processThinkingTokens = ProcessThinkingTokensUseCase(),
-            loggingPort = loggingPort,
             localModelRepository = localModelRepository,
             activeModelProvider = activeModelProvider,
             files = FakeLlamaInferenceFiles(),

@@ -137,7 +137,6 @@ internal class ConversationSessionCoordinator(
         val port =
             cache.wrapConversation(
                 liteRtConversation = liteRtConversation,
-                loggingPort = loggingPort,
                 imageToPngBytes = imageToPngBytes,
             )
 

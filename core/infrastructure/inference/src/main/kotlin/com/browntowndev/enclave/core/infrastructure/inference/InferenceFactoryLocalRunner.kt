@@ -4,7 +4,7 @@ import com.browntowndev.enclave.application.port.inference.LlmInferencePort
 import com.browntowndev.enclave.application.port.repository.DefaultModelPort
 import com.browntowndev.enclave.application.usecase.inference.InferenceLockManager
 import com.browntowndev.enclave.application.usecase.inference.InferenceType
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.error.InferenceBusyException
 import com.browntowndev.enclave.domain.model.inference.ModelSource
@@ -18,7 +18,6 @@ private const val TAG = "InferenceFactory"
 internal class InferenceFactoryLocalRunner(
     private val defaultModelRepository: DefaultModelPort,
     private val inferenceLockManager: InferenceLockManager,
-    private val loggingPort: LoggingPort,
     private val providedServiceResolver: ProvidedInferenceServiceResolver,
     private val localServiceResolver: LocalInferenceServiceResolver,
 ) {
@@ -32,7 +31,7 @@ internal class InferenceFactoryLocalRunner(
             }
         val lockType = resolveLockType(modelType, defaultAssignment)
         acquireOrThrow(lockType)
-        loggingPort.info(TAG, "AgentLoop: [agent_core] modelType=$modelType")
+        DebugLog.i(TAG, "AgentLoop: [agent_core] modelType=$modelType")
         val service =
             resolveServiceLocked(lockType) {
                 if (defaultAssignment?.source == ModelSource.PROVIDED) {
@@ -53,7 +52,7 @@ internal class InferenceFactoryLocalRunner(
         // service is evicted.
         val lockType = InferenceType.BYOK
         acquireOrThrow(lockType)
-        loggingPort.info(TAG, "AgentLoop: [agent_core] providedOverrideConfigId=$configId")
+        DebugLog.i(TAG, "AgentLoop: [agent_core] providedOverrideConfigId=$configId")
         val service =
             resolveServiceLocked(lockType) {
                 providedServiceResolver.buildProvidedService(
@@ -76,7 +75,7 @@ internal class InferenceFactoryLocalRunner(
         // Override presets use the on-device lock since they load local weights.
         val lockType = InferenceType.ON_DEVICE
         acquireOrThrow(lockType)
-        loggingPort.info(TAG, "AgentLoop: [agent_core] localOverrideConfigId=$configId")
+        DebugLog.i(TAG, "AgentLoop: [agent_core] localOverrideConfigId=$configId")
         val service =
             resolveServiceLocked(lockType) {
                 localServiceResolver.resolveLocalServiceForConfigId(configId)

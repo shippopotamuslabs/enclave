@@ -5,7 +5,7 @@ import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.usecase.chat.RetrievalHintActivation
 import com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator
 import com.browntowndev.enclave.application.usecase.chat.ToolSessionActivationRegistry
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.inference.AgentToolCall
 import com.browntowndev.enclave.domain.model.inference.AgentToolResult
 import com.browntowndev.enclave.domain.model.inference.ContextReferenceNotFoundException
@@ -39,7 +39,6 @@ private val INTERNET_DEPENDENT_TOOL_NAMES =
 @Suppress("LongParameterList")
 internal class RustLoopToolDispatch(
     private val toolExecutor: ToolExecutorPort,
-    private val loggingPort: LoggingPort,
     private val provider: String,
     private val modelType: ModelType,
     private val toolActivationRegistry: ToolSessionActivationRegistry,
@@ -119,7 +118,7 @@ internal suspend fun executeOneToolInner(
     } catch (e: CancellationException) {
         throw e
     } catch (t: Throwable) {
-        loggingPort.error(TAG, "tool execution threw tool=${call.name} callId=${call.callId}", t)
+        DebugLog.e(TAG, "tool execution threw tool=${call.name} callId=${call.callId}", t)
         AgentToolResult(
             callId = call.callId,
             resultJson = errorJson(call, t),
@@ -144,12 +143,12 @@ internal suspend fun runToolExecution(
             userMessageId = options.userMessageId,
             assistantMessageId = options.assistantMessageId,
         )
-    loggingPort.info(
+    DebugLog.i(
         TAG,
         "Executing tool call: name=${call.name} callId=${call.callId} argsChars=${call.argumentsJson.length}",
     )
     val result = toolExecutor.execute(request)
-    loggingPort.info(
+    DebugLog.i(
         TAG,
         "Tool call completed: name=${call.name} callId=${call.callId} resultChars=${result.resultJson.length}",
     )
@@ -248,7 +247,7 @@ internal suspend fun handleReadContextReference(call: AgentToolCall): AgentToolR
     } catch (e: CancellationException) {
         throw e
     } catch (@Suppress("SwallowedException") e: ContextReferenceNotFoundException) {
-        loggingPort.debug(TAG, "read_context_reference missing id=$referenceId")
+        DebugLog.d(TAG, "read_context_reference missing id=$referenceId")
         return AgentToolResult(
             callId = call.callId,
             resultJson = CONTEXT_REFERENCE_NOT_FOUND_JSON,
@@ -256,7 +255,7 @@ internal suspend fun handleReadContextReference(call: AgentToolCall): AgentToolR
             softFailure = true,
         )
     } catch (t: Throwable) {
-        loggingPort.error(TAG, "read_context_reference failed id=$referenceId", t)
+        DebugLog.e(TAG, "read_context_reference failed id=$referenceId", t)
         AgentToolResult(
             callId = call.callId,
             resultJson = errorJson(call, t),

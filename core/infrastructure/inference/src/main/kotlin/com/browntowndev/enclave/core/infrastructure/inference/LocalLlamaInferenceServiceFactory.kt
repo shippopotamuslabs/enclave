@@ -14,7 +14,6 @@ import com.browntowndev.enclave.application.usecase.chat.TurnSessionRegistry
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.CompletedNativeToolTurnsProvider
 import com.browntowndev.enclave.core.infrastructure.inference.llama.LlamaChatSessionManager
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTelemetrySupport
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import javax.inject.Provider
 
@@ -31,7 +30,6 @@ internal class LocalLlamaInferenceServiceFactory(
     private val llamaChatSessionManagerProvider: Provider<LlamaChatSessionManager>,
     private val conversationManagerProvider: Provider<ConversationManagerPort>,
     private val processThinkingTokens: ProcessThinkingTokensUseCase,
-    private val loggingPort: LoggingPort,
     private val localModelRepository: LocalModelPort,
     private val activeModelProvider: ActiveModelProviderPort,
     private val llamaInferenceFiles: LlamaInferenceFiles,
@@ -55,7 +53,6 @@ internal class LocalLlamaInferenceServiceFactory(
                         LlamaInferenceServiceImpl(
                             sessionManager = llamaChatSessionManagerProvider.get(),
                             processThinkingTokens = processThinkingTokens,
-                            loggingPort = loggingPort,
                             localModelRepository = localModelRepository,
                             activeModelProvider = activeModelProvider,
                             files = llamaInferenceFiles,
@@ -78,7 +75,6 @@ internal class LocalLlamaInferenceServiceFactory(
                 LiteRtInferenceServiceImpl(
                     conversationManager = manager,
                     nativeToolTurnsProvider = manager as CompletedNativeToolTurnsProvider,
-                    loggingPort = loggingPort,
                     processThinkingTokens = processThinkingTokens,
                     toolExecutionEventPort = toolExecutionEventPort,
                     modelType = modelType,

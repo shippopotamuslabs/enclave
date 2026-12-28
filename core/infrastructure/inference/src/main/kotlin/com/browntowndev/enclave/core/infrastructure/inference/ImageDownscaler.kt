@@ -5,7 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.ExifInterface
 import android.net.Uri
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
@@ -48,7 +48,6 @@ object ImageDownscaler {
         context: Context,
         imageUri: String,
         size: ImageDownscaleSize = ImageDownscaleSize(DEFAULT_REQ_WIDTH, DEFAULT_REQ_HEIGHT),
-        loggingPort: LoggingPort,
         decryptBytes: ((ByteArray) -> ByteArray?)? = null,
     ): Bitmap =
         withContext(Dispatchers.IO) {
@@ -75,7 +74,6 @@ object ImageDownscaler {
                     bitmap = bitmap,
                     streamFactory = streamFactory,
                     imageUri = imageUri,
-                    loggingPort = loggingPort,
                 )
             val resizedBitmap = resizeToFit(rotatedBitmap, size.width, size.height)
             recycleSupersededBitmaps(
@@ -111,7 +109,6 @@ object ImageDownscaler {
         bitmap: Bitmap,
         streamFactory: () -> InputStream?,
         imageUri: String,
-        loggingPort: LoggingPort,
     ): Bitmap {
         var rotatedBitmap = bitmap
         try {
@@ -127,7 +124,7 @@ object ImageDownscaler {
                 rotatedBitmap = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
             }
         } catch (e: Exception) {
-            loggingPort.warning(TAG, "Failed to read or apply Exif orientation for $imageUri", e)
+            DebugLog.w(TAG, "Failed to read or apply Exif orientation for $imageUri", e)
         }
         return rotatedBitmap
     }
@@ -136,11 +133,10 @@ object ImageDownscaler {
         context: Context,
         imageUri: String,
         size: ImageDownscaleSize = ImageDownscaleSize(DEFAULT_REQ_WIDTH, DEFAULT_REQ_HEIGHT),
-        loggingPort: LoggingPort,
         decryptBytes: ((ByteArray) -> ByteArray?)? = null,
     ): ByteArray =
         withContext(Dispatchers.IO) {
-            val bitmap = downscale(context, imageUri, size, loggingPort = loggingPort, decryptBytes = decryptBytes)
+            val bitmap = downscale(context, imageUri, size, decryptBytes = decryptBytes)
             val pngBytes =
                 ByteArrayOutputStream().use { stream ->
                     bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
@@ -156,11 +152,10 @@ object ImageDownscaler {
         context: Context,
         imageUri: String,
         size: ImageDownscaleSize = ImageDownscaleSize(DEFAULT_REQ_WIDTH, DEFAULT_REQ_HEIGHT),
-        loggingPort: LoggingPort,
         decryptBytes: ((ByteArray) -> ByteArray?)? = null,
     ): String =
         withContext(Dispatchers.IO) {
-            val bytes = downscaleToPngBytes(context, imageUri, size, loggingPort = loggingPort, decryptBytes = decryptBytes)
+            val bytes = downscaleToPngBytes(context, imageUri, size, decryptBytes = decryptBytes)
             val tempFile = File.createTempFile("downscaled_", ".png", context.cacheDir)
             tempFile.writeBytes(bytes)
             tempFile.absolutePath

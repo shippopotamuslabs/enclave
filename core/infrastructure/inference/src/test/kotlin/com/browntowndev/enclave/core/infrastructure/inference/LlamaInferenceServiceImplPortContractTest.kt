@@ -2,7 +2,6 @@ package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
@@ -45,7 +44,6 @@ import kotlin.test.assertTrue
  */
 class LlamaInferenceServiceImplPortContractTest {
     private val sessionManager = FakeLlamaChatSessionManager()
-    private val loggingPort = FakeLoggingPort()
     private val localModelRepository = FakeLocalModelPort()
     private val activeModelProvider = FakeActiveModelProvider()
     private lateinit var fakePort: FakeToolEnvelopeParserPort
@@ -116,7 +114,6 @@ class LlamaInferenceServiceImplPortContractTest {
         LlamaInferenceServiceImpl(
             sessionManager = sessionManager,
             processThinkingTokens = ProcessThinkingTokensUseCase(),
-            loggingPort = loggingPort,
             localModelRepository = localModelRepository,
             activeModelProvider = activeModelProvider,
             files = FakeLlamaInferenceFiles(),

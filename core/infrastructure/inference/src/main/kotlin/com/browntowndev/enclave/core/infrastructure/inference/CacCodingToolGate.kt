@@ -3,7 +3,7 @@ package com.browntowndev.enclave.core.infrastructure.inference
 import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
 import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
 import com.browntowndev.enclave.application.port.repository.EntitlementPort
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.cac.CacAccess
 import com.browntowndev.enclave.domain.model.cac.toCacAccess
 import com.browntowndev.enclave.domain.model.cac.CacProvisioningToolPolicy
@@ -46,7 +46,6 @@ import kotlinx.serialization.json.put
 internal class CacCodingToolGate(
     private val lifecycle: CacSessionLifecyclePort,
     private val confirmationPort: OutboundToolConfirmationPort,
-    private val loggingPort: LoggingPort,
     private val entitlementPort: EntitlementPort,
     private val livingDocumentEditContext: suspend (ChatId) -> LivingDocumentEditContext? = { null },
 ) {
@@ -89,7 +88,7 @@ internal class CacCodingToolGate(
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            loggingPort.warning(
+            DebugLog.w(
                 TAG,
                 "Living document context resolution failed for chat ${chatId.value}; starting a new-document session",
                 e,
@@ -119,7 +118,7 @@ internal class CacCodingToolGate(
             if (binding == null) {
                 val approved = confirmationPort.requestConfirmation(chatId, call.name)
                 if (!approved) {
-                    loggingPort.debug(TAG, "User declined coding session start for chat ${chatId.value}")
+                    DebugLog.d(TAG, "User declined coding session start for chat ${chatId.value}")
                     return@withLock softFail(CacToolSoftFailure(CacToolErrorCode.CODING_SESSION_CONFIRMATION_DECLINED))
                 }
             }
@@ -162,7 +161,7 @@ internal class CacCodingToolGate(
         try {
             action()
         } catch (error: CacRemoteException) {
-            loggingPort.warning(
+            DebugLog.w(
                 TAG,
                 "CAC terminal emission failed for chat ${chatId.value} (${error.javaClass.simpleName})",
             )

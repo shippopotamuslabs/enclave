@@ -11,7 +11,6 @@ import com.browntowndev.enclave.core.testing.FakeAuthManager
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeProvidedEndpointsPort
 import com.browntowndev.enclave.core.testing.FakeProvidedInferenceTokenPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
@@ -56,7 +55,6 @@ class ByokModelOnPresetInferenceTest {
                             .LlamaChatSessionManager(FakeLlamaEnginePort()),
                     ),
                 conversationManagerProvider = providerOf(FakeConversationManager()),
-                loggingPort = FakeLoggingPort(),
                 inferenceLockManager = inferenceLockManager,
                 toolExecutionEventPort = FakeToolExecutionEventPort(),
                 agentLoopPort = FakeAgentLoopPort(),

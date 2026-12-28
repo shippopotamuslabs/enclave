@@ -21,7 +21,6 @@ import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeExtractedUrlTracker
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.TestClock
@@ -833,7 +832,7 @@ class LiteRtSteerTest {
             nativeToolTurnsProvider = if (failToolTurnsAfterRecreate) toolTurnsFailing else manager,
             processThinkingTokens = ProcessThinkingTokensUseCase(),
             toolExecutionEventPort = FakeToolExecutionEventPort(),
-            modelType = ModelType.DEFAULT, loggingPort = FakeLoggingPort(),
+            modelType = ModelType.DEFAULT,
             telemetrySupport = if (withTelemetry) testInferenceTelemetrySupport() else null,
         )
         service.bindSteer(
