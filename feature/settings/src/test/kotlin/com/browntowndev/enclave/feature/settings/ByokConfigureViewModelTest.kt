@@ -278,8 +278,6 @@ class ByokConfigureViewModelTest {
                     com.browntowndev.enclave.core.testing
                         .FakeByokVaultPort(),
                 ),
-                com.browntowndev.enclave.core.testing
-                    .FakeLoggingPort(),
             )
 
         byokState = ByokConfigureStateHolder()

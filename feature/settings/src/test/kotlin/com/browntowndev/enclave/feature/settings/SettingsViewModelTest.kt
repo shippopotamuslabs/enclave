@@ -373,8 +373,6 @@ class SettingsViewModelTest {
                     com.browntowndev.enclave.core.testing
                         .FakeByokVaultPort(),
                 ),
-                com.browntowndev.enclave.core.testing
-                    .FakeLoggingPort(),
             )
         val assignmentsDelegate = SettingsAssignmentsDelegate(settingsUseCases.assignments, errorHandler)
 

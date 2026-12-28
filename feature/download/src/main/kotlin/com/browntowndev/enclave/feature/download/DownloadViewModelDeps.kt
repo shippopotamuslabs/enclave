@@ -5,7 +5,6 @@ import com.browntowndev.enclave.application.usecase.download.ObserveDownloadWork
 import com.browntowndev.enclave.application.usecase.download.ObserveOptionalPackDecisionsUseCase
 import com.browntowndev.enclave.application.usecase.download.ParseDownloadProgressUseCase
 import com.browntowndev.enclave.application.usecase.download.SetOptionalPackDecisionUseCase
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import javax.inject.Inject
 
@@ -29,5 +28,4 @@ class DownloadOptionalPackDeps
         val observeOptionalPackDecisions: ObserveOptionalPackDecisionsUseCase,
         val setOptionalPackDecision: SetOptionalPackDecisionUseCase,
         val errorHandler: ViewModelErrorHandler,
-        val loggingPort: LoggingPort,
     )

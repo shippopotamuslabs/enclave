@@ -28,7 +28,6 @@ internal fun createSettingsApiProvidersDelegate(
                 deletionHelper = deletionHelper,
                 apiModelAssetUiMapper = apiModelAssetUiMapper,
                 errorHandler = errorHandler,
-                loggingPort = FakeLoggingPort(),
                 operationOutcomeEmitter = OperationOutcomeEmitter(telemetry = FakeTelemetry(), clock = SystemClock(), loggingPort = FakeLoggingPort()),
                 clock = SystemClock(),
                 enrollByokVaultCredentialUseCase = FakeEnrollByokVaultCredentialUseCase(),
@@ -62,8 +61,5 @@ internal fun createSettingsApiProvidersDelegate(
                         com.browntowndev.enclave.core.testing
                             .FakeByokVaultPort(),
                     ),
-                loggingPort =
-                    com.browntowndev.enclave.core.testing
-                        .FakeLoggingPort(),
             ),
     )

@@ -7,7 +7,7 @@ import com.browntowndev.enclave.application.usecase.download.ObserveDownloadWork
 import com.browntowndev.enclave.application.usecase.download.ObserveOptionalPackDecisionsUseCase
 import com.browntowndev.enclave.application.usecase.download.ParseDownloadProgressUseCase
 import com.browntowndev.enclave.application.usecase.download.SetOptionalPackDecisionUseCase
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.download.DownloadBatchTarget
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
@@ -60,8 +60,6 @@ class DownloadViewModel
             get() = optionalPackDeps.setOptionalPackDecision
         private val errorHandler: ViewModelErrorHandler
             get() = optionalPackDeps.errorHandler
-        internal val loggingPort: LoggingPort
-            get() = optionalPackDeps.loggingPort
         internal val vmScope: CoroutineScope
             get() = viewModelScope
         companion object {
@@ -209,7 +207,6 @@ class DownloadViewModel
                 if (!downloadsInProgress) {
                     modelDownloadOrchestrator.initializeWithStartupResult(modelsResult)
                 }
-                loggingPort.debug(TAG, "[TRACE] init: App initialization failed, setting error and skipping download")
                 errorHandler.handleDownloadFailure(
                     operationName = "model.download.init",
                     userMessage = initialErrorMessage,
@@ -221,15 +218,15 @@ class DownloadViewModel
                 viewModelScope.launch {
                     observeWorkProgress()
                     if (autoStartDownloads && screenPlan.hasMissingEssentials) {
-                        loggingPort.debug(
+                        DebugLog.d(
                             TAG,
                             "[TRACE] init: ${screenPlan.essentialModelsResult.modelsToDownload.size} essential models to download",
                         )
                         startDownloads()
                     } else if (!screenPlan.hasMissingEssentials) {
-                        loggingPort.debug(TAG, "[TRACE] init: No essential models missing")
+                        DebugLog.d(TAG, "[TRACE] init: No essential models missing")
                     } else {
-                        loggingPort.debug(
+                        DebugLog.d(
                             TAG,
                             "[TRACE] init: Essential models missing (auto-start disabled, waiting for UI trigger)",
                         )
@@ -239,7 +236,7 @@ class DownloadViewModel
         }
 
         fun checkModels() {
-            loggingPort.debug(TAG, "Checking models...")
+            DebugLog.d(TAG, "Checking models...")
             viewModelScope.launch {
                 val essentialMissing = screenPlan.essentialModelsResult.modelsToDownload
                 if (essentialMissing.isNotEmpty()) {
@@ -250,18 +247,18 @@ class DownloadViewModel
                             currentStatus != DownloadStatus.WIFI_BLOCKED &&
                             currentStatus != DownloadStatus.ERROR
                     if (downloadsStarted && isStalledStatus) {
-                        loggingPort.debug(TAG, "checkModels: downloadsStarted=true but status=$currentStatus, resetting guard")
+                        DebugLog.d(TAG, "checkModels: downloadsStarted=true but status=$currentStatus, resetting guard")
                         downloadsStarted = false
                     }
                     startDownloads()
                 } else {
-                    loggingPort.debug(TAG, "All essential models are ready")
+                    DebugLog.d(TAG, "All essential models are ready")
                 }
             }
         }
 
         fun schedulePendingDownloadCheck() {
-            loggingPort.debug(TAG, "Scheduling pending download check for when app is foregrounded")
+            DebugLog.d(TAG, "Scheduling pending download check for when app is foregrounded")
             hasPendingDownloadCheck = true
             if (isInForeground) {
                 onAppForegrounded()
@@ -270,12 +267,12 @@ class DownloadViewModel
 
         fun startDownloads() {
             if (!screenPlan.hasMissingEssentials || downloadsStarted) {
-                loggingPort.debug(TAG, "startDownloads: skipping (hasMissingEssentials=${screenPlan.hasMissingEssentials})")
+                DebugLog.d(TAG, "startDownloads: skipping (hasMissingEssentials=${screenPlan.hasMissingEssentials})")
                 return
             }
             downloadsStarted = true
             coordinator.markEssentialsActive()
-            loggingPort.debug(TAG, "startDownloads called for essentials (wifiOnly=${_wifiOnly.value})")
+            DebugLog.d(TAG, "startDownloads called for essentials (wifiOnly=${_wifiOnly.value})")
 
             viewModelScope.launch {
                 modelDownloadOrchestrator.startDownloads(
@@ -287,7 +284,7 @@ class DownloadViewModel
         }
 
         fun onAppForegrounded() {
-            loggingPort.debug(TAG, "App foregrounded")
+            DebugLog.d(TAG, "App foregrounded")
             isInForeground = true
             if (hasPendingDownloadCheck) {
                 hasPendingDownloadCheck = false
@@ -296,12 +293,12 @@ class DownloadViewModel
         }
 
         fun onAppBackgrounded() {
-            loggingPort.debug(TAG, "App backgrounded")
+            DebugLog.d(TAG, "App backgrounded")
             isInForeground = false
         }
 
         fun retryFailed() {
-            loggingPort.info(TAG, "User action: retry failed downloads")
+            DebugLog.i(TAG, "User action: retry failed downloads")
             downloadsStarted = false
             coordinator.markEssentialsActive()
             viewModelScope.launch {
@@ -313,7 +310,7 @@ class DownloadViewModel
         }
 
         fun downloadOnMobileData() {
-            loggingPort.info(TAG, "User action: download on mobile data (override WiFi-only)")
+            DebugLog.i(TAG, "User action: download on mobile data (override WiFi-only)")
             _wifiOnly.value = false
             downloadsStarted = false
             viewModelScope.launch {
@@ -323,7 +320,7 @@ class DownloadViewModel
         }
 
         fun setWifiOnly(enabled: Boolean) {
-            loggingPort.debug(TAG, "User action: set WiFi-only to $enabled")
+            DebugLog.d(TAG, "User action: set WiFi-only to $enabled")
             _wifiOnly.value = enabled
         }
 
@@ -337,7 +334,7 @@ class DownloadViewModel
                         val currentTime = System.currentTimeMillis()
                         val shouldLog = currentTime - lastTraceLogTime >= THROTTLE_MS
                         if (previousState != workInfo.lifecycle) {
-                            loggingPort.debug(
+                            DebugLog.d(
                                 TAG,
                                 "[TRACE] observeWorkProgress: State changed " +
                                     "${previousState?.name ?: "NULL"} -> ${workInfo.lifecycle.name}",
@@ -346,7 +343,7 @@ class DownloadViewModel
                         }
                         if (shouldLog) {
                             lastTraceLogTime = currentTime
-                            loggingPort.debug(
+                            DebugLog.d(
                                 TAG,
                                 "[TRACE] observeWorkProgress: state=${workInfo.lifecycle}, progress=${workInfo.progressPercent}",
                             )

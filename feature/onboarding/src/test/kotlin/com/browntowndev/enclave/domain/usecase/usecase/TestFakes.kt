@@ -5,7 +5,6 @@ import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.usecase.byok.SaveApiCredentialsUseCase
 import com.browntowndev.enclave.application.usecase.byok.SaveApiModelConfigurationUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.BulkAssignApiProviderUseCase
@@ -107,29 +106,3 @@ object FakeDiscoverModelsPort {
     }
 }
 
-// ---------------------------------------------------------------------------
-// FakeLoggingPort
-// ---------------------------------------------------------------------------
-
-class FakeLoggingPort : LoggingPort {
-    override fun debug(
-        tag: String,
-        message: String,
-    ) {}
-
-    override fun info(
-        tag: String,
-        message: String,
-    ) {}
-
-    override fun warning(
-        tag: String,
-        message: String,
-    ) {}
-
-    override fun error(
-        tag: String,
-        message: String,
-        throwable: Throwable?,
-    ) {}
-}

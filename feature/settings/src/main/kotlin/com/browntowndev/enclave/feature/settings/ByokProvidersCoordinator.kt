@@ -6,7 +6,6 @@ import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRe
 import com.browntowndev.enclave.application.usecase.settings.ApiProviderDraft
 import com.browntowndev.enclave.application.usecase.settings.ModelDeletionTarget
 import com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
@@ -63,7 +62,6 @@ internal class ByokProvidersCoordinator
         private val deletionHelper: SettingsDeletionHelper,
         private val apiModelAssetUiMapper: ApiModelAssetUiMapper,
         private val errorHandler: ViewModelErrorHandler,
-        internal val loggingPort: LoggingPort,
         private val operationOutcomeEmitter: OperationOutcomeEmitter,
         private val clock: Clock,
         private val enrollByokVaultCredentialUseCase: EnrollByokVaultCredentialUseCase,
@@ -88,7 +86,6 @@ internal class ByokProvidersCoordinator
             ByokVaultProvidersCoordinator(
                 apiProviderUseCases = apiProviderUseCases,
                 apiModelAssetUiMapper = apiModelAssetUiMapper,
-                loggingPort = loggingPort,
                 enrollByokVaultCredentialUseCase = enrollByokVaultCredentialUseCase,
                 deleteByokVaultCredentialUseCase = deleteByokVaultCredentialUseCase,
                 outcomeEmitter = vaultOutcomeEmitter,

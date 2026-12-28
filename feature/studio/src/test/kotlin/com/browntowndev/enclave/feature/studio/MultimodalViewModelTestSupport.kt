@@ -180,6 +180,5 @@ object MultimodalViewModelTestSupport {
                     setSelectedStudioMediaType = setSelectedStudioMediaType,
                 ),
             errorHandler = errorHandler,
-            loggingPort = loggingPort,
         )
 }

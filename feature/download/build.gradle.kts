@@ -31,7 +31,7 @@ android {
 dependencies {
     implementation(project(":core:domain"))
     implementation(project(":core:application"))
-    implementation(project(":core:infrastructure:logging"))
+    implementation(project(":core:support:debuglog"))
     implementation(project(":core:presentation:ui"))
 
     // AndroidX Core
@@ -51,8 +51,6 @@ dependencies {
 
     // Navigation
     implementation(libs.navigation.compose)
-
-    implementation(project(":core:infrastructure:logging"))
 
     // Hilt
     implementation(libs.hilt.android)

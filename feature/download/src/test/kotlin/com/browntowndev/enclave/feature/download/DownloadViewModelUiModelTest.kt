@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.feature.download
 
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
@@ -49,7 +48,6 @@ class DownloadViewModelUiModelTest {
                 com.browntowndev.enclave.application.usecase.download
                     .SetOptionalPackDecisionUseCase(optionalPackDecisionPort),
             errorHandler = errorHandler,
-            loggingPort = FakeLoggingPort(),
             ),
             modelsResult = result,
             initialErrorMessage = null,

@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.feature.download
 
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.testing.download.FakeModelDownloadOrchestrator
@@ -95,7 +94,6 @@ class DownloadViewModelStartupTest {
                 com.browntowndev.enclave.application.usecase.download
                     .SetOptionalPackDecisionUseCase(optionalPackDecisionPort),
             errorHandler = errorHandler,
-            loggingPort = FakeLoggingPort(),
             ),
             modelsResult = modelsResult,
             initialErrorMessage = null,
@@ -171,7 +169,6 @@ class DownloadViewModelStartupTest {
                         com.browntowndev.enclave.application.usecase.download
                             .SetOptionalPackDecisionUseCase(optionalPackDecisionPort),
                     errorHandler = errorHandler,
-                    loggingPort = FakeLoggingPort(),
                     ),
                     modelsResult = modelsResult,
                     initialErrorMessage = "boom",
@@ -215,7 +212,6 @@ class DownloadViewModelStartupTest {
                         com.browntowndev.enclave.application.usecase.download
                             .SetOptionalPackDecisionUseCase(optionalPackDecisionPort),
                     errorHandler = errorHandler,
-                    loggingPort = FakeLoggingPort(),
                     ),
                     modelsResult = modelsResult,
                     initialErrorMessage = "boom",

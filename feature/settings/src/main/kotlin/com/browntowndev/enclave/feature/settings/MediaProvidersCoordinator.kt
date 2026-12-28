@@ -7,7 +7,6 @@ import com.browntowndev.enclave.application.usecase.byok.failureOrNull
 import com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases
 import com.browntowndev.enclave.application.usecase.settings.SettingsAssignmentUseCases
 import com.browntowndev.enclave.application.usecase.settings.SettingsMediaUseCases
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
 import com.browntowndev.enclave.core.ui.component.assignment.MediaCapabilityUi
 import com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetUi
@@ -41,7 +40,6 @@ internal class MediaProvidersCoordinator
         private val errorHandler: ViewModelErrorHandler,
         private val enrollVaultCredentialByServerIdUseCase: EnrollVaultCredentialByServerIdUseCase,
         private val deleteByokVaultCredentialUseCase: DeleteByokVaultCredentialUseCase,
-        private val loggingPort: LoggingPort,
     ) {
         private val support =
             ProviderAssetCoordinatorSupport<MediaProviderAssetUi, MediaProviderId>(
@@ -106,7 +104,6 @@ internal class MediaProvidersCoordinator
                                         EnrollByServerIdAndStoreMarkerArgs(
                                             enrollVaultCredentialByServerIdUseCase = enrollVaultCredentialByServerIdUseCase,
                                             deleteByokVaultCredentialUseCase = deleteByokVaultCredentialUseCase,
-                                            loggingPort = loggingPort,
                                             tag = TAG,
                                             serverProviderId = ApiProvider.FAL.byokVaultProviderId.orEmpty(),
                                             label = "fal media",
@@ -292,7 +289,6 @@ internal class MediaProvidersCoordinator
         private suspend fun deleteVaultCredentialBestEffort(vaultCredentialId: String?) {
             deleteVaultCredentialBestEffort(
                 deleteByokVaultCredentialUseCase = deleteByokVaultCredentialUseCase,
-                loggingPort = loggingPort,
                 tag = TAG,
                 vaultCredentialId = vaultCredentialId,
                 isStillReferenced = ::mediaVaultCredentialStillReferenced,
