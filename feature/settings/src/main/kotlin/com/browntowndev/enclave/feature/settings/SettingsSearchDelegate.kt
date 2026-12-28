@@ -7,7 +7,6 @@ import com.browntowndev.enclave.application.usecase.sync.CloudSyncControlUseCase
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.config.ByokSearchVaultProvider
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -43,12 +42,10 @@ internal class SettingsSearchDelegate
             val pendingExaKey = currentExaApiKey.value.trim()
 
             scope.launch(
-                errorHandler.coroutineExceptionHandler(
+                errorHandler.settingsCoroutineExceptionHandler(
                     "settings.search.skill.save",
                     "Failed to save search skill settings",
                     "Failed to save search settings",
-                    classification = FailureClassification.EXPECTED,
-                    errorTypeForCause = ::settingsFailureErrorType,
                 ),
             ) {
                 // ENC-1165: search runs only through the Provided functions,
@@ -137,12 +134,10 @@ internal class SettingsSearchDelegate
             currentXApiKey: MutableStateFlow<String>,
         ) {
             scope.launch(
-                errorHandler.coroutineExceptionHandler(
+                errorHandler.settingsCoroutineExceptionHandler(
                     "settings.search.xKey.clear",
                     "Failed to clear X API key",
                     "Failed to clear X key",
-                    classification = FailureClassification.EXPECTED,
-                    errorTypeForCause = ::settingsFailureErrorType,
                 ),
             ) {
                 val previousVaultId = preferencesUseCases.getSettings().first().xVaultCredentialId
@@ -166,12 +161,10 @@ internal class SettingsSearchDelegate
             val pendingKey = currentXApiKey.value.trim()
 
             scope.launch(
-                errorHandler.coroutineExceptionHandler(
+                errorHandler.settingsCoroutineExceptionHandler(
                     "settings.search.x.save",
                     "Failed to save X search settings",
                     "Failed to save X settings",
-                    classification = FailureClassification.EXPECTED,
-                    errorTypeForCause = ::settingsFailureErrorType,
                 ),
             ) {
                 if ((enabled || pendingKey.isNotBlank()) && !isSignedIn) {

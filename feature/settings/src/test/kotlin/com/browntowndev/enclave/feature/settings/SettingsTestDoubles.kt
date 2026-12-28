@@ -771,7 +771,12 @@ class FakeTestApiProviderConnectionUseCase : TestApiProviderConnectionUseCase(Fa
 
     val calls = mutableListOf<Args>()
     var result: Result<Unit> = Result.success(Unit)
+
+    /** Returned as [Result.failure], matching the real use case contract (ENC-1184 fix pass). */
     var failure: Throwable? = null
+
+    /** Thrown directly, for pinning the coordinator launch-handler throw path only. */
+    var throwFailure: Throwable? = null
 
     override suspend fun invoke(
         provider: ApiProvider,
@@ -780,8 +785,8 @@ class FakeTestApiProviderConnectionUseCase : TestApiProviderConnectionUseCase(Fa
         baseUrl: String?,
     ): Result<Unit> {
         calls += Args(provider, currentApiKey, credentialAlias, baseUrl)
-        failure?.let { throw it }
-        return result
+        throwFailure?.let { throw it }
+        return failure?.let { Result.failure(it) } ?: result
     }
 }
 

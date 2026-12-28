@@ -340,7 +340,7 @@ class ViewModelErrorHandlerImplTest {
                         devMessage = "Failed to update theme",
                         userMessage = "Failed to update theme",
                         classification = FailureClassification.EXPECTED,
-                        errorType = OperationErrorType.VALIDATION_FAILED,
+                        errorTypeForCause = { OperationErrorType.VALIDATION_FAILED },
                     )
                 CoroutineScope(handler).launch { throw throwable }
                 advanceUntilIdle()

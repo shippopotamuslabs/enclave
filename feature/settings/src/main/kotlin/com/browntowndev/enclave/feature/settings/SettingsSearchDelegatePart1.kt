@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.application.port.repository.SettingsData
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,12 +37,10 @@ internal fun SettingsSearchDelegate.onTavilyApiKeyChange(
     currentTavilyApiKey.value = key
     if (key.isBlank()) {
         scope.launch(
-            errorHandler.coroutineExceptionHandler(
+            errorHandler.settingsCoroutineExceptionHandler(
                 "settings.search.tavilyKey.change",
                 "Failed to update Tavily API key",
                 "",
-                classification = FailureClassification.EXPECTED,
-                errorTypeForCause = ::settingsFailureErrorType,
             ),
         ) {
             val persisted = persistedSettings.first()
@@ -65,12 +62,10 @@ internal fun SettingsSearchDelegate.onClearTavilyApiKey(
     currentTavilyApiKey: MutableStateFlow<String>,
 ) {
     scope.launch(
-        errorHandler.coroutineExceptionHandler(
+        errorHandler.settingsCoroutineExceptionHandler(
             "settings.search.tavilyKey.clear",
             "Failed to clear Tavily API key",
             "Failed to clear search key",
-            classification = FailureClassification.EXPECTED,
-            errorTypeForCause = ::settingsFailureErrorType,
         ),
     ) {
         val previousVaultId = preferencesUseCases.getSettings().first().tavilyVaultCredentialId
@@ -97,12 +92,10 @@ internal fun SettingsSearchDelegate.onClearExaApiKey(
     currentExaApiKey: MutableStateFlow<String>,
 ) {
     scope.launch(
-        errorHandler.coroutineExceptionHandler(
+        errorHandler.settingsCoroutineExceptionHandler(
             "settings.search.exaKey.clear",
             "Failed to clear Exa API key",
             "Failed to clear search key",
-            classification = FailureClassification.EXPECTED,
-            errorTypeForCause = ::settingsFailureErrorType,
         ),
     ) {
         val previousVaultId = preferencesUseCases.getSettings().first().exaVaultCredentialId
@@ -124,12 +117,10 @@ internal fun SettingsSearchDelegate.onUpdateShowSearchProviderSwitchAlert(
     show: Boolean,
 ) {
     scope.launch(
-        errorHandler.coroutineExceptionHandler(
+        errorHandler.settingsCoroutineExceptionHandler(
             "settings.search.alerts.update",
             "Failed to update alert preference",
             "Failed to update preference",
-            classification = FailureClassification.EXPECTED,
-            errorTypeForCause = ::settingsFailureErrorType,
         ),
     ) {
         preferencesUseCases.updateShowSearchProviderSwitchAlert(show)
@@ -148,12 +139,10 @@ internal fun SettingsSearchDelegate.onSaveSearchSkillSettings(
     onSuccess: () -> Unit,
 ) {
     scope.launch(
-        errorHandler.coroutineExceptionHandler(
+        errorHandler.settingsCoroutineExceptionHandler(
             "settings.search.skill.save",
             "Failed to save search skill settings",
             "Failed to save search settings",
-            classification = FailureClassification.EXPECTED,
-            errorTypeForCause = ::settingsFailureErrorType,
         ),
     ) {
         val persisted = persistedSettings.first()

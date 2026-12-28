@@ -83,11 +83,10 @@ class ModelReDownloadViewModel
                                 ),
                         )
                     }.onFailure { error ->
-                        errorHandler.handleExpected(
+                        errorHandler.handleSettingsFailure(
                             operationName = "settings.redownload.model",
                             userMessage = "",
                             cause = error,
-                            errorType = settingsFailureErrorType(error),
                             devMessage = "settings_redownload_model_failed",
                         )
                         _uiState.update {
@@ -130,11 +129,10 @@ class ModelReDownloadViewModel
                             )
                         }
                     }.onFailure { error ->
-                        errorHandler.handleExpected(
+                        errorHandler.handleSettingsFailure(
                             operationName = "settings.redownload.pack",
                             userMessage = "",
                             cause = error,
-                            errorType = settingsFailureErrorType(error),
                             devMessage = "settings_redownload_pack_failed",
                         )
                         _uiState.update {

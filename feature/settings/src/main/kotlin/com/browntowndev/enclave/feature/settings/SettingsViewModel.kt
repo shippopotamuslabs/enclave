@@ -24,7 +24,6 @@ import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.UsagePeriod
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.Flow
@@ -415,12 +414,10 @@ internal class SettingsViewModel
             byokState.currentExaApiKey.value = key
             if (key.isBlank()) {
                 viewModelScope.launch(
-                    errorHandler.coroutineExceptionHandler(
+                    errorHandler.settingsCoroutineExceptionHandler(
                         "settings.search.exaKey.change",
                         "Failed to update Exa API key",
                         "",
-                        classification = FailureClassification.EXPECTED,
-                        errorTypeForCause = ::settingsFailureErrorType,
                     ),
                 ) {
                     val persisted = persistedSettingsFlow.first()
@@ -463,12 +460,10 @@ internal class SettingsViewModel
 
         fun onSaveXSearchSettings(onSuccess: () -> Unit) {
             viewModelScope.launch(
-                errorHandler.coroutineExceptionHandler(
+                errorHandler.settingsCoroutineExceptionHandler(
                     "settings.search.x.save",
                     "Failed to save X search settings",
                     "Failed to save X settings",
-                    classification = FailureClassification.EXPECTED,
-                    errorTypeForCause = ::settingsFailureErrorType,
                 ),
             ) {
                 val persisted = persistedSettingsFlow.first()
@@ -494,12 +489,10 @@ internal class SettingsViewModel
         fun onSelectModelType(modelType: ModelType) {
             assignmentsDelegate.onShowAssignmentDialog(assignmentHolder.assignmentsState, true, modelType)
             viewModelScope.launch(
-                errorHandler.coroutineExceptionHandler(
+                errorHandler.settingsCoroutineExceptionHandler(
                     "settings.model.selection.resolve",
                     "Failed to resolve model selection",
                     "",
-                    classification = FailureClassification.EXPECTED,
-                    errorTypeForCause = ::settingsFailureErrorType,
                 ),
             ) {
                 val selection = assignmentUseCases.resolveAssignedModelSelection(modelType) ?: return@launch

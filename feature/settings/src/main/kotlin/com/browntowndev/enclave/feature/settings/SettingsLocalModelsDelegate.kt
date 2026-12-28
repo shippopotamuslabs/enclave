@@ -7,7 +7,6 @@ import com.browntowndev.enclave.core.ui.component.assignment.LocalModelConfigUi
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -75,12 +74,10 @@ internal class SettingsLocalModelsDelegate
                 )?.let { LocalModelId(it) }
                     ?: return
             scope.launch(
-                errorHandler.coroutineExceptionHandler(
+                errorHandler.settingsCoroutineExceptionHandler(
                     "settings.localModels.config.save",
                     "Failed to save local model configuration",
                     "Failed to save configuration",
-                    classification = FailureClassification.EXPECTED,
-                    errorTypeForCause = ::settingsFailureErrorType,
                 ),
             ) {
                 localModelUseCases.saveLocalModelPreset(assetId, configDraft.toDomain()).getOrThrow()
@@ -123,12 +120,10 @@ internal class SettingsLocalModelsDelegate
             id: com.browntowndev.enclave.domain.model.config.LocalModelId,
         ) {
             scope.launch(
-                errorHandler.coroutineExceptionHandler(
+                errorHandler.settingsCoroutineExceptionHandler(
                     "settings.localModels.redownload",
                     "Failed to initiate re-download",
                     "Failed to start download",
-                    classification = FailureClassification.EXPECTED,
-                    errorTypeForCause = ::settingsFailureErrorType,
                 ),
             ) {
                 localModelUseCases.reDownloadModel(id)
@@ -140,12 +135,10 @@ internal class SettingsLocalModelsDelegate
             packId: String,
         ) {
             scope.launch(
-                errorHandler.coroutineExceptionHandler(
+                errorHandler.settingsCoroutineExceptionHandler(
                     "settings.localModels.pack.download",
                     "Failed to download model pack",
                     "Failed to download pack",
-                    classification = FailureClassification.EXPECTED,
-                    errorTypeForCause = ::settingsFailureErrorType,
                 ),
             ) {
                 localModelUseCases.reDownloadModelPack(packId)

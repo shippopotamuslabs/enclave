@@ -9,7 +9,6 @@ import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -43,12 +42,10 @@ internal class SettingsDeletionHelper
             // here never reaches the handled execute launches below, so the
             // outer launch carries the same handler as the inner delete.
             scope.launch(
-                errorHandler.coroutineExceptionHandler(
+                errorHandler.settingsCoroutineExceptionHandler(
                     "settings.model.delete",
                     failureMessage,
                     userMessage,
-                    classification = FailureClassification.EXPECTED,
-                    errorTypeForCause = ::settingsFailureErrorType,
                 ),
             ) {
                 when (val preparedDeletion = deletionUseCases.prepareModelDeletion(target)) {
@@ -59,12 +56,10 @@ internal class SettingsDeletionHelper
                     is PreparedModelDeletion.Ready -> {
                         if (preparedDeletion.modelTypesNeedingReassignment.isEmpty()) {
                             scope.launch(
-                                errorHandler.coroutineExceptionHandler(
+                                errorHandler.settingsCoroutineExceptionHandler(
                                     "settings.model.delete",
                                     failureMessage,
                                     userMessage,
-                                    classification = FailureClassification.EXPECTED,
-                                    errorTypeForCause = ::settingsFailureErrorType,
                                 ),
                             ) {
                                 deletionUseCases
@@ -103,12 +98,10 @@ internal class SettingsDeletionHelper
             val currentState = deletionState.value
             val pendingTarget = currentState.pendingTarget ?: return
             scope.launch(
-                errorHandler.coroutineExceptionHandler(
+                errorHandler.settingsCoroutineExceptionHandler(
                     "settings.model.delete.reassign",
                     "Failed to complete deletion with reassignment",
                     "Failed to delete",
-                    classification = FailureClassification.EXPECTED,
-                    errorTypeForCause = ::settingsFailureErrorType,
                 ),
             ) {
                 deletionUseCases

@@ -142,11 +142,10 @@ internal class ProvidedModelConfigureViewModel
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {
-                    errorHandler.handleExpected(
+                    errorHandler.handleSettingsFailure(
                         operationName = PROVIDED_MODEL_SAVE_OPERATION,
                         userMessage = PROVIDED_MODEL_SAVE_FAILED_COPY,
                         cause = error,
-                        errorType = settingsFailureErrorType(error),
                         devMessage = "provided_model_save_failed",
                     )
                 }

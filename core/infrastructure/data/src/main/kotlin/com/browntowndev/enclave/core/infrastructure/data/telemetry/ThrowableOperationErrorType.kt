@@ -1,11 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.telemetry
 
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
-import java.io.IOException
-import java.net.ConnectException
-import java.net.SocketException
-import java.net.SocketTimeoutException
-import java.net.UnknownHostException
+import com.browntowndev.enclave.domain.model.telemetry.typedSignalOperationErrorType
 
 /**
  * The causal chain of this throwable (this, then each cause), stopping
@@ -31,25 +27,5 @@ internal fun Throwable?.causeChain(): Sequence<Throwable> =
  * Anything else is [OperationErrorType.UNKNOWN]. Download-specific
  * message classification stays in `DownloadHttpErrors`.
  */
-internal fun Throwable?.genericOperationErrorType(): OperationErrorType {
-    for (current in causeChain()) {
-        val typed =
-            when (current) {
-                is SocketTimeoutException -> OperationErrorType.NETWORK_TIMEOUT
-                is UnknownHostException -> OperationErrorType.NETWORK_OFFLINE
-                is ConnectException -> OperationErrorType.NETWORK_OFFLINE
-                is SocketException -> OperationErrorType.NETWORK_OFFLINE
-                is IOException ->
-                    if (NO_SPACE_MESSAGE_MARKER in (current.message ?: "")) {
-                        OperationErrorType.INSUFFICIENT_STORAGE
-                    } else {
-                        null
-                    }
-                else -> null
-            }
-        if (typed != null) return typed
-    }
-    return OperationErrorType.UNKNOWN
-}
-
-private const val NO_SPACE_MESSAGE_MARKER = "No space left"
+internal fun Throwable?.genericOperationErrorType(): OperationErrorType =
+    typedSignalOperationErrorType(this) ?: OperationErrorType.UNKNOWN

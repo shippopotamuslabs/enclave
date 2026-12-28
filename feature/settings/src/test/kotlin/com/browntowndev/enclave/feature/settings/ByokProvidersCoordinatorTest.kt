@@ -29,8 +29,8 @@ import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.util.SystemClock
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.CancellationException
@@ -248,7 +248,7 @@ class ByokProvidersCoordinatorTest {
     @Test
     fun `connection test throw records discovery error type (ENC-1184)`() =
         runTest {
-            apiProviderUseCases.testApiProviderConnection.failure = ProvidedInferenceException.Unauthenticated()
+            apiProviderUseCases.testApiProviderConnection.throwFailure = ProvidedInferenceException.Unauthenticated()
             val apiState = MutableStateFlow(ApiProvidersTransientState(assetDraft = asset()))
 
             coordinator.onTestApiProviderConnection(
