@@ -6,13 +6,10 @@ import com.browntowndev.enclave.core.infrastructure.data.remote.EntitySyncAdapte
 import com.browntowndev.enclave.core.infrastructure.data.remote.ExpectedSkipSyncAdapter
 import com.browntowndev.enclave.core.infrastructure.data.remote.FirestoreSensitiveFieldRepairer
 import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.infrastructure.data.sync.EmbeddingRegenerationCoordinator
+import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
 import com.browntowndev.enclave.core.infrastructure.data.sync.syncOperationErrorType
-import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerOperationTelemetry
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.util.Clock
-import com.browntowndev.enclave.domain.util.SystemClock
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
@@ -36,8 +33,7 @@ internal class FirestoreBackedSyncEventQueryGateway(
     private val firestoreProvider: () -> FirebaseFirestore,
     private val externalScope: CoroutineScope,
     private val loggingPort: LoggingPort,
-    private val emitOperationOutcomeUseCase: EmitOperationOutcomeUseCase? = null,
-    private val clock: Clock = SystemClock(),
+    private val emitter: SyncExpectedFailureEmitter? = null,
 ) : FirestoreSyncEventQueryGateway {
     constructor(
         firestore: FirebaseFirestore,
@@ -91,16 +87,13 @@ internal class FirestoreBackedSyncEventQueryGateway(
     // callback, launched on the external scope (the callback itself is
     // non-suspend). A cancelled scope emits nothing.
     private fun emitListenerError(error: Throwable) {
-        val emitUseCase = emitOperationOutcomeUseCase ?: return
+        val syncEmitter = emitter ?: return
         externalScope.launch {
-            WorkerOperationTelemetry.emitExpectedFailure(
-                emitOperationOutcomeUseCase = emitUseCase,
-                logger = loggingPort,
+            syncEmitter.emitExpectedFailure(
                 tag = FirestoreSyncContext.TAG,
                 operationName = OPERATION_SYNC_LISTENER,
                 errorType = error.syncOperationErrorType(),
                 boundedMessage = "sync_events_listener_error;collection=sync_events",
-                nowMs = clock.currentTimeMillis(),
             )
         }
     }

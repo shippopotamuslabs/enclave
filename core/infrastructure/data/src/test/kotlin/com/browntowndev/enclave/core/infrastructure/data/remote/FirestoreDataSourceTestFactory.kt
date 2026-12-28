@@ -3,6 +3,7 @@
 
 package com.browntowndev.enclave.core.infrastructure.data.remote
 
+import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
 import com.browntowndev.enclave.domain.util.SystemClock
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
@@ -354,7 +355,7 @@ internal fun createTestFirestoreDataSource(
             feedIntegrityRecovery = resolvedFeedIntegrityRecovery,
             deleteAccountCallable = deleteAccountCallable,
         )
-    return FirestoreDataSource(facade, externalScope, syncTrigger, EmitOperationOutcomeUseCase(FakeTelemetryEventPort()), SystemClock())
+    return FirestoreDataSource(facade, externalScope, syncTrigger, SyncExpectedFailureEmitter(EmitOperationOutcomeUseCase(FakeTelemetryEventPort()), FakeLoggingPort(), SystemClock()))
 }
 
 /** Avoids real Firestore meta reads during replay tests (prevents dangling Tasks.await coroutines). */

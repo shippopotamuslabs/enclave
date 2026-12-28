@@ -4,7 +4,7 @@ import com.browntowndev.enclave.application.port.repository.CloudSyncPort
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.browntowndev.enclave.application.qualifier.ApplicationScope
 import com.browntowndev.enclave.application.usecase.settings.CaptureLegacyThinkingTargetUseCase
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
+import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.ChatSyncDaos
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.ConfigSyncDaos
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreCloudPurgeClient
@@ -41,8 +41,6 @@ import com.browntowndev.enclave.domain.model.chat.Chat
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.security.VaultMetadata
 import com.browntowndev.enclave.domain.model.sync.CloudSyncEventReplayResult
-import com.browntowndev.enclave.domain.util.Clock
-import com.browntowndev.enclave.domain.util.SystemClock
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.functions.FirebaseFunctions
@@ -70,8 +68,7 @@ class FirestoreDataSource
         dependencies: FirestoreSyncDependenciesFacade,
         @param:ApplicationScope private val externalScope: CoroutineScope,
         private val syncTrigger: CloudSyncTrigger,
-        private val emitOperationOutcomeUseCase: EmitOperationOutcomeUseCase,
-        private val clock: Clock,
+        private val emitter: SyncExpectedFailureEmitter,
     ) : CloudSyncPort {
         private val syncDependencies = dependencies.toSyncDependencies()
         private val syncContext = syncDependencies.toContext()
@@ -93,8 +90,7 @@ class FirestoreDataSource
                 externalScope = externalScope,
                 cache = documentCache,
                 feedIntegrityRecovery = feedIntegrityRecovery,
-                emitOperationOutcomeUseCase = emitOperationOutcomeUseCase,
-                clock = clock,
+                emitter = emitter,
             )
         private val pendingSyncEngine =
             FirestorePendingSyncEngine(
@@ -441,8 +437,7 @@ class FirestoreSyncDependenciesFacade
             cloudSyncTrigger: com.browntowndev.enclave.core.infrastructure.data.sync.CloudSyncTrigger,
             firebaseFunctions: FirebaseFunctions,
             legacyThinkingCapture: CaptureLegacyThinkingTargetUseCase,
-            emitOperationOutcomeUseCase: EmitOperationOutcomeUseCase,
-            clock: Clock,
+            emitter: SyncExpectedFailureEmitter,
         ) : this(
             firestoreProvider = { firestoreProvider.get() },
             chatSyncDaos = chatSyncDaos,
@@ -463,8 +458,7 @@ class FirestoreSyncDependenciesFacade
             mediaDownloadTrigger = cloudSyncTrigger::triggerMediaDownload,
             firebaseFunctions = firebaseFunctions,
             legacyThinkingCapture = legacyThinkingCapture,
-            emitOperationOutcomeUseCase = emitOperationOutcomeUseCase,
-            clock = clock,
+            emitter = emitter,
         )
 
         // ENC-943 (LongParameterList, 20 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
@@ -492,8 +486,7 @@ class FirestoreSyncDependenciesFacade
                 com.browntowndev.enclave.core.infrastructure.data.remote.firestore
                     .FirestoreSyncDocumentCache(firestoreProvider),
             firebaseFunctions: FirebaseFunctions,
-            emitOperationOutcomeUseCase: EmitOperationOutcomeUseCase? = null,
-            clock: Clock = SystemClock(),
+            emitter: SyncExpectedFailureEmitter? = null,
         ) : this(
             firestoreProvider = firestoreProvider,
             chatSyncDaos = chatSyncDaos,
@@ -511,7 +504,7 @@ class FirestoreSyncDependenciesFacade
             settingsRepository = settingsRepository,
             legacyThinkingCapture = legacyThinkingCapture,
             syncEventFeedClient =
-                buildProductionFeedClient(firestoreProvider, externalScope, loggingPort, emitOperationOutcomeUseCase, clock),
+                buildProductionFeedClient(firestoreProvider, externalScope, loggingPort, emitter),
             productionParams =
                 ProductionSyncParams(
                     firestoreProvider = firestoreProvider,
@@ -567,8 +560,7 @@ class FirestoreSyncDependenciesFacade
                 firestoreProvider: () -> FirebaseFirestore,
                 externalScope: CoroutineScope,
                 loggingPort: LoggingPort,
-                emitOperationOutcomeUseCase: EmitOperationOutcomeUseCase?,
-                clock: Clock,
+                emitter: SyncExpectedFailureEmitter?,
             ): FirestoreSyncEventFeedClient =
                 FirestoreSyncEventFeedClient(
                     gateway =
@@ -577,8 +569,7 @@ class FirestoreSyncDependenciesFacade
                                 firestoreProvider = firestoreProvider,
                                 externalScope = externalScope,
                                 loggingPort = loggingPort,
-                                emitOperationOutcomeUseCase = emitOperationOutcomeUseCase,
-                                clock = clock,
+                                emitter = emitter,
                             ),
                 )
 

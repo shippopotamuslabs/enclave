@@ -1,8 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
-import com.browntowndev.enclave.domain.util.Clock
-import com.browntowndev.enclave.domain.util.SystemClock
+import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -23,8 +21,7 @@ internal class FirestoreListenerCoordinator(
     private val externalScope: CoroutineScope,
     private val cache: FirestoreSyncDocumentCache? = null,
     private val feedIntegrityRecovery: FirestoreSyncFeedIntegrityRecovery? = null,
-    private val emitOperationOutcomeUseCase: EmitOperationOutcomeUseCase? = null,
-    private val clock: Clock = SystemClock(),
+    private val emitter: SyncExpectedFailureEmitter? = null,
 ) {
     private val delegate =
         FirestoreListenerCoordinatorDelegate(
@@ -35,8 +32,7 @@ internal class FirestoreListenerCoordinator(
             eventApplyMutex = eventApplyMutex,
             cache = cache,
             feedIntegrityRecovery = feedIntegrityRecovery,
-            emitOperationOutcomeUseCase = emitOperationOutcomeUseCase,
-            clock = clock,
+            emitter = emitter,
         )
 
     fun startListening() {

@@ -4,6 +4,7 @@
 
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 
+import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.local.StudioMediaEntity
@@ -604,8 +605,7 @@ class FirestoreBackedSyncEventQueryGatewayListenerTest {
                 firestoreProvider = { firestore },
                 externalScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
                 loggingPort = FakeLoggingPort(),
-                emitOperationOutcomeUseCase = EmitOperationOutcomeUseCase(telemetryEventPort),
-                clock = SystemClock(),
+                emitter = SyncExpectedFailureEmitter(EmitOperationOutcomeUseCase(telemetryEventPort), FakeLoggingPort(), SystemClock()),
             )
 
         gateway.listen(
@@ -652,8 +652,7 @@ class FirestoreBackedSyncEventQueryGatewayListenerTest {
                 firestoreProvider = { firestore },
                 externalScope = CoroutineScope(job),
                 loggingPort = FakeLoggingPort(),
-                emitOperationOutcomeUseCase = EmitOperationOutcomeUseCase(telemetryEventPort),
-                clock = SystemClock(),
+                emitter = SyncExpectedFailureEmitter(EmitOperationOutcomeUseCase(telemetryEventPort), FakeLoggingPort(), SystemClock()),
             )
 
         gateway.listen(

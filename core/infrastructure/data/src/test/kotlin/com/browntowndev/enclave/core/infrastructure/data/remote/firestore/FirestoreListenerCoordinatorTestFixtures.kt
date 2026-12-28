@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
 import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
@@ -93,8 +95,10 @@ internal fun TestScope.coordinatorFixture(
             syncStateStore = stateStore,
             externalScope = externalScope,
             cache = if (withCache) cache else null,
-            emitOperationOutcomeUseCase = telemetryEventPort?.let { EmitOperationOutcomeUseCase(it) },
-            clock = SystemClock(),
+            emitter =
+                telemetryEventPort?.let {
+                    SyncExpectedFailureEmitter(EmitOperationOutcomeUseCase(it), FakeLoggingPort(), SystemClock())
+                },
         )
     return FirestoreListenerCoordinatorFixture(
         coordinator = coordinator,
