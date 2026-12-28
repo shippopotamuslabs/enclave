@@ -230,17 +230,22 @@ class LiveVoiceCoordinator
 
         internal fun startCapturePump() {
             val scope = activeScope ?: return
+            val generation = sessionGeneration
             captureJob?.cancel()
             captureJob =
                 captureRealtimeAudioUseCase
                     .captureEvents(captureSampleRateHz)
                     .catch { error ->
-                        loggingPort.error(TAG, "Live Voice capture error: ${error.message}")
                         emitLiveVoiceFailureOutcome(CAPTURE_OPERATION_NAME, CAPTURE_FAILURE_MESSAGE, error)
-                        dispatchLiveVoiceUiEvent(
-                            LiveVoiceUiEvent.Failed(error.message ?: CAPTURE_FAILURE_MESSAGE),
-                        )
-                        teardown(resetToIdle = false)
+                        // The emit above suspends; a new session may have
+                        // started meanwhile. Skip Failed and teardown then,
+                        // so the stale catch cannot tear down the new session.
+                        if (generation == sessionGeneration) {
+                            dispatchLiveVoiceUiEvent(
+                                LiveVoiceUiEvent.Failed(error.message ?: CAPTURE_FAILURE_MESSAGE),
+                            )
+                            teardown(resetToIdle = false)
+                        }
                     }.onEach { event ->
                         when (event) {
                             is RealtimeCaptureEvent.SessionStarted -> {

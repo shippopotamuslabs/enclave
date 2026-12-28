@@ -102,6 +102,10 @@ internal suspend fun LiveVoiceCoordinator.onSessionOpenFailed(
         LiveVoiceCoordinator.START_FAILURE_MESSAGE,
         error,
     )
+    // The emit above suspends; a new session may have started meanwhile.
+    // Its outcome is already recorded for this old attempt above, so only
+    // the Failed dispatch is skipped here.
+    if (generation != sessionGeneration) return
     dispatchLiveVoiceUiEvent(
         LiveVoiceUiEvent.Failed(error.message ?: LiveVoiceCoordinator.START_FAILURE_MESSAGE),
     )

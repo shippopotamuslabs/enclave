@@ -8,11 +8,14 @@ import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.testing.fakeOperationOutcomeEmitter
+import com.browntowndev.enclave.core.ui.error.OperationOutcomeEmitter
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
 import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationRequest
 import com.browntowndev.enclave.application.port.inference.DenyOutboundToolConfirmationPort
 import com.browntowndev.enclave.application.port.repository.DenyAllowedExtractUrlStorePort
+import com.browntowndev.enclave.application.port.telemetry.OperationOutcomePass
+import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.application.usecase.inference.ParseWebSearchResultUseCase
 import com.browntowndev.enclave.application.usecase.inference.RegisterAllowedExtractUrlsUseCase
 import com.browntowndev.enclave.application.usecase.inference.RequestOutboundToolConfirmationUseCase
@@ -26,8 +29,12 @@ import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
+import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
+import com.browntowndev.enclave.domain.model.telemetry.ToolOutcome
 import com.browntowndev.enclave.domain.util.SystemClock
 import com.browntowndev.enclave.application.port.media.LiveVoiceEvent
 import com.browntowndev.enclave.application.port.media.LiveVoiceSessionPort
@@ -123,6 +130,7 @@ class LiveVoiceCoordinatorTest {
 
     private fun buildCoordinator(
         controller: LiveVoiceSessionController = LiveVoiceSessionController(liveVoiceSessionUseCase),
+        emitter: OperationOutcomeEmitter = operationOutcomeEmitter,
     ): LiveVoiceCoordinator =
         LiveVoiceCoordinator(
             liveVoiceSessionController = controller,
@@ -130,7 +138,7 @@ class LiveVoiceCoordinatorTest {
             captureRealtimeAudioUseCase = com.browntowndev.enclave.application.usecase.media.CaptureRealtimeAudioUseCase(fakeCapture),
             streamingAudioPlaybackUseCase = com.browntowndev.enclave.application.usecase.media.StreamingAudioPlaybackUseCase(fakePlayer),
             errorHandler = errorHandler,
-            operationOutcomeEmitter = operationOutcomeEmitter,
+            operationOutcomeEmitter = emitter,
             loggingPort = loggingPort,
             executeToolCallUseCase = com.browntowndev.enclave.application.usecase.inference.ExecuteToolCallUseCase(toolExecutorPort),
             voiceChatAudioRouteUseCase = com.browntowndev.enclave.application.usecase.media.VoiceChatAudioRouteUseCase(voiceChatAudioRoute),
@@ -140,6 +148,42 @@ class LiveVoiceCoordinatorTest {
             activeChatIdOwner = activeChatIdOwner,
             toolExecutionBannerCoordinator = ToolExecutionBannerCoordinator(),
         )
+
+    /**
+     * Emitter whose telemetry port runs [onEmit] inside
+     * emitOperationOutcome, before recording to the shared fake. Code
+     * there runs while the caller's outcome emit is in flight, which
+     * simulates a new session starting during the suspend-emit window.
+     */
+    private fun generationBumpingEmitter(onEmit: () -> Unit): OperationOutcomeEmitter {
+        val gatingPort =
+            object : TelemetryEventPort {
+                override suspend fun emitInferenceOutcome(outcome: InferenceOutcome) {
+                    telemetryEventPort.emitInferenceOutcome(outcome)
+                }
+
+                override suspend fun emitOperationOutcome(
+                    outcome: OperationOutcome,
+                    pass: OperationOutcomePass,
+                ) {
+                    onEmit()
+                    telemetryEventPort.emitOperationOutcome(outcome, pass)
+                }
+
+                override suspend fun emitProviderMetric(metric: ProviderMetric) {
+                    telemetryEventPort.emitProviderMetric(metric)
+                }
+
+                override suspend fun emitToolOutcome(outcome: ToolOutcome) {
+                    telemetryEventPort.emitToolOutcome(outcome)
+                }
+            }
+        return fakeOperationOutcomeEmitter(
+            telemetryPort = gatingPort,
+            clock = SystemClock(),
+            loggingPort = loggingPort,
+        )
+    }
 
     @AfterEach
     fun tearDown() {
@@ -453,6 +497,7 @@ class LiveVoiceCoordinatorTest {
             assertEquals(OperationErrorType.HTTP_5XX, outcome.errorType)
             assertEquals("Microphone capture failed", outcome.errorMessage)
             assertTrue(loggingPort.warningWithThrowableCalls.any { it.throwable.message == "mic gone" })
+            assertTrue(loggingPort.errorCalls.isEmpty())
             assertTrue(errorHandler.handledRequests.isEmpty())
         }
 
@@ -474,6 +519,76 @@ class LiveVoiceCoordinatorTest {
             assertTrue(errorHandler.handledRequests.isEmpty())
             assertTrue(telemetryEventPort.emittedOperationOutcomes.isEmpty())
             assertEquals(LiveVoiceUiState.Idle, coordinator.state.value)
+        }
+
+    @Test
+    @DisplayName("LV-COORD-032: stale session-open failure records outcome but dispatches no Failed")
+    fun lvCoord032_staleOpenFailureRecordsOutcomeNoFailed() =
+        runTest {
+            lateinit var staleCoordinator: LiveVoiceCoordinator
+            coordinator =
+                buildCoordinator(
+                    emitter =
+                        generationBumpingEmitter {
+                            staleCoordinator.sessionGeneration += 1
+                            staleCoordinator.dispatchLiveVoiceUiEvent(LiveVoiceUiEvent.SessionStartRequested)
+                        },
+                )
+            staleCoordinator = coordinator
+            liveVoiceSessionUseCase.result =
+                Result.failure(IllegalStateException("No Live Voice provider assigned."))
+            val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
+
+            coordinator.start(scope, chatId = null)
+            advanceUntilIdle()
+
+            // The gating emit bumped the generation and started a new
+            // session (Connecting) while the old failure was recording.
+            // The old attempt's outcome is recorded, but its Failed
+            // dispatch is skipped, so Connecting survives.
+            assertEquals(LiveVoiceUiState.Connecting, coordinator.state.value)
+            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            assertEquals("chat.livevoice.start", outcome.operationName)
+            assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
+            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertTrue(errorHandler.handledRequests.isEmpty())
+        }
+
+    @Test
+    @DisplayName("LV-COORD-033: stale capture failure records outcome but dispatches no Failed and tears down nothing")
+    fun lvCoord033_staleCaptureFailureRecordsOutcomeNoFailedOrTeardown() =
+        runTest {
+            lateinit var staleCoordinator: LiveVoiceCoordinator
+            coordinator =
+                buildCoordinator(
+                    emitter =
+                        generationBumpingEmitter {
+                            staleCoordinator.sessionGeneration += 1
+                            staleCoordinator.dispatchLiveVoiceUiEvent(LiveVoiceUiEvent.SessionStartRequested)
+                        },
+                )
+            staleCoordinator = coordinator
+            stubOpenSession()
+            fakeCapture.failure = IllegalStateException("mic gone")
+            val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
+
+            coordinator.start(scope, chatId = null)
+            fakeSession.emit(LiveVoiceEvent.Connected)
+            advanceUntilIdle()
+
+            // The gating emit bumped the generation and started a new
+            // session (Connecting) while the old capture failure was
+            // recording. The outcome is recorded, but no Failed is
+            // dispatched and the new session is not torn down.
+            assertEquals(LiveVoiceUiState.Connecting, coordinator.state.value)
+            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            assertEquals("chat.livevoice.capture", outcome.operationName)
+            assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
+            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertFalse(fakeSession.closed)
+            assertFalse(coordinator.isTearingDown)
+            assertEquals(liveVoiceAsset, coordinator.currentAsset)
+            assertTrue(errorHandler.handledRequests.isEmpty())
         }
 
     @Test
