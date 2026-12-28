@@ -575,7 +575,7 @@ class ModelDownloadOrchestratorImplTest {
             val outcome = singleOrchestratorOutcome()
             assertEquals(ModelDownloadOrchestratorImpl.OPERATION_NAME, outcome.operationName)
             assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
-            assertEquals(OperationErrorType.UNKNOWN, outcome.errorType)
+            assertEquals(OperationErrorType.HTTP_5XX, outcome.errorType)
             assertEquals("enqueue_failed", outcome.errorMessage)
         }
 
@@ -605,7 +605,7 @@ class ModelDownloadOrchestratorImplTest {
             val outcome = singleOrchestratorOutcome()
             assertEquals(ModelDownloadOrchestratorImpl.OPERATION_NAME, outcome.operationName)
             assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
-            assertEquals(OperationErrorType.UNKNOWN, outcome.errorType)
+            assertEquals(OperationErrorType.RESOURCE_NOT_FOUND, outcome.errorType)
             assertEquals("download_state_lost", outcome.errorMessage)
         }
 
@@ -619,7 +619,7 @@ class ModelDownloadOrchestratorImplTest {
             val outcome = singleOrchestratorOutcome()
             assertEquals(ModelDownloadOrchestratorImpl.OPERATION_NAME, outcome.operationName)
             assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
-            assertEquals(OperationErrorType.UNKNOWN, outcome.errorType)
+            assertEquals(OperationErrorType.RESOURCE_NOT_FOUND, outcome.errorType)
             assertEquals("download_state_lost", outcome.errorMessage)
         }
 
@@ -636,6 +636,18 @@ class ModelDownloadOrchestratorImplTest {
         )
         val outcome = singleOrchestratorOutcome()
         assertEquals(ModelDownloadOrchestratorImpl.OPERATION_NAME, outcome.operationName)
+        assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+        assertEquals(OperationErrorType.HTTP_5XX, outcome.errorType)
+        assertEquals("download_error", outcome.errorMessage)
+    }
+
+    @Test
+    @DisplayName("setError with an unclassified message falls back to HTTP_5XX, never UNKNOWN")
+    fun setError_unclassifiedMessage_fallsBackToHttp5xx() {
+        orchestrator.setError("something odd happened")
+        flushEmitterScope()
+
+        val outcome = singleOrchestratorOutcome()
         assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
         assertEquals(OperationErrorType.HTTP_5XX, outcome.errorType)
         assertEquals("download_error", outcome.errorMessage)

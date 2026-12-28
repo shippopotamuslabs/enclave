@@ -103,12 +103,15 @@ internal class ModelDownloadOrchestratorImplDelegate(
             val errorMsg = "Failed to start download. Please try again."
             logger.error(MODEL_DOWNLOAD_ORCHESTRATOR_TAG, errorMsg, e)
             stateManager.updateState { copy(status = DownloadStatus.ERROR, errorMessage = errorMsg) }
-            // Typed causes keep their mapped type; untyped causes stay
-            // UNKNOWN (infrastructure fallback).
+            // Typed causes keep their mapped type; unclassified causes
+            // fall back to HTTP_5XX, never UNKNOWN.
             emitter.emitExpectedFailure(
                 tag = MODEL_DOWNLOAD_ORCHESTRATOR_TAG,
                 operationName = ModelDownloadOrchestratorImpl.OPERATION_NAME,
-                errorType = DownloadHttpErrors.operationErrorType(e),
+                errorType =
+                    DownloadHttpErrors.operationErrorType(e)
+                        .takeIf { it != OperationErrorType.UNKNOWN }
+                        ?: OperationErrorType.HTTP_5XX,
                 boundedMessage = "enqueue_failed",
             )
             false

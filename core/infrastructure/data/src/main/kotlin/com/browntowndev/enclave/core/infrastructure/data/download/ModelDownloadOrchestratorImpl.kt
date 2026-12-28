@@ -267,7 +267,7 @@ class ModelDownloadOrchestratorImpl
                 emitter.emitExpectedFailure(
                     tag = MODEL_DOWNLOAD_ORCHESTRATOR_TAG,
                     operationName = OPERATION_NAME,
-                    errorType = OperationErrorType.UNKNOWN,
+                    errorType = OperationErrorType.RESOURCE_NOT_FOUND,
                     boundedMessage = "download_state_lost",
                 )
                 return
@@ -290,7 +290,7 @@ class ModelDownloadOrchestratorImpl
                 emitter.emitExpectedFailure(
                     tag = MODEL_DOWNLOAD_ORCHESTRATOR_TAG,
                     operationName = OPERATION_NAME,
-                    errorType = OperationErrorType.UNKNOWN,
+                    errorType = OperationErrorType.RESOURCE_NOT_FOUND,
                     boundedMessage = "download_state_lost",
                 )
                 return
@@ -308,7 +308,10 @@ class ModelDownloadOrchestratorImpl
             emitter.emitExpectedFailureAsync(
                 tag = MODEL_DOWNLOAD_ORCHESTRATOR_TAG,
                 operationName = OPERATION_NAME,
-                errorType = DownloadHttpErrors.operationErrorType(message),
+                errorType =
+                    DownloadHttpErrors.operationErrorType(message)
+                        .takeIf { it != OperationErrorType.UNKNOWN }
+                        ?: OperationErrorType.HTTP_5XX,
                 boundedMessage = "download_error",
             )
         }
