@@ -577,6 +577,55 @@ class ReconcileDeadTurnsSteerTest {
             assertEquals(1, messages.messages().size)
         }
 
+    // ENC-1255 F1: real job cancellation mid-sweep, not a fake CE. The
+    // invoke coroutine is cancelled while row 2's save is held open; its
+    // own catch drains the partial from the cancelled context (a suspend
+    // drain would rethrow CE there), exactly once.
+    @Test
+    fun `real job cancellation mid-sweep drains the partial once from the cancelled context`() =
+        runTest {
+            val first = SteerId("steer-1")
+            val second = SteerId("steer-2")
+            val third = SteerId("steer-3")
+            val port = FakeTurnSteerPort()
+            seedPending(port, first, "first", MessageId("assistant-1"))
+            seedPending(port, second, "second", MessageId("assistant-2"))
+            seedPending(port, third, "third", MessageId("assistant-3"))
+            val messages = FakeMessagePort()
+            val handoff = ReconcileGatedSteerHandoffPort(MessagePortSteerHandoffWriter(messages, TestClock()))
+            handoff.gatedSteerId = second
+            val useCase = useCase(port, messages, handoff)
+            var drainedInCancelledContext: ReconcileResult? = null
+            var secondDrainInCancelledContext: ReconcileResult? = null
+            val reconciling =
+                async {
+                    try {
+                        useCase(chatId)
+                    } catch (error: CancellationException) {
+                        drainedInCancelledContext = useCase.drainOutcome()
+                        secondDrainInCancelledContext = useCase.drainOutcome()
+                        throw error
+                    }
+                }
+            handoff.saveEntered.await()
+
+            reconciling.cancel()
+
+            assertThrows<CancellationException> { reconciling.await() }
+            assertTrue(reconciling.isCancelled)
+            val partial = drainedInCancelledContext
+            checkNotNull(partial)
+            assertEquals(0, partial.reconciledTurns)
+            assertEquals(listOf(first), partial.degradedHandoffs.map { it.id })
+            assertTrue(partial.steerHandoffFailures.isEmpty())
+            assertEquals(ReconcileResult.EMPTY, secondDrainInCancelledContext)
+            assertEquals(ReconcileResult.EMPTY, useCase.drainOutcome())
+            assertEquals(SteerPhase.DEGRADED_TO_NEXT_TURN, port.load(first)?.phase)
+            assertEquals(SteerPhase.DEGRADED_TO_NEXT_TURN, port.load(second)?.phase)
+            assertEquals(SteerPhase.PENDING, port.load(third)?.phase)
+            assertEquals(1, messages.messages().size)
+        }
+
     // ENC-1255: one invoke reports turns, degraded steers, and failures as
     // separate counts; the failed row stays resumable on the next invoke.
     @Test
@@ -634,9 +683,9 @@ class ReconcileDeadTurnsSteerTest {
         }
 
     // ENC-1255: the returned result owns the handoffs. A successful invoke
-    // drains itself, so drainOutcome after it (and after that) stays empty.
+    // publishes nothing, so drainOutcome after it (and after that) stays empty.
     @Test
-    fun `a successful invoke drains itself and drainOutcome stays empty`() =
+    fun `a successful invoke publishes nothing and drainOutcome stays empty`() =
         runTest {
             val steerId = SteerId("steer-drain")
             val port = FakeTurnSteerPort()
@@ -787,6 +836,7 @@ private class ReconcileGatedSteerHandoffPort(
     private val inner: SteerHandoffPort,
 ) : SteerHandoffPort {
     var gateNextSave: Boolean = false
+    var gatedSteerId: SteerId? = null
     val saveEntered = CompletableDeferred<Unit>()
     val releaseSave = CompletableDeferred<Unit>()
 
@@ -795,8 +845,9 @@ private class ReconcileGatedSteerHandoffPort(
         steerId: SteerId,
         verbatim: String,
     ) {
-        if (gateNextSave) {
+        if (gateNextSave || steerId == gatedSteerId) {
             gateNextSave = false
+            gatedSteerId = null
             saveEntered.complete(Unit)
             releaseSave.await()
         }
