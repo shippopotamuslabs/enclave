@@ -31,11 +31,14 @@ internal class LiteRtTurnState {
     val accumulatedText = StringBuilder()
     var buffer = ""
 
-    // ENC-1244: set by LiteRtSteerSession.resume once a preface is committed
-    // (consume hit or ENC-1247 miss). The one-shot retry must not resend the
-    // original prompt on that amended preface, so the turn fails instead.
+    // ENC-1244: set by LiteRtSteerSession.resume immediately after setHistory
+    // commits the preface (consume hit or ENC-1247 miss), before consume.
+    // Once history has changed in this turn, the one-shot retry must not
+    // resend the original prompt on the amended preface with the consumed
+    // steer lost, so a later non-cancellation failure fails the turn instead.
     var steerPrefaceCommitted = false
 
+    // ENC-1244: the latch deliberately survives retries within a turn; a fresh state per sendPrompt clears it.
     fun resetForRetry() {
         isThinking = false
         accumulatedThought.clear()
@@ -89,10 +92,7 @@ internal class LiteRtTurnRunner(
         } catch (e: LiteRtSteerRecreateException) {
             scope.send(InferenceEvent.Error(e, targetModelType))
         } catch (e: Exception) {
-            // ENC-1244: after a steer resume committed its preface, the retry
-            // below would resend the original prompt on the amended history
-            // with the consumed steer lost. Fail the turn instead; the
-            // consumed steer stays committed in the transcript.
+            // ENC-1244: see LiteRtTurnState.steerPrefaceCommitted.
             if (retryOnFail && !state.steerPrefaceCommitted) {
                 loggingPort.warning(TAG, "LiteRT inference failed; resetting engine and retrying once", e)
                 resetLiteRtEngineForRetry()
@@ -319,8 +319,8 @@ internal class LiteRtTurnRunner(
         // closing assistant row) to the history cache via setHistory, on both the
         // consume hit and the ENC-1247 miss. Derive prompt-in-history from that
         // same cached history here, so the fact cannot drift from the history it
-        // describes — including on the retry path, where the engine reset keeps
-        // the cached preface the fresh attempt must not count again.
+        // describes. A retry after a committed preface no longer occurs
+        // (ENC-1244), so this fires on the steered and consume-miss paths.
         val promptInHistory =
             telemetryContext.history.zipWithNext().any { (prior, next) ->
                 prior.role == Role.USER && prior.content == prompt && next.role == Role.ASSISTANT

@@ -367,6 +367,7 @@ class FakeLiteRtConversation : OnDeviceConversationPort {
     var responseFlow: kotlinx.coroutines.flow.Flow<ConversationResponse> = kotlinx.coroutines.flow.emptyFlow()
     val responseFlows = ArrayDeque<kotlinx.coroutines.flow.Flow<ConversationResponse>>()
     var benchmarkSnapshot: ConversationBenchmarkSnapshot? = null
+    var benchmarkFailure: Throwable? = null
     val sentMessages = mutableListOf<String>()
     val sendMessageCalls = mutableListOf<Pair<String, GenerationOptions?>>()
     var cancelProcessCount = 0
@@ -387,6 +388,7 @@ class FakeLiteRtConversation : OnDeviceConversationPort {
 
     override fun benchmarkInfo(): ConversationBenchmarkSnapshot? {
         benchmarkInfoCount++
+        benchmarkFailure?.let { throw it }
         return benchmarkSnapshot
     }
 }

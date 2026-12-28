@@ -16,6 +16,7 @@ import com.browntowndev.enclave.application.usecase.chat.sessionSteerMessages
 import com.browntowndev.enclave.application.usecase.chat.submitSteer
 import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.CompletedNativeToolTurn
+import com.browntowndev.enclave.core.infrastructure.inference.conversation.CompletedNativeToolTurnsProvider
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.ConversationHistoryHandler
 import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.core.testing.FakeChatPort
@@ -305,7 +306,7 @@ class LiteRtSteerTest {
 
     @Test
     fun `failure before any steer is consumed keeps the one shot retry`() = runTest {
-        val harness = harness()
+        val harness = harness(withTelemetry = true)
         val envelope = SteeringEnvelope.modelFacing(STEER_A)
         // First attempt fails before any steer arrives; the retry resends the
         // original prompt once, then a steer submitted during the retry is
@@ -327,6 +328,74 @@ class LiteRtSteerTest {
         assertTrue(events.none { it is InferenceEvent.Error })
         assertTrue(events.any { it is InferenceEvent.Finished })
         assertTrue(events.any { it is InferenceEvent.AnswerStreamBoundary })
+        assertNull(harness.session.pendingSteer())
+        assertEquals(listOf(envelope), harness.session.sessionSteerMessages().map { it.content })
+        // ENC-1250 on the retry path: the steer during the retry committed the
+        // preface via setHistory, so Hello counts once from history (44), not
+        // again as the resent current prompt (54).
+        val telemetry = events.filterIsInstance<InferenceEvent.TelemetryCaptured>().single().telemetry
+        assertEquals(44, telemetry.inputTokens)
+    }
+
+    @Test
+    fun `failure after setHistory but before consume fails the turn without retrying`() = runTest {
+        val harness = harness(failToolTurnsAfterRecreate = true)
+        harness.conversation.responseFlows += harness.chunkUntilCancel("Hi<", 0)
+        harness.session.submitSteer(STEER_A)
+        val events = harness.collect("Hello")
+        // The post-recreate tool-turn read throws after setHistory committed
+        // the preface but before consume ran (F1). The retry guard keys on
+        // the commit point, so no engine reset or original-prompt resend.
+        assertEquals("tool turn record failed", events.filterIsInstance<InferenceEvent.Error>().single().cause.message)
+        assertTrue(events.none { it is InferenceEvent.Finished })
+        assertEquals(0, harness.manager.closeEngineCount)
+        assertEquals(listOf("Hello"), harness.conversation.sentMessages)
+        assertEquals(listOf("earlier", "Hello", "Hi<"), harness.manager.historyCalls.last().map { it.content })
+        // Consume never ran: the steer stays pending and uncommitted.
+        assertEquals(STEER_A, harness.session.pendingSteer()?.verbatim)
+        assertTrue(harness.session.sessionSteerMessages().isEmpty())
+    }
+
+    @Test
+    fun `consume miss followed by a telemetry failure fails the turn and sends Hello once`() = runTest {
+        val harness = harness(retractSteerDuringRecreate = true, failBenchmark = true)
+        val recreated = harness.recreatedConversation!!
+        harness.conversation.responseFlows += harness.chunkUntilCancel("Hi<", 0)
+        harness.session.submitSteer(STEER_A)
+        val events = harness.collect("Hello")
+        // The miss committed the preface, then benchmarkInfo threw at turn
+        // end. The turn fails with that cause; no retry resends Hello (F4).
+        assertEquals("benchmark failed", events.filterIsInstance<InferenceEvent.Error>().single().cause.message)
+        assertTrue(events.none { it is InferenceEvent.Finished })
+        assertEquals(0, harness.manager.closeEngineCount)
+        assertEquals(listOf("Hello"), harness.conversation.sentMessages)
+        assertTrue(recreated.sentMessages.isEmpty())
+        assertEquals(listOf("earlier", "Hello", "Hi<"), harness.manager.historyCalls.last().map { it.content })
+    }
+
+    @Test
+    fun `cancellation after a consumed steer emits Finished and rethrows without Error`() = runTest {
+        val harness = harness()
+        val envelope = SteeringEnvelope.modelFacing(STEER_A)
+        harness.conversation.responseFlows += harness.chunkUntilCancel("Hi<", 0)
+        harness.conversation.responseFlows += flow {
+            emit(ConversationResponse(text = "Go"))
+            throw CancellationException("envelope cancelled")
+        }
+        harness.session.submitSteer(STEER_A)
+        val events = mutableListOf<InferenceEvent>()
+        var cancelled = false
+        try {
+            harness.collectInto("Hello", events)
+        } catch (error: CancellationException) {
+            cancelled = true
+            assertEquals("envelope cancelled", error.message)
+        }
+        assertTrue(cancelled)
+        assertTrue(events.any { it is InferenceEvent.Finished })
+        assertTrue(events.none { it is InferenceEvent.Error })
+        assertEquals(0, harness.manager.closeEngineCount)
+        assertEquals(listOf("Hello", envelope), harness.conversation.sentMessages)
         assertNull(harness.session.pendingSteer())
         assertEquals(listOf(envelope), harness.session.sessionSteerMessages().map { it.content })
     }
@@ -585,6 +654,8 @@ class LiteRtSteerTest {
         retractSteerDuringRecreate: Boolean = false,
         userStopOnSetHistory: Boolean = false,
         withTelemetry: Boolean = false,
+        failToolTurnsAfterRecreate: Boolean = false,
+        failBenchmark: Boolean = false,
     ): Harness {
         val chatId = ChatId("chat")
         val assistantId = MessageId("assistant")
@@ -613,6 +684,10 @@ class LiteRtSteerTest {
         )
         val telemetry = FakeTelemetryEventPort()
         val recreated = if (retractSteerDuringRecreate) FakeLiteRtConversation() else null
+        if (failBenchmark) {
+            (recreated ?: conversation).benchmarkFailure = IllegalStateException("benchmark failed")
+        }
+        val toolTurnsFailing = FailingToolTurnsManager(manager)
         val service = LiteRtInferenceServiceImpl(
             conversationManager =
                 when {
@@ -620,9 +695,10 @@ class LiteRtSteerTest {
                     recordDuringRecreate -> RecordingOnRecreateManager(manager)
                     retractSteerDuringRecreate -> RetractOnRecreateManager(manager, session, recreated!!)
                     userStopOnSetHistory -> UserStopOnSetHistoryManager(manager)
+                    failToolTurnsAfterRecreate -> toolTurnsFailing
                     else -> manager
                 },
-            nativeToolTurnsProvider = manager,
+            nativeToolTurnsProvider = if (failToolTurnsAfterRecreate) toolTurnsFailing else manager,
             processThinkingTokens = ProcessThinkingTokensUseCase(),
             toolExecutionEventPort = FakeToolExecutionEventPort(),
             modelType = ModelType.FAST, loggingPort = FakeLoggingPort(),
@@ -737,6 +813,22 @@ class LiteRtSteerTest {
             if (gets == 2) session.retractPendingSteer()
             if (gets >= 2) return recreated
             return delegate.getConversation(modelType, options, onLoadingStarted)
+        }
+    }
+
+    /**
+     * Throws on the post-recreate tool-turn read: after setHistory committed
+     * the preface but before consume (ENC-1244 review F1). The first read is
+     * the pre-recreate snapshot; the second is the in-loop recheck.
+     */
+    private class FailingToolTurnsManager(private val delegate: FakeConversationManager) :
+        ConversationManagerPort by delegate, CompletedNativeToolTurnsProvider {
+        private var reads = 0
+
+        override fun completedNativeToolTurns(): List<CompletedNativeToolTurn> {
+            reads += 1
+            if (reads == 2) throw IllegalStateException("tool turn record failed")
+            return delegate.completedNativeToolTurns()
         }
     }
 
