@@ -1,5 +1,9 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Dispatchers
+import com.browntowndev.enclave.domain.util.SystemClock
+import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -38,7 +42,7 @@ class RecordingCloudSyncTrigger(
     workManager: WorkManager = inertWorkManager(),
     loggingPort: FakeLoggingPort = FakeLoggingPort(),
     userIdProvider: () -> String? = { "test-user" },
-) : CloudSyncTrigger(workManager, loggingPort, FakeEntitlementPort(), EmitOperationOutcomeUseCase(FakeTelemetryEventPort()), userIdProvider = userIdProvider) {
+) : CloudSyncTrigger(workManager, loggingPort, FakeEntitlementPort(), SyncExpectedFailureEmitter(EmitOperationOutcomeUseCase(FakeTelemetryEventPort()), loggingPort, SystemClock()), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined), userIdProvider = userIdProvider) {
     var triggerCalls = 0
         private set
     var triggerMetadataCalls = 0

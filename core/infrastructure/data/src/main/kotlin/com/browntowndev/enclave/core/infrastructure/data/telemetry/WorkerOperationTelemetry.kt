@@ -53,15 +53,19 @@ internal data class WorkerFailureContext(
 }
 
 /**
- * Centralized operation-outcome emission for `:core:infrastructure:data`
- * workers (ENC-834 download workers, ENC-842 sync/cac/profile workers).
- * Called exactly once per `doWork()` invocation by the worker wrapper —
- * never per item, never per retry. Terminal (exceptional) failures
- * additionally record through [LoggingPort.recordExceptionalFailure]
- * exactly once; expected failures never record there.
+ * Centralized operation-outcome emission for `:core:infrastructure:data`.
+ * Worker entry point ([emitForResult]): called exactly once per `doWork()`
+ * invocation by the worker wrapper — never per item, never per retry.
+ * Terminal (exceptional) failures additionally record through
+ * [LoggingPort.recordExceptionalFailure] exactly once; expected failures
+ * never record there.
+ * Shared sink ([emit] + [expectedFailureOutcome]): also serves the
+ * sync-layer emitter, which emits once per expected-failure branch
+ * outside workers (ENC-1183).
  *
- * Emission failure must never break the worker: the telemetry emit runs
+ * Emission failure must never break the caller: the telemetry emit runs
  * in `suspendRunCatching` and failures degrade to a local warning.
+ * `CancellationException` always propagates, emitting nothing.
  */
 internal object WorkerOperationTelemetry {
     suspend fun emit(
@@ -94,40 +98,6 @@ internal object WorkerOperationTelemetry {
         }.exceptionOrNull()?.let { failure ->
             warnSafely(logger, tag, "Failed to emit operation outcome: ${failure::class.simpleName}")
         }
-    }
-
-    /**
-     * Emits one EXPECTED failure outcome for non-worker sync layers
-     * (ENC-1183): orchestrator/trigger/listener branches that skip or
-     * fail before a worker runs. Goes through [emit], so emission
-     * failure degrades to a local warning and `CancellationException`
-     * still propagates (and therefore emits nothing).
-     */
-    suspend fun emitExpectedFailure(
-        emitOperationOutcomeUseCase: EmitOperationOutcomeUseCase,
-        logger: LoggingPort,
-        tag: String,
-        operationName: String,
-        errorType: OperationErrorType,
-        boundedMessage: String,
-        nowMs: Long,
-    ) {
-        emit(
-            emitOperationOutcomeUseCase = emitOperationOutcomeUseCase,
-            logger = logger,
-            tag = tag,
-            outcome =
-                OperationOutcome(
-                    eventId = UUID.randomUUID().toString(),
-                    timestampMs = nowMs,
-                    operationName = operationName,
-                    outcome = OperationOutcomeKind.FAILURE,
-                    failureClass = FailureClassification.EXPECTED,
-                    errorType = errorType,
-                    errorMessage = boundedMessage,
-                    isTerminal = false,
-                ),
-        )
     }
 
     /**
@@ -239,11 +209,11 @@ internal object WorkerOperationTelemetry {
         )
     }
 
-    private fun expectedFailureOutcome(
+    internal fun expectedFailureOutcome(
         operationName: String,
         nowMs: Long,
-        latencyMs: Long,
-        retryAttempt: Int,
+        latencyMs: Long? = null,
+        retryAttempt: Int? = null,
         failure: WorkerFailureContext,
     ): OperationOutcome =
         OperationOutcome(

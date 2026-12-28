@@ -6,12 +6,9 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import com.browntowndev.enclave.application.port.repository.EntitlementPort
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
-import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerOperationTelemetry
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
-import com.browntowndev.enclave.domain.util.Clock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -24,8 +21,7 @@ internal class CloudSyncTriggerDelegate(
     private val loggingPort: LoggingPort,
     private val entitlementPort: EntitlementPort,
     private val userIdProvider: () -> String?,
-    private val emitOperationOutcomeUseCase: EmitOperationOutcomeUseCase,
-    private val clock: Clock,
+    private val emitter: SyncExpectedFailureEmitter,
     private val scope: CoroutineScope,
 ) {
     fun isSubscriptionBlocked(work: String): Boolean {
@@ -55,14 +51,11 @@ internal class CloudSyncTriggerDelegate(
         reason: String,
     ) {
         scope.launch {
-            WorkerOperationTelemetry.emitExpectedFailure(
-                emitOperationOutcomeUseCase = emitOperationOutcomeUseCase,
-                logger = loggingPort,
+            emitter.emitExpectedFailure(
                 tag = TAG,
                 operationName = OPERATION_SYNC_ENQUEUE,
                 errorType = errorType,
                 boundedMessage = "$reason;work=$work",
-                nowMs = clock.currentTimeMillis(),
             )
         }
     }

@@ -68,8 +68,7 @@ class CloudSyncTriggerTest {
                 workManager,
                 FakeLoggingPort(),
                 entitlementPort,
-                EmitOperationOutcomeUseCase(telemetryEventPort),
-                SystemClock(),
+                SyncExpectedFailureEmitter(EmitOperationOutcomeUseCase(telemetryEventPort), FakeLoggingPort(), SystemClock()),
                 CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
             ) { currentUid }
     }
@@ -271,8 +270,7 @@ class CloudSyncTriggerTest {
                 workManager,
                 FakeLoggingPort(),
                 entitlementPort,
-                EmitOperationOutcomeUseCase(telemetryEventPort),
-                SystemClock(),
+                SyncExpectedFailureEmitter(EmitOperationOutcomeUseCase(telemetryEventPort), FakeLoggingPort(), SystemClock()),
                 CoroutineScope(job),
             ) { currentUid }
 

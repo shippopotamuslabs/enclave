@@ -9,11 +9,8 @@ import androidx.work.WorkManager
 import androidx.work.workDataOf
 import com.browntowndev.enclave.application.port.repository.SyncOrchestratorPort
 import com.browntowndev.enclave.application.port.repository.SyncProgress
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
-import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerOperationTelemetry
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
-import com.browntowndev.enclave.domain.util.Clock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -27,12 +24,10 @@ class SyncOrchestratorImpl
         private val workManager: WorkManager,
         private val userIdProvider: () -> String?,
         private val loggingPort: LoggingPort,
-        private val emitOperationOutcomeUseCase: EmitOperationOutcomeUseCase,
-        private val clock: Clock,
+        private val emitter: SyncExpectedFailureEmitter,
     ) : SyncOrchestratorPort {
         companion object {
             private const val TAG = "SyncOrchestratorImpl"
-            const val OPERATION_ENQUEUE = "cloud.sync.enqueue"
             const val OPERATION_INITIAL_RESULT = "cloud.sync.initial.result"
             private const val UNIQUE_WORK_NAME = CloudSyncTrigger.WORK_INITIAL_SYNC
             private const val WORK_TAG = "initial_sync"
@@ -61,7 +56,7 @@ class SyncOrchestratorImpl
                     TAG,
                     "Skipping enqueueInitialSync(uploadLocalFirst=$uploadLocalFirst): signed-out or blank user ID",
                 )
-                emitExpectedFailure(OPERATION_ENQUEUE, OperationErrorType.AUTH_UNAUTHENTICATED, "no_signed_in_user")
+                emitExpectedFailure(OPERATION_SYNC_ENQUEUE, OperationErrorType.AUTH_UNAUTHENTICATED, "no_signed_in_user")
                 return
             }
             val matchingActive = findMatchingActiveWork(originUid, uploadLocalFirst)
@@ -83,7 +78,7 @@ class SyncOrchestratorImpl
         override suspend fun startInitialSync(uploadLocalFirst: Boolean): Result<Unit> {
             val originUid = userIdProvider()?.takeIf { it.isNotBlank() }
             if (originUid == null) {
-                emitExpectedFailure(OPERATION_ENQUEUE, OperationErrorType.AUTH_UNAUTHENTICATED, "no_signed_in_user")
+                emitExpectedFailure(OPERATION_SYNC_ENQUEUE, OperationErrorType.AUTH_UNAUTHENTICATED, "no_signed_in_user")
                 return Result.failure(IllegalStateException("Not signed in"))
             }
 
@@ -129,14 +124,11 @@ class SyncOrchestratorImpl
             errorType: OperationErrorType,
             boundedMessage: String,
         ) {
-            WorkerOperationTelemetry.emitExpectedFailure(
-                emitOperationOutcomeUseCase = emitOperationOutcomeUseCase,
-                logger = loggingPort,
+            emitter.emitExpectedFailure(
                 tag = TAG,
                 operationName = operationName,
                 errorType = errorType,
                 boundedMessage = boundedMessage,
-                nowMs = clock.currentTimeMillis(),
             )
         }
 

@@ -8,13 +8,8 @@ import androidx.work.WorkManager
 import androidx.work.workDataOf
 import com.browntowndev.enclave.application.port.repository.EntitlementPort
 import com.browntowndev.enclave.application.qualifier.ApplicationScope
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.util.Clock
-import com.browntowndev.enclave.domain.util.SystemClock
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -25,9 +20,8 @@ open class CloudSyncTrigger
         private val workManager: WorkManager,
         private val loggingPort: LoggingPort,
         private val entitlementPort: EntitlementPort,
-        private val emitOperationOutcomeUseCase: EmitOperationOutcomeUseCase,
-        private val clock: Clock = SystemClock(),
-        @ApplicationScope @Suppress("unused") private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+        private val emitter: SyncExpectedFailureEmitter,
+        @ApplicationScope private val scope: CoroutineScope,
         private val userIdProvider: () -> String? = { null },
     ) {
         private val delegate =
@@ -36,8 +30,7 @@ open class CloudSyncTrigger
                 loggingPort = loggingPort,
                 entitlementPort = entitlementPort,
                 userIdProvider = userIdProvider,
-                emitOperationOutcomeUseCase = emitOperationOutcomeUseCase,
-                clock = clock,
+                emitter = emitter,
                 scope = scope,
             )
 

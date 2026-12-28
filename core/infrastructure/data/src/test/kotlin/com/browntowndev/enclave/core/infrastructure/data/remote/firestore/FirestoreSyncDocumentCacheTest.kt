@@ -4,6 +4,11 @@
 
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
+import com.browntowndev.enclave.domain.util.SystemClock
+import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
 import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncListeningUseCase
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncResult
@@ -194,6 +199,8 @@ class FirestoreSyncDocumentCacheTest {
                 testWorkManager(ApplicationProvider.getApplicationContext()),
                 FakeLoggingPort(),
                 FakeEntitlementPort(),
+                SyncExpectedFailureEmitter(EmitOperationOutcomeUseCase(FakeTelemetryEventPort()), FakeLoggingPort(), SystemClock()),
+                CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
             ),
         )
     }

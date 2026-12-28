@@ -62,8 +62,7 @@ class SyncOrchestratorImplTest {
                 workManager,
                 { currentUid },
                 loggingPort,
-                EmitOperationOutcomeUseCase(telemetryEventPort),
-                SystemClock(),
+                SyncExpectedFailureEmitter(EmitOperationOutcomeUseCase(telemetryEventPort), loggingPort, SystemClock()),
             )
     }
 
@@ -83,7 +82,7 @@ class SyncOrchestratorImplTest {
             assertEquals(1, loggingPort.warningCalls.size)
             assertTrue(loggingPort.warningCalls.single().second.contains("signed-out or blank user ID"))
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals(SyncOrchestratorImpl.OPERATION_ENQUEUE, outcome.operationName)
+            assertEquals(OPERATION_SYNC_ENQUEUE, outcome.operationName)
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
             assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
             assertEquals(OperationErrorType.AUTH_UNAUTHENTICATED, outcome.errorType)
@@ -113,7 +112,7 @@ class SyncOrchestratorImplTest {
 
             assertTrue(result.isFailure)
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals(SyncOrchestratorImpl.OPERATION_ENQUEUE, outcome.operationName)
+            assertEquals(OPERATION_SYNC_ENQUEUE, outcome.operationName)
             assertEquals(OperationErrorType.AUTH_UNAUTHENTICATED, outcome.errorType)
             assertEquals("no_signed_in_user", outcome.errorMessage)
         }
