@@ -931,6 +931,8 @@ class RecordingInferenceOrchestrator(
     turnSessionRegistry: TurnSessionRegistry = TurnSessionRegistry(),
     loggingPort: com.browntowndev.enclave.core.logging.LoggingPort =
         com.browntowndev.enclave.core.logging.NoOpLoggingPort,
+    steerComposer: com.browntowndev.enclave.application.usecase.chat.SteerComposerUseCase =
+        com.browntowndev.enclave.application.usecase.chat.SteerComposerUseCase.inactive(),
 ) : com.browntowndev.enclave.feature.chat.delegates.InferenceOrchestrator(
         chatUseCases = chatUseCases,
         settingsUseCases = settingsUseCases,
@@ -943,6 +945,7 @@ class RecordingInferenceOrchestrator(
         loggingPort = loggingPort,
         stopPipelineUseCase = com.browntowndev.enclave.application.usecase.inference.StopPipelineUseCase(pipelineExecutor),
         applicationScope = applicationScope,
+        steerComposer = steerComposer,
     ) {
     var clearOptimisticUserCalls = 0
 

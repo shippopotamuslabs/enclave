@@ -15,6 +15,7 @@ import com.browntowndev.enclave.application.usecase.artifact.ExportArtifactDocum
 import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
 import com.browntowndev.enclave.application.usecase.chat.GetModelDisplayNameUseCase
 import com.browntowndev.enclave.application.usecase.chat.StageImageAttachmentUseCase
+import com.browntowndev.enclave.application.usecase.chat.SteerComposerUseCase
 import com.browntowndev.enclave.application.usecase.inference.ActiveChatTurnSnapshotUseCase
 import com.browntowndev.enclave.application.usecase.inference.CancelInferenceUseCase
 import com.browntowndev.enclave.application.usecase.inference.ExecuteToolCallUseCase
@@ -100,6 +101,7 @@ object ChatViewModelTestSupport {
             com.browntowndev.enclave.core.testing.download
                 .FakeInFeatureOptionalPackUseCases()
                 .bundle,
+        steerComposer: SteerComposerUseCase = SteerComposerUseCase.inactive(),
     ): ChatViewModel =
         createHarness(
             settingsUseCases = settingsUseCases,
@@ -124,6 +126,7 @@ object ChatViewModelTestSupport {
             inferenceTelemetryRepositoryPort = inferenceTelemetryRepositoryPort,
             setDefaultModelUseCase = setDefaultModelUseCase,
             optionalPackUseCases = optionalPackUseCases,
+            steerComposer = steerComposer,
         ).viewModel
 
     fun createHarness(
@@ -154,6 +157,7 @@ object ChatViewModelTestSupport {
             com.browntowndev.enclave.core.testing.download
                 .FakeInFeatureOptionalPackUseCases()
                 .bundle,
+        steerComposer: SteerComposerUseCase = SteerComposerUseCase.inactive(),
     ): Harness {
         val chatMessageUiMapper = ChatMessageUiMapper()
         val inferenceOrchestrator =
@@ -167,6 +171,7 @@ object ChatViewModelTestSupport {
                 savedStateHandle = savedStateHandle,
                 pipelineExecutor = FakePipelineExecutorPort(),
                 applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+                steerComposer = steerComposer,
             )
         val chatInputCoordinator =
             ChatInputCoordinator(
