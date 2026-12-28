@@ -1,12 +1,10 @@
 package com.browntowndev.enclave.feature.download
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
@@ -21,11 +19,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveBottomBarChrome
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSwitch
-import com.browntowndev.enclave.core.ui.component.enclave.enclaveGlassBarColor
-import com.browntowndev.enclave.core.ui.component.enclave.enclaveGlassEffect
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.util.FeatureFlags
 
@@ -45,41 +42,38 @@ internal fun DownloadControls(
     onContinue: () -> Unit = {},
 ) {
     val allowCancel = FeatureFlags.ALLOW_CANCEL_DOWNLOAD
-    val spec = EnclaveThemeAccessor.spec
 
-    // Glass bottom chrome (ENC-441, Glass Bars Gospel §8.7 bottom-bar
-    // style): under an active glass host + Tonal the bar blurs the content
-    // scrolling beneath it (spec bottomBar: 20.dp blur, surfaceRaised @75%,
-    // noise 0.5); solid `surfaceRaised` otherwise (Neo carve-out, no host).
-    Column(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .enclaveGlassEffect(spec.glass.bottomBar)
-                .background(enclaveGlassBarColor(spec.colors.surfaceRaised))
-                .navigationBarsPadding() // Ensure controls sit above system navigation bar in edge-to-edge mode
-                .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        DownloadWifiOnlyToggle(wifiOnly = wifiOnly, onWifiOnlyChange = onWifiOnlyChange)
-        Row(
+    // Shared glass bottom chrome (ENC-1167, formerly ENC-441 hand-rolled):
+    // under an active glass host + Tonal the bar blurs the content scrolling
+    // beneath it (spec bottomBar: 20.dp blur, surfaceRaised @75%, noise
+    // 0.5); solid `surfaceRaised` otherwise (no host). Explicit 16.dp
+    // paddings keep pixel parity with the former hand-rolled bar (the
+    // shared default horizontal inset is the 20.dp screen margin).
+    EnclaveBottomBarChrome(horizontalPadding = 16.dp, verticalPadding = 16.dp) {
+        Column(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            DownloadActionsRow(
-                status = status,
-                canContinue = canContinue,
-                allowCancel = allowCancel,
-                callbacks =
-                    DownloadControlCallbacks(
-                        onPause = onPause,
-                        onResume = onResume,
-                        onCancel = onCancel,
-                        onRetry = onRetry,
-                        onDownloadOnMobileData = onDownloadOnMobileData,
-                        onContinue = onContinue,
-                    ),
-            )
+            DownloadWifiOnlyToggle(wifiOnly = wifiOnly, onWifiOnlyChange = onWifiOnlyChange)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                DownloadActionsRow(
+                    status = status,
+                    canContinue = canContinue,
+                    allowCancel = allowCancel,
+                    callbacks =
+                        DownloadControlCallbacks(
+                            onPause = onPause,
+                            onResume = onResume,
+                            onCancel = onCancel,
+                            onRetry = onRetry,
+                            onDownloadOnMobileData = onDownloadOnMobileData,
+                            onContinue = onContinue,
+                        ),
+                )
+            }
         }
     }
 }

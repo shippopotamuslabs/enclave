@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -38,10 +37,18 @@ import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
  * renders solid in-flow (chrome.top = 0 there). The scaffold owns the
  * horizontal screen padding, replacing the old content inset.
  *
- * The top clearance pads the scrollable itself (after [verticalScroll]), as
- * EnclaveTabScaffold documents for overlayTopBar: the form starts below the
- * header and scrolls under the glass. Padding outside the scrollable would
- * clip the form below the header instead.
+ * The Save button sits in the shared [EnclaveBottomBarChrome] (ENC-1167):
+ * under a glass host it glazes over the form scrolling beneath it
+ * (`overlayBottomBar`, measured `chrome.bottom` clearance); without a host
+ * it renders solid in-flow and the scaffold pads the content column by the
+ * bar height instead, so no double padding appears in either mode. The bar
+ * owns the navigation-bar inset and the even top/bottom padding around the
+ * button, so the button sits centered in its bar.
+ *
+ * The top and bottom clearances pad the scrollable itself (after
+ * [verticalScroll]), as EnclaveTabScaffold documents for its overlay bars:
+ * the form starts below the header and scrolls under both glass bars.
+ * Padding outside the scrollable would clip the form instead.
  *
  * [isSaving] (ENC-1165): while a save is in flight the Save button disables
  * and shows progress; it defaults false so other configure screens are
@@ -67,6 +74,7 @@ fun EnclaveProviderConfigureScaffold(
         snackbarHostState = snackbarHostState,
         horizontalPadding = EnclaveThemeAccessor.screenHorizontalPadding,
         overlayTopBar = true,
+        overlayBottomBar = true,
         topBar = {
             EnclaveBackScreenHeader(
                 title = title,
@@ -75,13 +83,15 @@ fun EnclaveProviderConfigureScaffold(
         },
         bottomBar = {
             if (saveVisible) {
-                ProviderConfigureSaveButton(
-                    saveText = saveText,
-                    saveEnabled = saveEnabled,
-                    isSaving = isSaving,
-                    onSave = onSave,
-                    saveButtonTestTag = saveButtonTestTag,
-                )
+                EnclaveBottomBarChrome {
+                    ProviderConfigureSaveButton(
+                        saveText = saveText,
+                        saveEnabled = saveEnabled,
+                        isSaving = isSaving,
+                        onSave = onSave,
+                        saveButtonTestTag = saveButtonTestTag,
+                    )
+                }
             }
         },
     ) { chrome ->
@@ -92,7 +102,7 @@ fun EnclaveProviderConfigureScaffold(
                     .fillMaxWidth()
                     .imePadding()
                     .verticalScroll(scrollState)
-                    .padding(top = chrome.top),
+                    .padding(top = chrome.top, bottom = chrome.bottom),
             verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
         ) {
             content()
@@ -111,6 +121,9 @@ private fun ProviderConfigureSaveButton(
     onSave: () -> Unit,
     saveButtonTestTag: String?,
 ) {
+    // The enclosing EnclaveBottomBarChrome owns the navigation-bar inset and
+    // the horizontal/even vertical padding (ENC-1167); the button only fills
+    // the bar's content width.
     Box(modifier = Modifier.fillMaxWidth()) {
         EnclavePrimaryButton(
             text = saveText,
@@ -119,9 +132,6 @@ private fun ProviderConfigureSaveButton(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding)
-                    .padding(bottom = 20.dp)
                     .then(
                         if (saveButtonTestTag != null) {
                             Modifier.testTag(saveButtonTestTag)
@@ -135,10 +145,7 @@ private fun ProviderConfigureSaveButton(
                 modifier =
                     Modifier
                         .align(Alignment.CenterStart)
-                        .padding(
-                            start = EnclaveThemeAccessor.screenHorizontalPadding + 16.dp,
-                            bottom = 20.dp,
-                        )
+                        .padding(start = 16.dp)
                         .size(20.dp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 strokeWidth = 2.dp,

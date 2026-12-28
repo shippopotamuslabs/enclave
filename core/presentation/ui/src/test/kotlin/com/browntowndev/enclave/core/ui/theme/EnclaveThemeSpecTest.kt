@@ -5,6 +5,8 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.browntowndev.enclave.core.ui.component.enclave.PRIMARY_BUTTON_DISABLED_CONTAINER_ALPHA
+import com.browntowndev.enclave.core.ui.component.enclave.PRIMARY_BUTTON_DISABLED_CONTENT_ALPHA
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotEquals
@@ -132,6 +134,41 @@ class EnclaveThemeSpecTest {
 
         assertTrue(darkRatio >= 4.5, "Tonal dark accentMuted vs textPrimary was $darkRatio:1")
         assertTrue(lightRatio >= 4.5, "Tonal light accentMuted vs textPrimary was $lightRatio:1")
+    }
+
+    // ENC-1167: the disabled primary button fades the accent container but
+    // keeps the label on the opposite-polarity ink (textPrimary). Pin the
+    // final composites (ink over container over surfaceBase) at the 3:1
+    // floor for meaningful controls; audited at Light 4.77:1 / Dark 5.71:1.
+    @Test
+    fun tonal_disabledPrimaryButtonFinalComposites_meet3To1BothModes() {
+        listOf(true, false).forEach { dark ->
+            val colors = TonalSpec.resolve(dark = dark).colors
+            val container =
+                compositeOver(
+                    colors.accent.copy(alpha = PRIMARY_BUTTON_DISABLED_CONTAINER_ALPHA),
+                    colors.surfaceBase,
+                )
+            val content =
+                compositeOver(
+                    colors.textPrimary.copy(alpha = PRIMARY_BUTTON_DISABLED_CONTENT_ALPHA),
+                    container,
+                )
+            val ratio = wcagContrastRatio(content, container)
+            assertTrue(ratio >= 3.0, "Tonal dark=$dark disabled primary label was $ratio:1")
+        }
+    }
+
+    private fun compositeOver(
+        foreground: Color,
+        background: Color,
+    ): Color {
+        val alpha = foreground.alpha
+        return Color(
+            red = foreground.red * alpha + background.red * (1f - alpha),
+            green = foreground.green * alpha + background.green * (1f - alpha),
+            blue = foreground.blue * alpha + background.blue * (1f - alpha),
+        )
     }
 
     // ENC-45 rollout audit pins: primary actions, labels, and muted text on every

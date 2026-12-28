@@ -28,7 +28,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
  * Robolectric goldens prove tint/translucency, not a real blur of detailed
  * content; the blur itself is exercised on device.
  */
-private enum class ByokConfigureMode { CREDENTIALS, CREDENTIALS_SAVING, PRESET, SEARCH }
+private enum class ByokConfigureMode { CREDENTIALS, CREDENTIALS_SAVING, PRESET, PRESET_DISABLED, SEARCH }
 
 @PreviewTest
 @Preview(name = "ByokConfigure Credentials Tonal Light", showBackground = true)
@@ -100,6 +100,24 @@ fun ByokConfigurePresetTonalLightPreview() {
 fun ByokConfigurePresetTonalDarkPreview() {
     EnclaveTheme(darkTheme = true) {
         EnclaveGlassHost { ByokConfigureSample(ByokConfigureMode.PRESET) }
+    }
+}
+
+@PreviewTest
+@Preview(name = "ByokConfigure Preset Disabled Tonal Light", showBackground = true)
+@Composable
+fun ByokConfigurePresetDisabledTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { ByokConfigureSample(ByokConfigureMode.PRESET_DISABLED) }
+    }
+}
+
+@PreviewTest
+@Preview(name = "ByokConfigure Preset Disabled Tonal Dark", showBackground = true)
+@Composable
+fun ByokConfigurePresetDisabledTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { ByokConfigureSample(ByokConfigureMode.PRESET_DISABLED) }
     }
 }
 
@@ -182,6 +200,15 @@ private fun ByokConfigureSample(mode: ByokConfigureMode) {
                         ApiProviderEditorUiState(
                             assetDraft = asset,
                             presetDraft = asset.configurations[0],
+                        ),
+                )
+            // No model picked yet: blank modelId disables Save (ENC-1167).
+            ByokConfigureMode.PRESET_DISABLED ->
+                MockSettingsData.baseUiState.copy(
+                    apiProviderEditor =
+                        ApiProviderEditorUiState(
+                            assetDraft = asset,
+                            presetDraft = asset.configurations[0].copy(modelId = ""),
                         ),
                 )
             ByokConfigureMode.SEARCH ->
