@@ -153,13 +153,62 @@ internal class RustLoopAgentLoopHost(
     }
 
     override suspend fun onCloudSteerFolded(steerId: String) {
-        val key = options.toActiveChatTurnKey() ?: return
-        cloudTurnSteerFeed?.consumeFolded(key, steerId)
+        val key = options.toActiveChatTurnKey()
+        if (key == null) {
+            loggingPort.warning(
+                TAG,
+                "cloud_steer_fold_consume_missed steerId=$steerId reason=no_turn_key",
+            )
+            return
+        }
+        val feed = cloudTurnSteerFeed
+        if (feed == null) {
+            loggingPort.warning(
+                TAG,
+                "cloud_steer_fold_consume_missed steerId=$steerId reason=no_feed",
+            )
+            return
+        }
+        if (!feed.consumeFolded(key, steerId)) {
+            // ENC-1259: the host pending steer was not this id (already
+            // consumed, retracted, or no live session). The steer stays
+            // wherever the session left it; only the id is logged.
+            loggingPort.warning(
+                TAG,
+                "cloud_steer_fold_consume_missed steerId=$steerId reason=consume_returned_false",
+            )
+        }
     }
 
     override suspend fun onCloudSteerFoldFailed(steerId: String) {
-        val key = options.toActiveChatTurnKey() ?: return
-        cloudTurnSteerFeed?.rollbackFolded(key, steerId)
+        val key = options.toActiveChatTurnKey()
+        if (key == null) {
+            loggingPort.warning(
+                TAG,
+                "cloud_steer_fold_rollback_missed steerId=$steerId reason=no_turn_key",
+            )
+            return
+        }
+        val feed = cloudTurnSteerFeed
+        if (feed == null) {
+            loggingPort.warning(
+                TAG,
+                "cloud_steer_fold_rollback_missed steerId=$steerId reason=no_feed",
+            )
+            return
+        }
+        if (!feed.rollbackFolded(key, steerId)) {
+            // ENC-1259: this steer was not fold-consumed host-side, so no
+            // pending steer was restored for the retry/settle-degrade path.
+            loggingPort.warning(
+                TAG,
+                "cloud_steer_fold_rollback_missed steerId=$steerId reason=rollback_returned_false",
+            )
+        }
+    }
+
+    companion object {
+        private const val TAG = "RustLoopAgentLoopHost"
     }
 
     override suspend fun summarize(request: AgentSummaryRequest): AgentSummaryResult {
