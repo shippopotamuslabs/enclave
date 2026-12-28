@@ -226,6 +226,51 @@ class TurnSessionTest {
             assertEquals(ToolCallStatus.INTERRUPTED, record.status)
         }
 
+    // Persist-level Failed pin (ENC-1196 R2 note / ENC-1215): a driver
+    // failure with a tool call still RUNNING persists that record as
+    // INTERRUPTED at the persist boundary, matching the Cancelled and
+    // Finished siblings above.
+    @Test
+    fun `started tool call with no finish is interrupted in the persisted snapshot on driver failure`() =
+        runTest {
+            val chatPort = FakeChatPort()
+            val session = session(chatPort = chatPort, snapshotPort = FakeActiveChatTurnSnapshotPort())
+            session.start()
+            val failure = IllegalStateException("driver blew up")
+
+            val thrown =
+                assertThrows<IllegalStateException> {
+                    session.execute {
+                        applyGenerationState(
+                            MessageGenerationState.ToolCallsStarted(
+                                listOf(
+                                    AgentToolCall(
+                                        callId = "c1",
+                                        name = "web_search",
+                                        argumentsJson = """{"query":"cats"}""",
+                                    ),
+                                ),
+                                ModelType.DEFAULT,
+                            ),
+                        )
+                        throw failure
+                    }
+                }
+
+            assertSame(failure, thrown)
+            val outcome = (session.phaseFor(assistantMessageId) as TurnPhase.Terminal).outcome
+            assertTrue(outcome is TurnOutcome.Failed, outcome.toString())
+            val persisted =
+                chatPort.persistTurnMessagesCalls.flatten().single { it.messageId == assistantMessageId }
+            val record =
+                persisted.transcriptSegments
+                    .filterIsInstance<MessageTranscriptSegment.ToolCalls>()
+                    .single()
+                    .calls
+                    .single()
+            assertEquals(ToolCallStatus.INTERRUPTED, record.status)
+        }
+
     @Test
     fun `late event after terminal is dropped and logged`() =
         runTest {
@@ -299,6 +344,35 @@ class TurnSessionTest {
             assertTrue(
                 (failingSession.phaseFor(assistantMessageId) as? TurnPhase.Terminal)?.outcome is TurnOutcome.Failed,
             )
+        }
+
+    // Row 2 (ENC-1194/ENC-1215): a failure at submit time, before the driver
+    // block ever runs, surfaces synchronously to the runRegistered caller
+    // and leaves no turn registered afterwards.
+    @Test
+    fun `runRegistered surfaces a start failure to the caller and leaves no registered turn`() =
+        runTest {
+            val registry = TurnSessionRegistry()
+            val chatPort = FakeChatPort()
+            val snapshotPort = FakeActiveChatTurnSnapshotPort()
+            val session = session(chatPort = chatPort, snapshotPort = snapshotPort)
+            val failure = IllegalStateException("publish failed")
+            snapshotPort.publishFailure = failure
+            var blockRan = false
+
+            val thrown =
+                assertThrows<IllegalStateException> {
+                    registry.runRegistered(session) {
+                        blockRan = true
+                    }
+                }
+
+            assertSame(failure, thrown)
+            assertFalse(blockRan)
+            assertNull(registry.sessionFor(key))
+            assertTrue(registry.keysSnapshot().isEmpty())
+            assertTrue(snapshotPort.publishes.isEmpty())
+            assertTrue(chatPort.persistTurnMessagesCalls.isEmpty())
         }
 
     @Test
