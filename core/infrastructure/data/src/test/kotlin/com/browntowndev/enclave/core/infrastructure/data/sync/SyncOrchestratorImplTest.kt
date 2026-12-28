@@ -19,6 +19,9 @@ import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.browntowndev.enclave.domain.util.SystemClock
 import com.google.common.util.concurrent.Futures
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.AfterEach
@@ -62,7 +65,7 @@ class SyncOrchestratorImplTest {
                 workManager,
                 { currentUid },
                 loggingPort,
-                SyncExpectedFailureEmitter(EmitOperationOutcomeUseCase(telemetryEventPort), loggingPort, SystemClock()),
+                SyncExpectedFailureEmitter(EmitOperationOutcomeUseCase(telemetryEventPort), loggingPort, SystemClock(), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)),
             )
     }
 

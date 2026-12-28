@@ -6,7 +6,10 @@ import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.domain.util.SystemClock
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -93,6 +96,7 @@ internal fun TestScope.coordinatorFixture(
                             EmitOperationOutcomeUseCase(telemetryEventPort ?: FakeTelemetryEventPort()),
                             FakeLoggingPort(),
                             SystemClock(),
+                            CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
                         ),
                     userId = COORDINATOR_TEST_USER_ID,
                 ),

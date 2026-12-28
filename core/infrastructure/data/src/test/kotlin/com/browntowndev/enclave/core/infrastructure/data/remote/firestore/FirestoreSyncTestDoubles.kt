@@ -71,6 +71,7 @@ import com.google.firebase.functions.FirebaseFunctions
 import io.mockk.mockk
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import java.util.concurrent.atomic.AtomicBoolean
@@ -600,7 +601,7 @@ internal fun testSyncContext(
     localEncryption: LocalDataEncryptionService = FakeLocalDataEncryptionService(),
     loggingPort: LoggingPort = FakeLoggingPort(),
     emitter: SyncExpectedFailureEmitter =
-        SyncExpectedFailureEmitter(EmitOperationOutcomeUseCase(FakeTelemetryEventPort()), FakeLoggingPort(), SystemClock()),
+        SyncExpectedFailureEmitter(EmitOperationOutcomeUseCase(FakeTelemetryEventPort()), FakeLoggingPort(), SystemClock(), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)),
     cryptoManager: CryptoManagerPort = FakeCryptoManagerPort(),
     repairer: FirestoreSensitiveFieldRepairer = FakeFirestoreSensitiveFieldRepairer(),
     apiKeyManager: ApiKeyManager = testApiKeyManager(),

@@ -42,6 +42,9 @@ import com.google.firebase.firestore.DocumentSnapshot
 import io.mockk.every
 import io.mockk.mockk
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
 /**
  * Test doubles that apply sync events through real entity handlers so data-source tests can
@@ -184,6 +187,7 @@ internal fun buildTestSyncContext(
                 EmitOperationOutcomeUseCase(FakeTelemetryEventPort()),
                 FakeLoggingPort(),
                 SystemClock(),
+                CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
             ),
         apiKeyManager = testApiKeyManager(),
         embeddingCoordinator = testEmbeddingRegenerationCoordinator(),

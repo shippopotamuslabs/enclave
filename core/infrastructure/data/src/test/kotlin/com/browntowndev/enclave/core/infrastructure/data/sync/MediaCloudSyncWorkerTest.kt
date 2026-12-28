@@ -84,7 +84,7 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
                 WorkManager.getInstance(context),
                 loggingPort,
                 FakeEntitlementPort(EntitlementState.Entitled()),
-                SyncExpectedFailureEmitter(EmitOperationOutcomeUseCase(telemetryEventPort), loggingPort, SystemClock()),
+                SyncExpectedFailureEmitter(EmitOperationOutcomeUseCase(telemetryEventPort), loggingPort, SystemClock(), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)),
                 CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
                 userIdProvider = userIdProvider,
             )

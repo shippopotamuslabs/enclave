@@ -8,8 +8,6 @@ import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.util.Clock
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -24,10 +22,9 @@ import javax.inject.Singleton
  * failure degrades to a local warning and `CancellationException`
  * propagates emitting nothing.
  */
-// The default scope is only a constructor fallback for manual test
-// constructions that never call [emitExpectedFailureAsync]; production
-// injection supplies the @ApplicationScope scope. Sync callers keep the
-// suspend entry unchanged (ENC-1187).
+// [scope] serves only [emitExpectedFailureAsync] (ENC-1187); sync
+// callers keep the suspend entry unchanged. Production injection
+// supplies the @ApplicationScope scope.
 @Singleton
 class SyncExpectedFailureEmitter
     @Inject
@@ -35,9 +32,7 @@ class SyncExpectedFailureEmitter
         private val emitOperationOutcomeUseCase: EmitOperationOutcomeUseCase,
         private val logger: LoggingPort,
         private val clock: Clock,
-        @ApplicationScope
-        private val scope: CoroutineScope =
-            CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+        @ApplicationScope private val scope: CoroutineScope,
     ) {
         suspend fun emitExpectedFailure(
             tag: String,
