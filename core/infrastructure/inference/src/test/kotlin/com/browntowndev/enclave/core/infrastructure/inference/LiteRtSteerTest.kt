@@ -129,6 +129,46 @@ class LiteRtSteerTest {
         assertEquals(0, harness.manager.cancelProcessCount)
     }
 
+    @Test
+    fun `steer before any visible text still inserts an assistant row before the envelope`() = runTest {
+        val harness = harness()
+        harness.conversation.responseFlows += harness.chunkUntilCancel("", 0)
+        harness.conversation.responseFlows += flowOf(ConversationResponse(text = "Go"))
+        harness.session.submitSteer(STEER_A)
+        val events = harness.collect("Hello")
+        val envelope = SteeringEnvelope.modelFacing(STEER_A)
+        val preface = harness.manager.historyCalls.last()
+        assertEquals(listOf("Hello", envelope), harness.conversation.sentMessages)
+        assertEquals(listOf("earlier", "Hello", ""), preface.map { it.content })
+        assertEquals(Role.ASSISTANT, preface.last().role)
+        val committed = preface + ChatMessage(role = Role.USER, content = envelope)
+        val fromPrompt = committed.subList(committed.indexOfFirst { it.content == "Hello" }, committed.size)
+        assertTrue(fromPrompt.zipWithNext().all { (first, second) -> first.role != second.role })
+        assertTrue(events.none { it is InferenceEvent.Error })
+        assertNull(harness.session.pendingSteer())
+    }
+
+    @Test
+    fun `thought only partial keeps the accumulated thought in the assistant row`() = runTest {
+        val harness = harness()
+        harness.conversation.responseFlows += flow {
+            emit(ConversationResponse(thought = THOUGHT_ONLY))
+            while (harness.conversation.cancelProcessCount == 0) yield()
+        }
+        harness.conversation.responseFlows += flowOf(ConversationResponse(text = "Go"))
+        harness.session.submitSteer(STEER_A)
+        val events = harness.collect("Hello")
+        val envelope = SteeringEnvelope.modelFacing(STEER_A)
+        val preface = harness.manager.historyCalls.last()
+        assertEquals(listOf("earlier", "Hello", THOUGHT_ONLY), preface.map { it.content })
+        assertEquals(Role.ASSISTANT, preface.last().role)
+        assertEquals(listOf("Hello", envelope), harness.conversation.sentMessages)
+        assertTrue(events.any { it is InferenceEvent.Thinking })
+        assertTrue(events.none { it is InferenceEvent.Error })
+        assertEquals(listOf("Go"), harness.snapshot().assistantTexts())
+        assertNull(harness.session.pendingSteer())
+    }
+
     private suspend fun harness(failRecreate: Boolean = false): Harness {
         val chatId = ChatId("chat")
         val assistantId = MessageId("assistant")
@@ -228,5 +268,6 @@ class LiteRtSteerTest {
     private companion object {
         const val STEER_A: String = "steer while you work"
         const val STEER_B: String = "second steer"
+        const val THOUGHT_ONLY: String = "thinking it over"
     }
 }
