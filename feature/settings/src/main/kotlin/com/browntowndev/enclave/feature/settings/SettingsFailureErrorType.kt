@@ -1,10 +1,7 @@
 package com.browntowndev.enclave.feature.settings
 
-import com.browntowndev.enclave.application.port.repository.ApiModelCatalogException
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.core.ui.error.discoveryFailureErrorType
-import com.browntowndev.enclave.core.ui.error.localSignalFailureErrorType
-import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
+import com.browntowndev.enclave.core.ui.error.discoveryOrLocalFailureErrorType
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -16,10 +13,7 @@ import kotlinx.coroutines.CoroutineExceptionHandler
  * Typed network/storage signals delegate to the shared domain table so classifiers cannot drift.
  */
 internal fun settingsFailureErrorType(cause: Throwable): OperationErrorType =
-    when (cause) {
-        is ApiModelCatalogException, is ProvidedInferenceException -> discoveryFailureErrorType(cause)
-        else -> localSignalFailureErrorType(cause)
-    }
+    discoveryOrLocalFailureErrorType(cause)
 
 /**
  * Settings-scoped launch handler (ENC-1184 fix pass): binds EXPECTED plus

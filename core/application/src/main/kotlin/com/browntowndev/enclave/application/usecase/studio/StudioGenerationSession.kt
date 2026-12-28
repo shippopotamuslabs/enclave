@@ -43,9 +43,7 @@ class StudioGenerationSession
 
             data object AlreadyActive : StartOutcome
 
-            data class DispatchFailed(
-                val message: String?,
-            ) : StartOutcome
+            data object DispatchFailed : StartOutcome
         }
 
         private val _isGenerating = MutableStateFlow(false)
@@ -136,11 +134,11 @@ class StudioGenerationSession
             return try {
                 dispatcher.startGeneration(prompt, mediaType, settings, generationId, override)
                 StartOutcome.Started
-            } catch (error: IllegalStateException) {
+            } catch (_: IllegalStateException) {
                 studioRepository.clearActiveGenerationIfOwned(generationId)
                 _isContinualGenerationActive.value = false
                 _isGenerating.value = false
-                StartOutcome.DispatchFailed(error.message)
+                StartOutcome.DispatchFailed
             }
         }
 

@@ -26,6 +26,18 @@ fun discoveryFailureErrorType(cause: Throwable): OperationErrorType =
     }
 
 /**
+ * Combined discovery/local error type (ENC-1184): provider/catalog causes keep
+ * the discovery mapping; everything else delegates to the local-signal table.
+ * Shared dispatch for the Settings and Studio mappers, which both have this
+ * exact two-way shape; Chat keeps its extended dispatch.
+ */
+fun discoveryOrLocalFailureErrorType(cause: Throwable): OperationErrorType =
+    when (cause) {
+        is ApiModelCatalogException, is ProvidedInferenceException -> discoveryFailureErrorType(cause)
+        else -> localSignalFailureErrorType(cause)
+    }
+
+/**
  * Local-signal error type (ENC-1184): the shared tail of the Settings and Chat
  * mappers. Typed local causes map directly; typed network/storage signals
  * delegate to the shared domain table; everything else falls back to the
