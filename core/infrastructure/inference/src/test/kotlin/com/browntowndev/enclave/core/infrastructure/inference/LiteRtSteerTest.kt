@@ -263,6 +263,43 @@ class LiteRtSteerTest {
     }
 
     @Test
+    fun `retract before resume peek cancels delivery without boundary or recreate`() = runTest {
+        val harness = harness()
+        // The retract lands in the flow catch: after the collector's steer
+        // interrupt (post cancelProcess) and before the handoff reaches
+        // LiteRtSteerSession.resume's peek, so resume returns null (ENC-1258).
+        harness.conversation.responseFlows +=
+            harness.chunkConvertingSteerInterrupt("Hi<", userStop = false, retractSteer = true)
+        harness.session.submitSteer(STEER_A)
+        val events = mutableListOf<InferenceEvent>()
+        var cancelled = false
+        try {
+            harness.collectInto("Hello", events)
+        } catch (error: CancellationException) {
+            cancelled = true
+            assertTrue(error is SteerRetractedCancellationException)
+        }
+        assertTrue(cancelled)
+        assertTrue(events.none { it is InferenceEvent.Finished })
+        assertTrue(events.none { it is InferenceEvent.Error })
+        assertTrue(events.none { it is InferenceEvent.AnswerStreamBoundary })
+        // Resume returned at its peek: no recreate ran (no setHistory, no
+        // conversation close, no adopted conversation).
+        assertTrue(harness.manager.historyCalls.isEmpty())
+        assertEquals(0, harness.manager.closeConversationCount)
+        assertEquals(1, harness.manager.getConversationCalls.size)
+        assertEquals(listOf("Hello"), harness.conversation.sentMessages)
+        assertEquals(1, harness.conversation.cancelProcessCount)
+        assertEquals(0, harness.manager.cancelProcessCount)
+        // The steer row stays retracted: never consumed, no prefill outcome.
+        assertNull(harness.session.pendingSteer())
+        assertTrue(harness.session.sessionSteerMessages().isEmpty())
+        assertTrue(harness.outcomes.isEmpty())
+        assertEquals(listOf("Hi<"), harness.snapshot().assistantTexts())
+        assertTrue(harness.snapshot().turnPhase is TurnPhase.Active)
+    }
+
+    @Test
     fun `steered turn telemetry counts the original prompt once`() = runTest {
         val harness = harness(withTelemetry = true)
         harness.conversation.responseFlows += harness.chunkUntilCancel("Hi<", 0)
@@ -767,7 +804,11 @@ class LiteRtSteerTest {
      * stop racing the handoff would (manager cancelProcess + cancel, per
      * OnDeviceInferenceCancellationImpl).
      */
-    private fun Harness.chunkConvertingSteerInterrupt(text: String, userStop: Boolean): Flow<ConversationResponse> = flow {
+    private fun Harness.chunkConvertingSteerInterrupt(
+        text: String,
+        userStop: Boolean,
+        retractSteer: Boolean = false,
+    ): Flow<ConversationResponse> = flow {
         try {
             emit(ConversationResponse(text = text))
         } catch (error: Exception) {
@@ -776,6 +817,10 @@ class LiteRtSteerTest {
                 manager.cancelProcess()
                 manager.cancelCurrentGeneration()
             }
+            // ENC-1258 peek-miss hook: the collector already cancelled the
+            // conversation for the peeked steer; retracting here lands after
+            // cancelProcess but before resume's peek re-reads the row.
+            if (retractSteer) session.retractPendingSteer()
             throw CancellationException("native process cancelled")
         }
     }
