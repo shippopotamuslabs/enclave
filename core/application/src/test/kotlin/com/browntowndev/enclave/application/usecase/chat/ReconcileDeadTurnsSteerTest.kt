@@ -6,6 +6,7 @@ import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeExtractedUrlTracker
 import com.browntowndev.enclave.core.testing.FakeMessagePort
+import com.browntowndev.enclave.core.testing.FakeTurnSteerPort
 import com.browntowndev.enclave.core.testing.TestClock
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
@@ -36,7 +37,7 @@ class ReconcileDeadTurnsSteerTest {
         runTest {
             val steerId = SteerId("steer-1")
             val verbatim = "still here\nplease"
-            val port = MemoryTurnSteerPort()
+            val port = FakeTurnSteerPort()
             assertTrue(port.insertPending(pendingRow(steerId, verbatim)))
             val messages = FakeMessagePort()
             val useCase = useCase(port, messages)
@@ -65,7 +66,7 @@ class ReconcileDeadTurnsSteerTest {
     @Test
     fun `reconcile leaves a pending steer owned by a live session pending`() =
         runTest {
-            val port = MemoryTurnSteerPort()
+            val port = FakeTurnSteerPort()
             val messages = FakeMessagePort()
             val chatPort = FakeChatPort()
             val registry = TurnSessionRegistry()
@@ -122,7 +123,7 @@ class ReconcileDeadTurnsSteerTest {
         runTest {
             val otherChat = ChatId("other")
             val steerId = SteerId("steer-other")
-            val port = MemoryTurnSteerPort()
+            val port = FakeTurnSteerPort()
             assertTrue(
                 port.insertPending(
                     pendingRow(
@@ -149,7 +150,7 @@ class ReconcileDeadTurnsSteerTest {
             val otherChat = ChatId("other")
             val steerId = SteerId("steer-other")
             val verbatim = "belongs elsewhere"
-            val port = MemoryTurnSteerPort()
+            val port = FakeTurnSteerPort()
             assertTrue(
                 port.insertPending(
                     pendingRow(
@@ -174,6 +175,81 @@ class ReconcileDeadTurnsSteerTest {
             assertEquals(SteerPhase.DEGRADED_TO_NEXT_TURN, port.load(steerId)?.phase)
         }
 
+    // Chomp F1: a claim whose save never landed (process death between the
+    // DEGRADED claim and the plain save) is presented by reconcile through
+    // the production path and resumes exactly once.
+    @Test
+    fun `reconcile resumes a degraded row whose plain save never landed`() =
+        runTest {
+            val steerId = SteerId("steer-1")
+            val port = FakeTurnSteerPort()
+            val row = pendingRow(steerId, "claimed then crashed")
+            assertTrue(port.insertPending(row))
+            assertTrue(port.transition(row.copy(phase = SteerPhase.DEGRADED_TO_NEXT_TURN), SteerPhase.PENDING))
+            val messages = FakeMessagePort()
+            val useCase = useCase(port, messages)
+
+            assertEquals(1, useCase(chatId))
+
+            val saved = messages.messages().single()
+            assertEquals("claimed then crashed", saved.content.text)
+            assertEquals(Role.USER, saved.role)
+            assertEquals(MessageState.COMPLETE, saved.messageState)
+            val handoff = useCase.degradedHandoffs.single()
+            assertEquals("claimed then crashed", handoff.plainUserText)
+            assertTrue(handoff.sendImmediately)
+            assertEquals(SteerPhase.DEGRADED_TO_NEXT_TURN, port.load(steerId)?.phase)
+
+            assertEquals(0, useCase(chatId))
+            assertTrue(useCase.degradedHandoffs.isEmpty())
+            assertEquals(1, messages.messages().size)
+        }
+
+    @Test
+    fun `reconcile leaves a degraded row owned by a live session for that session`() =
+        runTest {
+            val steerId = SteerId("steer-live")
+            val port = FakeTurnSteerPort()
+            val row = pendingRow(steerId, "still owned")
+            assertTrue(port.insertPending(row))
+            assertTrue(port.transition(row.copy(phase = SteerPhase.DEGRADED_TO_NEXT_TURN), SteerPhase.PENDING))
+            val messages = FakeMessagePort()
+            val chatPort = FakeChatPort()
+            val registry = TurnSessionRegistry()
+            val factory =
+                TurnSessionFactory(
+                    chatPort = chatPort,
+                    snapshotPort = FakeActiveChatTurnSnapshotPort(),
+                    clock = TestClock(),
+                    embeddingEngine = FakeEmbeddingEngine(),
+                    messagePort = messages,
+                    extractedUrlTracker = FakeExtractedUrlTracker(),
+                )
+            factory.steerPort = port
+            val session =
+                factory.start(
+                    mode = Mode.DEFAULT,
+                    key = ActiveChatTurnKey(chatId, assistantMessageId),
+                    userMessageId = MessageId("user"),
+                    primaryModelType = ModelType.DEFAULT,
+                )
+            session.start()
+            registry.register(session)
+            val useCase =
+                ReconcileDeadTurnsUseCase(
+                    chatPort = chatPort,
+                    turnSessionRegistry = registry,
+                    steerPort = port,
+                    steerHandoff = MessagePortSteerHandoffWriter(messages, TestClock()),
+                )
+
+            assertEquals(0, useCase(chatId))
+
+            assertEquals(SteerPhase.DEGRADED_TO_NEXT_TURN, port.load(steerId)?.phase)
+            assertTrue(messages.messages().isEmpty())
+            assertTrue(useCase.degradedHandoffs.isEmpty())
+        }
+
     private fun pendingRow(
         id: SteerId,
         verbatim: String,
@@ -190,7 +266,7 @@ class ReconcileDeadTurnsSteerTest {
         )
 
     private fun useCase(
-        port: MemoryTurnSteerPort,
+        port: FakeTurnSteerPort,
         messages: FakeMessagePort,
     ): ReconcileDeadTurnsUseCase =
         ReconcileDeadTurnsUseCase(

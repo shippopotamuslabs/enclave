@@ -29,6 +29,7 @@ internal class TurnSteering(
     internal val pendingText: StateFlow<String?> = pendingTextState.asStateFlow()
     private val consumed = mutableListOf<ConsumedSteer>()
     private val handoffs = mutableListOf<DegradedSteerHandoff>()
+    private val failures = mutableListOf<SteerHandoffFailure>()
     private val handoffsLock = Any()
 
     private fun publish(next: SteerRow?) {
@@ -45,7 +46,17 @@ internal class TurnSteering(
         synchronized(handoffsLock) { handoffs.removeAll { handoff -> handoff.id == id } }
     }
 
-    fun pendingRow(): SteerRow? = slot?.takeIf { it.phase == SteerPhase.PENDING }
+    /** Records one failed turn-end degrade beside the other steer outcomes. */
+    fun recordHandoffFailure(failure: SteerHandoffFailure) {
+        synchronized(handoffsLock) { failures += failure }
+    }
+
+    /** Every failed turn-end degrade, in order. */
+    val handoffFailures: List<SteerHandoffFailure>
+        get() = synchronized(handoffsLock) { failures.toList() }
+
+    val pendingRow: SteerRow?
+        get() = slot?.takeIf { it.phase == SteerPhase.PENDING }
 
     suspend fun adoptPending(assistantMessageId: MessageId) {
         if (slot != null) return
@@ -119,6 +130,7 @@ internal class TurnSteering(
 
     suspend fun degradeIfPending(): DegradedSteerHandoff? {
         val current = slot ?: return null
+        if (current.phase != SteerPhase.PENDING) return null
         val ready = degradeStoredSteer(steerPort, handoff, current) ?: return null
         publish(current.copy(phase = SteerPhase.DEGRADED_TO_NEXT_TURN))
         synchronized(handoffsLock) { handoffs += ready }
@@ -128,27 +140,66 @@ internal class TurnSteering(
 
 /** Model-facing session messages for steers consumed in this turn, in order. */
 fun TurnSession.sessionSteerMessages(): List<ChatMessage> =
-    hooks.steering.consumedSteers().map { steer ->
+    steerView.consumedSteers.map { steer ->
         ChatMessage(role = Role.USER, content = steer.modelFacingText)
     }
 
+/**
+ * Degrades one stored steer into a plain user message (ENC-1223).
+ *
+ * Claim first, then save. The PENDING -> DEGRADED transition is the only
+ * cross-session claim: a replacement session adopts only PENDING rows, so
+ * once this call claims the row no replacement can consume it mid-save, and
+ * when the row was already consumed the claim fails and no plain message is
+ * saved - never plain message plus consumed envelope.
+ *
+ * A failed save propagates unchanged and the row stays DEGRADED. Nothing
+ * ever transitions DEGRADED back to PENDING (Chomp F2/F8): a rollback could
+ * resurrect a row whose plain message a concurrent resume already saved,
+ * and its catches could mask the original error. Instead the DEGRADED row
+ * carries the verbatim durably, and presenting it again resumes the save:
+ * the turn-end retry (slot still PENDING), a concurrent caller that lost
+ * the claim, or the reconcile sweep over degraded rows. A resume whose
+ * plain message already exists saves nothing and hands off nothing, so
+ * presenters stay idempotent.
+ */
 internal suspend fun degradeStoredSteer(
     steerPort: TurnSteerPort,
     handoff: SteerHandoffPort,
     row: SteerRow,
 ): DegradedSteerHandoff? {
-    if (row.phase != SteerPhase.PENDING) return null
-    handoff.savePlainUserMessage(
-        chatId = row.chatId,
-        steerId = row.id,
-        verbatim = row.verbatim,
-    )
+    if (row.phase != SteerPhase.PENDING && row.phase != SteerPhase.DEGRADED_TO_NEXT_TURN) return null
     val degraded = row.copy(phase = SteerPhase.DEGRADED_TO_NEXT_TURN)
-    if (!steerPort.transition(degraded, SteerPhase.PENDING)) return null
+    val stored =
+        if (row.phase == SteerPhase.PENDING && steerPort.transition(degraded, SteerPhase.PENDING)) {
+            row
+        } else {
+            // Claim lost or a DEGRADED row presented for resume. Only a stored
+            // DEGRADED row with no plain message yet may be saved by this
+            // call; CONSUMED or RETRACTED means no plain message is saved.
+            resumableDegradedRow(steerPort, handoff, row.id) ?: return null
+        }
+    handoff.savePlainUserMessage(
+        chatId = stored.chatId,
+        steerId = stored.id,
+        verbatim = stored.verbatim,
+    )
     return DegradedSteerHandoff(
-        id = degraded.id,
-        plainUserText = degraded.verbatim,
-        userMessageId = degraded.id.toMessageId(),
+        id = stored.id,
+        plainUserText = stored.verbatim,
+        userMessageId = stored.id.toMessageId(),
         sendImmediately = true,
     )
+}
+
+/** The stored DEGRADED row for [id] when a resume may still save it, else null. */
+private suspend fun resumableDegradedRow(
+    steerPort: TurnSteerPort,
+    handoff: SteerHandoffPort,
+    id: SteerId,
+): SteerRow? {
+    val loaded = steerPort.load(id) ?: return null
+    if (loaded.phase != SteerPhase.DEGRADED_TO_NEXT_TURN) return null
+    if (handoff.plainMessageExists(id)) return null
+    return loaded
 }

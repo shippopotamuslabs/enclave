@@ -8,6 +8,7 @@ import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeExtractedUrlTracker
 import com.browntowndev.enclave.core.testing.FakeMessagePort
+import com.browntowndev.enclave.core.testing.FakeTurnSteerPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
 import com.browntowndev.enclave.domain.model.chat.DegradedSteerHandoff
@@ -31,6 +32,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -213,6 +215,52 @@ class DegradedStashRegistryTest {
             assertTrue(registry.pendingDegradedHandoffs(followUpChatId).isEmpty())
             assertEquals("steer this", inner.messages().single { it.role == Role.USER }.content.text)
         }
+
+    // ENC-1223: the degrade claims the row before it saves the plain message,
+    // so a replacement session starting mid-save cannot adopt and consume the
+    // same steer. The outcome is the plain message alone, never plain plus
+    // consumed envelope.
+    @Test
+    fun `a fence during degrade stops the replacement session from consuming the same steer`() =
+        runTest {
+            val steerPort = FakeTurnSteerPort()
+            val inner = FakeMessagePort()
+            val entered = CompletableDeferred<Unit>()
+            val gate = CompletableDeferred<Unit>()
+            val first =
+                followUpFactory(GatedSaveMessagePort(inner, entered, gate), steerPort)
+                    .start(
+                        mode = Mode.DEFAULT,
+                        key = followUpKey,
+                        userMessageId = MessageId("user"),
+                        primaryModelType = ModelType.DEFAULT,
+                    )
+            val registry = TurnSessionRegistry()
+            val running = async {
+                registry.runRegistered(first) {
+                    applyGenerationState(MessageGenerationState.GeneratingText("partial answer", ModelType.DEFAULT))
+                    submitSteer("steer this")
+                }
+            }
+            entered.await()
+            first.fence()
+            val replacement =
+                followUpFactory(inner, steerPort)
+                    .start(
+                        mode = Mode.DEFAULT,
+                        key = followUpKey,
+                        userMessageId = MessageId("user-2"),
+                        primaryModelType = ModelType.DEFAULT,
+                    )
+            replacement.start()
+            assertNull(replacement.consumePendingAtBoundary())
+            gate.complete(Unit)
+            running.await()
+            assertTrue(first.degradedHandoffs().isEmpty())
+            assertTrue(replacement.consumedSteers().isEmpty())
+            assertEquals(1, inner.messages().size)
+            assertEquals("steer this", inner.messages().single { it.role == Role.USER }.content.text)
+        }
 }
 
 private fun followUpHandoff(
@@ -243,7 +291,7 @@ private fun followUpMessage(
 
 private fun followUpFactory(
     messagePort: MessagePort,
-    steerPort: TurnSteerPort = MemoryTurnSteerPort(),
+    steerPort: TurnSteerPort = FakeTurnSteerPort(),
 ): TurnSessionFactory {
     val factory =
         TurnSessionFactory(

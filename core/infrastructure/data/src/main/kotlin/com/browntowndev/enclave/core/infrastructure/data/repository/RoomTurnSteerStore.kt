@@ -66,6 +66,13 @@ class RoomTurnSteerStore
                     entity.toSteerRow(healer)?.takeIf { it.phase == SteerPhase.PENDING }
                 }
             }
+
+        override suspend fun degraded(): List<SteerRow> =
+            mutex.withLock {
+                steers.activeSteers().mapNotNull { entity ->
+                    entity.toSteerRow(healer)?.takeIf { it.phase == SteerPhase.DEGRADED_TO_NEXT_TURN }
+                }
+            }
     }
 
 private fun SteerRow.toEntity(

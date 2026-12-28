@@ -121,22 +121,21 @@ class TurnSession internal constructor(
     private val chatPort: ChatPort,
     private val snapshotPort: ActiveChatTurnSnapshotPort,
     private val primaryModelType: ModelType,
-    internal val hooks: TurnSessionHooks = TurnSessionHooks(),
+    private val hooks: TurnSessionHooks = TurnSessionHooks(),
 ) {
-    // Internal so the steering API can live outside this class (LargeClass).
-    internal val mutex = Mutex()
+    private val mutex = Mutex()
 
     // Phases and drops use concurrent collections only: composite writes stay
     // under mutex, reads need no lock. One discipline for both maps/lists.
-    internal val phasesByMessage = ConcurrentHashMap<MessageId, TurnPhase>()
-    internal val projector = TurnMessageProjector(accumulatorManager, phasesByMessage)
+    private val phasesByMessage = ConcurrentHashMap<MessageId, TurnPhase>()
+    private val projector = TurnMessageProjector(accumulatorManager, phasesByMessage)
     private val dropped = CopyOnWriteArrayList<TurnPhaseTransition.Dropped>()
 
-    @Volatile internal var fenced = false
+    @Volatile private var fenced = false
+    internal val steerView = TurnSessionSteerView(mutex, hooks.steering, phasesByMessage, projector) { fenced }
 
     /** Every dropped event, in order. */
-    val droppedEventsSnapshot: List<TurnPhaseTransition.Dropped>
-        get() = dropped.toList()
+    val droppedEventsSnapshot: List<TurnPhaseTransition.Dropped> get() = dropped.toList()
 
     fun phaseFor(messageId: MessageId): TurnPhase? = phasesByMessage[messageId]
 

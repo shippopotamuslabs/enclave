@@ -3,6 +3,7 @@ package com.browntowndev.enclave.application.usecase.chat
 import com.browntowndev.enclave.application.port.repository.TurnSteerPort
 import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
+import com.browntowndev.enclave.core.testing.FakeTurnSteerPort
 import com.browntowndev.enclave.domain.model.chat.ConsumedSteer
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -39,7 +40,7 @@ class TurnSessionSteeringTest {
     @Test
     fun `second submit while one steer is pending is rejected and the slot still holds the first steer`() =
         runTest {
-            val port = MemoryTurnSteerPort()
+            val port = FakeTurnSteerPort()
             val session = started(port)
             session.start()
             val first = session.submitSteer("first").accepted()
@@ -74,7 +75,7 @@ class TurnSessionSteeringTest {
     @Test
     fun `stop then submit is rejected and does not create a steer`() =
         runTest {
-            val port = MemoryTurnSteerPort()
+            val port = FakeTurnSteerPort()
             val chatPort = FakeChatPort()
             val messagePort = FakeMessagePort()
             val entered = CompletableDeferred<Unit>()
@@ -103,7 +104,7 @@ class TurnSessionSteeringTest {
     @Test
     fun `pending steer plus stop settles the turn exactly once and the steer degrades exactly once`() =
         runTest {
-            val port = MemoryTurnSteerPort()
+            val port = FakeTurnSteerPort()
             val chatPort = FakeChatPort()
             val messagePort = FakeMessagePort()
             val session = started(port, chatPort, messagePort)
@@ -122,7 +123,7 @@ class TurnSessionSteeringTest {
     @Test
     fun `submit and stop racing at settle degrades at most once and never consumes`() =
         runTest {
-            val port = MemoryTurnSteerPort()
+            val port = FakeTurnSteerPort()
             val chatPort = FakeChatPort()
             val messagePort = FakeMessagePort()
             val session = started(port, chatPort, messagePort)
@@ -154,7 +155,7 @@ class TurnSessionSteeringTest {
     @Test
     fun `consume during THINKING appends one envelope and does not change the thinking prefix`() =
         runTest {
-            val session = started(MemoryTurnSteerPort())
+            val session = started(FakeTurnSteerPort())
             session.start()
             session.applyGenerationState(MessageGenerationState.ThinkingLive("pondering the prefix", ModelType.DEFAULT))
             val before = session.snapshot()
@@ -168,7 +169,7 @@ class TurnSessionSteeringTest {
     @Test
     fun `consume during a tool batch appends one envelope and does not change the tool batch`() =
         runTest {
-            val session = started(MemoryTurnSteerPort())
+            val session = started(FakeTurnSteerPort())
             session.start()
             session.applyGenerationState(
                 MessageGenerationState.ToolCallsStarted(
@@ -193,7 +194,7 @@ class TurnSessionSteeringTest {
     @Test
     fun `consume during text generation appends one envelope and does not change the answer prefix`() =
         runTest {
-            val session = started(MemoryTurnSteerPort())
+            val session = started(FakeTurnSteerPort())
             session.start()
             session.applyGenerationState(MessageGenerationState.GeneratingText("visible answer", ModelType.DEFAULT))
             val before = session.snapshot()
@@ -210,7 +211,7 @@ class TurnSessionSteeringTest {
     @Test
     fun `consume appends a UserSteer segment at the next ordinal and the next consume increments`() =
         runTest {
-            val session = started(MemoryTurnSteerPort())
+            val session = started(FakeTurnSteerPort())
             session.start()
             session.applyGenerationState(MessageGenerationState.GeneratingText("visible answer", ModelType.DEFAULT))
             val first = session.consumeSubmitted("add a caveat")
@@ -233,7 +234,7 @@ class TurnSessionSteeringTest {
     @Test
     fun `answer text after a consumed steer opens a new segment instead of merging into the steer`() =
         runTest {
-            val session = started(MemoryTurnSteerPort())
+            val session = started(FakeTurnSteerPort())
             session.start()
             session.applyGenerationState(MessageGenerationState.GeneratingText("first part", ModelType.DEFAULT))
             val consumed = session.consumeSubmitted("change direction")
@@ -253,7 +254,7 @@ class TurnSessionSteeringTest {
     @Test
     fun `retract while pending removes the steer`() =
         runTest {
-            val port = MemoryTurnSteerPort()
+            val port = FakeTurnSteerPort()
             val session = started(port)
             session.start()
             val submitted = session.submitSteer("undo").accepted()
@@ -267,7 +268,7 @@ class TurnSessionSteeringTest {
     @Test
     fun `retract after consumption is a no-op and the steer stays consumed`() =
         runTest {
-            val port = MemoryTurnSteerPort()
+            val port = FakeTurnSteerPort()
             val session = started(port)
             session.start()
             val submitted = session.submitSteer("kept").accepted()
@@ -281,7 +282,7 @@ class TurnSessionSteeringTest {
     @Test
     fun `consume twice returns the envelope only on the first call`() =
         runTest {
-            val session = started(MemoryTurnSteerPort())
+            val session = started(FakeTurnSteerPort())
             session.start()
             session.submitSteer("once").accepted()
             val first = session.consumePendingAtBoundary()
@@ -294,7 +295,7 @@ class TurnSessionSteeringTest {
     @Test
     fun `consume that fails to persist leaves the steer pending`() =
         runTest {
-            val port = MemoryTurnSteerPort()
+            val port = FakeTurnSteerPort()
             val session = started(port)
             session.start()
             val submitted = session.submitSteer("keep").accepted()
@@ -310,7 +311,7 @@ class TurnSessionSteeringTest {
     @Test
     fun `submit after the pending steer is consumed is accepted as a new steer`() =
         runTest {
-            val session = started(MemoryTurnSteerPort())
+            val session = started(FakeTurnSteerPort())
             session.start()
             val first = session.submitSteer("first").accepted()
             session.consumePendingAtBoundary()
@@ -328,7 +329,7 @@ class TurnSessionSteeringTest {
     @Test
     fun `settle with a pending steer degrades it and does not consume it`() =
         runTest {
-            val port = MemoryTurnSteerPort()
+            val port = FakeTurnSteerPort()
             val messagePort = FakeMessagePort()
             val session = started(port, messagePort = messagePort)
             session.start()
@@ -345,7 +346,7 @@ class TurnSessionSteeringTest {
     @Test
     fun `a council seat finish leaves a pending steer pending until the driver returns`() =
         runTest {
-            val port = MemoryTurnSteerPort()
+            val port = FakeTurnSteerPort()
             val messagePort = FakeMessagePort()
             val session =
                 started(
@@ -374,7 +375,7 @@ class TurnSessionSteeringTest {
     @Test
     fun `a replacement session adopts a pending steer the fenced session did not hand off`() =
         runTest {
-            val port = MemoryTurnSteerPort()
+            val port = FakeTurnSteerPort()
             val messagePort = FakeMessagePort()
             val first = started(port, messagePort = messagePort)
             first.start()
@@ -393,7 +394,7 @@ class TurnSessionSteeringTest {
     @Test
     fun `blank steer text is rejected and the slot stays empty`() =
         runTest {
-            val port = MemoryTurnSteerPort()
+            val port = FakeTurnSteerPort()
             val session = started(port)
             session.start()
             assertTrue(session.submitSteer("   ") is SteerSubmitResult.RejectedBlank)
@@ -403,7 +404,7 @@ class TurnSessionSteeringTest {
     @Test
     fun `submit before the turn is active is rejected`() =
         runTest {
-            val port = MemoryTurnSteerPort()
+            val port = FakeTurnSteerPort()
             val session = started(port)
             assertTrue(session.submitSteer("early") is SteerSubmitResult.RejectedNotActive)
             assertTrue(port.pending().isEmpty())
@@ -413,7 +414,7 @@ class TurnSessionSteeringTest {
     fun `a steer consumed before settle produces no handoff`() =
         runTest {
             val messagePort = FakeMessagePort()
-            val session = started(MemoryTurnSteerPort(), messagePort = messagePort)
+            val session = started(FakeTurnSteerPort(), messagePort = messagePort)
             session.start()
             session.applyGenerationState(MessageGenerationState.GeneratingText("partial answer", ModelType.DEFAULT))
             session.consumeSubmitted("in flight")
@@ -428,7 +429,7 @@ class TurnSessionSteeringTest {
     @Test
     fun `a steer retracted before settle produces no handoff`() =
         runTest {
-            val port = MemoryTurnSteerPort()
+            val port = FakeTurnSteerPort()
             val messagePort = FakeMessagePort()
             val session = started(port, messagePort = messagePort)
             session.start()
@@ -513,7 +514,7 @@ private fun SteerSubmitResult.accepted(): SteerRow {
 }
 
 private class GatedSteerPort(
-    private val inner: MemoryTurnSteerPort = MemoryTurnSteerPort(),
+    private val inner: FakeTurnSteerPort = FakeTurnSteerPort(),
 ) : TurnSteerPort {
     var gateInsert: Boolean = false
     val insertEntered = CompletableDeferred<Unit>()
@@ -535,4 +536,6 @@ private class GatedSteerPort(
     override suspend fun load(id: SteerId): SteerRow? = inner.load(id)
 
     override suspend fun pending(): List<SteerRow> = inner.pending()
+
+    override suspend fun degraded(): List<SteerRow> = inner.degraded()
 }
