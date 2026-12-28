@@ -29,6 +29,7 @@ internal class TurnSteering(
     internal val pendingText: StateFlow<String?> = pendingTextState.asStateFlow()
     private val consumed = mutableListOf<ConsumedSteer>()
     private val handoffs = mutableListOf<DegradedSteerHandoff>()
+    private val handoffsLock = Any()
 
     private fun publish(next: SteerRow?) {
         slot = next
@@ -37,10 +38,11 @@ internal class TurnSteering(
 
     fun consumedSteers(): List<ConsumedSteer> = consumed.toList()
 
-    fun degradedHandoffs(): List<DegradedSteerHandoff> = handoffs.toList()
+    fun degradedHandoffs(): List<DegradedSteerHandoff> = synchronized(handoffsLock) { handoffs.toList() }
 
-    fun sessionSteerMessages(): List<ChatMessage> = consumed.map { steer ->
-        ChatMessage(role = Role.USER, content = steer.modelFacingText)
+    /** Drops one handoff (a fence landed during degrade). The persisted plain message stays. */
+    fun dropHandoff(id: SteerId) {
+        synchronized(handoffsLock) { handoffs.removeAll { handoff -> handoff.id == id } }
     }
 
     fun pendingRow(): SteerRow? = slot?.takeIf { it.phase == SteerPhase.PENDING }
@@ -119,13 +121,16 @@ internal class TurnSteering(
         val current = slot ?: return null
         val ready = degradeStoredSteer(steerPort, handoff, current) ?: return null
         publish(current.copy(phase = SteerPhase.DEGRADED_TO_NEXT_TURN))
-        handoffs += ready
+        synchronized(handoffsLock) { handoffs += ready }
         return ready
     }
 }
 
 /** Model-facing session messages for steers consumed in this turn, in order. */
-fun TurnSession.sessionSteerMessages(): List<ChatMessage> = hooks.steering.sessionSteerMessages()
+fun TurnSession.sessionSteerMessages(): List<ChatMessage> =
+    hooks.steering.consumedSteers().map { steer ->
+        ChatMessage(role = Role.USER, content = steer.modelFacingText)
+    }
 
 internal suspend fun degradeStoredSteer(
     steerPort: TurnSteerPort,

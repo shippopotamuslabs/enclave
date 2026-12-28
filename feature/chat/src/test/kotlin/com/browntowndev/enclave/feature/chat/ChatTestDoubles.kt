@@ -367,6 +367,9 @@ class FakeCreateAssistantPlaceholderUseCase :
     CreateAssistantPlaceholderUseCase(FakeMessagePort()) {
     val calls = mutableListOf<MessageId>()
 
+    /** When set, invoke throws this after recording the call. */
+    var failure: Throwable? = null
+
     override suspend fun invoke(
         chatId: ChatId,
         userMessageCreatedAtMillis: Long,
@@ -374,6 +377,7 @@ class FakeCreateAssistantPlaceholderUseCase :
         scheduleCloudSync: Boolean,
     ): AssistantPlaceholderResult {
         calls += assistantMessageId
+        failure?.let { throw it }
         return AssistantPlaceholderResult(assistantMessageId = assistantMessageId)
     }
 }

@@ -2,8 +2,15 @@ package com.browntowndev.enclave.feature.chat
 
 import androidx.lifecycle.SavedStateHandle
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
+import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.usecase.chat.MemoryTurnSteerPort
 import com.browntowndev.enclave.application.usecase.chat.SteerComposerUseCase
+import com.browntowndev.enclave.application.usecase.chat.consumePendingAtBoundary
+import com.browntowndev.enclave.application.usecase.chat.consumedSteers
+import com.browntowndev.enclave.application.usecase.chat.degradedHandoffs
+import com.browntowndev.enclave.application.usecase.chat.pendingDegradedHandoffs
+import com.browntowndev.enclave.application.usecase.chat.submitSteer
+import com.browntowndev.enclave.application.usecase.chat.TurnSession
 import com.browntowndev.enclave.application.usecase.chat.TurnSessionFactory
 import com.browntowndev.enclave.application.usecase.chat.TurnSessionRegistry
 import com.browntowndev.enclave.application.usecase.inference.ActiveChatTurnSnapshotUseCase
@@ -19,8 +26,16 @@ import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.domain.model.chat.AccumulatedMessages
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatResponseMode
+import com.browntowndev.enclave.domain.model.chat.Content
+import com.browntowndev.enclave.domain.model.chat.DegradedSteerHandoff
+import com.browntowndev.enclave.domain.model.chat.Message
+import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.MessageId
+import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.Mode
+import com.browntowndev.enclave.domain.model.chat.Role
+import com.browntowndev.enclave.domain.model.chat.SteeringEnvelope
+import com.browntowndev.enclave.domain.model.chat.UserPromptResult
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.util.ChatTurnTiming
 import com.browntowndev.enclave.domain.util.SystemClock
@@ -28,6 +43,7 @@ import com.browntowndev.enclave.feature.chat.delegates.InferenceOrchestrator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -103,6 +119,86 @@ class InferenceOrchestratorSteerTest {
         assertEquals(0, harness.cancel.callCount)
     }
 
+    @Test
+    fun `settle with a pending steer starts the next turn once for the persisted plain message`() = runTest(dispatcher) {
+        val harness = idleOrchestrator()
+        harness.registry.runRegistered(harness.session) {
+            applyGenerationState(MessageGenerationState.GeneratingText("partial answer", ModelType.DEFAULT))
+            submitSteer("steer this")
+        }
+        val handoff = harness.session.degradedHandoffs().single()
+        harness.prepareSendForChat()
+        send(harness, "hello", emptyList()) { }
+        advanceUntilIdle()
+        val calls = harness.chatUseCases.generateChatResponseUseCase.calls
+        assertEquals(2, calls.size)
+        assertEquals("hello", calls[0].prompt)
+        assertEquals("steer this", calls[1].prompt)
+        assertEquals(handoff.userMessageId, calls[1].userMessageId)
+        assertFalse(calls[1].prompt.contains(SteeringEnvelope.MARKER))
+        assertEquals(1, harness.chatUseCases.submitPromptUseCase.calls.size)
+        assertEquals(listOf(calls[1].assistantMessageId), harness.chatUseCases.createAssistantPlaceholderUseCase.calls)
+        assertTrue(harness.registry.pendingDegradedHandoffs(ChatId("chat")).isEmpty())
+    }
+
+    @Test
+    fun `a steer consumed before settle starts no follow-up turn`() = runTest(dispatcher) {
+        val harness = idleOrchestrator()
+        harness.registry.runRegistered(harness.session) {
+            applyGenerationState(MessageGenerationState.GeneratingText("partial answer", ModelType.DEFAULT))
+            submitSteer("in flight")
+            consumePendingAtBoundary()
+        }
+        harness.prepareSendForChat()
+        send(harness, "hello", emptyList()) { }
+        advanceUntilIdle()
+        assertEquals(1, harness.session.consumedSteers().size)
+        assertTrue(harness.session.degradedHandoffs().isEmpty())
+        assertEquals(1, harness.chatUseCases.generateChatResponseUseCase.calls.size)
+        assertTrue(harness.chatUseCases.createAssistantPlaceholderUseCase.calls.isEmpty())
+        assertTrue(harness.registry.pendingDegradedHandoffs(ChatId("chat")).isEmpty())
+    }
+
+    @Test
+    fun `a failed follow-up start leaves the handoff pending and starts no turn`() = runTest(dispatcher) {
+        val harness = idleOrchestrator()
+        harness.registry.runRegistered(harness.session) {
+            applyGenerationState(MessageGenerationState.GeneratingText("partial answer", ModelType.DEFAULT))
+            submitSteer("steer this")
+        }
+        val handoff = harness.session.degradedHandoffs().single()
+        harness.prepareSendForChat()
+        harness.chatUseCases.createAssistantPlaceholderUseCase.failure = RuntimeException("db gone")
+        send(harness, "hello", emptyList()) { }
+        advanceUntilIdle()
+        assertEquals(1, harness.chatUseCases.generateChatResponseUseCase.calls.size)
+        assertEquals(listOf(handoff.id), harness.registry.pendingDegradedHandoffs(ChatId("chat")).map { it.id })
+    }
+
+    @Test
+    fun `a superseded deferred handoff is acknowledged without starting a turn`() = runTest(dispatcher) {
+        val harness = idleOrchestrator()
+        harness.registry.runRegistered(harness.session) {
+            applyGenerationState(MessageGenerationState.GeneratingText("partial answer", ModelType.DEFAULT))
+            submitSteer("steer this")
+        }
+        val handoff = harness.session.degradedHandoffs().single()
+        val degradedCreatedAt = harness.messagePort.messages().single().createdAt ?: 0L
+        val laterUser =
+            degradedUserMessage(handoff).copy(
+                id = MessageId("later-user"),
+                createdAt = degradedCreatedAt + 1_000L,
+                updatedAt = degradedCreatedAt + 1_000L,
+            )
+        harness.messagePort.seed(harness.messagePort.messages() + laterUser)
+        harness.prepareSendForChat()
+        send(harness, "hello", emptyList()) { }
+        advanceUntilIdle()
+        assertEquals(1, harness.chatUseCases.generateChatResponseUseCase.calls.size)
+        assertTrue(harness.chatUseCases.createAssistantPlaceholderUseCase.calls.isEmpty())
+        assertTrue(harness.registry.pendingDegradedHandoffs(ChatId("chat")).isEmpty())
+    }
+
     private suspend fun liveTurn(): LiveTurn = idleOrchestrator(startSession = true, activate = true)
 
     private suspend fun idleOrchestrator(
@@ -112,12 +208,13 @@ class InferenceOrchestratorSteerTest {
         val chatId = ChatId("chat")
         val port = MemoryTurnSteerPort()
         val registry = TurnSessionRegistry()
+        val messagePort = FakeMessagePort()
         val factory = TurnSessionFactory(
             chatPort = FakeChatPort(),
             snapshotPort = FakeActiveChatTurnSnapshotPort(),
             clock = SystemClock(),
             embeddingEngine = FakeEmbeddingEngine(),
-            messagePort = FakeMessagePort(),
+            messagePort = messagePort,
             extractedUrlTracker = FakeExtractedUrlTracker(),
         )
         factory.steerPort = port
@@ -133,9 +230,10 @@ class InferenceOrchestratorSteerTest {
         }
         val cancel = FakeCancelInferenceUseCase()
         val chatUseCases = FakeChatUseCases()
+        val settings = FakeChatSettingsUseCases()
         val orchestrator = InferenceOrchestrator(
             chatUseCases = chatUseCases,
-            settingsUseCases = FakeChatSettingsUseCases(),
+            settingsUseCases = settings,
             cancelInferenceUseCase = cancel,
             activeChatTurnSnapshotUseCase = ActiveChatTurnSnapshotUseCase(FakeActiveChatTurnSnapshotPort()),
             requestTurnCancelUseCase = com.browntowndev.enclave.application.usecase.chat.RequestTurnCancelUseCase(registry),
@@ -145,10 +243,28 @@ class InferenceOrchestratorSteerTest {
             loggingPort = NoOpLoggingPort,
             stopPipelineUseCase = StopPipelineUseCase(FakePipelineExecutorPort()),
             applicationScope = CoroutineScope(SupervisorJob() + dispatcher),
-            steerComposer = SteerComposerUseCase(registry),
+            steerComposer = SteerComposerUseCase(registry, messagePort),
         )
         orchestrator.adoptChatId(chatId)
-        return LiveTurn(orchestrator, chatUseCases, cancel, port)
+        return LiveTurn(orchestrator, chatUseCases, cancel, port, registry, session, settings, messagePort)
+    }
+
+    private fun degradedUserMessage(handoff: DegradedSteerHandoff): Message =
+        Message(
+            id = handoff.userMessageId,
+            chatId = ChatId("chat"),
+            content = Content(text = handoff.plainUserText),
+            role = Role.USER,
+            messageState = MessageState.COMPLETE,
+            createdAt = 200L,
+            updatedAt = 200L,
+        )
+
+    private fun LiveTurn.prepareSendForChat() {
+        chatUseCases.submitPromptUseCase.result =
+            UserPromptResult(userMessageId = MessageId("user-1"), chatId = ChatId("chat"), userMessageCreatedAtMillis = 100L)
+        settings.preferences.getSettings.flow =
+            MutableStateFlow(SettingsData(backgroundInferenceEnabled = false))
     }
 
     private fun CoroutineScope.send(
@@ -176,4 +292,8 @@ private data class LiveTurn(
     val chatUseCases: FakeChatUseCases,
     val cancel: FakeCancelInferenceUseCase,
     val port: MemoryTurnSteerPort,
+    val registry: TurnSessionRegistry,
+    val session: TurnSession,
+    val settings: FakeChatSettingsUseCases,
+    val messagePort: FakeMessagePort,
 )
