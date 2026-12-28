@@ -124,7 +124,8 @@ class InferenceOrchestratorSessionTest {
                     FakeChatPort(),
                     turnSessionRegistry,
                 ) {
-                    override suspend fun invoke(chatId: ChatId?): Int = throw IllegalStateException("db down")
+                    override suspend fun invoke(chatId: ChatId?): com.browntowndev.enclave.application.usecase.chat.ReconcileResult =
+                        throw IllegalStateException("db down")
                 }
             val failingOrchestrator =
                 InferenceOrchestrator(

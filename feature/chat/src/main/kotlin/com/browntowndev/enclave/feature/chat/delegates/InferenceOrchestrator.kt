@@ -497,8 +497,8 @@ open class InferenceOrchestrator
             // of surfacing a user-facing notice on every navigation.
             applicationScope.launch {
                 try {
-                    reconcileDeadTurnsUseCase(navChatId)
-                    reconcileDeadTurnsUseCase.steerHandoffFailures.forEach { failure ->
+                    val result = reconcileDeadTurnsUseCase(navChatId)
+                    result.steerHandoffFailures.forEach { failure ->
                         loggingPort.warning(
                             "InferenceOrchestrator",
                             "Dead-turn reconciliation could not degrade steer " +

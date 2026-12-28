@@ -161,8 +161,8 @@ class EnclaveApplication :
         applicationScope.launch {
             val reconcileDeadTurnsUseCase = entryPoint.reconcileDeadTurnsUseCase()
             suspendRunCatching { reconcileDeadTurnsUseCase() }
-                .onSuccess {
-                    reconcileDeadTurnsUseCase.steerHandoffFailures.forEach { failure ->
+                .onSuccess { result ->
+                    result.steerHandoffFailures.forEach { failure ->
                         loggingPort.warning(
                             "EnclaveApplication",
                             "Dead-turn reconciliation could not degrade steer " +

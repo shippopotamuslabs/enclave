@@ -16,6 +16,48 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
+ * Typed outcome of one [ReconcileDeadTurnsUseCase.invoke] (ENC-1255).
+ *
+ * The counts stay separated on purpose: [reconciledTurns] counts dead
+ * assistant rows persisted terminal, [degradedHandoffs] lists the steers
+ * degraded by this invoke (each ready to send), and
+ * [steerHandoffFailures] lists the rows whose degrade failed, in row
+ * order; each failed row stays resumable. [totalReconciled] is the old
+ * lumped Int for callers that only need "did anything happen".
+ *
+ * Lifetime: the returned instance owns its lists for this invoke. The
+ * use case keeps no copy after a successful invoke returns, so a later
+ * invoke can never leak these handoffs into its own result.
+ */
+data class ReconcileResult(
+    val reconciledTurns: Int,
+    val degradedHandoffs: List<DegradedSteerHandoff>,
+    val steerHandoffFailures: List<SteerHandoffFailure>,
+) {
+    /** Steers degraded by this invoke; equals [degradedHandoffs] size. */
+    val degradedSteerCount: Int
+        get() = degradedHandoffs.size
+
+    /** Rows whose degrade failed in this invoke; equals [steerHandoffFailures] size. */
+    val steerHandoffFailureCount: Int
+        get() = steerHandoffFailures.size
+
+    /** Turns plus degraded steers; failures are excluded, they reconciled nothing. */
+    val totalReconciled: Int
+        get() = reconciledTurns + degradedHandoffs.size
+
+    companion object {
+        /** The empty outcome [ReconcileDeadTurnsUseCase.drainOutcome] returns when nothing is pending. */
+        val EMPTY: ReconcileResult =
+            ReconcileResult(
+                reconciledTurns = 0,
+                degradedHandoffs = emptyList(),
+                steerHandoffFailures = emptyList(),
+            )
+    }
+}
+
+/**
  * Persists terminal state for dead turns (ENC-1194 slice E, durable
  * outcomes slice G).
  *
@@ -30,6 +72,16 @@ import kotlinx.coroutines.sync.withLock
  *
  * Runs at app start ([chatId] null reconciles every chat) and on chat
  * open ([chatId] set reconciles that chat).
+ *
+ * Instance state and its lifetime (ENC-1255): [invokeMutex] serializes
+ * invokes and lives as long as this use-case instance; it carries no
+ * outcome data. [pendingOutcome] holds at most one undrained partial
+ * outcome, published when the steer sweep ends by cancellation after
+ * some rows already degraded (a successful invoke drains itself, see
+ * [invoke]). It is cleared by [drainOutcome], and discarded when the
+ * next invoke starts, so one invoke's handoffs can never surface in
+ * another invoke's result. Callers read this invoke's outcome from the
+ * returned [ReconcileResult], never from shared instance state.
  */
 open class ReconcileDeadTurnsUseCase
     @Inject
@@ -39,39 +91,44 @@ open class ReconcileDeadTurnsUseCase
         private val steerPort: TurnSteerPort = MemoryTurnSteerPort(),
         private val steerHandoff: SteerHandoffPort = NoopSteerHandoffWriter,
     ) {
-        /** Immutable outcome of the latest invoke; published as one snapshot so readers never see a torn pair. */
-        private data class ReconcileOutcome(
-            val degradedHandoffs: List<DegradedSteerHandoff>,
-            val steerHandoffFailures: List<SteerHandoffFailure>,
-        )
-
-        private var outcome: ReconcileOutcome =
-            ReconcileOutcome(degradedHandoffs = emptyList(), steerHandoffFailures = emptyList())
-
         private val invokeMutex = Mutex()
 
-        /** Steers degraded by the latest [invoke]. Each one is ready to send. */
-        val degradedHandoffs: List<DegradedSteerHandoff>
-            get() = outcome.degradedHandoffs
+        /** Guarded by [invokeMutex]; see the class KDoc for its lifetime. */
+        private var pendingOutcome: ReconcileResult? = null
 
-        /** Failed orphan degrades from the latest [invoke], in row order. Each failed row stays resumable. */
-        val steerHandoffFailures: List<SteerHandoffFailure>
-            get() = outcome.steerHandoffFailures
+        /**
+         * Drains the pending partial outcome exactly once (ENC-1255).
+         *
+         * A successful [invoke] returns its result and drains itself, so
+         * this returns [ReconcileResult.EMPTY]. Only an invoke that threw
+         * after the steer sweep published (cancellation mid-sweep) leaves
+         * a partial outcome here: rows degraded before the throw, with
+         * no failures recorded for the cancelled row. The first drain
+         * returns it and clears it; every later drain returns
+         * [ReconcileResult.EMPTY] until a new invoke publishes again.
+         */
+        suspend fun drainOutcome(): ReconcileResult =
+            invokeMutex.withLock {
+                val drained = pendingOutcome ?: ReconcileResult.EMPTY
+                pendingOutcome = null
+                drained
+            }
 
-        open suspend operator fun invoke(chatId: ChatId? = null): Int =
+        open suspend operator fun invoke(chatId: ChatId? = null): ReconcileResult =
             invokeMutex.withLock {
                 // Cleared up front, under the lock: a failed invoke must
                 // never leave a prior invoke's handoffs readable as this
-                // invoke's result, and overlapping invokes never interleave.
-                outcome =
-                    ReconcileOutcome(
-                        degradedHandoffs = emptyList(),
-                        steerHandoffFailures = emptyList(),
-                    )
+                // invoke's result, an undrained partial outcome from a
+                // cancelled invoke is discarded rather than merged, and
+                // overlapping invokes never interleave.
+                pendingOutcome = null
                 val chats = chatId?.let { listOf(it) } ?: chatPort.getAllChats().first().map { it.id }
                 val turns = chats.sumOf { reconcileChat(it) }
-                val steers = degradeOrphanSteers(chatId)
-                turns + steers
+                val result = degradeOrphanSteers(chatId, reconciledTurns = turns)
+                // Drained by this return: the result owns this invoke's
+                // handoffs and failures from here on.
+                pendingOutcome = null
+                result
             }
 
         private suspend fun reconcileChat(chatId: ChatId): Int {
@@ -114,14 +171,20 @@ open class ReconcileDeadTurnsUseCase
         //
         // ENC-1253: rows degrade one at a time, mirroring the turn-end path
         // (TurnSessionSteer). One row's failure leaves that row resumable,
-        // records its cause in [steerHandoffFailures], and never aborts the
-        // rows after it. Cancellation propagates unchanged. The outcome
-        // snapshot is replaced in `finally`, so succeeded rows are reported
-        // in this invoke even when a later row fails or the sweep is
-        // cancelled midway.
-        private suspend fun degradeOrphanSteers(chatId: ChatId?): Int {
+        // records its cause in the result's steerHandoffFailures, and never
+        // aborts the rows after it. Cancellation propagates unchanged. The
+        // partial outcome is published in `finally`, so succeeded rows are
+        // reported even when a later row fails or the sweep is cancelled
+        // midway; a successful invoke drains that publication into its
+        // return value, and only a thrown invoke leaves it for
+        // [drainOutcome].
+        private suspend fun degradeOrphanSteers(
+            chatId: ChatId?,
+            reconciledTurns: Int,
+        ): ReconcileResult {
             val ready = mutableListOf<DegradedSteerHandoff>()
             val failures = mutableListOf<SteerHandoffFailure>()
+            var published: ReconcileResult? = null
             try {
                 val rows =
                     (steerPort.pending() + steerPort.degraded())
@@ -131,14 +194,16 @@ open class ReconcileDeadTurnsUseCase
                 }
             } finally {
                 // Plain assignment, non-suspending; invoke holds invokeMutex
-                // across the sweep, so this publishes one whole snapshot.
-                outcome =
-                    ReconcileOutcome(
+                // across the sweep, so this publishes one whole outcome.
+                published =
+                    ReconcileResult(
+                        reconciledTurns = reconciledTurns,
                         degradedHandoffs = ready.toList(),
                         steerHandoffFailures = failures.toList(),
                     )
+                pendingOutcome = published
             }
-            return ready.size
+            return published
         }
 
         /** Degrades one row into [ready], or records its failure in [failures]; cancellation propagates. */

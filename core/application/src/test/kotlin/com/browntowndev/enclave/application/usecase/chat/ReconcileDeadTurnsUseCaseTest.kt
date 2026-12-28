@@ -71,9 +71,12 @@ class ReconcileDeadTurnsUseCaseTest {
             chatPort.seedMessages(listOf(assistant(primaryId, MessageState.PROCESSING, "kept text")))
             val useCase = ReconcileDeadTurnsUseCase(chatPort, TurnSessionRegistry())
 
-            val reconciled = useCase(chatId)
+            val result = useCase(chatId)
 
-            assertEquals(1, reconciled)
+            assertEquals(1, result.reconciledTurns)
+            assertEquals(0, result.degradedSteerCount)
+            assertEquals(0, result.steerHandoffFailureCount)
+            assertEquals(1, result.totalReconciled)
             val row = chatPort.messages().single { it.id == primaryId }
             assertEquals(MessageState.FAILED, row.messageState)
             assertEquals("INTERRUPTED", row.failureKind)
@@ -100,9 +103,10 @@ class ReconcileDeadTurnsUseCaseTest {
             )
             val useCase = ReconcileDeadTurnsUseCase(chatPort, TurnSessionRegistry())
 
-            val reconciled = useCase(chatId)
+            val result = useCase(chatId)
 
-            assertEquals(2, reconciled)
+            assertEquals(2, result.reconciledTurns)
+            assertEquals(0, result.degradedSteerCount)
             assertEquals(
                 listOf(primaryId to MessageState.FAILED, seatId to MessageState.FAILED),
                 chatPort.updateMessageStateCalls,
@@ -122,7 +126,7 @@ class ReconcileDeadTurnsUseCaseTest {
             // background service turn is dead and registry emptiness decides.
             val useCase = ReconcileDeadTurnsUseCase(chatPort, TurnSessionRegistry())
 
-            assertEquals(1, useCase(chatId))
+            assertEquals(1, useCase(chatId).reconciledTurns)
             assertEquals(MessageState.FAILED, chatPort.messages().single().messageState)
         }
 
@@ -133,7 +137,7 @@ class ReconcileDeadTurnsUseCaseTest {
             chatPort.seedMessages(listOf(assistant(primaryId, MessageState.PROCESSING, "")))
             val useCase = ReconcileDeadTurnsUseCase(chatPort, TurnSessionRegistry())
 
-            assertEquals(1, useCase(chatId))
+            assertEquals(1, useCase(chatId).reconciledTurns)
             assertEquals(
                 listOf(primaryId to MessageState.FAILED),
                 chatPort.updateMessageStateCalls,
@@ -150,7 +154,7 @@ class ReconcileDeadTurnsUseCaseTest {
             chatPort.seedMessages(listOf(assistant(primaryId, MessageState.PROCESSING)))
             val useCase = ReconcileDeadTurnsUseCase(chatPort, registry)
 
-            assertEquals(0, useCase(chatId))
+            assertEquals(0, useCase(chatId).reconciledTurns)
             assertTrue(chatPort.updateMessageStateCalls.isEmpty())
         }
 
@@ -176,9 +180,9 @@ class ReconcileDeadTurnsUseCaseTest {
             )
             val useCase = ReconcileDeadTurnsUseCase(chatPort, registry)
 
-            val reconciled = useCase(chatId)
+            val result = useCase(chatId)
 
-            assertEquals(1, reconciled)
+            assertEquals(1, result.reconciledTurns)
             assertEquals(listOf(seatId to MessageState.FAILED), chatPort.updateMessageStateCalls)
         }
 
@@ -199,9 +203,10 @@ class ReconcileDeadTurnsUseCaseTest {
             }
             val useCase = ReconcileDeadTurnsUseCase(chatPort, registry)
 
-            val reconciled = useCase(chatId)
+            val result = useCase(chatId)
 
-            assertEquals(0, reconciled)
+            assertEquals(0, result.reconciledTurns)
+            assertEquals(0, result.degradedSteerCount)
             assertEquals(
                 MessageState.PROCESSING,
                 chatPort.messages().single { it.id == primaryId }.messageState,
@@ -224,7 +229,7 @@ class ReconcileDeadTurnsUseCaseTest {
             )
             val useCase = ReconcileDeadTurnsUseCase(chatPort, TurnSessionRegistry())
 
-            assertEquals(0, useCase(chatId))
+            assertEquals(0, useCase(chatId).reconciledTurns)
             assertTrue(chatPort.updateMessageStateCalls.isEmpty())
         }
 
@@ -253,6 +258,11 @@ class ReconcileDeadTurnsUseCaseTest {
             )
             val useCase = ReconcileDeadTurnsUseCase(chatPort, TurnSessionRegistry())
 
-            assertEquals(2, useCase())
+            val result = useCase()
+
+            assertEquals(2, result.reconciledTurns)
+            assertEquals(0, result.degradedSteerCount)
+            assertTrue(result.degradedHandoffs.isEmpty())
+            assertTrue(result.steerHandoffFailures.isEmpty())
         }
 }
