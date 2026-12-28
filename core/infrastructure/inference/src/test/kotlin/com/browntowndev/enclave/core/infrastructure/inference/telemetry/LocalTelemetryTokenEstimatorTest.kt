@@ -61,6 +61,40 @@ class LocalTelemetryTokenEstimatorTest {
     }
 
     @Test
+    fun `estimateLiteRtPromptTokens excludes current prompt already in history`() {
+        val history =
+            listOf(
+                ChatMessage(Role.USER, "abcdefghijklmnop"),
+                ChatMessage(Role.ASSISTANT, "qrstuvwxyz"),
+            )
+        val estimate =
+            estimateLiteRtPromptTokens(
+                history = history,
+                currentPrompt = "1234",
+                systemPrompt = "system",
+                includeCurrentPrompt = false,
+            )
+
+        assertEquals(39, estimate)
+        // The prompt counts once either way: as a history row, or as the current prompt.
+        val promptInHistory =
+            estimateLiteRtPromptTokens(
+                history = listOf(ChatMessage(Role.USER, "1234")),
+                currentPrompt = "",
+                systemPrompt = "system",
+                includeCurrentPrompt = false,
+            )
+        val promptAsCurrent =
+            estimateLiteRtPromptTokens(
+                history = emptyList(),
+                currentPrompt = "1234",
+                systemPrompt = "system",
+            )
+        assertEquals(25, promptInHistory)
+        assertEquals(promptAsCurrent, promptInHistory)
+    }
+
+    @Test
     fun `estimateLiteRtPromptTokens includes tools volatile context and images`() {
         val options =
             GenerationOptions(

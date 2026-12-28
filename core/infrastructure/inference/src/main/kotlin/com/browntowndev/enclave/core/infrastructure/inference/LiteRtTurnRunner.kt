@@ -15,6 +15,7 @@ import com.browntowndev.enclave.core.infrastructure.inference.telemetry.estimate
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.estimateTokenCount
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.resolveLiteRtInputTelemetry
 import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.coroutines.CancellationException
@@ -144,11 +145,7 @@ internal class LiteRtTurnRunner(
             // conversation above and stopped; do not send on the one it replaced.
             steering = resumed?.envelope != null
         }
-        emitLiteRtTurnTelemetry(
-            scope = scope, conversation = conversation, state = state, prompt = prompt,
-            options = options, timing = timing, captureContext = captureContext,
-            targetModelType = targetModelType,
-        )
+        emitLiteRtTurnTelemetry(turn = turn, conversation = conversation, prompt = prompt)
         scope.send(InferenceEvent.Finished(targetModelType))
     }
 
@@ -277,30 +274,34 @@ internal class LiteRtTurnRunner(
         state.buffer = ""
     }
 
-    // ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-    @Suppress("LongParameterList")
     internal suspend fun emitLiteRtTurnTelemetry(
-        scope: ProducerScope<InferenceEvent>,
+        turn: LiteRtOpenTurn,
         conversation: OnDeviceConversationPort,
-        state: LiteRtTurnState,
         prompt: String,
-        options: GenerationOptions,
-        timing: InferenceTurnTiming?,
-        captureContext: InferenceTelemetrySupport.CaptureContext?,
-        targetModelType: ModelType,
     ) {
         val benchmark = conversation.benchmarkInfo()
         val outputTokens =
             benchmark?.lastDecodeTokenCount?.takeIf { it > 0 }
-                ?: estimateTokenCount(state.accumulatedText)
-        val reasoningTokens = estimateTokenCount(state.accumulatedThought)
+                ?: estimateTokenCount(turn.state.accumulatedText)
+        val reasoningTokens = estimateTokenCount(turn.state.accumulatedThought)
         val telemetryContext = conversationManager.telemetryContext()
+        // ENC-1250: a steer resume commits the preface (original prompt plus its
+        // closing assistant row) to the history cache via setHistory, on both the
+        // consume hit and the ENC-1247 miss. Derive prompt-in-history from that
+        // same cached history here, so the fact cannot drift from the history it
+        // describes — including on the retry path, where the engine reset keeps
+        // the cached preface the fresh attempt must not count again.
+        val promptInHistory =
+            telemetryContext.history.zipWithNext().any { (prior, next) ->
+                prior.role == Role.USER && prior.content == prompt && next.role == Role.ASSISTANT
+            }
         val estimatedPromptTokens =
             estimateLiteRtPromptTokens(
                 history = telemetryContext.history,
                 currentPrompt = prompt,
                 systemPrompt = telemetryContext.systemPrompt,
-                options = options,
+                options = turn.options,
+                includeCurrentPrompt = !promptInHistory,
             )
         val inputTelemetry =
             resolveLiteRtInputTelemetry(
@@ -308,12 +309,12 @@ internal class LiteRtTurnRunner(
                 estimatedTotalPromptTokens = estimatedPromptTokens,
             )
         val telemetry =
-            if (telemetrySupport != null && timing != null && captureContext != null) {
+            if (telemetrySupport != null && turn.timing != null && turn.captureContext != null) {
                 telemetrySupport.localTurnTelemetry(
-                    context = captureContext,
+                    context = turn.captureContext,
                     providerLabel = "LiteRT",
-                    modelLabel = options.modelId ?: "local",
-                    timing = timing,
+                    modelLabel = turn.options.modelId ?: "local",
+                    timing = turn.timing,
                     tokens =
                         TokenCounts(
                             outputTokens = outputTokens,
@@ -325,6 +326,6 @@ internal class LiteRtTurnRunner(
             } else {
                 null
             }
-        telemetrySupport?.emitCaptured(telemetry, targetModelType) { event -> scope.send(event) }
+        telemetrySupport?.emitCaptured(telemetry, turn.targetModelType) { event -> turn.scope.send(event) }
     }
 }

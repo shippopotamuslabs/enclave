@@ -19,6 +19,7 @@ internal fun estimateLiteRtPromptTokens(
     currentPrompt: String,
     systemPrompt: String,
     options: GenerationOptions? = null,
+    includeCurrentPrompt: Boolean = true,
 ): Int {
     val templatedString =
         buildString {
@@ -53,9 +54,11 @@ internal fun estimateLiteRtPromptTokens(
                 append(message.content)
                 append("<end_of_turn>\n")
             }
-            append("<start_of_turn>user\n")
-            append(currentPrompt)
-            append("<end_of_turn>\n")
+            if (includeCurrentPrompt) {
+                append("<start_of_turn>user\n")
+                append(currentPrompt)
+                append("<end_of_turn>\n")
+            }
             append("<start_of_turn>model\n")
         }
     val baseTokenCount = (templatedString.length / 4).coerceAtLeast(1)

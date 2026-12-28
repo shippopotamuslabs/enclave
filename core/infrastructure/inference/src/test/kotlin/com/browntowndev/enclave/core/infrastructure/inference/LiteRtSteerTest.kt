@@ -161,6 +161,63 @@ class LiteRtSteerTest {
     }
 
     @Test
+    fun `steered turn telemetry counts the original prompt once`() = runTest {
+        val harness = harness(withTelemetry = true)
+        harness.conversation.responseFlows += harness.chunkUntilCancel("Hi<", 0)
+        harness.conversation.responseFlows += flowOf(ConversationResponse(text = "Go"))
+        harness.session.submitSteer(STEER_A)
+        val events = harness.collect("Hello")
+        // The steer preface (earlier, Hello, Hi<) reached the cache via setHistory, so the
+        // end-of-turn estimate counts Hello from history only: 44, not 54 with it appended again.
+        val telemetry = events.filterIsInstance<InferenceEvent.TelemetryCaptured>().single().telemetry
+        assertEquals(44, telemetry.inputTokens)
+        val outcome = harness.outcomes.single()
+        assertEquals(LITERT_STEER_FULL_PREFILL, outcome.errorMessage)
+        assertFalse(outcome.errorMessage.orEmpty().contains(STEER_A))
+    }
+
+    @Test
+    fun `consume miss turn telemetry counts the original prompt once`() = runTest {
+        val harness = harness(retractSteerDuringRecreate = true, withTelemetry = true)
+        harness.conversation.responseFlows += harness.chunkUntilCancel("Hi<", 0)
+        harness.session.submitSteer(STEER_A)
+        val events = harness.collect("Hello")
+        // The miss still committed the preface via setHistory (ENC-1247), so the estimate
+        // counts Hello from history only: 44, not 54 with it appended again.
+        val telemetry = events.filterIsInstance<InferenceEvent.TelemetryCaptured>().single().telemetry
+        assertEquals(44, telemetry.inputTokens)
+        assertTrue(harness.outcomes.isEmpty())
+        assertTrue(events.none { it is InferenceEvent.Error })
+    }
+
+    @Test
+    fun `retry after a failed envelope send counts the original prompt once`() = runTest {
+        val harness = harness(withTelemetry = true)
+        val envelope = SteeringEnvelope.modelFacing(STEER_A)
+        harness.conversation.responseFlows += harness.chunkUntilCancel("Hi<", 0)
+        // The envelope send fails after the steer preface reached the cache, so the
+        // turn retries once on a reset engine with the preface still in history.
+        harness.conversation.responseFlows += flow {
+            emit(ConversationResponse(text = "Go"))
+            throw IllegalStateException("envelope send failed")
+        }
+        harness.conversation.responseFlows += flowOf(ConversationResponse(text = "Again"))
+        harness.session.submitSteer(STEER_A)
+        val events = harness.collect("Hello")
+        assertEquals(1, harness.manager.closeEngineCount)
+        assertEquals(listOf("Hello", envelope, "Hello"), harness.conversation.sentMessages)
+        // The retry emits telemetry from the surviving cached preface: Hello counts
+        // once from history (44), not again as the resent current prompt (54).
+        val telemetry = events.filterIsInstance<InferenceEvent.TelemetryCaptured>().single().telemetry
+        assertEquals(44, telemetry.inputTokens)
+        val outcome = harness.outcomes.single()
+        assertEquals(LITERT_STEER_FULL_PREFILL, outcome.errorMessage)
+        assertFalse(outcome.errorMessage.orEmpty().contains(STEER_A))
+        assertTrue(events.none { it is InferenceEvent.Error })
+        assertTrue(events.any { it is InferenceEvent.Finished })
+    }
+
+    @Test
     fun `steer before any visible text still inserts an assistant row before the envelope`() = runTest {
         val harness = harness()
         harness.conversation.responseFlows += harness.chunkUntilCancel("", 0)
@@ -412,6 +469,7 @@ class LiteRtSteerTest {
         imageUris: List<String> = emptyList(),
         recordDuringRecreate: Boolean = false,
         retractSteerDuringRecreate: Boolean = false,
+        withTelemetry: Boolean = false,
     ): Harness {
         val chatId = ChatId("chat")
         val assistantId = MessageId("assistant")
@@ -452,6 +510,7 @@ class LiteRtSteerTest {
             processThinkingTokens = ProcessThinkingTokensUseCase(),
             toolExecutionEventPort = FakeToolExecutionEventPort(),
             modelType = ModelType.FAST, loggingPort = FakeLoggingPort(),
+            telemetrySupport = if (withTelemetry) testInferenceTelemetrySupport() else null,
         )
         service.bindSteer(
             feed = CloudTurnSteerFeed(registry), emitOperationOutcome = EmitOperationOutcomeUseCase(telemetry),
