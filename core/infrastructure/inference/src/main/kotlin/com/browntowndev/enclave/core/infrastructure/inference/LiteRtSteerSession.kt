@@ -111,6 +111,8 @@ internal class LiteRtSteerSession(
             recreated =
                 try {
                     conversationManager.setHistory(preface)
+                    // ENC-1244: latch the retry guard at the commit point (see LiteRtTurnState).
+                    turn.state.steerPrefaceCommitted = true
                     conversationManager.closeConversation()
                     conversationManager.getConversation(turn.targetModelType, turn.options) {
                         turn.scope.send(InferenceEvent.EngineLoading(turn.targetModelType))
