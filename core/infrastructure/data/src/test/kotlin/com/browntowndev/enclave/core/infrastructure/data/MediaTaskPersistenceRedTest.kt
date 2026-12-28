@@ -33,6 +33,9 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
@@ -190,6 +193,7 @@ class MediaTaskPersistenceRedTest {
                     EmitOperationOutcomeUseCase(FakeTelemetryEventPort()),
                     FakeLoggingPort(),
                     SystemClock(),
+                    CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
                 ),
             apiKeyManager = FakeApiKeyManager(),
             embeddingCoordinator = testEmbeddingRegenerationCoordinator(),

@@ -165,6 +165,7 @@ class FirestoreSyncDocumentCacheTest {
                         EmitOperationOutcomeUseCase(FakeTelemetryEventPort()),
                         FakeLoggingPort(),
                         SystemClock(),
+                        CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
                     ),
                 userIdProvider = { "user_123" },
                 embeddingCoordinator = testEmbeddingRegenerationCoordinator(),
@@ -207,7 +208,7 @@ class FirestoreSyncDocumentCacheTest {
                 testWorkManager(ApplicationProvider.getApplicationContext()),
                 FakeLoggingPort(),
                 FakeEntitlementPort(),
-                SyncExpectedFailureEmitter(EmitOperationOutcomeUseCase(FakeTelemetryEventPort()), FakeLoggingPort(), SystemClock()),
+                SyncExpectedFailureEmitter(EmitOperationOutcomeUseCase(FakeTelemetryEventPort()), FakeLoggingPort(), SystemClock(), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)),
                 CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
             ),
         )
@@ -560,6 +561,7 @@ class FirestoreSyncDocumentCacheTest {
                             EmitOperationOutcomeUseCase(FakeTelemetryEventPort()),
                             FakeLoggingPort(),
                             SystemClock(),
+                            CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
                         ),
                     userId = "user_123",
                 )

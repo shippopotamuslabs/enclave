@@ -241,7 +241,7 @@ internal fun createTestFirestoreDataSource(
 ): FirestoreDataSource {
     val healer = sensitiveSelfHealer ?: SensitivePersistenceSelfHealer(localEncryption, loggingPort)
     val emitter =
-        SyncExpectedFailureEmitter(EmitOperationOutcomeUseCase(FakeTelemetryEventPort()), FakeLoggingPort(), SystemClock())
+        SyncExpectedFailureEmitter(EmitOperationOutcomeUseCase(FakeTelemetryEventPort()), FakeLoggingPort(), SystemClock(), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined))
     val resolvedSettingsRepository =
         settingsRepository
             ?: SettingsRepositoryImpl(
@@ -384,6 +384,7 @@ internal fun testFeedIntegrityRecovery(
                     EmitOperationOutcomeUseCase(FakeTelemetryEventPort()),
                     FakeLoggingPort(),
                     SystemClock(),
+                    CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
                 ),
             apiKeyManager = FakeApiKeyManager(),
             embeddingCoordinator = testEmbeddingRegenerationCoordinator(),
