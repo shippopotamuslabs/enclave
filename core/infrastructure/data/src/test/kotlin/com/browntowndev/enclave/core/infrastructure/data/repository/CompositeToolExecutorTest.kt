@@ -36,7 +36,6 @@ import com.browntowndev.enclave.core.testing.FakeImageGenerationPort
 import com.browntowndev.enclave.core.testing.FakeInferenceFactory
 import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeMemoriesPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
@@ -795,7 +794,6 @@ class CompositeToolExecutorTest {
         database: EnclaveDatabase,
         apiKeyManager: ApiKeyManager,
     ) {
-        val loggingPort = FakeLoggingPort()
         val settingsRepository = FakeSettingsPort()
         val messageRepository = FakeMessagePort()
         val tavilySearchRepository = TavilySearchRepository()
@@ -875,7 +873,6 @@ class CompositeToolExecutorTest {
     private class FakeSearchToolExecutor(
         deps: InertDeps,
     ) : SearchToolExecutorImpl(
-            loggingPort = deps.loggingPort,
             settingsRepository = deps.settingsRepository,
             telemetry = null,
             authManager = FakeAuthManager(AuthState.Authenticated(UserProfile("uid", null, null, null))),
@@ -888,7 +885,6 @@ class CompositeToolExecutorTest {
     private class FakeExtractToolExecutor(
         deps: InertDeps,
     ) : ExtractToolExecutorImpl(
-            loggingPort = deps.loggingPort,
             settingsRepository = deps.settingsRepository,
             webSearchSourceDao = deps.webSearchSourceDao,
             eventBus = deps.toolExecutionEventBus,
@@ -903,7 +899,6 @@ class CompositeToolExecutorTest {
     private class FakeImageInspectToolExecutor(
         deps: InertDeps,
     ) : ImageInspectToolExecutor(
-            loggingPort = deps.loggingPort,
             messageRepository = deps.messageRepository,
             analyzeImageUseCase = deps.analyzeImageUseCase,
         ) {
@@ -915,7 +910,6 @@ class CompositeToolExecutorTest {
     private class FakeSearchChatHistoryToolExecutor(
         deps: InertDeps,
     ) : SearchChatHistoryToolExecutor(
-            loggingPort = deps.loggingPort,
             messageRepository = deps.messageRepository,
             chatRepository = FakeChatPort(),
             embeddingEngine = FakeEmbeddingEngine(),
@@ -928,7 +922,6 @@ class CompositeToolExecutorTest {
     private class FakeSearchChatToolExecutor(
         deps: InertDeps,
     ) : SearchChatToolExecutor(
-            loggingPort = deps.loggingPort,
             messageRepository = deps.messageRepository,
             embeddingEngine = FakeEmbeddingEngine(),
         ) {
@@ -940,7 +933,6 @@ class CompositeToolExecutorTest {
     private class FakeGetMessageContextToolExecutor(
         deps: InertDeps,
     ) : GetMessageContextToolExecutor(
-            loggingPort = deps.loggingPort,
             messageRepository = deps.messageRepository,
         ) {
         val script = ExecutorScript()
@@ -991,7 +983,6 @@ class CompositeToolExecutorTest {
     private class FakeXSearchToolExecutor(
         deps: InertDeps,
     ) : XSearchToolExecutorImpl(
-            loggingPort = deps.loggingPort,
             settingsRepository = deps.settingsRepository,
             buildXQueryUseCase = BuildXQueryUseCase(),
             authManager = FakeAuthManager(AuthState.Authenticated(UserProfile("uid", null, null, null))),
@@ -1005,7 +996,6 @@ class CompositeToolExecutorTest {
         deps: InertDeps,
     ) : MediaToolExecutor(
             generateMediaUseCase = deps.generateMediaUseCase,
-            loggingPort = deps.loggingPort,
         ) {
         val script = ExecutorScript()
 

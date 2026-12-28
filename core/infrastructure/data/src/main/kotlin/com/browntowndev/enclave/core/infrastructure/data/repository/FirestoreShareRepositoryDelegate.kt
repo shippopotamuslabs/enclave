@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 import com.browntowndev.enclave.application.port.repository.StudioPort
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.share.SharedChat
@@ -27,7 +27,6 @@ internal class FirestoreShareRepositoryDelegate(
     private val functions: FirebaseFunctions,
     private val storage: FirebaseStorage,
     private val studioRepository: StudioPort,
-    private val loggingPort: LoggingPort,
     private val firestore: FirebaseFirestore,
 ) {
     internal class EncryptedSharePayload(
@@ -304,7 +303,7 @@ internal class FirestoreShareRepositoryDelegate(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    loggingPort.error(FIRESTORE_SHARE_REPOSITORY_TAG, "Decryption failed", e)
+                    DebugLog.e(FIRESTORE_SHARE_REPOSITORY_TAG, "Decryption failed", e)
                     null
                 }
             } else {

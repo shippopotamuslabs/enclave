@@ -5,7 +5,6 @@ import com.browntowndev.enclave.application.port.auth.UserProfile
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.core.testing.FakeAllowedExtractUrlStore
 import com.browntowndev.enclave.core.testing.FakeAuthManager
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.chat.ChatId
@@ -38,7 +37,6 @@ class SearchToolExecutorImplTest {
         telemetry: FakeTelemetry = FakeTelemetry(),
     ): Pair<SearchToolExecutorImpl, FakeProvidedSearchRepository> =
         SearchToolExecutorImpl(
-            loggingPort = FakeLoggingPort(),
             telemetry = telemetry,
             settingsRepository = FakeSettingsPort(settings),
             allowedExtractUrlStore = allowedStore,
@@ -53,7 +51,6 @@ class SearchToolExecutorImplTest {
                 FakeSettingsPort(SettingsData(searchEnabled = true, searchProvider = SearchProvider.TAVILY))
             val executor =
                 SearchToolExecutorImpl(
-                    loggingPort = FakeLoggingPort(),
                     settingsRepository = settingsPort,
                     authManager = FakeAuthManager(),
                 )

@@ -4,7 +4,7 @@ import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.repository.MessagePort
 import com.browntowndev.enclave.application.usecase.chat.AnalyzeImageUseCase
 import com.browntowndev.enclave.core.infrastructure.data.toolarguments.ToolArgumentsCodec
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.chat.ResolvedImageTarget
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.AttachedImageInspectParams
@@ -40,7 +40,6 @@ private data class ImageInspectError(
 open class ImageInspectToolExecutor
     @Inject
     constructor(
-        private val loggingPort: LoggingPort,
         private val messageRepository: MessagePort,
         private val analyzeImageUseCase: AnalyzeImageUseCase,
     ) : ToolExecutorPort {
@@ -53,7 +52,7 @@ open class ImageInspectToolExecutor
             val params = ToolArgumentsCodec.decode(request) as AttachedImageInspectParams
             val question = params.question
 
-            loggingPort.info(
+            DebugLog.i(
                 TAG,
                 "Executing image inspect tool provider=${request.provider} " +
                     "modelType=${request.modelType} tool=${request.toolName} question=$question",
@@ -68,14 +67,14 @@ open class ImageInspectToolExecutor
                 )
 
             if (resolvedTarget == null) {
-                loggingPort.warning(TAG, "Image inspect tool invoked but no resolvable image exists")
+                DebugLog.w(TAG, "Image inspect tool invoked but no resolvable image exists")
                 return ToolExecutionResult(
                     toolName = request.toolName,
                     resultJson = """{"error": "no image", "message": "No previously attached image is available in this chat."}""",
                 )
             }
 
-            loggingPort.info(
+            DebugLog.i(
                 TAG,
                 "Image inspect tool resolved target chatId=${chatId.value} " +
                     "userMessageId=${resolvedTarget.userMessageId.value} " +
@@ -85,7 +84,7 @@ open class ImageInspectToolExecutor
             val analysis =
                 analyzeImageUseCase(resolvedTarget.imageUris, question).getOrElse { t ->
                     val rootCause = t.rootCause()
-                    loggingPort.error(
+                    DebugLog.e(
                         TAG,
                         "Image inspect tool execution failed provider=${request.provider} " +
                             "modelType=${request.modelType} tool=${request.toolName} " +
@@ -107,7 +106,7 @@ open class ImageInspectToolExecutor
         }
 
         private fun missingChatContextResult(request: ToolCallRequest): ToolExecutionResult {
-            loggingPort.warning(
+            DebugLog.w(
                 TAG,
                 "Image inspect tool invoked without chat context " +
                     "(chatId=${request.chatId}, userMessageId=${request.userMessageId})",
@@ -126,7 +125,7 @@ open class ImageInspectToolExecutor
             question: String,
             analysis: String,
         ): ToolExecutionResult {
-            loggingPort.info(
+            DebugLog.i(
                 TAG,
                 "Image inspect tool execution complete provider=${request.provider} " +
                     "modelType=${request.modelType} tool=${request.toolName} " +

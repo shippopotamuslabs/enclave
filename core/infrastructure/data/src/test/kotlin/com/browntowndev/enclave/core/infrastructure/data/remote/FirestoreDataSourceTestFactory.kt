@@ -253,7 +253,6 @@ internal fun createTestFirestoreDataSource(
                 dataStore = defaultSettingsDataStore(),
                 apiKeyManager = apiKeyManager,
                 localEncryption = localEncryption,
-                loggingPort = loggingPort,
                 searchToolSettingsSyncQueue = searchToolSettingsSyncQueue,
             )
     val resolvedFeedIntegrityRecovery =

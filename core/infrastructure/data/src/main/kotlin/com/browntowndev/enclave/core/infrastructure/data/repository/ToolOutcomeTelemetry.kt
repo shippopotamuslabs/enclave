@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
 import com.browntowndev.enclave.application.telemetry.Telemetry
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryEventId
@@ -24,8 +24,6 @@ internal suspend fun Telemetry?.emitToolExecutionOutcome(
     // ENC-843: bounded error taxonomy from the caller's typed failure signal;
     // null fails closed to EXCEPTIONAL / ERROR via ToolOutcome derivation.
     errorType: OperationErrorType? = null,
-    // ENC-315: surface emit failures once via the caller's logging port.
-    loggingPort: LoggingPort? = null,
 ) {
     val telemetry = this ?: return
     val completedAtMs = System.currentTimeMillis()
@@ -43,7 +41,7 @@ internal suspend fun Telemetry?.emitToolExecutionOutcome(
             ),
         )
     }.onFailure { error ->
-        loggingPort?.warning(
+        DebugLog.w(
             "ToolOutcomeTelemetry",
             "Failed to emit tool outcome telemetry: ${TelemetryPiiScrubber.scrub(error.message).orEmpty()}",
         )

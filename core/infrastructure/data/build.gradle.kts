@@ -17,6 +17,7 @@ android {
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
+            isReturnDefaultValues = true
         }
     }
 
@@ -78,6 +79,7 @@ fun escapeJavaStringLiteral(value: String): String =
 
 dependencies {
     implementation(project(":core:infrastructure:logging"))
+    implementation(project(":core:support:debuglog"))
     implementation(project(":core:support:notifications"))
     implementation(project(":core:infrastructure:toolsearch"))
     implementation(project(":core:domain"))

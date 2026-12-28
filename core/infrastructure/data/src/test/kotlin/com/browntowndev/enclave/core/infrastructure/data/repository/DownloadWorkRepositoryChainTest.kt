@@ -19,7 +19,6 @@ import androidx.work.testing.WorkManagerTestInitHelper
 import com.browntowndev.enclave.core.infrastructure.data.download.DownloadFinalizeWorker
 import com.browntowndev.enclave.core.infrastructure.data.download.DownloadWorkKeys
 import com.browntowndev.enclave.core.infrastructure.data.download.ModelDownloadWorker
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
@@ -88,7 +87,7 @@ class DownloadWorkRepositoryChainTest {
         WorkManagerTestInitHelper.initializeTestWorkManager(context, config)
         workManager = WorkManager.getInstance(context)
         // Inject UnconfinedTestDispatcher for IO work to avoid race conditions in tests
-        repository = DownloadWorkRepository(workManager, UnconfinedTestDispatcher(), FakeLoggingPort())
+        repository = DownloadWorkRepository(workManager, UnconfinedTestDispatcher())
     }
 
     // ===== REPO_01: Selects running finalizer over succeeded downloader =====

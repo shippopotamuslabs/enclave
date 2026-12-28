@@ -5,7 +5,6 @@ import com.browntowndev.enclave.application.usecase.cac.CacCodingToolExecutor
 import com.browntowndev.enclave.core.infrastructure.data.artifact.ArtifactToolExecutor
 import com.browntowndev.enclave.core.infrastructure.data.cac.toResultJson
 import com.browntowndev.enclave.core.infrastructure.data.toolarguments.ToolArgumentsCodec
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.cac.CacToolErrorCode
 import com.browntowndev.enclave.domain.model.cac.CacToolSoftFailure
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
@@ -60,8 +59,6 @@ class CompositeToolExecutor
         private val cacCodingToolExecutor: CacCodingToolExecutor,
         private val eventBus: ToolExecutionEventBus,
         private val telemetry: Telemetry,
-        // ENC-315: used to surface tool-outcome emit failures exactly once.
-        private val loggingPort: LoggingPort? = null,
     ) : ToolExecutorPort {
         override suspend fun execute(request: ToolCallRequest): ToolExecutionResult {
             val startedAtMs = System.currentTimeMillis()
@@ -99,7 +96,6 @@ class CompositeToolExecutor
                         errorType = toolExceptionErrorType(e),
                         provider = request.provider,
                         modelId = request.modelId ?: request.modelType.name,
-                        loggingPort = loggingPort,
                     )
                 }
                 eventBus.emit(
@@ -146,7 +142,6 @@ class CompositeToolExecutor
                         errorType = toolSoftFailureErrorType(softFailureCode),
                         provider = request.provider,
                         modelId = request.modelId ?: request.modelType.name,
-                        loggingPort = loggingPort,
                     )
                 } else {
                     telemetry.emitToolExecutionOutcome(
@@ -155,7 +150,6 @@ class CompositeToolExecutor
                         success = true,
                         provider = request.provider,
                         modelId = request.modelId ?: request.modelType.name,
-                        loggingPort = loggingPort,
                     )
                 }
             }
