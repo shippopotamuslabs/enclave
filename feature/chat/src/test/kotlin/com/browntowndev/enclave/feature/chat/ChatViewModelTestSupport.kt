@@ -319,6 +319,12 @@ object ChatViewModelTestSupport {
                 captureRealtimeAudioUseCase = CaptureRealtimeAudioUseCase(FakeRealtimeAudioCapturePort()),
                 streamingAudioPlaybackUseCase = StreamingAudioPlaybackUseCase(FakeStreamingAudioPlayerPort()),
                 errorHandler = errorHandler,
+                operationOutcomeEmitter =
+                    fakeOperationOutcomeEmitter(
+                        telemetryPort = FakeTelemetryEventPort(),
+                        clock = SystemClock(),
+                        loggingPort = loggingPort,
+                    ),
                 loggingPort = loggingPort,
                 executeToolCallUseCase = ExecuteToolCallUseCase(FakeToolExecutor()),
                 voiceChatAudioRouteUseCase = VoiceChatAudioRouteUseCase(FakeVoiceChatAudioRoutePort()),
