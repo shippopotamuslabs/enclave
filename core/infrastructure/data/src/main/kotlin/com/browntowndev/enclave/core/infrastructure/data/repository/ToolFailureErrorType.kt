@@ -44,11 +44,14 @@ internal fun toolExceptionErrorType(error: Throwable): OperationErrorType =
 internal fun toolSoftFailureErrorType(code: String?): OperationErrorType {
     val cacCode = CacToolErrorCode.entries.firstOrNull { it.code == code }
     if (cacCode != null) return cacSoftFailureErrorType(cacCode)
+    // MediaToolExecutor IOException paths emit this stable prefix; its other
+    // failure messages are free-form provider text and fall through below.
+    if (code?.startsWith("Network error:") == true) return OperationErrorType.NETWORK_OFFLINE
     return when (code) {
         // X lookups with no Provided function (CompositeToolExecutor).
         "unsupported" -> OperationErrorType.RESOURCE_NOT_FOUND
         // web_extract blocked-URL result (ExtractToolExecutorImpl).
-        "url_not_allowed" -> OperationErrorType.AUTH_NOT_ENTITLED
+        "url_not_allowed" -> OperationErrorType.VALIDATION_FAILED
         else -> providedSearchProxyErrorType(code)
     }
 }

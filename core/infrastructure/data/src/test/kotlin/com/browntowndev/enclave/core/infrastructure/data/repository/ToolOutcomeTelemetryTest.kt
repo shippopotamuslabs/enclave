@@ -202,7 +202,15 @@ class ToolOutcomeTelemetryTest {
             toolSoftFailureErrorType(ProvidedSearchProxyException.CODE_UPSTREAM_ERROR),
         )
         assertEquals(OperationErrorType.RESOURCE_NOT_FOUND, toolSoftFailureErrorType("unsupported"))
-        assertEquals(OperationErrorType.AUTH_NOT_ENTITLED, toolSoftFailureErrorType("url_not_allowed"))
+        assertEquals(OperationErrorType.VALIDATION_FAILED, toolSoftFailureErrorType("url_not_allowed"))
+        assertEquals(
+            OperationErrorType.NETWORK_OFFLINE,
+            toolSoftFailureErrorType("Network error: Service Unavailable"),
+        )
+        assertEquals(
+            OperationErrorType.HTTP_5XX,
+            toolSoftFailureErrorType("No image generation provider assigned"),
+        )
         assertEquals(OperationErrorType.HTTP_5XX, toolSoftFailureErrorType(null))
         assertEquals(OperationErrorType.HTTP_5XX, toolSoftFailureErrorType("something_new"))
     }
