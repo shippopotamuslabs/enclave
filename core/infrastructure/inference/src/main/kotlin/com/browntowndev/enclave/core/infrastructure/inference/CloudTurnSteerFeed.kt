@@ -15,10 +15,9 @@ internal class CloudTurnSteerFeed(
         return CloudSteerSubmit(id = pending.id.value, verbatim = pending.verbatim)
     }
 
+    /** True only when [steerId] was the pending steer and is now consumed. */
     suspend fun consumeFolded(
         key: ActiveChatTurnKey,
         steerId: String,
-    ) {
-        registry.sessionFor(key)?.consumePendingAtBoundary(SteerId(steerId))
-    }
+    ): Boolean = registry.sessionFor(key)?.consumePendingAtBoundary(SteerId(steerId)) != null
 }
