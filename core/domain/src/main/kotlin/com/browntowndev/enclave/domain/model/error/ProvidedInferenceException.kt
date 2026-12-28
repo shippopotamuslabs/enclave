@@ -17,6 +17,11 @@ sealed class ProvidedInferenceException(
      * Null when the failure carries no HTTP response.
      */
     val httpStatus: Int?,
+    /**
+     * Server `Retry-After` delay in milliseconds (ENC-1191), parsed from the
+     * response header at the HTTP edge. Null when the server sent none.
+     */
+    val retryAfterMs: Long? = null,
 ) : InferenceException(message, cause) {
     /** 401 `unauthenticated`: missing, bad, or revoked Firebase ID token. */
     class Unauthenticated(cause: Throwable? = null) :
@@ -35,10 +40,11 @@ sealed class ProvidedInferenceException(
         ProvidedInferenceException("Monthly inference allowance exhausted.", httpStatus = HttpStatusCodes.PAYMENT_REQUIRED)
 
     /** 429 `rate_limited`. */
-    class RateLimited :
+    class RateLimited(retryAfterMs: Long? = null) :
         ProvidedInferenceException(
             "Provided inference rate limit exceeded. Please try again later.",
             httpStatus = HttpStatusCodes.TOO_MANY_REQUESTS,
+            retryAfterMs = retryAfterMs,
         )
 
     /** Stream ended (EOF/IO) before a terminal chunk; transient, retryable. */
@@ -50,7 +56,11 @@ sealed class ProvidedInferenceException(
         )
 
     /** Any other non-2xx proxy/upstream error, kept distinct by status+code. */
-    class Upstream(val status: Int, val code: String) :
-        ProvidedInferenceException("Provided inference upstream error (status=$status, code=$code).", httpStatus = status)
+    class Upstream(val status: Int, val code: String, retryAfterMs: Long? = null) :
+        ProvidedInferenceException(
+            "Provided inference upstream error (status=$status, code=$code).",
+            httpStatus = status,
+            retryAfterMs = retryAfterMs,
+        )
 
 }

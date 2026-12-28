@@ -23,6 +23,8 @@ internal data class ProvidedHttpErrorInfo(
     val status: Int,
     val code: String,
     val message: String,
+    /** Server `Retry-After` header in milliseconds (ENC-1191); null when absent or unparsable. */
+    val retryAfterMs: Long? = null,
 ) {
     val kind: ProvidedHttpErrorKind get() = ProvidedHttpErrorKind.from(status, code)
 }
@@ -91,27 +93,98 @@ internal fun mapProxyErrorByCode(
     code: String,
     fallbackCode: String,
     includeProvidedOnlyCodes: Boolean,
+    retryAfterMs: Long? = null,
 ): ProvidedInferenceException {
     val kind = ProvidedHttpErrorKind.fromCode(code)
     return when (kind) {
         ProvidedHttpErrorKind.UNAUTHENTICATED -> ProvidedInferenceException.Unauthenticated()
         ProvidedHttpErrorKind.ENTITLEMENT_REQUIRED -> ProvidedInferenceException.EntitlementRequired(code)
-        ProvidedHttpErrorKind.RATE_LIMITED -> ProvidedInferenceException.RateLimited()
+        ProvidedHttpErrorKind.RATE_LIMITED -> ProvidedInferenceException.RateLimited(retryAfterMs = retryAfterMs)
         ProvidedHttpErrorKind.ALLOWANCE_EXHAUSTED ->
             if (includeProvidedOnlyCodes) {
                 ProvidedInferenceException.AllowanceExhausted()
             } else {
-                ProvidedInferenceException.Upstream(status, code)
+                ProvidedInferenceException.Upstream(status, code, retryAfterMs = retryAfterMs)
             }
         ProvidedHttpErrorKind.KEY_NOT_PROVISIONED ->
             if (includeProvidedOnlyCodes) {
                 ProvidedInferenceException.KeyNotProvisioned()
             } else {
-                ProvidedInferenceException.Upstream(status, code)
+                ProvidedInferenceException.Upstream(status, code, retryAfterMs = retryAfterMs)
             }
         ProvidedHttpErrorKind.UPSTREAM, null ->
-            ProvidedInferenceException.Upstream(status, code.ifBlank { fallbackCode })
+            ProvidedInferenceException.Upstream(status, code.ifBlank { fallbackCode }, retryAfterMs = retryAfterMs)
     }
+}
+
+/**
+ * Parses a `Retry-After` header value (ENC-1191): delay-seconds or an
+ * HTTP-date. Returns milliseconds until the delay/date, or null when the
+ * value is blank or unparsable. The credit cap lives in the retry policy
+ * (agent_core), not here.
+ */
+internal fun parseRetryAfterMs(
+    value: String?,
+    nowMs: Long = System.currentTimeMillis(),
+): Long? {
+    val trimmed = value?.trim().orEmpty()
+    if (trimmed.isEmpty()) return null
+    trimmed.toLongOrNull()?.let { seconds ->
+        // Saturate before multiplying so a huge header cannot wrap negative.
+        return seconds.takeIf { it >= 0 }?.coerceAtMost(Long.MAX_VALUE / 1_000L)?.times(1_000L)
+    }
+    return parseHttpDateMs(trimmed)?.let { (it - nowMs).coerceAtLeast(0L) }
+}
+
+private val RFC850_REGEX =
+    Regex("""^([A-Za-z]+),\s*(\d{2})-([A-Za-z]{3})-(\d{2})\s+(\d{2}):(\d{2}):(\d{2})\s+GMT$""")
+private val ASCTIME_REGEX =
+    Regex("""^[A-Za-z]{3}\s+([A-Za-z]{3})\s+(\d{1,2})\s+(\d{2}):(\d{2}):(\d{2})\s+(\d{4})$""")
+private const val RFC850_YEAR_PIVOT = 70
+private const val RFC850_CENTURY_1900 = 1900
+private const val RFC850_CENTURY_2000 = 2000
+
+/** RFC 9110 HTTP-date forms: IMF-fixdate, RFC 850, and asctime. */
+private fun parseHttpDateMs(value: String): Long? {
+    val utc = java.time.ZoneOffset.UTC
+    val locale = java.util.Locale.US
+    fun parseWith(
+        text: String,
+        pattern: String,
+    ): Long? =
+        try {
+            java.time.ZonedDateTime
+                .parse(
+                    text,
+                    java.time.format.DateTimeFormatter.ofPattern(pattern, locale).withZone(utc),
+                ).toInstant()
+                .toEpochMilli()
+        } catch (e: java.time.format.DateTimeParseException) {
+            null
+        }
+    try {
+        return java.time.ZonedDateTime
+            .parse(value, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME)
+            .toInstant()
+            .toEpochMilli()
+    } catch (e: java.time.format.DateTimeParseException) {
+        // fall through to the other RFC 9110 forms
+    }
+    RFC850_REGEX.matchEntire(value)?.let { match ->
+        val yy = match.groupValues[4].toInt()
+        val year = if (yy < RFC850_YEAR_PIVOT) RFC850_CENTURY_2000 + yy else RFC850_CENTURY_1900 + yy
+        val normalized =
+            "${match.groupValues[1]}, ${match.groupValues[2]}-${match.groupValues[3]}-$year " +
+                "${match.groupValues[5]}:${match.groupValues[6]}:${match.groupValues[7]} GMT"
+        parseWith(normalized, "EEEE, dd-MMM-yyyy HH:mm:ss 'GMT'")?.let { return it }
+    }
+    ASCTIME_REGEX.matchEntire(value)?.let { match ->
+        val normalized =
+            "${match.groupValues[1]} ${match.groupValues[2]} ${match.groupValues[3]}:" +
+                "${match.groupValues[4]}:${match.groupValues[5]} ${match.groupValues[6]}"
+        parseWith(normalized, "MMM d HH:mm:ss yyyy")?.let { return it }
+    }
+    return null
 }
 
 /**
@@ -172,7 +245,13 @@ internal object ProvidedHttpSupport {
                     ""
                 }
             }
-        return parseErrorInfo(response.code, text, loggingPort, tag)
+        return parseErrorInfo(
+            status = response.code,
+            body = text,
+            loggingPort = loggingPort,
+            tag = tag,
+            retryAfterMs = parseRetryAfterMs(response.header("Retry-After")),
+        )
     }
 
     /** Parses `{error:{code,message}}` from an already-read error [body]. */
@@ -181,14 +260,16 @@ internal object ProvidedHttpSupport {
         body: String,
         loggingPort: LocalLoggingPort,
         tag: String,
+        retryAfterMs: Long? = null,
     ): ProvidedHttpErrorInfo {
-        if (body.isBlank()) return ProvidedHttpErrorInfo(status, "", "")
+        if (body.isBlank()) return ProvidedHttpErrorInfo(status, "", "", retryAfterMs)
         val root = parseObject(body, loggingPort, tag)
         val error = root?.get("error") as? JsonObject
         return ProvidedHttpErrorInfo(
             status = status,
             code = (error?.get("code") as? JsonPrimitive)?.contentOrNull.orEmpty(),
             message = (error?.get("message") as? JsonPrimitive)?.contentOrNull.orEmpty(),
+            retryAfterMs = retryAfterMs,
         )
     }
 

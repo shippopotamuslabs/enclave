@@ -6,6 +6,9 @@ package com.browntowndev.enclave.core.agent
 import com.browntowndev.enclave.application.port.inference.AgentLoopEvent
 import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
 import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
+import com.browntowndev.enclave.domain.model.error.AgentFailureException
+import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
 import com.browntowndev.enclave.domain.model.inference.AgentFinishReason
 import com.browntowndev.enclave.domain.model.inference.AgentLoopConfig
 import com.browntowndev.enclave.domain.model.inference.AgentLoopHostCallbacks
@@ -19,9 +22,12 @@ import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -51,6 +57,101 @@ class RustAgentActionLoopTest {
 
             assertEquals(5_000L, turnStartedAt)
             assertEquals(AgentLoopEvent.Finished, events.last())
+        }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test
+    fun rateLimitedTurnReportsServerCodeAndDelaysRetryByServerRetryAfter() =
+        runTest {
+            var turnStartedAt = -1L
+            var turns = 0
+            every { engine.nextAction(session) } returnsMany
+                listOf(
+                    FfiAgentAction.CallModel(modelRequest()),
+                    FfiAgentAction.CallModel(modelRequest(retryAfterMs = 30_000uL, modelRetryAttempt = 1u)),
+                    FfiAgentAction.Finished,
+                )
+            val reportSlot = slot<FfiModelTurnFailureReport>()
+            every { engine.submitModelTurnFailure(session, capture(reportSlot)) } answers { }
+            val host =
+                recordingHost(
+                    onTurn = {
+                        turns += 1
+                        if (turns == 1) throw ProvidedInferenceException.RateLimited(retryAfterMs = 30_000L)
+                        turnStartedAt = currentTime
+                    },
+                )
+
+            val events = collectLoop(host)
+
+            assertEquals(30_000L, turnStartedAt)
+            assertEquals(FfiModelApiErrorClass.TRANSIENT, reportSlot.captured.errorClass)
+            assertEquals(429.toUShort(), reportSlot.captured.httpStatus)
+            assertEquals("rate_limited", reportSlot.captured.providerCode)
+            assertEquals(30_000uL, reportSlot.captured.retryAfterMs)
+            assertEquals(AgentLoopEvent.Finished, events.last())
+        }
+
+    @Test
+    fun rateLimitedTerminalDetailNamesRateLimitedNotKeyNotProvisioned() =
+        runTest {
+            val reportSlot = slot<FfiModelTurnFailureReport>()
+            every { engine.submitModelTurnFailure(session, capture(reportSlot)) } answers { }
+            var actions = 0
+            every { engine.nextAction(session) } answers {
+                actions += 1
+                if (actions == 1) {
+                    FfiAgentAction.CallModel(modelRequest())
+                } else {
+                    FfiAgentAction.Failed(
+                        AgentException.GuardrailExceeded(
+                            kind = "model_api_retries_exhausted",
+                            detail = reportSlot.captured.message,
+                        ),
+                    )
+                }
+            }
+            val host =
+                recordingHost(
+                    onTurn = { throw ProvidedInferenceException.RateLimited(retryAfterMs = 30_000L) },
+                )
+
+            val events = collectLoop(host)
+
+            val failed = events.last() as AgentLoopEvent.Failed
+            assertEquals(ChatInferenceFailureKind.PROVIDER_UNAVAILABLE_RETRY_EXHAUSTED, failed.failureKind)
+            assertTrue(failed.message.contains("rate_limited"), failed.message)
+            assertFalse(failed.message.contains("key_not_provisioned"), failed.message)
+            val cause = (failed.cause as AgentFailureException).cause
+            assertTrue(cause is ProvidedInferenceException.RateLimited, "$cause")
+            assertEquals(429, (cause as ProvidedInferenceException).httpStatus)
+            assertEquals(30_000L, cause.retryAfterMs)
+        }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test
+    fun cancelDuringBackoffSettlesWithoutWaitingForTheDelay() =
+        runTest {
+            var turns = 0
+            every { engine.nextAction(session) } returnsMany
+                listOf(
+                    FfiAgentAction.CallModel(modelRequest(retryAfterMs = 30_000uL, modelRetryAttempt = 1u)),
+                    FfiAgentAction.Finished,
+                )
+            val host = recordingHost(onTurn = { turns += 1 })
+
+            val job =
+                backgroundScope.launch {
+                    runCatching { collectLoop(host) }
+                }
+            runCurrent()
+            assertEquals(0, turns)
+
+            job.cancel()
+            job.join()
+
+            assertEquals(0, turns)
+            assertTrue(currentTime < 30_000L, "settled at virtual ${currentTime}ms")
         }
 
     @Test

@@ -52,4 +52,52 @@ class ProvidedHttpSupportTest {
         assertTrue(blank is ProvidedInferenceException.Upstream)
         assertEquals("byok_upstream_error", (blank as ProvidedInferenceException.Upstream).code)
     }
+
+    @Test
+    fun `mapProxyErrorByCode carries Retry-After onto the rate limited error only`() {
+        val rateLimited =
+            mapProxyErrorByCode(429, "rate_limited", "provided_upstream_error", includeProvidedOnlyCodes = true, retryAfterMs = 30_000L)
+        assertTrue(rateLimited is ProvidedInferenceException.RateLimited)
+        assertEquals(30_000L, rateLimited.retryAfterMs)
+        val keyNotProvisioned =
+            mapProxyErrorByCode(403, "provided_key_not_provisioned", "provided_upstream_error", includeProvidedOnlyCodes = true, retryAfterMs = 30_000L)
+        assertTrue(keyNotProvisioned is ProvidedInferenceException.KeyNotProvisioned)
+        assertNull(keyNotProvisioned.retryAfterMs)
+    }
+
+    @Test
+    fun `parseRetryAfterMs parses delay seconds`() {
+        assertEquals(30_000L, parseRetryAfterMs("30", nowMs = 0L))
+        assertEquals(0L, parseRetryAfterMs("0", nowMs = 0L))
+        assertNull(parseRetryAfterMs("-1", nowMs = 0L))
+    }
+
+    @Test
+    fun `parseRetryAfterMs parses http date`() {
+        // Wed, 01 Jan 2025 00:00:30 GMT is 30s after the epoch-minute base below.
+        val nowMs = 1_735_689_600_000L
+        assertEquals(30_000L, parseRetryAfterMs("Wed, 01 Jan 2025 00:00:30 GMT", nowMs = nowMs))
+        assertEquals(0L, parseRetryAfterMs("Wed, 01 Jan 2025 00:00:00 GMT", nowMs = nowMs))
+    }
+
+    @Test
+    fun `parseRetryAfterMs saturates huge delay seconds instead of wrapping`() {
+        assertEquals(9_223_372_036_854_775_000L, parseRetryAfterMs("9223372036854775807", nowMs = 0L))
+        assertEquals(9_223_372_036_854_775_000L, parseRetryAfterMs("10000000000000000", nowMs = 0L))
+    }
+
+    @Test
+    fun `parseRetryAfterMs parses RFC 850 and asctime http dates`() {
+        // 1994-11-06 08:49:37 GMT is epoch second 784111777.
+        val nowMs = 784_111_777_000L - 30_000L
+        assertEquals(30_000L, parseRetryAfterMs("Sunday, 06-Nov-94 08:49:37 GMT", nowMs = nowMs))
+        assertEquals(30_000L, parseRetryAfterMs("Sun Nov  6 08:49:37 1994", nowMs = nowMs))
+    }
+
+    @Test
+    fun `parseRetryAfterMs rejects blank and garbage values`() {
+        assertNull(parseRetryAfterMs(null, nowMs = 0L))
+        assertNull(parseRetryAfterMs("  ", nowMs = 0L))
+        assertNull(parseRetryAfterMs("soon", nowMs = 0L))
+    }
 }
