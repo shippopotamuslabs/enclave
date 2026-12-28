@@ -80,7 +80,7 @@ private data class SendMessageNowArgs(
 @Suppress("LargeClass", "TooManyFunctions")
 @ViewModelScoped
 open class InferenceOrchestrator
-    // ENC-943 (LongParameterList, 13 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-943 (LongParameterList, 12 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
     @Suppress("LongParameterList")
     @Inject
     constructor(
@@ -96,8 +96,12 @@ open class InferenceOrchestrator
         private val stopPipelineUseCase: StopPipelineUseCase,
         @param:ApplicationScope private val applicationScope: CoroutineScope,
         private val steerComposer: SteerComposerUseCase = SteerComposerUseCase.inactive(),
-        private val routeChatSendUseCase: RouteChatSendUseCase = RouteChatSendUseCase(steerComposer),
     ) : ActiveChatIdOwner {
+        // Built from the one injected composer (ENC-1251 review F1): a ctor
+        // parameter would let Hilt construct a second, split SteerComposerUseCase
+        // for the router while this class kept its own for observe/retract.
+        private val routeChatSendUseCase = RouteChatSendUseCase(steerComposer)
+
         private val _currentChatId = MutableStateFlow<ChatId?>(null)
         val currentChatId: StateFlow<ChatId?> = _currentChatId.asStateFlow()
 

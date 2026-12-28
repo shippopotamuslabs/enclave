@@ -111,14 +111,29 @@ internal enum class VoiceTrailingClick { Send, Stop, Mic }
  * mode, click, and enabled separately. Recording keeps the Stop icon but
  * clicks the mic control; generating with an empty field clicks Stop; text
  * in the field sends even while a turn is active.
+ *
+ * Construction is restricted to [resolveVoiceTrailingAction] (ENC-1251
+ * review F4): the private constructor plus this factory mean callers cannot
+ * assemble combinations the resolver never produces, such as a Stop icon
+ * that clicks Send. There is deliberately no `copy()`.
  */
-internal data class VoiceTrailingAction(
+internal class VoiceTrailingAction private constructor(
     val icon: ImageVector,
     val tintRole: StandardTrailingActionTint,
     val description: String,
     val enabled: Boolean,
     val click: VoiceTrailingClick,
-)
+) {
+    internal companion object {
+        fun create(
+            icon: ImageVector,
+            tintRole: StandardTrailingActionTint,
+            description: String,
+            enabled: Boolean,
+            click: VoiceTrailingClick,
+        ): VoiceTrailingAction = VoiceTrailingAction(icon, tintRole, description, enabled, click)
+    }
+}
 
 internal fun resolveVoiceTrailingAction(
     isGenerating: Boolean,
@@ -128,7 +143,7 @@ internal fun resolveVoiceTrailingAction(
     isGlobalInferenceBlocked: Boolean,
 ): VoiceTrailingAction = when {
     isRecording ->
-        VoiceTrailingAction(
+        VoiceTrailingAction.create(
             icon = Icons.Default.Stop,
             tintRole = StandardTrailingActionTint.Error,
             description = "Stop",
@@ -136,7 +151,7 @@ internal fun resolveVoiceTrailingAction(
             click = VoiceTrailingClick.Mic,
         )
     sending ->
-        VoiceTrailingAction(
+        VoiceTrailingAction.create(
             icon = Icons.AutoMirrored.Filled.Send,
             tintRole = StandardTrailingActionTint.Primary,
             description = "Send",
@@ -145,7 +160,7 @@ internal fun resolveVoiceTrailingAction(
             click = VoiceTrailingClick.Send,
         )
     isGenerating ->
-        VoiceTrailingAction(
+        VoiceTrailingAction.create(
             icon = Icons.Default.Stop,
             tintRole = StandardTrailingActionTint.Error,
             description = "Stop",
@@ -153,7 +168,7 @@ internal fun resolveVoiceTrailingAction(
             click = VoiceTrailingClick.Stop,
         )
     else ->
-        VoiceTrailingAction(
+        VoiceTrailingAction.create(
             icon = Icons.Default.Mic,
             tintRole = StandardTrailingActionTint.Resting,
             description = "Voice input",

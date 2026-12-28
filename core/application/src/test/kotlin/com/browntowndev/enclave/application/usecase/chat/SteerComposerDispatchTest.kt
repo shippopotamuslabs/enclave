@@ -1,30 +1,17 @@
 package com.browntowndev.enclave.application.usecase.chat
 
-import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.application.port.repository.TurnSteerPort
-import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
-import com.browntowndev.enclave.core.testing.FakeChatPort
-import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
-import com.browntowndev.enclave.core.testing.FakeExtractedUrlTracker
-import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakeTurnSteerPort
-import com.browntowndev.enclave.domain.model.chat.ChatId
-import com.browntowndev.enclave.domain.model.chat.MessageId
-import com.browntowndev.enclave.domain.model.chat.Mode
 import com.browntowndev.enclave.domain.model.chat.SteerId
 import com.browntowndev.enclave.domain.model.chat.SteerPhase
 import com.browntowndev.enclave.domain.model.chat.SteerRow
-import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.util.SystemClock
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-
-private val dispatchChatId = ChatId("chat")
-private val dispatchKey = ActiveChatTurnKey(dispatchChatId, MessageId("assistant"))
 
 /**
  * ENC-1251: [SteerComposerUseCase.dispatchDuringLiveTurn] outcomes against a
@@ -36,14 +23,14 @@ class SteerComposerDispatchTest {
     fun `no live session returns null`() =
         runTest {
             val composer = SteerComposerUseCase(TurnSessionRegistry())
-            assertNull(composer.dispatchDuringLiveTurn(dispatchChatId, "steer this", hasAttachments = false))
+            assertNull(composer.dispatchDuringLiveTurn(defaultChatId, "steer this", hasAttachments = false))
         }
 
     @Test
     fun `registered but not started session returns null`() =
         runTest {
             val harness = dispatchHarness(activate = false)
-            assertNull(harness.composer.dispatchDuringLiveTurn(dispatchChatId, "steer this", hasAttachments = false))
+            assertNull(harness.composer.dispatchDuringLiveTurn(defaultChatId, "steer this", hasAttachments = false))
             assertTrue(harness.port.pending().isEmpty())
         }
 
@@ -51,7 +38,7 @@ class SteerComposerDispatchTest {
     fun `live turn accepts the steer`() =
         runTest {
             val harness = dispatchHarness(activate = true)
-            val outcome = harness.composer.dispatchDuringLiveTurn(dispatchChatId, "steer this", hasAttachments = false)
+            val outcome = harness.composer.dispatchDuringLiveTurn(defaultChatId, "steer this", hasAttachments = false)
             assertEquals(SteerDuringTurn.Submitted, outcome)
             assertEquals("steer this", harness.port.pending().single().verbatim)
         }
@@ -60,7 +47,7 @@ class SteerComposerDispatchTest {
     fun `blank text during a live turn keeps the draft`() =
         runTest {
             val harness = dispatchHarness(activate = true)
-            val outcome = harness.composer.dispatchDuringLiveTurn(dispatchChatId, "  ", hasAttachments = false)
+            val outcome = harness.composer.dispatchDuringLiveTurn(defaultChatId, "  ", hasAttachments = false)
             assertEquals(SteerDuringTurn.KeptDraft, outcome)
             assertTrue(harness.port.pending().isEmpty())
         }
@@ -69,7 +56,7 @@ class SteerComposerDispatchTest {
     fun `attachments during a live turn keep the draft`() =
         runTest {
             val harness = dispatchHarness(activate = true)
-            val outcome = harness.composer.dispatchDuringLiveTurn(dispatchChatId, "with a photo", hasAttachments = true)
+            val outcome = harness.composer.dispatchDuringLiveTurn(defaultChatId, "with a photo", hasAttachments = true)
             assertEquals(SteerDuringTurn.KeptDraft, outcome)
             assertTrue(harness.port.pending().isEmpty())
         }
@@ -80,9 +67,9 @@ class SteerComposerDispatchTest {
             val harness = dispatchHarness(activate = true)
             assertEquals(
                 SteerDuringTurn.Submitted,
-                harness.composer.dispatchDuringLiveTurn(dispatchChatId, "first", hasAttachments = false),
+                harness.composer.dispatchDuringLiveTurn(defaultChatId, "first", hasAttachments = false),
             )
-            val outcome = harness.composer.dispatchDuringLiveTurn(dispatchChatId, "second", hasAttachments = false)
+            val outcome = harness.composer.dispatchDuringLiveTurn(defaultChatId, "second", hasAttachments = false)
             assertEquals(SteerDuringTurn.KeptDraft, outcome)
             assertEquals("first", harness.port.pending().single().verbatim)
         }
@@ -91,7 +78,7 @@ class SteerComposerDispatchTest {
     fun `rejected not active returns null`() =
         runTest {
             val harness = dispatchHarness(activate = true, port = RejectingInsertSteerPort())
-            assertNull(harness.composer.dispatchDuringLiveTurn(dispatchChatId, "steer this", hasAttachments = false))
+            assertNull(harness.composer.dispatchDuringLiveTurn(defaultChatId, "steer this", hasAttachments = false))
         }
 }
 
@@ -101,12 +88,13 @@ class InactiveSteerComposerTest {
     fun `inactive composer dispatches nothing and reports no pending steer`() =
         runTest {
             val composer = SteerComposerUseCase.inactive()
-            assertNull(composer.dispatchDuringLiveTurn(dispatchChatId, "steer this", hasAttachments = false))
-            assertNull(composer.observePending(dispatchChatId).first())
-            assertTrue(composer.pendingDegradedHandoffs(dispatchChatId).isEmpty())
-            assertNull(composer.retractPending(dispatchChatId))
-            assertTrue(composer.prepareDegradedFollowUp(dispatchChatId) is DegradedFollowUpPrep.None)
-            composer.awaitSessionRemoved(dispatchKey)
+            assertNull(composer.dispatchDuringLiveTurn(defaultChatId, "steer this", hasAttachments = false))
+            assertNull(composer.observePending(defaultChatId).first())
+            assertTrue(composer.pendingDegradedHandoffs(defaultChatId).isEmpty())
+            assertFalse(composer.acknowledgeDegradedHandoff(defaultChatId, SteerId("x")))
+            assertNull(composer.retractPending(defaultChatId))
+            assertTrue(composer.prepareDegradedFollowUp(defaultChatId) is DegradedFollowUpPrep.None)
+            composer.awaitSessionRemoved(defaultTurnKey)
         }
 }
 
@@ -120,23 +108,7 @@ private suspend fun dispatchHarness(
     port: TurnSteerPort = FakeTurnSteerPort(),
 ): DispatchHarness {
     val registry = TurnSessionRegistry()
-    val factory =
-        TurnSessionFactory(
-            chatPort = FakeChatPort(),
-            snapshotPort = FakeActiveChatTurnSnapshotPort(),
-            clock = SystemClock(),
-            embeddingEngine = FakeEmbeddingEngine(),
-            messagePort = FakeMessagePort(),
-            extractedUrlTracker = FakeExtractedUrlTracker(),
-        )
-    factory.steerPort = port
-    val session =
-        factory.start(
-            mode = Mode.DEFAULT,
-            key = dispatchKey,
-            userMessageId = MessageId("user"),
-            primaryModelType = ModelType.DEFAULT,
-        )
+    val session = started(port)
     if (activate) session.start()
     registry.register(session)
     return DispatchHarness(SteerComposerUseCase(registry), port)
