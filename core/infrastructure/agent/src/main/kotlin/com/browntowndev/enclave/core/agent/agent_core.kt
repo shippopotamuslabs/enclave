@@ -931,7 +931,7 @@ fun uniffi_agent_core_fn_method_ffiagentengine_submit_model_response(`ptr`: Poin
 fun uniffi_agent_core_fn_method_ffiagentengine_submit_model_turn_failure(`ptr`: Pointer,`session`: Pointer,`report`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
 fun uniffi_agent_core_fn_method_ffiagentengine_submit_steer(`ptr`: Pointer,`session`: Pointer,`steerId`: RustBuffer.ByValue,`verbatim`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-): Byte
+): RustBuffer.ByValue
 fun uniffi_agent_core_fn_method_ffiagentengine_submit_summary(`ptr`: Pointer,`session`: Pointer,`summary`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
 fun uniffi_agent_core_fn_method_ffiagentengine_submit_tool_results(`ptr`: Pointer,`session`: Pointer,`results`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1166,7 +1166,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_agent_core_checksum_method_ffiagentengine_submit_model_turn_failure() != 20769.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_agent_core_checksum_method_ffiagentengine_submit_steer() != 59374.toShort()) {
+    if (lib.uniffi_agent_core_checksum_method_ffiagentengine_submit_steer() != 23558.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_agent_core_checksum_method_ffiagentengine_submit_summary() != 17750.toShort()) {
@@ -1647,7 +1647,7 @@ public interface FfiAgentEngineInterface {
     /**
      * Queue one steer. The next built model request appends it once.
      */
-    fun `submitSteer`(`session`: FfiSession, `steerId`: kotlin.String, `verbatim`: kotlin.String): kotlin.Boolean
+    fun `submitSteer`(`session`: FfiSession, `steerId`: kotlin.String, `verbatim`: kotlin.String): FfiSteerSubmit
     
     fun `submitSummary`(`session`: FfiSession, `summary`: FfiSummaryResult)
     
@@ -1907,8 +1907,8 @@ open class FfiAgentEngine: Disposable, AutoCloseable, FfiAgentEngineInterface
     
     /**
      * Queue one steer. The next built model request appends it once.
-     */override fun `submitSteer`(`session`: FfiSession, `steerId`: kotlin.String, `verbatim`: kotlin.String): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
+     */override fun `submitSteer`(`session`: FfiSession, `steerId`: kotlin.String, `verbatim`: kotlin.String): FfiSteerSubmit {
+            return FfiConverterTypeFfiSteerSubmit.lift(
     callWithPointer {
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_agent_core_fn_method_ffiagentengine_submit_steer(
@@ -5797,6 +5797,42 @@ public object FfiConverterTypeFfiSpecialValueRepair : FfiConverterRustBuffer<Ffi
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+/**
+ * Result of queueing one steer on a live session.
+ */
+
+enum class FfiSteerSubmit {
+    
+    ACCEPTED,
+    REJECTED_BLANK,
+    REJECTED_NOT_ACCEPTING,
+    REJECTED_ALREADY_PENDING,
+    REJECTED_ALREADY_CONSUMED;
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiSteerSubmit: FfiConverterRustBuffer<FfiSteerSubmit> {
+    override fun read(buf: ByteBuffer) = try {
+        FfiSteerSubmit.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: FfiSteerSubmit) = 4UL
+
+    override fun write(value: FfiSteerSubmit, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
     }
 }
 
