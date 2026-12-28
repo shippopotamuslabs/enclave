@@ -90,29 +90,25 @@ internal fun VoiceSendMicAction(
     // Naked treatment (ENC-976): no container carries the state,
     // so the icon tint does. Empty field during generation is Stop.
     // Text in the field is Send, including while a turn is active.
-    val mode = voiceTrailingMode(
+    val action = resolveVoiceTrailingAction(
         isGenerating = voiceSendMicActionArgs.isGenerating,
         isRecording = voiceSendMicActionArgs.isRecording,
         sending = voiceSendMicActionArgs.sending,
+        canStop = voiceSendMicActionArgs.canStop,
+        isGlobalInferenceBlocked = voiceSendMicActionArgs.isGlobalInferenceBlocked,
     )
     StandardTrailingAction(
         onClick = {
-            when (voiceTrailingClick(mode, voiceSendMicActionArgs.isRecording)) {
+            when (action.click) {
                 VoiceTrailingClick.Send -> voiceSendMicActionArgs.onSendAction()
                 VoiceTrailingClick.Stop -> if (voiceSendMicActionArgs.canStop) voiceSendMicActionArgs.onStop()
                 VoiceTrailingClick.Mic -> voiceSendMicActionArgs.onMicClick()
             }
         },
-        icon = voiceActionIcon(mode),
-        enabled = voiceActionEnabled(
-            mode = mode,
-            isRecording = voiceSendMicActionArgs.isRecording,
-            canStop = voiceSendMicActionArgs.canStop,
-            isGlobalInferenceBlocked = voiceSendMicActionArgs.isGlobalInferenceBlocked,
-            isGenerating = voiceSendMicActionArgs.isGenerating,
-        ),
-        tint = voiceActionTintRole(mode),
-        description = voiceActionDescription(mode),
+        icon = action.icon,
+        enabled = action.enabled,
+        tint = action.tintRole,
+        description = action.description,
     )
 }
 

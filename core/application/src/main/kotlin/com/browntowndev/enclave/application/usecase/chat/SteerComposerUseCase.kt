@@ -11,21 +11,30 @@ import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 
-/** Composer-facing steer slot. A missing live session means the send is a normal turn. */
+/**
+ * Composer-facing steer slot. A missing live session means the send is a normal turn.
+ *
+ * The inactive instance ([inactive]) holds no registry at all: every operation
+ * is a no-op in place, so shells without a live-turn graph never construct a
+ * decoy [TurnSessionRegistry] just to talk to an empty one.
+ */
 open class SteerComposerUseCase
     @Inject
     constructor(
-        private val registry: TurnSessionRegistry,
+        private val registry: TurnSessionRegistry?,
         private val messagePort: MessagePort?,
     ) {
         /** Shells without a port cannot prepare a follow-up; preparation yields None. */
         constructor(registry: TurnSessionRegistry) : this(registry, null)
+
+        private constructor() : this(null, null)
+
         open suspend fun dispatchDuringLiveTurn(
             chatId: ChatId,
             text: String,
             hasAttachments: Boolean,
         ): SteerDuringTurn? {
-            val session = registry.liveSession(chatId) ?: return null
+            val session = registry?.liveSession(chatId) ?: return null
             if (hasAttachments || text.isBlank()) return SteerDuringTurn.KeptDraft
             return when (session.submitSteer(text)) {
                 is SteerSubmitResult.Accepted -> SteerDuringTurn.Submitted
@@ -34,20 +43,23 @@ open class SteerComposerUseCase
             }
         }
 
-        open fun observePending(chatId: ChatId): Flow<String?> = registry.observePendingText(chatId)
+        open fun observePending(chatId: ChatId): Flow<String?> =
+            registry?.observePendingText(chatId) ?: flowOf(null)
 
         /** Settled degraded handoffs for [chatId] that must send immediately, in settle order. */
         open fun pendingDegradedHandoffs(chatId: ChatId): List<DegradedSteerHandoff> =
-            registry.pendingDegradedHandoffs(chatId).filter { handoff -> handoff.sendImmediately }
+            registry?.pendingDegradedHandoffs(chatId)?.filter { handoff -> handoff.sendImmediately }.orEmpty()
 
         /** Clears one settled handoff after its follow-up turn starts. */
         open fun acknowledgeDegradedHandoff(
             chatId: ChatId,
             handoffId: SteerId,
-        ): Boolean = registry.acknowledgeDegradedHandoff(chatId, handoffId)
+        ): Boolean = registry?.acknowledgeDegradedHandoff(chatId, handoffId) ?: false
 
         /** Bounded wait until [key]'s session leaves the registry, so its stash is visible. */
-        open suspend fun awaitSessionRemoved(key: ActiveChatTurnKey) = registry.awaitRemoved(key)
+        open suspend fun awaitSessionRemoved(key: ActiveChatTurnKey) {
+            registry?.awaitRemoved(key)
+        }
 
         /**
          * Picks the first pending send-immediately handoff for [chatId] and
@@ -77,12 +89,13 @@ open class SteerComposerUseCase
 
         /** Retracts the live pending steer. The verbatim comes back only when the retract lands. */
         open suspend fun retractPending(chatId: ChatId): String? {
-            val session = registry.steerSessionFor(chatId) ?: return null
+            val session = registry?.steerSessionFor(chatId) ?: return null
             return session.retractPendingSteer()
         }
 
         companion object {
-            fun inactive(): SteerComposerUseCase = InactiveSteerComposer()
+            /** No-op composer with no registry behind it; see the class doc. */
+            fun inactive(): SteerComposerUseCase = SteerComposerUseCase()
         }
     }
 
@@ -100,27 +113,4 @@ sealed interface DegradedFollowUpPrep {
     ) : DegradedFollowUpPrep
 
     data object None : DegradedFollowUpPrep
-}
-
-private class InactiveSteerComposer : SteerComposerUseCase(TurnSessionRegistry()) {
-    override fun pendingDegradedHandoffs(chatId: ChatId): List<DegradedSteerHandoff> = emptyList()
-
-    override fun acknowledgeDegradedHandoff(
-        chatId: ChatId,
-        handoffId: SteerId,
-    ): Boolean = false
-
-    override suspend fun awaitSessionRemoved(key: ActiveChatTurnKey) = Unit
-
-    override suspend fun prepareDegradedFollowUp(chatId: ChatId): DegradedFollowUpPrep = DegradedFollowUpPrep.None
-
-    override fun observePending(chatId: ChatId): Flow<String?> = flowOf(null)
-
-    override suspend fun retractPending(chatId: ChatId): String? = null
-
-    override suspend fun dispatchDuringLiveTurn(
-        chatId: ChatId,
-        text: String,
-        hasAttachments: Boolean,
-    ): SteerDuringTurn? = null
 }

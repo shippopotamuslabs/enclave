@@ -24,8 +24,9 @@ import com.browntowndev.enclave.domain.model.chat.UserPromptResult
 import com.browntowndev.enclave.application.qualifier.ApplicationScope
 import com.browntowndev.enclave.application.usecase.chat.ReconcileDeadTurnsUseCase
 import com.browntowndev.enclave.application.usecase.chat.RequestTurnCancelUseCase
+import com.browntowndev.enclave.application.usecase.chat.ChatSendRoute
+import com.browntowndev.enclave.application.usecase.chat.RouteChatSendUseCase
 import com.browntowndev.enclave.application.usecase.chat.SteerComposerUseCase
-import com.browntowndev.enclave.application.usecase.chat.SteerDuringTurn
 import com.browntowndev.enclave.application.usecase.inference.ActiveChatTurnSnapshotUseCase
 import com.browntowndev.enclave.application.usecase.inference.CancelInferenceUseCase
 import com.browntowndev.enclave.application.usecase.inference.StopPipelineUseCase
@@ -79,7 +80,7 @@ private data class SendMessageNowArgs(
 @Suppress("LargeClass", "TooManyFunctions")
 @ViewModelScoped
 open class InferenceOrchestrator
-    // ENC-943 (LongParameterList, 9 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-943 (LongParameterList, 13 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
     @Suppress("LongParameterList")
     @Inject
     constructor(
@@ -95,6 +96,7 @@ open class InferenceOrchestrator
         private val stopPipelineUseCase: StopPipelineUseCase,
         @param:ApplicationScope private val applicationScope: CoroutineScope,
         private val steerComposer: SteerComposerUseCase = SteerComposerUseCase.inactive(),
+        private val routeChatSendUseCase: RouteChatSendUseCase = RouteChatSendUseCase(steerComposer),
     ) : ActiveChatIdOwner {
         private val _currentChatId = MutableStateFlow<ChatId?>(null)
         val currentChatId: StateFlow<ChatId?> = _currentChatId.asStateFlow()
@@ -140,65 +142,40 @@ open class InferenceOrchestrator
                     "Could not send message. Please try again.",
                 ),
             ) {
-                val steered = submitLiveSteer(
-                    input = input,
-                    selectedImageUris = selectedImageUris,
-                    fileAttachments = fileAttachments,
-                    initialChatId = initialChatId,
-                    onInputCleared = onInputCleared,
-                )
-                if (steered) return@launch
-                if (previousSend?.isActive == true) {
-                    previousSend.join()
-                    val steeredAfterStartup = submitLiveSteer(
-                        input = input,
-                        selectedImageUris = selectedImageUris,
-                        fileAttachments = fileAttachments,
-                        initialChatId = initialChatId,
-                        onInputCleared = onInputCleared,
+                // Send routing lives in RouteChatSendUseCase (ENC-1251): this
+                // delegate only clears the draft on a landed steer and starts
+                // the new turn when the router says so.
+                when (
+                    routeChatSendUseCase.route(
+                        chatIdProvider = { _currentChatId.value ?: initialChatId },
+                        text = input,
+                        hasAttachments = selectedImageUris.isNotEmpty() || fileAttachments.isNotEmpty(),
+                        previousSend = previousSend,
+                        isInferenceActive = { inferenceJob?.isActive == true },
                     )
-                    if (steeredAfterStartup) return@launch
+                ) {
+                    ChatSendRoute.Steered -> onInputCleared()
+                    ChatSendRoute.KeptDraft,
+                    ChatSendRoute.DroppedWhileGenerating,
+                    -> Unit
+                    ChatSendRoute.StartNewTurn ->
+                        sendMessageNow(
+                            sendMessageNowArgs = SendMessageNowArgs(
+                                input = input,
+                                responseMode = responseMode,
+                                selectedImageUris = selectedImageUris,
+                                fileAttachments = fileAttachments,
+                                initialChatId = initialChatId,
+                                onInputCleared = onInputCleared,
+                            ),
+                        )
                 }
-                if (inferenceJob?.isActive == true) return@launch
-                sendMessageNow(
-                    sendMessageNowArgs = SendMessageNowArgs(
-                        input = input,
-                        responseMode = responseMode,
-                        selectedImageUris = selectedImageUris,
-                        fileAttachments = fileAttachments,
-                        initialChatId = initialChatId,
-                        onInputCleared = onInputCleared,
-                    ),
-                )
             }.rememberSend()
         }
 
         private fun Job.rememberSend() = also { job -> liveSends += job; job.invokeOnCompletion { liveSends.remove(job) } }
 
         private fun cancelLiveSends() { liveSends.toList().forEach { it.cancel() }; liveSends.clear(); sendJob = null }
-
-        private suspend fun submitLiveSteer(
-            input: String,
-            selectedImageUris: List<String>,
-            fileAttachments: List<FileAttachment>,
-            initialChatId: ChatId?,
-            onInputCleared: () -> Unit,
-        ): Boolean {
-            val chatId = _currentChatId.value ?: initialChatId ?: return false
-            val outcome = steerComposer.dispatchDuringLiveTurn(
-                chatId = chatId,
-                text = input,
-                hasAttachments = selectedImageUris.isNotEmpty() || fileAttachments.isNotEmpty(),
-            )
-            return when (outcome) {
-                null -> false
-                SteerDuringTurn.Submitted -> {
-                    onInputCleared()
-                    true
-                }
-                SteerDuringTurn.KeptDraft -> true
-            }
-        }
 
         private suspend fun sendMessageNow(
             sendMessageNowArgs: SendMessageNowArgs,
