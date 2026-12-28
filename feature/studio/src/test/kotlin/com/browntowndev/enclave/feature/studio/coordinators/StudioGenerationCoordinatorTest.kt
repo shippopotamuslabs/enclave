@@ -344,4 +344,169 @@ class StudioGenerationCoordinatorTest {
         assertEquals(listOf(OperationErrorType.HTTP_5XX), errorHandler.handledRequests.map { it.errorType })
         assertEquals(listOf("Failed to start generation. Please try again."), errorHandler.handledUserMessages)
     }
+
+    @Test
+    fun observeGenerationError_engineFailure_recordsOneExpectedOutcome() =
+        runTest {
+            coordinator.startObservers(this)
+
+            generationErrorFlow.value = "fal image generation failed: timeout"
+            advanceUntilIdle()
+
+            val request = errorHandler.handledRequests.single()
+            assertEquals("studio.generation.runtime", request.operationName)
+            assertEquals(FailureClassification.EXPECTED, request.classification)
+            assertEquals(OperationErrorType.HTTP_5XX, request.errorType)
+            assertEquals("studio_generation_failed", request.devMessage)
+            // Literal expected copy: the mapper extracts "timeout" from the
+            // fal failure prefix (see observeGenerationError_mapsNonModerationFailureAsError).
+            assertEquals("timeout", request.userMessage)
+            assertEquals("timeout", coordinator.error.value)
+
+            coroutineContext[Job]?.cancelChildren(CancellationException("test complete"))
+        }
+
+    @Test
+    fun observeGenerationError_moderationFailure_recordsOneExpectedOutcome() =
+        runTest {
+            coordinator.startObservers(this)
+            coordinator.startDetailVideoGeneration(
+                StudioMediaAsset(
+                    id = "source-1",
+                    localUri = "file://reference.jpg",
+                    prompt = "Animate",
+                    mediaType = MediaCapability.IMAGE.name,
+                    createdAt = 1L,
+                ),
+            )
+
+            generationErrorFlow.value =
+                "fal video generation failed: could not fetch queue result from " +
+                "https://queue.fal.run/requests/1 " +
+                "(fal queue result failed: 422 Output video has sensitive content.)"
+            advanceUntilIdle()
+
+            val request = errorHandler.handledRequests.single()
+            assertEquals("studio.generation.runtime", request.operationName)
+            assertEquals(FailureClassification.EXPECTED, request.classification)
+            assertEquals(OperationErrorType.VALIDATION_FAILED, request.errorType)
+            assertEquals("studio_generation_moderation_blocked", request.devMessage)
+            assertEquals("Media failed moderation.", request.userMessage)
+            assertNull(coordinator.error.value)
+
+            coroutineContext[Job]?.cancelChildren(CancellationException("test complete"))
+        }
+
+    @Test
+    fun observeGenerationError_repeatRenders_sameAttempt_recordsOnce() =
+        runTest {
+            coordinator.startObservers(this)
+
+            generationErrorFlow.value = "fal image generation failed: timeout"
+            advanceUntilIdle()
+            assertEquals(1, errorHandler.handledRequests.size)
+
+            // Repeat renders of the same attempt (same string, then a
+            // different string) record nothing more.
+            generationErrorFlow.value = null
+            advanceUntilIdle()
+            generationErrorFlow.value = "fal image generation failed: timeout"
+            advanceUntilIdle()
+            generationErrorFlow.value = "fal image generation failed: queue exploded"
+            advanceUntilIdle()
+
+            assertEquals(1, errorHandler.handledRequests.size)
+            assertEquals(listOf("studio_generation_failed"), errorHandler.handledMessages)
+
+            coroutineContext[Job]?.cancelChildren(CancellationException("test complete"))
+        }
+
+    @Test
+    fun observeGenerationError_newAttemptAfterFailure_recordsAgain() =
+        runTest {
+            coordinator.startObservers(this)
+            coordinator.beginGenerationAttempt(
+                submittedPrompt = "prompt",
+                mediaType = MediaCapability.IMAGE,
+                continualMode = false,
+                settings = ImageGenerationSettings(),
+            )
+            advanceUntilIdle()
+
+            generationErrorFlow.value = "fal image generation failed: timeout"
+            advanceUntilIdle()
+            assertEquals(1, errorHandler.handledRequests.size)
+
+            // The attempt ends and a new attempt starts, re-arming the recorder.
+            activeGenerationFlow.value = null
+            generationErrorFlow.value = null
+            advanceUntilIdle()
+            coordinator.beginGenerationAttempt(
+                submittedPrompt = "prompt again",
+                mediaType = MediaCapability.IMAGE,
+                continualMode = false,
+                settings = ImageGenerationSettings(),
+            )
+            advanceUntilIdle()
+
+            generationErrorFlow.value = "fal image generation failed: timeout"
+            advanceUntilIdle()
+
+            assertEquals(2, errorHandler.handledRequests.size)
+            assertEquals(
+                listOf("studio_generation_failed", "studio_generation_failed"),
+                errorHandler.handledMessages,
+            )
+
+            coroutineContext[Job]?.cancelChildren(CancellationException("test complete"))
+        }
+
+    @Test
+    fun startDetailVideoGeneration_missingI2vModel_recordsOneExpectedOutcome() {
+        val sourceAsset =
+            StudioMediaAsset(
+                id = "source-1",
+                localUri = "file://reference.jpg",
+                prompt = "Animate this",
+                mediaType = MediaCapability.IMAGE.name,
+                createdAt = 1L,
+            )
+
+        coordinator.startDetailVideoGeneration(sourceAsset, hasImageToVideoModel = false)
+
+        assertEquals(
+            VideoGenerationState.Error(
+                sourceAssetId = "source-1",
+                message = "No image-to-video model is set. Choose one in Settings to animate.",
+            ),
+            coordinator.videoGenerationState.value,
+        )
+        assertTrue(dispatcher.startedCalls.isEmpty())
+        val request = errorHandler.handledRequests.single()
+        assertEquals("studio.generation.detail_video", request.operationName)
+        assertEquals(FailureClassification.EXPECTED, request.classification)
+        assertEquals(OperationErrorType.RESOURCE_NOT_FOUND, request.errorType)
+        assertEquals("studio_detail_video_missing_i2v_model", request.devMessage)
+        assertEquals(
+            "No image-to-video model is set. Choose one in Settings to animate.",
+            request.userMessage,
+        )
+    }
+
+    @Test
+    fun startDetailVideoGeneration_withI2vModel_recordsNoOutcome() {
+        val sourceAsset =
+            StudioMediaAsset(
+                id = "source-1",
+                localUri = "file://reference.jpg",
+                prompt = "Animate this",
+                mediaType = MediaCapability.IMAGE.name,
+                createdAt = 1L,
+            )
+
+        coordinator.startDetailVideoGeneration(sourceAsset)
+
+        assertEquals(VideoGenerationState.Loading("source-1"), coordinator.videoGenerationState.value)
+        assertTrue(errorHandler.handledRequests.isEmpty())
+    }
 }

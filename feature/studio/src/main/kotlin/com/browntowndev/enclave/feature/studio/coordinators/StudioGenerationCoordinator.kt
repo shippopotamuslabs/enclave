@@ -20,6 +20,7 @@ import com.browntowndev.enclave.feature.studio.ModerationEvent
 import com.browntowndev.enclave.feature.studio.STUDIO_ANIMATE_I2V_UNAVAILABLE
 import com.browntowndev.enclave.feature.studio.StudioGenerationErrorMessages
 import com.browntowndev.enclave.feature.studio.VideoGenerationState
+import com.browntowndev.enclave.feature.studio.handleStudioFailure
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -66,6 +67,8 @@ class StudioGenerationCoordinator
 
         private val consumedScrollAnchors = mutableSetOf<String>()
 
+        private val generationFailureRecorder = StudioGenerationFailureRecorder()
+
         var lastProcessedEditAssetId: String? = null
         var lastProcessedAnimateAssetId: String? = null
 
@@ -94,6 +97,18 @@ class StudioGenerationCoordinator
 
         private suspend fun handleGenerationError(generationError: String) {
             if (StudioGenerationErrorMessages.isModerationError(generationError)) {
+                // ENC-1188: one EXPECTED outcome per generation attempt; the
+                // recorder drops repeat renders of the same attempt. The raw
+                // error string never becomes the reason code — only the
+                // bounded moderation token does.
+                generationFailureRecorder.runOnce {
+                    errorHandler.handleStudioFailure(
+                        operationName = "studio.generation.runtime",
+                        userMessage = MODERATION_REJECTED_MESSAGE,
+                        cause = IllegalArgumentException("studio_generation_moderation_blocked"),
+                        devMessage = "studio_generation_moderation_blocked",
+                    )
+                }
                 _moderationEvents.send(
                     ModerationEvent.Blocked(
                         prompt = session.lastSubmittedPrompt.value.orEmpty(),
@@ -109,6 +124,17 @@ class StudioGenerationCoordinator
                 }
             } else {
                 val snackbarMessage = StudioGenerationErrorMessages.toSnackbarMessage(generationError)
+                // ENC-1188: one EXPECTED outcome per generation attempt (see
+                // the moderation branch); engine failures carry the bounded
+                // generation-failed token, never the raw error string.
+                generationFailureRecorder.runOnce {
+                    errorHandler.handleStudioFailure(
+                        operationName = "studio.generation.runtime",
+                        userMessage = snackbarMessage,
+                        cause = IllegalStateException("studio_generation_failed"),
+                        devMessage = "studio_generation_failed",
+                    )
+                }
                 _error.value = snackbarMessage
                 pendingDetailVideoSourceAssetId?.let { sourceAssetId ->
                     _videoGenerationState.value =
@@ -137,7 +163,11 @@ class StudioGenerationCoordinator
 
         private fun handleStartOutcome(outcome: StudioGenerationSession.StartOutcome) {
             when (outcome) {
-                StudioGenerationSession.StartOutcome.Started -> Unit
+                StudioGenerationSession.StartOutcome.Started -> {
+                    // ENC-1188: a started attempt re-arms the once-per-attempt
+                    // runtime-failure recorder.
+                    generationFailureRecorder.reset()
+                }
                 StudioGenerationSession.StartOutcome.AlreadyActive -> {
                     _error.value = GENERATION_ALREADY_ACTIVE_MESSAGE
                 }
@@ -173,7 +203,18 @@ class StudioGenerationCoordinator
             customPrompt: String? = null,
             hasImageToVideoModel: Boolean = true,
         ) {
+            // ENC-1188: each detail-video tap is its own attempt scope for
+            // the once-per-attempt failure recorder.
+            generationFailureRecorder.reset()
             if (!hasImageToVideoModel) {
+                generationFailureRecorder.runOnce {
+                    errorHandler.handleStudioFailure(
+                        operationName = "studio.generation.detail_video",
+                        userMessage = STUDIO_ANIMATE_I2V_UNAVAILABLE,
+                        cause = NoSuchElementException("studio_detail_video_missing_i2v_model"),
+                        devMessage = "studio_detail_video_missing_i2v_model",
+                    )
+                }
                 _videoGenerationState.value =
                     VideoGenerationState.Error(
                         sourceAssetId = asset.id,
@@ -333,3 +374,25 @@ class StudioGenerationCoordinator
             private const val GENERATION_START_FAILED_MESSAGE = "Failed to start generation. Please try again."
         }
     }
+
+/**
+ * ENC-1188: once-per-attempt gate for generation runtime failure
+ * outcomes. [runOnce] executes its block only for the first failure
+ * signal of an attempt, so repeated renders of the same generation
+ * error cannot double-record one attempt; [reset] re-arms it per
+ * attempt (started outcomes and detail-video taps). Mirrors
+ * `ProfileAnalysisFailureRecorder` (ENC-1185).
+ */
+private class StudioGenerationFailureRecorder {
+    private var recorded = false
+
+    fun reset() {
+        recorded = false
+    }
+
+    fun runOnce(record: () -> Unit) {
+        if (recorded) return
+        recorded = true
+        record()
+    }
+}
