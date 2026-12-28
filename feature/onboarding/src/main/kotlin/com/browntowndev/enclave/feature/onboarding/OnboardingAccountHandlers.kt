@@ -86,10 +86,11 @@ fun OnboardingViewModel.onSignInWithGoogle() {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            errorHandler.handleExpected(
+            errorHandler.handleOnboardingFailure(
                 operationName = "onboarding.signin.google",
                 userMessage = "",
                 cause = e,
+                devMessage = "onboarding_signin_google_failed",
             )
             mutableUiStateFlow().update { state ->
                 state.copy(
@@ -109,10 +110,11 @@ fun OnboardingViewModel.onContinueWithoutAccount() {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            errorHandler.handleExpected(
+            errorHandler.handleOnboardingFailure(
                 operationName = "onboarding.continueWithoutAccount",
                 userMessage = "",
                 cause = e,
+                devMessage = "onboarding_continue_without_account_failed",
             )
             mutableUiStateFlow().update { state ->
                 state.copy(signInError = "Could not save your choice. Please try again.")

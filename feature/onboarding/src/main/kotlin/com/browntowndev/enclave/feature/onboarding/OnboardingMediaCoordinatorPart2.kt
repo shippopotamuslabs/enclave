@@ -59,10 +59,11 @@ internal fun launchFetchMediaModels(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            errorHandler.handleExpected(
+            errorHandler.handleOnboardingFailure(
                 operationName = "onboarding.media.discovery",
                 userMessage = "",
                 cause = e,
+                devMessage = "onboarding_media_discovery_failed",
             )
             uiState.update { current ->
                 applyMediaDiscoveryFailure(current, scopeAtLaunch)
@@ -96,10 +97,11 @@ internal fun enrichFalMediaTasks(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            errorHandler.handleExpected(
+            errorHandler.handleOnboardingFailure(
                 operationName = "onboarding.media.detail",
                 userMessage = "",
                 cause = e,
+                devMessage = "onboarding_media_detail_failed",
             )
         }
     }

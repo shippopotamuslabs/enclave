@@ -826,7 +826,7 @@ class OnboardingViewModelTest {
                 assertFalse(fakeSettingsRepository.onboardingCompleted)
                 assertEquals(listOf("onboarding.provider.assign"), errorHandler.handledOperationNames)
                 assertEquals(listOf(FailureClassification.EXPECTED), errorHandler.handledClassifications)
-                assertEquals(listOf("Network error"), errorHandler.handledMessages)
+                assertEquals(listOf("onboarding_provider_assign_failed"), errorHandler.handledMessages)
 
                 expectNoEvents()
                 cancelAndIgnoreRemainingEvents()
@@ -1833,7 +1833,7 @@ class OnboardingViewModelTest {
             assertEquals("Model discovery failed", state.discoveryError)
             assertEquals(listOf("onboarding.model.discovery"), errorHandler.handledOperationNames)
             assertEquals(listOf(FailureClassification.EXPECTED), errorHandler.handledClassifications)
-            assertEquals(listOf("catalog boom"), errorHandler.handledMessages)
+            assertEquals(listOf("onboarding_model_discovery_failed"), errorHandler.handledMessages)
             assertEquals(listOf(""), errorHandler.handledUserMessages)
         }
 

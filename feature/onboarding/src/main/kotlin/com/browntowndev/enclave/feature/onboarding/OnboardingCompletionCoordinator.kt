@@ -149,6 +149,7 @@ internal class OnboardingCompletionCoordinator(
                 operationName = "onboarding.provider.assign",
                 userMessage = "Failed to save provider",
                 cause = result.exceptionOrNull(),
+                devMessage = "onboarding_provider_assign_failed",
             )
             return false
         }
@@ -183,6 +184,7 @@ internal class OnboardingCompletionCoordinator(
                         operationName = "onboarding.provided.seedDefault",
                         userMessage = "Failed to set up Enclave Cloud",
                         cause = cause,
+                        devMessage = "onboarding_provided_seed_default_failed",
                     )
                 },
                 awaitSeededVisible = { catalogId -> awaitSeededProvidedDefaultVisible(catalogId) },
@@ -257,6 +259,7 @@ internal class OnboardingCompletionCoordinator(
                 operationName = "onboarding.tts.save",
                 userMessage = "Failed to save TTS provider",
                 cause = result.exceptionOrNull(),
+                devMessage = "onboarding_tts_save_failed",
             )
             return false
         }
@@ -273,6 +276,7 @@ internal class OnboardingCompletionCoordinator(
                     operationName = "onboarding.tts.setDefault",
                     userMessage = "Failed to set default TTS provider",
                     cause = failure,
+                    devMessage = "onboarding_tts_set_default_failed",
                 )
                 return false
             }
@@ -292,6 +296,7 @@ internal class OnboardingCompletionCoordinator(
                 operationName = "onboarding.media.save",
                 userMessage = "Failed to save media provider",
                 cause = e,
+                devMessage = "onboarding_media_save_failed",
             )
             return false
         }
@@ -307,10 +312,11 @@ internal class OnboardingCompletionCoordinator(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                errorHandler.handleExpected(
+                errorHandler.handleOnboardingFailure(
                     operationName = "onboarding.optionalSetup.skip",
                     userMessage = "",
                     cause = e,
+                    devMessage = "onboarding_optional_setup_skip_failed",
                 )
             }
         }
@@ -339,11 +345,13 @@ internal class OnboardingCompletionCoordinator(
         operationName: String,
         userMessage: String,
         cause: Throwable?,
+        devMessage: String,
     ) {
-        errorHandler.handleExpected(
+        errorHandler.handleOnboardingFailure(
             operationName = operationName,
             userMessage = userMessage,
             cause = cause,
+            devMessage = devMessage,
         )
         uiState.update {
             it.copy(
