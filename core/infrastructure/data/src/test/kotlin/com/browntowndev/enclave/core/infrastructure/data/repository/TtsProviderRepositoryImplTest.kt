@@ -3,7 +3,6 @@ package com.browntowndev.enclave.core.infrastructure.data.repository
 import com.browntowndev.enclave.core.infrastructure.data.FakeEnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.local.TtsProviderEntity
 import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.config.TtsProviderAsset
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
@@ -38,7 +37,7 @@ class TtsProviderRepositoryImplTest {
                 syncTrigger,
                 ttsProviderDao,
                 apiKeyManager,
-                testSensitiveSelfHealer(FakeLocalDataEncryptionService(), FakeLoggingPort()),
+                testSensitiveSelfHealer(FakeLocalDataEncryptionService()),
                 FakeEnclaveDatabase().realReadRepairApplier(),
             )
     }

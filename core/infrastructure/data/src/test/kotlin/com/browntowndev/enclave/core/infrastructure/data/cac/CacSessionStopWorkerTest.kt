@@ -8,7 +8,6 @@ import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.workDataOf
 import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacPendingStopOutcome
@@ -39,7 +38,6 @@ import org.robolectric.junit.jupiter.RobolectricExtension
 class CacSessionStopWorkerTest {
     private lateinit var context: Context
     private lateinit var lifecycle: ScriptedLifecyclePort
-    private val loggingPort = FakeLoggingPort()
     private val telemetry = FakeTelemetry()
 
     private class ScriptedLifecyclePort : CacSessionLifecyclePort {
@@ -98,7 +96,7 @@ class CacSessionStopWorkerTest {
             appContext: Context,
             workerClassName: String,
             workerParameters: WorkerParameters,
-        ): ListenableWorker = CacSessionStopWorker(appContext, workerParameters, lifecycle, loggingPort, telemetry, SystemClock())
+        ): ListenableWorker = CacSessionStopWorker(appContext, workerParameters, lifecycle, telemetry, SystemClock())
     }
 
     @BeforeEach

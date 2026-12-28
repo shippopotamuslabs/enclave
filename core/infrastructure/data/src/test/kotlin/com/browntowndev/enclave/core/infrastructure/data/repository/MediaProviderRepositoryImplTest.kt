@@ -3,7 +3,6 @@ package com.browntowndev.enclave.core.infrastructure.data.repository
 import com.browntowndev.enclave.core.infrastructure.data.FakeEnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.local.MediaProviderEntity
 import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
@@ -28,7 +27,7 @@ class MediaProviderRepositoryImplTest {
     private val mediaProviderDao = FakeMediaProviderDao()
     private lateinit var apiKeyManager: ApiKeyManager
     private lateinit var syncTrigger: RecordingCloudSyncTrigger
-    private val healer = testSensitiveSelfHealer(FakeLocalDataEncryptionService(), FakeLoggingPort())
+    private val healer = testSensitiveSelfHealer(FakeLocalDataEncryptionService())
     private lateinit var repository: MediaProviderRepositoryImpl
 
     @BeforeEach

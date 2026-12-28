@@ -6,7 +6,7 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import com.browntowndev.enclave.application.port.repository.EntitlementPort
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import kotlinx.coroutines.CoroutineScope
@@ -18,7 +18,6 @@ internal const val OPERATION_SYNC_ENQUEUE = "cloud.sync.enqueue"
 
 internal class CloudSyncTriggerDelegate(
     private val workManager: WorkManager,
-    private val loggingPort: LoggingPort,
     private val entitlementPort: EntitlementPort,
     private val userIdProvider: () -> String?,
     private val emitter: SyncExpectedFailureEmitter,
@@ -26,7 +25,7 @@ internal class CloudSyncTriggerDelegate(
 ) {
     fun isSubscriptionBlocked(work: String): Boolean {
         if (entitlementPort.entitlementState.value is EntitlementState.NotEntitled) {
-            loggingPort.debug(TAG, "Skipping sync enqueue: subscription required")
+            DebugLog.d(TAG, "Skipping sync enqueue: subscription required")
             emitSkipped(work, OperationErrorType.AUTH_NOT_ENTITLED, "subscription_required")
             return true
         }
@@ -36,7 +35,7 @@ internal class CloudSyncTriggerDelegate(
     fun requireOriginUid(work: String): String? {
         val uid = userIdProvider()?.takeIf { it.isNotBlank() }
         if (uid == null) {
-            loggingPort.debug(TAG, "Skipping sync enqueue: no signed-in user")
+            DebugLog.d(TAG, "Skipping sync enqueue: no signed-in user")
             emitSkipped(work, OperationErrorType.AUTH_UNAUTHENTICATED, "no_signed_in_user")
         }
         return uid
@@ -65,7 +64,7 @@ internal class CloudSyncTriggerDelegate(
         cutoffMillis: Long,
     ) {
         val originUid = requireOriginUid("cloud_purge_$type") ?: return
-        loggingPort.debug(TAG, "Enqueuing cloud purge: $type")
+        DebugLog.d(TAG, "Enqueuing cloud purge: $type")
         workManager.enqueueUniqueWork(
             "cloud_purge_$type",
             ExistingWorkPolicy.REPLACE,

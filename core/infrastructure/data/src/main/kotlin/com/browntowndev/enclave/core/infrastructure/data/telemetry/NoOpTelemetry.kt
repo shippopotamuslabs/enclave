@@ -5,7 +5,7 @@ import com.browntowndev.enclave.domain.model.telemetry.TelemetryEvent
 import com.browntowndev.enclave.domain.model.telemetry.TraceSpan
 
 /**
- * Shared no-op [Telemetry] mirroring `NoOpLoggingPort` for optional test defaults
+ * Shared no-op [Telemetry] mirroring the no-op logging port for optional test defaults
  * where no production telemetry sink is supplied (ENC-1288).
  */
 internal object NoOpTelemetry : Telemetry {

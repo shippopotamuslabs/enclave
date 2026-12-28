@@ -9,7 +9,7 @@ import androidx.work.WorkManager
 import androidx.work.workDataOf
 import com.browntowndev.enclave.application.port.repository.SyncOrchestratorPort
 import com.browntowndev.enclave.application.port.repository.SyncProgress
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -23,7 +23,6 @@ class SyncOrchestratorImpl
     constructor(
         private val workManager: WorkManager,
         private val userIdProvider: () -> String?,
-        private val loggingPort: LoggingPort,
         private val emitter: SyncExpectedFailureEmitter,
     ) : SyncOrchestratorPort {
         companion object {
@@ -52,7 +51,7 @@ class SyncOrchestratorImpl
         override suspend fun enqueueInitialSync(uploadLocalFirst: Boolean) {
             val originUid = userIdProvider()?.takeIf { it.isNotBlank() }
             if (originUid == null) {
-                loggingPort.warning(
+                DebugLog.w(
                     TAG,
                     "Skipping enqueueInitialSync(uploadLocalFirst=$uploadLocalFirst): signed-out or blank user ID",
                 )
@@ -61,14 +60,14 @@ class SyncOrchestratorImpl
             }
             val matchingActive = findMatchingActiveWork(originUid, uploadLocalFirst)
             if (matchingActive != null) {
-                loggingPort.debug(
+                DebugLog.d(
                     TAG,
                     "Skipping enqueueInitialSync: matching active work id=${matchingActive.id} state=${matchingActive.state}",
                 )
                 return
             }
             val workRequest = buildWorkRequest(uploadLocalFirst = uploadLocalFirst, originUid = originUid)
-            loggingPort.info(
+            DebugLog.i(
                 TAG,
                 "Enqueuing initial sync work id=${workRequest.id} uploadLocalFirst=$uploadLocalFirst policy=REPLACE",
             )

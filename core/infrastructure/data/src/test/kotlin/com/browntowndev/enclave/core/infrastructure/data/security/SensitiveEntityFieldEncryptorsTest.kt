@@ -10,7 +10,6 @@ import com.browntowndev.enclave.core.infrastructure.data.local.ProfileCorpusMess
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileFindingsEntity
 import com.browntowndev.enclave.core.infrastructure.data.security.AadContext
 import com.browntowndev.enclave.core.infrastructure.data.security.CryptoManagerImpl
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.artifact.MimeType
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -26,7 +25,6 @@ class SensitiveEntityFieldEncryptorsTest {
     private val healer =
         SensitivePersistenceSelfHealer(
             localEncryption = FakeLocalDataEncryptionService(),
-            loggingPort = FakeLoggingPort(),
         )
 
     @Test

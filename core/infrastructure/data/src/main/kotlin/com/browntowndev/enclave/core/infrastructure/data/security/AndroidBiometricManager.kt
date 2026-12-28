@@ -8,7 +8,7 @@ import androidx.biometric.BiometricManager
 import com.browntowndev.enclave.application.port.security.BiometricCipherHandle
 import com.browntowndev.enclave.application.port.security.BiometricCipherPort
 import com.browntowndev.enclave.application.port.security.BiometricPort
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import java.security.KeyStore
@@ -26,7 +26,6 @@ class AndroidBiometricManager
     @Inject
     constructor(
         @ApplicationContext private val context: Context,
-        private val loggingPort: LoggingPort,
     ) : BiometricPort,
         BiometricCipherPort {
         private val keyStore: KeyStore by lazy {
@@ -43,7 +42,7 @@ class AndroidBiometricManager
         override fun isBiometricAvailable(): Boolean {
             val biometricManager = BiometricManager.from(context)
             val canAuth = biometricManager.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)
-            loggingPort.debug(TAG, "isBiometricAvailable: canAuthenticate result=$canAuth")
+            DebugLog.d(TAG, "isBiometricAvailable: canAuthenticate result=$canAuth")
             return canAuth == BiometricManager.BIOMETRIC_SUCCESS
         }
 
@@ -63,7 +62,7 @@ class AndroidBiometricManager
             )
 
         override fun getEncryptCipher(key: String): BiometricCipherHandle? {
-            loggingPort.debug(TAG, "getEncryptCipher: key=$key")
+            DebugLog.d(TAG, "getEncryptCipher: key=$key")
             return try {
                 deleteKey()
                 val secretKey = createKey(requireAuth = true)
@@ -71,7 +70,7 @@ class AndroidBiometricManager
                 cipher.init(Cipher.ENCRYPT_MODE, secretKey)
                 BiometricCipherHandle(cipher)
             } catch (e: Exception) {
-                loggingPort.error(TAG, "getEncryptCipher failed", e)
+                DebugLog.e(TAG, "getEncryptCipher failed", e)
                 null
             }
         }
@@ -87,7 +86,7 @@ class AndroidBiometricManager
             value: ByteArray,
             cipherHandle: BiometricCipherHandle,
         ): Result<Unit> {
-            loggingPort.debug(TAG, "storeSecureBytesWithCipher: key=$key bytes=${value.size}")
+            DebugLog.d(TAG, "storeSecureBytesWithCipher: key=$key bytes=${value.size}")
             return try {
                 val cipher = cipherHandle.cipherToken as Cipher
                 val encryptedBytes = cipher.doFinal(value)
@@ -99,12 +98,12 @@ class AndroidBiometricManager
                     .putString("${key}_iv", Base64.encodeToString(iv, Base64.NO_WRAP))
                     .apply()
 
-                loggingPort.info(TAG, "storeSecureBytesWithCipher: Successfully stored $key")
+                DebugLog.i(TAG, "storeSecureBytesWithCipher: Successfully stored $key")
                 Result.success(Unit)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                loggingPort.error(TAG, "storeSecureBytesWithCipher failed", e)
+                DebugLog.e(TAG, "storeSecureBytesWithCipher failed", e)
                 Result.failure(e)
             }
         }
@@ -117,12 +116,12 @@ class AndroidBiometricManager
 
         override fun hasSecureValue(key: String): Boolean {
             val exists = sharedPrefs.contains("${key}_data")
-            loggingPort.debug(TAG, "hasSecureValue: key=$key exists=$exists")
+            DebugLog.d(TAG, "hasSecureValue: key=$key exists=$exists")
             return exists
         }
 
         override fun clearSecureValue(key: String) {
-            loggingPort.info(TAG, "clearSecureValue: key=$key")
+            DebugLog.i(TAG, "clearSecureValue: key=$key")
             sharedPrefs
                 .edit()
                 .remove("${key}_data")
@@ -132,13 +131,13 @@ class AndroidBiometricManager
 
         private fun deleteKey() {
             if (keyStore.containsAlias(KEY_ALIAS)) {
-                loggingPort.debug(TAG, "deleteKey: Removing existing key alias $KEY_ALIAS")
+                DebugLog.d(TAG, "deleteKey: Removing existing key alias $KEY_ALIAS")
                 keyStore.deleteEntry(KEY_ALIAS)
             }
         }
 
         private fun createKey(requireAuth: Boolean): SecretKey {
-            loggingPort.debug(TAG, "createKey: requireAuth=$requireAuth")
+            DebugLog.d(TAG, "createKey: requireAuth=$requireAuth")
             val keyGenerator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
             val spec =
                 KeyGenParameterSpec
@@ -159,13 +158,13 @@ class AndroidBiometricManager
          * [BiometricPort] implementation: cipher for decrypt flow after IV is loaded from prefs.
          */
         override fun getDecryptCipher(key: String): BiometricCipherHandle? {
-            loggingPort.debug(TAG, "getDecryptCipher: key=$key")
+            DebugLog.d(TAG, "getDecryptCipher: key=$key")
             val ivBase64 = sharedPrefs.getString("${key}_iv", null) ?: return null
             val iv = Base64.decode(ivBase64, Base64.NO_WRAP)
 
             val secretKey = (keyStore.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry)?.secretKey
             if (secretKey == null) {
-                loggingPort.error(TAG, "getDecryptCipher: Key not found in KeyStore")
+                DebugLog.e(TAG, "getDecryptCipher: Key not found in KeyStore")
                 return null
             }
 
@@ -174,7 +173,7 @@ class AndroidBiometricManager
                 cipher.init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(128, iv))
                 BiometricCipherHandle(cipher)
             } catch (e: Exception) {
-                loggingPort.error(TAG, "getDecryptCipher: Failed to initialize cipher", e)
+                DebugLog.e(TAG, "getDecryptCipher: Failed to initialize cipher", e)
                 null
             }
         }
@@ -188,14 +187,14 @@ class AndroidBiometricManager
             key: String,
             cipherHandle: BiometricCipherHandle,
         ): ByteArray? {
-            loggingPort.debug(TAG, "decryptBytesWithCipher: key=$key")
+            DebugLog.d(TAG, "decryptBytesWithCipher: key=$key")
             return try {
                 val dataBase64 = sharedPrefs.getString("${key}_data", null) ?: return null
                 val cipher = cipherHandle.cipherToken as Cipher
                 val encryptedBytes = Base64.decode(dataBase64, Base64.NO_WRAP)
                 cipher.doFinal(encryptedBytes)
             } catch (e: Exception) {
-                loggingPort.error(TAG, "decryptBytesWithCipher: Failed to decrypt", e)
+                DebugLog.e(TAG, "decryptBytesWithCipher: Failed to decrypt", e)
                 null
             }
         }

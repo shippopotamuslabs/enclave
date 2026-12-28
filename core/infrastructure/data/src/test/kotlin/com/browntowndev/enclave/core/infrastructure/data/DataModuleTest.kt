@@ -3,7 +3,6 @@ package com.browntowndev.enclave.core.infrastructure.data
 import android.content.Context
 import androidx.room.DatabaseConfiguration
 import androidx.test.core.app.ApplicationProvider
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import io.requery.android.database.sqlite.RequerySQLiteOpenHelperFactory
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -78,7 +77,7 @@ class DataModuleTest {
     fun `provideEnclaveDatabase configures sqlite-vec open helper factory`() {
         // ACT — the real SQLiteVecInstaller factory is used; building (not opening)
         // the database resolves the extension path but never loads the native code.
-        val database = DataModule.provideEnclaveDatabase(context, FakeLoggingPort())
+        val database = DataModule.provideEnclaveDatabase(context)
 
         // ASSERT: the configuration carries the installer's Requery factory.
         val config = configurationOf(database)
@@ -92,7 +91,7 @@ class DataModuleTest {
     @Test
     fun `provideEnclaveDatabase registers callback for virtual table creation`() {
         // ACT
-        val database = DataModule.provideEnclaveDatabase(context, FakeLoggingPort())
+        val database = DataModule.provideEnclaveDatabase(context)
 
         // ASSERT
         val config = configurationOf(database)

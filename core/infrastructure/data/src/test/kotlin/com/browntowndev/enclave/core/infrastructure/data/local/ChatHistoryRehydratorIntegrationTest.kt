@@ -7,7 +7,6 @@ import com.browntowndev.enclave.core.infrastructure.data.FakeEnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.inference.RoomCommittedInferencePromptStore
 import com.browntowndev.enclave.core.infrastructure.data.repository.createMessageRepositoryImpl
 import com.browntowndev.enclave.core.infrastructure.data.repository.realReadRepairApplier
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTransactionProvider
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
@@ -28,7 +27,6 @@ import java.util.Date
 @Tag("slow")
 class ChatHistoryRehydratorIntegrationTest {
     private lateinit var database: FakeEnclaveDatabase
-    private val logger = FakeLoggingPort()
 
     @BeforeEach
     fun setup() {
@@ -113,7 +111,6 @@ class ChatHistoryRehydratorIntegrationTest {
                 RoomCommittedInferencePromptStore(
                     dao = database.messageCommittedInferencePromptDao(),
                     scope = this,
-                    logger = logger,
                 )
 
             val repository =

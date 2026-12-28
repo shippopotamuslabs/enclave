@@ -4,7 +4,7 @@ import android.content.Context
 import android.media.MediaPlayer
 import android.net.Uri
 import com.browntowndev.enclave.application.port.media.AudioPlayerPort
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.io.File
@@ -19,7 +19,6 @@ class AndroidAudioPlayer
     @Inject
     constructor(
         @ApplicationContext private val context: Context,
-        private val logger: LoggingPort,
     ) : AudioPlayerPort {
         private var mediaPlayer: MediaPlayer? = null
         private var tempFile: File? = null
@@ -91,7 +90,7 @@ class AndroidAudioPlayer
                 tempFile?.delete()
                 tempFile = null
             } catch (e: Exception) {
-                logger.error("AndroidAudioPlayer", "Error stopping playback or cleaning temp file", e)
+                DebugLog.e("AndroidAudioPlayer", "Error stopping playback or cleaning temp file", e)
             }
         }
 
@@ -102,7 +101,7 @@ class AndroidAudioPlayer
                         name.startsWith("tts_playback_")
                     }?.forEach { it.delete() }
             } catch (e: Exception) {
-                logger.error("AndroidAudioPlayer", "Error during stale TTS file cleanup", e)
+                DebugLog.e("AndroidAudioPlayer", "Error during stale TTS file cleanup", e)
             }
         }
 

@@ -39,7 +39,6 @@ import com.browntowndev.enclave.core.infrastructure.data.testWorkManager
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.sync.CloudSyncReplayProgress
@@ -120,7 +119,6 @@ class FirestoreSyncDocumentCacheTest {
         val cryptoManager = FakeCryptoManagerPort()
         cryptoManager.hasCachedKeyValue = true
         val localEncryption = FakeLocalDataEncryptionService()
-        val loggingPort = FakeLoggingPort()
 
         val libraryItemDao = recordingDao<LibraryItemDao>().dao
         val libraryItemMutationDao = recordingDao<LibraryItemMutationDao>().dao
@@ -167,14 +165,13 @@ class FirestoreSyncDocumentCacheTest {
                 emitter =
                     SyncExpectedFailureEmitter(
                         FakeTelemetry(),
-                        FakeLoggingPort(),
                         SystemClock(),
                         CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
                     ),
                 userIdProvider = { "user_123" },
                 embeddingCoordinator = testEmbeddingRegenerationCoordinator(),
                 localEncryption = localEncryption,
-                sensitiveSelfHealer = SensitivePersistenceSelfHealer(localEncryption, loggingPort),
+                sensitiveSelfHealer = SensitivePersistenceSelfHealer(localEncryption),
                 purgeInProgress = AtomicBoolean(false),
                 syncEventFeedClient = syncEventFeedClient,
                 syncEventApplier = syncEventApplier,
@@ -209,9 +206,8 @@ class FirestoreSyncDocumentCacheTest {
             externalScope,
             CloudSyncTrigger(
                 testWorkManager(ApplicationProvider.getApplicationContext()),
-                FakeLoggingPort(),
                 FakeEntitlementPort(),
-                SyncExpectedFailureEmitter(FakeTelemetry(), FakeLoggingPort(), SystemClock(), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)),
+                SyncExpectedFailureEmitter(FakeTelemetry(), SystemClock(), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)),
                 CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
             ),
         )
@@ -558,7 +554,6 @@ class FirestoreSyncDocumentCacheTest {
                     emitter =
                         SyncExpectedFailureEmitter(
                             FakeTelemetry(),
-                            FakeLoggingPort(),
                             SystemClock(),
                             CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
                         ),

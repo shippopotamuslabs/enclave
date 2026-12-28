@@ -8,7 +8,6 @@ import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.workDataOf
 import com.browntowndev.enclave.application.port.profile.ProfileAnalysisRunnerPort
 import com.browntowndev.enclave.application.usecase.profile.RunProfileAnalysisUseCase
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.error.InferenceIOException
@@ -54,7 +53,6 @@ class ProfileAnalysisWorkerTest {
 
     private lateinit var context: Context
     private val runner = FakeProfileAnalysisRunner()
-    private val loggingPort = FakeLoggingPort()
     private val telemetry = FakeTelemetry()
 
     @BeforeEach
@@ -180,7 +178,6 @@ class ProfileAnalysisWorkerTest {
                 appContext,
                 workerParameters,
                 RunProfileAnalysisUseCase(runner),
-                loggingPort,
                 telemetry,
                 SystemClock(),
             )

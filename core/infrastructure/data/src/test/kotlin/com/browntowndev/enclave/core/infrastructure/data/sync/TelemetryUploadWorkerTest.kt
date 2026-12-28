@@ -10,7 +10,6 @@ import com.browntowndev.enclave.application.port.telemetry.TelemetryUploadPort
 import com.browntowndev.enclave.application.usecase.telemetry.UploadTelemetryUseCase
 import com.browntowndev.enclave.core.testing.FakeAutomaticErrorTrackingGate
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
@@ -32,7 +31,6 @@ import org.robolectric.junit.jupiter.RobolectricExtension
 @Tag("slow")
 class TelemetryUploadWorkerTest {
     private lateinit var context: Context
-    private val loggingPort = FakeLoggingPort()
     private val telemetry = FakeTelemetry()
     private val gate = FakeAutomaticErrorTrackingGate(enabled = true)
     private var uploadResult: Result<Unit> = Result.success(Unit)
@@ -68,7 +66,6 @@ class TelemetryUploadWorkerTest {
                         appContext,
                         workerParameters,
                         useCase,
-                        loggingPort,
                         telemetry,
                         SystemClock(),
                     )

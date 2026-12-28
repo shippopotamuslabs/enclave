@@ -13,7 +13,6 @@ import com.browntowndev.enclave.application.usecase.security.StartCloudSyncListe
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingRegenerationEnqueuePort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
@@ -40,7 +39,6 @@ class InitialSyncWorkerTest {
     private lateinit var context: Context
     private lateinit var workManager: WorkManager
     private val cloudSyncPort = FakeCloudSyncPort()
-    private val loggingPort = FakeLoggingPort()
     private val telemetry = FakeTelemetry()
     private val enqueuePort = FakeEmbeddingRegenerationEnqueuePort()
     private val resumePendingCalls: Int
@@ -67,7 +65,7 @@ class InitialSyncWorkerTest {
         val entitlementPort = FakeEntitlementPort(EntitlementState.Entitled())
         startCloudSyncListeningUseCase = StartCloudSyncListeningUseCase(cloudSyncPort, entitlementPort)
         cloudSyncTrigger =
-            CloudSyncTrigger(workManager, loggingPort, FakeEntitlementPort(EntitlementState.Entitled()), SyncExpectedFailureEmitter(telemetry, loggingPort, SystemClock(), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)) {
+            CloudSyncTrigger(workManager, FakeEntitlementPort(EntitlementState.Entitled()), SyncExpectedFailureEmitter(telemetry, SystemClock(), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)) {
                 currentUid
             }
     }
@@ -258,7 +256,6 @@ class InitialSyncWorkerTest {
                         foregroundUpdater = foregroundUpdater,
                     ),
                     startCloudSyncListeningUseCase,
-                    loggingPort,
                     cloudSyncTrigger,
                     { currentUid },
                     telemetry,
@@ -286,7 +283,6 @@ class InitialSyncWorkerTest {
                         inputData = workDataOf(CloudSyncTrigger.KEY_ORIGIN_UID to "user-1"),
                     ),
                     startCloudSyncListeningUseCase,
-                    loggingPort,
                     cloudSyncTrigger,
                     { currentUid },
                     telemetry,
@@ -313,7 +309,6 @@ class InitialSyncWorkerTest {
                         runAttemptCount = 2,
                     ),
                     startCloudSyncListeningUseCase,
-                    loggingPort,
                     cloudSyncTrigger,
                     { currentUid },
                     telemetry,
@@ -330,7 +325,6 @@ class InitialSyncWorkerTest {
                         runAttemptCount = 3,
                     ),
                     startCloudSyncListeningUseCase,
-                    loggingPort,
                     cloudSyncTrigger,
                     { currentUid },
                     telemetry,
@@ -354,7 +348,6 @@ class InitialSyncWorkerTest {
                 appContext,
                 workerParameters,
                 workerUseCase ?: startCloudSyncListeningUseCase,
-                loggingPort,
                 cloudSyncTrigger,
                 { currentUid },
                 telemetry,

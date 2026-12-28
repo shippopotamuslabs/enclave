@@ -4,7 +4,7 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import com.browntowndev.enclave.application.port.repository.EmbeddingProgressPort
 import com.browntowndev.enclave.application.qualifier.ApplicationScope
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.sync.SyncIndexingPhase
 import com.browntowndev.enclave.domain.model.sync.SyncIndexingStatus
 import kotlinx.coroutines.CoroutineScope
@@ -23,11 +23,10 @@ open class EmbeddingProgressManager
     constructor(
         private val workManager: WorkManager,
         @ApplicationScope private val externalScope: CoroutineScope,
-        private val loggingPort: LoggingPort,
     ) : EmbeddingProgressPort {
         private val _syncIndexingStatus = MutableStateFlow<SyncIndexingStatus>(SyncIndexingStatus.Idle)
         override val syncIndexingStatus: StateFlow<SyncIndexingStatus> = _syncIndexingStatus.asStateFlow()
-        private val failureLogTracker = SyncFailureLogTracker(loggingPort)
+        private val failureLogTracker = SyncFailureLogTracker()
 
         init {
             externalScope.launch {
@@ -44,9 +43,7 @@ open class EmbeddingProgressManager
         }
     }
 
-internal class SyncFailureLogTracker(
-    private val loggingPort: LoggingPort,
-) {
+internal class SyncFailureLogTracker {
     private val lastLoggedByPhase = mutableMapOf<SyncIndexingPhase, FailedWorkKey>()
 
     fun onSnapshot(snapshot: SyncIndexingSnapshot) {
@@ -66,7 +63,7 @@ internal class SyncFailureLogTracker(
         // SettingsUiStateAssemblerPart4 deliberately hides raw exception text
         // behind generic copy (ENC-1088), so log the persisted WorkInfo reason
         // as an operational observation when first seen across restarts (ENC-1040).
-        loggingPort.warning(
+        DebugLog.w(
             TAG,
             "Observed failed ${status.phase} work id=${snapshot.workId} " +
                 "attempts=${snapshot.attempts} reason=${status.reason ?: "<none>"}",

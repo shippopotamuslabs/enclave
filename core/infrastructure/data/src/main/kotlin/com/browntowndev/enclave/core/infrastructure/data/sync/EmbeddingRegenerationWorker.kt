@@ -13,7 +13,7 @@ import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailure
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureRecorder
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerRunResult
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.genericOperationErrorType
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.error.EmbeddingModelNotReadyException
 import com.browntowndev.enclave.domain.util.Clock
 import dagger.assisted.Assisted
@@ -36,10 +36,9 @@ class EmbeddingRegenerationWorker
         private val coordinator: EmbeddingRegenerationCoordinator,
         private val regenerateEmbeddingsUseCase: RegenerateEmbeddingsUseCase,
         private val cryptoManager: CryptoManagerPort,
-        private val loggingPort: LoggingPort,
         private val telemetry: Telemetry,
         private val clock: Clock,
-    ) : TelemetryCoroutineWorker(context, params, telemetry, loggingPort, clock) {
+    ) : TelemetryCoroutineWorker(context, params, telemetry, clock) {
         override val telemetryOperationName: String = OPERATION_NAME
         override val telemetryTag: String = TAG
         override val telemetryRetryFallbackMessage: String = "embedding_retry"
@@ -68,7 +67,7 @@ class EmbeddingRegenerationWorker
 
         override suspend fun runWork(recorder: WorkerFailureRecorder): WorkerRunResult {
             if (!cryptoManager.hasCachedKey()) {
-                loggingPort.info(TAG, "Deferring embedding indexing while vault is locked")
+                DebugLog.i(TAG, "Deferring embedding indexing while vault is locked")
                 runGuardedCleanup { coordinator.deferPending() }
                 return WorkerRunResult.success()
             }
@@ -101,7 +100,7 @@ class EmbeddingRegenerationWorker
             }
 
             SyncForegroundNotificationHelper.ensureChannel(applicationContext)
-            trySetSyncForeground(getForegroundInfo(), loggingPort, TAG)
+            trySetSyncForeground(getForegroundInfo(), TAG)
 
             while (!pending.isEmpty()) {
                 val batchResult = runPendingBatch(recorder, pending)
@@ -135,7 +134,7 @@ class EmbeddingRegenerationWorker
                     memoryIds = pending.memoryIds,
                     documentIds = pending.documentIds,
                     onDocumentParseFailed = { id, error ->
-                        loggingPort.error(TAG, "Failed to parse document JSON for re-embedding $id", error)
+                        DebugLog.e(TAG, "Failed to parse document JSON for re-embedding $id", error)
                     },
                     onProgress = { current, total, fraction ->
                         setProgress(
@@ -158,7 +157,7 @@ class EmbeddingRegenerationWorker
             } catch (c: CancellationException) {
                 throw c
             } catch (e: EmbeddingModelNotReadyException) {
-                loggingPort.info(TAG, "Deferring embedding indexing until embedding model is installed: ${e.message}")
+                DebugLog.i(TAG, "Deferring embedding indexing until embedding model is installed: ${e.message}")
                 WorkerRunResult.success()
             } catch (e: Exception) {
                 handleBatchFailure(e, recorder, pending)
@@ -188,7 +187,6 @@ class EmbeddingRegenerationWorker
                     text = text,
                     progressFraction = if (total > 0) fraction else null,
                 ),
-                loggingPort,
                 TAG,
             )
             return now
@@ -199,7 +197,7 @@ class EmbeddingRegenerationWorker
             recorder: WorkerFailureRecorder,
             pending: PendingWork,
         ): WorkerRunResult {
-            loggingPort.error(TAG, "Embedding regeneration failed", e)
+            DebugLog.e(TAG, "Embedding regeneration failed", e)
             val errorType = e.genericOperationErrorType()
             recorder.recordFailure(WorkerFailureContext.forAttempt(errorType, runAttemptCount, e))
             return if (runAttemptCount < MAX_RETRY_ATTEMPTS) {

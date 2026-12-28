@@ -21,7 +21,6 @@ import com.browntowndev.enclave.core.infrastructure.data.repository.message.Mess
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveRoomReadRepairApplier
 import com.browntowndev.enclave.core.infrastructure.data.sync.CloudSyncTrigger
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTransactionProvider
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import java.util.Date
@@ -90,7 +89,7 @@ private val scratchDatabase: EnclaveDatabase by lazy { createInMemoryEnclaveData
 internal fun createMessageRepositoryImpl(
     database: EnclaveDatabase,
     syncTrigger: CloudSyncTrigger = RecordingCloudSyncTrigger(),
-    healer: SensitivePersistenceSelfHealer = testSensitiveSelfHealer(FakeLocalDataEncryptionService(), FakeLoggingPort()),
+    healer: SensitivePersistenceSelfHealer = testSensitiveSelfHealer(FakeLocalDataEncryptionService()),
     readRepairApplier: SensitiveRoomReadRepairApplier = database.realReadRepairApplier(),
 ): MessageRepositoryImpl =
     createMessageRepositoryImpl(
@@ -112,7 +111,7 @@ internal fun createMessageRepositoryImpl(
     chatSummaryDao: ChatSummaryDao = scratchDatabase.chatSummaryDao(),
     embeddingDao: EmbeddingDao = scratchDatabase.embeddingDao(),
     transactionProvider: TransactionProviderPort = FakeTransactionProvider(),
-    healer: SensitivePersistenceSelfHealer = testSensitiveSelfHealer(FakeLocalDataEncryptionService(), FakeLoggingPort()),
+    healer: SensitivePersistenceSelfHealer = testSensitiveSelfHealer(FakeLocalDataEncryptionService()),
     readRepairApplier: SensitiveRoomReadRepairApplier = scratchDatabase.realReadRepairApplier(),
     messageFileDao: MessageFileDao = scratchDatabase.messageFileDao(),
 ): MessageRepositoryImpl {

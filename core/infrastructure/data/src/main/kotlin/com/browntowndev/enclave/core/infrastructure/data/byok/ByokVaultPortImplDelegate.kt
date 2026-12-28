@@ -2,7 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.data.byok
 import com.browntowndev.enclave.application.port.inference.BYOK_CREDENTIAL_ENROLL_FUNCTION
 import com.browntowndev.enclave.application.port.inference.ProvidedEndpointsPort
 import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredential
 import com.browntowndev.enclave.domain.model.config.apiProviderForByokVaultServerId
 import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
@@ -29,7 +29,6 @@ import kotlin.coroutines.resumeWithException
 internal class ByokVaultPortImplDelegate(
     private val tokenPort: ProvidedInferenceTokenPort,
     private val endpointPort: ProvidedEndpointsPort,
-    private val loggingPort: LoggingPort,
     private val okHttpClient: OkHttpClient,
 ) {
     suspend fun executeEnroll(
@@ -116,9 +115,9 @@ internal class ByokVaultPortImplDelegate(
         bodyText: String,
     ): ProvidedInferenceException {
         val (code, message) = parseErrorInfo(bodyText)
-        loggingPort.warning(ByokVaultPortImpl.TAG, "BYOK vault HTTP $status code=$code")
+        DebugLog.w(ByokVaultPortImpl.TAG, "BYOK vault HTTP $status code=$code")
         if (message.isNotBlank()) {
-            loggingPort.debug(ByokVaultPortImpl.TAG, "BYOK vault error: $message")
+            DebugLog.d(ByokVaultPortImpl.TAG, "BYOK vault error: $message")
         }
         return when {
             status == ByokVaultPortImpl.HTTP_UNAUTHORIZED || code == "unauthenticated" ->
@@ -163,7 +162,7 @@ internal class ByokVaultPortImplDelegate(
         try {
             Json.parseToJsonElement(text).jsonObject
         } catch (e: Exception) {
-            loggingPort.debug(ByokVaultPortImpl.TAG, "BYOK vault non-JSON response: ${e.message}")
+            DebugLog.d(ByokVaultPortImpl.TAG, "BYOK vault non-JSON response: ${e.message}")
             JsonObject(emptyMap())
         }
 }

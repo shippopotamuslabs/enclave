@@ -4,7 +4,6 @@ import com.browntowndev.enclave.application.qualifier.ApplicationScope
 import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureContext
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerOperationTelemetry
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.util.Clock
 import javax.inject.Inject
@@ -15,7 +14,7 @@ import kotlinx.coroutines.launch
 /**
  * Bundled EXPECTED-failure emission for non-worker sync layers (ENC-1183),
  * shared with the model-download orchestrator layer (ENC-1187): holds the
- * Telemetry facade, logger, clock, and application scope once so each branch
+ * Telemetry facade, clock, and application scope once so each branch
  * passes only its tag, operation name, error type, and bounded message.
  * Routes through [WorkerOperationTelemetry.emit] with the shared
  * expected-failure outcome shape (null latency/retry), so emission
@@ -30,7 +29,6 @@ class SyncExpectedFailureEmitter
     @Inject
     constructor(
         private val telemetry: Telemetry,
-        private val logger: LoggingPort,
         private val clock: Clock,
         @ApplicationScope private val scope: CoroutineScope,
     ) {
@@ -42,7 +40,6 @@ class SyncExpectedFailureEmitter
         ) {
             WorkerOperationTelemetry.emit(
                 telemetry = telemetry,
-                logger = logger,
                 tag = tag,
                 outcome =
                     WorkerOperationTelemetry.expectedFailureOutcome(

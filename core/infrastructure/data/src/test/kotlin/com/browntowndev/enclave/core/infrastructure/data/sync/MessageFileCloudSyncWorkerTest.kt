@@ -21,7 +21,6 @@ import com.browntowndev.enclave.core.infrastructure.data.local.MessageFileEntity
 import com.browntowndev.enclave.core.infrastructure.data.repository.FakeLocalDataEncryptionService
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.artifact.MimeType
 import com.browntowndev.enclave.domain.model.chat.ChatId
@@ -61,7 +60,6 @@ class MessageFileCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var context: Context
     private lateinit var database: EnclaveDatabase
     private val storage = mockk<FirebaseStorage>(relaxed = true)
-    private val loggingPort = FakeLoggingPort()
     private val telemetry = FakeTelemetry()
     private val cryptoManager = FakeCryptoManagerPort()
     private val userIdProvider: () -> String? = { "user123" }
@@ -85,9 +83,8 @@ class MessageFileCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
         syncTrigger =
             CloudSyncTrigger(
                 WorkManager.getInstance(context),
-                loggingPort,
                 FakeEntitlementPort(EntitlementState.Entitled()),
-                SyncExpectedFailureEmitter(telemetry, loggingPort, SystemClock(), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)),
+                SyncExpectedFailureEmitter(telemetry, SystemClock(), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)),
                 CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
                 userIdProvider = userIdProvider,
             )
@@ -271,11 +268,10 @@ class MessageFileCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
                 workerParameters,
                 SyncMessageFilesToCloudUseCase(
                     MessageFileCloudSyncAdapter(database.messageFileDao(), localEncryption),
-                    FirebaseCloudStorageAdapter(storage, loggingPort),
+                    FirebaseCloudStorageAdapter(storage),
                     cryptoManager,
                     userIdProvider,
                 ),
-                loggingPort,
                 userIdProvider,
                 syncTrigger,
                 telemetry,

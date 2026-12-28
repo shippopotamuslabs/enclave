@@ -5,7 +5,6 @@ import com.browntowndev.enclave.core.infrastructure.data.download.DownloadWorkKe
 import com.browntowndev.enclave.core.infrastructure.data.download.ObservedDownloadState
 import com.browntowndev.enclave.core.infrastructure.data.download.ObservedDownloadWork
 import com.browntowndev.enclave.core.infrastructure.data.download.WorkProgressParser
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.TestClock
 import com.browntowndev.enclave.domain.model.download.DownloadKey
 import com.browntowndev.enclave.domain.model.download.DownloadStatus

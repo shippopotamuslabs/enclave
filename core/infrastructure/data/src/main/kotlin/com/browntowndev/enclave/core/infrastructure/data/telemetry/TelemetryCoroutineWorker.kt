@@ -6,7 +6,6 @@ import androidx.work.Data
 import androidx.work.ListenableWorker
 import androidx.work.WorkerParameters
 import com.browntowndev.enclave.application.telemetry.Telemetry
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.util.Clock
 
@@ -106,7 +105,6 @@ abstract class TelemetryCoroutineWorker(
     context: Context,
     params: WorkerParameters,
     private val telemetry: Telemetry,
-    private val workerLogger: LoggingPort,
     private val workerClock: Clock,
 ) : CoroutineWorker(context, params) {
     protected abstract val telemetryOperationName: String
@@ -123,7 +121,6 @@ abstract class TelemetryCoroutineWorker(
         val runResult = runWork(recorder)
         WorkerOperationTelemetry.emitForResult(
             telemetry = telemetry,
-            logger = workerLogger,
             tag = telemetryTag,
             operationName = telemetryOperationName,
             resultKind = runResult.kind,

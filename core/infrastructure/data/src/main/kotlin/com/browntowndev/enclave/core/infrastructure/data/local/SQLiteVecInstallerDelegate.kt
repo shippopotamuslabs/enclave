@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.local
 import androidx.sqlite.db.SupportSQLiteDatabase
-import com.browntowndev.enclave.core.logging.LocalLoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import java.io.File
 import java.util.zip.ZipFile
 
@@ -18,7 +18,6 @@ internal class SQLiteVecInstallerDelegate(
         db: SupportSQLiteDatabase,
         embeddingTable: String,
         parentTable: String,
-        loggingPort: LocalLoggingPort,
     ) {
         try {
             if (!tableExists(db, embeddingTable) || !tableExists(db, parentTable)) {
@@ -28,7 +27,7 @@ internal class SQLiteVecInstallerDelegate(
                 "DELETE FROM $embeddingTable WHERE id NOT IN (SELECT id FROM $parentTable)",
             )
         } catch (e: Exception) {
-            loggingPort.warning(TAG, "Failed to prune orphaned rows from $embeddingTable", e)
+            DebugLog.w(TAG, "Failed to prune orphaned rows from $embeddingTable", e)
         }
     }
 

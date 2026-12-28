@@ -12,7 +12,6 @@ import com.browntowndev.enclave.application.port.sync.PendingLibraryBlobDownload
 import com.browntowndev.enclave.application.usecase.sync.DownloadLibraryBlobsFromCloudUseCase
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeLibraryBlobDownloadSyncPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.library.LibrarySourceKind
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
@@ -43,7 +42,6 @@ class MediaCloudDownloadWorkerTest {
     private lateinit var context: Context
     private val syncPort = FakeLibraryBlobDownloadSyncPort()
     private val storage = mockk<FirebaseStorage>(relaxed = true)
-    private val loggingPort = FakeLoggingPort()
     private val telemetry = FakeTelemetry()
     private val cryptoManager = FakeCryptoManagerPort()
     private val userIdProvider = { "user123" }
@@ -233,11 +231,10 @@ class MediaCloudDownloadWorkerTest {
                 workerParameters,
                 DownloadLibraryBlobsFromCloudUseCase(
                     syncPort,
-                    FirebaseCloudStorageAdapter(storage, loggingPort),
+                    FirebaseCloudStorageAdapter(storage),
                     cryptoManager,
                     userIdProvider,
                 ),
-                loggingPort,
                 userIdProvider,
                 telemetry,
                 SystemClock(),

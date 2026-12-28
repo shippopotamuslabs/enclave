@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.core.infrastructure.data.byok
 
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeProvidedEndpointsPort
 import com.browntowndev.enclave.core.testing.FakeProvidedInferenceTokenPort
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
@@ -44,7 +43,6 @@ class ByokVaultPortImplTest {
         return ByokVaultPortImpl(
             tokenPort = FakeProvidedInferenceTokenPort(),
             endpointPort = FakeProvidedEndpointsPort(),
-            loggingPort = FakeLoggingPort(),
             okHttpClient = OkHttpClient.Builder().addInterceptor(interceptor).build(),
         )
     }

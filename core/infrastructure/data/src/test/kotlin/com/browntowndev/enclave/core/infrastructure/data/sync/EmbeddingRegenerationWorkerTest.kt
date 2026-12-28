@@ -20,7 +20,6 @@ import com.browntowndev.enclave.core.infrastructure.data.repository.FakeLocalDat
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMemoriesPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
@@ -65,7 +64,6 @@ class EmbeddingRegenerationWorkerTest : InMemoryEnclaveDatabaseTest() {
     private val libraryItemDao = FakeLibraryItemDao()
     private val artifactBlockEmbeddingDao = FakeArtifactBlockEmbeddingDao()
     private val embeddingDao = FakeEmbeddingDao()
-    private val loggingPort = FakeLoggingPort()
     private val telemetry = FakeTelemetry()
 
     @BeforeEach
@@ -261,14 +259,13 @@ class EmbeddingRegenerationWorkerTest : InMemoryEnclaveDatabaseTest() {
                         artifactBlockEmbeddingDao,
                         embeddingDao,
                         messageRepository,
-                        SensitivePersistenceSelfHealer(FakeLocalDataEncryptionService(), loggingPort),
+                        SensitivePersistenceSelfHealer(FakeLocalDataEncryptionService()),
                     ),
                     messageRepository,
                     memoriesRepository,
                     embeddingEngine,
                 ),
                 cryptoManager,
-                loggingPort,
                 telemetry,
                 SystemClock(),
             )
@@ -298,14 +295,13 @@ class EmbeddingRegenerationWorkerTest : InMemoryEnclaveDatabaseTest() {
                         artifactBlockEmbeddingDao,
                         embeddingDao,
                         messageRepository,
-                        SensitivePersistenceSelfHealer(FakeLocalDataEncryptionService(), loggingPort),
+                        SensitivePersistenceSelfHealer(FakeLocalDataEncryptionService()),
                     ),
                     messageRepository,
                     memoriesRepository,
                     embeddingEngine,
                 ),
                 cryptoManager,
-                loggingPort,
                 telemetry,
                 SystemClock(),
             )

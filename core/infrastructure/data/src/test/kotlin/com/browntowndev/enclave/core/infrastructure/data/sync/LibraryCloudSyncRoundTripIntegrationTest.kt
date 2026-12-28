@@ -32,7 +32,6 @@ import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntit
 import com.browntowndev.enclave.core.testing.FakeCacCredentialPort
 import com.browntowndev.enclave.core.testing.FakeCloudStoragePort
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -70,11 +69,10 @@ class LibraryCloudSyncRoundTripIntegrationTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var context: Context
     private lateinit var database: EnclaveDatabase
     private val localEncryption = FakeLocalDataEncryptionService()
-    private val loggingPort = FakeLoggingPort()
     private val crypto = RealAesGcmCryptoManager()
     private val cloudStorage = FakeCloudStoragePort("bucket-rt")
     private val mediaStore by lazy { EncryptedMediaFileStore(crypto) }
-    private val healer by lazy { testSensitiveSelfHealer(localEncryption, loggingPort) }
+    private val healer by lazy { testSensitiveSelfHealer(localEncryption) }
 
     @BeforeEach
     fun setup() {

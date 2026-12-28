@@ -86,7 +86,6 @@ import com.browntowndev.enclave.core.infrastructure.data.sync.EmbeddingRegenerat
 import com.browntowndev.enclave.core.infrastructure.data.sync.SearchToolSettingsSyncQueue
 import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.util.SystemClock
 import com.google.firebase.firestore.FirebaseFirestore
@@ -240,9 +239,9 @@ internal fun createTestFirestoreDataSource(
     feedIntegrityRecovery: FirestoreSyncFeedIntegrityRecovery? = null,
     deleteAccountCallable: suspend () -> Unit = {},
 ): FirestoreDataSource {
-    val healer = sensitiveSelfHealer ?: SensitivePersistenceSelfHealer(localEncryption, FakeLoggingPort())
+    val healer = sensitiveSelfHealer ?: SensitivePersistenceSelfHealer(localEncryption)
     val emitter =
-        SyncExpectedFailureEmitter(FakeTelemetry(), FakeLoggingPort(), SystemClock(), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined))
+        SyncExpectedFailureEmitter(FakeTelemetry(), SystemClock(), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined))
     val resolvedSettingsRepository =
         settingsRepository
             ?: SettingsRepositoryImpl(
@@ -366,7 +365,7 @@ internal fun testFeedIntegrityRecovery(
 ): FirestoreSyncFeedIntegrityRecovery {
     val dummyFirestore = mockk<FirebaseFirestore>(relaxed = true)
     val localEncryption = LenientFakeLocalDataEncryptionService()
-    val healer = SensitivePersistenceSelfHealer(localEncryption, FakeLoggingPort())
+    val healer = SensitivePersistenceSelfHealer(localEncryption)
     val ctx =
         FirestoreSyncContext(
             firestore = dummyFirestore,
@@ -378,7 +377,6 @@ internal fun testFeedIntegrityRecovery(
             emitter =
                 SyncExpectedFailureEmitter(
                     FakeTelemetry(),
-                    FakeLoggingPort(),
                     SystemClock(),
                     CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
                 ),

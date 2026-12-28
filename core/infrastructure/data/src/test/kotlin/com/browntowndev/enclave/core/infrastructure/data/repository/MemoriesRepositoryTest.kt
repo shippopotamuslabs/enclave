@@ -6,7 +6,6 @@ import com.browntowndev.enclave.core.infrastructure.data.FakeEnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.local.MemoriesEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.MemoryEmbeddingMatch
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTransactionProvider
 import com.browntowndev.enclave.domain.model.memory.MemoryCategory
 import com.browntowndev.enclave.domain.model.memory.MemoryRetrievalPolicy
@@ -33,7 +32,7 @@ class MemoriesRepositoryTest {
     private lateinit var embeddingEngine: FakeEmbeddingEngine
     private lateinit var repository: MemoriesPort
     private lateinit var syncTrigger: RecordingCloudSyncTrigger
-    private val healer = testSensitiveSelfHealer(FakeLocalDataEncryptionService(), FakeLoggingPort())
+    private val healer = testSensitiveSelfHealer(FakeLocalDataEncryptionService())
 
     @BeforeEach
     fun setup() {

@@ -8,8 +8,6 @@ import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.workDataOf
 import com.browntowndev.enclave.application.telemetry.Telemetry
-import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
@@ -34,7 +32,6 @@ import org.robolectric.junit.jupiter.RobolectricExtension
 class TelemetryCoroutineWorkerTest {
     private lateinit var context: Context
     private val telemetry = FakeTelemetry()
-    private val loggingPort = FakeLoggingPort()
 
     private class SteppingClock(
         private var currentMs: Long = 1_000L,
@@ -51,10 +48,9 @@ class TelemetryCoroutineWorkerTest {
         context: Context,
         params: WorkerParameters,
         telemetry: Telemetry,
-        loggingPort: LoggingPort,
         clock: Clock,
         private val block: suspend (WorkerFailureRecorder) -> WorkerRunResult,
-    ) : TelemetryCoroutineWorker(context, params, telemetry, loggingPort, clock) {
+    ) : TelemetryCoroutineWorker(context, params, telemetry, clock) {
         override val telemetryOperationName: String = "test.worker"
         override val telemetryTag: String = "TestTelemetryWorker"
         override val telemetryRetryFallbackMessage: String = "test_worker_retry"
@@ -76,7 +72,6 @@ class TelemetryCoroutineWorkerTest {
                 context = appContext,
                 params = workerParameters,
                 telemetry = telemetry,
-                loggingPort = loggingPort,
                 clock = clock,
                 block = block,
             )

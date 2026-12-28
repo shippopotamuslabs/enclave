@@ -10,7 +10,7 @@ import androidx.work.WorkerParameters
 import androidx.work.impl.utils.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
 import androidx.work.workDataOf
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.withRecordingDebugLog
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
@@ -39,7 +39,6 @@ import org.robolectric.junit.jupiter.RobolectricExtension
 @Tag("slow")
 class SyncOrchestratorImplTest {
     private lateinit var workManager: WorkManager
-    private lateinit var loggingPort: FakeLoggingPort
     private lateinit var telemetry: FakeTelemetry
     private val workerFactory = SyncTestWorkerFactory()
     private var currentUid: String? = "user-1"
@@ -57,15 +56,13 @@ class SyncOrchestratorImplTest {
                 .build()
         WorkManagerTestInitHelper.initializeTestWorkManager(context, config)
         workManager = WorkManager.getInstance(context)
-        loggingPort = FakeLoggingPort()
         telemetry = FakeTelemetry()
         currentUid = "user-1"
         orchestrator =
             SyncOrchestratorImpl(
                 workManager,
                 { currentUid },
-                loggingPort,
-                SyncExpectedFailureEmitter(telemetry, loggingPort, SystemClock(), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)),
+                SyncExpectedFailureEmitter(telemetry, SystemClock(), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)),
             )
     }
 
@@ -77,32 +74,36 @@ class SyncOrchestratorImplTest {
     @Test
     fun `enqueueInitialSync logs warning and skips when user ID is blank`() =
         runTest {
-            currentUid = "   "
+            withRecordingDebugLog { logging ->
+                currentUid = "   "
 
-            orchestrator.enqueueInitialSync(uploadLocalFirst = false)
+                orchestrator.enqueueInitialSync(uploadLocalFirst = false)
 
-            assertTrue(workManager.getWorkInfosForUniqueWork(CloudSyncTrigger.WORK_INITIAL_SYNC).get().isEmpty())
-            assertEquals(1, loggingPort.warningCalls.size)
-            assertTrue(loggingPort.warningCalls.single().second.contains("signed-out or blank user ID"))
-            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
-            assertEquals(OPERATION_SYNC_ENQUEUE, outcome.operationName.value)
-            assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
-            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
-            assertEquals(OperationErrorType.AUTH_UNAUTHENTICATED, outcome.errorType)
+                assertTrue(workManager.getWorkInfosForUniqueWork(CloudSyncTrigger.WORK_INITIAL_SYNC).get().isEmpty())
+                assertEquals(1, logging.warningCalls.size)
+                assertTrue(logging.warningCalls.single().second.contains("signed-out or blank user ID"))
+                val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
+                assertEquals(OPERATION_SYNC_ENQUEUE, outcome.operationName.value)
+                assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
+                assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
+                assertEquals(OperationErrorType.AUTH_UNAUTHENTICATED, outcome.errorType)
+            }
         }
 
     @Test
     fun `enqueueInitialSync logs info when enqueuing and debug when matching active work exists`() =
         runTest {
-            orchestrator.enqueueInitialSync(uploadLocalFirst = false)
-            assertEquals(1, loggingPort.infoCalls.size)
-            assertTrue(loggingPort.infoCalls.single().second.contains("policy=REPLACE"))
+            withRecordingDebugLog { logging ->
+                orchestrator.enqueueInitialSync(uploadLocalFirst = false)
+                assertEquals(1, logging.infoCalls.size)
+                assertTrue(logging.infoCalls.single().second.contains("policy=REPLACE"))
 
-            orchestrator.enqueueInitialSync(uploadLocalFirst = false)
-            assertEquals(1, loggingPort.infoCalls.size)
-            assertEquals(1, loggingPort.debugCalls.size)
-            assertTrue(loggingPort.debugCalls.single().second.contains("matching active work"))
-            assertTrue(telemetry.emittedEvents.filterIsInstance<OperationOutcome>().isEmpty())
+                orchestrator.enqueueInitialSync(uploadLocalFirst = false)
+                assertEquals(1, logging.infoCalls.size)
+                assertEquals(1, logging.debugCalls.size)
+                assertTrue(logging.debugCalls.single().second.contains("matching active work"))
+                assertTrue(telemetry.emittedEvents.filterIsInstance<OperationOutcome>().isEmpty())
+            }
         }
 
     @Test

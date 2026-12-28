@@ -7,7 +7,7 @@ import com.browntowndev.enclave.core.infrastructure.data.local.MessageCommittedI
 import com.browntowndev.enclave.core.infrastructure.data.security.EncryptionLockedException
 import com.browntowndev.enclave.core.infrastructure.data.security.LocalDataEncryptionService
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceLockedException
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -26,7 +26,6 @@ class RoomCommittedInferencePromptStore
     constructor(
         private val dao: MessageCommittedInferencePromptDao,
         @param:ApplicationScope private val scope: CoroutineScope,
-        private val logger: LoggingPort,
         private val localEncryption: LocalDataEncryptionService = LocalDataEncryptionService.NoOp,
     ) : CommittedInferencePromptPort {
         private val cache = ConcurrentHashMap<MessageId, String>()
@@ -52,7 +51,7 @@ class RoomCommittedInferencePromptStore
                     throw e
                 } catch (e: Exception) {
                     cache.remove(userMessageId, content)
-                    logger.error(
+                    DebugLog.e(
                         "RoomCommittedInferencePromptStore",
                         "Failed to commit prompt for message: $userMessageId",
                         e,
@@ -82,7 +81,7 @@ class RoomCommittedInferencePromptStore
             } catch (locked: EncryptionLockedException) {
                 throwVaultLocked(locked)
             } catch (e: Exception) {
-                logger.error(
+                DebugLog.e(
                     "RoomCommittedInferencePromptStore",
                     "Failed to get prompt for message: $userMessageId",
                     e,
@@ -120,7 +119,7 @@ class RoomCommittedInferencePromptStore
             } catch (locked: EncryptionLockedException) {
                 throwVaultLocked(locked)
             } catch (e: Exception) {
-                logger.error(
+                DebugLog.e(
                     "RoomCommittedInferencePromptStore",
                     "Failed to get committed prompts for messages: $missing",
                     e,
@@ -137,7 +136,7 @@ class RoomCommittedInferencePromptStore
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    logger.error(
+                    DebugLog.e(
                         "RoomCommittedInferencePromptStore",
                         "Failed to clear prompt for message: $userMessageId",
                         e,

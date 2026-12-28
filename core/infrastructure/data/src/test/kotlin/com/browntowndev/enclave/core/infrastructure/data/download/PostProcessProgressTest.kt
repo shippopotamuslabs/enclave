@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.download
 
 import com.browntowndev.enclave.core.infrastructure.data.remote.download.FakeDownloadSessionState
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.TestClock
 import com.browntowndev.enclave.domain.model.download.DownloadKey
 import org.junit.jupiter.api.Assertions.assertEquals

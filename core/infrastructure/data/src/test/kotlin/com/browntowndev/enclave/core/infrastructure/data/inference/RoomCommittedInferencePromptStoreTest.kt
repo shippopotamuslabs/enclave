@@ -12,7 +12,6 @@ import com.browntowndev.enclave.core.infrastructure.data.security.EncryptingMess
 import com.browntowndev.enclave.core.infrastructure.data.security.PrefixLocalDataEncryptionService
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceLockedException
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.Role
@@ -41,7 +40,6 @@ import java.util.Date
 @Tag("slow")
 class RoomCommittedInferencePromptStoreTest {
     private lateinit var database: EnclaveDatabase
-    private val logger = FakeLoggingPort()
 
     @BeforeEach
     fun setup() {
@@ -107,7 +105,6 @@ class RoomCommittedInferencePromptStoreTest {
                 RoomCommittedInferencePromptStore(
                     dao = database.messageCommittedInferencePromptDao(),
                     scope = this,
-                    logger = logger,
                 )
 
             // When
@@ -143,7 +140,6 @@ class RoomCommittedInferencePromptStoreTest {
                 RoomCommittedInferencePromptStore(
                     dao = database.messageCommittedInferencePromptDao(),
                     scope = this,
-                    logger = logger,
                 )
 
             // When
@@ -167,7 +163,6 @@ class RoomCommittedInferencePromptStoreTest {
                 RoomCommittedInferencePromptStore(
                     dao = database.messageCommittedInferencePromptDao(),
                     scope = this,
-                    logger = logger,
                 )
             store.commit(messageId, "Stale prompt context")
             // Deterministically flush the fire-and-forget DB insert so the prompt is actually
@@ -205,7 +200,6 @@ class RoomCommittedInferencePromptStoreTest {
                 RoomCommittedInferencePromptStore(
                     dao = database.messageCommittedInferencePromptDao(),
                     scope = this,
-                    logger = logger,
                 )
 
             // When the message entity is deleted from the message table
@@ -225,7 +219,6 @@ class RoomCommittedInferencePromptStoreTest {
                 RoomCommittedInferencePromptStore(
                     dao = database.messageCommittedInferencePromptDao(),
                     scope = this,
-                    logger = logger,
                 )
 
             // When
@@ -249,7 +242,6 @@ class RoomCommittedInferencePromptStoreTest {
                 RoomCommittedInferencePromptStore(
                     dao = database.messageCommittedInferencePromptDao(),
                     scope = this,
-                    logger = logger,
                 )
 
             // When
@@ -331,7 +323,6 @@ class RoomCommittedInferencePromptStoreTest {
                 RoomCommittedInferencePromptStore(
                     dao = failing,
                     scope = this,
-                    logger = logger,
                     localEncryption = PrefixLocalDataEncryptionService(),
                 )
 
@@ -342,7 +333,7 @@ class RoomCommittedInferencePromptStoreTest {
         }
 
     private fun TestScope.encryptedStore(encryption: PrefixLocalDataEncryptionService): RoomCommittedInferencePromptStore {
-        val healer = SensitivePersistenceSelfHealer(encryption, logger)
+        val healer = SensitivePersistenceSelfHealer(encryption)
         val dao =
             EncryptingMessageCommittedInferencePromptDao(
                 delegate = database.messageCommittedInferencePromptDao(),
@@ -352,7 +343,6 @@ class RoomCommittedInferencePromptStoreTest {
         return RoomCommittedInferencePromptStore(
             dao = dao,
             scope = this,
-            logger = logger,
             localEncryption = encryption,
         )
     }
@@ -390,7 +380,6 @@ class RoomCommittedInferencePromptStoreTest {
                 RoomCommittedInferencePromptStore(
                     dao = countingDao,
                     scope = this,
-                    logger = logger,
                 )
 
             val result = store.getAll(ids)

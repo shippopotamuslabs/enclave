@@ -18,7 +18,6 @@ import com.browntowndev.enclave.core.infrastructure.data.download.DownloadWorkKe
 import com.browntowndev.enclave.core.infrastructure.data.download.ModelDownloadWorker
 import com.browntowndev.enclave.core.infrastructure.data.download.remote.DownloadHttpErrors
 import com.browntowndev.enclave.core.infrastructure.data.sync.realWorkerParameters
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.download.DownloadFileSpec
 import com.browntowndev.enclave.domain.model.download.DownloadedModelPath
@@ -114,7 +113,6 @@ class ModelDownloadWorkerTest {
     }
 
     private lateinit var context: Context
-    private lateinit var logger: FakeLoggingPort
     private lateinit var telemetry: FakeTelemetry
     private lateinit var notificationManager: DownloadNotificationManager
     private lateinit var progressTracker: DownloadProgressTracker
@@ -126,7 +124,6 @@ class ModelDownloadWorkerTest {
     fun setup() {
         context = ApplicationProvider.getApplicationContext()
         WorkManagerTestInitHelper.initializeTestWorkManager(context)
-        logger = FakeLoggingPort()
         telemetry = FakeTelemetry()
         notificationManager =
             DownloadNotificationManager(
@@ -199,7 +196,6 @@ class ModelDownloadWorkerTest {
         return ModelDownloadWorker(
             context = context,
             params = realWorkerParameters(inputData = inputData),
-            logger = logger,
             notificationManager = notificationManager,
             progressTracker = progressTracker,
             downloadModelFilesUseCase = DownloadModelFilesUseCase(fileDownloader, modelUrlProvider),
@@ -306,7 +302,6 @@ class ModelDownloadWorkerTest {
             ModelDownloadWorker(
                 context = appContext,
                 params = workerParameters,
-                logger = logger,
                 notificationManager = notificationManager,
                 progressTracker = progressTracker,
                 downloadModelFilesUseCase = DownloadModelFilesUseCase(fileDownloader, modelUrlProvider),

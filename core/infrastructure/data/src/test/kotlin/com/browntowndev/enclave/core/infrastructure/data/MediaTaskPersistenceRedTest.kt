@@ -18,7 +18,6 @@ import com.browntowndev.enclave.core.infrastructure.data.repository.testSensitiv
 import com.browntowndev.enclave.core.infrastructure.data.security.StaticSensitiveFieldCatalog
 import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
@@ -188,7 +187,6 @@ class MediaTaskPersistenceRedTest {
             emitter =
                 SyncExpectedFailureEmitter(
                     FakeTelemetry(),
-                    FakeLoggingPort(),
                     SystemClock(),
                     CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
                 ),

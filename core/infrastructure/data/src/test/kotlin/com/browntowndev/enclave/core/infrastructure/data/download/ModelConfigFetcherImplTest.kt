@@ -2,7 +2,6 @@ package com.browntowndev.enclave.core.infrastructure.data.download
 
 import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.application.port.download.ModelUrlProviderPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.config.CatalogAssetRequirement
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.RemoteModelAsset

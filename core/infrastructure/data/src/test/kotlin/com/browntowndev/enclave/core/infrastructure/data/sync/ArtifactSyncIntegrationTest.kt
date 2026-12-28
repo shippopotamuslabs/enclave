@@ -34,7 +34,6 @@ import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveRoomReadRepairApplier
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest
 import com.browntowndev.enclave.domain.model.artifact.MimeType
@@ -86,7 +85,6 @@ class ArtifactSyncIntegrationTest {
         object : TransactionProviderPort {
             override suspend fun <T> runInTransaction(block: suspend () -> T): T = block()
         }
-    private val loggingPort = FakeLoggingPort()
     private val telemetry = FakeTelemetry()
     private val cryptoManager = FakeCryptoManagerPort()
     private val userIdProvider: () -> String? = { "user123" }
@@ -147,7 +145,7 @@ class ArtifactSyncIntegrationTest {
         WorkManagerTestInitHelper.initializeTestWorkManager(context, config)
         val workManager = WorkManager.getInstance(context)
         database = createFrameworkInMemoryEnclaveDatabase(context)
-        syncTrigger = CloudSyncTrigger(workManager, loggingPort, FakeEntitlementPort(), SyncExpectedFailureEmitter(FakeTelemetry(), loggingPort, SystemClock(), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)), testScope)
+        syncTrigger = CloudSyncTrigger(workManager, FakeEntitlementPort(), SyncExpectedFailureEmitter(FakeTelemetry(), SystemClock(), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)), testScope)
         embeddingCoordinator = EmbeddingRegenerationCoordinator(workManager, testScope, InMemoryPreferencesDataStore())
 
         val apiKeyManager =
@@ -182,7 +180,7 @@ class ArtifactSyncIntegrationTest {
                 cleanupDao = database.cleanupDao(),
                 messageInferenceTelemetryDao = database.messageInferenceTelemetryDao(),
                 messageFileDao = database.messageFileDao(),
-                healer = testSensitiveSelfHealer(FakeLocalDataEncryptionService(), FakeLoggingPort()),
+                healer = testSensitiveSelfHealer(FakeLocalDataEncryptionService()),
                 readRepairApplier = readRepairApplier(),
                 activeChatTurnSnapshotPort = com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort(),
             )
@@ -439,11 +437,10 @@ class ArtifactSyncIntegrationTest {
                 workerParameters,
                 SyncMessageFilesToCloudUseCase(
                     MessageFileCloudSyncAdapter(database.messageFileDao(), FakeLocalDataEncryptionService()),
-                    FirebaseCloudStorageAdapter(storage, loggingPort),
+                    FirebaseCloudStorageAdapter(storage),
                     cryptoManager,
                     userIdProvider,
                 ),
-                loggingPort,
                 userIdProvider,
                 syncTrigger,
                 telemetry,

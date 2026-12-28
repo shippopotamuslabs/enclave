@@ -30,8 +30,6 @@ import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabaseMi
 import com.browntowndev.enclave.core.infrastructure.data.local.SQLiteVecInstaller
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveFieldCatalog
 import com.browntowndev.enclave.core.infrastructure.data.security.StaticSensitiveFieldCatalog
-import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
-import com.browntowndev.enclave.core.logging.LocalLoggingPort
 import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.SystemClock
 import com.google.firebase.auth.FirebaseAuth
@@ -63,10 +61,6 @@ object DataModule {
     @Suppress("SpreadOperator")
     fun provideEnclaveDatabase(
         @ApplicationContext context: Context,
-        // Internal (logcat) port, not the telemetry adapter: TelemetryImpl
-        // depends on this database's DAOs, and the telemetry LoggingPort adapter
-        // depends on Telemetry — the unqualified port would close a Dagger cycle.
-        @InternalTelemetryLogging loggingPort: LocalLoggingPort,
     ): EnclaveDatabase =
         Room
             .databaseBuilder(
@@ -93,7 +87,7 @@ object DataModule {
                         SQLiteVecInstaller.createEmbeddingTable(db)
                         SQLiteVecInstaller.createMemoryEmbeddingTable(db)
                         SQLiteVecInstaller.createArtifactBlockEmbeddingTable(db)
-                        SQLiteVecInstaller.pruneOrphanedEmbeddings(db, loggingPort)
+                        SQLiteVecInstaller.pruneOrphanedEmbeddings(db)
                     }
                 },
             ).build()

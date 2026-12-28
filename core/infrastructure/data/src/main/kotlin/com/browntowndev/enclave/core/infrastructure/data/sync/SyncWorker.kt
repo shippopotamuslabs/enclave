@@ -9,7 +9,7 @@ import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetryCoro
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureContext
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureRecorder
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerRunResult
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.util.Clock
 import dagger.assisted.Assisted
@@ -32,11 +32,10 @@ class SyncWorker
         @Assisted context: Context,
         @Assisted params: WorkerParameters,
         private val syncPendingChangesUseCase: SyncPendingChangesUseCase,
-        private val loggingPort: LoggingPort,
         private val userIdProvider: () -> String?,
         private val telemetry: Telemetry,
         private val clock: Clock,
-    ) : TelemetryCoroutineWorker(context, params, telemetry, loggingPort, clock) {
+    ) : TelemetryCoroutineWorker(context, params, telemetry, clock) {
         override val telemetryOperationName: String = OPERATION_NAME
         override val telemetryTag: String = TAG
 
@@ -54,7 +53,6 @@ class SyncWorker
                 verifySyncOriginUid(
                     originUid = inputData.getString(CloudSyncTrigger.KEY_ORIGIN_UID),
                     currentUid = userIdProvider(),
-                    loggingPort = loggingPort,
                     tag = TAG,
                 )
             if (originUid == null) {
@@ -64,11 +62,11 @@ class SyncWorker
 
             return when (val outcome = syncPendingChangesUseCase()) {
                 SyncPendingChangesUseCase.Outcome.Success -> {
-                    loggingPort.debug(TAG, "Sync completed successfully")
+                    DebugLog.d(TAG, "Sync completed successfully")
                     WorkerRunResult.success()
                 }
                 is SyncPendingChangesUseCase.Outcome.Failed -> {
-                    loggingPort.warning(TAG, "Sync failed: ${outcome.cause?.message}")
+                    DebugLog.w(TAG, "Sync failed: ${outcome.cause?.message}")
                     val errorType = outcome.cause.syncOperationErrorType()
                     recorder.recordFailure(WorkerFailureContext.forAttempt(errorType, runAttemptCount, outcome.cause))
                     if (outcome.cause.isPermissionDenied()) WorkerRunResult.failure() else WorkerRunResult.retry()

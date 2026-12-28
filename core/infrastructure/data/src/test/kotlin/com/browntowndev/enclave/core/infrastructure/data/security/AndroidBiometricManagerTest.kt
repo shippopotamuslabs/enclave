@@ -3,7 +3,7 @@ package com.browntowndev.enclave.core.infrastructure.data.security
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.application.port.security.BiometricCipherHandle
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.withRecordingDebugLog
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -22,7 +22,6 @@ import javax.crypto.spec.SecretKeySpec
 @Tag("slow")
 class AndroidBiometricManagerTest {
     private lateinit var context: Context
-    private lateinit var loggingPort: FakeLoggingPort
     private lateinit var subject: AndroidBiometricManager
 
     @BeforeEach
@@ -33,8 +32,7 @@ class AndroidBiometricManagerTest {
             .edit()
             .clear()
             .commit()
-        loggingPort = FakeLoggingPort()
-        subject = AndroidBiometricManager(context, loggingPort)
+        subject = AndroidBiometricManager(context)
     }
 
     @Test
@@ -81,29 +79,31 @@ class AndroidBiometricManagerTest {
     @Test
     fun storeSecureBytesWithCipher_logsDoNotContainPlaintextSecret(): Unit =
         runTest {
-            val secret = "super-secret-payload-987654"
-            // Real AES-GCM cipher (Robolectric runs the JVM JCE providers):
-            // doFinal encrypts for real and iv is a real generated 12-byte IV.
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(ByteArray(16) { 3 }, "AES"))
+            withRecordingDebugLog { logging ->
+                val secret = "super-secret-payload-987654"
+                // Real AES-GCM cipher (Robolectric runs the JVM JCE providers):
+                // doFinal encrypts for real and iv is a real generated 12-byte IV.
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(ByteArray(16) { 3 }, "AES"))
 
-            val result =
-                subject.storeSecureBytesWithCipher(
-                    "test_store_key",
-                    secret.toByteArray(Charsets.UTF_8),
-                    BiometricCipherHandle(cipher),
-                )
+                val result =
+                    subject.storeSecureBytesWithCipher(
+                        "test_store_key",
+                        secret.toByteArray(Charsets.UTF_8),
+                        BiometricCipherHandle(cipher),
+                    )
 
-            assertTrue(result.isSuccess)
-            // The encrypted payload and IV were persisted under the key.
-            val prefs = context.getSharedPreferences("biometric_prefs", Context.MODE_PRIVATE)
-            assertNotNull(prefs.getString("test_store_key_data", null))
-            assertNotNull(prefs.getString("test_store_key_iv", null))
-            // No recorded log message at any level contains the plaintext secret.
-            assertTrue(loggingPort.debugCalls.isNotEmpty())
-            assertTrue(loggingPort.debugCalls.all { (_, message) -> !message.contains(secret) })
-            assertTrue(loggingPort.infoCalls.isNotEmpty())
-            assertTrue(loggingPort.infoCalls.all { (_, message) -> !message.contains(secret) })
+                assertTrue(result.isSuccess)
+                // The encrypted payload and IV were persisted under the key.
+                val prefs = context.getSharedPreferences("biometric_prefs", Context.MODE_PRIVATE)
+                assertNotNull(prefs.getString("test_store_key_data", null))
+                assertNotNull(prefs.getString("test_store_key_iv", null))
+                // No recorded log message at any level contains the plaintext secret.
+                assertTrue(logging.debugCalls.isNotEmpty())
+                assertTrue(logging.debugCalls.all { (_, message) -> !message.contains(secret) })
+                assertTrue(logging.infoCalls.isNotEmpty())
+                assertTrue(logging.infoCalls.all { (_, message) -> !message.contains(secret) })
+            }
         }
 
     // Characterization (ENC-1025): a blob written by an encrypt cipher decrypts

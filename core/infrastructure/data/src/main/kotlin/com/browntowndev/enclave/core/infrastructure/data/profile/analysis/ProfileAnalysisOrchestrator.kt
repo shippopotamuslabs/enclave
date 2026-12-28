@@ -10,7 +10,7 @@ import com.browntowndev.enclave.core.infrastructure.data.local.ProfileCorpusDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileCorpusMessageEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileFindingsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileFindingsEntity
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
@@ -33,7 +33,6 @@ class ProfileAnalysisOrchestrator
         private val findingsDao: ProfileFindingsDao,
         private val runDao: ProfileAnalysisRunDao,
         private val memoriesRepository: MemoriesPort,
-        private val loggingPort: LoggingPort,
     ) : ProfileAnalysisRunnerPort {
         private val analysisTools = ProfileAnalysisTools.ALL_PROFILE_TOOLS
 
@@ -44,7 +43,7 @@ class ProfileAnalysisOrchestrator
         ) {
             val existing = runDao.getByRunId(corpusRunId)
             if (existing?.status == STATUS_COMPLETE) {
-                loggingPort.info(TAG, "[$corpusRunId] already complete — skipping")
+                DebugLog.i(TAG, "[$corpusRunId] already complete — skipping")
                 return
             }
 
@@ -52,11 +51,11 @@ class ProfileAnalysisOrchestrator
             val toolExecutor = toolExecutorFactory.create(corpusRunId)
             val totalPasses = ProfileAnalysisPrompts.ALL.size
 
-            loggingPort.info(TAG, "[$corpusRunId] starting from pass ${startFromPass + 1} of $totalPasses")
+            DebugLog.i(TAG, "[$corpusRunId] starting from pass ${startFromPass + 1} of $totalPasses")
 
             for (passIndex in startFromPass until totalPasses) {
                 val passName = PASS_NAMES.getOrElse(passIndex) { "PASS_${passIndex + 1}" }
-                loggingPort.info(TAG, "[$corpusRunId] beginning $passName (${passIndex + 1}/$totalPasses)")
+                DebugLog.i(TAG, "[$corpusRunId] beginning $passName (${passIndex + 1}/$totalPasses)")
                 onProgress(passIndex + 1, totalPasses)
 
                 runDao.upsert(
@@ -79,13 +78,13 @@ class ProfileAnalysisOrchestrator
                     )
                 }
 
-                loggingPort.info(TAG, "[$corpusRunId] completed $passName")
+                DebugLog.i(TAG, "[$corpusRunId] completed $passName")
             }
 
             onProgress(totalPasses, totalPasses)
 
             val syntheses = findingsDao.getByCategory(corpusRunId, SYNTHESIS_CATEGORY)
-            loggingPort.info(TAG, "[$corpusRunId] all passes done — SYNTHESIS findings: ${syntheses.size}")
+            DebugLog.i(TAG, "[$corpusRunId] all passes done — SYNTHESIS findings: ${syntheses.size}")
 
             saveProfileToMemory(corpusRunId, syntheses)
 
@@ -116,7 +115,7 @@ class ProfileAnalysisOrchestrator
             toolExecutor: ProfileAnalysisToolExecutor,
         ) {
             val conversations = corpusDao.getSelectedConversations(corpusRunId)
-            loggingPort.info(TAG, "[$corpusRunId] EXTRACTION: ${conversations.size} conversations")
+            DebugLog.i(TAG, "[$corpusRunId] EXTRACTION: ${conversations.size} conversations")
 
             if (conversations.isEmpty()) return
 
@@ -132,23 +131,23 @@ class ProfileAnalysisOrchestrator
                     val text = buildConversationText(messages)
                     if (text.isBlank()) null else ConvWithText(conv, text)
                 }
-            loggingPort.info(TAG, "[$corpusRunId] EXTRACTION: ${withText.size} non-empty conversations after text build")
+            DebugLog.i(TAG, "[$corpusRunId] EXTRACTION: ${withText.size} non-empty conversations after text build")
 
             val contextWindow = inferencePort.getContextWindowTokens(configId)
             val batchBudget = (contextWindow * EXTRACTION_INPUT_RATIO).toInt()
-            loggingPort.info(TAG, "[$corpusRunId] EXTRACTION: contextWindow=$contextWindow batchBudget=$batchBudget tokens")
+            DebugLog.i(TAG, "[$corpusRunId] EXTRACTION: contextWindow=$contextWindow batchBudget=$batchBudget tokens")
 
             val batches =
                 ProfileCorpusBatcher.pack(withText, batchBudget) { item ->
                     JTokkitTokenCounter.countTokens(item.text)
                 }
-            loggingPort.info(TAG, "[$corpusRunId] EXTRACTION: ${batches.size} batches")
+            DebugLog.i(TAG, "[$corpusRunId] EXTRACTION: ${batches.size} batches")
 
             val extractionTools = listOf(ProfileAnalysisTools.RECORD_FINDING)
 
             for ((batchIndex, batch) in batches.withIndex()) {
                 val batchPassName = "EXTRACTION[batch ${batchIndex + 1}/${batches.size}]"
-                loggingPort.debug(TAG, "[$corpusRunId] $batchPassName — ${batch.size} conversations")
+                DebugLog.d(TAG, "[$corpusRunId] $batchPassName — ${batch.size} conversations")
 
                 val userContent =
                     buildString {
@@ -175,7 +174,6 @@ class ProfileAnalysisOrchestrator
                         systemPrompt = ProfileAnalysisPrompts.EXTRACTION_BATCH,
                         tools = extractionTools,
                         toolExecutor = toolExecutor,
-                        loggingPort = loggingPort,
                         passName = batchPassName,
                         requireRecordFinding = false,
                     )
@@ -220,7 +218,6 @@ class ProfileAnalysisOrchestrator
                     systemPrompt = systemPrompt,
                     tools = analysisTools,
                     toolExecutor = toolExecutor,
-                    loggingPort = loggingPort,
                     passName = passName,
                 )
             loop.run(messages)
@@ -232,7 +229,7 @@ class ProfileAnalysisOrchestrator
         ) {
             val profileContent = syntheses.lastOrNull()?.content
             if (profileContent == null) {
-                loggingPort.warning(TAG, "[$corpusRunId] no SYNTHESIS finding — profile will not be saved to memory")
+                DebugLog.w(TAG, "[$corpusRunId] no SYNTHESIS finding — profile will not be saved to memory")
                 return
             }
 
@@ -245,7 +242,7 @@ class ProfileAnalysisOrchestrator
             } else {
                 memoriesRepository.insertMemory(MemoryCategory.PSYCH_PROFILE, profileContent)
             }
-            loggingPort.info(TAG, "[$corpusRunId] profile saved to memory (${profileContent.length} chars)")
+            DebugLog.i(TAG, "[$corpusRunId] profile saved to memory (${profileContent.length} chars)")
         }
 
         companion object {

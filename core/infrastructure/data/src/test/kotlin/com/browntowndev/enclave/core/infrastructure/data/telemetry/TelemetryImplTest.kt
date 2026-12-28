@@ -8,7 +8,7 @@ import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.Teleme
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.decode
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.toEntity
 import com.browntowndev.enclave.core.testing.FakeAutomaticErrorTrackingGate
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.withRecordingDebugLog
 import com.browntowndev.enclave.core.testing.FakeTelemetryCorrelationProvider
 import com.browntowndev.enclave.core.testing.FakeTelemetryUploadSchedulerPort
 import com.browntowndev.enclave.domain.model.telemetry.CorrelationId
@@ -50,14 +50,12 @@ class TelemetryImplTest {
 
     private fun telemetry(
         dao: FakeTelemetryEventDao = FakeTelemetryEventDao(),
-        loggingPort: FakeLoggingPort = FakeLoggingPort(),
         errorTrackingEnabled: Boolean = true,
         correlationProvider: TelemetryCorrelationProviderPort = FakeTelemetryCorrelationProvider(correlation),
         scheduler: TelemetryUploadSchedulerPort? = null,
     ): TelemetryImpl =
         TelemetryImpl(
             dao = dao,
-            loggingPort = loggingPort,
             errorTrackingGate = FakeAutomaticErrorTrackingGate(enabled = errorTrackingEnabled),
             correlationProvider = correlationProvider,
             telemetryUploadScheduler = scheduler,
@@ -147,15 +145,16 @@ class TelemetryImplTest {
     @Test
     fun `consent on persists cleanly when upload scheduler is null`() =
         runTest {
-            val dao = FakeTelemetryEventDao()
-            val loggingPort = FakeLoggingPort()
-            val subject = telemetry(dao = dao, loggingPort = loggingPort, scheduler = null)
-            val inference = sampleInferenceOutcome()
+            withRecordingDebugLog { logging ->
+                val dao = FakeTelemetryEventDao()
+                val subject = telemetry(dao = dao, scheduler = null)
+                val inference = sampleInferenceOutcome()
 
-            subject.emit(inference)
+                subject.emit(inference)
 
-            assertEquals(listOf(inference.toEntity().copy(createdAt = 0L)), dao.insertedEvents.map { it.copy(createdAt = 0L) })
-            assertTrue(loggingPort.warningCalls.isEmpty())
+                assertEquals(listOf(inference.toEntity().copy(createdAt = 0L)), dao.insertedEvents.map { it.copy(createdAt = 0L) })
+                assertTrue(logging.warningCalls.isEmpty())
+            }
         }
 
     @Test
@@ -242,18 +241,19 @@ class TelemetryImplTest {
     @Test
     fun `insert failure logs scrubbed warning and never throws`() =
         runTest {
-            val dao = FakeTelemetryEventDao().apply { insertFailure = RuntimeException("Disk full for user@example.com") }
-            val loggingPort = FakeLoggingPort()
-            val scheduler = FakeTelemetryUploadSchedulerPort()
-            val subject = telemetry(dao = dao, loggingPort = loggingPort, scheduler = scheduler)
+            withRecordingDebugLog { logging ->
+                val dao = FakeTelemetryEventDao().apply { insertFailure = RuntimeException("Disk full for user@example.com") }
+                val scheduler = FakeTelemetryUploadSchedulerPort()
+                val subject = telemetry(dao = dao, scheduler = scheduler)
 
-            subject.emit(sampleInferenceOutcome())
+                subject.emit(sampleInferenceOutcome())
 
-            assertEquals(0, scheduler.triggerImmediateUploadCallCount)
-            val warning = loggingPort.warningCalls.single()
-            assertEquals("TelemetryImpl", warning.first)
-            assertTrue(warning.second.contains(TelemetryPiiScrubber.REDACTED_EMAIL))
-            assertFalse(warning.second.contains("user@example.com"))
+                assertEquals(0, scheduler.triggerImmediateUploadCallCount)
+                val warning = logging.warningCalls.single()
+                assertEquals("TelemetryImpl", warning.first)
+                assertTrue(warning.second.contains(TelemetryPiiScrubber.REDACTED_EMAIL))
+                assertFalse(warning.second.contains("user@example.com"))
+            }
         }
 
     @Test

@@ -21,7 +21,6 @@ import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeLocalEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
 import com.browntowndev.enclave.core.testing.FakeQnnPackInstaller
 import com.browntowndev.enclave.core.testing.FakeSnapdragonTier
@@ -164,7 +163,6 @@ class DownloadFinalizeWorkerTest {
     private lateinit var fakeUtilityModelRepository: FakeUtilityModelPort
     private lateinit var embeddingCoordinator: EmbeddingRegenerationCoordinator
     private lateinit var coordinatorScope: TestScope
-    private lateinit var loggingPort: FakeLoggingPort
     private lateinit var telemetry: FakeTelemetry
     private lateinit var qnnPackInstaller: FakeQnnPackInstaller
 
@@ -189,7 +187,6 @@ class DownloadFinalizeWorkerTest {
             }
         localModelRepository = FakeLocalModelPort()
         modelConfigFetcher = FakeModelConfigFetcher()
-        loggingPort = FakeLoggingPort()
         telemetry = FakeTelemetry()
         defaultModelRepository = FakeDefaultModelPort()
         syncLocalModelRegistryUseCase =
@@ -252,7 +249,6 @@ class DownloadFinalizeWorkerTest {
                         context,
                         context.getSystemService(NotificationManager::class.java),
                     ),
-                logger = loggingPort,
                 telemetry = telemetry,
                 clock = SystemClock(),
             )
@@ -1766,7 +1762,6 @@ class DownloadFinalizeWorkerTest {
                             context,
                             context.getSystemService(NotificationManager::class.java),
                         ),
-                    logger = loggingPort,
                     telemetry = telemetry,
                     clock = SystemClock(),
                 )

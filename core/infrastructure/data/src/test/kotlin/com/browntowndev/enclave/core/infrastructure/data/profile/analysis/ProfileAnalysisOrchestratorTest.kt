@@ -8,7 +8,6 @@ import com.browntowndev.enclave.core.infrastructure.data.local.ProfileAnalysisRu
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileCorpusConversationEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileCorpusMessageEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileFindingsEntity
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMemoriesPort
 import com.browntowndev.enclave.core.testing.FakeProfileAnalysisInferencePort
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
@@ -31,7 +30,6 @@ class ProfileAnalysisOrchestratorTest {
     private val toolExecutorFactory = ProfileAnalysisToolExecutorFactory(corpusDao, findingsDao)
     private val runDao = FakeProfileAnalysisRunDao()
     private val memoriesRepository = FakeMemoriesPort()
-    private val loggingPort = FakeLoggingPort()
     private lateinit var orchestrator: ProfileAnalysisOrchestrator
 
     private val runId = "run-001"
@@ -107,7 +105,6 @@ class ProfileAnalysisOrchestratorTest {
                 findingsDao = findingsDao,
                 runDao = runDao,
                 memoriesRepository = memoriesRepository,
-                loggingPort = loggingPort,
             )
         corpusDao.selectedConversationsResult = listOf(testConversation)
         corpusDao.messagesForConversation[testConvId] = testMessages

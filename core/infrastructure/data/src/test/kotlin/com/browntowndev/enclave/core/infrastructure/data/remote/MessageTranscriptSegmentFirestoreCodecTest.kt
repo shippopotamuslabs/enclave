@@ -10,7 +10,6 @@ import com.browntowndev.enclave.core.infrastructure.data.mapper.message.toEntity
 import com.browntowndev.enclave.core.infrastructure.data.security.PrefixLocalDataEncryptionService
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
 import com.browntowndev.enclave.domain.model.chat.ToolCallRecord
@@ -80,7 +79,7 @@ class MessageTranscriptSegmentFirestoreCodecTest {
     @Test
     @DisplayName("round trip preserves encrypted tool calls segment with all terminal statuses")
     fun roundTripToolCallsSegmentEncrypted() {
-        val healer = SensitivePersistenceSelfHealer(PrefixLocalDataEncryptionService(), FakeLoggingPort())
+        val healer = SensitivePersistenceSelfHealer(PrefixLocalDataEncryptionService())
         val segment =
             MessageTranscriptSegment.ToolCalls(
                 ordinal = 1,

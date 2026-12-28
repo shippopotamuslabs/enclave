@@ -8,7 +8,7 @@ import androidx.work.WorkManager
 import androidx.work.workDataOf
 import com.browntowndev.enclave.application.port.repository.EntitlementPort
 import com.browntowndev.enclave.application.qualifier.ApplicationScope
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import kotlinx.coroutines.CoroutineScope
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -18,7 +18,6 @@ open class CloudSyncTrigger
     @Inject
     constructor(
         private val workManager: WorkManager,
-        private val loggingPort: LoggingPort,
         private val entitlementPort: EntitlementPort,
         private val emitter: SyncExpectedFailureEmitter,
         @ApplicationScope private val scope: CoroutineScope,
@@ -27,7 +26,6 @@ open class CloudSyncTrigger
         private val delegate =
             CloudSyncTriggerDelegate(
                 workManager = workManager,
-                loggingPort = loggingPort,
                 entitlementPort = entitlementPort,
                 userIdProvider = userIdProvider,
                 emitter = emitter,
@@ -56,7 +54,7 @@ open class CloudSyncTrigger
         open fun triggerMetadata() {
             if (delegate.isSubscriptionBlocked(WORK_SYNC)) return
             val originUid = delegate.requireOriginUid(WORK_SYNC) ?: return
-            loggingPort.debug(TAG, "Enqueuing $WORK_SYNC (APPEND_OR_REPLACE)")
+            DebugLog.d(TAG, "Enqueuing $WORK_SYNC (APPEND_OR_REPLACE)")
             workManager.enqueueUniqueWork(
                 WORK_SYNC,
                 ExistingWorkPolicy.APPEND_OR_REPLACE,
@@ -74,7 +72,7 @@ open class CloudSyncTrigger
         open fun triggerMedia() {
             if (delegate.isSubscriptionBlocked(WORK_MEDIA_SYNC)) return
             val originUid = delegate.requireOriginUid(WORK_MEDIA_SYNC) ?: return
-            loggingPort.debug(TAG, "Enqueuing $WORK_MEDIA_SYNC (REPLACE)")
+            DebugLog.d(TAG, "Enqueuing $WORK_MEDIA_SYNC (REPLACE)")
             workManager.enqueueUniqueWork(
                 WORK_MEDIA_SYNC,
                 ExistingWorkPolicy.REPLACE,
@@ -92,7 +90,7 @@ open class CloudSyncTrigger
         open fun triggerMediaDownload() {
             if (delegate.isSubscriptionBlocked(WORK_MEDIA_DOWNLOAD)) return
             val originUid = delegate.requireOriginUid(WORK_MEDIA_DOWNLOAD) ?: return
-            loggingPort.debug(TAG, "Enqueuing $WORK_MEDIA_DOWNLOAD (KEEP)")
+            DebugLog.d(TAG, "Enqueuing $WORK_MEDIA_DOWNLOAD (KEEP)")
             workManager.enqueueUniqueWork(
                 WORK_MEDIA_DOWNLOAD,
                 ExistingWorkPolicy.KEEP,
@@ -110,7 +108,7 @@ open class CloudSyncTrigger
         open fun triggerFiles() {
             if (delegate.isSubscriptionBlocked(WORK_FILE_SYNC)) return
             val originUid = delegate.requireOriginUid(WORK_FILE_SYNC) ?: return
-            loggingPort.debug(TAG, "Enqueuing $WORK_FILE_SYNC (REPLACE)")
+            DebugLog.d(TAG, "Enqueuing $WORK_FILE_SYNC (REPLACE)")
             workManager.enqueueUniqueWork(
                 WORK_FILE_SYNC,
                 ExistingWorkPolicy.REPLACE,
@@ -126,7 +124,7 @@ open class CloudSyncTrigger
         }
 
         open fun cancelAllSyncWork() {
-            loggingPort.debug(TAG, "Cancelling all sync WorkManager jobs")
+            DebugLog.d(TAG, "Cancelling all sync WorkManager jobs")
             listOf(
                 WORK_SYNC,
                 WORK_MEDIA_SYNC,
@@ -165,13 +163,12 @@ internal const val ORIGIN_UID_MISMATCH_REASON = "origin_uid_mismatch"
 internal fun verifySyncOriginUid(
     originUid: String?,
     currentUid: String?,
-    loggingPort: LoggingPort,
     tag: String,
 ): String? {
     val expected = originUid?.takeIf { it.isNotBlank() }
     val actual = currentUid?.takeIf { it.isNotBlank() }
     if (actual == null || expected == null || expected != actual) {
-        loggingPort.warning(
+        DebugLog.w(
             tag,
             "Aborting sync worker: origin UID missing or mismatched with current signed-in user",
         )

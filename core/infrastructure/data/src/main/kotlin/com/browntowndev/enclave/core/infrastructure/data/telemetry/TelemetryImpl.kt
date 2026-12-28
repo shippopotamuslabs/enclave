@@ -7,8 +7,7 @@ import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.core.infrastructure.data.local.TelemetryEventDao
 import com.browntowndev.enclave.core.infrastructure.data.local.TelemetryEventEntity
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.toEntity
-import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
-import com.browntowndev.enclave.core.logging.LocalLoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
@@ -36,7 +35,6 @@ class TelemetryImpl
     @Inject
     constructor(
         private val dao: TelemetryEventDao,
-        @param:InternalTelemetryLogging private val loggingPort: LocalLoggingPort,
         private val errorTrackingGate: AutomaticErrorTrackingGatePort,
         private val correlationProvider: TelemetryCorrelationProviderPort,
         private val telemetryUploadScheduler: TelemetryUploadSchedulerPort? = null,
@@ -88,7 +86,7 @@ class TelemetryImpl
                 }
                 telemetryUploadScheduler?.triggerImmediateUpload()
             }.onFailure { error ->
-                loggingPort.warning(
+                DebugLog.w(
                     TAG,
                     "Failed to persist telemetry event: ${TelemetryPiiScrubber.scrub(error.message).orEmpty()}",
                 )

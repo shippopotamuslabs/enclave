@@ -2,14 +2,18 @@ package com.browntowndev.enclave.core.infrastructure.data.telemetry
 
 import androidx.work.ListenableWorker
 import androidx.work.workDataOf
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
+import com.browntowndev.enclave.core.support.debuglog.DebugLogSink
+import com.browntowndev.enclave.core.support.debuglog.DebugLogTestApi
 import com.browntowndev.enclave.core.testing.FakeTelemetry
+import com.browntowndev.enclave.core.testing.withRecordingDebugLog
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
@@ -19,37 +23,38 @@ import org.robolectric.junit.jupiter.RobolectricExtension
 @ExtendWith(RobolectricExtension::class)
 @Tag("slow")
 @DisplayName("WorkerOperationTelemetry")
+@OptIn(DebugLogTestApi::class)
 class WorkerOperationTelemetryTest {
     private val telemetry = FakeTelemetry()
-    private val loggingPort = StubLoggingPort()
 
-    /** LoggingPort stub with injectable secondary logging failures. */
-    private class StubLoggingPort(
+    /** DebugLog sink with injectable secondary logging failures. */
+    private class ThrowingSink(
         var warningFailure: Throwable? = null,
         var errorFailure: Throwable? = null,
-    ) : LoggingPort {
+    ) : DebugLogSink {
         val errorCalls = mutableListOf<Triple<String, String, Throwable?>>()
         val warningMessages = mutableListOf<String>()
 
-        override fun debug(
+        override fun d(
             tag: String,
             message: String,
         ) = Unit
 
-        override fun info(
+        override fun i(
             tag: String,
             message: String,
         ) = Unit
 
-        override fun warning(
+        override fun w(
             tag: String,
             message: String,
+            throwable: Throwable?,
         ) {
             warningFailure?.let { throw it }
             warningMessages += message
         }
 
-        override fun error(
+        override fun e(
             tag: String,
             message: String,
             throwable: Throwable?,
@@ -59,14 +64,24 @@ class WorkerOperationTelemetryTest {
         }
     }
 
+    private suspend fun <T> withSink(
+        sink: DebugLogSink,
+        block: suspend () -> T,
+    ): T {
+        val previous = DebugLog.setSinkForTesting(sink)
+        return try {
+            block()
+        } finally {
+            DebugLog.setSinkForTesting(previous)
+        }
+    }
+
     private suspend fun emit(
         resultKind: WorkerResultKind,
         pendingFailure: WorkerFailureContext? = null,
-        logger: StubLoggingPort = loggingPort,
     ) {
         WorkerOperationTelemetry.emitForResult(
             telemetry = telemetry,
-            logger = logger,
             tag = "TestWorker",
             operationName = "test.operation",
             resultKind = resultKind,
@@ -134,32 +149,39 @@ class WorkerOperationTelemetryTest {
     @Test
     fun `failure emits EXCEPTIONAL terminal OperationOutcome and logs locally`() =
         runTest {
-            val cause = IllegalStateException("real cause")
-            emit(
-                WorkerResultKind.FAILURE,
-                pendingFailure = WorkerFailureContext(OperationErrorType.HTTP_5XX, "http_5xx after 1 attempts", cause),
-            )
+            withRecordingDebugLog { logging ->
+                val cause = IllegalStateException("real cause")
+                emit(
+                    WorkerResultKind.FAILURE,
+                    pendingFailure = WorkerFailureContext(OperationErrorType.HTTP_5XX, "http_5xx after 1 attempts", cause),
+                )
 
-            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
-            assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
-            assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
-            assertEquals(true, outcome.isTerminal)
-            assertEquals(listOf(Triple("TestWorker", "http_5xx after 1 attempts", cause)), loggingPort.errorCalls)
+                val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
+                assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
+                assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
+                assertEquals(true, outcome.isTerminal)
+                assertEquals(1, logging.errorWithThrowableCalls.size)
+                val call = logging.errorWithThrowableCalls.single()
+                assertEquals("TestWorker", call.tag)
+                assertEquals("http_5xx after 1 attempts", call.message)
+                assertTrue(call.throwable.message.orEmpty().contains("real cause"))
+            }
         }
 
     @Test
     fun `throwing terminal error log degrades to warning and still emits outcome`() =
         runTest {
-            val logger = StubLoggingPort(errorFailure = RuntimeException("log sink broken"))
-            emit(
-                WorkerResultKind.FAILURE,
-                pendingFailure = WorkerFailureContext(OperationErrorType.HTTP_5XX, "http_5xx"),
-                logger = logger,
-            )
+            val sink = ThrowingSink(errorFailure = RuntimeException("log sink broken"))
+            withSink(sink) {
+                emit(
+                    WorkerResultKind.FAILURE,
+                    pendingFailure = WorkerFailureContext(OperationErrorType.HTTP_5XX, "http_5xx"),
+                )
+            }
 
             val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
-            assertEquals(listOf("Failed to log terminal failure: RuntimeException"), logger.warningMessages)
+            assertEquals(listOf("Failed to log terminal failure: RuntimeException"), sink.warningMessages)
         }
 
     @Test
@@ -192,14 +214,15 @@ class WorkerOperationTelemetryTest {
     fun `throwing fallback warning cannot break emission`() =
         runTest {
             telemetry.emitFailure = RuntimeException("emit sink broken")
-            val logger = StubLoggingPort(warningFailure = RuntimeException("warning sink broken"))
+            val sink = ThrowingSink(warningFailure = RuntimeException("warning sink broken"))
 
-            emit(
-                WorkerResultKind.FAILURE,
-                pendingFailure = WorkerFailureContext(OperationErrorType.UNKNOWN, "test_failed"),
-                logger = logger,
-            )
-            emit(WorkerResultKind.RETRY, logger = logger)
+            withSink(sink) {
+                emit(
+                    WorkerResultKind.FAILURE,
+                    pendingFailure = WorkerFailureContext(OperationErrorType.UNKNOWN, "test_failed"),
+                )
+                emit(WorkerResultKind.RETRY)
+            }
         }
 
     @Test

@@ -35,7 +35,6 @@ import com.browntowndev.enclave.core.infrastructure.data.repository.testSensitiv
 import com.browntowndev.enclave.core.infrastructure.data.security.LocalDataEncryptionService
 import com.browntowndev.enclave.core.infrastructure.data.security.StaticSensitiveFieldCatalog
 import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -137,7 +136,7 @@ internal fun buildTestSyncContext(
     cryptoManager: CryptoManagerPort,
     localEncryption: LocalDataEncryptionService,
 ): FirestoreSyncContext {
-    val healer = testSensitiveSelfHealer(localEncryption, FakeLoggingPort())
+    val healer = testSensitiveSelfHealer(localEncryption)
     return FirestoreSyncDependencies(
         firestore = fakeFirestore(),
         daos =
@@ -187,7 +186,6 @@ internal fun buildTestSyncContext(
         emitter =
             SyncExpectedFailureEmitter(
                 FakeTelemetry(),
-                FakeLoggingPort(),
                 SystemClock(),
                 CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
             ),

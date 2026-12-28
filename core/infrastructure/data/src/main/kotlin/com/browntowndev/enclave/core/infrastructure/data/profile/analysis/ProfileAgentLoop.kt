@@ -2,7 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.data.profile.analysis
 
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.profile.ProfileAnalysisInferencePort
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.AgentFinishReason
@@ -34,7 +34,6 @@ class ProfileAgentLoop(
     private val systemPrompt: String,
     private val tools: List<ToolDefinition>,
     private val toolExecutor: ToolExecutorPort,
-    private val loggingPort: LoggingPort,
     private val passName: String,
     private val requireRecordFinding: Boolean = true,
 ) {
@@ -42,13 +41,13 @@ class ProfileAgentLoop(
         var steps = 0
         var recordFindingCalled = false
         var nudges = 0
-        loggingPort.debug(TAG, "[$passName] starting loop")
+        DebugLog.d(TAG, "[$passName] starting loop")
         while (steps < MAX_STEPS) {
             val turnResult = completeTurnOrStop(steps = steps, messages = messages)
             appendAssistantMessage(messages, turnResult.assistantText ?: "")
 
             val toolCallNames = turnResult.toolCalls.map { it.name }
-            loggingPort.debug(TAG, "[$passName] step=${steps + 1} finishReason=${turnResult.finishReason} tools=$toolCallNames")
+            DebugLog.d(TAG, "[$passName] step=${steps + 1} finishReason=${turnResult.finishReason} tools=$toolCallNames")
 
             val wantsToStop = wantsToStop(turnResult)
             val shouldNudge =
@@ -59,11 +58,11 @@ class ProfileAgentLoop(
             when {
                 shouldNudge -> {
                     nudges++
-                    loggingPort.debug(TAG, "[$passName] nudge $nudges/$MAX_NUDGES — $RECORD_FINDING_TOOL not yet called")
+                    DebugLog.d(TAG, "[$passName] nudge $nudges/$MAX_NUDGES — $RECORD_FINDING_TOOL not yet called")
                     appendNudgeMessage(messages)
                 }
                 wantsToStop -> {
-                    loggingPort.debug(TAG, "[$passName] loop finished at step=$steps")
+                    DebugLog.d(TAG, "[$passName] loop finished at step=$steps")
                     break
                 }
                 else -> {
@@ -78,7 +77,7 @@ class ProfileAgentLoop(
         }
 
         if (steps >= MAX_STEPS) {
-            loggingPort.warning(TAG, "[$passName] reached MAX_STEPS=$MAX_STEPS without stop signal — pass may be incomplete")
+            DebugLog.w(TAG, "[$passName] reached MAX_STEPS=$MAX_STEPS without stop signal — pass may be incomplete")
         }
     }
 
@@ -95,7 +94,7 @@ class ProfileAgentLoop(
             )
         }.getOrElse { e ->
             if (e is CancellationException) throw e
-            loggingPort.error(TAG, "[$passName] completeTurn failed at step $steps — stopping loop. cause=${e.message}", e)
+            DebugLog.e(TAG, "[$passName] completeTurn failed at step $steps — stopping loop. cause=${e.message}", e)
             STOP_RESULT
         }
 
@@ -154,7 +153,7 @@ class ProfileAgentLoop(
             )
         val toolResult =
             suspendRunCatching { toolExecutor.execute(request) }.getOrElse {
-                loggingPort.error(TAG, "[$passName] tool execution failed: ${call.name}", it)
+                DebugLog.e(TAG, "[$passName] tool execution failed: ${call.name}", it)
                 ToolExecutionResult(
                     toolName = call.name,
                     resultJson = Json.encodeToString(LoopErrorResult(message = it.message ?: "Unknown error")),

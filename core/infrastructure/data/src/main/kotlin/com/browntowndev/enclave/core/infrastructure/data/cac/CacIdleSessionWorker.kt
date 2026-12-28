@@ -10,7 +10,7 @@ import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailure
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureRecorder
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerRunResult
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.genericOperationErrorType
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.util.Clock
@@ -35,10 +35,9 @@ class CacIdleSessionWorker
         @Assisted context: Context,
         @Assisted params: WorkerParameters,
         private val stopIdleCacSessionsUseCase: StopIdleCacSessionsUseCase,
-        private val loggingPort: LoggingPort,
         private val telemetry: Telemetry,
         private val clock: Clock,
-    ) : TelemetryCoroutineWorker(context, params, telemetry, loggingPort, clock) {
+    ) : TelemetryCoroutineWorker(context, params, telemetry, clock) {
         override val telemetryOperationName: String = OPERATION_NAME
         override val telemetryTag: String = TAG
 
@@ -54,12 +53,12 @@ class CacIdleSessionWorker
         override suspend fun runWork(recorder: WorkerFailureRecorder): WorkerRunResult =
             try {
                 val stopped = stopIdleCacSessionsUseCase()
-                loggingPort.debug(TAG, "CAC idle check finished; stopped $stopped session(s)")
+                DebugLog.d(TAG, "CAC idle check finished; stopped $stopped session(s)")
                 WorkerRunResult.success()
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                loggingPort.warning(
+                DebugLog.w(
                     TAG,
                     "CAC idle check failed (" + error.javaClass.simpleName + "); retrying",
                 )

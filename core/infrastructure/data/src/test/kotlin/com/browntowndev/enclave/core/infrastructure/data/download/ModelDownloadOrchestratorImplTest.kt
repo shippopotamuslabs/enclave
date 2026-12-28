@@ -9,7 +9,6 @@ import com.browntowndev.enclave.application.port.download.DownloadSpeedTrackerPo
 import com.browntowndev.enclave.application.usecase.download.InitializeFileProgressUseCase
 import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
 import com.browntowndev.enclave.core.testing.FakeDeviceEnvironmentPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelId
@@ -157,7 +156,6 @@ class ModelDownloadOrchestratorImplTest {
                 emitter =
                     SyncExpectedFailureEmitter(
                         telemetry = telemetry,
-                        logger = FakeLoggingPort(),
                         clock = SystemClock(),
                         scope = emitterScope,
                     ),

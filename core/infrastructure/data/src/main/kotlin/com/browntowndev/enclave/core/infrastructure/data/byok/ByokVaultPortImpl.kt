@@ -7,7 +7,6 @@ import com.browntowndev.enclave.application.port.inference.ByokVaultPort
 import com.browntowndev.enclave.application.port.inference.CacBackupCredential
 import com.browntowndev.enclave.application.port.inference.ProvidedEndpointsPort
 import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredential
 import com.browntowndev.enclave.domain.model.config.byokVaultProviderId
 import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
@@ -36,14 +35,12 @@ class ByokVaultPortImpl
     constructor(
         private val tokenPort: ProvidedInferenceTokenPort,
         private val endpointPort: ProvidedEndpointsPort,
-        private val loggingPort: LoggingPort,
         private val okHttpClient: OkHttpClient,
     ) : ByokVaultPort {
         private val delegate =
             ByokVaultPortImplDelegate(
                 tokenPort = tokenPort,
                 endpointPort = endpointPort,
-                loggingPort = loggingPort,
                 okHttpClient = okHttpClient,
             )
 
