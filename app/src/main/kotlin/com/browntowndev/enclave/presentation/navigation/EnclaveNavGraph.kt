@@ -121,7 +121,7 @@ private fun historyNavActions(navController: NavHostController): HistoryNavActio
             }
         },
         onNavigateToStudio = { navController.navigate(Routes.STUDIO) },
-        onNavigateToGallery = { navController.navigate(Routes.GALLERY) },
+        onNavigateToLibrary = { navController.navigate(Routes.LIBRARY) },
         onNavigateToSettings = { navController.navigate(Routes.SETTINGS_GRAPH) },
     )
 
@@ -131,19 +131,19 @@ private fun studioNavActions(
 ): StudioNavActions =
     StudioNavActions(
         onNavigateToHistory = { navController.navigate(Routes.HISTORY) },
-        onNavigateToGallery = { navController.navigate(Routes.GALLERY) },
+        onNavigateToLibrary = { navController.navigate(Routes.LIBRARY) },
         onNavigateBack = { navController.popBackStack() },
         onNavigateToStudioDetail = { assetId ->
             navController.navigate(Routes.STUDIO_DETAIL.replace("{assetId}", assetId))
         },
-        onNavigateToGalleryDetail = { albumId, assetId ->
+        onNavigateToLibraryDetail = { albumId, assetId ->
             navController.navigate(
-                Routes.GALLERY_DETAIL
+                Routes.LIBRARY_DETAIL
                     .replace("{albumId}", albumId)
                     .replace("{assetId}", assetId),
             )
         },
-        onSendToStudioFromGallery = { id, mode, prompt ->
+        onSendToStudioFromLibrary = { id, mode, prompt ->
             val targetRoute =
                 when (mode) {
                     "edit" -> Routes.studioWithEditAsset(id)

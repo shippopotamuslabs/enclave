@@ -1,17 +1,25 @@
 package com.browntowndev.enclave.feature.studio
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import com.browntowndev.enclave.application.port.repository.DEFAULT_GALLERY_ALBUM_ID
+import com.browntowndev.enclave.core.ui.model.AlbumMediaTypeUi
 import com.browntowndev.enclave.core.ui.testing.ComposeRuleExtension
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import com.browntowndev.enclave.core.ui.model.AlbumMediaTypeUi
-import com.browntowndev.enclave.application.port.repository.DEFAULT_GALLERY_ALBUM_ID
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
@@ -20,7 +28,7 @@ import org.robolectric.junit.jupiter.RobolectricExtension
 
 @ExtendWith(RobolectricExtension::class)
 @Tag("slow")
-class GalleryScreenTest {
+class LibraryScreenTest {
     @RegisterExtension
     val composeExtension = ComposeRuleExtension()
 
@@ -28,12 +36,12 @@ class GalleryScreenTest {
     fun videoItemsRenderStaticThumbnailWithoutPlayerControls() {
         composeExtension.setContent {
             EnclaveTheme {
-                GalleryScreen(
+                LibraryScreen(
                     uiState =
-                        GalleryUiState(
+                        LibraryUiState(
                             albums =
                                 listOf(
-                                    GalleryAlbumUi(
+                                    LibraryAlbumUi(
                                         id = DEFAULT_GALLERY_ALBUM_ID,
                                         name = "Default Album",
                                         items =
@@ -58,6 +66,7 @@ class GalleryScreenTest {
                     onMediaItemMeasured = { _, _ -> },
                     onDeleteMedia = {},
                     onMoveMedia = { _, _ -> },
+                    onSelectSegment = {},
                 )
             }
         }
@@ -77,17 +86,17 @@ class GalleryScreenTest {
     fun defaultAlbumIsSelectableAndHidesDeleteIcon() {
         composeExtension.setContent {
             EnclaveTheme {
-                GalleryScreen(
+                LibraryScreen(
                     uiState =
-                        GalleryUiState(
+                        LibraryUiState(
                             albums =
                                 listOf(
-                                    GalleryAlbumUi(
+                                    LibraryAlbumUi(
                                         id = DEFAULT_GALLERY_ALBUM_ID,
                                         name = "Default Album",
                                         items = emptyList(),
                                     ),
-                                    GalleryAlbumUi(
+                                    LibraryAlbumUi(
                                         id = "other-album",
                                         name = "Other Album",
                                         items = emptyList(),
@@ -103,14 +112,13 @@ class GalleryScreenTest {
                     onMediaItemMeasured = { _, _ -> },
                     onDeleteMedia = {},
                     onMoveMedia = { _, _ -> },
+                    onSelectSegment = {},
                 )
             }
         }
 
-        // Initially no selection, so no delete icon
         composeExtension.onAllNodesWithContentDescription("Delete").assertCountEquals(0)
 
-        // Long click other album to start selection mode
         composeExtension.onNodeWithText("Other Album").performTouchInput { longClick() }
         composeExtension.waitUntil(timeoutMillis = 5_000) {
             composeExtension
@@ -120,16 +128,82 @@ class GalleryScreenTest {
         }
         composeExtension.onNodeWithContentDescription("Delete").assertIsDisplayed()
 
-        // Select default album
         composeExtension.onNodeWithText("Default Album").performClick()
-
-        // Delete icon should be hidden because default album is selected
         composeExtension.onAllNodesWithContentDescription("Delete").assertCountEquals(0)
 
-        // Deselect default album
         composeExtension.onNodeWithText("Default Album").performClick()
-
-        // Delete icon should be visible again (only other album selected)
         composeExtension.onNodeWithContentDescription("Delete").assertIsDisplayed()
+    }
+
+    @Test
+    fun switchingToDocumentsClearsSelectionAndHidesAddAlbumIcon() {
+        composeExtension.setContent {
+            var segment by mutableStateOf(LibrarySegmentUi.MEDIA)
+            EnclaveTheme {
+                LibraryScreen(
+                    uiState =
+                        LibraryUiState(
+                            selectedSegment = segment,
+                            albums =
+                                listOf(
+                                    LibraryAlbumUi(
+                                        id = DEFAULT_GALLERY_ALBUM_ID,
+                                        name = "Default Album",
+                                        items = emptyList(),
+                                    ),
+                                    LibraryAlbumUi(
+                                        id = "other-album",
+                                        name = "Other Album",
+                                        items = emptyList(),
+                                    ),
+                                ),
+                        ),
+                    onBackClick = {},
+                    onMediaClick = { _, _ -> },
+                    onAddAlbum = {},
+                    onRenameAlbum = { _, _ -> },
+                    onDeleteAlbums = {},
+                    onShareMedia = {},
+                    onMediaItemMeasured = { _, _ -> },
+                    onDeleteMedia = {},
+                    onMoveMedia = { _, _ -> },
+                    onSelectSegment = { segment = it },
+                )
+            }
+        }
+
+        val mediaTab = hasText("Media") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+        val documentsTab = hasText("Documents") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+
+        composeExtension.onNodeWithText("Library").assertIsDisplayed()
+        composeExtension.onNode(mediaTab).assertIsSelected()
+        composeExtension.onNodeWithContentDescription("Add album").assertIsDisplayed()
+
+        composeExtension.onNodeWithText("Other Album").performTouchInput { longClick() }
+        composeExtension.onNodeWithText("1 Selected").assertIsDisplayed()
+
+        composeExtension.onNode(documentsTab).performClick()
+        composeExtension.waitUntil(timeoutMillis = 5_000) {
+            composeExtension
+                .onAllNodesWithContentDescription("Add album")
+                .fetchSemanticsNodes()
+                .isEmpty()
+        }
+        composeExtension.onNode(documentsTab).assertIsSelected()
+        composeExtension.onNodeWithText("Library").assertIsDisplayed()
+        composeExtension.onNodeWithText("Documents you create or receive will appear here.").assertIsDisplayed()
+        composeExtension.onAllNodesWithContentDescription("Delete").assertCountEquals(0)
+        composeExtension.onAllNodesWithContentDescription("Add album").assertCountEquals(0)
+
+        composeExtension.onNode(mediaTab).performClick()
+        composeExtension.waitUntil(timeoutMillis = 5_000) {
+            composeExtension
+                .onAllNodesWithContentDescription("Add album")
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+        composeExtension.onNode(mediaTab).assertIsSelected()
+        composeExtension.onAllNodesWithContentDescription("Delete").assertCountEquals(0)
+        composeExtension.onNodeWithText("1 Selected").assertDoesNotExist()
     }
 }

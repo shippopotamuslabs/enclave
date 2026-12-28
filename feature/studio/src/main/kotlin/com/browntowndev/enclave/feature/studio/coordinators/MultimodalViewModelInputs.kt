@@ -5,7 +5,7 @@ import com.browntowndev.enclave.domain.model.media.GenerationSettings
 import com.browntowndev.enclave.domain.model.media.ProviderCapabilities
 import com.browntowndev.enclave.application.port.media.SpeechState
 import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackPromptUi
-import com.browntowndev.enclave.feature.studio.GalleryAlbumUi
+import com.browntowndev.enclave.feature.studio.LibraryAlbumUi
 import com.browntowndev.enclave.feature.studio.StudioCapablePresetsUi
 import com.browntowndev.enclave.feature.studio.StudioMediaUi
 import com.browntowndev.enclave.feature.studio.VideoGenerationState
@@ -48,7 +48,7 @@ internal data class SelectionInputs(
     val sessionMedia: List<StudioMediaUi>,
     val sessionSavedAssetIds: Set<String>,
     val selectedMediaItemIds: Set<String>,
-    val albums: List<GalleryAlbumUi>,
+    val albums: List<LibraryAlbumUi>,
     val isSaveBottomSheetOpen: Boolean,
 )
 

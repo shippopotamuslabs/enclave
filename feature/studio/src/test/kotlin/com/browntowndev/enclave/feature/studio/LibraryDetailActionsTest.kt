@@ -8,11 +8,11 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-class GalleryDetailActionsTest {
+class LibraryDetailActionsTest {
     private fun actions(
         mediaType: AlbumMediaTypeUi = AlbumMediaTypeUi.IMAGE,
         hasImageToVideoModel: Boolean = true,
-    ) = galleryDetailActions(
+    ) = libraryDetailActions(
         asset =
             StudioMediaUi(
                 id = "asset-1",

@@ -18,8 +18,8 @@ object Routes {
             "&rehydrateIds={rehydrateIds}&rehydrateUris={rehydrateUris}" +
             "&rehydrateTypes={rehydrateTypes}&rehydratePrompts={rehydratePrompts}"
     const val STUDIO_DETAIL = "studio_detail?assetId={assetId}&animatePrompt={animatePrompt}&autoAnimate={autoAnimate}"
-    const val GALLERY = "gallery"
-    const val GALLERY_DETAIL = "gallery_detail?albumId={albumId}&assetId={assetId}"
+    const val LIBRARY = "library"
+    const val LIBRARY_DETAIL = "library_detail?albumId={albumId}&assetId={assetId}"
     const val WORKBENCH = "workbench"
     const val WORKBENCH_WITH_ARGS = "workbench?environmentName={environmentName}"
     const val WORKING_DIFF = "working-diff?" + ChatNavArgs.CHAT_ID + "={" + ChatNavArgs.CHAT_ID + "}"

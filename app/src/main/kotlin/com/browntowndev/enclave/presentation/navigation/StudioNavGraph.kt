@@ -13,9 +13,9 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import androidx.navigation.navDeepLink
-import com.browntowndev.enclave.feature.studio.GalleryDetailScreen
-import com.browntowndev.enclave.feature.studio.GalleryRoute
-import com.browntowndev.enclave.feature.studio.GalleryViewModel
+import com.browntowndev.enclave.feature.studio.LibraryDetailScreen
+import com.browntowndev.enclave.feature.studio.LibraryRoute
+import com.browntowndev.enclave.feature.studio.LibraryViewModel
 import com.browntowndev.enclave.feature.studio.MultimodalViewModel
 import com.browntowndev.enclave.feature.studio.MediaRehydrateRequest
 import com.browntowndev.enclave.feature.studio.deleteMedia
@@ -33,8 +33,8 @@ fun NavGraphBuilder.studioNavGraph(
     actions: StudioNavActions,
 ) {
     studioDestination(actions)
-    galleryDestination(actions)
-    galleryDetailDestination(navController = navController, actions = actions)
+    libraryDestination(actions)
+    libraryDetailDestination(navController = navController, actions = actions)
     studioDetailDestination(navController = navController, actions = actions)
 }
 
@@ -56,7 +56,7 @@ private fun NavGraphBuilder.studioDestination(actions: StudioNavActions) {
         EnclaveGlassHost {
             StudioRoute(
                 onNavigateToHistory = actions.onNavigateToHistory,
-                onNavigateToGallery = actions.onNavigateToGallery,
+                onNavigateToLibrary = actions.onNavigateToLibrary,
                 onMediaClick = actions.onNavigateToStudioDetail,
                 onShowSnackbar = actions.onShowSnackbar,
                 onNavigateToSettings = actions.onNavigateToSettings,
@@ -84,29 +84,29 @@ private fun NavGraphBuilder.studioDestination(actions: StudioNavActions) {
     }
 }
 
-private fun NavGraphBuilder.galleryDestination(actions: StudioNavActions) {
+private fun NavGraphBuilder.libraryDestination(actions: StudioNavActions) {
     composable(
-        route = Routes.GALLERY,
+        route = Routes.LIBRARY,
         enterTransition = { hierarchicalEnterTransition() },
         exitTransition = { hierarchicalExitTransition() },
         popEnterTransition = { hierarchicalPopEnterTransition() },
         popExitTransition = { hierarchicalPopExitTransition() },
     ) {
         EnclaveGlassHost {
-            GalleryRoute(
+            LibraryRoute(
                 onNavigateBack = actions.onNavigateBack,
-                onNavigateToDetail = actions.onNavigateToGalleryDetail,
+                onNavigateToDetail = actions.onNavigateToLibraryDetail,
             )
         }
     }
 }
 
-private fun NavGraphBuilder.galleryDetailDestination(
+private fun NavGraphBuilder.libraryDetailDestination(
     navController: NavHostController,
     actions: StudioNavActions,
 ) {
     composable(
-        route = Routes.GALLERY_DETAIL,
+        route = Routes.LIBRARY_DETAIL,
         arguments =
             listOf(
                 navArgument("albumId") { type = NavType.StringType },
@@ -118,7 +118,7 @@ private fun NavGraphBuilder.galleryDetailDestination(
         popExitTransition = { hierarchicalPopExitTransition() },
     ) { backStackEntry ->
         EnclaveGlassHost {
-            GalleryDetailRoute(
+            LibraryDetailRoute(
                 navController = navController,
                 backStackEntry = backStackEntry,
                 actions = actions,
@@ -208,43 +208,43 @@ private fun studioDetailNavArguments() =
     )
 
 @Composable
-private fun GalleryDetailRoute(
+private fun LibraryDetailRoute(
     navController: NavHostController,
     backStackEntry: NavBackStackEntry,
     actions: StudioNavActions,
 ) {
     val albumId = backStackEntry.arguments?.getString("albumId").orEmpty()
     val assetId = backStackEntry.arguments?.getString("assetId").orEmpty()
-    // Scope to the parent GALLERY entry (mirroring StudioDetailRoute) so
+    // Scope to the parent LIBRARY entry (mirroring StudioDetailRoute) so
     // viewModelScope survives popping this detail destination; a detail-scoped
     // ViewModel would cancel an in-flight move/delete on navigate-back.
-    val galleryBackStackEntry =
+    val libraryBackStackEntry =
         remember(backStackEntry) {
-            navController.getBackStackEntry(Routes.GALLERY)
+            navController.getBackStackEntry(Routes.LIBRARY)
         }
-    val galleryViewModel = hiltViewModel<GalleryViewModel>(galleryBackStackEntry)
-    val galleryUiState by galleryViewModel.uiState.collectAsStateWithLifecycle()
+    val libraryViewModel = hiltViewModel<LibraryViewModel>(libraryBackStackEntry)
+    val libraryUiState by libraryViewModel.uiState.collectAsStateWithLifecycle()
 
     FullscreenMediaSaveRoute(
         onShowSnackbar = { msg, act -> actions.onShowSnackbar(msg, act, null) },
     ) { onSaveMedia ->
-        GalleryDetailScreen(
+        LibraryDetailScreen(
             albumId = albumId,
             assetId = assetId,
-            albums = galleryUiState.albums,
-            hasImageToVideoModel = galleryUiState.hasImageToVideoModel,
+            albums = libraryUiState.albums,
+            hasImageToVideoModel = libraryUiState.hasImageToVideoModel,
             onNavigateBack = actions.onNavigateBack,
-            onShareMedia = galleryViewModel::shareSingleMedia,
-            onSendToStudio = actions.onSendToStudioFromGallery,
+            onShareMedia = libraryViewModel::shareSingleMedia,
+            onSendToStudio = actions.onSendToStudioFromLibrary,
             onDeleteMedia = { id ->
-                galleryViewModel.deleteMedia(setOf(id))
+                libraryViewModel.deleteMedia(setOf(id))
                 actions.onNavigateBack()
             },
             onMoveMedia = { id, targetAlbumId ->
-                galleryViewModel.moveMediaToAlbum(setOf(id), targetAlbumId)
+                libraryViewModel.moveMediaToAlbum(setOf(id), targetAlbumId)
                 actions.onNavigateBack()
             },
-            onAddAlbum = galleryViewModel::addAlbum,
+            onAddAlbum = libraryViewModel::addAlbum,
             onSaveMedia = onSaveMedia,
         )
     }

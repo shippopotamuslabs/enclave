@@ -30,7 +30,7 @@ data class StudioUiState(
     val mediaType: StudioMediaTypeUi = StudioMediaTypeUi.IMAGE,
     val gallery: List<StudioMediaUi> = emptyList(),
     val selectedMediaItemIds: Set<String> = emptySet(),
-    val albums: List<GalleryAlbumUi> = emptyList(),
+    val albums: List<LibraryAlbumUi> = emptyList(),
     val settings: StudioGenerationSettingsUi = StudioImageSettingsUi(),
     val capabilities: StudioCapabilitiesUi? = null,
     /** True while fal OpenAPI-backed capability options are being fetched. */

@@ -102,7 +102,7 @@ private fun StudioGlassBands() {
                 onSaveClick = {},
                 onShareClick = {},
                 onNavigateToHistory = {},
-                onNavigateToGallery = {},
+                onNavigateToLibrary = {},
             )
         }
     }

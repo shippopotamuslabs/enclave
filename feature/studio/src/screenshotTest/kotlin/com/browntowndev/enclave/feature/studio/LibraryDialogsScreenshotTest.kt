@@ -11,16 +11,6 @@ import com.browntowndev.enclave.core.ui.component.dialog.RenameAlbumDialog
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
-/**
- * Both-family goldens for the studio-specific gallery dialogs (ENC-446):
- * rename on the ENC-443 spec chrome from :core:presentation:ui, plus the delete-media
- * and delete-albums confirmations, which now carry the same spec chrome
- * (panel shape, raised surface, primary/muted content colors) via the
- * shared [com.browntowndev.enclave.core.ui.component.dialog.EnclaveAlertDialog]
- * wrapper. The create-album dialog's goldens live in :core:presentation:ui
- * (ENC-446 Chomp round 1 — AddAlbum coverage was duplicated here).
- * Dialogs record live in the preview harness per the ENC-443 precedent.
- */
 @Composable
 private fun DialogPlate(content: @Composable () -> Unit) {
     Box(
@@ -34,9 +24,9 @@ private fun DialogPlate(content: @Composable () -> Unit) {
 }
 
 @PreviewTest
-@Preview(name = "GalleryRenameAlbum Tonal Light", showBackground = true)
+@Preview(name = "LibraryRenameAlbum Tonal Light", showBackground = true)
 @Composable
-fun GalleryRenameAlbumTonalLightPreview() {
+fun LibraryRenameAlbumTonalLightPreview() {
     EnclaveTheme(darkTheme = false) {
         DialogPlate {
             RenameAlbumDialog(currentName = "Moodboards", onDismiss = {}, onConfirm = {})
@@ -45,9 +35,9 @@ fun GalleryRenameAlbumTonalLightPreview() {
 }
 
 @PreviewTest
-@Preview(name = "GalleryRenameAlbum Tonal Dark", showBackground = true)
+@Preview(name = "LibraryRenameAlbum Tonal Dark", showBackground = true)
 @Composable
-fun GalleryRenameAlbumTonalDarkPreview() {
+fun LibraryRenameAlbumTonalDarkPreview() {
     EnclaveTheme(darkTheme = true) {
         DialogPlate {
             RenameAlbumDialog(currentName = "Moodboards", onDismiss = {}, onConfirm = {})
@@ -56,38 +46,37 @@ fun GalleryRenameAlbumTonalDarkPreview() {
 }
 
 @PreviewTest
-@Preview(name = "GalleryDeleteMedia Tonal Light", showBackground = true)
+@Preview(name = "LibraryDeleteMedia Tonal Light", showBackground = true)
 @Composable
-fun GalleryDeleteMediaTonalLightPreview() {
+fun LibraryDeleteMediaTonalLightPreview() {
     EnclaveTheme(darkTheme = false) {
         DialogPlate { DeleteDialog(itemCount = 3, onDismiss = {}, onConfirm = {}) }
     }
 }
 
 @PreviewTest
-@Preview(name = "GalleryDeleteMedia Tonal Dark", showBackground = true)
+@Preview(name = "LibraryDeleteMedia Tonal Dark", showBackground = true)
 @Composable
-fun GalleryDeleteMediaTonalDarkPreview() {
+fun LibraryDeleteMediaTonalDarkPreview() {
     EnclaveTheme(darkTheme = true) {
         DialogPlate { DeleteDialog(itemCount = 3, onDismiss = {}, onConfirm = {}) }
     }
 }
 
 @PreviewTest
-@Preview(name = "GalleryDeleteAlbums Tonal Light", showBackground = true)
+@Preview(name = "LibraryDeleteAlbums Tonal Light", showBackground = true)
 @Composable
-fun GalleryDeleteAlbumsTonalLightPreview() {
+fun LibraryDeleteAlbumsTonalLightPreview() {
     EnclaveTheme(darkTheme = false) {
         DialogPlate { DeleteAlbumsDialog(itemCount = 2, onDismiss = {}, onConfirm = {}) }
     }
 }
 
 @PreviewTest
-@Preview(name = "GalleryDeleteAlbums Tonal Dark", showBackground = true)
+@Preview(name = "LibraryDeleteAlbums Tonal Dark", showBackground = true)
 @Composable
-fun GalleryDeleteAlbumsTonalDarkPreview() {
+fun LibraryDeleteAlbumsTonalDarkPreview() {
     EnclaveTheme(darkTheme = true) {
         DialogPlate { DeleteAlbumsDialog(itemCount = 2, onDismiss = {}, onConfirm = {}) }
     }
 }
-

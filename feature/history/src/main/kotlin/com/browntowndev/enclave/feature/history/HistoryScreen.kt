@@ -52,7 +52,7 @@ fun HistoryScreen(
     onChatClick: (String) -> Unit,
     onNewChatClick: () -> Unit,
     onStudioClick: () -> Unit,
-    onGalleryClick: () -> Unit,
+    onLibraryClick: () -> Unit,
     onDeleteChat: (String) -> Unit,
     onRenameChat: (String, String) -> Unit,
     onPinChat: (String) -> Unit,
@@ -94,7 +94,7 @@ fun HistoryScreen(
                 navCallbacks = HistoryNavCallbacks(
                     onNewChatClick = onNewChatClick,
                     onStudioClick = onStudioClick,
-                    onGalleryClick = onGalleryClick,
+                    onLibraryClick = onLibraryClick,
                 ),
                 onChatClick = onChatClick,
                 onShowOptions = { optionsState = HistoryOptionsState.Sheet(it) },
@@ -155,7 +155,7 @@ private fun HistoryListSection(
 private class HistoryNavCallbacks(
     val onNewChatClick: () -> Unit,
     val onStudioClick: () -> Unit,
-    val onGalleryClick: () -> Unit,
+    val onLibraryClick: () -> Unit,
 )
 
 private fun androidx.compose.foundation.lazy.LazyListScope.historyListContent(
@@ -169,7 +169,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.historyListContent(
         HistoryNavSection(
             onNewChatClick = navCallbacks.onNewChatClick,
             onStudioClick = navCallbacks.onStudioClick,
-            onGalleryClick = navCallbacks.onGalleryClick,
+            onLibraryClick = navCallbacks.onLibraryClick,
         )
     }
     if (uiState.isLoading) {

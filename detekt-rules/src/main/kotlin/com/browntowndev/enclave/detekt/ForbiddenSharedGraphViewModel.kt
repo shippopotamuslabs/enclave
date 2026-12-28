@@ -45,7 +45,7 @@ import org.jetbrains.kotlin.psi.psiUtil.parents
  *
  * Sanctioned exceptions and shrinking debt are recorded in
  * [ALLOWED_FILE_SUFFIXES] (no site `@Suppress` allowed):
- * - Sanctioned parent-detail survival (`StudioNavGraph.kt`): `GalleryDetailRoute`
+ * - Sanctioned parent-detail survival (`StudioNavGraph.kt`): `LibraryDetailRoute`
  *   and `StudioDetailRoute` scope to their parent entry so an in-flight delete
  *   or move survives popping the detail screen.
  */
@@ -349,7 +349,7 @@ class ForbiddenSharedGraphViewModel(config: Config) : Rule(config) {
 
         private val ALLOWED_FILE_SUFFIXES =
             setOf(
-                // Sanctioned parent-detail survival (GalleryDetailRoute / StudioDetailRoute)
+                // Sanctioned parent-detail survival (LibraryDetailRoute / StudioDetailRoute)
                 "/presentation/navigation/StudioNavGraph.kt",
             )
     }

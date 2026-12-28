@@ -34,7 +34,7 @@ internal fun StudioTopBar(
     onSaveClick: () -> Unit,
     onShareClick: () -> Unit,
     onNavigateToHistory: () -> Unit,
-    onNavigateToGallery: () -> Unit,
+    onNavigateToLibrary: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     EnclaveAppBarChrome(modifier = modifier) {
@@ -54,7 +54,7 @@ internal fun StudioTopBar(
             selectedCount = selectedCount,
             onShareClick = onShareClick,
             onSaveClick = onSaveClick,
-            onNavigateToGallery = onNavigateToGallery,
+            onNavigateToLibrary = onNavigateToLibrary,
         )
     }
 }
@@ -159,7 +159,7 @@ private fun StudioTopBarActions(
     selectedCount: Int,
     onShareClick: () -> Unit,
     onSaveClick: () -> Unit,
-    onNavigateToGallery: () -> Unit,
+    onNavigateToLibrary: () -> Unit,
 ) {
     if (selectedCount > 0) {
         Row(horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4)) {
@@ -176,9 +176,9 @@ private fun StudioTopBarActions(
         }
     } else {
         EnclaveIconButton(
-            onClick = onNavigateToGallery,
+            onClick = onNavigateToLibrary,
             icon = Icons.Default.PhotoLibrary,
-            contentDescription = "Open gallery",
+            contentDescription = "Open library",
         )
     }
 }

@@ -55,7 +55,7 @@ internal const val ALBUM_GRID_COLUMNS = 2
 private const val ALBUM_COVER_GRID_COLUMNS = 2
 
 internal data class AlbumGridArgs(
-    val albums: List<GalleryAlbumUi>,
+    val albums: List<LibraryAlbumUi>,
     val selectedAlbumIds: Set<String>,
     val videoThumbnails: Map<String, Bitmap?>,
     val onAlbumClick: (String) -> Unit,
@@ -71,15 +71,9 @@ internal fun AlbumGrid(
     LazyVerticalGrid(
         columns = GridCells.Fixed(ALBUM_GRID_COLUMNS),
         modifier = modifier.fillMaxSize(),
-        contentPadding =
-            PaddingValues(
-                start = EnclaveThemeAccessor.screenHorizontalPadding,
-                top = ShippopotamusSpacing.s4 + albumGridArgs.topPadding,
-                end = EnclaveThemeAccessor.screenHorizontalPadding,
-                bottom = EnclaveThemeAccessor.screenHorizontalPadding,
-            ),
-        horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
-        verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
+        contentPadding = albumGridContentPadding(albumGridArgs.topPadding),
+        horizontalArrangement = Arrangement.spacedBy(ALBUM_GRID_HORIZONTAL_SPACING),
+        verticalArrangement = Arrangement.spacedBy(ALBUM_GRID_VERTICAL_SPACING),
     ) {
         items(
             items = albumGridArgs.albums,
@@ -101,7 +95,7 @@ internal fun AlbumGrid(
 }
 
 private data class AlbumCardArgs(
-    val album: GalleryAlbumUi,
+    val album: LibraryAlbumUi,
     val isSelected: Boolean,
     val selectionModeActive: Boolean,
     val videoThumbnails: Map<String, Bitmap?>,
@@ -288,7 +282,7 @@ private fun AlbumCoverItem(
 }
 
 internal data class AlbumItemGridArgs(
-    val album: GalleryAlbumUi,
+    val album: LibraryAlbumUi,
     val selectedMediaItemIds: Set<String>,
     val videoThumbnails: Map<String, Bitmap?>,
     val onMediaItemMeasured: (String, Float) -> Unit,

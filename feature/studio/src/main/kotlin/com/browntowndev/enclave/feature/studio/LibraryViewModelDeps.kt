@@ -12,11 +12,11 @@ import com.browntowndev.enclave.application.usecase.studio.ShareStudioMediaUseCa
 import javax.inject.Inject
 
 /**
- * Album/media observation and sharing use cases for [GalleryViewModel].
+ * Album/media observation and sharing use cases for [LibraryViewModel].
  * Grouped so the ViewModel stays under the constructor-parameter threshold
  * (ENC-943; same pattern as StudioSessionInputs).
  */
-class GalleryAlbumDeps
+class LibraryAlbumDeps
     @Inject
     constructor(
         val observeStudioAlbums: ObserveStudioAlbumsUseCase,
@@ -26,8 +26,8 @@ class GalleryAlbumDeps
         val createStudioAlbum: CreateStudioAlbumUseCase,
     )
 
-/** Album mutation use cases for [GalleryViewModel] (ENC-943 grouping). */
-class GalleryMediaDeps
+/** Album mutation use cases for [LibraryViewModel] (ENC-943 grouping). */
+class LibraryMediaDeps
     @Inject
     constructor(
         val renameStudioAlbum: RenameStudioAlbumUseCase,

@@ -13,7 +13,7 @@ fun HistoryRoute(
     onNavigateBack: () -> Unit,
     onNavigateToChat: (String?) -> Unit,
     onNavigateToStudio: () -> Unit,
-    onNavigateToGallery: () -> Unit,
+    onNavigateToLibrary: () -> Unit,
     onNavigateToSettings: () -> Unit,
     viewModel: HistoryViewModel = hiltViewModel(),
 ) {
@@ -27,7 +27,7 @@ fun HistoryRoute(
         onChatClick = onNavigateToChat,
         onNewChatClick = { onNavigateToChat(null) },
         onStudioClick = onNavigateToStudio,
-        onGalleryClick = onNavigateToGallery,
+        onLibraryClick = onNavigateToLibrary,
         onDeleteChat = { viewModel.deleteChat(ChatId(it)) },
         onRenameChat = { id, name -> viewModel.renameChat(ChatId(id), name) },
         onPinChat = { viewModel.pinChat(ChatId(it)) },

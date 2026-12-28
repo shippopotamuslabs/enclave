@@ -642,11 +642,11 @@ class PresentationArchitectureKonsistTest {
                         "app/src/main/kotlin/com/browntowndev/enclave/presentation/navigation/ChatNavGraph.kt:SharedChatRoute(String?,String?,ChatNavActions,Boolean)",
                         "feature/chat/src/main/kotlin/com/browntowndev/enclave/feature/chat/ChatRoute.kt:ChatRoute(()->Unit,(message:String,actionLabel:String?,onActionClick:(()->Unit)?)->Unit,()->Unit,(ids:List<String>,uris:List<String>,types:List<String>,prompts:List<String>)->Unit,()->Unit,()->Unit,(String)->Unit,(String)->Unit,(String)->Unit,String?,(String)->Unit,()->Unit,ChatViewModel)",
                     ),
-                // Sanctioned parent-detail survival (GalleryDetailRoute scopes to Gallery)
-                "com.browntowndev.enclave.feature.studio.GalleryViewModel" to
+                // Sanctioned parent-detail survival (LibraryDetailRoute scopes to Library)
+                "com.browntowndev.enclave.feature.studio.LibraryViewModel" to
                     setOf(
-                        "app/src/main/kotlin/com/browntowndev/enclave/presentation/navigation/StudioNavGraph.kt:GalleryDetailRoute(NavHostController,NavBackStackEntry,StudioNavActions)",
-                        "feature/studio/src/main/kotlin/com/browntowndev/enclave/feature/studio/GalleryScreen.kt:GalleryRoute(()->Unit,(String,String)->Unit,GalleryViewModel)",
+                        "app/src/main/kotlin/com/browntowndev/enclave/presentation/navigation/StudioNavGraph.kt:LibraryDetailRoute(NavHostController,NavBackStackEntry,StudioNavActions)",
+                        "feature/studio/src/main/kotlin/com/browntowndev/enclave/feature/studio/LibraryScreen.kt:LibraryRoute(()->Unit,(String,String)->Unit,LibraryViewModel)",
                     ),
                 // Sanctioned parent-detail survival (StudioDetailRoute scopes to Studio)
                 "com.browntowndev.enclave.feature.studio.MultimodalViewModel" to
@@ -670,7 +670,7 @@ class PresentationArchitectureKonsistTest {
          */
         private val ALLOWED_NAV_CONTROLLER_COMPOSABLES: Set<String> =
             setOf(
-                "app/src/main/kotlin/com/browntowndev/enclave/presentation/navigation/StudioNavGraph.kt:GalleryDetailRoute(NavHostController,NavBackStackEntry,StudioNavActions)",
+                "app/src/main/kotlin/com/browntowndev/enclave/presentation/navigation/StudioNavGraph.kt:LibraryDetailRoute(NavHostController,NavBackStackEntry,StudioNavActions)",
                 "app/src/main/kotlin/com/browntowndev/enclave/presentation/navigation/StudioNavGraph.kt:StudioDetailRoute(NavHostController,NavBackStackEntry,()->Unit,StudioNavActions)",
             )
     }

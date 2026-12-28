@@ -1,10 +1,8 @@
 package com.browntowndev.enclave.feature.studio
 
 import android.graphics.Bitmap
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -15,14 +13,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
 
 @Composable
-fun GalleryRoute(
+fun LibraryRoute(
     onNavigateBack: () -> Unit,
     onNavigateToDetail: (String, String) -> Unit,
-    viewModel: GalleryViewModel = hiltViewModel(),
+    viewModel: LibraryViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-    GalleryScreen(
+    LibraryScreen(
         uiState = uiState,
         onBackClick = onNavigateBack,
         onMediaClick = onNavigateToDetail,
@@ -33,14 +31,15 @@ fun GalleryRoute(
         onMediaItemMeasured = viewModel::onMediaItemMeasured,
         onDeleteMedia = viewModel::deleteMedia,
         onMoveMedia = viewModel::moveMediaToAlbum,
+        onSelectSegment = viewModel::selectSegment,
     )
 }
 
-// ENC-943 (LongParameterList, 11 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-943 (LongParameterList, 12 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @Composable
-fun GalleryScreen(
-    uiState: GalleryUiState,
+fun LibraryScreen(
+    uiState: LibraryUiState,
     onBackClick: () -> Unit,
     onMediaClick: (String, String) -> Unit,
     onAddAlbum: (String) -> Unit,
@@ -50,73 +49,84 @@ fun GalleryScreen(
     onMediaItemMeasured: (String, Float) -> Unit,
     onDeleteMedia: (Set<String>) -> Unit,
     onMoveMedia: (Set<String>, String) -> Unit,
+    onSelectSegment: (LibrarySegmentUi) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val isAddAlbumDialogOpenState = rememberSaveable { mutableStateOf(false) }
-    val isRenameAlbumDialogOpenState = rememberSaveable { mutableStateOf(false) }
-    val selectedAlbumIdState = rememberSaveable { mutableStateOf<String?>(null) }
-    val selectedAlbumIdsState = rememberSaveable { mutableStateOf(emptySet<String>()) }
-    val selectedMediaItemIdsState = rememberSaveable { mutableStateOf(emptySet<String>()) }
-    val showMoveBottomSheetState = rememberSaveable { mutableStateOf(false) }
-    val showDeleteDialogState = rememberSaveable { mutableStateOf(false) }
-    val showDeleteAlbumsDialogState = rememberSaveable { mutableStateOf(false) }
-    val state = GalleryScreenState(
-        isAddAlbumDialogOpenState, isRenameAlbumDialogOpenState, selectedAlbumIdState, selectedAlbumIdsState,
-        selectedMediaItemIdsState, showMoveBottomSheetState, showDeleteDialogState, showDeleteAlbumsDialogState)
-    val derived = rememberGalleryDerived(uiState, state.selectedAlbumId, state.selectedAlbumIds, state.selectedMediaItemIds)
+    val state = rememberLibraryScreenState()
+    val derived = rememberLibraryDerived(uiState, state.selectedAlbumId, state.selectedAlbumIds, state.selectedMediaItemIds)
 
-    // Overlay glass seam: see EnclaveTabScaffold KDoc; grids own chrome.top clearance.
+    LaunchedEffect(uiState.isLoading, state.selectedAlbumId, derived.selectedAlbum) {
+        if (!uiState.isLoading && state.selectedAlbumId != null && derived.selectedAlbum == null) {
+            state.selectedAlbumId = null
+        }
+    }
+
     EnclaveTabScaffold(
         modifier = modifier,
         overlayTopBar = true,
         horizontalPadding = 0.dp,
         topBar = {
-            GalleryTopBar(
-                title = derived.selectedAlbum?.name ?: "Gallery",
+            LibraryTopBar(
+                title = derived.selectedAlbum?.name ?: "Library",
                 selectedItemCount = derived.topBarFlags.selectionCount,
                 selectedMediaItemCount = state.selectedMediaItemIds.size,
-                showAddAlbumIcon = state.selectedAlbumId == null,
+                showAddAlbumIcon = uiState.selectedSegment == LibrarySegmentUi.MEDIA && derived.selectedAlbum == null,
                 showRenameAlbumIcon = derived.topBarFlags.showRenameAlbumIcon,
                 showDeleteIcon = derived.topBarFlags.showDeleteIcon,
-                onBackClick = galleryBackAction(state, onBackClick),
+                onBackClick = libraryBackAction(state, onBackClick),
                 onClearSelectionClick = state::clearSelection,
                 onAddAlbumClick = { state.isAddAlbumDialogOpen = true },
                 onRenameClick = { state.isRenameAlbumDialogOpen = true },
                 onShareClick = { onShareMedia(state.selectedMediaItemIds) },
                 onMoveClick = { state.showMoveBottomSheet = true },
-                onDeleteClick = galleryDeleteAction(state),
+                onDeleteClick = libraryDeleteAction(state),
             )
         },
     ) { chrome ->
-        GalleryAnimatedBody(
-            galleryAnimatedBodyArgs = GalleryAnimatedBodyArgs(
-                state = state,
+        LibraryScreenBody(
+            LibraryScreenBodyArgs(
+                uiState = uiState,
                 derived = derived,
-                albums = uiState.albums,
+                selectedAlbumIds = state.selectedAlbumIds,
+                selectedMediaItemIds = state.selectedMediaItemIds,
                 topPadding = chrome.top,
                 onMediaItemMeasured = onMediaItemMeasured,
                 onMediaClick = onMediaClick,
+                onAlbumClick = libraryAlbumClickAction(state),
+                onAlbumSelectionToggled = state::toggleAlbumSelection,
+                onMediaItemSelectionToggled = state::toggleMediaSelection,
+                onSelectSegment = { target ->
+                    if (target != uiState.selectedSegment) {
+                        state.clearSelection()
+                        onSelectSegment(target)
+                    }
+                },
             ),
         )
     }
 
-    GalleryDialogsSection(
-        galleryDialogsSectionArgs = GalleryDialogsSectionArgs(
-            state = state,
-            derived = derived,
-            albums = uiState.albums,
-            onAddAlbum = onAddAlbum,
-            onRenameAlbum = onRenameAlbum,
-            onMoveMedia = onMoveMedia,
-            onDeleteMedia = onDeleteMedia,
-            onDeleteAlbums = onDeleteAlbums,
-        ),
+    LibraryDialogsSection(
+        LibraryDialogsSectionArgs(state, derived, uiState.albums, onAddAlbum, onRenameAlbum, onMoveMedia, onDeleteMedia, onDeleteAlbums),
     )
 }
 
+internal data class LibraryScreenBodyArgs(
+    val uiState: LibraryUiState,
+    val derived: LibraryDerived,
+    val selectedAlbumIds: Set<String>,
+    val selectedMediaItemIds: Set<String>,
+    val topPadding: androidx.compose.ui.unit.Dp,
+    val onMediaItemMeasured: (String, Float) -> Unit,
+    val onMediaClick: (String, String) -> Unit,
+    val onAlbumClick: (String) -> Unit,
+    val onAlbumSelectionToggled: (String) -> Unit,
+    val onMediaItemSelectionToggled: (String) -> Unit,
+    val onSelectSegment: (LibrarySegmentUi) -> Unit,
+)
+
 // ENC-943 (LongParameterList, 8 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
-internal class GalleryScreenState(
+internal class LibraryScreenState(
     isAddAlbumDialogOpenState: androidx.compose.runtime.MutableState<Boolean>,
     isRenameAlbumDialogOpenState: androidx.compose.runtime.MutableState<Boolean>,
     selectedAlbumIdState: androidx.compose.runtime.MutableState<String?>,
@@ -149,55 +159,56 @@ internal class GalleryScreenState(
     }
 }
 
-internal class GalleryDerived(
-    val selectedAlbum: GalleryAlbumUi?,
+internal class LibraryDerived(
+    val selectedAlbum: LibraryAlbumUi?,
     val frames: Map<String, Bitmap?>,
-    val isPreparingGallery: Boolean,
-    val topBarFlags: GalleryTopBarFlags,
+    val isPreparingLibrary: Boolean,
+    val topBarFlags: LibraryTopBarFlags,
 )
 
 @Composable
-private fun rememberGalleryDerived(
-    uiState: GalleryUiState,
+private fun rememberLibraryDerived(
+    uiState: LibraryUiState,
     selectedAlbumId: String?,
     selectedAlbumIds: Set<String>,
     selectedMediaItemIds: Set<String>,
-): GalleryDerived {
+): LibraryDerived {
     val context = LocalContext.current
-    val selectedAlbum = rememberSelectedGalleryAlbum(albums = uiState.albums, selectedAlbumId = selectedAlbumId)
-    val videoItems = rememberGalleryVideoItems(albums = uiState.albums)
-    val videoThumbnailCache = rememberGalleryVideoThumbnailCache(videoItems = videoItems, context = context)
-    return GalleryDerived(
+    val selectedAlbum = rememberSelectedLibraryAlbum(albums = uiState.albums, selectedAlbumId = selectedAlbumId)
+    val videoItems = rememberLibraryVideoItems(albums = uiState.albums)
+    val videoThumbnailCache = rememberLibraryVideoThumbnailCache(videoItems = videoItems, context = context)
+    return LibraryDerived(
         selectedAlbum = selectedAlbum,
         frames = videoThumbnailCache.frames,
-        isPreparingGallery = uiState.isLoading || videoThumbnailCache.isLoading,
+        isPreparingLibrary = uiState.isLoading || videoThumbnailCache.isLoading,
         topBarFlags =
-            galleryTopBarFlags(
-                selectedAlbumId = selectedAlbumId,
+            libraryTopBarFlags(
+                selectedAlbumId = selectedAlbum?.id,
                 selectedAlbumIds = selectedAlbumIds,
                 selectedMediaItemIds = selectedMediaItemIds,
             ),
     )
 }
 
-private fun galleryBackAction(
-    state: GalleryScreenState,
+private fun libraryBackAction(
+    state: LibraryScreenState,
     onNavigateBack: () -> Unit,
 ): () -> Unit = {
-    handleGalleryBack(
-        handleGalleryBackArgs = HandleGalleryBackArgs(
-            selectedMediaItemIds = state.selectedMediaItemIds,
-            selectedAlbumIds = state.selectedAlbumIds,
-            selectedAlbumId = state.selectedAlbumId,
-            onClearMediaSelection = { state.selectedMediaItemIds = emptySet() },
-            onClearAlbumSelection = { state.selectedAlbumIds = emptySet() },
-            onClearAlbum = { state.selectedAlbumId = null },
-            onNavigateBack = onNavigateBack,
-        ),
+    handleLibraryBack(
+        handleLibraryBackArgs =
+            HandleLibraryBackArgs(
+                selectedMediaItemIds = state.selectedMediaItemIds,
+                selectedAlbumIds = state.selectedAlbumIds,
+                selectedAlbumId = state.selectedAlbumId,
+                onClearMediaSelection = { state.selectedMediaItemIds = emptySet() },
+                onClearAlbumSelection = { state.selectedAlbumIds = emptySet() },
+                onClearAlbum = { state.selectedAlbumId = null },
+                onNavigateBack = onNavigateBack,
+            ),
     )
 }
 
-private fun galleryDeleteAction(state: GalleryScreenState): () -> Unit = {
+private fun libraryDeleteAction(state: LibraryScreenState): () -> Unit = {
     if (state.selectedAlbumIds.isNotEmpty()) {
         state.showDeleteAlbumsDialog = true
     } else {
@@ -205,8 +216,8 @@ private fun galleryDeleteAction(state: GalleryScreenState): () -> Unit = {
     }
 }
 
-internal fun galleryAlbumClickAction(state: GalleryScreenState): (String) -> Unit = { albumId ->
-    handleGalleryAlbumClick(
+internal fun libraryAlbumClickAction(state: LibraryScreenState): (String) -> Unit = { albumId ->
+    handleLibraryAlbumClick(
         selectedAlbumIds = state.selectedAlbumIds,
         albumId = albumId,
         openAlbum = { state.selectedAlbumId = it },
@@ -214,25 +225,25 @@ internal fun galleryAlbumClickAction(state: GalleryScreenState): (String) -> Uni
     )
 }
 
-internal fun galleryAddAlbumConfirm(
-    state: GalleryScreenState,
+internal fun libraryAddAlbumConfirm(
+    state: LibraryScreenState,
     onAddAlbum: (String) -> Unit,
 ): (String) -> Unit = { albumName ->
     onAddAlbum(albumName)
     state.isAddAlbumDialogOpen = false
 }
 
-internal fun galleryRenameAlbumConfirm(
-    state: GalleryScreenState,
-    derived: GalleryDerived,
+internal fun libraryRenameAlbumConfirm(
+    state: LibraryScreenState,
+    derived: LibraryDerived,
     onRenameAlbum: (String, String) -> Unit,
 ): (String) -> Unit = { newName ->
     onRenameAlbum(selectedAlbumIdForRename(derived.selectedAlbum).orEmpty(), newName)
     state.isRenameAlbumDialogOpen = false
 }
 
-internal fun galleryMoveAction(
-    state: GalleryScreenState,
+internal fun libraryMoveAction(
+    state: LibraryScreenState,
     onMoveMedia: (Set<String>, String) -> Unit,
 ): (String) -> Unit = { targetAlbumId ->
     onMoveMedia(state.selectedMediaItemIds, targetAlbumId)
@@ -240,8 +251,8 @@ internal fun galleryMoveAction(
     state.showMoveBottomSheet = false
 }
 
-internal fun galleryDeleteMediaAction(
-    state: GalleryScreenState,
+internal fun libraryDeleteMediaAction(
+    state: LibraryScreenState,
     onDeleteMedia: (Set<String>) -> Unit,
 ): () -> Unit = {
     onDeleteMedia(state.selectedMediaItemIds)
@@ -249,19 +260,10 @@ internal fun galleryDeleteMediaAction(
     state.showDeleteDialog = false
 }
 
-internal data class GalleryAnimatedBodyArgs(
-    val state: GalleryScreenState,
-    val derived: GalleryDerived,
-    val albums: List<GalleryAlbumUi>,
-    val topPadding: androidx.compose.ui.unit.Dp,
-    val onMediaItemMeasured: (String, Float) -> Unit,
-    val onMediaClick: (String, String) -> Unit,
-)
-
-internal data class GalleryDialogsSectionArgs(
-    val state: GalleryScreenState,
-    val derived: GalleryDerived,
-    val albums: List<GalleryAlbumUi>,
+internal data class LibraryDialogsSectionArgs(
+    val state: LibraryScreenState,
+    val derived: LibraryDerived,
+    val albums: List<LibraryAlbumUi>,
     val onAddAlbum: (String) -> Unit,
     val onRenameAlbum: (String, String) -> Unit,
     val onMoveMedia: (Set<String>, String) -> Unit,
@@ -269,7 +271,7 @@ internal data class GalleryDialogsSectionArgs(
     val onDeleteAlbums: (Set<String>) -> Unit,
 )
 
-internal data class HandleGalleryBackArgs(
+internal data class HandleLibraryBackArgs(
     val selectedMediaItemIds: Set<String>,
     val selectedAlbumIds: Set<String>,
     val selectedAlbumId: String?,
@@ -279,7 +281,7 @@ internal data class HandleGalleryBackArgs(
     val onNavigateBack: () -> Unit,
 )
 
-internal data class GalleryTopBarFlags(
+internal data class LibraryTopBarFlags(
     val selectionCount: Int,
     val showRenameAlbumIcon: Boolean,
     val showDeleteIcon: Boolean,

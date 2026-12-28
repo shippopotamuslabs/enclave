@@ -20,8 +20,11 @@ class RoutesTest {
     }
 
     @Test
-    fun `gallery route is declared`() {
-        assertEquals("gallery", Routes.GALLERY)
+    fun `library routes and transition depth levels are declared`() {
+        assertEquals("library", Routes.LIBRARY)
+        assertEquals("library_detail?albumId={albumId}&assetId={assetId}", Routes.LIBRARY_DETAIL)
+        assertEquals(4, getRouteLevel(Routes.LIBRARY))
+        assertEquals(5, getRouteLevel(Routes.LIBRARY_DETAIL))
     }
 
     @Test

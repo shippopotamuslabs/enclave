@@ -76,7 +76,7 @@ private fun NavGraphBuilder.historyDestination(historyActions: HistoryNavActions
                 onNavigateBack = historyActions.onNavigateBack,
                 onNavigateToChat = historyActions.onNavigateToChat,
                 onNavigateToStudio = historyActions.onNavigateToStudio,
-                onNavigateToGallery = historyActions.onNavigateToGallery,
+                onNavigateToLibrary = historyActions.onNavigateToLibrary,
                 onNavigateToSettings = historyActions.onNavigateToSettings,
             )
         }

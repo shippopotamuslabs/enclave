@@ -23,17 +23,17 @@ data class HistoryNavActions(
     val onNavigateBack: () -> Unit,
     val onNavigateToChat: (String?) -> Unit,
     val onNavigateToStudio: () -> Unit,
-    val onNavigateToGallery: () -> Unit,
+    val onNavigateToLibrary: () -> Unit,
     val onNavigateToSettings: () -> Unit,
 )
 
 data class StudioNavActions(
     val onNavigateToHistory: () -> Unit,
-    val onNavigateToGallery: () -> Unit,
+    val onNavigateToLibrary: () -> Unit,
     val onNavigateBack: () -> Unit,
     val onNavigateToStudioDetail: (assetId: String) -> Unit,
-    val onNavigateToGalleryDetail: (albumId: String, assetId: String) -> Unit,
-    val onSendToStudioFromGallery: (assetId: String, mode: String, prompt: String?) -> Unit,
+    val onNavigateToLibraryDetail: (albumId: String, assetId: String) -> Unit,
+    val onSendToStudioFromLibrary: (assetId: String, mode: String, prompt: String?) -> Unit,
     val onShowSnackbar: (message: String, actionLabel: String?, onActionClick: (() -> Unit)?) -> Unit,
     val onNavigateToSettings: () -> Unit,
 )

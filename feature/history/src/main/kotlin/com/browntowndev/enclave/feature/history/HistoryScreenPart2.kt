@@ -23,7 +23,7 @@ import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 internal fun HistoryNavSection(
     onNewChatClick: () -> Unit,
     onStudioClick: () -> Unit,
-    onGalleryClick: () -> Unit,
+    onLibraryClick: () -> Unit,
 ) {
     EnclaveSettingsSection(
         modifier =
@@ -43,9 +43,9 @@ internal fun HistoryNavSection(
             onClick = onStudioClick,
         )
         EnclaveNavRow(
-            title = "Gallery",
+            title = "Library",
             icon = Icons.Default.PhotoLibrary,
-            onClick = onGalleryClick,
+            onClick = onLibraryClick,
         )
     }
 }

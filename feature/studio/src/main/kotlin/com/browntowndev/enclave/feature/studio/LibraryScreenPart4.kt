@@ -26,7 +26,7 @@ import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 
 @Suppress("LongParameterList")
 @Composable
-internal fun GalleryTopBar(
+internal fun LibraryTopBar(
     title: String,
     selectedItemCount: Int,
     selectedMediaItemCount: Int,
@@ -43,14 +43,14 @@ internal fun GalleryTopBar(
     modifier: Modifier = Modifier,
 ) {
     EnclaveAppBarChrome(modifier = modifier) {
-        GalleryTopBarLeading(
+        LibraryTopBarLeading(
             selectedItemCount = selectedItemCount,
             onClearSelectionClick = onClearSelectionClick,
             onBackClick = onBackClick,
         )
-        GalleryTopBarTitle(selectedItemCount = selectedItemCount, title = title)
+        LibraryTopBarTitle(selectedItemCount = selectedItemCount, title = title)
         if (selectedItemCount > 0) {
-            GalleryTopBarSelectionActions(
+            LibraryTopBarSelectionActions(
                 selectedMediaItemCount = selectedMediaItemCount,
                 showDeleteIcon = showDeleteIcon,
                 onShareClick = onShareClick,
@@ -58,7 +58,7 @@ internal fun GalleryTopBar(
                 onDeleteClick = onDeleteClick,
             )
         } else {
-            GalleryTopBarDefaultActions(
+            LibraryTopBarDefaultActions(
                 showRenameAlbumIcon = showRenameAlbumIcon,
                 showAddAlbumIcon = showAddAlbumIcon,
                 onRenameClick = onRenameClick,
@@ -69,7 +69,7 @@ internal fun GalleryTopBar(
 }
 
 @Composable
-private fun GalleryTopBarLeading(
+private fun LibraryTopBarLeading(
     selectedItemCount: Int,
     onClearSelectionClick: () -> Unit,
     onBackClick: () -> Unit,
@@ -90,7 +90,7 @@ private fun GalleryTopBarLeading(
 }
 
 @Composable
-private fun RowScope.GalleryTopBarTitle(
+private fun RowScope.LibraryTopBarTitle(
     selectedItemCount: Int,
     title: String,
 ) {
@@ -110,7 +110,7 @@ private fun RowScope.GalleryTopBarTitle(
 }
 
 @Composable
-private fun GalleryTopBarSelectionActions(
+private fun LibraryTopBarSelectionActions(
     selectedMediaItemCount: Int,
     showDeleteIcon: Boolean,
     onShareClick: () -> Unit,
@@ -141,7 +141,7 @@ private fun GalleryTopBarSelectionActions(
 }
 
 @Composable
-private fun GalleryTopBarDefaultActions(
+private fun LibraryTopBarDefaultActions(
     showRenameAlbumIcon: Boolean,
     showAddAlbumIcon: Boolean,
     onRenameClick: () -> Unit,
