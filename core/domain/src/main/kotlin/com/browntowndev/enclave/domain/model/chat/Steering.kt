@@ -27,7 +27,6 @@ data class SteerRow(
     val ordinal: Int,
 )
 
-/** A steer consumed at a segment boundary. [modelFacingText] is the one envelope. */
 data class ConsumedSteer(
     val id: SteerId,
     val verbatim: String,
@@ -35,7 +34,6 @@ data class ConsumedSteer(
     val transcriptOrdinal: Int,
 )
 
-/** Pending steer at turn end. [plainUserText] has no envelope. */
 data class DegradedSteerHandoff(
     val id: SteerId,
     val plainUserText: String,

@@ -5,7 +5,6 @@ import com.browntowndev.enclave.domain.model.chat.SteerId
 import com.browntowndev.enclave.domain.model.chat.SteerPhase
 import com.browntowndev.enclave.domain.model.chat.SteerRow
 
-/** Compare-and-set steering rows. A failed call leaves the stored row unchanged. */
 interface TurnSteerPort {
     /** Inserts [row] only when this assistant message has no pending steer. */
     suspend fun insertPending(row: SteerRow): Boolean
@@ -21,7 +20,6 @@ interface TurnSteerPort {
     suspend fun pending(): List<SteerRow>
 }
 
-/** Writes the plain user message a degraded steer becomes. Idempotent by steer id. */
 interface SteerHandoffWriter {
     suspend fun savePlainUserMessage(
         chatId: ChatId,

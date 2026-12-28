@@ -7,7 +7,6 @@ import com.browntowndev.enclave.domain.model.chat.SteerRow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/** In-process compare-and-set port. The Room slice replaces this default. */
 class MemoryTurnSteerPort : TurnSteerPort {
     private val mutex = Mutex()
     private val rows = mutableMapOf<SteerId, SteerRow>()

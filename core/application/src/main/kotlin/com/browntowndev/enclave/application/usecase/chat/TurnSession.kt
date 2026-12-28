@@ -178,8 +178,7 @@ class TurnSession internal constructor(
             accumulatorManager.toMessagesState().messages.keys.forEach { messageId ->
                 phasesByMessage.putIfAbsent(messageId, TurnPhase.Active(TurnStage.LOADING))
             }
-            hooks.steering.adoptPending(key.assistantMessageId)
-            publishLocked()
+            hooks.steering.adoptPending(key.assistantMessageId); publishLocked()
         }
     }
 
@@ -250,7 +249,7 @@ class TurnSession internal constructor(
 
     /** Settles every still-active message as cancelled. Other sessions are never touched. */
     suspend fun cancel() {
-        val parityPayload = mutex.withLock { handoffPendingSteerOnTurnEnd(); settleActiveLocked(TurnPhaseEvent.Cancel) }
+        val parityPayload = mutex.withLock { handoffAfter(settleActiveLocked(TurnPhaseEvent.Cancel)) }
         runParityAfterLock(parityPayload)
     }
 
@@ -319,7 +318,7 @@ class TurnSession internal constructor(
         withContext(NonCancellable) {
             val parityPayload =
                 mutex.withLock {
-                    handoffPendingSteerOnTurnEnd()
+                    handoffAfter(
                     when (error) {
                         is CancellationException -> settleActiveLocked(TurnPhaseEvent.Cancel)
                         is Throwable -> {
@@ -335,7 +334,8 @@ class TurnSession internal constructor(
                         null -> settleActiveLocked(
                             TurnPhaseEvent.Fail(TurnFailureKind.StreamEndedWithoutTerminal),
                         )
-                    }
+                    },
+                    )
                 }
             runParityAfterLock(parityPayload)
         }

@@ -34,7 +34,8 @@ class MessagePortSteerHandoffWriter
         ) {
             val id = steerId.toMessageId()
             if (messagePort.getMessageById(id) != null) return
-            val now = clock.currentTimeMillis()
+            // After the assistant's terminal createdAt stamp. +1 breaks a same-ms tie.
+            val now = clock.currentTimeMillis() + 1
             messagePort.saveMessage(
                 Message(
                     id = id,

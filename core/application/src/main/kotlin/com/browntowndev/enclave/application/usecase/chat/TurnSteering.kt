@@ -16,7 +16,6 @@ import com.browntowndev.enclave.domain.model.chat.SteerSubmitResult
 import com.browntowndev.enclave.domain.model.chat.SteeringEnvelope
 import java.util.UUID
 
-/** One pending slot. Callers hold the session mutex. Consumption only appends. */
 internal class TurnSteering(
     private val steerPort: TurnSteerPort,
     private val handoff: SteerHandoffWriter,

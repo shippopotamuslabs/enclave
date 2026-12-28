@@ -2,6 +2,7 @@ package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.chat.ConsumedSteer
+import com.browntowndev.enclave.domain.model.chat.MessageSnapshot
 import com.browntowndev.enclave.domain.model.chat.DegradedSteerHandoff
 import com.browntowndev.enclave.domain.model.chat.SteerId
 import com.browntowndev.enclave.domain.model.chat.SteerPhase
@@ -11,6 +12,11 @@ import com.browntowndev.enclave.domain.model.chat.TurnPhase
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.withLock
 
+internal suspend fun TurnSession.handoffAfter(payload: List<MessageSnapshot>): List<MessageSnapshot> {
+    handoffPendingSteerOnTurnEnd()
+    return payload
+}
+
 /** Turn end only. A failed write stays pending and does not block the assistant outcome. */
 internal suspend fun TurnSession.handoffPendingSteerOnTurnEnd() {
     if (fenced) return
@@ -19,7 +25,7 @@ internal suspend fun TurnSession.handoffPendingSteerOnTurnEnd() {
     } catch (error: CancellationException) {
         throw error
     } catch (_: Exception) {
-        // Row stays pending. The assistant settle still commits.
+        // Row stays pending. The assistant settle still commits. DEBT: typed partial, ENC-1223.
     }
 }
 
