@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.download.remote
 import com.browntowndev.enclave.application.port.download.FileDownloaderPort
 import com.browntowndev.enclave.core.infrastructure.data.download.DownloadMetaFile
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.download.ModelDownloadDir
 import com.browntowndev.enclave.domain.model.error.FileDownloadException
 import kotlinx.coroutines.ensureActive
@@ -34,7 +34,7 @@ internal val CONTENT_RANGE_REGEX =
 @Suppress("LongParameterList")
 internal class DownloadIoOperations(
     val requireTrusted: (Request, Response) -> Unit,
-    val requireSuccessful: (Response, String, String) -> Unit,
+    val requireSuccessful: (Response) -> Unit,
     val actualExisting: (Boolean, Long, File, File, String) -> Long,
     val seedDigest: (File, Boolean, Long, MessageDigest) -> Unit,
     val openChannel: (File, Boolean) -> FileChannel,
@@ -62,12 +62,6 @@ internal class ResumeRestartTarget(
     val requestUrl: HttpUrl,
     val paths: DownloadSecurity.DownloadPaths,
     val filename: String,
-)
-
-/** Logging port + tag pair threaded through download preparation (ENC-936 grouping). */
-internal class DownloadLog(
-    val loggingPort: LoggingPort,
-    val tag: String,
 )
 
 /** Download coordinates threaded from downloadFileInternal into preparation (ENC-936 grouping). */
@@ -114,13 +108,12 @@ internal class ResumeProgress(
 internal suspend fun prepareDownloadResponse(
     config: FileDownloaderPort.FileDownloadConfig,
     target: DownloadRequestTarget,
-    log: DownloadLog,
     operations: DownloadRequestOperations,
 ): PreparedDownload {
     val targetDir = File(target.targetDir.raw)
     // Log model info for debugging
-    log.loggingPort.info(
-        log.tag,
+    DebugLog.i(
+        TAG,
         "[DOWNLOAD_START] url=${target.downloadUrl}, sizeBytes=${config.expectedSizeBytes}, " +
             "existingBytes=${target.existingBytes} filename=${config.filename.raw}",
     )
@@ -161,14 +154,13 @@ internal suspend fun kotlinx.coroutines.CoroutineScope.consumeDownloadResponse(
     exchange: DownloadExchange,
     files: DownloadFiles,
     resume: ResumeProgress,
-    log: DownloadLog,
     operations: DownloadIoOperations,
 ): FileDownloaderPort.DownloadResult {
     val tempFile = files.paths.tempFile
     val metaFile = files.paths.metaFile
 
     operations.requireTrusted(exchange.request, exchange.response)
-    operations.requireSuccessful(exchange.response, files.filename, "Download failed")
+    operations.requireSuccessful(exchange.response)
 
     val actualExistingBytes =
         operations.actualExisting(resume.isResuming, resume.existingBytes, tempFile, metaFile, files.filename)
@@ -176,9 +168,7 @@ internal suspend fun kotlinx.coroutines.CoroutineScope.consumeDownloadResponse(
     val (body, actualTotalSize) =
         resolveDownloadBodyAndSize(
             response = exchange.response,
-            filename = files.filename,
             config = files.config,
-            log = log,
             parseTotal = operations.parseTotal,
         )
 

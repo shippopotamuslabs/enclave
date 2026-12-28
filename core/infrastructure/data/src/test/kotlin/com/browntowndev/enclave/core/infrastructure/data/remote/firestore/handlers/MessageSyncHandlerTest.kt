@@ -4,6 +4,7 @@
 
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handlers
 
+import com.browntowndev.enclave.core.testing.withRecordingDebugLog
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageEntity
@@ -18,7 +19,6 @@ import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.Role
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
@@ -399,31 +399,31 @@ class MessageSyncHandlerTest {
 
     @Test
     fun `E20 unknown message_state logs and reads as PROCESSING for the reconciler`() {
-        val logging = FakeLoggingPort()
-        val localHandler =
-            MessageSyncHandler(
-                testSyncContext(
-                    daos = testFirestoreSyncDaos(chatDao = chatDao, messageDao = messageDao),
-                    loggingPort = logging,
-                ),
-            )
-        val doc =
-            mockMessageDocument(
-                "msg-future",
-                mapOf(
-                    "chat_id" to "chat-1",
-                    "content" to "partial",
-                    "role" to "assistant",
-                    "message_state" to "future_state",
-                    "created_at" to 1L,
-                    "updated_at" to 2L,
-                ),
-            )
+        withRecordingDebugLog { logging ->
+            val localHandler =
+                MessageSyncHandler(
+                    testSyncContext(
+                        daos = testFirestoreSyncDaos(chatDao = chatDao, messageDao = messageDao),
+                    ),
+                )
+            val doc =
+                mockMessageDocument(
+                    "msg-future",
+                    mapOf(
+                        "chat_id" to "chat-1",
+                        "content" to "partial",
+                        "role" to "assistant",
+                        "message_state" to "future_state",
+                        "created_at" to 1L,
+                        "updated_at" to 2L,
+                    ),
+                )
 
-        val entity = localHandler.fromFirestore(doc)?.message
+            val entity = localHandler.fromFirestore(doc)?.message
 
-        assertEquals(MessageState.PROCESSING, entity?.messageState)
-        assertTrue(logging.debugCalls.any { it.second.contains("future_state") })
+            assertEquals(MessageState.PROCESSING, entity?.messageState)
+            assertTrue(logging.debugCalls.any { it.second.contains("future_state") })
+        }
     }
 
     @Test

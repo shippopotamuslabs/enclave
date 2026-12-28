@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 
 import com.browntowndev.enclave.core.infrastructure.data.sync.isPermissionDenied
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.google.firebase.functions.FirebaseFunctions
 import kotlinx.coroutines.tasks.await
@@ -13,11 +13,9 @@ internal data class BackfillSyncFeedResult(
 )
 
 internal open class FirestoreSyncFeedCallableClient(
-    private val loggingPort: LoggingPort,
     private val call: suspend (String, Map<String, Any>) -> Any?,
 ) {
-    constructor(functions: FirebaseFunctions, loggingPort: LoggingPort) : this(
-        loggingPort,
+    constructor(functions: FirebaseFunctions) : this(
         { name, data ->
             try {
                 functions
@@ -68,13 +66,13 @@ internal open class FirestoreSyncFeedCallableClient(
             if (failure is PermissionDenied) {
                 if (!permissionDeniedStopped) {
                     permissionDeniedStopped = true
-                    loggingPort.warning(
+                    DebugLog.w(
                         FirestoreSyncContext.TAG,
                         "backfillSyncFeed callable denied (subscription required); stopping further calls",
                     )
                 }
             } else {
-                loggingPort.error(
+                DebugLog.e(
                     FirestoreSyncContext.TAG,
                     "backfillSyncFeed callable failed for uid=$userId",
                     failure,

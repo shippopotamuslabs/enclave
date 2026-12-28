@@ -17,6 +17,7 @@ import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailur
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
+import com.browntowndev.enclave.core.testing.withRecordingDebugLog
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.OperationName
@@ -65,7 +66,6 @@ class FirestoreSyncProductionWiringTest {
     @Test
     fun `unexpected null handler decode returns DecodeFailed from localStore without logging`() =
         runTest {
-            val loggingPort = FakeLoggingPort()
             val adapter = FakeSyncAdapter<ChatEntity>(collectionPath = "chats", fromFirestoreResult = null)
             val snapshot = mockk<DocumentSnapshot>()
             every { snapshot.exists() } returns true
@@ -85,32 +85,32 @@ class FirestoreSyncProductionWiringTest {
                     adapterLookup = mapOf("chats" to adapter),
                     repairer = FakeFirestoreSensitiveFieldRepairer(),
                     embeddingCoordinator = testEmbeddingRegenerationCoordinator(),
-                    loggingPort = loggingPort,
                     syncStateStore = TrackingSyncStateStore(initialSequence = 4),
                     pendingSyncLookup = FirestoreSyncPendingSyncLookup(database),
                 )
 
-            val outcome =
-                localStore.upsert(
-                    collectionPath = "chats",
-                    entityId = "chat-bad",
-                    data = mapOf("name" to "cipher"),
-                    eventDeviceId = null,
-                )
+            withRecordingDebugLog { logging ->
+                val outcome =
+                    localStore.upsert(
+                        collectionPath = "chats",
+                        entityId = "chat-bad",
+                        data = mapOf("name" to "cipher"),
+                        eventDeviceId = null,
+                    )
 
-            assertTrue(outcome is UpsertLocalOutcome.DecodeFailed, "was $outcome")
-            assertTrue(
-                (outcome as UpsertLocalOutcome.DecodeFailed).reason.contains("chats/chat-bad"),
-                "was ${outcome.reason}",
-            )
-            assertEquals(0, loggingPort.warningCalls.size)
+                assertTrue(outcome is UpsertLocalOutcome.DecodeFailed, "was $outcome")
+                assertTrue(
+                    (outcome as UpsertLocalOutcome.DecodeFailed).reason.contains("chats/chat-bad"),
+                    "was ${outcome.reason}",
+                )
+                assertEquals(0, logging.warningCalls.size)
+            }
         }
 
     @Test
     fun `unexpected null handler decode records one exceptional failure and advances sequence`() =
         runTest {
             val stateStore = TrackingSyncStateStore(initialSequence = 4)
-            val loggingPort = FakeLoggingPort()
             val telemetry = FakeTelemetry()
             val adapter = FakeSyncAdapter<ChatEntity>(collectionPath = "chats", fromFirestoreResult = null)
             val snapshot = mockk<DocumentSnapshot>()
@@ -131,7 +131,6 @@ class FirestoreSyncProductionWiringTest {
                     adapterLookup = mapOf("chats" to adapter),
                     repairer = FakeFirestoreSensitiveFieldRepairer(),
                     embeddingCoordinator = testEmbeddingRegenerationCoordinator(),
-                    loggingPort = loggingPort,
                     syncStateStore = stateStore,
                     pendingSyncLookup = FirestoreSyncPendingSyncLookup(database),
                 )
@@ -143,48 +142,48 @@ class FirestoreSyncProductionWiringTest {
                         },
                     localStore = localStore,
                     stateStore = stateStore,
-                    loggingPort = loggingPort,
                     telemetry = telemetry,
                 )
 
-            val result =
-                applier.apply(
-                    userId = "alice",
-                    event =
-                        FirestoreSyncEvent(
-                            sequence = 5,
-                            schemaVersion = 1,
-                            operation = "upsert",
-                            collectionPath = "chats",
-                            entityType = "chats",
-                            entityId = "chat-bad",
-                            entityPath = "users/alice/chats/chat-bad",
-                            sourceExists = true,
-                            sourceUpdatedAt = 1700000001000L,
-                            sourceDeleted = false,
-                            deviceId = null,
-                            clientMutationId = null,
-                            triggerEventId = "event-5",
-                            emittedAtMillis = 1700000001001L,
-                        ),
-                )
+            withRecordingDebugLog { logging ->
+                val result =
+                    applier.apply(
+                        userId = "alice",
+                        event =
+                            FirestoreSyncEvent(
+                                sequence = 5,
+                                schemaVersion = 1,
+                                operation = "upsert",
+                                collectionPath = "chats",
+                                entityType = "chats",
+                                entityId = "chat-bad",
+                                entityPath = "users/alice/chats/chat-bad",
+                                sourceExists = true,
+                                sourceUpdatedAt = 1700000001000L,
+                                sourceDeleted = false,
+                                deviceId = null,
+                                clientMutationId = null,
+                                triggerEventId = "event-5",
+                                emittedAtMillis = 1700000001001L,
+                            ),
+                    )
 
-            assertEquals(0, result.appliedCount)
-            assertEquals(5L, result.lastAppliedSequence)
-            assertEquals(5L, stateStore.sequence)
-            assertEquals(1, telemetry.emittedEvents.size)
-            val outcome = telemetry.emittedEvents.single() as OperationOutcome
-            assertEquals(OperationName("sync.upsert.decode"), outcome.operationName)
-            assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
-            assertEquals(true, outcome.isTerminal)
-            assertTrue(loggingPort.warningCalls.any { (_, msg) -> msg.contains("chats/chat-bad") })
+                assertEquals(0, result.appliedCount)
+                assertEquals(5L, result.lastAppliedSequence)
+                assertEquals(5L, stateStore.sequence)
+                assertEquals(1, telemetry.emittedEvents.size)
+                val outcome = telemetry.emittedEvents.single() as OperationOutcome
+                assertEquals(OperationName("sync.upsert.decode"), outcome.operationName)
+                assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
+                assertEquals(true, outcome.isTerminal)
+                assertTrue(logging.warningCalls.any { (_, msg) -> msg.contains("chats/chat-bad") })
+            }
         }
 
     @Test
     fun `retired utility_model doc skips as warning without exceptional failure and completes later collections`() =
         runTest {
-            val loggingPort = FakeLoggingPort()
-            val syncContext = testSyncContext(daos = testFirestoreSyncDaos(), loggingPort = loggingPort)
+            val syncContext = testSyncContext(daos = testFirestoreSyncDaos())
             val utilityHandler = UtilityModelSyncHandler(syncContext)
             val mediaEntity =
                 LibraryItemEntity(
@@ -238,7 +237,6 @@ class FirestoreSyncProductionWiringTest {
                     adapterLookup = adapters,
                     repairer = FakeFirestoreSensitiveFieldRepairer(),
                     embeddingCoordinator = testEmbeddingRegenerationCoordinator(),
-                    loggingPort = loggingPort,
                     syncStateStore = TrackingSyncStateStore(initialSequence = 0),
                     pendingSyncLookup = FirestoreSyncPendingSyncLookup(database),
                 )
@@ -249,27 +247,27 @@ class FirestoreSyncProductionWiringTest {
                     adapterLookup = adapters,
                     localStore = localStore,
                     pendingSyncLookup = FirestoreSyncPendingSyncLookup(database),
-                    loggingPort = loggingPort,
                 )
 
-            val result = reconciler.reconcileFromCloudEntitySources("alice")
+            withRecordingDebugLog { logging ->
+                val result = reconciler.reconcileFromCloudEntitySources("alice")
 
-            assertEquals(1, result.upsertsSkipped)
-            assertEquals(1, result.upsertsApplied)
-            assertEquals(0, loggingPort.debugCalls.size)
-            assertEquals(
-                1,
-                loggingPort.warningCalls.count { (_, msg) ->
-                    msg.contains("utility_models") && msg.contains("dead-classifier")
-                },
-            )
+                assertEquals(1, result.upsertsSkipped)
+                assertEquals(1, result.upsertsApplied)
+                assertEquals(0, logging.debugCalls.size)
+                assertEquals(
+                    1,
+                    logging.warningCalls.count { (_, msg) ->
+                        msg.contains("utility_models") && msg.contains("dead-classifier")
+                    },
+                )
+            }
         }
 
     @Test
     fun `parent decode failure stops dependent child upsert in event applier`() =
         runTest {
             val stateStore = TrackingSyncStateStore(initialSequence = 0)
-            val loggingPort = FakeLoggingPort()
             val telemetry = FakeTelemetry()
             val chatAdapter =
                 FakeSyncAdapter<ChatEntity>(
@@ -346,52 +344,51 @@ class FirestoreSyncProductionWiringTest {
                                 ),
                             repairer = FakeFirestoreSensitiveFieldRepairer(),
                             embeddingCoordinator = testEmbeddingRegenerationCoordinator(),
-                            loggingPort = loggingPort,
                             syncStateStore = stateStore,
                             pendingSyncLookup = FirestoreSyncPendingSyncLookup(database),
                         ),
                     stateStore = stateStore,
-                    loggingPort = loggingPort,
                     telemetry = telemetry,
                 )
 
-            val result =
-                applier.apply(
-                    userId = "alice",
-                    event =
-                        FirestoreSyncEvent(
-                            sequence = 1,
-                            schemaVersion = 1,
-                            operation = "upsert",
-                            collectionPath = "message_files",
-                            entityType = "message_files",
-                            entityId = "f-1",
-                            entityPath = "users/alice/message_files/f-1",
-                            sourceExists = true,
-                            sourceUpdatedAt = 1700000001000L,
-                            sourceDeleted = false,
-                            deviceId = null,
-                            clientMutationId = null,
-                            triggerEventId = "event-1",
-                            emittedAtMillis = 1700000001001L,
-                        ),
-                )
+            withRecordingDebugLog { logging ->
+                val result =
+                    applier.apply(
+                        userId = "alice",
+                        event =
+                            FirestoreSyncEvent(
+                                sequence = 1,
+                                schemaVersion = 1,
+                                operation = "upsert",
+                                collectionPath = "message_files",
+                                entityType = "message_files",
+                                entityId = "f-1",
+                                entityPath = "users/alice/message_files/f-1",
+                                sourceExists = true,
+                                sourceUpdatedAt = 1700000001000L,
+                                sourceDeleted = false,
+                                deviceId = null,
+                                clientMutationId = null,
+                                triggerEventId = "event-1",
+                                emittedAtMillis = 1700000001001L,
+                            ),
+                    )
 
-            assertEquals(0, result.appliedCount)
-            assertEquals(0, fileAdapter.upsertLocalCalls.size)
-            assertEquals(1, telemetry.emittedEvents.size)
-            val outcome = telemetry.emittedEvents.single() as OperationOutcome
-            assertEquals(OperationName("sync.upsert.decode"), outcome.operationName)
-            assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
-            assertEquals(true, outcome.isTerminal)
-            assertTrue(loggingPort.warningCalls.any { (_, msg) -> msg.contains("messages/m-1") })
+                assertEquals(0, result.appliedCount)
+                assertEquals(0, fileAdapter.upsertLocalCalls.size)
+                assertEquals(1, telemetry.emittedEvents.size)
+                val outcome = telemetry.emittedEvents.single() as OperationOutcome
+                assertEquals(OperationName("sync.upsert.decode"), outcome.operationName)
+                assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
+                assertEquals(true, outcome.isTerminal)
+                assertTrue(logging.warningCalls.any { (_, msg) -> msg.contains("messages/m-1") })
+            }
         }
 
     @Test
     fun `event applier emits DecodeFailed outcome after transaction finishes and degrades emit failure to warning`() =
         runTest {
             val stateStore = TrackingSyncStateStore(initialSequence = 0)
-            val loggingPort = FakeLoggingPort()
             var inTransaction = false
             var emitCalledInsideTransaction: Boolean? = null
             val telemetry =
@@ -437,38 +434,39 @@ class FirestoreSyncProductionWiringTest {
                         },
                     localStore = localStore,
                     stateStore = stateStore,
-                    loggingPort = loggingPort,
                     telemetry = telemetry,
                 )
 
-            val result =
-                applier.apply(
-                    userId = "alice",
-                    event =
-                        FirestoreSyncEvent(
-                            sequence = 1,
-                            schemaVersion = 1,
-                            operation = "upsert",
-                            collectionPath = "chats",
-                            entityType = "chats",
-                            entityId = "chat-tx",
-                            entityPath = "users/alice/chats/chat-tx",
-                            sourceExists = true,
-                            sourceUpdatedAt = 1700000001000L,
-                            sourceDeleted = false,
-                            deviceId = null,
-                            clientMutationId = null,
-                            triggerEventId = "event-tx",
-                            emittedAtMillis = 1700000001001L,
-                        ),
-                )
+            withRecordingDebugLog { logging ->
+                val result =
+                    applier.apply(
+                        userId = "alice",
+                        event =
+                            FirestoreSyncEvent(
+                                sequence = 1,
+                                schemaVersion = 1,
+                                operation = "upsert",
+                                collectionPath = "chats",
+                                entityType = "chats",
+                                entityId = "chat-tx",
+                                entityPath = "users/alice/chats/chat-tx",
+                                sourceExists = true,
+                                sourceUpdatedAt = 1700000001000L,
+                                sourceDeleted = false,
+                                deviceId = null,
+                                clientMutationId = null,
+                                triggerEventId = "event-tx",
+                                emittedAtMillis = 1700000001001L,
+                            ),
+                    )
 
-            assertEquals(0, result.appliedCount)
-            assertEquals(false, emitCalledInsideTransaction, "telemetry.emit must run outside withTransaction")
-            assertTrue(
-                loggingPort.warningCalls.any { (_, msg) -> msg.contains("Failed to emit sync decode outcome") },
-                "expected emit failure warning, got ${loggingPort.warningCalls}",
-            )
+                assertEquals(0, result.appliedCount)
+                assertEquals(false, emitCalledInsideTransaction, "telemetry.emit must run outside withTransaction")
+                assertTrue(
+                    logging.warningCalls.any { (_, msg) -> msg.contains("Failed to emit sync decode outcome") },
+                    "expected emit failure warning, got ${logging.warningCalls}",
+                )
+            }
         }
 
     @Test
@@ -510,7 +508,6 @@ class FirestoreSyncProductionWiringTest {
                     adapterLookup = mapOf("studio_gallery" to adapter),
                     repairer = FakeFirestoreSensitiveFieldRepairer(),
                     embeddingCoordinator = testEmbeddingRegenerationCoordinator(),
-                    loggingPort = FakeLoggingPort(),
                     syncStateStore = TrackingSyncStateStore(initialSequence = 4),
                     // Real lookup over the empty database: pendingSync is 0, as the stub returned.
                     pendingSyncLookup = FirestoreSyncPendingSyncLookup(database),
@@ -571,7 +568,6 @@ class FirestoreSyncProductionWiringTest {
                     adapterLookup = mapOf("studio_gallery" to adapter),
                     repairer = FakeFirestoreSensitiveFieldRepairer(),
                     embeddingCoordinator = testEmbeddingRegenerationCoordinator(),
-                    loggingPort = FakeLoggingPort(),
                     syncStateStore = TrackingSyncStateStore(initialSequence = 4),
                     pendingSyncLookup = FirestoreSyncPendingSyncLookup(database),
                     mediaDownloadTrigger = { triggered = true },
@@ -642,7 +638,6 @@ class FirestoreSyncProductionWiringTest {
                     adapterLookup = mapOf("api_keys" to handler),
                     repairer = FakeFirestoreSensitiveFieldRepairer(),
                     embeddingCoordinator = testEmbeddingRegenerationCoordinator(),
-                    loggingPort = FakeLoggingPort(),
                     syncStateStore = stateStore,
                     pendingSyncLookup = FirestoreSyncPendingSyncLookup(database),
                 )
@@ -742,7 +737,6 @@ class FirestoreBackedSyncEventQueryGatewayListenerTest {
             FirestoreBackedSyncEventQueryGateway(
                 firestoreProvider = { firestore },
                 externalScope = externalScope,
-                loggingPort = FakeLoggingPort(),
                 emitter =
                     SyncExpectedFailureEmitter(
                         telemetry,
@@ -792,7 +786,7 @@ class FirestoreBackedSyncEventQueryGatewayListenerTest {
                 externalScope = CoroutineScope(job),
                 telemetry = telemetry,
             )
-        callback.onEvent(null, mockk<FirebaseFirestoreException>())
+        callback.onEvent(null, mockk<FirebaseFirestoreException>(relaxed = true))
 
         assertTrue(telemetry.emittedEvents.filterIsInstance<OperationOutcome>().isEmpty())
     }

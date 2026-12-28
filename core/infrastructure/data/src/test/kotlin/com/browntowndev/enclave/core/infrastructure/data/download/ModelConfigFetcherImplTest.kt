@@ -74,7 +74,6 @@ class ModelConfigFetcherImplTest {
                 ApplicationProvider.getApplicationContext(),
                 okHttpClient,
                 FakeModelUrlProvider(),
-                FakeLoggingPort(),
             )
     }
 

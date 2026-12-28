@@ -173,7 +173,6 @@ class MediaTaskPersistenceRedTest {
 
     private fun createContext(): FirestoreSyncContext {
         val localEncryption = FakeLocalDataEncryptionService()
-        val loggingPort = FakeLoggingPort()
         val healer = testSensitiveSelfHealer(localEncryption)
         return FirestoreSyncContext(
             firestore = mockk<FirebaseFirestore>(relaxed = true),
@@ -186,7 +185,6 @@ class MediaTaskPersistenceRedTest {
                     healer = healer,
                 ),
             cryptoManager = FakeCryptoManagerPort(),
-            loggingPort = loggingPort,
             emitter =
                 SyncExpectedFailureEmitter(
                     FakeTelemetry(),

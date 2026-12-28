@@ -2,7 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.data.remote.telemetry
 
 import com.browntowndev.enclave.core.infrastructure.data.FakeTelemetryEventDao
 import com.browntowndev.enclave.core.infrastructure.data.local.TelemetryEventEntity
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.withRecordingDebugLog
 import com.browntowndev.enclave.domain.util.Clock
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -56,7 +56,6 @@ class TelemetryUploadAdapterTest {
         runTest {
             val dao = FakeTelemetryEventDao()
             val otlp = RecordingOtlpClient()
-            val loggingPort = FakeLoggingPort()
             val stale1 = entity("stale-1", cutoffMs - 1_000L)
             val stale2 = entity("stale-2", cutoffMs - 1L)
             val boundaryFresh = entity("boundary", cutoffMs)
@@ -64,7 +63,7 @@ class TelemetryUploadAdapterTest {
             dao.pendingUploadsQueue.addLast(listOf(stale1, stale2, boundaryFresh, fresh))
             dao.pendingUploadsQueue.addLast(emptyList())
 
-            val result = TelemetryUploadAdapter(dao, otlp, loggingPort, clock).uploadPending()
+            val result = TelemetryUploadAdapter(dao, otlp, clock).uploadPending()
 
             assertTrue(result.isSuccess)
             assertEquals(
@@ -89,7 +88,7 @@ class TelemetryUploadAdapterTest {
             dao.pendingUploadsQueue.addLast(listOf(stale))
             dao.pendingUploadsQueue.addLast(emptyList())
 
-            val result = TelemetryUploadAdapter(dao, otlp, FakeLoggingPort(), clock).uploadPending()
+            val result = TelemetryUploadAdapter(dao, otlp, clock).uploadPending()
 
             assertTrue(result.isSuccess)
             assertTrue(otlp.uploadedBatches.isEmpty())
@@ -111,7 +110,7 @@ class TelemetryUploadAdapterTest {
             dao.pendingUploadsQueue.addLast(listOf(fresh))
             dao.pendingUploadsQueue.addLast(emptyList())
 
-            val result = TelemetryUploadAdapter(dao, otlp, FakeLoggingPort(), clock).uploadPending()
+            val result = TelemetryUploadAdapter(dao, otlp, clock).uploadPending()
 
             assertTrue(result.isSuccess)
             assertTrue(otlp.droppedCalls.isEmpty())
@@ -124,20 +123,21 @@ class TelemetryUploadAdapterTest {
     @Test
     fun `drop counter failure still purges stale rows and uploads fresh rows`() =
         runTest {
-            val dao = FakeTelemetryEventDao()
-            val otlp = RecordingOtlpClient().apply { nextDropResult = Result.failure(IOException("meter unavailable")) }
-            val loggingPort = FakeLoggingPort()
-            val stale = entity("stale-1", cutoffMs - 1L)
-            val fresh = entity("fresh-1", nowMs - 1_000L)
-            dao.pendingUploadsQueue.addLast(listOf(stale, fresh))
-            dao.pendingUploadsQueue.addLast(emptyList())
+            withRecordingDebugLog { logging ->
+                val dao = FakeTelemetryEventDao()
+                val otlp = RecordingOtlpClient().apply { nextDropResult = Result.failure(IOException("meter unavailable")) }
+                val stale = entity("stale-1", cutoffMs - 1L)
+                val fresh = entity("fresh-1", nowMs - 1_000L)
+                dao.pendingUploadsQueue.addLast(listOf(stale, fresh))
+                dao.pendingUploadsQueue.addLast(emptyList())
 
-            val result = TelemetryUploadAdapter(dao, otlp, loggingPort, clock).uploadPending()
+                val result = TelemetryUploadAdapter(dao, otlp, clock).uploadPending()
 
-            assertTrue(result.isSuccess)
-            assertEquals(listOf(listOf("stale-1")), dao.deleteByIdsCalls)
-            assertEquals(listOf(listOf(fresh)), otlp.uploadedBatches)
-            assertTrue(loggingPort.warningCalls.any { it.second.contains("Failed to record stale drop counter") })
+                assertTrue(result.isSuccess)
+                assertEquals(listOf(listOf("stale-1")), dao.deleteByIdsCalls)
+                assertEquals(listOf(listOf(fresh)), otlp.uploadedBatches)
+                assertTrue(logging.warningCalls.any { it.second.contains("Failed to record stale drop counter") })
+            }
         }
 
     @Test
@@ -151,7 +151,7 @@ class TelemetryUploadAdapterTest {
             dao.pendingUploadsQueue.addLast(page2)
             dao.pendingUploadsQueue.addLast(emptyList())
 
-            val result = TelemetryUploadAdapter(dao, otlp, FakeLoggingPort(), clock).uploadPending()
+            val result = TelemetryUploadAdapter(dao, otlp, clock).uploadPending()
 
             assertTrue(result.isSuccess)
             assertEquals(

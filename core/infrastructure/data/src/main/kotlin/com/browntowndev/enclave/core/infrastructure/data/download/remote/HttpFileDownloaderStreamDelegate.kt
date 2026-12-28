@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.download.remote
 import com.browntowndev.enclave.application.port.download.FileDownloaderPort
 import com.browntowndev.enclave.core.infrastructure.data.download.DownloadMetaFile
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.error.FileDownloadException
 import com.browntowndev.enclave.domain.util.toLowercaseHex
 import kotlinx.coroutines.isActive
@@ -13,9 +13,7 @@ import java.nio.channels.FileChannel
 import java.security.DigestInputStream
 import java.security.MessageDigest
 
-internal class HttpFileDownloaderStreamDelegate(
-    private val logger: LoggingPort,
-) {
+internal class HttpFileDownloaderStreamDelegate {
     fun verifyDownloadedFile(
         digest: MessageDigest,
         config: FileDownloaderPort.FileDownloadConfig,
@@ -27,20 +25,20 @@ internal class HttpFileDownloaderStreamDelegate(
         val computedHash = digest.digest().toLowercaseHex()
         val expectedHash = config.expectedSha256.lowercase()
         if (computedHash != expectedHash) {
-            logger.error(TAG, "SHA-256 mismatch for ${config.filename.raw}. Expected: $expectedHash, Got: $computedHash")
+            DebugLog.e(TAG, "SHA-256 mismatch for ${config.filename.raw}. Expected: $expectedHash, Got: $computedHash")
             paths.tempFile.delete()
             paths.metaFile.delete()
             throw FileDownloadException(DownloadHttpErrors.SHA256_MISMATCH_MESSAGE)
         }
-        logger.info(TAG, "SHA-256 verified for ${config.filename.raw}")
+        DebugLog.i(TAG, "SHA-256 verified for ${config.filename.raw}")
 
         if (totalBytesRead != config.expectedSizeBytes) {
-            logger.error(TAG, "[MISMATCHED FILE SIZE] $sizeMismatchSubject for ${config.filename.raw}")
-            logger.error(TAG, "[MISMATCHED FILE SIZE] Config Size: ${config.expectedSizeBytes}")
-            logger.error(TAG, "[MISMATCHED FILE SIZE] Downloaded Size: $totalBytesRead")
+            DebugLog.e(TAG, "[MISMATCHED FILE SIZE] $sizeMismatchSubject for ${config.filename.raw}")
+            DebugLog.e(TAG, "[MISMATCHED FILE SIZE] Config Size: ${config.expectedSizeBytes}")
+            DebugLog.e(TAG, "[MISMATCHED FILE SIZE] Downloaded Size: $totalBytesRead")
             throw FileDownloadException(DownloadHttpErrors.INCOMPLETE_DOWNLOAD_MESSAGE)
         } else {
-            logger.info(TAG, "[COMPLETED DOWNLOAD] ${config.filename.raw}. Size: $totalBytesRead")
+            DebugLog.i(TAG, "[COMPLETED DOWNLOAD] ${config.filename.raw}. Size: $totalBytesRead")
         }
     }
 
@@ -56,7 +54,7 @@ internal class HttpFileDownloaderStreamDelegate(
         }
         val renameSucceeded = tempFile.renameTo(targetFile)
         if (!renameSucceeded) {
-            logger.error(TAG, "Failed to rename temp file to target for $configFileName")
+            DebugLog.e(TAG, "Failed to rename temp file to target for $configFileName")
             // If rename fails, throw exception since we can't return a valid file
             if (tempFile.exists()) {
                 throw Exception("Failed to rename downloaded file to target location")

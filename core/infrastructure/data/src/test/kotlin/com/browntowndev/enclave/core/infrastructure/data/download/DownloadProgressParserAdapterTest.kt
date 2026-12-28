@@ -126,7 +126,7 @@ class DownloadProgressParserAdapterTest {
             val adapter =
                 DownloadProgressParserAdapter(
                     repository,
-                    WorkProgressParser(sessionState, TestClock(), FakeLoggingPort()),
+                    WorkProgressParser(sessionState, TestClock()),
                 )
             val update = adapter.parseProgress(emptyList())
 

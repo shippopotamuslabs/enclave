@@ -39,7 +39,7 @@ class WorkProgressParserTest {
     fun setup() {
         sessionManager = FakeDownloadSessionState()
         testClock = TestClock()
-        parser = WorkProgressParser(sessionManager, testClock, FakeLoggingPort())
+        parser = WorkProgressParser(sessionManager, testClock)
     }
 
     private fun workInfo(

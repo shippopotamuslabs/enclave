@@ -14,8 +14,7 @@ import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.redact
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.redactOperationOutcome
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.redactProviderMetric
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.redactToolOutcome
-import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
-import com.browntowndev.enclave.core.logging.LocalLoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
@@ -60,7 +59,6 @@ import javax.inject.Singleton
 @Singleton
 class OtelTelemetryEmitter(
     private val tokenCache: FirebaseIdTokenCache,
-    @InternalTelemetryLogging private val loggingPort: LocalLoggingPort,
     private val correlationProvider: TelemetryCorrelationProviderPort,
     private val loggerProvider: () -> Logger = {
         GlobalOpenTelemetry
@@ -76,7 +74,6 @@ class OtelTelemetryEmitter(
     private val helpersDelegate = OtelTelemetryEmitterHelpersDelegate()
     private val delegate =
         OtelTelemetryEmitterEmitDelegate(
-            loggingPort = loggingPort,
             correlationProvider = correlationProvider,
             helpersDelegate = helpersDelegate,
         )
@@ -262,7 +259,6 @@ internal class OtelTelemetryEmitterHelpersDelegate {
 }
 
 internal class OtelTelemetryEmitterEmitDelegate(
-    private val loggingPort: LocalLoggingPort,
     private val correlationProvider: TelemetryCorrelationProviderPort,
     private val helpersDelegate: OtelTelemetryEmitterHelpersDelegate,
 ) {
@@ -278,7 +274,7 @@ internal class OtelTelemetryEmitterEmitDelegate(
                 // here; the batch still succeeds and the upload
                 // adapter deletes the row with the rest of the batch.
                 TelemetryDecodeResult.LegacyDrop ->
-                    loggingPort.warning(TAG, "Dropping legacy telemetry event ${entity.eventType}")
+                    DebugLog.w(TAG, "Dropping legacy telemetry event ${entity.eventType}")
 
                 is TelemetryDecodeResult.Decoded ->
                     emitDecoded(entity = entity, event = decoded.event, logger = logger, instruments = instruments)
@@ -487,7 +483,7 @@ internal class OtelTelemetryEmitterEmitDelegate(
 
     fun failureResult(error: Throwable): Result<Unit> {
         val scrubbedError = TelemetryPiiScrubber.scrub(error.message).orEmpty()
-        loggingPort.warning(
+        DebugLog.w(
             TAG,
             "Telemetry emit failed with error: $scrubbedError",
         )

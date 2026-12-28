@@ -3,7 +3,6 @@ package com.browntowndev.enclave.core.infrastructure.data.download
 import com.browntowndev.enclave.application.port.download.ExternalFilesDirectoryPort
 import com.browntowndev.enclave.application.port.download.QnnPackInstallProgressListener
 import com.browntowndev.enclave.application.port.download.QnnPackInstallerPort
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.JuggernautXlQnnPackCatalog
@@ -19,13 +18,11 @@ class Sd15QnnPackInstaller
     @Inject
     constructor(
         private val externalFilesDirectory: ExternalFilesDirectoryPort,
-        private val logger: LoggingPort,
         private val manifestStore: QnnPackManifestStore,
     ) : QnnPackInstallerPort {
         private val delegate =
             Sd15QnnPackInstallerDelegate(
                 externalFilesDirectory = externalFilesDirectory,
-                logger = logger,
                 manifestStore = manifestStore,
             )
 

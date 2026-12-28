@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 
 import com.browntowndev.enclave.core.infrastructure.data.remote.EntitySyncAdapter
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.chat.Chat
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.util.suspendRunCatching
@@ -36,7 +37,7 @@ internal class FirestorePendingSyncEngine(
         }.fold(
             onSuccess = { Result.success(Unit) },
             onFailure = { failure ->
-                ctx.loggingPort.error(FirestoreSyncContext.TAG, "syncEntitiesToCloud failed", failure)
+                DebugLog.e(FirestoreSyncContext.TAG, "syncEntitiesToCloud failed", failure)
                 Result.failure(failure)
             },
         )

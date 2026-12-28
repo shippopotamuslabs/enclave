@@ -16,8 +16,6 @@ import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.Teleme
 import com.browntowndev.enclave.core.infrastructure.data.sync.TelemetryUploadScheduler
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.AutomaticErrorTrackingGateImpl
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetryImpl
-import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
-import com.browntowndev.enclave.core.logging.LocalLoggingPort
 import com.google.firebase.auth.FirebaseAuth
 import dagger.Binds
 import dagger.Module
@@ -43,16 +41,14 @@ object TelemetryModule {
     fun provideFirebaseIdTokenCache(
         firebaseAuth: FirebaseAuth,
         idTokenProvider: FirebaseIdTokenProvider,
-        @InternalTelemetryLogging loggingPort: LocalLoggingPort,
-    ): FirebaseIdTokenCache = FirebaseIdTokenCache(idTokenProvider, loggingPort).also { it.start(firebaseAuth) }
+    ): FirebaseIdTokenCache = FirebaseIdTokenCache(idTokenProvider).also { it.start(firebaseAuth) }
 
     @Provides
     @Singleton
     fun provideTelemetryOtelEmitter(
         tokenCache: FirebaseIdTokenCache,
-        @InternalTelemetryLogging loggingPort: LocalLoggingPort,
         correlationProvider: TelemetryCorrelationProviderPort,
-    ): TelemetryOtelEmitter = OtelTelemetryEmitter(tokenCache, loggingPort, correlationProvider)
+    ): TelemetryOtelEmitter = OtelTelemetryEmitter(tokenCache, correlationProvider)
 
     @Provides
     @Singleton

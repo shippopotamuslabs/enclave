@@ -109,7 +109,6 @@ class FirestoreSensitiveFieldRefMappingContractTest {
                     healer = healer,
                 ),
             cryptoManager = FakeCryptoManagerPort(),
-            loggingPort = loggingPort,
             emitter =
                 SyncExpectedFailureEmitter(
                     FakeTelemetry(),

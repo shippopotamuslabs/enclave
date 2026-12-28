@@ -87,7 +87,6 @@ import com.browntowndev.enclave.core.infrastructure.data.sync.CloudSyncTrigger
 import com.browntowndev.enclave.core.infrastructure.data.sync.EmbeddingRegenerationCoordinator
 import com.browntowndev.enclave.core.infrastructure.data.sync.SearchToolSettingsSyncQueue
 import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
@@ -119,7 +118,7 @@ internal class FakeFirestoreSyncFeedMetaClient(
 
 /** No-op feed callable client: backfill calls report "nothing to do". */
 internal class FakeFirestoreSyncFeedCallableClient :
-    FirestoreSyncFeedCallableClient(mockk<FirebaseFunctions>(relaxed = true), FakeLoggingPort()) {
+    FirestoreSyncFeedCallableClient(mockk<FirebaseFunctions>(relaxed = true)) {
     var backfillResult: BackfillSyncFeedResult? = null
     var markInitializedResult: BackfillSyncFeedResult? = null
 
@@ -132,14 +131,12 @@ internal class FakeFirestoreSyncFeedCallableClient :
 internal class FakeFirestoreSyncEntityReconciler(
     firestore: FirebaseFirestore,
     ctx: FirestoreSyncContext,
-    loggingPort: LoggingPort,
 ) : FirestoreSyncEntityReconciler(
         firestore = firestore,
         ctx = ctx,
         adapterLookup = emptyMap(),
         localStore = NoOpFirestoreSyncLocalStore,
         pendingSyncLookup = FirestoreSyncPendingSyncLookup(FakeEnclaveDatabase()),
-        loggingPort = loggingPort,
     ) {
     var reconcileResult: ReconcileResult = ReconcileResult(upsertsApplied = 0, tombstonesApplied = 0)
     var reconcileFailure: Throwable? = null
@@ -224,7 +221,6 @@ internal fun createTestFirestoreDataSource(
     firestoreSyncPlaceholderDao: FirestoreSyncPlaceholderDao = FakeFirestoreSyncPlaceholderDao(),
     apiKeyManager: ApiKeyManager = FakeApiKeyManager(),
     cryptoManager: CryptoManagerPort = FakeCryptoManagerPort(),
-    loggingPort: LoggingPort = FakeLoggingPort(),
     externalScope: CoroutineScope,
     userIdProvider: () -> String? = { "test-user-id" },
     embeddingCoordinator: EmbeddingRegenerationCoordinator = testEmbeddingRegenerationCoordinator(),
@@ -247,7 +243,7 @@ internal fun createTestFirestoreDataSource(
     feedIntegrityRecovery: FirestoreSyncFeedIntegrityRecovery? = null,
     deleteAccountCallable: suspend () -> Unit = {},
 ): FirestoreDataSource {
-    val healer = sensitiveSelfHealer ?: SensitivePersistenceSelfHealer(localEncryption, loggingPort)
+    val healer = sensitiveSelfHealer ?: SensitivePersistenceSelfHealer(localEncryption, FakeLoggingPort())
     val emitter =
         SyncExpectedFailureEmitter(FakeTelemetry(), FakeLoggingPort(), SystemClock(), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined))
     val resolvedSettingsRepository =
@@ -300,7 +296,6 @@ internal fun createTestFirestoreDataSource(
                                 firestoreSensitiveFieldRepairer =
                                     FirestoreSensitiveFieldRepairer(StaticSensitiveFieldCatalog(), healer),
                                 cryptoManager = cryptoManager,
-                                loggingPort = loggingPort,
                                 emitter = emitter,
                                 apiKeyManager = apiKeyManager,
                                 embeddingCoordinator = embeddingCoordinator,
@@ -309,10 +304,8 @@ internal fun createTestFirestoreDataSource(
                                 searchToolSettingsSyncQueue = searchToolSettingsSyncQueue,
                                 settingsRepository = resolvedSettingsRepository,
                             ),
-                        loggingPort = loggingPort,
                     ),
                 syncStateStore = syncStateStore,
-                loggingPort = loggingPort,
             )
     val facade =
         FirestoreSyncDependenciesFacade.forTests(
@@ -353,7 +346,6 @@ internal fun createTestFirestoreDataSource(
                 ),
             apiKeyManager = apiKeyManager,
             cryptoManager = cryptoManager,
-            loggingPort = loggingPort,
             emitter = emitter,
             userIdProvider = userIdProvider,
             embeddingCoordinator = embeddingCoordinator,
@@ -375,11 +367,10 @@ internal fun createTestFirestoreDataSource(
 /** Avoids real Firestore meta reads during replay tests (prevents dangling Tasks.await coroutines). */
 internal fun testFeedIntegrityRecovery(
     syncStateStore: FirestoreSyncStateStore,
-    loggingPort: LoggingPort,
 ): FirestoreSyncFeedIntegrityRecovery {
     val dummyFirestore = mockk<FirebaseFirestore>(relaxed = true)
     val localEncryption = LenientFakeLocalDataEncryptionService()
-    val healer = SensitivePersistenceSelfHealer(localEncryption, loggingPort)
+    val healer = SensitivePersistenceSelfHealer(localEncryption, FakeLoggingPort())
     val ctx =
         FirestoreSyncContext(
             firestore = dummyFirestore,
@@ -388,7 +379,6 @@ internal fun testFeedIntegrityRecovery(
             sensitiveSelfHealer = healer,
             firestoreSensitiveFieldRepairer = FirestoreSensitiveFieldRepairer(StaticSensitiveFieldCatalog(), healer),
             cryptoManager = FakeCryptoManagerPort(),
-            loggingPort = loggingPort,
             emitter =
                 SyncExpectedFailureEmitter(
                     FakeTelemetry(),
@@ -404,9 +394,8 @@ internal fun testFeedIntegrityRecovery(
     return FirestoreSyncFeedIntegrityRecovery(
         metaClient = FakeFirestoreSyncFeedMetaClient(dummyFirestore),
         callableClient = FakeFirestoreSyncFeedCallableClient(),
-        entityReconciler = FakeFirestoreSyncEntityReconciler(dummyFirestore, ctx, loggingPort),
+        entityReconciler = FakeFirestoreSyncEntityReconciler(dummyFirestore, ctx),
         syncStateStore = syncStateStore,
-        loggingPort = loggingPort,
     )
 }
 

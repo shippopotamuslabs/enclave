@@ -36,7 +36,6 @@ import com.browntowndev.enclave.core.infrastructure.data.repository.testSensitiv
 import com.browntowndev.enclave.core.infrastructure.data.security.LocalDataEncryptionService
 import com.browntowndev.enclave.core.infrastructure.data.security.StaticSensitiveFieldCatalog
 import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.chat.ChatId
@@ -65,7 +64,6 @@ internal data class ChatHydrationApplierBundle(
 internal fun buildChatHydrationApplier(
     chatDao: ChatDao,
     cryptoManager: CryptoManagerPort,
-    loggingPort: LoggingPort = FakeLoggingPort(),
     localEncryption: LocalDataEncryptionService = FakeLocalDataEncryptionService(),
     stateStore: FirestoreSyncStateStore = FirestoreSyncStateStore(),
 ): ChatHydrationApplierBundle {
@@ -74,7 +72,6 @@ internal fun buildChatHydrationApplier(
         buildTestSyncContext(
             chatDao = chatDao,
             cryptoManager = cryptoManager,
-            loggingPort = loggingPort,
             localEncryption = localEncryption,
         )
     val chatHandler = ChatSyncHandler(syncContext)
@@ -90,7 +87,6 @@ internal fun buildChatHydrationApplier(
 internal fun buildStudioMediaHydrationApplier(
     libraryItemDao: LibraryItemDao,
     cryptoManager: CryptoManagerPort,
-    loggingPort: LoggingPort = FakeLoggingPort(),
     localEncryption: LocalDataEncryptionService = FakeLocalDataEncryptionService(),
 ): Pair<FirestoreSyncEventApplier, SharedFakeSyncSourceDocumentStore> {
     val sourceDocuments = SharedFakeSyncSourceDocumentStore()
@@ -98,7 +94,6 @@ internal fun buildStudioMediaHydrationApplier(
         buildTestSyncContext(
             libraryItemDao = libraryItemDao,
             cryptoManager = cryptoManager,
-            loggingPort = loggingPort,
             localEncryption = localEncryption,
         )
     val handler = StudioMediaSyncHandler(syncContext)
@@ -141,10 +136,9 @@ internal fun buildTestSyncContext(
     libraryItemSyncDao: LibraryItemSyncDao = recordingDao<LibraryItemSyncDao>().dao,
     libraryFolderDao: LibraryFolderDao = recordingDao<LibraryFolderDao>().dao,
     cryptoManager: CryptoManagerPort,
-    loggingPort: LoggingPort,
     localEncryption: LocalDataEncryptionService,
 ): FirestoreSyncContext {
-    val healer = testSensitiveSelfHealer(localEncryption, loggingPort)
+    val healer = testSensitiveSelfHealer(localEncryption, FakeLoggingPort())
     return FirestoreSyncDependencies(
         firestore = fakeFirestore(),
         daos =
@@ -192,7 +186,6 @@ internal fun buildTestSyncContext(
                 healer,
             ),
         cryptoManager = cryptoManager,
-        loggingPort = loggingPort,
         emitter =
             SyncExpectedFailureEmitter(
                 FakeTelemetry(),

@@ -46,7 +46,6 @@ class ModelFileScannerTest {
                 externalFilesDirectory = ExternalFilesDirectoryPort { ExternalFilesDir(tempDir.absolutePath) },
                 localModelRepository = FakeLocalModelPort(),
                 activeModelProvider = FakeActiveModelProvider(),
-                logger = FakeLoggingPort(),
             )
     }
 
@@ -250,7 +249,6 @@ class ModelFileScannerTest {
                     externalFilesDirectory = ExternalFilesDirectoryPort { ExternalFilesDir(blocker.absolutePath) },
                     localModelRepository = FakeLocalModelPort(),
                     activeModelProvider = FakeActiveModelProvider(),
-                    logger = FakeLoggingPort(),
                 )
             val first = createAsset(filename = "model.gguf", sizeBytes = 4L)
             val secondBase = createAsset(filename = "model2.gguf", sizeBytes = 4L)

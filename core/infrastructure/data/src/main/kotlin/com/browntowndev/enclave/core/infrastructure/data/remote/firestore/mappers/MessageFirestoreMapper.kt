@@ -3,6 +3,7 @@ package com.browntowndev.enclave.core.infrastructure.data.remote.firestore.mappe
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageEntity
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncContext
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.getEncryptedField
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageState
@@ -18,17 +19,14 @@ internal object MessageFirestoreMapper {
      * An unknown/future value logs and reads as PROCESSING so the reconciler
      * resolves it — never silently COMPLETE (E20).
      */
-    private fun readMessageState(
-        ctx: FirestoreSyncContext,
-        doc: DocumentSnapshot,
-    ): MessageState {
+    private fun readMessageState(doc: DocumentSnapshot): MessageState {
         // Absent field (legacy/imported doc) stays COMPLETE: pre-slice-G
         // writers only persisted finished rows, so absence means finished,
         // not unknown. A present-but-unknown value is the E20 case below.
         val raw = doc.getString("message_state") ?: return MessageState.COMPLETE
         val parsed = MessageState.parseOrNull(raw)
         if (parsed == null) {
-            ctx.loggingPort.debug(
+            DebugLog.d(
                 FirestoreSyncContext.TAG,
                 "Message ${doc.id} unknown message_state '$raw', reading as PROCESSING for reconciliation",
             )
@@ -55,7 +53,7 @@ internal object MessageFirestoreMapper {
             // Clamp transient generation states (PROCESSING/THINKING/GENERATING/ENGINE_LOADING)
             // to COMPLETE: they are only meaningful during the live session that wrote them.
             // Restoring them as-is would resurrect the "stop" icon on chats opened in a new session.
-            messageState = readMessageState(ctx, doc),
+            messageState = readMessageState(doc),
             failureKind = doc.getString("failure_kind")?.takeIf { it.isNotBlank() },
             createdAt = doc.getLong("created_at") ?: 0L,
             modelType = doc.getString("model_type")?.let { ModelType.fromApiValue(it) },

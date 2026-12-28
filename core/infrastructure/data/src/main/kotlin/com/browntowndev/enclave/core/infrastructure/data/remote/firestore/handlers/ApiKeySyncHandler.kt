@@ -8,6 +8,7 @@ import com.browntowndev.enclave.core.infrastructure.data.security.AadContext
 import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceLockedException
 import com.browntowndev.enclave.core.infrastructure.data.security.isEnrolledApiKeySyncExempt
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.google.firebase.firestore.Blob
 import com.google.firebase.firestore.DocumentSnapshot
 
@@ -24,7 +25,7 @@ internal class ApiKeySyncHandler(
         val originUid = ctx.apiKeyManager.getPendingOriginUid()
         val currentUid = ctx.userIdProvider()
         if (originUid != null && originUid != currentUid) {
-            ctx.loggingPort.warning(
+            DebugLog.w(
                 FirestoreSyncContext.TAG,
                 "ApiKeySyncHandler: clearing stale pending keys from different UID",
             )
@@ -57,7 +58,7 @@ internal class ApiKeySyncHandler(
         val (enrolledPairs, syncList) =
             claimedPairs.partition { (alias, key) -> isEnrolledApiKeySyncExempt(alias, key) }
         if (enrolledPairs.isNotEmpty()) {
-            ctx.loggingPort.warning(
+            DebugLog.w(
                 FirestoreSyncContext.TAG,
                 "ApiKeySyncHandler: dropping enrolled aliases from api_keys sync: " +
                     enrolledPairs.map { it.first },

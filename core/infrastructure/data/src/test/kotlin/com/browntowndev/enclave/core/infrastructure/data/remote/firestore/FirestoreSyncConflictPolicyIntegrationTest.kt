@@ -5,7 +5,6 @@ import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutco
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handlers.ChatSyncHandler
 import com.browntowndev.enclave.core.infrastructure.data.repository.FakeLocalDataEncryptionService
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -47,12 +46,10 @@ class FirestoreSyncConflictPolicyIntegrationTest {
                     updatedAt = 1700000005000L,
                 ),
             )
-            val loggingPort = FakeLoggingPort()
             val syncContext =
                 buildTestSyncContext(
                     chatDao = chatDao,
                     cryptoManager = cryptoManager,
-                    loggingPort = loggingPort,
                     localEncryption = localEncryption,
                 )
             val chatHandler = ChatSyncHandler(syncContext)
@@ -117,12 +114,10 @@ class FirestoreSyncConflictPolicyIntegrationTest {
                 "users/alice/chats/chat-1",
                 encryptedChatSourcePayload("Remote Roadmap", localEncryption),
             )
-            val loggingPort = FakeLoggingPort()
             val syncContext =
                 buildTestSyncContext(
                     chatDao = chatDao,
                     cryptoManager = cryptoManager,
-                    loggingPort = loggingPort,
                     localEncryption = localEncryption,
                 )
             val chatHandler = ChatSyncHandler(syncContext)
@@ -186,12 +181,10 @@ class FirestoreSyncConflictPolicyIntegrationTest {
                 "users/alice/chats/chat-1",
                 encryptedChatSourcePayload("Remote Roadmap", localEncryption),
             )
-            val loggingPort = FakeLoggingPort()
             val syncContext =
                 buildTestSyncContext(
                     chatDao = chatDao,
                     cryptoManager = cryptoManager,
-                    loggingPort = loggingPort,
                     localEncryption = localEncryption,
                 )
             val chatHandler = ChatSyncHandler(syncContext)

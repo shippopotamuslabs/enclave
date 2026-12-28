@@ -9,6 +9,7 @@ import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.reencr
 import com.browntowndev.enclave.core.infrastructure.data.security.LibraryLegacyAadRegistry
 import com.browntowndev.enclave.core.infrastructure.data.security.RoomFieldBinding
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.library.LibrarySegment
 import com.browntowndev.enclave.domain.model.library.LibrarySourceKind
 import com.google.firebase.firestore.DocumentSnapshot
@@ -82,7 +83,7 @@ internal class DocumentSyncHandler(
             existing == null || entity.updatedAt > existing.updatedAt -> applyNewerDocument(ctx, existing, merged)
             entity.updatedAt == existing.updatedAt -> applyEqualTimestampDocument(ctx, existing, merged)
             else ->
-                ctx.loggingPort.debug(
+                DebugLog.d(
                     FirestoreSyncContext.TAG,
                     "Document ${entity.id} local is newer or same age, skipping remote update",
                 )

@@ -4,7 +4,6 @@ import com.browntowndev.enclave.application.usecase.download.FinalizeDownloadUse
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureContext
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureRecorder
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerRunResult
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -16,11 +15,9 @@ import java.io.IOException
 import java.net.SocketTimeoutException
 
 class DownloadFinalizeWorkerOutcomeDelegateTest {
-    private val logger = FakeLoggingPort()
 
     private fun delegate(runAttemptCount: Int = 0) =
         DownloadFinalizeWorkerOutcomeDelegate(
-            logger = logger,
             runAttemptCount = runAttemptCount,
         )
 

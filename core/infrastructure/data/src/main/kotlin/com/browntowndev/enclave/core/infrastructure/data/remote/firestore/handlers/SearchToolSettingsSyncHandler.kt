@@ -4,6 +4,7 @@ import com.browntowndev.enclave.core.infrastructure.data.remote.EntitySyncAdapte
 import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncContext
 import com.browntowndev.enclave.core.infrastructure.data.repository.SearchToolSettingsRecord
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.google.firebase.firestore.DocumentSnapshot
 import kotlinx.coroutines.flow.first
 
@@ -42,7 +43,7 @@ internal class SearchToolSettingsSyncHandler(
         val originUid = queue.getOriginUid()
         val currentUid = ctx.userIdProvider()
         if (originUid != null && originUid != currentUid) {
-            ctx.loggingPort.warning(
+            DebugLog.w(
                 FirestoreSyncContext.TAG,
                 "SearchToolSettingsSyncHandler: clearing stale pending settings from different UID",
             )
