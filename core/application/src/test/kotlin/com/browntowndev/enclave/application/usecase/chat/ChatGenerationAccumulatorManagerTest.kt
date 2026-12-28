@@ -1049,7 +1049,10 @@ class ChatGenerationAccumulatorManagerTest {
     // Record-landing pins (ENC-1195 R3 / ENC-1215): the four families whose
     // dispatch paths stamp duration in RustLoopToolDispatchDurationTest
     // land ToolCallRecords with the same outcome/duration semantics here.
-    // Result shapes mirror the dispatcher outputs verbatim.
+    // Each test pins the family result shape through the landed record:
+    // resultJson preserved verbatim, plus failureMessage extraction on
+    // soft fails (the accumulator mechanism itself is pinned by the
+    // generic soft-fail tests above).
 
     @Test
     fun `cac gate soft fail lands FAILED record with duration`() =
@@ -1062,13 +1065,14 @@ class ChatGenerationAccumulatorManagerTest {
                     ModelType.FAST,
                 ),
             )
+            val cacResultJson =
+                """{"error":"no_active_coding_session",""" +
+                    """"message":"No active coding session for this chat. Call start_coding_session first."}"""
             manager.reduce(
                 finished(
                     "c1",
                     "run_command",
-                    resultJson =
-                        """{"error":"no_active_coding_session",""" +
-                            """"message":"No active coding session for this chat. Call start_coding_session first."}""",
+                    resultJson = cacResultJson,
                     softFailure = true,
                     durationMs = 5L,
                 ),
@@ -1080,6 +1084,7 @@ class ChatGenerationAccumulatorManagerTest {
             assertEquals("run_command", record.toolName)
             assertEquals(ToolCallStatus.FAILED, record.status)
             assertEquals("no_active_coding_session", record.failureMessage)
+            assertEquals(cacResultJson, record.resultJson)
             assertEquals(5L, record.durationMs)
         }
 
@@ -1094,13 +1099,14 @@ class ChatGenerationAccumulatorManagerTest {
                     ModelType.FAST,
                 ),
             )
+            val discoveryResultJson =
+                """{"status":"ok","query":"generate image",""" +
+                    """"activated_tools":["generate_image"],"already_active_tools":[],"tools":[]}"""
             manager.reduce(
                 finished(
                     "c1",
                     "tool_discovery_tool",
-                    resultJson =
-                        """{"status":"ok","query":"generate image",""" +
-                            """"activated_tools":["generate_image"],"already_active_tools":[],"tools":[]}""",
+                    resultJson = discoveryResultJson,
                     durationMs = 9L,
                 ),
             )
@@ -1111,6 +1117,7 @@ class ChatGenerationAccumulatorManagerTest {
             assertEquals("tool_discovery_tool", record.toolName)
             assertEquals(ToolCallStatus.COMPLETED, record.status)
             assertNull(record.failureMessage)
+            assertEquals(discoveryResultJson, record.resultJson)
             assertEquals(9L, record.durationMs)
         }
 
@@ -1156,13 +1163,14 @@ class ChatGenerationAccumulatorManagerTest {
                     ModelType.FAST,
                 ),
             )
+            val offlineResultJson =
+                """{"error":"network_unavailable",""" +
+                    """"message":"No internet access. Web search and X tools are currently disabled."}"""
             manager.reduce(
                 finished(
                     "c1",
                     "web_search",
-                    resultJson =
-                        """{"error":"network_unavailable",""" +
-                            """"message":"No internet access. Web search and X tools are currently disabled."}""",
+                    resultJson = offlineResultJson,
                     softFailure = true,
                     durationMs = 1L,
                 ),
@@ -1174,6 +1182,7 @@ class ChatGenerationAccumulatorManagerTest {
             assertEquals("web_search", record.toolName)
             assertEquals(ToolCallStatus.FAILED, record.status)
             assertEquals("network_unavailable", record.failureMessage)
+            assertEquals(offlineResultJson, record.resultJson)
             assertEquals(1L, record.durationMs)
         }
 

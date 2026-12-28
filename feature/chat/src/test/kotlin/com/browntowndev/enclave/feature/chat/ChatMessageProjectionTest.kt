@@ -202,13 +202,16 @@ class ChatMessageProjectionTest {
 
     // Row 15 (ENC-1215): the snapshot retires while the DB row is still
     // PROCESSING (partial persist landed the text but not the terminal
-    // state). The projector then falls back to the DB row verbatim: the
-    // text stays continuous and the row reads PROCESSING until the
-    // terminal row lands, closing the window at COMPLETE.
+    // state). One projector carries across all three steps, as the live
+    // ViewModel holds one: the DB row yields verbatim through the
+    // retirement window (PROCESSING, text intact) until the terminal row
+    // lands and closes the window at COMPLETE.
     @Test
     fun `projectChatMessages stays continuous when snapshot retires over a still-processing row`() {
+        val projector = ChatMessageProjector()
+
         val liveResult =
-            projectChatMessages(
+            projector.project(
                 dbMessages =
                     listOf(
                         assistantMessage(content = "", state = MessageState.PROCESSING),
@@ -225,7 +228,7 @@ class ChatMessageProjectionTest {
         assertEquals(MessageState.COMPLETE, liveResult.messages.single().messageState)
 
         val retiredResult =
-            projectChatMessages(
+            projector.project(
                 dbMessages =
                     listOf(
                         assistantMessage(content = "done", state = MessageState.PROCESSING),
@@ -238,7 +241,7 @@ class ChatMessageProjectionTest {
         assertEquals(MessageState.PROCESSING, retiredRow.messageState)
 
         val settledResult =
-            projectChatMessages(
+            projector.project(
                 dbMessages =
                     listOf(
                         assistantMessage(content = "done", state = MessageState.COMPLETE),
