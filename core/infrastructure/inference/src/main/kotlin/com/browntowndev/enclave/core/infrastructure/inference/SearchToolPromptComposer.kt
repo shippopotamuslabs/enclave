@@ -72,11 +72,9 @@ class SearchToolPromptComposer
                     "it searches tool metadata, never facts or the web."
 
             /**
-             * Static CAC coding-tools hint (ENC-974), rendered whenever the catalog carries the
-             * coding family. This forwarding val keeps existing references stable; the text is
-             * rendered by [ToolFamilyHintRenderer]. The embedded discovery query is
-             * [ToolDiscoveryInstruction.CODING_DISCOVERY_QUERY], shared with the tool-search
-             * batteries so the two cannot drift.
+             * Static CAC coding-tools hint (ENC-974 / ENC-1318), rendered whenever the catalog
+             * carries the coding family. This forwarding val keeps existing references stable;
+             * the text is rendered by [ToolFamilyHintRenderer].
              */
             val CODING_TOOLS_HINT_TEXT: String
                 get() = ToolFamilyHintRenderer.CODING_HINT_TEXT

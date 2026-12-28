@@ -4,7 +4,6 @@ import com.browntowndev.enclave.domain.model.cac.LivingDocumentContract
 import com.browntowndev.enclave.domain.model.inference.ToolCatalogEntry
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolFamily
-import com.browntowndev.enclave.domain.util.ToolDiscoveryInstruction
 
 /**
  * One rendered family hint for a catalog: its [family], semantic [title],
@@ -41,19 +40,14 @@ object ToolFamilyHintRenderer {
     fun titleFor(family: ToolFamily): String = TITLES.getValue(family)
 
     /**
-     * Static CAC coding-tools hint (ENC-974), rendered whenever the catalog
-     * carries the coding family. The embedded discovery query is
-     * [ToolDiscoveryInstruction.CODING_DISCOVERY_QUERY], shared with the
-     * tool-search batteries so the two cannot drift.
+     * Static CAC coding-tools hint (ENC-974 / ENC-1318), rendered whenever the
+     * catalog carries the coding family. Tool prerequisites live as typed edges
+     * on [ToolDefinition.prerequisites] — not duplicated as call-order prose here.
      */
     val CODING_HINT_TEXT: String =
         "You have coding tools. " +
-            "If ${ToolDefinition.START_CODING_SESSION.name} is not callable, " +
-            "call ${ToolDefinition.SEARCH_TOOLS.name} with the query " +
-            "${ToolDiscoveryInstruction.CODING_DISCOVERY_QUERY}, then start it. " +
-            "If the user names an environment or project, " +
-            "call ${ToolDefinition.LIST_CODING_ENVIRONMENTS.name} first, " +
-            "confirm it is published; pass explicit values. " +
+            "Use ${ToolDefinition.LIST_CODING_ENVIRONMENTS.name} to confirm an environment or project is published " +
+            "before passing explicit values to ${ToolDefinition.START_CODING_SESSION.name}. " +
             "For documents, use curated environments; before HTML, read " +
             "${LivingDocumentContract.CONTRACT_PATH} and include its rules in the task. " +
             "Starting takes several minutes: keep polling ${ToolDefinition.CODING_SESSION_STATUS.name} " +

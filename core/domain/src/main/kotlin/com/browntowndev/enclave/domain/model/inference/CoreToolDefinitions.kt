@@ -160,6 +160,7 @@ internal object CoreToolDefinitions {
         ToolDefinition(
             name = "append_blocks",
             categories = listOf(ToolCategory.ARTIFACT),
+            prerequisites = setOf("start_artifact"),
             description =
                 "Add content to the in-progress fallback PDF/Word document started with start_artifact. " +
                     "ONLY include NEW blocks in each call. Do NOT resend previously appended blocks. " +
@@ -197,6 +198,7 @@ internal object CoreToolDefinitions {
         ToolDefinition(
             name = "search_current_artifact",
             categories = listOf(ToolCategory.ARTIFACT),
+            prerequisites = setOf("start_artifact"),
             description =
                 "Search within the fallback PDF/Word document currently being written for names, " +
                     "figures, or sections that may have been compressed out of context. " +

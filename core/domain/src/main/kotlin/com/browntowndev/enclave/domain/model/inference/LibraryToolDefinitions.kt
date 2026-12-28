@@ -48,6 +48,7 @@ internal object LibraryToolDefinitions {
         ToolDefinition(
             name = "attach_library_document",
             categories = listOf(ToolCategory.LIBRARY),
+            prerequisites = setOf("search_library", "list_library_documents"),
             description =
                 "Attach a saved Library document to this chat by item id, from search_library or " +
                     "list_library_documents. Attach before generating a replacement: the document " +

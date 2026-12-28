@@ -7,15 +7,15 @@ internal object CodingToolDefinitions {
         ToolDefinition(
             name = "start_coding_session",
             categories = listOf(ToolCategory.CODING),
+            prerequisites = setOf("list_coding_environments"),
             description =
                 "Start a remote coding session in a sandbox environment on the user's configured coding daemon, " +
-                    "the Enclave cloud coding environment. Use this first when the task needs to test something, " +
+                    "the Enclave cloud coding environment. Use this when the task needs to test something, " +
                     "run commands, or edit files in a remote workspace or repository project. " +
                     "The session is managed by the host for this chat; never supply a session id. " +
                     "Optional environment and project select the sandbox; omit them to use the user's configured defaults. " +
-                    "For deliverable files (PDF, Word, Excel, slides, data, HTML), call list_coding_environments first " +
-                    "and confirm a curated environment is published, such as python-documents-data (Python) or " +
-                    "node-typescript. Before authoring HTML, read ${LivingDocumentContract.CONTRACT_PATH} in the " +
+                    "For deliverable files (PDF, Word, Excel, slides, data, HTML), confirm a curated environment is published. " +
+                    "Before authoring HTML, read ${LivingDocumentContract.CONTRACT_PATH} in the " +
                     "session workspace and include its rules in the session task.",
             parametersClass = StartCodingSessionParams::class,
             displayName = "Starting coding session...",
@@ -61,11 +61,12 @@ internal object CodingToolDefinitions {
         ToolDefinition(
             name = "run_command",
             categories = listOf(ToolCategory.CODING),
+            prerequisites = setOf("start_coding_session"),
             description =
                 "Run a shell command in the sandbox workspace of the remote coding session and return stdout, " +
                     "stderr, and the exit code. Use for a build, to test code, run a script, or run a terminal " +
                     "command in the remote repository workspace on the coding daemon: build the project, run " +
-                    "the test suite. Requires an active coding session: call start_coding_session first. " +
+                    "the test suite. Requires an active coding session. " +
                     "Set background=true for long-running commands to detach them and receive a process_id " +
                     "for list_processes, read_process_log, and kill_process.",
             parametersClass = RunCommandParams::class,
@@ -92,10 +93,11 @@ internal object CodingToolDefinitions {
         ToolDefinition(
             name = "read_file",
             categories = listOf(ToolCategory.CODING),
+            prerequisites = setOf("start_coding_session"),
             description =
                 "Read a text (code) file from the remote coding session workspace by relative path. " +
                     "Open source files in the remote repository project to inspect code before editing it. " +
-                    "Requires an active coding session (start_coding_session first).",
+                    "Requires an active coding session.",
             parametersClass = ReadFileParams::class,
             displayName = "Reading file...",
             catalogAliases =
@@ -120,6 +122,7 @@ internal object CodingToolDefinitions {
         ToolDefinition(
             name = "write_file",
             categories = listOf(ToolCategory.CODING),
+            prerequisites = setOf("start_coding_session"),
             description =
                 "Write a text file in the remote coding session workspace, creating it or replacing its contents. " +
                     "Create new source (code) files in the remote repository project workspace. " +
@@ -142,6 +145,7 @@ internal object CodingToolDefinitions {
         ToolDefinition(
             name = "edit_file",
             categories = listOf(ToolCategory.CODING),
+            prerequisites = setOf("start_coding_session"),
             description =
                 "Replace old_text with new_text in a file in the remote coding session workspace. " +
                     "Edit or modify a source file in the remote repository project; " +
@@ -169,6 +173,7 @@ internal object CodingToolDefinitions {
         ToolDefinition(
             name = "list_processes",
             categories = listOf(ToolCategory.CODING),
+            prerequisites = setOf("start_coding_session"),
             description =
                 "List the background processes (jobs) running in the coding session sandbox workspace, " +
                     "with process ids and status. Use to see running builds, tests, and shell jobs in the " +
@@ -187,6 +192,7 @@ internal object CodingToolDefinitions {
         ToolDefinition(
             name = "read_process_log",
             categories = listOf(ToolCategory.CODING),
+            prerequisites = setOf("start_coding_session"),
             description =
                 "Read the captured output log of a background process in the coding session by process_id. " +
                     "Use for build output, test logs, and shell output from the remote workspace sandbox. " +
@@ -210,6 +216,7 @@ internal object CodingToolDefinitions {
         ToolDefinition(
             name = "kill_process",
             categories = listOf(ToolCategory.CODING),
+            prerequisites = setOf("start_coding_session"),
             description =
                 "Terminate a background process in the coding session by process_id: stop or kill a running " +
                     "shell job, build, or test process in the remote sandbox workspace. " +
@@ -252,6 +259,7 @@ internal object CodingToolDefinitions {
         ToolDefinition(
             name = "set_coding_todos",
             categories = listOf(ToolCategory.CODING),
+            prerequisites = setOf("start_coding_session"),
             description =
                 "Set the todo list for the coding session: the session task list and plan. Provide the full " +
                     "replacement list of task strings in order. Requires an active coding session in the " +
@@ -270,6 +278,7 @@ internal object CodingToolDefinitions {
         ToolDefinition(
             name = "stop_coding_session",
             categories = listOf(ToolCategory.CODING),
+            prerequisites = setOf("start_coding_session"),
             description =
                 "Stop (end) the remote coding session for this chat and tear down its sandbox. " +
                     "Use when the coding task is finished. The chat can start a fresh session afterwards " +
