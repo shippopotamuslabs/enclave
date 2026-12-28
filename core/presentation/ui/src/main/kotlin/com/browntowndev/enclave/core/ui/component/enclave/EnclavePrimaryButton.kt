@@ -44,7 +44,6 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 fun EnclavePrimaryButton(
     text: String,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
     enabled: Boolean = true,
     icon: ImageVector? = null,
     backgroundColor: Color = MaterialTheme.colorScheme.primary,
@@ -52,6 +51,7 @@ fun EnclavePrimaryButton(
     disabledContentColor: Color =
         EnclaveThemeAccessor.colors.textPrimary.copy(alpha = PRIMARY_BUTTON_DISABLED_CONTENT_ALPHA),
     withShadow: Boolean? = null,
+    modifier: Modifier = Modifier,
 ) {
     EnclavePrimaryButtonSurface(
         onClick = onClick,

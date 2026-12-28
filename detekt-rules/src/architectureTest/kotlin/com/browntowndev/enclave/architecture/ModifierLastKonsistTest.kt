@@ -908,11 +908,6 @@ class ModifierLastKonsistTest {
                     "Unit)?=null,showChevron:Boolean=true)",
                 "com.browntowndev.enclave.core.ui.component.enclave.EnclavePanel(modifier:M" +
                     "odifier=Modifier,outlined:Boolean=false,content:ColumnScope.()->Unit=)",
-                "com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton(te" +
-                    "xt:String=,onClick:()->Unit=,modifier:Modifier=Modifier,enabled:Boolean=tr" +
-                    "ue,icon:ImageVector?=null,backgroundColor:Color=MaterialTheme.colorScheme." +
-                    "primary,contentColor:Color=MaterialTheme.colorScheme.onPrimary,withShadow:" +
-                    "Boolean?=null)",
                 "com.browntowndev.enclave.core.ui.component.enclave.EnclaveSearchField(valu" +
                     "e:String=,onValueChange:(String)->Unit=,placeholder:String=,modifier:Modif" +
                     "ier=Modifier,shape:Shape=EnclaveThemeAccessor.shapes.panel)",

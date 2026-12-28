@@ -40,10 +40,10 @@ import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
  */
 @Composable
 fun EnclaveBottomBarChrome(
-    modifier: Modifier = Modifier,
     color: Color = EnclaveThemeAccessor.colors.surfaceRaised,
     horizontalPadding: Dp = EnclaveThemeAccessor.screenHorizontalPadding,
     verticalPadding: Dp = ShippopotamusSpacing.s16,
+    modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val glass = EnclaveThemeAccessor.glass
