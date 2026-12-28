@@ -20,6 +20,7 @@ import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.util.Clock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -608,9 +609,27 @@ internal class ByokProvidersCoordinator
                     }
                 }
                 result.onFailure { error ->
+                    emitConnectionTestFailure(error)
                     onShowSnackbar(error.message ?: "Connection test failed")
                 }
             }
+        }
+
+        /**
+         * ENC-1185: the Result failure path records exactly one EXPECTED
+         * outcome here; a thrown failure never reaches this call and
+         * records once via the launch handler, so paths cannot double-emit.
+         */
+        private suspend fun emitConnectionTestFailure(error: Throwable) {
+            val errorType = settingsFailureErrorType(error)
+            operationOutcomeEmitter.emitFailure(
+                tag = BYOK_VAULT_LOG_TAG,
+                warningPrefix = "Failed to emit operation outcome settings.providers.api.connection.test",
+                operationName = "settings.providers.api.connection.test",
+                failureClass = FailureClassification.EXPECTED,
+                errorType = errorType,
+                errorMessage = "reason=connection_test_failed;error=${errorType.code}",
+            )
         }
 
         private fun maybeFetchSelectedXaiModelMetadata(
