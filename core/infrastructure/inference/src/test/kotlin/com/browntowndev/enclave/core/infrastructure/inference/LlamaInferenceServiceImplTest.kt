@@ -15,6 +15,7 @@ import com.browntowndev.enclave.core.testing.FakeExtractedUrlTracker
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
+import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.core.testing.TestClock
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
@@ -37,8 +38,13 @@ import com.browntowndev.enclave.domain.model.inference.GenerationEvent
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
+import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.application.util.FakeToolEnvelopeParserPort
 import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
 import kotlinx.coroutines.flow.flow
@@ -48,6 +54,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
@@ -562,6 +569,7 @@ class LlamaInferenceServiceImplTest {
             assertEquals("Hi", tail[tail.lastIndex - 1].content)
             assertEquals(SteeringEnvelope.modelFacing(STEER_VERBATIM), tail.last().content)
             assertConsumedOnce(steer)
+            assertTrue(steer.outcomes.isEmpty())
         }
 
     @Test
@@ -583,6 +591,14 @@ class LlamaInferenceServiceImplTest {
             assertEquals(listOf(false, true, false), calls.map { it.continuation })
             assertEquals(listOf(0, 2, 0), calls.map { it.prevMessageCount })
             assertConsumedOnce(steer)
+            val outcome = steer.outcomes.single()
+            assertEquals(LLAMA_STEER_PREFILL_OPERATION, outcome.operationName)
+            assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
+            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(OperationErrorType.VALIDATION_FAILED, outcome.errorType)
+            assertEquals(false, outcome.isTerminal)
+            assertEquals("stopped generation reused no kv prefix", outcome.errorMessage)
+            assertFalse(outcome.errorMessage.orEmpty().contains(STEER_VERBATIM))
         }
 
     @Test
@@ -654,6 +670,7 @@ class LlamaInferenceServiceImplTest {
     private fun createService(
         modelType: ModelType = ModelType.FAST,
         turnSteerFeed: CloudTurnSteerFeed? = null,
+        emitOperationOutcome: EmitOperationOutcomeUseCase? = null,
     ): LlamaInferenceServiceImpl =
         LlamaInferenceServiceImpl(
             sessionManager = sessionManager,
@@ -667,6 +684,7 @@ class LlamaInferenceServiceImplTest {
             toolStreamGatePort = FakeToolStreamGatePort(),
             modelIntegrityVerifier = com.browntowndev.enclave.core.testing.FakeModelFileIntegrityVerifier(),
             turnSteerFeed = turnSteerFeed,
+            emitOperationOutcome = emitOperationOutcome,
         )
 
     private suspend fun steerHarness(): SteerBox {
@@ -701,9 +719,14 @@ class LlamaInferenceServiceImplTest {
             )
         registry.register(session)
         session.start()
+        val telemetry = FakeTelemetryEventPort()
         return SteerBox(
             session = session,
-            service = createService(turnSteerFeed = CloudTurnSteerFeed(registry)),
+            service =
+                createService(
+                    turnSteerFeed = CloudTurnSteerFeed(registry),
+                    emitOperationOutcome = EmitOperationOutcomeUseCase(telemetry),
+                ),
             options =
                 GenerationOptions(
                     reasoningBudget = 0,
@@ -712,6 +735,7 @@ class LlamaInferenceServiceImplTest {
                     chatId = chatId,
                     assistantMessageId = assistantId,
                 ),
+            outcomes = telemetry.emittedOperationOutcomes,
         )
     }
 
@@ -752,5 +776,6 @@ class LlamaInferenceServiceImplTest {
         val session: TurnSession,
         val service: LlamaInferenceServiceImpl,
         val options: GenerationOptions,
+        val outcomes: List<OperationOutcome>,
     )
 }

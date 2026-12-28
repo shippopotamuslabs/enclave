@@ -10,6 +10,7 @@ import com.browntowndev.enclave.application.port.repository.ActiveModelProviderP
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
 import com.browntowndev.enclave.application.usecase.chat.TurnSessionRegistry
+import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.infrastructure.inference.llama.LlamaChatSessionManager
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTelemetrySupport
 import com.browntowndev.enclave.core.logging.LoggingPort
@@ -40,6 +41,7 @@ internal class LocalLlamaInferenceServiceFactory(
     private val modelIntegrityVerifier: ModelFileIntegrityVerifierPort,
     private val turnSessionRegistry: TurnSessionRegistry,
     private val rustLoopWrapperFactory: RustLoopWrapperFactory,
+    private val emitOperationOutcome: EmitOperationOutcomeUseCase,
 ) {
     fun createLocalService(
         extension: String,
@@ -62,6 +64,7 @@ internal class LocalLlamaInferenceServiceFactory(
                             telemetrySupport = telemetrySupport,
                             modelIntegrityVerifier = modelIntegrityVerifier,
                             turnSteerFeed = CloudTurnSteerFeed(turnSessionRegistry),
+                            emitOperationOutcome = emitOperationOutcome,
                         ),
                     provider = "LLAMA",
                     modelType = modelType,
