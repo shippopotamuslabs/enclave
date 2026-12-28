@@ -451,6 +451,7 @@ class SettingsUiStateAssembler
                                 )
                             } ?: false,
                         vaultSaveError = apiState.vaultSaveError,
+                        isSavingCredentials = apiState.isSavingCredentials,
                         parameterSupport = parameterSupport.toUi(),
                         isOpenRouterProvidersSheetOpen = apiState.isOpenRouterProvidersSheetOpen,
                         openRouterEndpointsState =

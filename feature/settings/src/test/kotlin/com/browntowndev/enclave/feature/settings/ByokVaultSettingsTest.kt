@@ -199,7 +199,7 @@ class ByokVaultSettingsTest : ByokVaultTestSupport {
             advanceUntilIdle()
 
             assertTrue(succeeded)
-            assertNull(snackbar)
+            assertEquals("Credentials saved", snackbar)
             assertEquals(1, vaultPort.enrollCalls.size)
             assertTrue(apiProviderUseCases.saveApiProviderDraft.calls.isEmpty())
             val persisted = repository.getCredentialsById(ApiCredentialsId("local-3"))
@@ -455,7 +455,7 @@ class ByokVaultSettingsTest : ByokVaultTestSupport {
             advanceUntilIdle()
 
             assertTrue(succeeded)
-            assertNull(snackbar)
+            assertEquals("Credentials saved", snackbar)
             assertEquals(1, vaultPort.enrollCalls.size)
             assertTrue(vaultPort.deleteCalls.isEmpty())
             assertTrue(apiProviderUseCases.saveApiProviderDraft.calls.isEmpty())

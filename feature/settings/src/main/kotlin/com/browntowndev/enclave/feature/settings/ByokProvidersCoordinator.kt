@@ -308,7 +308,14 @@ internal class ByokProvidersCoordinator
             onShowSnackbar: (String) -> Unit,
             isSignedIn: Boolean = false,
         ) {
+            // ENC-1165: one credential save in flight at a time. A second
+            // tap while the first save runs (cold-start enroll took
+            // seconds) is a no-op, so it cannot enroll twice. The flag
+            // clears on every terminal path below (blocked, vault,
+            // draft save) and drives the Save button's progress state.
+            if (apiState.value.isSavingCredentials) return
             val assetDraft = apiState.value.assetDraft ?: return
+            apiState.update { it.copy(isSavingCredentials = true) }
             val outcome =
                 vaultCoordinator.onSaveVaultedCredentialsIfWanted(
                     scope = scope,
@@ -325,6 +332,7 @@ internal class ByokProvidersCoordinator
                     is VaultedCredentialSaveOutcome.Blocked -> {
                         // ENC-1168: exactly one blocked outcome per blocked
                         // save, emitted here alongside the snackbar.
+                        apiState.clearSavingCredentials()
                         enqueueBlockedSave(scope, outcome.reason, onShowSnackbar)
                         return
                     }
@@ -348,6 +356,7 @@ internal class ByokProvidersCoordinator
                 // only via the shared gate codes; emission converges
                 // here with the gate-blocked path above.
                 val blockedReason = salvageBlockedReason(isSignedIn, notApplicable.provider, notApplicable.rowShape)
+                apiState.clearSavingCredentials()
                 enqueueBlockedSave(scope, blockedReason, onShowSnackbar)
                 return
             }
@@ -390,47 +399,64 @@ internal class ByokProvidersCoordinator
                     classification = FailureClassification.EXPECTED,
                 ),
             ) {
-                val result =
-                    apiProviderUseCases
-                        .saveApiProviderDraft(
-                            ApiProviderDraft(
-                                id = ApiCredentialsId(launchSaveApiCredentialsArgs.assetDraft.credentialsId),
-                                displayName = launchSaveApiCredentialsArgs.assetDraft.displayName,
-                                provider = launchSaveApiCredentialsArgs.assetDraft.provider.toDomain(),
-                                baseUrl = launchSaveApiCredentialsArgs.assetDraft.baseUrl,
-                                credentialAlias =
-                                    launchSaveApiCredentialsArgs
-                                        .sharedVaultAlias ?: launchSaveApiCredentialsArgs
-                                        .assetDraft
-                                        .credentialAlias,
-                                apiKey = "",
-                                sourceCredentialAlias = null,
-                            ),
-                        ).getOrElse { throw it }
-
-                val updatedAsset = apiModelAssetUiMapper.map(result.persistedAsset)
-                val createdPreset = result.createdPreset?.let(apiModelAssetUiMapper::mapConfig)
-
-                launchSaveApiCredentialsArgs.currentApiKey.value = ""
-                launchSaveApiCredentialsArgs.apiState.update { state ->
-                    state.copy(
-                        selectedAsset = updatedAsset,
-                        assetDraft = updatedAsset,
-                        presetDraft = createdPreset,
-                        selectedReusableApiCredentialAlias = null,
-                        selectedReusableApiCredentialName = null,
-                        discoveredApiModels = state.discoveredApiModels.mergeSelectedModel(createdPreset),
-                        discoveredApiModelScope = updatedAsset.toDiscoveryScope(),
-                        connectionTestStatus = ApiConnectionTestStatus.IDLE,
-                        connectionTestFingerprint = null,
-                        vaultSaveError = null,
-                    )
+                // ENC-1165: the finally clears the in-flight flag on success
+                // and on failure (the exception handler shows the error and
+                // onSuccess never runs, so the form stays put).
+                try {
+                    launchSaveApiCredentialsNow(launchSaveApiCredentialsArgs)
+                } finally {
+                    launchSaveApiCredentialsArgs.apiState.clearSavingCredentials()
                 }
-                result.linkedExistingAssetDisplayName?.let { displayName ->
-                    launchSaveApiCredentialsArgs.onShowSnackbar("Automatically linked to \"$displayName\" API Model")
-                }
-                launchSaveApiCredentialsArgs.onSuccess(updatedAsset, createdPreset)
             }
+        }
+
+        private suspend fun launchSaveApiCredentialsNow(launchSaveApiCredentialsArgs: LaunchSaveApiCredentialsArgs) {
+            val result =
+                apiProviderUseCases
+                    .saveApiProviderDraft(
+                        ApiProviderDraft(
+                            id = ApiCredentialsId(launchSaveApiCredentialsArgs.assetDraft.credentialsId),
+                            displayName = launchSaveApiCredentialsArgs.assetDraft.displayName,
+                            provider = launchSaveApiCredentialsArgs.assetDraft.provider.toDomain(),
+                            baseUrl = launchSaveApiCredentialsArgs.assetDraft.baseUrl,
+                            credentialAlias =
+                                launchSaveApiCredentialsArgs
+                                    .sharedVaultAlias ?: launchSaveApiCredentialsArgs
+                                    .assetDraft
+                                    .credentialAlias,
+                            apiKey = "",
+                            sourceCredentialAlias = null,
+                        ),
+                    ).getOrElse { throw it }
+
+            val updatedAsset = apiModelAssetUiMapper.map(result.persistedAsset)
+            val createdPreset = result.createdPreset?.let(apiModelAssetUiMapper::mapConfig)
+
+            launchSaveApiCredentialsArgs.currentApiKey.value = ""
+            launchSaveApiCredentialsArgs.apiState.update { state ->
+                state.copy(
+                    selectedAsset = updatedAsset,
+                    assetDraft = updatedAsset,
+                    presetDraft = createdPreset,
+                    selectedReusableApiCredentialAlias = null,
+                    selectedReusableApiCredentialName = null,
+                    discoveredApiModels = state.discoveredApiModels.mergeSelectedModel(createdPreset),
+                    discoveredApiModelScope = updatedAsset.toDiscoveryScope(),
+                    connectionTestStatus = ApiConnectionTestStatus.IDLE,
+                    connectionTestFingerprint = null,
+                    vaultSaveError = null,
+                )
+            }
+            // ENC-1165: confirmation goes out before onSuccess navigates;
+            // the shared snackbar channel is buffered and the Settings
+            // destination collects the same channel, so it survives.
+            val linkedDisplayName = result.linkedExistingAssetDisplayName
+            if (linkedDisplayName != null) {
+                launchSaveApiCredentialsArgs.onShowSnackbar("Automatically linked to \"$linkedDisplayName\" API Model")
+            } else {
+                launchSaveApiCredentialsArgs.onShowSnackbar("Credentials saved")
+            }
+            launchSaveApiCredentialsArgs.onSuccess(updatedAsset, createdPreset)
         }
 
         fun onStartCreateApiModelAsset(apiState: MutableStateFlow<ApiProvidersTransientState>) {

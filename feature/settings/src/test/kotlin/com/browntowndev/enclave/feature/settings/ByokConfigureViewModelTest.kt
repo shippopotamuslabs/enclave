@@ -21,6 +21,7 @@ import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -354,6 +355,113 @@ class ByokConfigureViewModelTest {
                     ?.displayName,
             )
         }
+
+    // ENC-1165: a second Save tap during a multi-second save must not
+    // start a second save (the double-tap enrolled two credentials).
+    @Test
+    fun `double tap during save calls save use case once and clears saving on success`() =
+        runTest {
+            val received = mutableListOf<String>()
+            backgroundScope.launch { byokState.snackbarMessages.collect { received += it } }
+            val gate = CompletableDeferred<Unit>()
+            saveApiProviderDraftUseCase.gate = gate
+            val draft =
+                MockSettingsData.apiModels.first().copy(
+                    credentialsId = "api-1",
+                    displayName = "OpenAI",
+                )
+            val persistedAsset =
+                ApiModelAsset(
+                    credentials =
+                        ApiCredentials(
+                            id = ApiCredentialsId(draft.credentialsId),
+                            displayName = draft.displayName,
+                            provider = draft.provider.toDomain(),
+                            baseUrl = draft.baseUrl,
+                            credentialAlias = "alias-1",
+                        ),
+                    configurations = emptyList(),
+                )
+            saveApiProviderDraftUseCase.result =
+                Result.success(
+                    ApiProviderDraftSaveResult(
+                        persistedAsset = persistedAsset,
+                        createdPreset = null,
+                    ),
+                )
+            apiProvidersDelegate.onStartCreateApiModelAsset(byokState.apiState)
+            viewModel.onApiModelAssetFieldChange(draft)
+            viewModel.onApiKeyChange("")
+
+            var successCount = 0
+            viewModel.onSaveApiCredentials(onSuccess = { _, _ -> successCount++ })
+            runCurrent()
+
+            // In flight: saving flag set in holder and editor uiState.
+            assertEquals(1, saveApiProviderDraftUseCase.calls.size)
+            assertEquals(true, byokState.apiState.value.isSavingCredentials)
+            assertEquals(true, viewModel.uiState.value.apiProviderEditor.isSavingCredentials)
+
+            // Second tap during flight is a no-op at the delegate level.
+            viewModel.onSaveApiCredentials(onSuccess = { _, _ -> successCount++ })
+            runCurrent()
+            assertEquals(1, saveApiProviderDraftUseCase.calls.size)
+            assertEquals(0, successCount)
+
+            gate.complete(Unit)
+            advanceUntilIdle()
+
+            assertEquals(1, saveApiProviderDraftUseCase.calls.size)
+            assertEquals(1, successCount)
+            assertEquals(false, byokState.apiState.value.isSavingCredentials)
+            assertEquals(false, viewModel.uiState.value.apiProviderEditor.isSavingCredentials)
+            assertEquals(listOf("Credentials saved"), received)
+        }
+
+    // ENC-1165: on failure the saving flag clears, the error surfaces via
+    // the error handler, and onSuccess (navigation) never runs.
+    @Test
+    fun `failed save clears saving shows error and never invokes onSuccess`() =
+        runTest {
+            val gate = CompletableDeferred<Unit>()
+            saveApiProviderDraftUseCase.gate = gate
+            saveApiProviderDraftUseCase.result =
+                Result.failure(IllegalStateException("boom"))
+            val draft =
+                MockSettingsData.apiModels.first().copy(
+                    credentialsId = "api-1",
+                    displayName = "OpenAI",
+                )
+            apiProvidersDelegate.onStartCreateApiModelAsset(byokState.apiState)
+            viewModel.onApiModelAssetFieldChange(draft)
+            viewModel.onApiKeyChange("")
+
+            var successCount = 0
+            viewModel.onSaveApiCredentials(onSuccess = { _, _ -> successCount++ })
+            runCurrent()
+            assertEquals(true, byokState.apiState.value.isSavingCredentials)
+
+            gate.complete(Unit)
+            advanceUntilIdle()
+
+            assertEquals(1, saveApiProviderDraftUseCase.calls.size)
+            assertEquals(0, successCount)
+            assertEquals(false, byokState.apiState.value.isSavingCredentials)
+            assertEquals(false, viewModel.uiState.value.apiProviderEditor.isSavingCredentials)
+            assertEquals(listOf("Failed to save credentials"), errorHandler.handledUserMessages)
+        }
+
+    // ENC-1165: the post-save destination rule is deterministic.
+    @Test
+    fun `post-save destination returns to settings only when no preset was created`() {
+        assertEquals(true, byokShouldReturnToSettingsAfterCredentialSave(null))
+        assertEquals(
+            false,
+            byokShouldReturnToSettingsAfterCredentialSave(
+                MockSettingsData.apiModels.first().configurations.first(),
+            ),
+        )
+    }
 
     @Test
     fun `onFetchApiModels discovers models from API draft`() =

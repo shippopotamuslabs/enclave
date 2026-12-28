@@ -144,7 +144,7 @@ private fun byokSaveCredentialsAction(
 ): () -> Unit =
     {
         viewModel.onSaveApiCredentials(onSuccess = { _, createdPreset ->
-            if (createdPreset == null) {
+            if (byokShouldReturnToSettingsAfterCredentialSave(createdPreset)) {
                 viewModel.onBackToByokList()
                 onNavigateBack()
             }

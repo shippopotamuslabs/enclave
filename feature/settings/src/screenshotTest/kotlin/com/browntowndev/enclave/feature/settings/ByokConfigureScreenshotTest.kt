@@ -28,7 +28,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
  * Robolectric goldens prove tint/translucency, not a real blur of detailed
  * content; the blur itself is exercised on device.
  */
-private enum class ByokConfigureMode { CREDENTIALS, PRESET, SEARCH }
+private enum class ByokConfigureMode { CREDENTIALS, CREDENTIALS_SAVING, PRESET, SEARCH }
 
 @PreviewTest
 @Preview(name = "ByokConfigure Credentials Tonal Light", showBackground = true)
@@ -63,6 +63,25 @@ fun ByokConfigureCredentialsTonalSolidLightPreview() {
 fun ByokConfigureCredentialsTonalSolidDarkPreview() {
     EnclaveTheme(darkTheme = true) {
         ByokConfigureSample(ByokConfigureMode.CREDENTIALS)
+    }
+}
+
+// ENC-1165: credentials save in flight (disabled Save + progress).
+@PreviewTest
+@Preview(name = "ByokConfigure CredentialsSaving Tonal Light", showBackground = true)
+@Composable
+fun ByokConfigureCredentialsSavingTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { ByokConfigureSample(ByokConfigureMode.CREDENTIALS_SAVING) }
+    }
+}
+
+@PreviewTest
+@Preview(name = "ByokConfigure CredentialsSaving Tonal Dark", showBackground = true)
+@Composable
+fun ByokConfigureCredentialsSavingTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { ByokConfigureSample(ByokConfigureMode.CREDENTIALS_SAVING) }
     }
 }
 
@@ -147,6 +166,15 @@ private fun ByokConfigureSample(mode: ByokConfigureMode) {
                 MockSettingsData.baseUiState.copy(
                     apiProviderEditor =
                         ApiProviderEditorUiState(assetDraft = asset, presetDraft = null),
+                )
+            ByokConfigureMode.CREDENTIALS_SAVING ->
+                MockSettingsData.baseUiState.copy(
+                    apiProviderEditor =
+                        ApiProviderEditorUiState(
+                            assetDraft = asset,
+                            presetDraft = null,
+                            isSavingCredentials = true,
+                        ),
                 )
             ByokConfigureMode.PRESET ->
                 MockSettingsData.baseUiState.copy(
