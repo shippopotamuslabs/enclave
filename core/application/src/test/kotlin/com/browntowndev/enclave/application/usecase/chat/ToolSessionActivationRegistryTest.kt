@@ -59,7 +59,7 @@ class ToolSessionActivationRegistryTest {
             }
 
             val names = registry.orderedActiveNames()
-            assertEquals(ToolSearchThresholds.MAX_ACTIVATED_TOOLS_PER_SESSION, names.size)
+            assertEquals(1 + ToolSearchThresholds.MAX_ACTIVATED_TOOLS_PER_SESSION, names.size)
             assertEquals("tool_discovery_tool", names.first())
             assertTrue(names.drop(1).all { it.startsWith("tool_") })
             assertEquals(names.size, names.toSet().size)

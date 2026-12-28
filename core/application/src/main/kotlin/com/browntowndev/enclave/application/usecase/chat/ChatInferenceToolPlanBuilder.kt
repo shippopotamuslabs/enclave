@@ -10,6 +10,7 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallStrategy
 import com.browntowndev.enclave.domain.model.inference.ToolCatalogEntry
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
+import com.browntowndev.enclave.domain.model.inference.ToolDisclosureMode
 import com.browntowndev.enclave.domain.model.inference.ToolSearchIndexSnapshot
 import com.browntowndev.enclave.domain.model.memory.Memory
 import com.browntowndev.enclave.domain.util.Clock
@@ -57,24 +58,30 @@ internal class ChatInferenceToolPlanBuilder(
                     ),
             )
 
+        val staticActiveToolNames =
+            resolvePreloadedActiveToolNames(
+                eligibleTools = eligibleTools,
+                strategy = strategy,
+                sessionActivatedNames = emptySet(),
+            )
+        val activeToolNames =
+            resolvePreloadedActiveToolNames(
+                eligibleTools = eligibleTools,
+                strategy = strategy,
+                sessionActivatedNames = sessionActivatedNames,
+            )
         val toolCatalog =
             buildToolCatalog(
                 eligibleTools = eligibleTools,
-                sessionActivatedNames = sessionActivatedNames,
-            )
-
-        val activeToolNames =
-            resolvePreloadedActiveToolNames(
-                webSearchConfigured = searchConfig.webSearchConfigured,
-                xSearchConfigured = searchConfig.xSearchConfigured,
-                imageHandling = turnResolution.imageHandling,
+                staticActiveToolNames = staticActiveToolNames,
                 sessionActivatedNames = sessionActivatedNames,
             )
         val activeTools =
             eligibleTools.filter { tool ->
                 tool.name in activeToolNames
             }
-        val toolSearchIndex = resolveToolSearchIndex(toolingEnabled = toolingEnabled, toolCatalog = toolCatalog)
+        val deferredCatalog = toolCatalog.filter { it.disclosureMode == ToolDisclosureMode.DISCLOSE_ON_DEMAND }
+        val toolSearchIndex = resolveToolSearchIndex(toolingEnabled = toolingEnabled && deferredCatalog.isNotEmpty(), toolCatalog = deferredCatalog)
         return ToolActivationPlan(
             strategy = strategy,
             toolingEnabled = toolingEnabled,

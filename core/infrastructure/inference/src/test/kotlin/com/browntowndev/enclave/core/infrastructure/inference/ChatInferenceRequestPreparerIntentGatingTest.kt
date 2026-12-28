@@ -369,11 +369,13 @@ class ChatInferenceRequestPreparerIntentGatingTest {
                         modelType = ModelType.DEFAULT,
                     )
 
-            // search_x_recent is preloaded last (eligibleTools orders X tools after web/artifact),
-            // present even though the classifier reports no search intent.
-            assertEquals(
-                listOf("tool_discovery_tool", "read_context_reference", "web_search", "web_extract", "search_x_recent"),
-                request.options.activeTools.map { it.name },
+            assertTrue(
+                request.options.activeTools.any { it.name == "search_x_recent" },
+                "search_x_recent must be preloaded when X search is configured",
+            )
+            assertTrue(
+                request.options.activeTools.map { it.name }.containsAll(ToolDefinition.X_COMPANION_TOOL_NAME_SET),
+                "X companion family must attach atomically upfront",
             )
         }
 
@@ -472,12 +474,10 @@ class ChatInferenceRequestPreparerIntentGatingTest {
                     )
 
             val activeNames = request.options.activeTools.map { it.name }
-            // ENC-971: the whole coding family is intent-activated, so
-            // start_coding_session is callable on the first coding turn.
             ToolDefinition.CODING_TOOL_NAMES.forEach { name ->
                 assertTrue(name in activeNames, "$name should be active: $activeNames")
                 assertEquals(
-                    ToolDisclosureMode.INTENT_ACTIVATED,
+                    ToolDisclosureMode.PRELOADED,
                     request.options.toolCatalog.single { it.name == name }.disclosureMode,
                     "$name disclosure mode",
                 )
@@ -502,7 +502,7 @@ class ChatInferenceRequestPreparerIntentGatingTest {
         }
 
     @Test
-    fun `non-coding prompt with CAC configured activates no coding tools`() =
+    fun `non-coding prompt with CAC configured preloads full coding family atomically from turn 1`() =
         runTest {
             val request =
                 preparer(
@@ -521,11 +521,18 @@ class ChatInferenceRequestPreparerIntentGatingTest {
                         modelType = ModelType.DEFAULT,
                     )
 
-            assertFalse(request.options.activeTools.any { it.name in ToolDefinition.CODING_TOOL_NAMES })
+            val activeNames = request.options.activeTools.map { it.name }
+            assertTrue(activeNames.containsAll(ToolDefinition.CODING_TOOL_NAME_SET))
             assertEquals(
-                ToolDisclosureMode.DISCLOSE_ON_DEMAND,
+                ToolDisclosureMode.PRELOADED,
                 request.options.toolCatalog
                     .single { it.name == "start_coding_session" }
+                    .disclosureMode,
+            )
+            assertEquals(
+                ToolDisclosureMode.PRELOADED,
+                request.options.toolCatalog
+                    .single { it.name == "list_coding_environments" }
                     .disclosureMode,
             )
         }

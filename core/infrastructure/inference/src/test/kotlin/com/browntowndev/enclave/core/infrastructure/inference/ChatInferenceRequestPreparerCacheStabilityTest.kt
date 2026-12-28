@@ -246,30 +246,29 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
             val result2 = invoke(preparer, "hello again")
             val systemPrompt2 = result2.options.systemPrompt
 
-            assertTrue(
+            assertFalse(
                 systemPrompt1?.contains("# TOOL DISCOVERY:") == true,
-                "Turn 1 system prompt should contain discovery instructions",
-            )
-            assertTrue(
-                systemPrompt2?.contains("# TOOL DISCOVERY:") == true,
-                "Turn 2 system prompt should contain discovery instructions",
+                "Turn 1 system prompt omits discovery block when all built-ins are preloaded",
             )
             assertEquals(
                 systemPrompt1,
                 systemPrompt2,
-                "CSPC-04a: systemPrompt1 must equal systemPrompt2 across turns with no intent activation",
+                "CSPC-04a: systemPrompt1 must equal systemPrompt2 across turns",
+            )
+            assertEquals(
+                result1.options.activeTools.map { it.name },
+                result2.options.activeTools.map { it.name },
+                "CSPC-04a: activeTools must be identical across turns",
             )
         }
 
     // ---------------------------------------------------------------------------
-    // CSPC-04b — artifact intent activates start_artifact on turn 2 but not 1; monotonic store
-    //             keeps the catalog identical on turn 3. (search_x_recent is now preloaded, so it
-    //             can no longer demonstrate a deferred->activated flip; start_artifact is the
-    //             intent-gated vehicle. A preloaded tool stays PRELOADED on every turn.)
+    // CSPC-04b — all built-in families are PRELOADED from turn 1 so neither the
+    //             system prompt nor activeTools drifts across turns.
     // ---------------------------------------------------------------------------
 
     @Test
-    fun CSPC_04b_deferred_tool_flips_to_intent_activated_turn2_catalog_stable_monotonic_union() =
+    fun CSPC_04b_static_bundles_keep_catalog_and_prompt_identical_across_artifact_intent_turn() =
         runTest {
             val store = FakeMonotonicToolActivationPort()
             val preparer =
@@ -286,50 +285,28 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
                 )
 
             val result1 = invoke(preparer, "plain text")
-
-            assertEquals(
-                ToolDisclosureMode.DISCLOSE_ON_DEMAND,
-                disclosureModeOf(result1, "start_artifact"),
-                "CSPC-04b turn 1: start_artifact should be DISCLOSE_ON_DEMAND",
-            )
-            assertEquals(
-                ToolDisclosureMode.PRELOADED,
-                disclosureModeOf(result1, "search_x_recent"),
-                "CSPC-04b turn 1: search_x_recent should be PRELOADED (cache-stable from turn 1)",
-            )
-
             val result2 = invoke(preparer, "export this conversation as a markdown artifact")
-            val systemPromptTurn2 = result2.options.systemPrompt
-
-            assertEquals(
-                ToolDisclosureMode.INTENT_ACTIVATED,
-                disclosureModeOf(result2, "start_artifact"),
-                "CSPC-04b turn 2: start_artifact should be INTENT_ACTIVATED after artifact intent fires",
-            )
-
             val result3 = invoke(preparer, "plain text again")
-            val systemPromptTurn3 = result3.options.systemPrompt
 
+            assertEquals(ToolDisclosureMode.PRELOADED, disclosureModeOf(result1, "start_artifact"))
+            assertEquals(ToolDisclosureMode.PRELOADED, disclosureModeOf(result2, "start_artifact"))
+            assertEquals(ToolDisclosureMode.PRELOADED, disclosureModeOf(result3, "start_artifact"))
+            assertEquals(ToolDisclosureMode.PRELOADED, disclosureModeOf(result1, "search_x_recent"))
+            assertEquals(ToolDisclosureMode.PRELOADED, disclosureModeOf(result3, "search_x_recent"))
+            assertEquals(result1.options.systemPrompt, result2.options.systemPrompt)
+            assertEquals(result2.options.systemPrompt, result3.options.systemPrompt)
             assertEquals(
-                ToolDisclosureMode.INTENT_ACTIVATED,
-                disclosureModeOf(result3, "start_artifact"),
-                "CSPC-04b turn 3: start_artifact must remain INTENT_ACTIVATED (monotonic union)",
+                result1.options.activeTools.map { it.name },
+                result2.options.activeTools.map { it.name },
             )
             assertEquals(
-                ToolDisclosureMode.PRELOADED,
-                disclosureModeOf(result3, "search_x_recent"),
-                "CSPC-04b turn 3: search_x_recent stays PRELOADED across turns",
-            )
-            assertEquals(
-                systemPromptTurn2,
-                systemPromptTurn3,
-                "CSPC-04b: systemPromptTurn2 must equal systemPromptTurn3 — catalog must not regress",
+                result2.options.activeTools.map { it.name },
+                result3.options.activeTools.map { it.name },
             )
         }
 
     // ---------------------------------------------------------------------------
-    // CSPC-04c — runtime search_tools does NOT affect the preparer's catalog
-    //             on the following turn
+    // CSPC-04c — built-in catalog stays static across turns with no discovery prompt
     // ---------------------------------------------------------------------------
 
     @Test
@@ -338,46 +315,27 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
             val store = FakeMonotonicToolActivationPort()
             val preparer =
                 buildPreparer(
-                    // webSearchConfigured=false so start_artifact is deferred
                     settings = SettingsData(searchEnabled = false),
                     monotonicToolActivation = store,
                     activeModelProvider = fakeActiveModelProvider(fastConfig = localModelConfig()),
                 )
 
             val result1 = invoke(preparer, "what is the weather today", chatId = "chat-2")
-            val systemPromptTurn1 = result1.options.systemPrompt
-
-            assertTrue(
-                systemPromptTurn1?.contains("# TOOL DISCOVERY:") == true,
-                "CSPC-04c turn 1: system prompt should contain discovery instructions",
-            )
-
-            // Without a runtime search_tools call, monotonic state is unchanged between turns.
-            // Turn 2 should see the same discovery prompt as turn 1.
-
             val result2 = invoke(preparer, "tell me more", chatId = "chat-2")
-            val systemPromptTurn2 = result2.options.systemPrompt
 
-            assertTrue(
-                systemPromptTurn2?.contains("# TOOL DISCOVERY:") == true,
-                "CSPC-04c turn 2: system prompt should still contain discovery instructions",
-            )
-            assertEquals(
-                systemPromptTurn1,
-                systemPromptTurn2,
-                "CSPC-04c: systemPromptTurn1 must equal systemPromptTurn2 — no catalog drift without intent activation",
-            )
+            assertFalse(result1.options.systemPrompt?.contains("# TOOL DISCOVERY:") == true)
+            assertFalse(result2.options.systemPrompt?.contains("# TOOL DISCOVERY:") == true)
+            assertEquals(result1.options.systemPrompt, result2.options.systemPrompt)
+            assertEquals(result1.options.toolCatalog, result2.options.toolCatalog)
         }
 
     // ---------------------------------------------------------------------------
-    // CSPC-MUTDEF-01 — identity MonotonicToolActivationPort causes catalog to shrink on turn 3.
-    //                  Uses start_artifact (intent-gated) as the vehicle; search_x_recent is now
-    //                  preloaded and would stay PRELOADED regardless of the store, so it cannot
-    //                  surface the regression.
+    // CSPC-MUTDEF-01 — even with an identity monotonic stub, built-in families stay
+    //                  PRELOADED because static bundling does not rely on cross-turn state.
     // ---------------------------------------------------------------------------
 
     @Test
-    fun CSPC_MUTDEF_01_identity_monotonic_store_causes_catalog_regression_on_turn3() =
+    fun CSPC_MUTDEF_01_static_bundles_do_not_regress_even_with_identity_monotonic_store() =
         runTest {
             val preparer =
                 buildPreparer(
@@ -393,27 +351,11 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
                 )
 
             val result2 = invoke(preparer, "export this conversation as a markdown artifact")
-            val toolCatalogTurn2 = result2.options.toolCatalog
-
-            assertEquals(
-                ToolDisclosureMode.INTENT_ACTIVATED,
-                disclosureModeOf(result2, "start_artifact"),
-                "CSPC-MUTDEF-01 turn 2: start_artifact should be INTENT_ACTIVATED",
-            )
-
             val result3 = invoke(preparer, "plain text")
-            val toolCatalogTurn3 = result3.options.toolCatalog
 
-            assertEquals(
-                ToolDisclosureMode.DISCLOSE_ON_DEMAND,
-                disclosureModeOf(result3, "start_artifact"),
-                "CSPC-MUTDEF-01 turn 3: identity stub returns DISCLOSE_ON_DEMAND (regressed — confirms stub is broken)",
-            )
-            assertNotEquals(
-                toolCatalogTurn2,
-                toolCatalogTurn3,
-                "CSPC-MUTDEF-01: toolCatalogTurn2 must NOT equal toolCatalogTurn3 when using identity stub — proves stub is insufficient",
-            )
+            assertEquals(ToolDisclosureMode.PRELOADED, disclosureModeOf(result2, "start_artifact"))
+            assertEquals(ToolDisclosureMode.PRELOADED, disclosureModeOf(result3, "start_artifact"))
+            assertEquals(result2.options.toolCatalog, result3.options.toolCatalog)
         }
 
     // ---------------------------------------------------------------------------

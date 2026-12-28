@@ -151,24 +151,32 @@ These blocks are host-injected context. Do not quote them, summarize them, ackno
                 if (toolCatalog.isEmpty()) return ""
                 if (strategy == ToolCallStrategy.SDK_NATIVE) return ""
 
+                val hasDeferredTools =
+                    toolCatalog.any {
+                        it.disclosureMode == com.browntowndev.enclave.domain.model.inference.ToolDisclosureMode.DISCLOSE_ON_DEMAND
+                    }
                 val discoveryBlock =
-                    buildString {
-                        append("# TOOL DISCOVERY:\n")
-                        append(ToolDiscoveryInstruction.TEXT)
-                        append("\n")
-                        append("To activate:\n")
-                        if (strategy == ToolCallStrategy.JSON_XML_ENVELOPE) {
-                            append(
-                                "<tool_call>{\"name\":\"${ToolDefinition.SEARCH_TOOLS.name}\",\"arguments\":" +
-                                    "{\"capability\":\"describe the executable action, e.g. generate an image\"}}</tool_call>",
-                            )
-                        } else {
-                            append(
-                                "call:${ToolDefinition.SEARCH_TOOLS.name}{capability: " +
-                                    "<|\"|>describe the executable action, e.g. generate an image<|\"|>}",
-                            )
-                        }
-                    }.trimEnd()
+                    if (!hasDeferredTools) {
+                        ""
+                    } else {
+                        buildString {
+                            append("# TOOL DISCOVERY:\n")
+                            append(ToolDiscoveryInstruction.TEXT)
+                            append("\n")
+                            append("To activate:\n")
+                            if (strategy == ToolCallStrategy.JSON_XML_ENVELOPE) {
+                                append(
+                                    "<tool_call>{\"name\":\"${ToolDefinition.SEARCH_TOOLS.name}\",\"arguments\":" +
+                                        "{\"capability\":\"describe the executable action, e.g. generate an image\"}}</tool_call>",
+                                )
+                            } else {
+                                append(
+                                    "call:${ToolDefinition.SEARCH_TOOLS.name}{capability: " +
+                                        "<|\"|>describe the executable action, e.g. generate an image<|\"|>}",
+                                )
+                            }
+                        }.trimEnd()
+                    }
 
                 val activeExamplesBlock =
                     if (includeActiveExamples) {
@@ -190,8 +198,7 @@ These blocks are host-injected context. Do not quote them, summarize them, ackno
 
                 return buildString {
                     append(metadataRules(compact))
-                    append("\n\n")
-                    append(discoveryBlock)
+                    appendBlock(discoveryBlock)
                     familyHintBlocks.forEach { appendBlock(formatHintBlock(it)) }
                     appendBlock(activeExamplesBlock)
                     appendBlock(strictRules(strategy))
@@ -203,10 +210,16 @@ These blocks are host-injected context. Do not quote them, summarize them, ackno
                 @Suppress("UNUSED_PARAMETER") activeTools: List<ToolDefinition>,
             ): String {
                 if (toolCatalog.isEmpty()) return ""
+                val hasDeferredTools =
+                    toolCatalog.any {
+                        it.disclosureMode == com.browntowndev.enclave.domain.model.inference.ToolDisclosureMode.DISCLOSE_ON_DEMAND
+                    }
                 return buildString {
                     append(antiLeakRules())
-                    append("\n\n")
-                    append(nativeToolRoutingBlock())
+                    if (hasDeferredTools) {
+                        append("\n\n")
+                        append(nativeToolRoutingBlock())
+                    }
                     // ENC-975 family hints; no chat-id line on this path (see catalogToolContract).
                     ToolFamilyHintRenderer.blocksForCatalog(toolCatalog = toolCatalog)
                         .forEach { appendBlock(formatHintBlock(it)) }

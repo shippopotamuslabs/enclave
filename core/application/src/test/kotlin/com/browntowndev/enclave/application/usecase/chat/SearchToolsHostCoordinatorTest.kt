@@ -215,7 +215,7 @@ class SearchToolsHostCoordinatorTest {
         }
 
     @Test
-    fun execute_coding_expansion_truncates_at_cap_keeping_matched_first() =
+    fun execute_coding_expansion_does_not_truncate_behind_preloaded_prefix() =
         runTest {
             val registry = ToolSessionActivationRegistry()
             val preload = (1..10).map { "preload_$it" }
@@ -225,13 +225,14 @@ class SearchToolsHostCoordinatorTest {
             executeDiscovery(coordinator, registry, null)
 
             val names = registry.orderedActiveNames()
-            assertEquals(ToolSearchThresholds.MAX_ACTIVATED_TOOLS_PER_SESSION, names.size)
+            assertEquals(preload.size + ToolDefinition.CODING_TOOL_NAME_SET.size, names.size)
             assertEquals(preload, names.take(preload.size))
             assertEquals(
                 ToolDefinition.START_CODING_SESSION.name,
                 names[preload.size],
-                "start_coding_session (matched first) must survive truncation: $names",
+                "start_coding_session must stay first: $names",
             )
+            assertTrue(names.containsAll(ToolDefinition.CODING_TOOL_NAME_SET))
         }
 
     @Test

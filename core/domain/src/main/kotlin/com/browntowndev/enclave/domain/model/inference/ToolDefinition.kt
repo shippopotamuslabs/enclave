@@ -263,6 +263,22 @@ data class ToolDefinition(
 
         val LIBRARY_TOOL_NAME_SET: Set<String> = ALL_TOOLS.toolNamesInCategory(ToolCategory.LIBRARY)
 
+        val ARTIFACT_TOOL_NAME_SET: Set<String> = ALL_TOOLS.toolNamesInCategory(ToolCategory.ARTIFACT)
+
+        /**
+         * Cohesive built-in family bundles that must always attach atomically —
+         * never as a partial ranked slice (ENC-1318).
+         */
+        val ATOMIC_FAMILY_BUNDLES: List<Set<String>> =
+            listOf(
+                CODING_TOOL_NAME_SET,
+                ARTIFACT_TOOL_NAME_SET,
+                LIBRARY_TOOL_NAME_SET,
+                MEMORY_TOOL_NAME_SET,
+                X_COMPANION_TOOL_NAME_SET,
+                MEDIA_TOOL_NAME_SET,
+            )
+
         /**
          * The gate-handled coding pair: start/stop are handled by the inference
          * host gate (ENC-392/395), not by the coding tool executor.
@@ -328,6 +344,24 @@ data class ToolDefinition(
                 }
             }
             return result.toList()
+        }
+
+        /**
+         * Expands [names] to full atomic family bundles plus transitive
+         * [prerequisites] (ENC-1318). Preserves caller-provided order first
+         * (de-duplicated), then appends missing sibling members of any touched
+         * family, then closes over [ToolDefinition.prerequisites]. Unknown
+         * extension/MCP names pass through unchanged. Idempotent.
+         */
+        fun expandFamiliesAndPrerequisites(names: Collection<String>): List<String> {
+            val result = LinkedHashSet<String>()
+            names.forEach { result.add(it) }
+            ATOMIC_FAMILY_BUNDLES.forEach { family ->
+                if (names.any { it in family }) {
+                    result.addAll(family)
+                }
+            }
+            return prerequisiteClosure(result)
         }
 
         private fun List<ToolDefinition>.toolNamesInCategory(category: ToolCategory): Set<String> =

@@ -98,7 +98,6 @@ class ChatInferenceRequestPreparerTest {
                 {
                     assertEquals(
                         listOf(
-                            "tool_discovery_tool",
                             "read_context_reference",
                             "web_search",
                             "web_extract",
@@ -118,13 +117,13 @@ class ChatInferenceRequestPreparerTest {
                 },
                 {
                     assertEquals(
-                        listOf("tool_discovery_tool", "read_context_reference", "web_search", "web_extract"),
+                        request.options.toolCatalog.map { it.name },
                         request.options.activeTools.map { it.name },
                     )
                 },
                 {
                     assertEquals(
-                        "DISCLOSE_ON_DEMAND",
+                        "PRELOADED",
                         request
                             .options
                             .toolCatalog
@@ -434,10 +433,9 @@ class ChatInferenceRequestPreparerTest {
                     modelType = ModelType.DEFAULT,
                 )
 
-            // SDK_NATIVE: request tools[] is authoritative; no sidecar routing or catalog enumeration
+            // SDK_NATIVE: built-in tools are preloaded in request tools[]; no # TOOL DISCOVERY: block without deferred extensions.
             val systemPrompt = requireNotNull(request.options.systemPrompt)
-            assertTrue(systemPrompt.contains("# TOOL ROUTING:"))
-            assertTrue(systemPrompt.contains("request tools parameter"))
+            assertFalse(systemPrompt.contains("# TOOL ROUTING:"))
             assertFalse(systemPrompt.contains("# TOOL GROUPS:"))
             assertFalse(systemPrompt.contains("<tool_call>"))
             assertFalse(systemPrompt.contains("registered tools"))
@@ -496,9 +494,13 @@ class ChatInferenceRequestPreparerTest {
                     modelType = ModelType.DEFAULT,
                 )
 
+            assertEquals(
+                com.browntowndev.enclave.domain.model.inference.ToolCallStrategy.JSON_XML_ENVELOPE,
+                request.options.toolCallStrategy,
+            )
             assertTrue(request.options.systemPrompt?.contains("<tool_call>") == true)
             assertFalse(request.options.systemPrompt?.contains("ActionResult") == true)
-            assertTrue(request.options.systemPrompt?.contains("web_search") == true)
+            assertTrue(request.options.activeTools.contains(ToolDefinition.WEB_SEARCH))
         }
 
     @Test
@@ -744,7 +746,7 @@ class ChatInferenceRequestPreparerTest {
             // (pre-975 deferred-note behavior) is dropped from the compact prompt.
             assertTrue(request.options.systemPrompt?.contains("# CONVERSATION MEMORY TOOLS") == true)
             assertFalse(request.options.systemPrompt?.contains("The current chat ID is") == true)
-            assertTrue(request.options.systemPrompt?.contains("# TOOL DISCOVERY:") == true)
+            assertFalse(request.options.systemPrompt?.contains("# TOOL DISCOVERY:") == true)
         }
 
     // Preparer tests load history for ChatId("chat"); seed that user message explicitly
@@ -1173,9 +1175,9 @@ class ChatInferenceRequestPreparerTest {
             assertTrue(catalogNames.contains(ToolDefinition.X_USER_TWEETS.name))
             assertTrue(catalogNames.contains(ToolDefinition.X_MENTION_SEARCH.name))
 
-            assertFalse(activeNames.contains(ToolDefinition.X_GET_THREAD.name))
-            assertFalse(activeNames.contains(ToolDefinition.X_TRENDING.name))
-            assertFalse(activeNames.contains(ToolDefinition.X_USER_TWEETS.name))
-            assertFalse(activeNames.contains(ToolDefinition.X_MENTION_SEARCH.name))
+            assertTrue(activeNames.contains(ToolDefinition.X_GET_THREAD.name))
+            assertTrue(activeNames.contains(ToolDefinition.X_TRENDING.name))
+            assertTrue(activeNames.contains(ToolDefinition.X_USER_TWEETS.name))
+            assertTrue(activeNames.contains(ToolDefinition.X_MENTION_SEARCH.name))
         }
 }

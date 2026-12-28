@@ -50,6 +50,7 @@ class DocumentCreationRoutingTest {
                         videoTool = ToolDefinition.GENERATE_VIDEO,
                         musicTool = ToolDefinition.GENERATE_MUSIC,
                     ),
+                hasDeferredExtensions = true,
             ).map { it.name }
         }
 
