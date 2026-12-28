@@ -37,6 +37,7 @@ class LiteRtInferenceServiceImplGenerationOptionsTest {
             val service =
                 LiteRtInferenceServiceImpl(
                     conversationManager = conversationManager,
+                    nativeToolTurnsProvider = conversationManager,
                     processThinkingTokens = processThinkingTokens,
                     toolExecutionEventPort = FakeToolExecutionEventPort(),
                     modelType = ModelType.FAST,
@@ -61,6 +62,7 @@ class LiteRtInferenceServiceImplGenerationOptionsTest {
             val service =
                 LiteRtInferenceServiceImpl(
                     conversationManager = conversationManager,
+                    nativeToolTurnsProvider = conversationManager,
                     processThinkingTokens = processThinkingTokens,
                     toolExecutionEventPort = FakeToolExecutionEventPort(),
                     modelType = ModelType.VISION,

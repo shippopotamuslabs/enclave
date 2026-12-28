@@ -21,12 +21,14 @@ import com.browntowndev.enclave.application.port.inference.Bm25OnlyEmbeddingEngi
 import com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator
 import com.browntowndev.enclave.domain.model.inference.ToolCallStrategy
 import com.browntowndev.enclave.application.usecase.chat.ToolSessionActivationRegistry
+import com.browntowndev.enclave.core.infrastructure.inference.conversation.CompletedNativeToolTurn
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.ConversationCancellationGate
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.ConversationSignatureCache
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.LiteRtNativeToolsets
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.LiteRtToolCallLoop
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.LiteRtTurnSnapshot
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.LiteRtToolContext
+import com.browntowndev.enclave.core.infrastructure.inference.conversation.NativeToolTurnRecorder
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.SystemPromptTemplates
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.NoopAgentPolicyPort
 import com.browntowndev.enclave.domain.model.inference.WebExtractParams
@@ -47,6 +49,7 @@ class ConversationManagerImplToolsTest {
     private lateinit var toolLoop: LiteRtToolCallLoop
     private lateinit var signatureCache: ConversationSignatureCache
     private lateinit var cancellationGate: ConversationCancellationGate
+    private lateinit var nativeToolTurnRecorder: NativeToolTurnRecorder
 
     @BeforeEach
     fun setUp() {
@@ -72,6 +75,7 @@ class ConversationManagerImplToolsTest {
             ToolSessionActivationRegistry(
                 onActiveNamesUpdated = { names -> signatureCache.activeToolNames = names },
             )
+        nativeToolTurnRecorder = NativeToolTurnRecorder()
         toolLoop =
             LiteRtToolCallLoop(
                 cache = signatureCache,
@@ -79,6 +83,7 @@ class ConversationManagerImplToolsTest {
                 loggingPort = loggingPort,
                 agentPolicyPort = NoopAgentPolicyPort,
                 cancellationGate = cancellationGate,
+                nativeToolTurnRecorder = nativeToolTurnRecorder,
                 searchToolsHostCoordinator =
                     SearchToolsHostCoordinator(
                         embeddingEngine = Bm25OnlyEmbeddingEnginePort,
@@ -252,6 +257,82 @@ class ConversationManagerImplToolsTest {
             assertTrue(result.contains("tool_execution_failed"))
             assertTrue(result.contains("Network error"))
             assertTrue(loggingPort.errorCalls.isNotEmpty())
+        }
+
+    @Test
+    fun `executeToolSafely records the completed native tool turn until the next turn begins`() =
+        runTest {
+            toolExecutor.resultJson = """{"hits":1}"""
+            val request =
+                com.browntowndev.enclave.domain.model.inference.ToolCallRequest(
+                    toolName = "web_search",
+                    argumentsJson = """{"query":"play"}""",
+                    provider = "LITERT",
+                    modelType = ModelType.FAST,
+                )
+
+            val result = manager.executeToolSafelyForTest(request)
+
+            // Replay uses the native @Tool name, not the canonical executor name.
+            assertEquals(
+                listOf(CompletedNativeToolTurn("tavily_web_search", """{"query":"play"}""", result)),
+                manager.completedNativeToolTurns(),
+            )
+            manager.beginGenerationRequest()
+            assertTrue(manager.completedNativeToolTurns().isEmpty())
+        }
+
+    @Test
+    fun `executeToolSafely records the tool_discovery_tool turn until the next turn begins`() =
+        runTest {
+            val request =
+                com.browntowndev.enclave.domain.model.inference.ToolCallRequest(
+                    toolName = ToolDefinition.SEARCH_TOOLS.name,
+                    argumentsJson = """{"capability":"append_blocks","limit":"5"}""",
+                    provider = "LITERT",
+                    modelType = ModelType.FAST,
+                )
+
+            val result = manager.executeToolSafelyForTest(request)
+
+            assertEquals(
+                listOf(CompletedNativeToolTurn(ToolDefinition.SEARCH_TOOLS.name, request.argumentsJson, result)),
+                manager.completedNativeToolTurns(),
+            )
+            manager.beginGenerationRequest()
+            assertTrue(manager.completedNativeToolTurns().isEmpty())
+        }
+
+    @Test
+    fun `native toolset dispatch records web_search under its tavily name`() =
+        runTest {
+            toolExecutor.resultJson = """{"hits":1}"""
+            val toolsets = LiteRtNativeToolsets.buildToolList(listOf("web_search"), createToolContext())
+            val search = toolsets.single() as LiteRtNativeToolsets.LocalSearchToolset
+
+            val result = search.tavily_web_search("play")
+
+            val recorded = nativeToolTurnRecorder.snapshot()
+            assertEquals(1, recorded.size)
+            assertEquals("tavily_web_search", recorded.single().toolName)
+            assertEquals(result, recorded.single().resultJson)
+            assertEquals(toolArgumentsCodecPort.encodeResult, recorded.single().argumentsJson)
+        }
+
+    @Test
+    fun `native dispatch records a request-build failure as a completed turn`() =
+        runTest {
+            val toolsets = LiteRtNativeToolsets.buildToolList(listOf("web_extract"), createToolContext())
+            val extract = toolsets.single() as LiteRtNativeToolsets.LocalExtractToolset
+
+            val result = extract.tavily_extract(urls = "[]", extract_depth = "bogus")
+
+            assertTrue(result.contains("tool_execution_failed"))
+            assertTrue(toolExecutor.executedRequests.isEmpty())
+            assertEquals(
+                listOf(CompletedNativeToolTurn("tavily_extract", "", result)),
+                nativeToolTurnRecorder.snapshot(),
+            )
         }
 
     @Test

@@ -42,6 +42,7 @@ class LiteRtInferenceServiceImplTelemetryTest {
         service =
             LiteRtInferenceServiceImpl(
                 conversationManager = conversationManager,
+                nativeToolTurnsProvider = conversationManager,
                 processThinkingTokens = ProcessThinkingTokensUseCase(),
                 toolExecutionEventPort = toolExecutionEventPort,
                 modelType = ModelType.FAST,

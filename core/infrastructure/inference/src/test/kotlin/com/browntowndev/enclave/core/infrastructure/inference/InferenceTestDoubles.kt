@@ -6,6 +6,9 @@ import com.browntowndev.enclave.application.port.inference.ConversationResponse
 import com.browntowndev.enclave.application.port.inference.ConversationTelemetryContext
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.application.port.inference.OnDeviceConversationPort
+import com.browntowndev.enclave.core.infrastructure.inference.conversation.CompletedNativeToolTurn
+import com.browntowndev.enclave.core.infrastructure.inference.conversation.CompletedNativeToolTurnsProvider
+import com.browntowndev.enclave.core.infrastructure.inference.conversation.NativeToolTurnRecorder
 import com.browntowndev.enclave.core.infrastructure.inference.fal.FalService
 import com.browntowndev.enclave.core.infrastructure.inference.media.ProvidedMediaClient
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTelemetrySupport
@@ -384,7 +387,7 @@ class FakeLiteRtConversation : OnDeviceConversationPort {
 }
 
 /** Fake [ConversationManagerPort]: hands out [conversation] and records lifecycle calls. */
-class FakeConversationManager : ConversationManagerPort {
+class FakeConversationManager : ConversationManagerPort, CompletedNativeToolTurnsProvider {
     var conversation: OnDeviceConversationPort = FakeLiteRtConversation()
     var telemetryContextResult: ConversationTelemetryContext =
         ConversationTelemetryContext(history = emptyList(), systemPrompt = "")
@@ -398,6 +401,15 @@ class FakeConversationManager : ConversationManagerPort {
     var cancelCurrentGenerationCount = 0
     var cancelProcessCount = 0
     private var nextRequestId = 0
+    private val nativeToolTurnRecorder = NativeToolTurnRecorder()
+
+    override fun completedNativeToolTurns(): List<CompletedNativeToolTurn> = nativeToolTurnRecorder.snapshot()
+
+    fun recordCompletedNativeToolTurn(toolName: String, argumentsJson: String, resultJson: String) {
+        nativeToolTurnRecorder.record(
+            CompletedNativeToolTurn(toolName = toolName, argumentsJson = argumentsJson, resultJson = resultJson),
+        )
+    }
 
     override suspend fun getConversation(
         modelType: ModelType,
@@ -424,7 +436,11 @@ class FakeConversationManager : ConversationManagerPort {
         closeEngineFailure?.let { throw it }
     }
 
-    override fun beginGenerationRequest(): Int = ++nextRequestId
+    override fun beginGenerationRequest(): Int {
+        // Mirror production: a new generation starts with an empty turn record.
+        nativeToolTurnRecorder.reset()
+        return ++nextRequestId
+    }
 
     override fun endGenerationRequest(requestId: Int) {
         endedRequestIds += requestId

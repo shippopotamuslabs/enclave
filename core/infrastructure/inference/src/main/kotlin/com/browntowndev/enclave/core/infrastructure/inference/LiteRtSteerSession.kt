@@ -5,6 +5,8 @@ import com.browntowndev.enclave.application.port.inference.ConversationManagerPo
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.application.port.inference.OnDeviceConversationPort
 import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
+import com.browntowndev.enclave.core.infrastructure.inference.conversation.CompletedNativeToolTurn
+import com.browntowndev.enclave.core.infrastructure.inference.conversation.CompletedNativeToolTurnsProvider
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.ConversationHistoryHandler
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTelemetrySupport
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTurnTiming
@@ -43,10 +45,12 @@ internal class LiteRtSteerSession(
     private val feed: CloudTurnSteerFeed?,
     private val emitOperationOutcome: EmitOperationOutcomeUseCase?,
     private val conversationManager: ConversationManagerPort,
+    private val nativeToolTurnsProvider: CompletedNativeToolTurnsProvider,
 ) {
     private var committed: List<ChatMessage>? = null
     private var textMark: Int = 0
     private var thoughtMark: Int = 0
+    private var toolMark: Int = 0
 
     suspend fun peek(options: GenerationOptions): CloudSteerSubmit? {
         val steerFeed = feed ?: return null
@@ -75,25 +79,50 @@ internal class LiteRtSteerSession(
                     metadataJson = ConversationHistoryHandler.imageUrisMetadataJson(turn.options.imageUris),
                 )
             )
+        // ENC-1242 retry seeding: a fresh session after an engine retry starts at
+        // mark 0 against a recorder the failed attempt already fed. Turns already
+        // committed in the base history must not slice again; turns the failed
+        // attempt completed but never committed still slice exactly once here.
+        if (committed == null) {
+            toolMark =
+                base.sumOf { ConversationHistoryHandler.nativeToolTurnsFromMetadataJson(it.metadataJson).size }
+        }
+        // ENC-1242: completed native tool turns live only in the live conversation,
+        // which close drops; carry this slice's turns on the closing assistant row.
         // Always close the slice with an assistant row before the envelope, even when no
         // visible text landed (ENC-1241); a thought-only slice keeps its thought text there.
-        val preface = base + ChatMessage(role = Role.ASSISTANT, content = partial.ifEmpty { sliceThought(turn.state) })
-        val recreated = try {
-            conversationManager.setHistory(preface)
-            conversationManager.closeConversation()
-            conversationManager.getConversation(turn.targetModelType, turn.options) {
-                turn.scope.send(InferenceEvent.EngineLoading(turn.targetModelType))
-            }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (failure: Exception) {
-            throw LiteRtSteerRecreateException(failure)
+        val closingContent = partial.ifEmpty { sliceThought(turn.state) }
+        var settledTurns = nativeToolTurnsProvider.completedNativeToolTurns()
+        var preface = base + closingRow(closingContent, sliceTurnsOf(settledTurns))
+        var recreated: OnDeviceConversationPort
+        while (true) {
+            recreated =
+                try {
+                    conversationManager.setHistory(preface)
+                    conversationManager.closeConversation()
+                    conversationManager.getConversation(turn.targetModelType, turn.options) {
+                        turn.scope.send(InferenceEvent.EngineLoading(turn.targetModelType))
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    throw LiteRtSteerRecreateException(failure)
+                }
+            // ENC-1242: a tool can complete on an IO thread during close/recreate,
+            // after the snapshot above. Fold late turns into the closing row and
+            // rebuild until the record stops growing; the interrupted generation
+            // is cancelled, so the record quiesces.
+            val nowTurns = nativeToolTurnsProvider.completedNativeToolTurns()
+            if (nowTurns.size <= settledTurns.size) break
+            settledTurns = nowTurns
+            preface = base + closingRow(closingContent, sliceTurnsOf(settledTurns))
         }
         if (!consume(turn.options, pending.id)) return null
         val envelope = SteeringEnvelope.modelFacing(pending.verbatim)
         committed = preface + ChatMessage(role = Role.USER, content = envelope)
         textMark = turn.state.accumulatedText.length
         thoughtMark = turn.state.accumulatedThought.length
+        toolMark = settledTurns.size
         emitFullPrefill()
         return SteeredSend(envelope = envelope, conversation = recreated)
     }
@@ -107,6 +136,16 @@ internal class LiteRtSteerSession(
             steerId = steerId,
         )
     }
+
+    private fun sliceTurnsOf(recorded: List<CompletedNativeToolTurn>): List<CompletedNativeToolTurn> =
+        recorded.drop(minOf(toolMark, recorded.size))
+
+    private fun closingRow(content: String, turns: List<CompletedNativeToolTurn>): ChatMessage =
+        ChatMessage(
+            role = Role.ASSISTANT,
+            content = content,
+            metadataJson = ConversationHistoryHandler.nativeToolTurnsMetadataJson(turns),
+        )
 
     private fun slicePartial(state: LiteRtTurnState): String = sliceSince(state.accumulatedText, textMark)
 

@@ -25,12 +25,15 @@ import com.browntowndev.enclave.core.infrastructure.inference.conversation.Conve
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.ConversationEngineCreatorHolder
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.ConversationHistoryHandler
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.ConversationSessionCoordinator
+import com.browntowndev.enclave.core.infrastructure.inference.conversation.CompletedNativeToolTurn
+import com.browntowndev.enclave.core.infrastructure.inference.conversation.CompletedNativeToolTurnsProvider
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.ConversationSignatureCache
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.LiteRtConversationFactory
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.LiteRtToolCallLoop
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.LiteRtToolContext
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.LiteRtTurnSnapshot
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.MemoryDiagnostics
+import com.browntowndev.enclave.core.infrastructure.inference.conversation.NativeToolTurnRecorder
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.NoopAgentPolicyPort
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.resolveModelPath
 import com.browntowndev.enclave.core.logging.LoggingPort
@@ -73,8 +76,9 @@ class ConversationManagerImpl
         private val outboundToolConfirmationPort: OutboundToolConfirmationPort = DenyOutboundToolConfirmationPort,
         private val modelIntegrityVerifier: ModelFileIntegrityVerifierPort,
         private val toolSearchResolverPort: ToolSearchResolverPort,
-    ) : ConversationManagerPort {
+    ) : ConversationManagerPort, CompletedNativeToolTurnsProvider {
         private val cache = ConversationSignatureCache()
+        private val nativeToolTurnRecorder = NativeToolTurnRecorder()
         private val memoryDiagnostics = MemoryDiagnostics(nativeHeapAllocatedBytes)
         private val cancellationGate = ConversationCancellationGate()
 
@@ -122,6 +126,7 @@ class ConversationManagerImpl
                 cancellationGate = cancellationGate,
                 searchToolsHostCoordinator = searchToolsHostCoordinator,
                 outboundToolConfirmationPort = outboundToolConfirmationPort,
+                nativeToolTurnRecorder = nativeToolTurnRecorder,
             )
         private val sessionCoordinator: ConversationSessionCoordinator by lazy {
             ConversationSessionCoordinator(
@@ -225,6 +230,9 @@ class ConversationManagerImpl
                 )
             }
         }
+
+        override fun completedNativeToolTurns(): List<CompletedNativeToolTurn> =
+            nativeToolTurnRecorder.snapshot()
 
         override fun telemetryContext(): ConversationTelemetryContext =
             ConversationTelemetryContext(

@@ -1,10 +1,12 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
+import com.browntowndev.enclave.core.infrastructure.inference.conversation.CompletedNativeToolTurn
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.ConversationHistoryHandler
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.google.ai.edge.litertlm.Content
 import com.google.ai.edge.litertlm.Message
+import com.google.ai.edge.litertlm.Role as LiteRtRole
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -89,6 +91,66 @@ class ConversationHistoryHandlerTest {
     fun `text only row is unchanged`() = runTest {
         val row = ChatMessage(role = Role.USER, content = "Hello")
         assertTextOnly(initialMessage(row, mutableListOf()))
+    }
+
+    @Test
+    fun `assistant row with native tool turns expands to model tool calls and tool results`() = runTest {
+        val turns = listOf(
+            CompletedNativeToolTurn("tavily_web_search", """{"query":"play"}""", """{"hits":1}"""),
+            CompletedNativeToolTurn("tavily_extract", """{"urls":"[]"}""", """{"pages":1}"""),
+        )
+        val row = ChatMessage(
+            role = Role.ASSISTANT, content = "Working",
+            metadataJson = ConversationHistoryHandler.nativeToolTurnsMetadataJson(turns),
+        )
+        val messages = ConversationHistoryHandler.toInitialMessages(listOf(row)) { error("no image expected") }
+        assertEquals(5, messages.size)
+        assertEquals(LiteRtRole.MODEL, messages[0].role)
+        assertEquals("", (messages[0].contents.contents.single() as Content.Text).text)
+        assertEquals("tavily_web_search", messages[0].toolCalls.single().name)
+        assertEquals(mapOf("query" to "play"), messages[0].toolCalls.single().arguments)
+        assertEquals(LiteRtRole.TOOL, messages[1].role)
+        val firstResult = messages[1].contents.contents.single() as Content.ToolResponse
+        assertEquals("tavily_web_search", firstResult.name)
+        assertEquals("""{"hits":1}""", firstResult.response)
+        assertEquals(LiteRtRole.MODEL, messages[2].role)
+        assertEquals("", (messages[2].contents.contents.single() as Content.Text).text)
+        assertEquals("tavily_extract", messages[2].toolCalls.single().name)
+        assertEquals(LiteRtRole.TOOL, messages[3].role)
+        val secondResult = messages[3].contents.contents.single() as Content.ToolResponse
+        assertEquals("tavily_extract", secondResult.name)
+        assertEquals("""{"pages":1}""", secondResult.response)
+        // Post-tool slice prose trails after the last tool result.
+        assertEquals(LiteRtRole.MODEL, messages[4].role)
+        assertEquals("Working", (messages[4].contents.contents.single() as Content.Text).text)
+        assertTrue(messages[4].toolCalls.isEmpty())
+    }
+
+    @Test
+    fun `assistant row with tool turns and blank content omits the trailing model message`() = runTest {
+        val turns = listOf(CompletedNativeToolTurn("tavily_web_search", """{"query":"play"}""", """{"hits":1}"""))
+        val row = ChatMessage(
+            role = Role.ASSISTANT, content = "",
+            metadataJson = ConversationHistoryHandler.nativeToolTurnsMetadataJson(turns),
+        )
+        val messages = ConversationHistoryHandler.toInitialMessages(listOf(row)) { error("no image expected") }
+        assertEquals(2, messages.size)
+        assertEquals(LiteRtRole.MODEL, messages[0].role)
+        assertEquals("tavily_web_search", messages[0].toolCalls.single().name)
+        assertEquals(LiteRtRole.TOOL, messages[1].role)
+    }
+
+    @Test
+    fun `malformed native tool turn metadata yields a plain model message`() = runTest {
+        val row = ChatMessage(
+            role = Role.ASSISTANT, content = "Hi",
+            metadataJson = """{"native_tool_turns":[{"name":"web_search"}]}""",
+        )
+        val messages = ConversationHistoryHandler.toInitialMessages(listOf(row)) { error("no image expected") }
+        val message = messages.single()
+        assertEquals(LiteRtRole.MODEL, message.role)
+        assertEquals("Hi", (message.contents.contents.single() as Content.Text).text)
+        assertTrue(message.toolCalls.isEmpty())
     }
 
     private suspend fun initialMessage(row: ChatMessage, calls: MutableList<String>): Message {
