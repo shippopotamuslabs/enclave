@@ -3,11 +3,8 @@
 
 package com.browntowndev.enclave.core.infrastructure.data.remote
 
-import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
-import com.browntowndev.enclave.domain.util.SystemClock
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
+import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.infrastructure.data.FakeApiCredentialsDao
 import com.browntowndev.enclave.core.infrastructure.data.FakeApiKeyManager
 import com.browntowndev.enclave.core.infrastructure.data.FakeApiModelConfigurationsDao
@@ -85,9 +82,12 @@ import com.browntowndev.enclave.core.infrastructure.data.security.StaticSensitiv
 import com.browntowndev.enclave.core.infrastructure.data.sync.CloudSyncTrigger
 import com.browntowndev.enclave.core.infrastructure.data.sync.EmbeddingRegenerationCoordinator
 import com.browntowndev.enclave.core.infrastructure.data.sync.SearchToolSettingsSyncQueue
+import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.domain.util.SystemClock
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.functions.FirebaseFunctions
 import io.mockk.mockk
@@ -240,6 +240,8 @@ internal fun createTestFirestoreDataSource(
     deleteAccountCallable: suspend () -> Unit = {},
 ): FirestoreDataSource {
     val healer = sensitiveSelfHealer ?: SensitivePersistenceSelfHealer(localEncryption, loggingPort)
+    val emitter =
+        SyncExpectedFailureEmitter(EmitOperationOutcomeUseCase(FakeTelemetryEventPort()), FakeLoggingPort(), SystemClock())
     val resolvedSettingsRepository =
         settingsRepository
             ?: SettingsRepositoryImpl(
@@ -291,6 +293,7 @@ internal fun createTestFirestoreDataSource(
                                     FirestoreSensitiveFieldRepairer(StaticSensitiveFieldCatalog(), healer),
                                 cryptoManager = cryptoManager,
                                 loggingPort = loggingPort,
+                                emitter = emitter,
                                 apiKeyManager = apiKeyManager,
                                 embeddingCoordinator = embeddingCoordinator,
                                 userIdProvider = userIdProvider,
@@ -341,6 +344,7 @@ internal fun createTestFirestoreDataSource(
             apiKeyManager = apiKeyManager,
             cryptoManager = cryptoManager,
             loggingPort = loggingPort,
+            emitter = emitter,
             userIdProvider = userIdProvider,
             embeddingCoordinator = embeddingCoordinator,
             localEncryption = localEncryption,
@@ -355,7 +359,7 @@ internal fun createTestFirestoreDataSource(
             feedIntegrityRecovery = resolvedFeedIntegrityRecovery,
             deleteAccountCallable = deleteAccountCallable,
         )
-    return FirestoreDataSource(facade, externalScope, syncTrigger, SyncExpectedFailureEmitter(EmitOperationOutcomeUseCase(FakeTelemetryEventPort()), FakeLoggingPort(), SystemClock()))
+    return FirestoreDataSource(facade, externalScope, syncTrigger)
 }
 
 /** Avoids real Firestore meta reads during replay tests (prevents dangling Tasks.await coroutines). */
@@ -375,6 +379,12 @@ internal fun testFeedIntegrityRecovery(
             firestoreSensitiveFieldRepairer = FirestoreSensitiveFieldRepairer(StaticSensitiveFieldCatalog(), healer),
             cryptoManager = FakeCryptoManagerPort(),
             loggingPort = loggingPort,
+            emitter =
+                SyncExpectedFailureEmitter(
+                    EmitOperationOutcomeUseCase(FakeTelemetryEventPort()),
+                    FakeLoggingPort(),
+                    SystemClock(),
+                ),
             apiKeyManager = FakeApiKeyManager(),
             embeddingCoordinator = testEmbeddingRegenerationCoordinator(),
             userIdProvider = { "test-user-id" },

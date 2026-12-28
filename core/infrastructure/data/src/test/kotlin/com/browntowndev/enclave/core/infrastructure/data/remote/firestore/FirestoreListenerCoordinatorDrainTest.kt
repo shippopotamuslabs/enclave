@@ -8,9 +8,9 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
-import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.extension.ExtendWith
 import org.robolectric.junit.jupiter.RobolectricExtension
 
@@ -143,6 +143,22 @@ class FirestoreListenerCoordinatorDrainTest {
             assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
             assertEquals(OperationErrorType.UNKNOWN, outcome.errorType)
             assertEquals("sync_events_apply_failed;collection=messages", outcome.errorMessage)
+        }
+
+    @Test
+    fun failedApplyWithUnknownCollectionEmitsBoundedUnknownCollection() =
+        runTest {
+            val telemetryEventPort = FakeTelemetryEventPort()
+            val fixture = startedCoordinatorFixture(telemetryEventPort)
+            fixture.dispatcher.applyThrowable = IllegalStateException("apply boom")
+
+            fixture.deliver(listOf(coordinatorSyncEvent(1L).copy(collectionPath = "bogus_collection")))
+
+            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            assertEquals(OPERATION_SYNC_LISTENER, outcome.operationName)
+            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(OperationErrorType.UNKNOWN, outcome.errorType)
+            assertEquals("sync_events_apply_failed;collection=unknown", outcome.errorMessage)
         }
 
     @Test

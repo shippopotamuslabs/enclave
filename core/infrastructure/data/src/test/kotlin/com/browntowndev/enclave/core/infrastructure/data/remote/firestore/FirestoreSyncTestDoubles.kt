@@ -10,6 +10,7 @@ import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.work.WorkManager
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.browntowndev.enclave.application.usecase.settings.CaptureLegacyThinkingTargetUseCase
+import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.infrastructure.data.inertWorkManager
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiModelConfigurationsDao
@@ -57,9 +58,12 @@ import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersi
 import com.browntowndev.enclave.core.infrastructure.data.security.StaticSensitiveFieldCatalog
 import com.browntowndev.enclave.core.infrastructure.data.sync.EmbeddingRegenerationCoordinator
 import com.browntowndev.enclave.core.infrastructure.data.sync.SearchToolSettingsSyncQueue
+import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.domain.util.SystemClock
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.functions.FirebaseFunctions
@@ -592,6 +596,8 @@ internal fun testSyncContext(
     daos: FirestoreSyncDaos = testFirestoreSyncDaos(),
     localEncryption: LocalDataEncryptionService = FakeLocalDataEncryptionService(),
     loggingPort: LoggingPort = FakeLoggingPort(),
+    emitter: SyncExpectedFailureEmitter =
+        SyncExpectedFailureEmitter(EmitOperationOutcomeUseCase(FakeTelemetryEventPort()), FakeLoggingPort(), SystemClock()),
     cryptoManager: CryptoManagerPort = FakeCryptoManagerPort(),
     repairer: FirestoreSensitiveFieldRepairer = FakeFirestoreSensitiveFieldRepairer(),
     apiKeyManager: ApiKeyManager = testApiKeyManager(),
@@ -610,6 +616,7 @@ internal fun testSyncContext(
         firestoreSensitiveFieldRepairer = repairer,
         cryptoManager = cryptoManager,
         loggingPort = loggingPort,
+        emitter = emitter,
         apiKeyManager = apiKeyManager,
         embeddingCoordinator = embeddingCoordinator,
         userIdProvider = { userId },

@@ -1,5 +1,5 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
-import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
+
 import com.browntowndev.enclave.core.infrastructure.data.sync.syncOperationErrorType
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import kotlinx.coroutines.CancellationException
@@ -27,7 +27,6 @@ internal class FirestoreListenerCoordinatorDelegate(
     private val eventApplyMutex: Mutex,
     private val cache: FirestoreSyncDocumentCache?,
     private val feedIntegrityRecovery: FirestoreSyncFeedIntegrityRecovery?,
-    private val emitter: SyncExpectedFailureEmitter? = null,
 ) {
     val listenerMutex = Mutex()
 
@@ -215,14 +214,9 @@ internal class FirestoreListenerCoordinatorDelegate(
             "sync_events listener apply failed at sequence $sequence",
             failure,
         )
-        val collection =
-            if (event.collectionPath in FirestoreSyncCollectionOrder.reconciliationOrder) {
-                event.collectionPath
-            } else {
-                "unknown"
-            }
+        val collection = FirestoreSyncCollectionOrder.boundedCollectionPath(event.collectionPath)
         // Listener-layer EXPECTED outcome (ENC-1183): bounded error type and token only.
-        emitter?.emitExpectedFailure(
+        ctx.emitter.emitExpectedFailure(
             tag = FirestoreSyncContext.TAG,
             operationName = OPERATION_SYNC_LISTENER,
             errorType = failure.syncOperationErrorType(),

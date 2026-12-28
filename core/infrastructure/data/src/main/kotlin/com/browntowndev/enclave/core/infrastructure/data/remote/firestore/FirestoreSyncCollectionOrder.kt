@@ -30,4 +30,7 @@ internal object FirestoreSyncCollectionOrder {
             "default_models",
             "studio_gallery",
         )
+
+    /** Bounded collection token for telemetry: the path when it is a known collection, else "unknown". */
+    fun boundedCollectionPath(collectionPath: String): String = if (collectionPath in reconciliationOrder) collectionPath else "unknown"
 }

@@ -4,7 +4,7 @@
 
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 
-import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
+import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.local.StudioMediaEntity
@@ -13,29 +13,29 @@ import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handle
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handlers.UtilityModelSyncHandler
 import com.browntowndev.enclave.core.infrastructure.data.remote.testFirestoreSyncDaos
 import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
+import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.util.SystemClock
+import com.google.android.gms.tasks.Tasks
+import com.google.firebase.firestore.Blob
 import com.google.firebase.firestore.CollectionReference
+import com.google.firebase.firestore.DocumentReference
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.EventListener
+import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.QuerySnapshot
+import io.mockk.every
+import io.mockk.mockk
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import com.google.android.gms.tasks.Tasks
-import com.google.firebase.firestore.Blob
-import com.google.firebase.firestore.DocumentReference
-import com.google.firebase.firestore.DocumentSnapshot
-import com.google.firebase.firestore.FirebaseFirestore
-import io.mockk.every
-import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -259,7 +259,9 @@ class FirestoreSyncProductionWiringTest {
                     collectionPath = "chats",
                     fromFirestoreResult =
                         ChatEntity(
-                            id = com.browntowndev.enclave.domain.model.chat.ChatId("c-1"),
+                            id =
+                                com.browntowndev.enclave.domain.model.chat
+                                    .ChatId("c-1"),
                             name = "Chat",
                             created = java.util.Date(0L),
                             lastModified = java.util.Date(0L),
@@ -350,7 +352,12 @@ class FirestoreSyncProductionWiringTest {
             assertEquals(0, result.appliedCount)
             assertEquals(0, fileAdapter.upsertLocalCalls.size)
             assertEquals(1, loggingPort.exceptionalCalls.size)
-            assertTrue(loggingPort.exceptionalCalls.single().message.contains("messages/m-1"))
+            assertTrue(
+                loggingPort.exceptionalCalls
+                    .single()
+                    .message
+                    .contains("messages/m-1"),
+            )
         }
 
     @Test
@@ -560,7 +567,6 @@ class FirestoreSyncProductionWiringTest {
         }
 }
 
-
 private class TrackingSyncStateStore(
     initialSequence: Long,
 ) : FirestoreSyncStateStore() {
@@ -582,9 +588,10 @@ private class TrackingSyncStateStore(
 @org.robolectric.annotation.Config(sdk = [34])
 @org.junit.jupiter.api.Tag("slow")
 class FirestoreBackedSyncEventQueryGatewayListenerTest {
-    @Test
-    fun `sync_events listener error emits one expected listener outcome`() {
-        val telemetryEventPort = FakeTelemetryEventPort()
+    private fun listenForListenerError(
+        externalScope: CoroutineScope,
+        telemetryEventPort: FakeTelemetryEventPort,
+    ): EventListener<QuerySnapshot> {
         val firestore = mockk<FirebaseFirestore>()
         val collection = mockk<CollectionReference>()
         val query = mockk<Query>()
@@ -603,9 +610,14 @@ class FirestoreBackedSyncEventQueryGatewayListenerTest {
         val gateway =
             FirestoreBackedSyncEventQueryGateway(
                 firestoreProvider = { firestore },
-                externalScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+                externalScope = externalScope,
                 loggingPort = FakeLoggingPort(),
-                emitter = SyncExpectedFailureEmitter(EmitOperationOutcomeUseCase(telemetryEventPort), FakeLoggingPort(), SystemClock()),
+                emitter =
+                    SyncExpectedFailureEmitter(
+                        EmitOperationOutcomeUseCase(telemetryEventPort),
+                        FakeLoggingPort(),
+                        SystemClock(),
+                    ),
             )
 
         gateway.listen(
@@ -616,7 +628,18 @@ class FirestoreBackedSyncEventQueryGatewayListenerTest {
                 limit = 50L,
             ),
         ) {}
-        callback!!.onEvent(
+        return requireNotNull(callback) { "sync_events listener must register a snapshot callback" }
+    }
+
+    @Test
+    fun `sync_events listener error emits one expected listener outcome`() {
+        val telemetryEventPort = FakeTelemetryEventPort()
+        val callback =
+            listenForListenerError(
+                externalScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+                telemetryEventPort = telemetryEventPort,
+            )
+        callback.onEvent(
             null,
             FirebaseFirestoreException("denied", FirebaseFirestoreException.Code.PERMISSION_DENIED),
         )
@@ -627,43 +650,18 @@ class FirestoreBackedSyncEventQueryGatewayListenerTest {
         assertEquals(OperationErrorType.AUTH_NOT_ENTITLED, outcome.errorType)
         assertEquals("sync_events_listener_error;collection=sync_events", outcome.errorMessage)
     }
+
     @Test
     fun `sync_events listener error with cancelled scope emits nothing`() {
         val telemetryEventPort = FakeTelemetryEventPort()
-        val firestore = mockk<FirebaseFirestore>()
-        val collection = mockk<CollectionReference>()
-        val query = mockk<Query>()
-        val registration = mockk<ListenerRegistration>()
-        var callback: EventListener<QuerySnapshot>? = null
-        every { firestore.collection("users/alice/sync_events") } returns collection
-        every { collection.whereGreaterThan("sequence", 0L) } returns query
-        every { query.orderBy("sequence") } returns query
-        every { query.limit(any<Long>()) } returns query
-        @Suppress("UNCHECKED_CAST")
-        every { query.addSnapshotListener(any<EventListener<QuerySnapshot>>()) } answers {
-            callback = args[0] as EventListener<QuerySnapshot>
-            registration
-        }
-        every { registration.remove() } returns Unit
         val job = SupervisorJob()
         job.cancel()
-        val gateway =
-            FirestoreBackedSyncEventQueryGateway(
-                firestoreProvider = { firestore },
+        val callback =
+            listenForListenerError(
                 externalScope = CoroutineScope(job),
-                loggingPort = FakeLoggingPort(),
-                emitter = SyncExpectedFailureEmitter(EmitOperationOutcomeUseCase(telemetryEventPort), FakeLoggingPort(), SystemClock()),
+                telemetryEventPort = telemetryEventPort,
             )
-
-        gateway.listen(
-            FirestoreSyncEventFeedClient.QueryShape(
-                collectionPath = "users/alice/sync_events",
-                filter = "sequence > 0",
-                orderBy = "sequence",
-                limit = 50L,
-            ),
-        ) {}
-        callback!!.onEvent(null, mockk<FirebaseFirestoreException>())
+        callback.onEvent(null, mockk<FirebaseFirestoreException>())
 
         assertTrue(telemetryEventPort.emittedOperationOutcomes.isEmpty())
     }

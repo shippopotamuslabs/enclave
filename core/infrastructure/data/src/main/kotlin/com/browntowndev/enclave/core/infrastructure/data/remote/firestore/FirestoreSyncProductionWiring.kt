@@ -33,14 +33,8 @@ internal class FirestoreBackedSyncEventQueryGateway(
     private val firestoreProvider: () -> FirebaseFirestore,
     private val externalScope: CoroutineScope,
     private val loggingPort: LoggingPort,
-    private val emitter: SyncExpectedFailureEmitter? = null,
+    private val emitter: SyncExpectedFailureEmitter,
 ) : FirestoreSyncEventQueryGateway {
-    constructor(
-        firestore: FirebaseFirestore,
-        externalScope: CoroutineScope,
-        loggingPort: LoggingPort,
-    ) : this({ firestore }, externalScope, loggingPort)
-
     private val firestore: FirebaseFirestore
         get() = firestoreProvider()
 
@@ -87,9 +81,8 @@ internal class FirestoreBackedSyncEventQueryGateway(
     // callback, launched on the external scope (the callback itself is
     // non-suspend). A cancelled scope emits nothing.
     private fun emitListenerError(error: Throwable) {
-        val syncEmitter = emitter ?: return
         externalScope.launch {
-            syncEmitter.emitExpectedFailure(
+            emitter.emitExpectedFailure(
                 tag = FirestoreSyncContext.TAG,
                 operationName = OPERATION_SYNC_LISTENER,
                 errorType = error.syncOperationErrorType(),

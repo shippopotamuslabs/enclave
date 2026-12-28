@@ -3,6 +3,7 @@
 
 package com.browntowndev.enclave.core.infrastructure.data
 
+import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabaseMigrations
 import com.browntowndev.enclave.core.infrastructure.data.local.MediaProviderEntity
@@ -16,13 +17,16 @@ import com.browntowndev.enclave.core.infrastructure.data.repository.MediaProvide
 import com.browntowndev.enclave.core.infrastructure.data.repository.realReadRepairApplier
 import com.browntowndev.enclave.core.infrastructure.data.repository.testSensitiveSelfHealer
 import com.browntowndev.enclave.core.infrastructure.data.security.StaticSensitiveFieldCatalog
+import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.config.MediaTask
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
+import com.browntowndev.enclave.domain.util.SystemClock
 import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
@@ -181,6 +185,12 @@ class MediaTaskPersistenceRedTest {
                 ),
             cryptoManager = FakeCryptoManagerPort(),
             loggingPort = loggingPort,
+            emitter =
+                SyncExpectedFailureEmitter(
+                    EmitOperationOutcomeUseCase(FakeTelemetryEventPort()),
+                    FakeLoggingPort(),
+                    SystemClock(),
+                ),
             apiKeyManager = FakeApiKeyManager(),
             embeddingCoordinator = testEmbeddingRegenerationCoordinator(),
             userIdProvider = { "user-1" },
