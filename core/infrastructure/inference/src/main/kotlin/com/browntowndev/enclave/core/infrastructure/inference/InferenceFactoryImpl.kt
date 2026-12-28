@@ -155,6 +155,7 @@ class InferenceFactoryImpl
                 telemetrySupport = telemetrySupport,
                 toolExecutionEventPort = toolExecutionEventPort,
                 modelIntegrityVerifier = modelIntegrityVerifier,
+                turnSessionRegistry = turnSessionRegistry,
                 rustLoopWrapperFactory = rustLoopWrapperFactory,
             )
 

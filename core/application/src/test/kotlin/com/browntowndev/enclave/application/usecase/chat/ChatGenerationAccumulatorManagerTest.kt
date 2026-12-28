@@ -377,6 +377,33 @@ class ChatGenerationAccumulatorManagerTest {
         }
 
     @Test
+    fun `answer stream boundary closes open thinking so the next thought is its own segment`() =
+        runTest {
+            val manager =
+                ChatGenerationAccumulatorManager(
+                    mode = Mode.DEFAULT,
+                    chatId = ChatId("chat"),
+                    userMessageId = MessageId("user"),
+                    defaultAssistantMessageId = MessageId("assistant"),
+                    chatRepository = FakeChatPort(),
+                    clock = SystemClock(),
+                )
+
+            manager.reduce(MessageGenerationState.ThinkingLive("because", ModelType.FAST))
+            manager.reduce(MessageGenerationState.AnswerStreamBoundary(ModelType.FAST))
+            manager.reduce(MessageGenerationState.ThinkingLive("more", ModelType.FAST))
+
+            val segments =
+                manager.messages.getValue(MessageId("assistant")).toTranscriptSegments()
+            assertEquals(2, segments.size)
+            val first = segments[0] as MessageTranscriptSegment.Thinking
+            val second = segments[1] as MessageTranscriptSegment.Thinking
+            assertEquals("because", first.text)
+            assertEquals("more", second.text)
+            assertTrue(first.thinkingEndTime != null)
+        }
+
+    @Test
     fun `thinking after answer clears pending answer stream boundary`() =
         runTest {
             val manager =
