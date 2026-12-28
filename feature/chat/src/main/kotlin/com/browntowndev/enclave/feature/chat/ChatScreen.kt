@@ -73,6 +73,8 @@ fun ChatScreen(
     onTurnErrorDismiss: (noticeId: Long) -> Unit = {},
     optionalPackActions: InFeatureOptionalPackActions = InFeatureOptionalPackActions(),
     cacSessionActions: CacSessionActions = CacSessionActions(),
+    onEditPendingSteer: () -> Unit = {},
+    onRemovePendingSteer: () -> Unit = {},
 ) {
     StreamingResponseHapticEffect(
         hapticsEnabled = uiState.hapticResponse,
@@ -117,6 +119,8 @@ fun ChatScreen(
                     onRemoveImage = onRemoveImage, onClearFile = onClearFile,
                     onMicClick = onMicClick, onStartLiveVoice = onStartLiveVoice,
                     onShieldTap = onShieldTap,
+                    onEditPendingSteer = onEditPendingSteer,
+                    onRemovePendingSteer = onRemovePendingSteer,
                 ),
         )
     val overlayCallbacks =
@@ -312,7 +316,7 @@ internal class ChatTopBarCallbacks(
     val onWorkbenchClick: () -> Unit,
 )
 
-// ENC-943 (LongParameterList, 9 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-943 (LongParameterList, 11 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 internal class ChatDockCallbacks(
     val onUndoDictationCleanup: () -> Unit,
@@ -324,4 +328,6 @@ internal class ChatDockCallbacks(
     val onMicClick: () -> Unit,
     val onStartLiveVoice: () -> Unit,
     val onShieldTap: () -> Unit,
+    val onEditPendingSteer: () -> Unit = {},
+    val onRemovePendingSteer: () -> Unit = {},
 )
