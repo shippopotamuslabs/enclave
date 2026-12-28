@@ -1,4 +1,9 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
+import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
+import com.browntowndev.enclave.core.infrastructure.data.sync.syncOperationErrorType
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerOperationTelemetry
+import com.browntowndev.enclave.domain.util.Clock
+import com.browntowndev.enclave.domain.util.SystemClock
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
@@ -25,6 +30,8 @@ internal class FirestoreListenerCoordinatorDelegate(
     private val eventApplyMutex: Mutex,
     private val cache: FirestoreSyncDocumentCache?,
     private val feedIntegrityRecovery: FirestoreSyncFeedIntegrityRecovery?,
+    private val emitOperationOutcomeUseCase: EmitOperationOutcomeUseCase? = null,
+    private val clock: Clock = SystemClock(),
 ) {
     val listenerMutex = Mutex()
 
@@ -73,6 +80,24 @@ internal class FirestoreListenerCoordinatorDelegate(
                 failure,
             )
         }
+    }
+
+    // Listener-layer error branches (ENC-1183): one EXPECTED outcome per
+    // failure branch, carrying only the bounded error type and token.
+    private suspend fun emitListenerFailure(
+        failure: Throwable,
+        boundedMessage: String,
+    ) {
+        val emitUseCase = emitOperationOutcomeUseCase ?: return
+        WorkerOperationTelemetry.emitExpectedFailure(
+            emitOperationOutcomeUseCase = emitUseCase,
+            logger = ctx.loggingPort,
+            tag = FirestoreSyncContext.TAG,
+            operationName = OPERATION_SYNC_LISTENER,
+            errorType = failure.syncOperationErrorType(),
+            boundedMessage = boundedMessage,
+            nowMs = clock.currentTimeMillis(),
+        )
     }
 
     suspend fun attachListenerIfNeeded() {
@@ -212,6 +237,13 @@ internal class FirestoreListenerCoordinatorDelegate(
             "sync_events listener apply failed at sequence $sequence",
             failure,
         )
+        val collection =
+            if (event.collectionPath in FirestoreSyncCollectionOrder.reconciliationOrder) {
+                event.collectionPath
+            } else {
+                "unknown"
+            }
+        emitListenerFailure(failure, "sync_events_apply_failed;collection=$collection")
         return ContiguousWalkStep.Stop
     }
 

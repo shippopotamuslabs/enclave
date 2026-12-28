@@ -6,8 +6,13 @@ import com.browntowndev.enclave.core.infrastructure.data.remote.EntitySyncAdapte
 import com.browntowndev.enclave.core.infrastructure.data.remote.ExpectedSkipSyncAdapter
 import com.browntowndev.enclave.core.infrastructure.data.remote.FirestoreSensitiveFieldRepairer
 import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
+import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.infrastructure.data.sync.EmbeddingRegenerationCoordinator
+import com.browntowndev.enclave.core.infrastructure.data.sync.syncOperationErrorType
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerOperationTelemetry
 import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.domain.util.Clock
+import com.browntowndev.enclave.domain.util.SystemClock
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
@@ -17,6 +22,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+
+internal const val OPERATION_SYNC_LISTENER = "cloud.sync.listener"
 
 /**
  * Production [FirestoreSyncEventQueryGateway] backed by Firestore. Builds the canonical
@@ -29,6 +36,8 @@ internal class FirestoreBackedSyncEventQueryGateway(
     private val firestoreProvider: () -> FirebaseFirestore,
     private val externalScope: CoroutineScope,
     private val loggingPort: LoggingPort,
+    private val emitOperationOutcomeUseCase: EmitOperationOutcomeUseCase? = null,
+    private val clock: Clock = SystemClock(),
 ) : FirestoreSyncEventQueryGateway {
     constructor(
         firestore: FirebaseFirestore,
@@ -69,12 +78,31 @@ internal class FirestoreBackedSyncEventQueryGateway(
     ) {
         if (error != null) {
             loggingPort.error(FirestoreSyncContext.TAG, "sync_events listener error", error)
+            emitListenerError(error)
             return
         }
         if (snapshot == null) return
         val events = addedOrModifiedEvents(snapshot)
         if (events.isEmpty()) return
         launchEventDispatch(onEvents, events)
+    }
+
+    // Listener onError branch (ENC-1183): one EXPECTED outcome per error
+    // callback, launched on the external scope (the callback itself is
+    // non-suspend). A cancelled scope emits nothing.
+    private fun emitListenerError(error: Throwable) {
+        val emitUseCase = emitOperationOutcomeUseCase ?: return
+        externalScope.launch {
+            WorkerOperationTelemetry.emitExpectedFailure(
+                emitOperationOutcomeUseCase = emitUseCase,
+                logger = loggingPort,
+                tag = FirestoreSyncContext.TAG,
+                operationName = OPERATION_SYNC_LISTENER,
+                errorType = error.syncOperationErrorType(),
+                boundedMessage = "sync_events_listener_error;collection=sync_events",
+                nowMs = clock.currentTimeMillis(),
+            )
+        }
     }
 
     private fun addedOrModifiedEvents(snapshot: com.google.firebase.firestore.QuerySnapshot): List<FirestoreSyncEvent> =

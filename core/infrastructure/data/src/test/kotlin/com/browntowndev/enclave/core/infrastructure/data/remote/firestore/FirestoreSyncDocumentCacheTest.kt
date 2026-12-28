@@ -204,6 +204,7 @@ class FirestoreSyncDocumentCacheTest {
                 SyncExpectedFailureEmitter(EmitOperationOutcomeUseCase(FakeTelemetryEventPort()), FakeLoggingPort(), SystemClock()),
                 CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
             ),
+            SyncExpectedFailureEmitter(EmitOperationOutcomeUseCase(FakeTelemetryEventPort()), FakeLoggingPort(), SystemClock()),
         )
     }
 
