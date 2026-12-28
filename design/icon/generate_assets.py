@@ -1,208 +1,258 @@
 #!/usr/bin/env python3
-"""Generate Enclave's Concept 6 circuit-E assets from the SVG masters (ENC-483).
+"""Generate Enclave's cybernetic hippo icon assets from the SVG masters.
 
-Masters: ic_launcher_foreground.svg / ic_launcher_monochrome.svg (108x108,
-delivered geometry as-is, no scaling -- see ENC-483 scale adjudication).
+Masters (108x108 viewBox, fill-rule="evenodd", centered within the 66dp safe zone):
+  * design/icon/ic_launcher_foreground.svg
+  * design/icon/ic_launcher_monochrome.svg
 
-Outputs, all generated from the masters (never hand-edited copies):
-  * app/src/main/res/drawable/ic_launcher_foreground.xml
-  * app/src/main/res/drawable/ic_launcher_monochrome.xml
-  * app/src/main/res/drawable/ic_splash_foreground.xml (1.25 centre group)
-  * feature/chat/src/main/res/drawable/enclave_icon.xml (2.0 centre group,
-    for the empty-state portrait box)
-  * design/icon/preview.png (512px mask tiles + 48dp density row, rendered
-    as the central-72dp crop of the 108dp canvas)
+Outputs, all generated from the masters:
+  * app/src/main/res/drawable/ic_launcher_foreground.xml (1.0x, 66dp safe zone)
+  * app/src/main/res/drawable/ic_launcher_monochrome.xml (1.0x, themed icon)
+  * app/src/main/res/drawable/ic_splash_foreground.xml   (1.08x centre group for
+    Android 12+ 72dp/36dp-radius splash circle mask)
+  * feature/chat/src/main/res/drawable/enclave_icon.xml  (tight-centered to 96dp
+    width inside 108x108 viewport for single-color tinted in-app usage)
+  * design/icon/preview.png (rendered preview sheet using Pillow + numpy)
 
-Background colour is derived from values/ic_launcher_background.xml, the
-single Android source. No legacy density mipmaps (app minSdk is 34, so
-adaptive icons only) and no Play Console asset (AGENTS.md: no Google
-Play, ever -- sideload only).
-
-Requires: inkscape, Pillow. Run from anywhere:
-    python3 design/icon/generate_assets.py
+No legacy density mipmaps (app minSdk is 34, adaptive icons only) and no Google
+Play Console asset (AGENTS.md: sideload only).
 """
-import re
-import subprocess
-import tempfile
-import xml.etree.ElementTree as ET
+
+from __future__ import annotations
+
+import math
 from pathlib import Path
+import xml.etree.ElementTree as ET
 
-from PIL import Image, ImageDraw, ImageFont
+REPO_ROOT = Path(__file__).resolve().parents[2]
+DESIGN_DIR = Path(__file__).resolve().parent
+APP_DRAWABLES = REPO_ROOT / "app" / "src" / "main" / "res" / "drawable"
+CHAT_DRAWABLES = REPO_ROOT / "feature" / "chat" / "src" / "main" / "res" / "drawable"
 
-ROOT = Path(__file__).resolve().parents[2]
-DESIGN = ROOT / "design" / "icon"
-APP_DRAWABLES = ROOT / "app" / "src" / "main" / "res" / "drawable"
-CHAT_DRAWABLES = ROOT / "feature" / "chat" / "src" / "main" / "res" / "drawable"
-SS = 2160  # 108 * 20 supersample render size
-
-
-def background_rgba() -> tuple[int, int, int, int]:
-    """Single source: values/ic_launcher_background.xml (#RRGGBB)."""
-    text = (ROOT / "app/src/main/res/values/ic_launcher_background.xml").read_text()
-    m = re.search(r'name="ic_launcher_background">#([0-9A-Fa-f]{6})<', text)
-    if not m:
-        raise ValueError("ic_launcher_background colour not found")
-    h = m.group(1)
-    return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16), 255)
+BG_HEX = "#0D0F1C"
+SPLASH_SCALE = 1.08
+ENCLAVE_ICON_TARGET_WIDTH = 96.0
 
 
-def _fmt(v: float) -> str:
-    return "%g" % v
+def load_svg_paths(svg_path: Path) -> list[tuple[str, str]]:
+    root = ET.parse(svg_path).getroot()
+    paths: list[tuple[str, str]] = []
+    for elem in root.iter():
+        if elem.tag.endswith("path") and "d" in elem.attrib:
+            fill = elem.attrib.get("fill", "#FFFFFF")
+            paths.append((fill, elem.attrib["d"]))
+    return paths
 
 
-def svg_vector_paths(svg: Path) -> list[str]:
-    """Convert the master's stroke paths + node circles to VectorDrawable paths."""
-    out: list[str] = []
-    for el in ET.parse(svg).getroot():
-        tag = el.tag.rsplit("}", 1)[-1]
-        if tag == "path":
-            d = " ".join(el.get("d", "").split())
-            fill = "#00000000" if el.get("fill") == "none" else el.get("fill")
-            attrs = [f'android:fillColor="{fill}"', f'android:pathData="{d}"']
-            if el.get("stroke"):
-                attrs.append(f'android:strokeWidth="{el.get("stroke-width")}"')
-                attrs.append(f'android:strokeColor="{el.get("stroke")}"')
-                attrs.append(f'android:strokeLineCap="{el.get("stroke-linecap", "butt")}"')
-                if el.get("stroke-linejoin"):
-                    attrs.append(f'android:strokeLineJoin="{el.get("stroke-linejoin")}"')
-            out.append("    <path\n" + "\n".join(f"        {a}" for a in attrs) + "/>")
-        elif tag == "circle":
-            cx, cy, r = float(el.get("cx")), float(el.get("cy")), float(el.get("r"))
-            d = (f"M{_fmt(cx - r)},{_fmt(cy)} a{_fmt(r)},{_fmt(r)} 0 1,0 {_fmt(2 * r)},0 "
-                 f"a{_fmt(r)},{_fmt(r)} 0 1,0 -{_fmt(2 * r)},0")
-            out.append("    <path\n"
-                       f'        android:fillColor="{el.get("fill")}"\n'
-                       f'        android:pathData="{d}"/>')
-    return out
+def parse_points(path_data: str) -> list[tuple[float, float]]:
+    pts: list[tuple[float, float]] = []
+    for seg in path_data.split("M"):
+        seg = seg.strip()
+        if not seg:
+            continue
+        for token in seg.replace("Z", "").split("L"):
+            x_str, y_str = token.split(",")
+            pts.append((float(x_str), float(y_str)))
+    return pts
 
 
-def write_vector(path: Path, paths: list[str], comment: str,
-                 group_scale: float | None = None) -> None:
-    body = "\n".join(paths)
-    if group_scale is not None:
-        body = (f'    <group\n        android:pivotX="54"\n        android:pivotY="54"\n'
-                f'        android:scaleX="{_fmt(group_scale)}"\n'
-                f'        android:scaleY="{_fmt(group_scale)}">\n{body}\n    </group>')
-    xml = ('<?xml version="1.0" encoding="utf-8"?>\n'
-           '<vector xmlns:android="http://schemas.android.com/apk/res/android"\n'
-           '    android:width="108dp"\n    android:height="108dp"\n'
-           '    android:viewportWidth="108"\n    android:viewportHeight="108">\n'
-           f'    <!-- {comment} -->\n{body}\n</vector>\n')
-    path.write_text(xml)
-    print(f"wrote {path.relative_to(ROOT)}")
+def transform_path(path_data: str, scale: float, tx: float, ty: float) -> str:
+    subpaths: list[str] = []
+    for seg in path_data.split("M"):
+        seg = seg.strip()
+        if not seg:
+            continue
+        new_pts = []
+        for token in seg.replace("Z", "").split("L"):
+            x_str, y_str = token.split(",")
+            nx = (float(x_str) + tx) * scale + 54.0
+            ny = (float(y_str) + ty) * scale + 54.0
+            new_pts.append((nx, ny))
+        cmds = [f"M{new_pts[0][0]:.2f},{new_pts[0][1]:.2f}"]
+        cmds.extend(f"L{nx:.2f},{ny:.2f}" for nx, ny in new_pts[1:])
+        cmds.append("Z")
+        subpaths.append("".join(cmds))
+    return "".join(subpaths)
 
 
-def render_master(svg: Path, size: int) -> Image.Image:
-    with tempfile.TemporaryDirectory() as tmp:
-        out = Path(tmp) / "render.png"
-        subprocess.run(
-            ["inkscape", "--export-type=png", f"--export-filename={out}",
-             f"--export-width={size}", f"--export-height={size}", str(svg)],
-            check=True, capture_output=True,
+def write_vector(
+    out_path: Path,
+    paths: list[tuple[str, str]],
+    comment: str,
+    group_scale: float = 1.0,
+) -> None:
+    lines = [
+        '<?xml version="1.0" encoding="utf-8"?>',
+        f"<!-- {comment} -->",
+        '<vector xmlns:android="http://schemas.android.com/apk/res/android"',
+        '    android:width="108dp"',
+        '    android:height="108dp"',
+        '    android:viewportWidth="108"',
+        '    android:viewportHeight="108">',
+    ]
+    indent = "    "
+    if group_scale != 1.0:
+        lines.extend(
+            [
+                "    <group",
+                '        android:pivotX="54"',
+                '        android:pivotY="54"',
+                f'        android:scaleX="{group_scale}"',
+                f'        android:scaleY="{group_scale}">',
+            ]
         )
-        return Image.open(out).convert("RGBA").copy()
+        indent = "        "
+    for fill, d in paths:
+        lines.extend(
+            [
+                f"{indent}<path",
+                f'{indent}    android:fillColor="{fill}"',
+                f'{indent}    android:fillType="evenOdd"',
+                f'{indent}    android:pathData="{d}"/>',
+            ]
+        )
+    if group_scale != 1.0:
+        lines.append("    </group>")
+    lines.append("</vector>")
+    out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def resize(img: Image.Image, size: int) -> Image.Image:
-    return img.resize((size, size), Image.LANCZOS)
+def render_preview(
+    fg_paths: list[tuple[str, str]],
+    mono_paths: list[tuple[str, str]],
+    out_path: Path,
+) -> None:
+    import numpy as np
+    from PIL import Image, ImageDraw
 
+    def rasterize(
+        paths: list[tuple[str, str]],
+        bg_rgba: tuple[int, int, int, int],
+        size: int,
+        scale: float = 1.0,
+        tint: tuple[int, int, int, int] | None = None,
+    ) -> Image.Image:
+        ss = size * 2
+        sc = ss / 108.0
+        img = np.zeros((ss, ss, 4), dtype=np.uint8)
+        img[:, :] = bg_rgba
+        for fill, d in paths:
+            col = tint
+            if col is None:
+                h = fill.lstrip("#")
+                col = (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16), 255)
+            parity = np.zeros((ss, ss), dtype=np.uint8)
+            for seg in d.split("M"):
+                seg = seg.strip()
+                if not seg:
+                    continue
+                pts = []
+                for token in seg.replace("Z", "").split("L"):
+                    x_str, y_str = token.split(",")
+                    nx = (54.0 + (float(x_str) - 54.0) * scale) * sc
+                    ny = (54.0 + (float(y_str) - 54.0) * scale) * sc
+                    pts.append((nx, ny))
+                if len(pts) < 3:
+                    continue
+                m = Image.new("L", (ss, ss), 0)
+                ImageDraw.Draw(m).polygon(pts, fill=1)
+                parity ^= np.array(m, dtype=np.uint8)
+            img[parity > 0] = col
+        return Image.fromarray(img, "RGBA").resize((size, size), Image.Resampling.LANCZOS)
 
-def crop72(img: Image.Image) -> Image.Image:
-    """Central 72x72 of the 108 canvas (18 inset per side)."""
-    w = img.size[0]
-    lo = w * 18 // 108
-    hi = w - lo
-    return img.crop((lo, lo, hi, hi))
+    def mask_tile(img: Image.Image, kind: str) -> Image.Image:
+        s = img.width
+        m = Image.new("L", (s, s), 0)
+        d = ImageDraw.Draw(m)
+        if kind == "circle":
+            d.ellipse((0, 0, s - 1, s - 1), fill=255)
+        elif kind == "rounded":
+            d.rounded_rectangle((0, 0, s - 1, s - 1), radius=int(s * 0.22), fill=255)
+        elif kind == "squircle":
+            pts = []
+            for i in range(360):
+                t = 2 * math.pi * i / 360.0
+                ct, st = math.cos(t), math.sin(t)
+                x = (abs(ct) ** 0.5) * (1 if ct >= 0 else -1)
+                y = (abs(st) ** 0.5) * (1 if st >= 0 else -1)
+                pts.append((s / 2 + x * (s / 2 - 1), s / 2 + y * (s / 2 - 1)))
+            d.polygon(pts, fill=255)
+        out = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+        out.paste(img, (0, 0), m)
+        return out
 
+    sheet = Image.new("RGBA", (1120, 560), (242, 244, 248, 255))
+    draw = ImageDraw.Draw(sheet)
 
-def mask_image(kind: str, size: int) -> Image.Image:
-    ss = 4
-    s = size * ss
-    m = Image.new("L", (s, s), 0)
-    d = ImageDraw.Draw(m)
-    if kind == "circle":
-        d.ellipse([0, 0, s - 1, s - 1], fill=255)
-    elif kind == "squircle":
-        d.rounded_rectangle([0, 0, s - 1, s - 1], radius=int(s * 0.30), fill=255)
-    elif kind == "rounded-square":
-        d.rounded_rectangle([0, 0, s - 1, s - 1], radius=int(s * 0.18), fill=255)
-    elif kind == "teardrop":
-        inset = int(s * 0.11)
-        d.ellipse([0, inset, s - inset, s - 1], fill=255)
-        d.polygon([(s // 2, inset), (s - 1, 0), (s - 1, s // 2)], fill=255)
-    else:
-        raise ValueError(kind)
-    return m.resize((size, size), Image.LANCZOS)
+    bg_rgba = (13, 15, 28, 255)
+    full_360 = rasterize(fg_paths, bg_rgba, 360)
+    off = 60
+    vp = full_360.crop((off, off, 360 - off, 360 - off))
 
+    sheet.alpha_composite(mask_tile(vp, "circle"), (30, 35))
+    draw.text((90, 285), "Circle", fill=(20, 20, 30, 255))
+    sheet.alpha_composite(mask_tile(vp, "squircle"), (300, 35))
+    draw.text((365, 285), "Squircle", fill=(20, 20, 30, 255))
+    sheet.alpha_composite(mask_tile(vp, "rounded"), (570, 35))
+    draw.text((625, 285), "Rounded Sq", fill=(20, 20, 30, 255))
 
-def apply_mask(img: Image.Image, mask: Image.Image) -> Image.Image:
-    out = img.convert("RGBA").copy()
-    out.putalpha(mask)
-    return out
+    sp = rasterize(fg_paths, bg_rgba, 360, scale=SPLASH_SCALE).crop((off, off, 360 - off, 360 - off))
+    sheet.alpha_composite(mask_tile(sp, "circle"), (840, 35))
+    draw.text((880, 285), f"Splash ({SPLASH_SCALE}x)", fill=(20, 20, 30, 255))
 
+    mono_dark = rasterize(mono_paths, (32, 34, 58, 255), 360, tint=(220, 224, 255, 255)).crop(
+        (off, off, 360 - off, 360 - off)
+    )
+    sheet.alpha_composite(mask_tile(mono_dark, "circle").resize((190, 190)), (45, 330))
+    draw.text((75, 530), "Mono (Dark)", fill=(20, 20, 30, 255))
 
-def tile(fg_crop: Image.Image, bg: tuple[int, int, int, int], size: int,
-         circle: bool = False) -> Image.Image:
-    base = Image.new("RGBA", (size, size), bg)
-    base.alpha_composite(resize(fg_crop, size))
-    return apply_mask(base, mask_image("circle", size)) if circle else base
+    mono_light = rasterize(mono_paths, (216, 220, 255, 255), 360, tint=(28, 30, 52, 255)).crop(
+        (off, off, 360 - off, 360 - off)
+    )
+    sheet.alpha_composite(mask_tile(mono_light, "circle").resize((190, 190)), (285, 330))
+    draw.text((315, 530), "Mono (Light)", fill=(20, 20, 30, 255))
+
+    sheet.save(out_path)
 
 
 def main() -> None:
-    bg = background_rgba()
-    fg_paths = svg_vector_paths(DESIGN / "ic_launcher_foreground.svg")
-    mono_paths = svg_vector_paths(DESIGN / "ic_launcher_monochrome.svg")
-    gen = "Generated by design/icon/generate_assets.py from the SVG master - do not hand-edit"
-    write_vector(APP_DRAWABLES / "ic_launcher_foreground.xml", fg_paths,
-                 f"Concept 6 circuit-E (ENC-483). {gen}")
-    write_vector(APP_DRAWABLES / "ic_launcher_monochrome.xml", mono_paths,
-                 f"Concept 6 circuit-E monochrome (ENC-483). {gen}")
-    write_vector(APP_DRAWABLES / "ic_splash_foreground.xml", fg_paths,
-                 f"Concept 6 circuit-E (ENC-483), scaled up so the splash circular mask does not undersize it. {gen}",
-                 group_scale=1.25)
-    write_vector(CHAT_DRAWABLES / "enclave_icon.xml", fg_paths,
-                 f"Concept 6 circuit-E (ENC-483). {gen} Group scale 2.0 about centre keeps the large empty-state presence in its portrait box.",
-                 group_scale=2.0)
+    fg_paths = load_svg_paths(DESIGN_DIR / "ic_launcher_foreground.svg")
+    mono_paths = load_svg_paths(DESIGN_DIR / "ic_launcher_monochrome.svg")
 
-    fg_crop = crop72(render_master(DESIGN / "ic_launcher_foreground.svg", SS))
-    mono_crop = crop72(render_master(DESIGN / "ic_launcher_monochrome.svg", SS))
+    gen_note = "Generated by design/icon/generate_assets.py from design/icon/*.svg."
+    write_vector(
+        APP_DRAWABLES / "ic_launcher_foreground.xml",
+        fg_paths,
+        f"Enclave cybernetic hippo adaptive icon foreground (108dp canvas, 66dp safe zone). {gen_note}",
+    )
+    write_vector(
+        APP_DRAWABLES / "ic_launcher_monochrome.xml",
+        mono_paths,
+        f"Enclave cybernetic hippo adaptive icon monochrome layer for Android 13+/34+ themed icons. {gen_note}",
+    )
+    write_vector(
+        APP_DRAWABLES / "ic_splash_foreground.xml",
+        fg_paths,
+        f"Enclave cybernetic hippo splash screen foreground (108dp canvas, {SPLASH_SCALE}x group scale for Android 12+ 72dp circle mask). {gen_note}",
+        group_scale=SPLASH_SCALE,
+    )
 
-    # ---- Preview sheet (ENC-483 acceptance): 512px mask tiles + 48dp density row.
-    try:
-        font = ImageFont.load_default(size=28)
-        font_small = ImageFont.load_default(size=22)
-    except TypeError:
-        font = ImageFont.load_default()
-        font_small = font
-    big = 512
-    label_w = 220
-    sheet_w = label_w + big * 2 + 24
-    masks = ["circle", "squircle", "teardrop", "rounded-square"]
-    density_px = [192, 144, 96, 72, 48]
-    row_h = big + 16
-    density_block_h = 24 + 2 * (192 + 28)
-    sheet_h = row_h * len(masks) + density_block_h + 40
-    sheet = Image.new("RGBA", (sheet_w, sheet_h), (18, 18, 18, 255))
-    draw = ImageDraw.Draw(sheet)
-    y = 8
-    for kind in masks:
-        draw.text((12, y + big // 2 - 14), kind, fill=(255, 255, 255, 255), font=font)
-        for col, crop in enumerate((fg_crop, mono_crop)):
-            t = apply_mask(tile(crop, bg, big), mask_image(kind, big))
-            sheet.alpha_composite(t, (label_w + col * (big + 8), y))
-        y += row_h
-    draw.text((12, y + 4), "48dp density (circle)", fill=(255, 255, 255, 255), font=font)
-    y += 40
-    for crop in (fg_crop, mono_crop):
-        x = label_w
-        for px in density_px:
-            t = tile(crop, bg, px, circle=True)
-            sheet.alpha_composite(t, (x, y + (192 - px)))
-            draw.text((x, y + 196), f"{px}px", fill=(255, 255, 255, 255), font=font_small)
-            x += px + 16
-        y += 192 + 28
-    sheet.save(DESIGN / "preview.png")
-    print(f"wrote preview {sheet.size}")
+    all_pts = [pt for _, d in mono_paths for pt in parse_points(d)]
+    min_x = min(p[0] for p in all_pts)
+    max_x = max(p[0] for p in all_pts)
+    min_y = min(p[1] for p in all_pts)
+    max_y = max(p[1] for p in all_pts)
+    cx_bb = (min_x + max_x) / 2.0
+    cy_bb = (min_y + max_y) / 2.0
+    scale = ENCLAVE_ICON_TARGET_WIDTH / (max_x - min_x)
+    tight_mono_d = transform_path(mono_paths[0][1], scale, -cx_bb, -cy_bb)
+    write_vector(
+        CHAT_DRAWABLES / "enclave_icon.xml",
+        [("#FFFFFF", tight_mono_d)],
+        f"Enclave cybernetic hippo single-color in-app mark (tight-fit inside 108x108 viewport). {gen_note}",
+    )
+
+    render_preview(fg_paths, mono_paths, DESIGN_DIR / "preview.png")
 
 
 if __name__ == "__main__":
