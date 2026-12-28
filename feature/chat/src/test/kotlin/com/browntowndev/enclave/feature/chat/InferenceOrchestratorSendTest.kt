@@ -300,7 +300,7 @@ class InferenceOrchestratorSendTest {
     }
 
     @Test
-    @DisplayName("DOPG-O-07 — rapid double-send only launches one inference")
+    @DisplayName("DOPG-O-07 — rapid double-send keeps the in-flight inference")
     fun dopgO07_rapidDoubleSendLaunchesSingleInference() =
         runTest(testDispatcher) {
             val gateStarted = CompletableDeferred<Unit>()
@@ -342,6 +342,6 @@ class InferenceOrchestratorSendTest {
             advanceUntilIdle()
 
             val generation = chatUseCases.generateChatResponseUseCase.calls.single()
-            assertEquals("second", generation.prompt)
+            assertEquals("first", generation.prompt)
         }
 }

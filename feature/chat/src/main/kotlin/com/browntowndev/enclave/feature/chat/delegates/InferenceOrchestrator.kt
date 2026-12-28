@@ -123,7 +123,7 @@ open class InferenceOrchestrator
             initialChatId: ChatId?,
             onInputCleared: () -> Unit,
         ) {
-            sendJob?.cancel()
+            val previousSend = sendJob
             sendJob =
                 scope.launch(
                 errorHandler.chatCoroutineExceptionHandler(
@@ -140,6 +140,19 @@ open class InferenceOrchestrator
                     onInputCleared = onInputCleared,
                 )
                 if (steered) return@launch
+                // Joining keeps a just-submitted turn alive. Cancelling it here orphans the placeholder.
+                if (previousSend?.isActive == true) {
+                    previousSend.join()
+                    val steeredAfterStartup = submitLiveSteer(
+                        input = input,
+                        selectedImageUris = selectedImageUris,
+                        fileAttachments = fileAttachments,
+                        initialChatId = initialChatId,
+                        onInputCleared = onInputCleared,
+                    )
+                    if (steeredAfterStartup) return@launch
+                }
+                if (inferenceJob?.isActive == true) return@launch
                 sendMessageNow(
                     sendMessageNowArgs = SendMessageNowArgs(
                         input = input,

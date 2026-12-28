@@ -16,19 +16,25 @@ import com.browntowndev.enclave.core.testing.FakeExtractedUrlTracker
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
+import com.browntowndev.enclave.domain.model.chat.AccumulatedMessages
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatResponseMode
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.Mode
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.util.ChatTurnTiming
 import com.browntowndev.enclave.domain.util.SystemClock
 import com.browntowndev.enclave.feature.chat.delegates.InferenceOrchestrator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -69,7 +75,40 @@ class InferenceOrchestratorSteerTest {
         assertFalse(cleared)
     }
 
-    private suspend fun liveTurn(): LiveTurn {
+    @Test
+    fun `send during startup leaves the first turn running and keeps the draft`() = runTest(dispatcher) {
+        val harness = idleOrchestrator()
+        harness.chatUseCases.generateChatResponseUseCase.flow = flow<AccumulatedMessages> { suspendCancellableCoroutine { } }
+        send(harness, "hello", emptyList()) { }
+        runCurrent()
+        var cleared = false
+        send(harness, "steer this", emptyList()) { cleared = true }
+        advanceTimeBy(ChatTurnTiming.ASSISTANT_PLACEHOLDER_DELAY_MS)
+        runCurrent()
+        assertEquals(1, harness.chatUseCases.submitPromptUseCase.calls.size)
+        assertEquals(1, harness.chatUseCases.generateChatResponseUseCase.calls.size)
+        assertEquals(0, harness.cancel.callCount)
+        assertTrue(harness.port.pending().isEmpty())
+        assertFalse(cleared)
+        harness.orchestrator.cancelInference(this)
+    }
+
+    @Test
+    fun `a registered session that is not active starts a normal turn`() = runTest(dispatcher) {
+        val harness = idleOrchestrator(startSession = true, activate = false)
+        send(harness, "next", emptyList()) { }
+        advanceUntilIdle()
+        assertEquals(1, harness.chatUseCases.submitPromptUseCase.calls.size)
+        assertTrue(harness.port.pending().isEmpty())
+        assertEquals(0, harness.cancel.callCount)
+    }
+
+    private suspend fun liveTurn(): LiveTurn = idleOrchestrator(startSession = true, activate = true)
+
+    private suspend fun idleOrchestrator(
+        startSession: Boolean = false,
+        activate: Boolean = false,
+    ): LiveTurn {
         val chatId = ChatId("chat")
         val port = MemoryTurnSteerPort()
         val registry = TurnSessionRegistry()
@@ -88,8 +127,10 @@ class InferenceOrchestratorSteerTest {
             userMessageId = MessageId("user"),
             primaryModelType = ModelType.DEFAULT,
         )
-        session.start()
-        registry.register(session)
+        if (startSession) {
+            if (activate) session.start()
+            registry.register(session)
+        }
         val cancel = FakeCancelInferenceUseCase()
         val chatUseCases = FakeChatUseCases()
         val orchestrator = InferenceOrchestrator(

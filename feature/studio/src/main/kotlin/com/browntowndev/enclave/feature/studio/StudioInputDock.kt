@@ -206,11 +206,8 @@ private fun StudioDockTrailingAction(
         isGenerating = state.isGenerating || state.isContinualGenerationActive,
         canStop = true,
         isGlobalInferenceBlocked = !state.isImageGenerationConfigured,
-        onSend = {
-            if (!state.isGenerating && !state.isContinualGenerationActive) {
-                callbacks.onGenerateClick()
-            }
-        },
+        stopWhileGenerating = true,
+        onSend = callbacks.onGenerateClick,
         onStop = callbacks.onGenerateClick,
         onMicClick = callbacks.onMicClick,
         onCollapse = callbacks.onCollapse,

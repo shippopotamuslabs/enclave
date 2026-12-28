@@ -25,6 +25,19 @@ class VoiceTrailingModeTest {
     }
 
     @Test
+    fun `in-turn Send stays enabled while the on-device lock is held`() {
+        val send = VoiceTrailingMode.Send
+        assertEquals(true, voiceActionEnabled(send, isRecording = false, canStop = true, isGlobalInferenceBlocked = true, isGenerating = true))
+        assertEquals(false, voiceActionEnabled(send, isRecording = false, canStop = true, isGlobalInferenceBlocked = true, isGenerating = false))
+    }
+
+    @Test
+    fun `a surface without a steer slot stays on Stop while generating`() {
+        val mode = voiceTrailingMode(isGenerating = true, isRecording = false, sending = true, stopWhileGenerating = true)
+        assertEquals(VoiceTrailingMode.Stop, mode)
+    }
+
+    @Test
     fun `idle empty field is the mic`() {
         val mode = voiceTrailingMode(isGenerating = false, isRecording = false, sending = false)
         assertEquals(VoiceTrailingMode.Mic, mode)

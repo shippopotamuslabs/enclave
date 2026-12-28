@@ -19,6 +19,7 @@ open class SteerComposerUseCase
             if (hasAttachments || text.isBlank()) return SteerDuringTurn.KeptDraft
             return when (session.submitSteer(text)) {
                 is SteerSubmitResult.Accepted -> SteerDuringTurn.Submitted
+                SteerSubmitResult.RejectedNotActive -> null
                 else -> SteerDuringTurn.KeptDraft
             }
         }
