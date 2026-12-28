@@ -49,13 +49,10 @@ class PhotoAttachmentPolicyResolverTest {
             activeModelProvider.configurationsByType[ModelType.DEFAULT] = multimodalFast
             activeModelProvider.configurationsByType[ModelType.VISION] = null
 
-            val fastPolicy = resolver.resolve(ChatModeUi.FAST)
-            val thinkingPolicy = resolver.resolve(ChatModeUi.THINKING)
+            val policy = resolver.resolve(ChatModeUi.DEFAULT)
 
-            assertTrue(fastPolicy.isEnabled)
-            assertTrue(thinkingPolicy.isEnabled)
-            assertEquals(1, fastPolicy.maxItems)
-            assertEquals(1, thinkingPolicy.maxItems)
+            assertTrue(policy.isEnabled)
+            assertEquals(1, policy.maxItems)
         }
 
     @Test
@@ -70,7 +67,7 @@ class PhotoAttachmentPolicyResolverTest {
             activeModelProvider.configurationsByType[ModelType.DEFAULT] = null
             activeModelProvider.configurationsByType[ModelType.VISION] = googleVision
 
-            val policy = resolver.resolve(ChatModeUi.FAST)
+            val policy = resolver.resolve(ChatModeUi.DEFAULT)
 
             assertTrue(policy.isEnabled)
             assertEquals(3600, policy.maxItems)

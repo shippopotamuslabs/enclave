@@ -15,7 +15,7 @@ import com.browntowndev.enclave.feature.chat.components.InputBar
 fun PreviewChatTopBarDark() {
     EnclaveTheme(darkTheme = true) {
         ChatTopBar(
-            selectedMode = ChatModeUi.FAST,
+            selectedMode = ChatModeUi.DEFAULT,
             selectedModeModelName = "GPT-4o",
             selectedModeSource = ChatModelSourceUi.BYOK,
             onModeChange = {},

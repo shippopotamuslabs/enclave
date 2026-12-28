@@ -303,7 +303,7 @@ class ChatViewModelCouncilSeatTest {
             runCurrent()
             assertTrue(harness.chatInputCoordinator.councilSeatOverrides.value.isNotEmpty())
 
-            viewModel.onModeChange(ChatModeUi.FAST)
+            viewModel.onModeChange(ChatModeUi.DEFAULT)
             runCurrent()
 
             assertTrue(harness.chatInputCoordinator.councilSeatOverrides.value.isEmpty())

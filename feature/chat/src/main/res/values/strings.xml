@@ -1,8 +1,7 @@
 <resources>
     <string name="app_name">Enclave</string>
-    <string name="mode_fast">Fast</string>
+    <string name="mode_default">Default</string>
     <string name="mode_council">Council</string>
-    <string name="mode_thinking">Thinking</string>
     <string name="mode_other">Other</string>
     <string name="model_source_local">Local</string>
     <string name="model_source_byok">BYOK</string>

@@ -39,7 +39,7 @@ fun InputBar(
     isPhotoAttachmentEnabled: Boolean,
     photoAttachmentMaxItems: Int,
     photoAttachmentDisabledReason: String?,
-    selectedMode: ChatModeUi = ChatModeUi.FAST,
+    selectedMode: ChatModeUi = ChatModeUi.DEFAULT,
     isGenerating: Boolean,
     canStop: Boolean,
     isGlobalInferenceBlocked: Boolean = false,

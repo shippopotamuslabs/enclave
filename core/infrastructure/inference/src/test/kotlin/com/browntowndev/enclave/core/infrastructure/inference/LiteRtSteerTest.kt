@@ -47,10 +47,12 @@ import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.google.ai.edge.litertlm.Content as LiteRtContent
 import com.google.ai.edge.litertlm.Role as LiteRtRole
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -65,6 +67,15 @@ class LiteRtSteerTest {
         harness.conversation.responseFlows += harness.chunkUntilCancel("Hi<", 0)
         harness.conversation.responseFlows += flowOf(ConversationResponse(text = "Go"))
         harness.session.submitSteer(STEER_A)
+        // The producer thread flushes the held "<" chunk, then resumes and
+        // consumes the steer, which appends the USER_STEER segment straight
+        // to the session. The collector applies queued chunks on its own
+        // thread, so without this hold the steer segment can land between
+        // "Hi" and "<" and split the partial. Hold setHistory (the last
+        // producer step before consume) until the collector has applied "<".
+        val flushedApplied = CompletableDeferred<Unit>()
+        harness.onPartialResponseApplied = { chunk -> if (chunk == "<") flushedApplied.complete(Unit) }
+        harness.manager.onSetHistory = { withTimeoutOrNull(10_000) { flushedApplied.await() } }
         val events = harness.collect("Hello")
         val snapshot = harness.snapshot()
         val envelope = SteeringEnvelope.modelFacing(STEER_A)
@@ -761,6 +772,7 @@ class LiteRtSteerTest {
                 else -> null
             }
             if (state != null) session.applyGenerationState(state)
+            if (event is InferenceEvent.PartialResponse) onPartialResponseApplied?.invoke(event.chunk)
         }
     }
 
@@ -855,7 +867,10 @@ class LiteRtSteerTest {
         val options: GenerationOptions,
         val outcomes: List<OperationOutcome>,
         val recreatedConversation: FakeLiteRtConversation? = null,
-    )
+    ) {
+        /** Runs on the collector thread after each PartialResponse is applied to the session. */
+        var onPartialResponseApplied: ((String) -> Unit)? = null
+    }
 
     private companion object {
         const val STEER_A: String = "steer while you work"

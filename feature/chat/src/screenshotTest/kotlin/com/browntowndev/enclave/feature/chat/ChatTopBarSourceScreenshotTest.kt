@@ -22,7 +22,7 @@ private fun ChatTopBarSourceSample(
 ) {
     Box(modifier = Modifier.width(360.dp)) {
         ChatTopBar(
-            selectedMode = ChatModeUi.FAST,
+            selectedMode = ChatModeUi.DEFAULT,
             selectedModeModelName = modelName,
             selectedModeSource = source,
             onMenuClick = {},

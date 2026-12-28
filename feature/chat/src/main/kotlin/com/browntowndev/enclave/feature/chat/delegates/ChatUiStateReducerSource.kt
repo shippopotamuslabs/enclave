@@ -10,7 +10,7 @@ import com.browntowndev.enclave.feature.chat.ChatModelSourceUi
 /**
  * Header source badge for the selected mode (ENC-593), mirrored on
  * `resolveModelNameForMode` so badge and name always describe the same
- * model: the DEFAULT slot source drives FAST/THINKING (ENC-654), the
+ * model: the DEFAULT slot source drives DEFAULT (ENC-1270), the
  * coordinator override kind drives OTHER. Council shows no single model
  * name in the header (up to 4 seats fan out), so it carries no badge —
  * the FINAL seat source is not shown because no final name is shown.
@@ -23,7 +23,7 @@ internal fun resolveSourceForMode(
     selectedModelOverride: ChatModelOverride?,
 ): ChatModelSourceUi? =
     when (mode) {
-        ChatModeUi.FAST, ChatModeUi.THINKING ->
+        ChatModeUi.DEFAULT ->
             (modelDisplayNames[ModelType.DEFAULT] as? ModelDisplayNameResult.Resolved)
                 ?.takeIf { resolved -> resolved.name.isNotEmpty() }
                 ?.source

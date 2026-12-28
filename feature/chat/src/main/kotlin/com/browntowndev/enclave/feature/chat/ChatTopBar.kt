@@ -42,7 +42,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 @Suppress("LongParameterList")
 @Composable
 fun ChatTopBar(
-    selectedMode: ChatModeUi = ChatModeUi.FAST,
+    selectedMode: ChatModeUi = ChatModeUi.DEFAULT,
     selectedModeModelName: String? = null,
     selectedModeSource: ChatModelSourceUi? = null,
     modeModelNames: Map<ChatModeUi, String?> = emptyMap(),
@@ -433,13 +433,12 @@ private fun OptionalMutedSubtitle(
 private fun ChatTopBarPreview() {
     EnclaveTheme {
         ChatTopBar(
-            selectedMode = ChatModeUi.FAST,
+            selectedMode = ChatModeUi.DEFAULT,
             selectedModeModelName = "Gemma 4 E4B",
             selectedModeSource = ChatModelSourceUi.LOCAL,
             modeModelNames =
                 mapOf(
-                    ChatModeUi.FAST to "Gemma 4 E4B",
-                    ChatModeUi.THINKING to "Qwen3 4B Thinking",
+                    ChatModeUi.DEFAULT to "Gemma 4 E4B",
                     ChatModeUi.COUNCIL to "Council",
                 ),
             onMenuClick = {},

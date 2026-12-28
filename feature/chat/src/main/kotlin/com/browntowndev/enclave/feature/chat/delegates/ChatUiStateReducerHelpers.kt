@@ -209,8 +209,8 @@ internal fun resolveModelNameForMode(
 ): String? {
     val modelType =
         when (mode) {
-            // ENC-654: both slot chips show the DEFAULT slot's model name.
-            ChatModeUi.FAST, ChatModeUi.THINKING -> ModelType.DEFAULT
+            // ENC-1270: DEFAULT shows the DEFAULT slot's model name.
+            ChatModeUi.DEFAULT -> ModelType.DEFAULT
             // Council fans out to up to 4 models; there is no single name to show.
             ChatModeUi.COUNCIL -> return null
             ChatModeUi.OTHER -> return selectedModelOverride?.displayName

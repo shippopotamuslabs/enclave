@@ -20,8 +20,7 @@ enum class ChatModeUi(
     @param:StringRes val displayNameRes: Int,
     @param:DrawableRes val iconRes: Int,
 ) {
-    FAST(R.string.mode_fast, R.drawable.bolt),
-    THINKING(R.string.mode_thinking, R.drawable.lightbulb),
+    DEFAULT(R.string.mode_default, R.drawable.bolt),
     COUNCIL(R.string.mode_council, R.drawable.merge),
     OTHER(R.string.mode_other, R.drawable.robot),
 }
@@ -246,7 +245,7 @@ data class ChatUiState(
     val isPhotoAttachmentEnabled: Boolean = false,
     val photoAttachmentMaxItems: Int = 1,
     val photoAttachmentDisabledReason: String? = null,
-    val selectedMode: ChatModeUi = ChatModeUi.FAST,
+    val selectedMode: ChatModeUi = ChatModeUi.DEFAULT,
     val isGlobalInferenceBlocked: Boolean = false,
     val shieldReason: String? = null,
     val hapticResponse: Boolean = false,

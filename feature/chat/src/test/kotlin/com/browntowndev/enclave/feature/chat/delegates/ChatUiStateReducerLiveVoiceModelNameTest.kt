@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test
 class ChatUiStateReducerLiveVoiceModelNameTest {
     private val reducer = ChatUiStateReducer(ChatMessageUiMapper())
 
-    // ENC-654: both slot chips resolve the DEFAULT slot's display name.
+    // ENC-1270: DEFAULT resolves the DEFAULT slot's display name.
     private val modelDisplayNames =
         mapOf(
             ModelType.DEFAULT to ModelDisplayNameResult.Resolved("Grok Fast"),
@@ -26,10 +26,9 @@ class ChatUiStateReducerLiveVoiceModelNameTest {
 
     @ParameterizedTest
     @CsvSource(
-        "FAST, Grok Fast",
-        "THINKING, Grok Fast",
+        "DEFAULT, Grok Fast",
     )
-    @DisplayName("LV-MODELNAME-001/002: reducer computes selectedModeModelName per mode")
+    @DisplayName("LV-MODELNAME-001: reducer computes selectedModeModelName per mode")
     fun lvModelName_modeMapsToDisplayName(
         mode: ChatModeUi,
         expected: String,
@@ -50,10 +49,9 @@ class ChatUiStateReducerLiveVoiceModelNameTest {
     @Test
     @DisplayName("LV-MODELNAME-005: modeModelNames carries slot chips but omits Council")
     fun lvModelName005_modeModelNamesPerMode() {
-        val result = reduce(selectedMode = ChatModeUi.FAST)
+        val result = reduce(selectedMode = ChatModeUi.DEFAULT)
 
-        assertEquals("Grok Fast", result.uiState.modeModelNames[ChatModeUi.FAST])
-        assertEquals("Grok Fast", result.uiState.modeModelNames[ChatModeUi.THINKING])
+        assertEquals("Grok Fast", result.uiState.modeModelNames[ChatModeUi.DEFAULT])
         assertNull(result.uiState.modeModelNames[ChatModeUi.COUNCIL])
     }
 
@@ -65,7 +63,7 @@ class ChatUiStateReducerLiveVoiceModelNameTest {
                 ChatUiStateReducer.ReduceParams(
                     settings = SettingsData(),
                     inputText = "",
-                    selectedMode = ChatModeUi.FAST,
+                    selectedMode = ChatModeUi.DEFAULT,
                     selectedImageUris = emptyList(),
                     selectedFileName = null,
                     speechState = SpeechState.Idle,
@@ -105,7 +103,7 @@ class ChatUiStateReducerLiveVoiceModelNameTest {
                 ChatUiStateReducer.ReduceParams(
                     settings = SettingsData(),
                     inputText = "",
-                    selectedMode = ChatModeUi.FAST,
+                    selectedMode = ChatModeUi.DEFAULT,
                     selectedImageUris = emptyList(),
                     selectedFileName = null,
                     speechState = SpeechState.Idle,

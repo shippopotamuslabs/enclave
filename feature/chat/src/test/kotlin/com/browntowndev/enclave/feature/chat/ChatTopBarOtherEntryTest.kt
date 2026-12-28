@@ -22,17 +22,17 @@ class ChatTopBarOtherEntryTest {
     @RegisterExtension
     val composeExtension = ComposeRuleExtension()
 
-    // Regression-capture: the dropdown renders Fast/Thinking/Council (each calls
+    // Regression-capture: the dropdown renders Default/Council (each calls
     // onModeChange) followed by a separate "Other" item that calls onOtherClick
     // only. The "Other" label carries a trailing chevron icon (not a literal '>'),
     // so the asserted text is "Other". This test documents that ordering and will
-    // fail if OTHER is removed or reordered.
+    // fail if OTHER is removed or reordered, or a legacy Fast/Thinking entry returns.
     @Test
     fun `S01 — Other menu item appears below Council in mode dropdown`() {
         composeExtension.setContent {
             EnclaveTheme {
                 ChatTopBar(
-                    selectedMode = ChatModeUi.FAST,
+                    selectedMode = ChatModeUi.DEFAULT,
                     onMenuClick = {},
                     onNewChatClick = {},
                     onOtherClick = {},
@@ -40,18 +40,20 @@ class ChatTopBarOtherEntryTest {
             }
         }
 
-        // Expand the mode dropdown by clicking the title ("Fast" is unambiguous
+        // Expand the mode dropdown by clicking the title ("Default" is unambiguous
         // before expansion — only the title shows it).
-        composeExtension.onNodeWithText("Fast").performClick()
+        composeExtension.onNodeWithText("Default").performClick()
 
-        // After expansion, "Thinking", "Council", and "Other" only appear in
-        // the dropdown (not the title, which shows "Fast"). Verify they exist.
-        composeExtension.onNodeWithText("Thinking").assertExists()
+        // After expansion, "Council" and "Other" only appear in the dropdown
+        // (not the title, which shows "Default"). Verify they exist, and that
+        // the legacy Fast/Thinking entries are gone.
         composeExtension.onNodeWithText("Council").assertExists()
         composeExtension.onNodeWithText("Other").assertExists()
+        composeExtension.onNodeWithText("Fast").assertDoesNotExist()
+        composeExtension.onNodeWithText("Thinking").assertDoesNotExist()
 
-        // "Fast" now appears in both the title and the dropdown item (2 nodes).
-        composeExtension.onAllNodesWithText("Fast").assertCountEquals(2)
+        // "Default" now appears in both the title and the dropdown item (2 nodes).
+        composeExtension.onAllNodesWithText("Default").assertCountEquals(2)
     }
 
     @Test
@@ -62,7 +64,7 @@ class ChatTopBarOtherEntryTest {
         composeExtension.setContent {
             EnclaveTheme {
                 ChatTopBar(
-                    selectedMode = ChatModeUi.FAST,
+                    selectedMode = ChatModeUi.DEFAULT,
                     onModeChange = { modeChangeCount.incrementAndGet() },
                     onOtherClick = { otherClickCount.incrementAndGet() },
                     onMenuClick = {},
@@ -71,8 +73,8 @@ class ChatTopBarOtherEntryTest {
             }
         }
 
-        // Expand dropdown (title "Fast" is unambiguous before expansion)
-        composeExtension.onNodeWithText("Fast").performClick()
+        // Expand dropdown (title "Default" is unambiguous before expansion)
+        composeExtension.onNodeWithText("Default").performClick()
 
         // Tap "Other" — only in dropdown, unambiguous
         composeExtension.onNodeWithText("Other").performClick()
@@ -89,7 +91,7 @@ class ChatTopBarOtherEntryTest {
         composeExtension.setContent {
             EnclaveTheme {
                 ChatTopBar(
-                    selectedMode = ChatModeUi.FAST,
+                    selectedMode = ChatModeUi.DEFAULT,
                     selectedModeModelName = "Gemma 4 E4B",
                     onModeChange = { modeChangeCount.incrementAndGet() },
                     onOtherClick = { otherClickCount.incrementAndGet() },
@@ -112,7 +114,7 @@ class ChatTopBarOtherEntryTest {
         composeExtension.setContent {
             EnclaveTheme {
                 ChatTopBar(
-                    selectedMode = ChatModeUi.THINKING,
+                    selectedMode = ChatModeUi.DEFAULT,
                     onMenuClick = {},
                     onNewChatClick = {},
                     onOtherClick = {},
@@ -120,7 +122,7 @@ class ChatTopBarOtherEntryTest {
             }
         }
 
-        composeExtension.onNodeWithText("Thinking").performClick()
+        composeExtension.onNodeWithText("Default").performClick()
 
         composeExtension.onAllNodesWithContentDescription("Selected mode").assertCountEquals(1)
         composeExtension.onNodeWithContentDescription("Selected mode").assertExists()

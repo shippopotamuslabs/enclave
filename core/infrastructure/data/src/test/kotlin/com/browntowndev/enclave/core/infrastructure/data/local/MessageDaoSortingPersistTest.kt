@@ -9,11 +9,11 @@ import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -80,15 +80,23 @@ class MessageDaoSortingPersistTest {
             )
 
             val emissions = mutableListOf<List<MessageWithFiles>>()
+            val firstEmissionReceived = CompletableDeferred<Unit>()
             val collectJob =
                 launch {
                     dao
                         .getMessagesByChatIdFlow(chatId)
                         .take(2)
-                        .collect { emissions += it }
+                        .collect {
+                            emissions += it
+                            firstEmissionReceived.complete(Unit)
+                        }
                 }
 
-            runCurrent()
+            // Room runs the flow query on its own executor, off the test
+            // scheduler, so runCurrent() cannot prove the first emission
+            // landed. Wait for the collector itself: if persist lands first,
+            // the only emission carries the final state and take(2) hangs.
+            firstEmissionReceived.await()
             dao.persistAllMessageData(
                 MessagePersistPayload(
                     messageId = assistantMessageId,

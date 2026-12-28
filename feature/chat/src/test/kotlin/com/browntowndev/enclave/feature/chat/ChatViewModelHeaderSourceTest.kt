@@ -42,7 +42,7 @@ import org.junit.jupiter.api.extension.ExtendWith
 
 /**
  * ENC-593: the header source badge (`selectedModeSource`) follows the same
- * model the header name shows — DEFAULT slot source for FAST/THINKING,
+ * model the header name shows — DEFAULT slot source for DEFAULT,
  * override kind for OTHER, nothing for council/no-model/decrypt-failed.
  */
 @ExtendWith(MainDispatcherRule::class)
@@ -179,7 +179,7 @@ class ChatViewModelHeaderSourceTest {
             val viewModel = createViewModelWith(GetModelDisplayNameUseCase(provider), provider)
             collectChatUiState(viewModel)
             advanceUntilIdle()
-            viewModel.onModeChange(ChatModeUi.FAST)
+            viewModel.onModeChange(ChatModeUi.DEFAULT)
             runCurrent()
 
             assertEquals("Cloud Model", viewModel.uiState.value.selectedModeModelName)
@@ -187,13 +187,13 @@ class ChatViewModelHeaderSourceTest {
         }
 
     @Test
-    fun `fast mode with local default shows LOCAL badge`() =
+    fun `default mode with local default shows LOCAL badge`() =
         runTest {
             val viewModel =
                 createViewModel(ModelDisplayNameResult.Resolved("Gemma 4 E4B", ModelSource.ON_DEVICE))
             collectChatUiState(viewModel)
             advanceUntilIdle()
-            viewModel.onModeChange(ChatModeUi.FAST)
+            viewModel.onModeChange(ChatModeUi.DEFAULT)
             runCurrent()
 
             assertEquals("Gemma 4 E4B", viewModel.uiState.value.selectedModeModelName)
@@ -201,13 +201,13 @@ class ChatViewModelHeaderSourceTest {
         }
 
     @Test
-    fun `fast mode with byok default shows BYOK badge`() =
+    fun `default mode with byok default shows BYOK badge`() =
         runTest {
             val viewModel =
                 createViewModel(ModelDisplayNameResult.Resolved("GPT-4o", ModelSource.API))
             collectChatUiState(viewModel)
             advanceUntilIdle()
-            viewModel.onModeChange(ChatModeUi.FAST)
+            viewModel.onModeChange(ChatModeUi.DEFAULT)
             runCurrent()
 
             assertEquals("GPT-4o", viewModel.uiState.value.selectedModeModelName)
@@ -215,31 +215,17 @@ class ChatViewModelHeaderSourceTest {
         }
 
     @Test
-    fun `fast mode with enclave cloud default shows ENCLAVE_CLOUD badge`() =
+    fun `default mode with enclave cloud default shows ENCLAVE_CLOUD badge`() =
         runTest {
             val viewModel =
                 createViewModel(ModelDisplayNameResult.Resolved("Cloud Keep", ModelSource.PROVIDED))
             collectChatUiState(viewModel)
             advanceUntilIdle()
-            viewModel.onModeChange(ChatModeUi.FAST)
+            viewModel.onModeChange(ChatModeUi.DEFAULT)
             runCurrent()
 
             assertEquals("Cloud Keep", viewModel.uiState.value.selectedModeModelName)
             assertEquals(ChatModelSourceUi.ENCLAVE_CLOUD, viewModel.uiState.value.selectedModeSource)
-        }
-
-    @Test
-    fun `thinking mode mirrors the default slot badge`() =
-        runTest {
-            val viewModel =
-                createViewModel(ModelDisplayNameResult.Resolved("GPT-4o", ModelSource.API))
-            collectChatUiState(viewModel)
-            advanceUntilIdle()
-            viewModel.onModeChange(ChatModeUi.THINKING)
-            runCurrent()
-
-            assertEquals("GPT-4o", viewModel.uiState.value.selectedModeModelName)
-            assertEquals(ChatModelSourceUi.BYOK, viewModel.uiState.value.selectedModeSource)
         }
 
     @Test
@@ -307,7 +293,7 @@ class ChatViewModelHeaderSourceTest {
             val viewModel = createViewModel(ModelDisplayNameResult.Resolved(""))
             collectChatUiState(viewModel)
             advanceUntilIdle()
-            viewModel.onModeChange(ChatModeUi.FAST)
+            viewModel.onModeChange(ChatModeUi.DEFAULT)
             runCurrent()
 
             assertNull(viewModel.uiState.value.selectedModeModelName)
@@ -320,7 +306,7 @@ class ChatViewModelHeaderSourceTest {
             val viewModel = createViewModel(ModelDisplayNameResult.DecryptFailed)
             collectChatUiState(viewModel)
             advanceUntilIdle()
-            viewModel.onModeChange(ChatModeUi.FAST)
+            viewModel.onModeChange(ChatModeUi.DEFAULT)
             runCurrent()
 
             assertEquals(

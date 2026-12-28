@@ -158,12 +158,12 @@ class ChatViewModelActionsTest {
             val collectJob = backgroundScope.launch { chatViewModel.uiState.collect { } }
             runCurrent()
 
-            assertEquals(ChatModeUi.FAST, chatViewModel.uiState.value.selectedMode)
+            assertEquals(ChatModeUi.DEFAULT, chatViewModel.uiState.value.selectedMode)
 
-            chatViewModel.onModeChange(ChatModeUi.THINKING)
+            chatViewModel.onModeChange(ChatModeUi.COUNCIL)
             runCurrent()
 
-            assertEquals(ChatModeUi.THINKING, chatViewModel.uiState.value.selectedMode)
+            assertEquals(ChatModeUi.COUNCIL, chatViewModel.uiState.value.selectedMode)
             collectJob.cancel()
         }
 
@@ -344,12 +344,12 @@ class ChatViewModelActionsTest {
         }
 
     @Test
-    fun `initial state has FAST mode selected`() =
+    fun `initial state has DEFAULT mode selected`() =
         runTest {
             val collectJob = backgroundScope.launch { chatViewModel.uiState.collect { } }
             runCurrent()
 
-            assertEquals(ChatModeUi.FAST, chatViewModel.uiState.value.selectedMode)
+            assertEquals(ChatModeUi.DEFAULT, chatViewModel.uiState.value.selectedMode)
             collectJob.cancel()
         }
 
@@ -383,13 +383,13 @@ class ChatViewModelActionsTest {
         }
 
     @Test
-    fun `onModeChange from FAST to THINKING preserves photo attachment`() =
+    fun `onModeChange to DEFAULT preserves photo attachment`() =
         runTest {
             val collectJob = backgroundScope.launch { chatViewModel.uiState.collect { } }
             runCurrent()
 
-            // Both FAST and THINKING should allow photos when vision is available
-            chatViewModel.onModeChange(ChatModeUi.THINKING)
+            // DEFAULT should allow photos when vision is available
+            chatViewModel.onModeChange(ChatModeUi.DEFAULT)
             advanceUntilIdle()
 
             // Photo attachment should still be enabled since activeModelProvider returns multimodal config
@@ -489,9 +489,9 @@ class ChatViewModelActionsTest {
                     modelId = "local-thinking",
                 )
             activeModelProvider.configuration = null
-            // ENC-654: both slot chips resolve DEFAULT. Start with the API
+            // ENC-1270: DEFAULT resolves the DEFAULT slot. Start with the API
             // vision config there (20-item cap), then swap in the local
-            // config (1-item cap) before switching chips to force a trim.
+            // config (1-item cap) before re-selecting DEFAULT to force a trim.
             activeModelProvider.configurationsByType[ModelType.DEFAULT] = apiVision
             activeModelProvider.configurationsByType[ModelType.VISION] = apiVision
 
@@ -507,7 +507,7 @@ class ChatViewModelActionsTest {
             assertEquals(2, chatViewModel.uiState.value.selectedImageUris.size)
 
             activeModelProvider.configurationsByType[ModelType.DEFAULT] = localThinking
-            chatViewModel.onModeChange(ChatModeUi.THINKING)
+            chatViewModel.onModeChange(ChatModeUi.DEFAULT)
             advanceUntilIdle()
 
             assertEquals(1, chatViewModel.uiState.value.selectedImageUris.size)
@@ -563,7 +563,7 @@ class ChatViewModelActionsTest {
         }
 
     @Test
-    fun `S09 — onModeChange to FAST clears model override`() =
+    fun `S09 — onModeChange to DEFAULT clears model override`() =
         runTest {
             val harness =
                 ChatViewModelTestSupport.createHarness(
@@ -597,11 +597,11 @@ class ChatViewModelActionsTest {
             val collectJob = backgroundScope.launch { harness.viewModel.uiState.collect { } }
             runCurrent()
 
-            harness.viewModel.onModeChange(ChatModeUi.FAST)
+            harness.viewModel.onModeChange(ChatModeUi.DEFAULT)
             runCurrent()
 
             assertNull(coordinator.selectedModelOverride.value)
-            assertEquals(ChatModeUi.FAST, coordinator.selectedMode.value)
+            assertEquals(ChatModeUi.DEFAULT, coordinator.selectedMode.value)
             collectJob.cancel()
         }
 
