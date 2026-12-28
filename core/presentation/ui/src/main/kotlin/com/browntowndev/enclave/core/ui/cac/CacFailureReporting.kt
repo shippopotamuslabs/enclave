@@ -25,3 +25,26 @@ fun ViewModelErrorHandler.reportCacFailure(
         errorType = errorType,
     )
 }
+
+/**
+ * Records one expected failure for a typed CAC failure. Every failure
+ * records, including NOT_CONFIGURED; the caller supplies the user copy.
+ * The diagnostic and bounded error type ride the dev message and cause —
+ * never a raw HTTP code, token or response body.
+ */
+fun ViewModelErrorHandler.reportExpectedCacFailure(
+    operationName: String,
+    label: String,
+    diagnostic: CacConnectionDiagnostic,
+    errorType: OperationErrorType,
+    userMessage: String,
+) {
+    val devMessage = "$label: diagnostic=$diagnostic errorType=$errorType"
+    handleExpected(
+        operationName = operationName,
+        userMessage = userMessage,
+        cause = IllegalStateException(devMessage),
+        errorType = errorType,
+        devMessage = devMessage,
+    )
+}
