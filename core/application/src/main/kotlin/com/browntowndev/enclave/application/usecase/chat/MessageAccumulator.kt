@@ -391,12 +391,6 @@ internal class MessageAccumulator(
         markScalarDirty()
     }
 
-    fun replaceContent(value: String) {
-        content.clear()
-        content.append(value)
-        markScalarDirty()
-    }
-
     /**
      * Closes the currently open segment for a model API retry without
      * discarding emitted content. The retried attempt starts a fresh

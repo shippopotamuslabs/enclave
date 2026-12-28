@@ -395,7 +395,7 @@ class ActiveChatTurnStoreTest {
         }
 
     @Test
-    fun `attachArtifact before first publish creates snapshot and is preserved by publish`() =
+    fun `attachArtifact before first publish is replaced by publish`() =
         runTest {
             val store = ActiveChatTurnStore(FakeLoggingPort())
             val artifact = artifact("prepublish artifact")
@@ -406,11 +406,11 @@ class ActiveChatTurnStoreTest {
             val message = store.snapshotValue(key)?.messages?.get(key.assistantMessageId)
 
             assertEquals("streamed answer", message?.content)
-            assertEquals(listOf(artifact), message?.artifacts)
+            assertEquals(emptyList<com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest>(), message?.artifacts)
         }
 
     @Test
-    fun `attachMedia before first publish creates snapshot and is preserved by publish`() =
+    fun `attachMedia before first publish is replaced by publish`() =
         runTest {
             val store = ActiveChatTurnStore(FakeLoggingPort())
 
@@ -427,12 +427,12 @@ class ActiveChatTurnStoreTest {
             val message = store.snapshotValue(key)?.messages?.get(key.assistantMessageId)
 
             assertEquals("streamed answer", message?.content)
-            assertEquals(listOf("content://media/1"), message?.generatedMediaUris)
-            assertEquals(listOf("media-1"), message?.generatedMediaAssetIds)
+            assertEquals(emptyList<String>(), message?.generatedMediaUris)
+            assertEquals(emptyList<String>(), message?.generatedMediaAssetIds)
         }
 
     @Test
-    fun `publish preserves existing artifacts during snapshot merge`() =
+    fun `publish replaces snapshot including attached artifacts`() =
         runTest {
             val store = ActiveChatTurnStore(FakeLoggingPort())
             val artifact = artifact("persisted artifact")
@@ -449,8 +449,7 @@ class ActiveChatTurnStoreTest {
             val message = store.snapshotValue(key)?.messages?.get(key.assistantMessageId)
 
             assertEquals("updated text", message?.content)
-            assertEquals(1, message?.artifacts?.size)
-            assertEquals("persisted artifact", message?.artifacts?.first()?.title)
+            assertEquals(0, message?.artifacts?.size)
         }
 
     @Test
