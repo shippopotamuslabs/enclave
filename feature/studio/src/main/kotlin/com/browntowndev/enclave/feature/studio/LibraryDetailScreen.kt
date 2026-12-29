@@ -25,7 +25,7 @@ import com.browntowndev.enclave.core.ui.component.FullscreenMediaViewer
 import com.browntowndev.enclave.core.ui.component.sheet.CustomAnimationPromptPane
 import com.browntowndev.enclave.core.ui.component.sheet.MoveToAlbumBottomSheet
 
-// ENC-943 (LongParameterList, 19 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-943 (LongParameterList, 12 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList", "LongMethod")
 @Composable
 fun LibraryDetailScreen(
@@ -41,13 +41,6 @@ fun LibraryDetailScreen(
     onSaveMedia: (StudioMediaUi) -> Unit,
     hasImageToVideoModel: Boolean = false,
     documentPreview: LibraryDocumentPreviewUi? = null,
-    documentViewer: LibraryDocumentViewerUiState? = null,
-    onOpenInLibrary: () -> Unit = onNavigateBack,
-    onShareDocument: () -> Unit = {},
-    onTogglePinnedToHistory: () -> Unit = {},
-    onDocumentStateChanged: (String) -> Unit = {},
-    onDocumentPdfPageRequested: (Int) -> Unit = {},
-    onConsumeDocumentSnackbar: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val album = rememberLibraryAlbum(albums = albums, albumId = albumId, assetId = assetId)
@@ -55,31 +48,6 @@ fun LibraryDetailScreen(
     val initialIndex = rememberLibraryInitialIndex(assets = assets, assetId = assetId)
     var showCustomPromptInput by remember { mutableStateOf(false) }
     var pendingMoveAssetId by remember { mutableStateOf<String?>(null) }
-    if (assets.isEmpty() && documentViewer != null) {
-        // Fullscreen document viewer (ENC-1088): living HTML, paged PDF, or
-        // the static preview tile for other document types.
-        LibraryDocumentViewerContent(
-            state = documentViewer,
-            preview = documentPreview,
-            navigationActions =
-                LibraryDocumentViewerNavigationActions(
-                    onNavigateBack = onNavigateBack,
-                    onOpenInLibrary = onOpenInLibrary,
-                    onShare = onShareDocument,
-                    onDelete = { onDeleteMedia(assetId) },
-                ),
-            viewerActions =
-                LibraryDocumentViewerActions(
-                    onTogglePinnedToHistory = onTogglePinnedToHistory,
-                    onStateChanged = onDocumentStateChanged,
-                    onPdfPageRequested = onDocumentPdfPageRequested,
-                    onConsumeSnackbar = onConsumeDocumentSnackbar,
-                ),
-            modifier = modifier,
-        )
-        return
-    }
-
     val detailCallbacks =
         LibraryDetailCallbacks(
             onSendToStudio = onSendToStudio,
@@ -94,8 +62,8 @@ fun LibraryDetailScreen(
         hasContent = assets.isNotEmpty() || documentPreview != null,
     ) { padding ->
         if (assets.isEmpty()) {
-            // Chat deep-link to a document before the ENC-1088 viewer state
-            // arrives: static preview from ENC-1089.
+            // Chat deep-link to a document before the ENC-1088 viewer route
+            // state arrives: static preview from ENC-1089.
             documentPreview?.let { preview ->
                 LibraryDocumentPreviewContent(
                     preview = preview,

@@ -28,7 +28,9 @@ internal class LibraryItemStateSyncHandler(
     override suspend fun getClaimedForSync(): List<LibraryItemStateEntity> = ctx.daos.libraryItemStateDao.getClaimedStates()
 
     override suspend fun markSynced(entities: List<LibraryItemStateEntity>) {
-        entities.forEach { entity -> ctx.daos.libraryItemStateDao.markStateSynced(entity.itemId) }
+        entities.forEach { entity ->
+            ctx.daos.libraryItemStateDao.markStateSynced(entity.itemId, entity.updatedAt)
+        }
     }
 
     override fun getEntityId(entity: LibraryItemStateEntity): String = entity.itemId
@@ -71,23 +73,15 @@ internal class LibraryItemStateSyncHandler(
         doc: DocumentSnapshot,
         overwrite: Boolean,
     ): UpsertLocalOutcome {
-        val existing = ctx.daos.libraryItemStateDao.getStateIncludingDeleted(entity.itemId)
-        val incomingWins =
-            existing == null ||
-                entity.updatedAt > existing.updatedAt ||
-                (entity.updatedAt == existing.updatedAt && decryptedJson(entity) != decryptedJson(existing))
-        if (incomingWins) {
-            ctx.daos.libraryItemStateDao.upsertState(entity.copy(pendingSync = 0, syncStatus = "SYNCED"))
-        }
+        ctx.daos.libraryItemStateDao.upsertStateIfNewer(
+            entity.copy(pendingSync = 0, syncStatus = "SYNCED"),
+        )
         return UpsertLocalOutcome.Applied
     }
 
     override suspend fun deleteLocal(id: String) {
-        ctx.daos.libraryItemStateDao.softDeleteStatesForItems(listOf(id))
+        ctx.daos.libraryItemStateDao.softDeleteStatesForItems(listOf(id), System.currentTimeMillis())
     }
-
-    private fun decryptedJson(entity: LibraryItemStateEntity): String? =
-        SensitiveEntityFieldEncryptors.decrypt(entity, ctx.sensitiveSelfHealer, null).stateJson
 
     private companion object {
         const val COLLECTION_PATH: String = "library_item_states"

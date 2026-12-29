@@ -8,6 +8,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.component.LibraryPreviewTileIcon
+import androidx.compose.ui.graphics.asImageBitmap
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import java.util.Base64
 
@@ -28,14 +29,13 @@ private val viewerFallbackSample =
 private fun viewerStateLoading() =
     LibraryDocumentViewerUiState(
         itemId = "html-1",
-        kind = LibraryDocumentViewerKind.LOADING,
         title = "Living Playbook",
+        content = LibraryDocumentContent.Loading,
     )
 
 private fun viewerStateHtml(snackbarMessage: String? = null) =
     LibraryDocumentViewerUiState(
         itemId = "html-1",
-        kind = LibraryDocumentViewerKind.HTML,
         title = "Living Playbook",
         content =
             LibraryDocumentContent.Html(
@@ -49,18 +49,21 @@ private fun viewerStateHtml(snackbarMessage: String? = null) =
 private fun viewerStatePdf() =
     LibraryDocumentViewerUiState(
         itemId = "pdf-1",
-        kind = LibraryDocumentViewerKind.PDF,
         title = "Quarterly Plan.pdf",
         content = LibraryDocumentContent.Pdf(pageCount = 2, pdfPages = viewerPdfPages),
     )
 
-private val viewerPdfPages = mapOf(0 to viewerWhitePagePng, 1 to viewerWhitePagePng)
+private val viewerPdfPages: Map<Int, androidx.compose.ui.graphics.ImageBitmap> =
+    mapOf(
+        0 to requireNotNull(android.graphics.BitmapFactory.decodeByteArray(viewerWhitePagePng, 0, viewerWhitePagePng.size)).asImageBitmap(),
+        1 to requireNotNull(android.graphics.BitmapFactory.decodeByteArray(viewerWhitePagePng, 0, viewerWhitePagePng.size)).asImageBitmap(),
+    )
 
 private fun viewerStateFallback() =
     LibraryDocumentViewerUiState(
         itemId = "docx-1",
-        kind = LibraryDocumentViewerKind.FALLBACK,
         title = "Quarterly Plan.docx",
+        content = LibraryDocumentContent.Fallback,
     )
 
 @Composable
@@ -72,20 +75,7 @@ private fun DocumentViewerScene(
         LibraryDocumentViewerContent(
             state = state,
             preview = preview,
-            navigationActions =
-                LibraryDocumentViewerNavigationActions(
-                    onNavigateBack = {},
-                    onOpenInLibrary = {},
-                    onShare = {},
-                    onDelete = {},
-                ),
-            viewerActions =
-                LibraryDocumentViewerActions(
-                    onTogglePinnedToHistory = {},
-                    onStateChanged = {},
-                    onPdfPageRequested = {},
-                    onConsumeSnackbar = {},
-                ),
+            callbacks = LibraryDocumentViewerCallbacks(),
         )
     }
 }

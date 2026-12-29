@@ -30,8 +30,6 @@ class LibraryItemStateRepositoryImpl
         }
 
         override suspend fun saveState(state: LibraryItemState): Boolean {
-            val existing = libraryItemStateDao.getStateIncludingDeleted(state.itemId)
-            if (existing != null && state.updatedAtMillis <= existing.updatedAt) return false
             val entity =
                 LibraryItemStateEntity(
                     itemId = state.itemId,
@@ -41,13 +39,17 @@ class LibraryItemStateRepositoryImpl
                     syncStatus = "LOCAL_ONLY",
                     deleted = 0,
                 )
-            libraryItemStateDao.upsertState(SensitiveEntityFieldEncryptors.encrypt(entity, healer))
-            syncTrigger.trigger()
-            return true
+            val encrypted = SensitiveEntityFieldEncryptors.encrypt(entity, healer)
+            val written = libraryItemStateDao.upsertStateIfNewer(encrypted)
+            if (written) {
+                syncTrigger.trigger()
+                return true
+            }
+            return false
         }
 
         override suspend fun deleteStatesForItems(itemIds: List<String>) {
             if (itemIds.isEmpty()) return
-            libraryItemStateDao.softDeleteStatesForItems(itemIds)
+            libraryItemStateDao.softDeleteStatesForItems(itemIds, System.currentTimeMillis())
         }
     }

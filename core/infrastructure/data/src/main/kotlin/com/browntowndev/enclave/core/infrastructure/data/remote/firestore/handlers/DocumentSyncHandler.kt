@@ -92,6 +92,7 @@ internal class DocumentSyncHandler(
 
     override suspend fun deleteLocal(id: String) {
         ctx.daos.libraryItemMutationDao.softDeleteByIds(listOf(id))
+        ctx.daos.libraryItemStateDao.softDeleteStatesForItems(listOf(id), System.currentTimeMillis())
     }
 }
 

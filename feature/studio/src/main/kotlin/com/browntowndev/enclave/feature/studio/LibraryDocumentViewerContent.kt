@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.feature.studio
 
-import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,7 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -41,21 +40,20 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import kotlinx.coroutines.delay
 
-/** Navigation and sharing actions for the document viewer (ENC-1088). */
-internal class LibraryDocumentViewerNavigationActions(
-    val onNavigateBack: () -> Unit,
-    val onOpenInLibrary: () -> Unit,
-    val onShare: () -> Unit,
-    val onDelete: () -> Unit,
-)
-
-/** Viewer-specific actions for the document viewer (ENC-1088). */
-internal class LibraryDocumentViewerActions(
-    val onTogglePinnedToHistory: () -> Unit,
-    val onStateChanged: (String) -> Unit,
-    val onPdfPageRequested: (Int) -> Unit,
-    val onConsumeSnackbar: () -> Unit,
-)
+/**
+ * Callback surface for the document viewer (ENC-1088). Vars with no-op
+ * defaults so routes and previews set only the actions they wire.
+ */
+class LibraryDocumentViewerCallbacks {
+    var onNavigateBack: () -> Unit = {}
+    var onOpenInLibrary: () -> Unit = {}
+    var onShare: () -> Unit = {}
+    var onDelete: () -> Unit = {}
+    var onTogglePinnedToHistory: () -> Unit = {}
+    var onStateChanged: (String) -> Unit = {}
+    var onPdfPageRequested: (Int) -> Unit = {}
+    var onConsumeSnackbar: () -> Unit = {}
+}
 
 /** Overflow-menu choices in the document viewer top bar (ENC-1088). */
 internal enum class LibraryDocumentViewerOverflowAction {
@@ -74,15 +72,14 @@ internal enum class LibraryDocumentViewerOverflowAction {
 internal fun LibraryDocumentViewerContent(
     state: LibraryDocumentViewerUiState,
     preview: LibraryDocumentPreviewUi?,
-    navigationActions: LibraryDocumentViewerNavigationActions,
-    viewerActions: LibraryDocumentViewerActions,
+    callbacks: LibraryDocumentViewerCallbacks,
     modifier: Modifier = Modifier,
 ) {
     val snackbarMessage = state.snackbarMessage
     LaunchedEffect(snackbarMessage) {
         if (snackbarMessage != null) {
             delay(SNACKBAR_TIMEOUT_MILLIS)
-            viewerActions.onConsumeSnackbar()
+            callbacks.onConsumeSnackbar()
         }
     }
     Box(modifier = modifier.fillMaxSize().background(EnclaveThemeAccessor.colors.surfaceBase)) {
@@ -90,20 +87,20 @@ internal fun LibraryDocumentViewerContent(
             LibraryDocumentViewerTopBar(
                 title = state.title,
                 pinnedToHistory = state.pinnedToHistory,
-                onNavigateBack = navigationActions.onNavigateBack,
+                onNavigateBack = callbacks.onNavigateBack,
             ) { action ->
                 when (action) {
-                    LibraryDocumentViewerOverflowAction.OPEN_IN_LIBRARY -> navigationActions.onOpenInLibrary()
-                    LibraryDocumentViewerOverflowAction.SHARE -> navigationActions.onShare()
-                    LibraryDocumentViewerOverflowAction.TOGGLE_PIN_TO_HISTORY -> viewerActions.onTogglePinnedToHistory()
-                    LibraryDocumentViewerOverflowAction.DELETE -> navigationActions.onDelete()
+                    LibraryDocumentViewerOverflowAction.OPEN_IN_LIBRARY -> callbacks.onOpenInLibrary()
+                    LibraryDocumentViewerOverflowAction.SHARE -> callbacks.onShare()
+                    LibraryDocumentViewerOverflowAction.TOGGLE_PIN_TO_HISTORY -> callbacks.onTogglePinnedToHistory()
+                    LibraryDocumentViewerOverflowAction.DELETE -> callbacks.onDelete()
                 }
             }
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 LibraryDocumentViewerBody(
                     state = state,
                     preview = preview,
-                    viewerActions = viewerActions,
+                    callbacks = callbacks,
                 )
             }
         }
@@ -188,33 +185,36 @@ private fun LibraryDocumentViewerMenuItems(
 private fun LibraryDocumentViewerBody(
     state: LibraryDocumentViewerUiState,
     preview: LibraryDocumentPreviewUi?,
-    viewerActions: LibraryDocumentViewerActions,
+    callbacks: LibraryDocumentViewerCallbacks,
 ) {
-    when {
-        state.kind == LibraryDocumentViewerKind.LOADING -> {
+    when (val content = state.content) {
+        LibraryDocumentContent.Loading -> {
             LibraryDocumentViewerSkeleton()
         }
-        state.kind == LibraryDocumentViewerKind.HTML && state.content is LibraryDocumentContent.Html -> {
-            val htmlContent = state.content as LibraryDocumentContent.Html
-            val htmlText = htmlContent.htmlText
+        is LibraryDocumentContent.Html -> {
+            val htmlText = content.htmlText
             if (htmlText != null) {
                 LivingHtmlWebView(
                     htmlText = htmlText,
-                    initialStateJson = htmlContent.initialStateJson,
-                    onStateChanged = viewerActions.onStateChanged,
+                    initialStateJson = content.initialStateJson,
+                    onStateChanged = callbacks.onStateChanged,
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
                 LibraryDocumentFallback(preview = preview)
             }
         }
-        state.kind == LibraryDocumentViewerKind.PDF && ((state.content as? LibraryDocumentContent.Pdf)?.pageCount ?: 0) > 0 -> {
-            LibraryDocumentPdfPages(
-                state = state,
-                onPdfPageRequested = viewerActions.onPdfPageRequested,
-            )
+        is LibraryDocumentContent.Pdf -> {
+            if (content.pageCount > 0) {
+                LibraryDocumentPdfPages(
+                    pdfContent = content,
+                    onPdfPageRequested = callbacks.onPdfPageRequested,
+                )
+            } else {
+                LibraryDocumentFallback(preview = preview)
+            }
         }
-        else -> {
+        LibraryDocumentContent.Fallback -> {
             LibraryDocumentFallback(preview = preview)
         }
     }
@@ -249,7 +249,7 @@ private fun ViewerSkeletonBar(modifier: Modifier = Modifier) {
 
 @Composable
 private fun LibraryDocumentPdfPages(
-    state: LibraryDocumentViewerUiState,
+    pdfContent: LibraryDocumentContent.Pdf,
     onPdfPageRequested: (Int) -> Unit,
 ) {
     LazyColumn(
@@ -257,10 +257,9 @@ private fun LibraryDocumentPdfPages(
         contentPadding = PaddingValues(ShippopotamusSpacing.s16),
         verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
     ) {
-        val pdfContent = state.content as? LibraryDocumentContent.Pdf
-        items(pdfContent?.pageCount ?: 0, key = { index -> index }) { pageIndex ->
+        items(pdfContent.pageCount, key = { index -> index }) { pageIndex ->
             LibraryDocumentPdfPage(
-                pageBytes = pdfContent?.pdfPages?.get(pageIndex),
+                pageBitmap = pdfContent.pdfPages[pageIndex],
                 pageNumber = pageIndex + 1,
                 onRequested = { onPdfPageRequested(pageIndex) },
             )
@@ -283,22 +282,17 @@ private fun LibraryDocumentPdfPagePlaceholder() {
 
 @Composable
 private fun LibraryDocumentPdfPage(
-    pageBytes: ByteArray?,
+    pageBitmap: ImageBitmap?,
     pageNumber: Int,
     onRequested: () -> Unit,
 ) {
-    if (pageBytes == null) {
+    if (pageBitmap == null) {
         LaunchedEffect(pageNumber) { onRequested() }
         LibraryDocumentPdfPagePlaceholder()
         return
     }
-    val bitmap = remember(pageBytes) { BitmapFactory.decodeByteArray(pageBytes, 0, pageBytes.size) }
-    if (bitmap == null) {
-        LibraryDocumentPdfPagePlaceholder()
-        return
-    }
     Image(
-        bitmap = bitmap.asImageBitmap(),
+        bitmap = pageBitmap,
         contentDescription = "Page $pageNumber",
         contentScale = ContentScale.FillWidth,
         modifier =

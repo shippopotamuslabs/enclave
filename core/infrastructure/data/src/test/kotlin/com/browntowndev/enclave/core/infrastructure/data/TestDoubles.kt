@@ -1038,10 +1038,6 @@ class FakeLibraryItemMutationDao(
 class FakeLibraryItemStateDao : LibraryItemStateDao {
     val statesByItemId: MutableMap<String, LibraryItemStateEntity> = mutableMapOf()
 
-    override suspend fun upsertState(entity: LibraryItemStateEntity) {
-        statesByItemId[entity.itemId] = entity
-    }
-
     override suspend fun getStateByItemId(itemId: String): LibraryItemStateEntity? =
         statesByItemId[itemId]?.takeIf { it.deleted == 0 }
 
@@ -1056,16 +1052,52 @@ class FakeLibraryItemStateDao : LibraryItemStateDao {
     override suspend fun getClaimedStates(): List<LibraryItemStateEntity> =
         statesByItemId.values.filter { it.syncStatus == "CLAIMED" }
 
-    override suspend fun markStateSynced(itemId: String) {
-        statesByItemId[itemId]?.let { statesByItemId[itemId] = it.copy(pendingSync = 0, syncStatus = "SYNCED") }
+    override suspend fun markStateSynced(
+        itemId: String,
+        claimedUpdatedAt: Long,
+    ) {
+        val current = statesByItemId[itemId]
+        if (current != null && current.syncStatus == "CLAIMED" && current.updatedAt == claimedUpdatedAt) {
+            statesByItemId[itemId] = current.copy(pendingSync = 0, syncStatus = "SYNCED")
+        }
     }
 
-    override suspend fun softDeleteStatesForItems(itemIds: List<String>) {
+    override suspend fun softDeleteStatesForItems(
+        itemIds: List<String>,
+        timestamp: Long,
+    ) {
         itemIds.forEach { itemId ->
             statesByItemId[itemId]?.let {
-                statesByItemId[itemId] = it.copy(deleted = 1, pendingSync = 1, syncStatus = "LOCAL_ONLY")
+                statesByItemId[itemId] =
+                    it.copy(deleted = 1, pendingSync = 1, syncStatus = "LOCAL_ONLY", updatedAt = timestamp)
             }
         }
+    }
+
+    override suspend fun updateStateIfNewer(
+        itemId: String,
+        stateJson: String?,
+        updatedAt: Long,
+        deleted: Int,
+        pendingSync: Int,
+    ): Int {
+        val existing = statesByItemId[itemId] ?: return 0
+        if (updatedAt < existing.updatedAt) return 0
+        statesByItemId[itemId] =
+            existing.copy(
+                stateJson = stateJson,
+                updatedAt = updatedAt,
+                pendingSync = pendingSync,
+                syncStatus = if (pendingSync == 1) "LOCAL_ONLY" else "SYNCED",
+                deleted = deleted,
+            )
+        return 1
+    }
+
+    override suspend fun insertStateIfAbsent(entity: LibraryItemStateEntity): Long {
+        if (entity.itemId in statesByItemId) return -1L
+        statesByItemId[entity.itemId] = entity
+        return 1L
     }
 
     override suspend fun hardDeleteStatesForItems(itemIds: List<String>) {

@@ -95,6 +95,7 @@ class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
                 mediaStore = unlockedStore(),
                 context = context,
                 generateLibraryPreview = com.browntowndev.enclave.application.usecase.library.GenerateLibraryPreviewUseCase(previewPort),
+            libraryItemStateDao = database.libraryItemStateDao(),
             )
     }
 
@@ -470,6 +471,7 @@ class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
             mediaStore = lockedStore(),
             context = context,
             generateLibraryPreview = com.browntowndev.enclave.application.usecase.library.GenerateLibraryPreviewUseCase(previewPort),
+            libraryItemStateDao = database.libraryItemStateDao(),
         )
 
     @Test

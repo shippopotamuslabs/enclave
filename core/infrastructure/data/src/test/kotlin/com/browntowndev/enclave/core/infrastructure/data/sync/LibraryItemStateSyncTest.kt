@@ -9,8 +9,8 @@ import com.browntowndev.enclave.core.infrastructure.data.local.InMemoryEnclaveDa
 import com.browntowndev.enclave.core.infrastructure.data.local.InMemoryEnclaveDatabaseTest
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handlers.LibraryItemStateSyncHandler
-import com.browntowndev.enclave.core.infrastructure.data.remote.testFirestoreSyncDaos
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.testSyncContext
+import com.browntowndev.enclave.core.infrastructure.data.remote.testFirestoreSyncDaos
 import com.browntowndev.enclave.core.infrastructure.data.repository.FakeLocalDataEncryptionService
 import com.browntowndev.enclave.core.infrastructure.data.repository.LibraryItemStateRepositoryImpl
 import com.browntowndev.enclave.core.infrastructure.data.repository.RecordingCloudSyncTrigger
@@ -70,13 +70,13 @@ class LibraryItemStateSyncTest : InMemoryEnclaveDatabaseTest() {
         }
 
     @Test
-    fun `older or equal saves lose to the stored record`() =
+    fun `older saves lose and equal-timestamp later saves win`() =
         runTest {
             repository.saveState(LibraryItemState(itemId = "html-1", stateJson = "{\"v\":2}", updatedAtMillis = 200L))
 
             assertFalse(repository.saveState(LibraryItemState(itemId = "html-1", stateJson = "{\"v\":1}", updatedAtMillis = 100L)))
-            assertFalse(repository.saveState(LibraryItemState(itemId = "html-1", stateJson = "{\"v\":3}", updatedAtMillis = 200L)))
-            assertEquals("{\"v\":2}", requireNotNull(repository.getState("html-1")).stateJson)
+            assertTrue(repository.saveState(LibraryItemState(itemId = "html-1", stateJson = "{\"v\":3}", updatedAtMillis = 200L)))
+            assertEquals("{\"v\":3}", requireNotNull(repository.getState("html-1")).stateJson)
         }
 
     @Test
@@ -97,7 +97,9 @@ class LibraryItemStateSyncTest : InMemoryEnclaveDatabaseTest() {
             repository.deleteStatesForItems(listOf("html-1"))
 
             assertNull(repository.getState("html-1"))
-            assertEquals(1, requireNotNull(stateDao.getStateIncludingDeleted("html-1")).deleted)
+            val tombstone = requireNotNull(stateDao.getStateIncludingDeleted("html-1"))
+            assertEquals(1, tombstone.deleted)
+            assertTrue(tombstone.updatedAt > 100L, "tombstone carries the delete-time timestamp")
         }
 
     @Test
@@ -137,6 +139,27 @@ class LibraryItemStateSyncTest : InMemoryEnclaveDatabaseTest() {
             val newer = requireNotNull(handler.fromFirestore(snapshotFor(id = "html-1", data = newerPayload)))
             handler.upsertLocal(newer, snapshotFor(id = "html-1", data = newerPayload), overwrite = false)
             assertEquals(300L, requireNotNull(repository.getState("html-1")).updatedAtMillis)
+        }
+
+    @Test
+    fun `markSynced does not clear pending for an edit saved during upload`() =
+        runTest {
+            repository.saveState(LibraryItemState(itemId = "html-1", stateJson = "{\"v\":1}", updatedAtMillis = 100L))
+            val ctx =
+                testSyncContext(
+                    daos = testFirestoreSyncDaos(libraryItemStateDao = database.libraryItemStateDao()),
+                    localEncryption = localEncryption,
+                )
+            val handler = LibraryItemStateSyncHandler(ctx)
+            handler.claimPending()
+            val claimed = handler.getClaimedForSync()
+
+            repository.saveState(LibraryItemState(itemId = "html-1", stateJson = "{\"v\":2}", updatedAtMillis = 400L))
+            handler.markSynced(claimed)
+
+            val stored = requireNotNull(database.libraryItemStateDao().getStateByItemId("html-1"))
+            assertEquals(1, stored.pendingSync)
+            assertEquals("{\"v\":2}", requireNotNull(repository.getState("html-1")).stateJson)
         }
 
     private fun sampleItemEntity(localUri: String): LibraryItemEntity =

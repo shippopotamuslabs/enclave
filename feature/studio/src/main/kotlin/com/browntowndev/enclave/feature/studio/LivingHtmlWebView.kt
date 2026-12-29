@@ -1,15 +1,17 @@
 package com.browntowndev.enclave.feature.studio
 
-import android.webkit.WebSettings
-import android.webkit.WebView
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.viewinterop.AndroidView
@@ -19,10 +21,14 @@ import java.io.ByteArrayInputStream
 
 internal const val LIVING_HTML_VIEW_URL: String = "https://library.local/view"
 
+private val DOCTYPE_PREFIX: Regex = Regex("^\\s*<!DOCTYPE[^>]*>", RegexOption.IGNORE_CASE)
+
 /**
  * Document served at [LIVING_HTML_VIEW_URL]: the `window.CACBridge` shim runs
- * before page script, `getState()` returns the persisted object synchronously,
- * and `setState(state)` resolves after the native side accepts the write.
+ * before page script (after any doctype, so standards mode survives),
+ * `getState()` returns the latest object synchronously, and `setState(state)`
+ * updates that snapshot, forwards the write natively, resolves after the
+ * native call accepts it, and rejects when the bridge call throws.
  */
 internal fun interceptedLivingHtml(
     htmlText: String,
@@ -33,16 +39,26 @@ internal fun interceptedLivingHtml(
             "window.__cacInitialState = ${JSONObject.quote(initialStateJson)};" +
             "window.CACBridge = {" +
             "getState: function () { try { return JSON.parse(window.__cacInitialState || \"{}\"); } catch (e) { return {}; } }," +
-            "setState: function (state) { return new Promise(function (resolve) { " +
-            "try { window.__cacNative.setState(JSON.stringify(state)); } catch (e) { } resolve(); }); }" +
+            "setState: function (state) { return new Promise(function (resolve, reject) { " +
+            "try { var serialized = JSON.stringify(state); window.__cacInitialState = serialized; " +
+            "window.__cacNative.setState(serialized); resolve(); } catch (e) { reject(e); } }); }" +
             "};</script>"
-    return (shim + htmlText).toByteArray(Charsets.UTF_8)
+    val doctype = DOCTYPE_PREFIX.find(htmlText)
+    val body =
+        if (doctype != null) {
+            doctype.value + shim + htmlText.substring(doctype.value.length)
+        } else {
+            shim + htmlText
+        }
+    return body.toByteArray(Charsets.UTF_8)
 }
 
 /**
  * Fullscreen living-HTML surface (ENC-1088). Serves the document from the
  * intercepted local URL so no file or network access exists; subresources
- * other than `data:`/`blob:` are refused, and DOM storage stays off.
+ * other than `data:`/`blob:` are refused, and DOM storage stays off. The
+ * WebView recreates only when the document text changes; the latest
+ * persisted state is read at intercept time via [rememberUpdatedState].
  */
 @Composable
 internal fun LivingHtmlWebView(
@@ -55,7 +71,10 @@ internal fun LivingHtmlWebView(
         Box(modifier = modifier.fillMaxSize().background(EnclaveThemeAccessor.colors.surfaceBase))
         return
     }
-    key(htmlText, initialStateJson) {
+    val currentHtmlText by rememberUpdatedState(htmlText)
+    val currentInitialStateJson by rememberUpdatedState(initialStateJson)
+    val currentOnStateChanged by rememberUpdatedState(onStateChanged)
+    key(htmlText) {
         AndroidView(
             factory = {
                 WebView(it).apply {
@@ -71,7 +90,7 @@ internal fun LivingHtmlWebView(
                         displayZoomControls = false
                         mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                     }
-                    addJavascriptInterface(CACBridgeNative(onStateChanged), "__cacNative")
+                    addJavascriptInterface(CACBridgeNative { json -> currentOnStateChanged(json) }, "__cacNative")
                     webViewClient =
                         object : WebViewClient() {
                             override fun shouldOverrideUrlLoading(
@@ -85,7 +104,7 @@ internal fun LivingHtmlWebView(
                             ): WebResourceResponse? {
                                 val url = request?.url?.toString().orEmpty()
                                 if (request?.isForMainFrame == true && url == LIVING_HTML_VIEW_URL) {
-                                    val body = interceptedLivingHtml(htmlText, initialStateJson)
+                                    val body = interceptedLivingHtml(currentHtmlText, currentInitialStateJson)
                                     return WebResourceResponse("text/html", "UTF-8", ByteArrayInputStream(body))
                                 }
                                 val scheme = request?.url?.scheme

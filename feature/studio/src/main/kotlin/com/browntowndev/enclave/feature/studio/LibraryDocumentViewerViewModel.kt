@@ -1,6 +1,9 @@
 package com.browntowndev.enclave.feature.studio
 
+import android.graphics.BitmapFactory
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.browntowndev.enclave.application.usecase.library.GetLibraryItemByIdUseCase
@@ -10,27 +13,22 @@ import com.browntowndev.enclave.application.usecase.library.RenderLibraryItemPdf
 import com.browntowndev.enclave.application.usecase.library.SaveLibraryItemInteractiveStateUseCase
 import com.browntowndev.enclave.application.usecase.library.SetLibraryItemPinnedToHistoryUseCase
 import com.browntowndev.enclave.application.usecase.studio.ShareStudioMediaUseCase
+import com.browntowndev.enclave.domain.model.library.LibraryDocumentFormat
 import com.browntowndev.enclave.domain.model.library.LibraryItem
 import com.browntowndev.enclave.domain.model.library.LibraryItemState
+import com.browntowndev.enclave.domain.model.library.LibraryMimeResolver
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import javax.inject.Inject
-
-/** Viewer presentation kind for one Library document (ENC-1088). */
-@Immutable
-enum class LibraryDocumentViewerKind {
-    LOADING,
-    HTML,
-    PDF,
-    FALLBACK,
-}
 
 /**
  * Fullscreen document viewer state (ENC-1088); one instance per opened item.
@@ -40,22 +38,19 @@ enum class LibraryDocumentViewerKind {
 @Immutable
 class LibraryDocumentViewerUiState(
     val itemId: String,
-    val kind: LibraryDocumentViewerKind,
     val title: String,
-    val content: LibraryDocumentContent? = null,
+    val content: LibraryDocumentContent = LibraryDocumentContent.Loading,
     val pinnedToHistory: Boolean = false,
     val snackbarMessage: String? = null,
 ) {
     fun copy(
-        kind: LibraryDocumentViewerKind = this.kind,
         title: String = this.title,
-        content: LibraryDocumentContent? = this.content,
+        content: LibraryDocumentContent = this.content,
         pinnedToHistory: Boolean = this.pinnedToHistory,
         snackbarMessage: String? = this.snackbarMessage,
     ): LibraryDocumentViewerUiState =
         LibraryDocumentViewerUiState(
             itemId = itemId,
-            kind = kind,
             title = title,
             content = content,
             pinnedToHistory = pinnedToHistory,
@@ -63,23 +58,29 @@ class LibraryDocumentViewerUiState(
         )
 }
 
-/** Loaded viewer payload for the state's [LibraryDocumentViewerKind] (ENC-1088). */
+/** Viewer payload (ENC-1088): exactly one variant describes the screen body. */
 @Immutable
 sealed class LibraryDocumentContent {
+    /** Item load in flight; body shows the skeleton. */
+    data object Loading : LibraryDocumentContent()
+
+    /** Non-HTML/PDF type or missing item; body shows the preview tile. */
+    data object Fallback : LibraryDocumentContent()
+
     /** Living-HTML text plus its persisted interactive state. */
     class Html(
         val htmlText: String?,
         val initialStateJson: String,
     ) : LibraryDocumentContent()
 
-    /** Paged-PDF render state: total pages plus rendered page bytes. */
+    /** Paged-PDF render state: total pages plus decoded page bitmaps. */
     class Pdf(
         val pageCount: Int,
-        val pdfPages: Map<Int, ByteArray> = emptyMap(),
+        val pdfPages: Map<Int, ImageBitmap> = emptyMap(),
     ) : LibraryDocumentContent() {
         fun copy(
             pageCount: Int = this.pageCount,
-            pdfPages: Map<Int, ByteArray> = this.pdfPages,
+            pdfPages: Map<Int, ImageBitmap> = this.pdfPages,
         ): Pdf = Pdf(pageCount = pageCount, pdfPages = pdfPages)
     }
 }
@@ -88,6 +89,8 @@ sealed class LibraryDocumentContent {
  * Owns the fullscreen document viewer (ENC-1088): loads the item, its HTML
  * text or PDF pages, and its persisted interactive state; debounces bridge
  * saves (500 ms, last write wins) and surfaces save failures as a snackbar.
+ * Every load bumps a generation counter so completions for a previous item
+ * can never overwrite the current one; reopening an item always reloads.
  */
 @HiltViewModel
 class LibraryDocumentViewerViewModel
@@ -101,76 +104,87 @@ class LibraryDocumentViewerViewModel
         private val renderPdfPage: RenderLibraryItemPdfPageUseCase get() = itemDeps.renderPdfPage
         private val shareStudioMedia: ShareStudioMediaUseCase get() = itemDeps.shareStudioMedia
         private val getInteractiveState: GetLibraryItemInteractiveStateUseCase get() = stateDeps.getInteractiveState
-        private val saveInteractiveState: SaveLibraryItemInteractiveStateUseCase get() = stateDeps.saveInteractiveState
         private val setPinnedToHistory: SetLibraryItemPinnedToHistoryUseCase get() = stateDeps.setPinnedToHistory
+        private val saver = LibraryDocumentViewerSaver(viewModelScope, stateDeps.saveInteractiveState)
         private val _uiState = MutableStateFlow<LibraryDocumentViewerUiState?>(null)
         val uiState: StateFlow<LibraryDocumentViewerUiState?> = _uiState.asStateFlow()
 
-        private var loadedItemId: String? = null
+        private var loadGeneration: Int = 0
+        private var loadJob: Job? = null
         private var currentItem: LibraryItem? = null
-        private var saveJob: Job? = null
         private val pdfPageRequestsInFlight = mutableSetOf<Int>()
 
         fun load(itemId: String) {
-            if (loadedItemId == itemId) return
-            loadedItemId = itemId
+            saver.flush()
+            val generation = ++loadGeneration
             pdfPageRequestsInFlight.clear()
+            loadJob?.cancel()
             _uiState.value =
                 LibraryDocumentViewerUiState(
                     itemId = itemId,
-                    kind = LibraryDocumentViewerKind.LOADING,
                     title = "",
+                    content = LibraryDocumentContent.Loading,
                 )
-            viewModelScope.launch {
-                try {
-                    loadItem(itemId)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    _uiState.update { current ->
-                        current?.copy(
-                            kind = LibraryDocumentViewerKind.FALLBACK,
-                            snackbarMessage = "Could not open this document",
-                        )
+            loadJob =
+                viewModelScope.launch {
+                    try {
+                        loadItem(itemId, generation)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        if (generation == loadGeneration) {
+                            _uiState.update { current ->
+                                current?.copy(
+                                    content = LibraryDocumentContent.Fallback,
+                                    snackbarMessage = "Could not open this document",
+                                )
+                            }
+                        }
                     }
                 }
-            }
         }
 
-        private suspend fun loadItem(itemId: String) {
+        private suspend fun loadItem(
+            itemId: String,
+            generation: Int,
+        ) {
             val item = getLibraryItemById(itemId)
+            if (generation != loadGeneration) return
             currentItem = item
             if (item == null) {
                 _uiState.value =
                     LibraryDocumentViewerUiState(
                         itemId = itemId,
-                        kind = LibraryDocumentViewerKind.FALLBACK,
                         title = "",
+                        content = LibraryDocumentContent.Fallback,
                     )
                 return
             }
-            when (viewerKindFor(item)) {
-                LibraryDocumentViewerKind.HTML -> loadHtml(item)
-                LibraryDocumentViewerKind.PDF -> loadPdf(item)
-                else -> {
+            when (LibraryMimeResolver.documentFormatFor(item.mimeType, item.isInteractiveHtml)) {
+                LibraryDocumentFormat.HTML -> loadHtml(item, generation)
+                LibraryDocumentFormat.PDF -> loadPdf(item, generation)
+                LibraryDocumentFormat.OTHER -> {
                     _uiState.value =
                         LibraryDocumentViewerUiState(
                             itemId = item.id,
-                            kind = LibraryDocumentViewerKind.FALLBACK,
                             title = item.title,
+                            content = LibraryDocumentContent.Fallback,
                             pinnedToHistory = item.pinnedToHistory,
                         )
                 }
             }
         }
 
-        private suspend fun loadHtml(item: LibraryItem) {
+        private suspend fun loadHtml(
+            item: LibraryItem,
+            generation: Int,
+        ) {
             val bytes = readLibraryItemBytes(item.id)
             val savedState = getInteractiveState(item.id)
+            if (generation != loadGeneration) return
             _uiState.value =
                 LibraryDocumentViewerUiState(
                     itemId = item.id,
-                    kind = LibraryDocumentViewerKind.HTML,
                     title = item.title,
                     content =
                         LibraryDocumentContent.Html(
@@ -181,69 +195,79 @@ class LibraryDocumentViewerViewModel
                 )
         }
 
-        private suspend fun loadPdf(item: LibraryItem) {
+        private suspend fun loadPdf(
+            item: LibraryItem,
+            generation: Int,
+        ) {
             val firstPage = renderPdfPage(item.id, pageIndex = 0)
+            if (generation != loadGeneration) return
+            val firstBitmap = firstPage?.let { decodePdfPage(it.pngBytes) }
+            if (generation != loadGeneration) return
             _uiState.value =
                 LibraryDocumentViewerUiState(
                     itemId = item.id,
-                    kind = LibraryDocumentViewerKind.PDF,
                     title = item.title,
                     content =
                         LibraryDocumentContent.Pdf(
                             pageCount = firstPage?.pageCount ?: 0,
-                            pdfPages = firstPage?.let { mapOf(0 to it.pngBytes) } ?: emptyMap(),
+                            pdfPages = firstBitmap?.let { mapOf(0 to it) } ?: emptyMap(),
                         ),
                     pinnedToHistory = item.pinnedToHistory,
                 )
         }
 
-        /** Bridge write entry point: debounced, last write wins (ENC-1088). */
+        /** Bridge write entry point: validated, then debounced (ENC-1088). */
         fun onInteractiveStateChanged(stateJson: String) {
-            val itemId = loadedItemId ?: return
-            saveJob?.cancel()
-            saveJob =
-                viewModelScope.launch {
-                    delay(SAVE_DEBOUNCE_MILLIS)
-                    try {
-                        // False means a newer record already won; nothing to surface.
-                        saveInteractiveState(
-                            LibraryItemState(
-                                itemId = itemId,
-                                stateJson = stateJson,
-                                updatedAtMillis = System.currentTimeMillis(),
-                            ),
-                        )
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        _uiState.update { current ->
-                            current?.copy(snackbarMessage = "Could not save document state")
+            val itemId = _uiState.value?.itemId ?: return
+            if (!isValidStatePayload(stateJson)) {
+                _uiState.update { current ->
+                    current?.copy(snackbarMessage = "Could not save document state")
+                }
+                return
+            }
+            val generation = loadGeneration
+            saver.schedule(
+                itemId = itemId,
+                stateJson = stateJson,
+                isCurrent = { generation == loadGeneration },
+                onSaved = {
+                    _uiState.update { current ->
+                        val html = current?.content as? LibraryDocumentContent.Html
+                        if (current == null || html == null) {
+                            current
+                        } else {
+                            current.copy(
+                                content =
+                                    LibraryDocumentContent.Html(
+                                        htmlText = html.htmlText,
+                                        initialStateJson = stateJson,
+                                    ),
+                            )
                         }
                     }
-                }
+                },
+                onError = {
+                    _uiState.update { current ->
+                        current?.copy(snackbarMessage = "Could not save document state")
+                    }
+                },
+            )
         }
 
         fun onPdfPageRequested(pageIndex: Int) {
             val state = _uiState.value ?: return
             val pdf = state.content as? LibraryDocumentContent.Pdf ?: return
-            if (state.kind != LibraryDocumentViewerKind.PDF) return
             if (pageIndex in pdf.pdfPages || pageIndex in pdfPageRequestsInFlight) return
             if (pageIndex !in 0 until pdf.pageCount) return
+            val generation = loadGeneration
+            val itemId = state.itemId
             pdfPageRequestsInFlight += pageIndex
             viewModelScope.launch {
                 try {
-                    val rendered = renderPdfPage(state.itemId, pageIndex)
-                    if (rendered != null) {
-                        _uiState.update { current ->
-                            val currentPdf = current?.content as? LibraryDocumentContent.Pdf
-                            current?.copy(
-                                content =
-                                    currentPdf?.copy(
-                                        pageCount = rendered.pageCount,
-                                        pdfPages = currentPdf.pdfPages + (pageIndex to rendered.pngBytes),
-                                    ),
-                            )
-                        }
+                    val rendered = renderPdfPage(itemId, pageIndex)
+                    val bitmap = rendered?.let { decodePdfPage(it.pngBytes) }
+                    if (rendered != null && bitmap != null && generation == loadGeneration) {
+                        applyRenderedPdfPage(pageIndex, bitmap, rendered.pageCount)
                     }
                 } catch (e: CancellationException) {
                     throw e
@@ -255,19 +279,50 @@ class LibraryDocumentViewerViewModel
             }
         }
 
+        private fun applyRenderedPdfPage(
+            pageIndex: Int,
+            bitmap: ImageBitmap,
+            pageCount: Int,
+        ) {
+            _uiState.update { current ->
+                val currentPdf = current?.content as? LibraryDocumentContent.Pdf
+                if (current == null || currentPdf == null) {
+                    current
+                } else {
+                    current.copy(
+                        content =
+                            currentPdf.copy(
+                                pageCount = pageCount,
+                                pdfPages =
+                                    boundedPdfPages(
+                                        currentPdf.pdfPages + (pageIndex to bitmap),
+                                        pageIndex,
+                                    ),
+                            ),
+                    )
+                }
+            }
+        }
+
         fun togglePinnedToHistory() {
             val state = _uiState.value ?: return
+            val generation = loadGeneration
+            val itemId = state.itemId
             val target = !state.pinnedToHistory
             viewModelScope.launch {
                 try {
-                    setPinnedToHistory(state.itemId, target)
-                    currentItem = currentItem?.copy(pinnedToHistory = target)
-                    _uiState.update { current -> current?.copy(pinnedToHistory = target) }
+                    setPinnedToHistory(itemId, target)
+                    if (generation == loadGeneration) {
+                        currentItem = currentItem?.copy(pinnedToHistory = target)
+                        _uiState.update { current -> current?.copy(pinnedToHistory = target) }
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
-                    _uiState.update { current ->
-                        current?.copy(snackbarMessage = "Could not update History pin")
+                    if (generation == loadGeneration) {
+                        _uiState.update { current ->
+                            current?.copy(snackbarMessage = "Could not update History pin")
+                        }
                     }
                 }
             }
@@ -288,11 +343,42 @@ class LibraryDocumentViewerViewModel
         }
     }
 
-internal fun viewerKindFor(item: LibraryItem): LibraryDocumentViewerKind {
-    val mimeType = item.mimeType.lowercase()
-    return when {
-        mimeType == "text/html" || mimeType == "application/xhtml+xml" -> LibraryDocumentViewerKind.HTML
-        mimeType == "application/pdf" -> LibraryDocumentViewerKind.PDF
-        else -> LibraryDocumentViewerKind.FALLBACK
+/** Bridge payloads must be parsable JSON objects under the size cap (ENC-1088). */
+internal fun isValidStatePayload(stateJson: String): Boolean {
+    if (stateJson.isBlank()) return false
+    if (stateJson.toByteArray(Charsets.UTF_8).size > MAX_STATE_JSON_BYTES) return false
+    val trimmed = stateJson.trim()
+    if (!trimmed.startsWith("{") || !trimmed.endsWith("}")) return false
+    return try {
+        JSONObject(stateJson)
+        true
+    } catch (_: Exception) {
+        false
     }
 }
+
+private const val MAX_STATE_JSON_BYTES: Int = 512 * 1024
+
+private const val MAX_CACHED_PDF_PAGES: Int = 12
+
+/** Keeps only the rendered pages nearest [centerIndex] so long PDFs stay bounded. */
+internal fun boundedPdfPages(
+    pages: Map<Int, ImageBitmap>,
+    centerIndex: Int,
+): Map<Int, ImageBitmap> {
+    if (pages.size <= MAX_CACHED_PDF_PAGES) return pages
+    return pages.entries
+        .sortedBy { kotlin.math.abs(it.key - centerIndex) }
+        .take(MAX_CACHED_PDF_PAGES)
+        .associate { it.key to it.value }
+}
+
+/** Decodes one rendered PNG page off the main thread; null when undecodable. */
+internal suspend fun decodePdfPage(pngBytes: ByteArray): ImageBitmap? =
+    withContext(Dispatchers.IO) {
+        try {
+            BitmapFactory.decodeByteArray(pngBytes, 0, pngBytes.size)?.asImageBitmap()
+        } catch (_: Exception) {
+            null
+        }
+    }

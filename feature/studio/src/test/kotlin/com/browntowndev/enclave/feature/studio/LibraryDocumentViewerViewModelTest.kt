@@ -53,7 +53,7 @@ class LibraryDocumentViewerViewModelTest {
                     LibraryDocumentViewerItemDeps(
                         getLibraryItemById = GetLibraryItemByIdUseCase(itemPort),
                         readLibraryItemBytes = ReadLibraryItemBytesUseCase(itemPort, uploadPort),
-                        renderPdfPage = RenderLibraryItemPdfPageUseCase(pdfRenderPort),
+                        renderPdfPage = RenderLibraryItemPdfPageUseCase(itemPort, pdfRenderPort),
                         shareStudioMedia = ShareStudioMediaUseCase(sharePort),
                     ),
                 stateDeps =
@@ -83,7 +83,7 @@ class LibraryDocumentViewerViewModelTest {
             runCurrent()
 
             val state = requireNotNull(viewModel.uiState.value)
-            assertEquals(LibraryDocumentViewerKind.HTML, state.kind)
+            assertTrue(state.content is LibraryDocumentContent.Html)
             assertEquals("Playbook", state.title)
             assertEquals(html, (state.content as? LibraryDocumentContent.Html)?.htmlText)
             assertEquals("{\"count\":2}", (state.content as? LibraryDocumentContent.Html)?.initialStateJson)
@@ -136,19 +136,18 @@ class LibraryDocumentViewerViewModelTest {
             pdfRenderPort.pngBytes = byteArrayOf(9, 8, 7)
             itemPort.seed(sampleItem(id = "pdf-1", mimeType = "application/pdf", localUri = "file:///doc.pdf"))
             viewModel.load("pdf-1")
-            runCurrent()
+            awaitState { viewModel.uiState.value?.content is LibraryDocumentContent.Pdf }
 
             val loaded = requireNotNull(viewModel.uiState.value)
-            assertEquals(LibraryDocumentViewerKind.PDF, loaded.kind)
+            assertTrue(loaded.content is LibraryDocumentContent.Pdf)
             assertEquals(3, (loaded.content as? LibraryDocumentContent.Pdf)?.pageCount)
-            assertTrue(requireNotNull((loaded.content as? LibraryDocumentContent.Pdf)?.pdfPages?.get(0)).contentEquals(byteArrayOf(9, 8, 7)))
 
             viewModel.onPdfPageRequested(2)
             viewModel.onPdfPageRequested(2)
             runCurrent()
+            awaitState { pdfRenderPort.requests.count { it == ("file:///doc.pdf" to 2) } == 1 }
 
-            assertEquals(1, pdfRenderPort.requests.count { it == ("pdf-1" to 2) })
-            assertTrue(requireNotNull((requireNotNull(viewModel.uiState.value).content as? LibraryDocumentContent.Pdf)?.pdfPages?.get(2)).contentEquals(byteArrayOf(9, 8, 7)))
+            assertEquals(1, pdfRenderPort.requests.count { it == ("file:///doc.pdf" to 2) })
         }
 
     @Test
@@ -156,13 +155,45 @@ class LibraryDocumentViewerViewModelTest {
         runTest(testDispatcher.scheduler) {
             itemPort.seed(sampleItem(id = "doc-1", mimeType = "application/pdf", localUri = "file:///doc.pdf"))
             viewModel.load("doc-1")
-            runCurrent()
+            awaitState { viewModel.uiState.value?.content is LibraryDocumentContent.Pdf }
 
             viewModel.togglePinnedToHistory()
             runCurrent()
 
             assertTrue(requireNotNull(viewModel.uiState.value).pinnedToHistory)
             assertTrue(requireNotNull(itemPort.getItemById("doc-1")).pinnedToHistory)
+        }
+
+    @Test
+    fun `reopening the same item reloads regenerated content`() =
+        runTest(testDispatcher.scheduler) {
+            uploadPort.localFiles["file:///living.html"] = "<html>v1</html>".toByteArray()
+            itemPort.seed(sampleItem(id = "html-1", mimeType = "text/html", localUri = "file:///living.html"))
+            viewModel.load("html-1")
+            runCurrent()
+            assertEquals("<html>v1</html>", (requireNotNull(viewModel.uiState.value).content as? LibraryDocumentContent.Html)?.htmlText)
+
+            uploadPort.localFiles["file:///living.html"] = "<html>v2</html>".toByteArray()
+            viewModel.load("html-1")
+            runCurrent()
+
+            assertEquals("<html>v2</html>", (requireNotNull(viewModel.uiState.value).content as? LibraryDocumentContent.Html)?.htmlText)
+        }
+
+    @Test
+    fun `invalid bridge payload is rejected with a snackbar and no save`() =
+        runTest(testDispatcher.scheduler) {
+            uploadPort.localFiles["file:///living.html"] = "<html></html>".toByteArray()
+            itemPort.seed(sampleItem(id = "html-1", mimeType = "text/html", localUri = "file:///living.html"))
+            viewModel.load("html-1")
+            runCurrent()
+
+            viewModel.onInteractiveStateChanged("not-json")
+            advanceTimeBy(600)
+            runCurrent()
+
+            assertTrue(statePort.saveRequests.isEmpty())
+            assertEquals("Could not save document state", requireNotNull(viewModel.uiState.value).snackbarMessage)
         }
 
     @Test
@@ -180,7 +211,7 @@ class LibraryDocumentViewerViewModelTest {
             runCurrent()
 
             val state = requireNotNull(viewModel.uiState.value)
-            assertEquals(LibraryDocumentViewerKind.FALLBACK, state.kind)
+            assertTrue(state.content is LibraryDocumentContent.Fallback)
             assertEquals("Playbook", state.title)
         }
 }
@@ -201,3 +232,15 @@ private fun sampleItem(
         localUri = localUri,
         isInteractiveHtml = mimeType == "text/html",
     )
+
+/** PDF page decode runs on IO; poll the real thread while flushing the test scheduler. */
+private fun kotlinx.coroutines.test.TestScope.awaitState(condition: () -> Boolean) {
+    val deadline = System.currentTimeMillis() + 5_000L
+    while (System.currentTimeMillis() < deadline) {
+        runCurrent()
+        if (condition()) return
+        Thread.sleep(5)
+    }
+    runCurrent()
+    check(condition()) { "condition not met within timeout" }
+}
