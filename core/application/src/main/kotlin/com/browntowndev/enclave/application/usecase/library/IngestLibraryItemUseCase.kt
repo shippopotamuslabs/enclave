@@ -43,6 +43,9 @@ data class LibraryIngestRequest(
      * album passes this flag instead of relying on null.
      */
     val clearFolder: Boolean = false,
+    /** Living-document schema linkage from the CAC outbox manifest (ENC-1091). */
+    val schemaVersion: Int? = null,
+    val schemaHash: String? = null,
 )
 
 /**
@@ -58,11 +61,22 @@ class IngestLibraryItemUseCase
         private val libraryItemPort: LibraryItemPort,
         private val clock: Clock,
     ) {
-        suspend operator fun invoke(request: LibraryIngestRequest): LibraryItem? {
+        /**
+         * [sidecarPreviewBytes] is an Office `*.preview.pdf` twin paired by
+         * the caller (ENC-1091): after the port upsert stores the item, the
+         * sidecar renders its page-1 preview when the plain upsert preview
+         * produced no asset.
+         */
+        suspend operator fun invoke(
+            request: LibraryIngestRequest,
+            sidecarPreviewBytes: ByteArray? = null,
+        ): LibraryItem? {
             val existing = resolveExisting(request)
             if (isBlankDocgenDocument(request)) return existing
             val now = clock.currentTimeMillis()
-            return libraryItemPort.upsertItem(mergedItem(request, existing, now))
+            // One preview pass inside the port upsert: the sidecar twin
+            // (when paired) renders there and replaces any stale asset.
+            return libraryItemPort.upsertItem(mergedItem(request, existing, now), sidecarPreviewBytes)
         }
 
         private fun mergedItem(
@@ -100,8 +114,8 @@ class IngestLibraryItemUseCase
                 targetFormat = prefer(request.targetFormat, existing?.targetFormat),
                 extractedText = existing?.extractedText,
                 stateSchemaJson = existing?.stateSchemaJson,
-                schemaVersion = existing?.schemaVersion,
-                schemaHash = existing?.schemaHash,
+                schemaVersion = prefer(request.schemaVersion, existing?.schemaVersion),
+                schemaHash = prefer(request.schemaHash, existing?.schemaHash),
             )
 
         private fun <T> prefer(

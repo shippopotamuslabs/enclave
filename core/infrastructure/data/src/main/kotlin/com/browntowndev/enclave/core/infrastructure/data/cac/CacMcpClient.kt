@@ -38,6 +38,46 @@ internal sealed interface CacHttpCallResult {
     ) : CacHttpCallResult
 }
 
+internal sealed interface CacHttpBytesCallResult {
+    data class Success(
+        val bytes: ByteArray,
+        val contentType: String?,
+        val code: Int,
+    ) : CacHttpBytesCallResult
+
+    data class HttpError(
+        val code: Int,
+        val body: String = "",
+    ) : CacHttpBytesCallResult
+
+    data class Failure(
+        val diagnostic: CacConnectionDiagnostic,
+        val cause: IOException,
+    ) : CacHttpBytesCallResult
+}
+
+/** Binary variant of [executeCacHttp] for artifact downloads (ENC-1091). */
+internal suspend fun executeCacHttpBytes(call: Call): CacHttpBytesCallResult =
+    withContext(Dispatchers.IO) {
+        try {
+            call.execute().use { http ->
+                if (http.isSuccessful) {
+                    CacHttpBytesCallResult.Success(http.body.bytes(), http.body.contentType()?.toString(), http.code)
+                } else {
+                    val errorBody =
+                        try {
+                            http.body.string()
+                        } catch (_: IOException) {
+                            ""
+                        }
+                    CacHttpBytesCallResult.HttpError(http.code, errorBody)
+                }
+            }
+        } catch (error: IOException) {
+            CacHttpBytesCallResult.Failure(cacIoDiagnostic(error), error)
+        }
+    }
+
 /** Shared CAC HTTP execution (ENC-1024): runs [call] on IO, reads a success body, maps IOException once. */
 internal suspend fun executeCacHttp(call: Call): CacHttpCallResult =
     withContext(Dispatchers.IO) {

@@ -1,0 +1,260 @@
+package com.browntowndev.enclave.application.usecase.cac
+
+import com.browntowndev.enclave.application.usecase.library.IngestLibraryItemUseCase
+import com.browntowndev.enclave.core.testing.FakeCacArtifactPort
+import com.browntowndev.enclave.core.testing.FakeLibraryFileStorePort
+import com.browntowndev.enclave.core.testing.FakeLibraryItemPort
+import com.browntowndev.enclave.core.testing.FakeLibraryItemTitlePort
+import com.browntowndev.enclave.core.testing.FakeMessagePort
+import com.browntowndev.enclave.core.testing.TestClock
+import com.browntowndev.enclave.domain.model.cac.CacArtifactDownload
+import com.browntowndev.enclave.domain.model.cac.CacArtifactInfo
+import com.browntowndev.enclave.domain.model.cac.CacOutboxManifest
+import com.browntowndev.enclave.domain.model.cac.CacOutboxManifestItem
+import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.chat.Content
+import com.browntowndev.enclave.domain.model.chat.Message
+import com.browntowndev.enclave.domain.model.chat.MessageId
+import com.browntowndev.enclave.domain.model.chat.MessageState
+import com.browntowndev.enclave.domain.model.chat.Role
+import com.browntowndev.enclave.domain.model.library.LibrarySegment
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import java.security.MessageDigest
+
+class IngestCacSessionArtifactsUseCaseTest {
+    private val artifactPort = FakeCacArtifactPort()
+    private val itemPort = FakeLibraryItemPort()
+    private val fileStore = FakeLibraryFileStorePort()
+    private val titlePort = FakeLibraryItemTitlePort()
+    private val messagePort = FakeMessagePort()
+    private val ingest = IngestLibraryItemUseCase(itemPort, TestClock(5_000L))
+    private val useCase =
+        IngestCacSessionArtifactsUseCase(artifactPort, ingest, fileStore, titlePort, messagePort)
+
+    @Test
+    fun invoke_pdfAndHtmlLandWithProvenanceAndAck() =
+        runTest {
+            seedOriginMessage()
+            titlePort.title = "Annual Report"
+            seedBytes("art-pdf", "report.pdf", "application/pdf", "%PDF-1.7 bytes".toByteArray())
+            seedBytes("art-html", "page.html", "text/html", "<title>Landing</title>".toByteArray())
+
+            val result = useCase(SESSION, CHAT)
+
+            assertTrue(result.isFullyDrained)
+            assertEquals(setOf("art-pdf", "art-html"), artifactPort.ackedArtifactIds.toSet())
+            val items = itemPort.observeAllItems().first()
+            assertEquals(2, items.size)
+            val pdf = items.first { it.filenameOrTitle() == "Annual Report" }
+            assertEquals(LibrarySegment.DOCUMENTS, pdf.segment)
+            assertEquals(SESSION, pdf.provenance.sessionId)
+            assertEquals(ChatId(CHAT), pdf.provenance.chatId)
+            assertEquals(MessageId("msg-1"), pdf.provenance.messageId)
+            assertTrue(itemPort.upsertSidecarBytes.all { it == null })
+        }
+
+    @Test
+    fun invoke_manifestPairsSidecarAndIsNotKept() =
+        runTest {
+            artifactPort.manifestsByArtifactId["art-manifest"] =
+                CacOutboxManifest(
+                    listOf(
+                        CacOutboxManifestItem(
+                            filename = "deck.docx",
+                            replacesItemId = "deck-item",
+                            schemaVersion = 1,
+                        ),
+                    ),
+                )
+            seedBytes("art-manifest", "outbox-manifest.json", "application/json", "{}".toByteArray())
+            seedBytes("art-deck", "deck.docx", DOCX_MIME, "docx-bytes".toByteArray())
+            seedBytes("art-sidecar", "deck.docx.preview.pdf", "application/pdf", "sidecar-pdf".toByteArray())
+
+            val result = useCase(SESSION, CHAT)
+
+            assertTrue(result.isFullyDrained)
+            val items = itemPort.observeAllItems().first()
+            assertEquals(1, items.size)
+            assertEquals("deck-item", items.single().id)
+            assertEquals(1, items.single().schemaVersion)
+            assertEquals(setOf("art-deck", "art-sidecar", "art-manifest"), artifactPort.ackedArtifactIds.toSet())
+            assertTrue(itemPort.upsertSidecarBytes.any { it?.contentEquals("sidecar-pdf".toByteArray()) == true })
+        }
+
+    @Test
+    fun invoke_manifestStaysUnackedWhenAFileFails() =
+        runTest {
+            artifactPort.manifestsByArtifactId["art-manifest"] =
+                CacOutboxManifest(listOf(CacOutboxManifestItem(filename = "bad.txt", replacesItemId = "kept-item")))
+            seedBytes("art-manifest", "outbox-manifest.json", "application/json", "{}".toByteArray())
+            seedBytes("art-bad", "bad.txt", "text/plain", "bad".toByteArray())
+            artifactPort.downloadFailures["art-bad"] = IllegalStateException("daemon dropped")
+
+            val result = useCase(SESSION, CHAT)
+
+            assertEquals(listOf("art-bad"), result.failedArtifactIds)
+            assertTrue(artifactPort.ackedArtifactIds.isEmpty())
+        }
+
+    @Test
+    fun invoke_invalidManifestCountsFailedAndIsNotAcked() =
+        runTest {
+            artifactPort.manifestsByArtifactId["art-manifest"] = null
+            seedBytes("art-manifest", "outbox-manifest.json", "application/json", "{}".toByteArray())
+            seedBytes("art-ok", "ok.txt", "text/plain", "ok".toByteArray())
+
+            val result = useCase(SESSION, CHAT)
+
+            assertEquals(listOf("art-manifest"), result.failedArtifactIds)
+            assertEquals(listOf("art-ok"), artifactPort.ackedArtifactIds)
+            assertEquals(1, itemPort.observeAllItems().first().size)
+        }
+
+    @Test
+    fun invoke_orphanSidecarIsDrainedByDiscardAck() =
+        runTest {
+            seedBytes("art-sidecar", "ghost.docx.preview.pdf", "application/pdf", "twin".toByteArray())
+
+            val result = useCase(SESSION, CHAT)
+
+            assertTrue(result.isFullyDrained)
+            assertEquals(listOf("art-sidecar"), artifactPort.ackedArtifactIds)
+            assertTrue(itemPort.observeAllItems().first().isEmpty())
+        }
+
+    @Test
+    fun invoke_shaMismatchFailsWithoutStoreOrAck() =
+        runTest {
+            val bytes = "tampered".toByteArray()
+            artifactPort.seed(
+                SESSION,
+                CacArtifactInfo("art-1", "data.txt", "text/plain", bytes.size.toLong(), "0".repeat(64)),
+                CacArtifactDownload(bytes, "text/plain"),
+            )
+
+            val result = useCase(SESSION, CHAT)
+
+            assertEquals(listOf("art-1"), result.failedArtifactIds)
+            assertTrue(fileStore.storedFiles.isEmpty())
+            assertTrue(artifactPort.ackedArtifactIds.isEmpty())
+        }
+
+    @Test
+    fun invoke_ackFalseCountsFailedForRetryDedupe() =
+        runTest {
+            seedBytes("art-1", "notes.txt", "text/plain", "hello".toByteArray())
+            artifactPort.ackResults["art-1"] = false
+
+            val result = useCase(SESSION, CHAT)
+
+            assertEquals(listOf("art-1"), result.failedArtifactIds)
+            assertEquals(1, itemPort.observeAllItems().first().size)
+
+            artifactPort.ackResults["art-1"] = true
+            val retry = useCase(SESSION, CHAT)
+            assertTrue(retry.isFullyDrained)
+            assertEquals(1, itemPort.observeAllItems().first().size)
+        }
+
+    @Test
+    fun invoke_repeatPullDedupesBySessionAndHash() =
+        runTest {
+            seedBytes("art-1", "notes.txt", "text/plain", "hello".toByteArray())
+
+            useCase(SESSION, CHAT)
+            val second = useCase(SESSION, CHAT)
+
+            assertTrue(second.isFullyDrained)
+            assertEquals(1, itemPort.observeAllItems().first().size)
+        }
+
+    @Test
+    fun invoke_downloadFailureLeavesArtifactUnackedForResume() =
+        runTest {
+            seedBytes("art-ok", "ok.txt", "text/plain", "ok".toByteArray())
+            seedBytes("art-bad", "bad.txt", "text/plain", "bad".toByteArray())
+            artifactPort.downloadFailures["art-bad"] = IllegalStateException("daemon dropped")
+
+            val result = useCase(SESSION, CHAT)
+
+            assertEquals(listOf("art-bad"), result.failedArtifactIds)
+            assertEquals(listOf("art-ok"), artifactPort.ackedArtifactIds)
+            assertEquals(1, itemPort.observeAllItems().first().size)
+        }
+
+    @Test
+    fun invoke_lockedVaultStoresNothingAndAcksNothing() =
+        runTest {
+            seedBytes("art-1", "secret.txt", "text/plain", "secret".toByteArray())
+            fileStore.failure = IllegalStateException("Encryption session locked")
+
+            val result = useCase(SESSION, CHAT)
+
+            assertEquals(listOf("art-1"), result.failedArtifactIds)
+            assertTrue(artifactPort.ackedArtifactIds.isEmpty())
+            assertTrue(itemPort.observeAllItems().first().isEmpty())
+        }
+
+    @Test
+    fun invoke_imageLandsInMediaSegment() =
+        runTest {
+            seedBytes("art-img", "cat.png", "image/png", byteArrayOf(1, 2, 3))
+
+            useCase(SESSION, CHAT)
+
+            assertEquals(LibrarySegment.MEDIA, itemPort.observeAllItems().first().single().segment)
+        }
+
+    @Test
+    fun invoke_explicitOriginMessageWinsOverResolution() =
+        runTest {
+            seedOriginMessage()
+            seedBytes("art-1", "notes.txt", "text/plain", "hello".toByteArray())
+
+            useCase(SESSION, CHAT, MessageId("msg-explicit"))
+
+            assertEquals(
+                MessageId("msg-explicit"),
+                itemPort.observeAllItems().first().single().provenance.messageId,
+            )
+        }
+
+    private fun seedBytes(
+        artifactId: String,
+        filename: String,
+        mime: String,
+        bytes: ByteArray,
+    ) {
+        val sha = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        artifactPort.seed(
+            SESSION,
+            CacArtifactInfo(artifactId, filename, mime, bytes.size.toLong(), sha),
+            CacArtifactDownload(bytes, mime),
+        )
+    }
+
+    private suspend fun seedOriginMessage() {
+        messagePort.saveMessage(
+            Message(
+                id = MessageId("msg-1"),
+                chatId = ChatId(CHAT),
+                content = Content(text = "done"),
+                role = Role.ASSISTANT,
+                messageState = MessageState.COMPLETE,
+            ),
+        )
+    }
+
+    private fun com.browntowndev.enclave.domain.model.library.LibraryItem.filenameOrTitle(): String = title
+
+    private companion object {
+        const val SESSION: String = "sess-1"
+        const val CHAT: String = "chat-1"
+        const val DOCX_MIME: String =
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    }
+}

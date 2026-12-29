@@ -44,7 +44,13 @@ class FakeLibraryItemPort : LibraryItemPort {
         }
     }
 
-    override suspend fun upsertItem(item: LibraryItem): LibraryItem {
+    val upsertSidecarBytes = mutableListOf<ByteArray?>()
+
+    override suspend fun upsertItem(
+        item: LibraryItem,
+        sidecarPreviewBytes: ByteArray?,
+    ): LibraryItem {
+        upsertSidecarBytes += sidecarPreviewBytes
         failure?.let { throw it }
         val existingIndex = itemsState.value.indexOfFirst { it.id == item.id }
         itemsState.value =

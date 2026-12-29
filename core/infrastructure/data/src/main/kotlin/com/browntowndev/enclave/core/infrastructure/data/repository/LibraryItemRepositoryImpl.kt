@@ -59,7 +59,10 @@ class LibraryItemRepositoryImpl
         ): LibraryItem? =
             decryptSingleItem(libraryItemDao.findBySessionAndContentHash(sessionId, contentHash), healer, readRepairSink)
 
-        override suspend fun upsertItem(item: LibraryItem): LibraryItem {
+        override suspend fun upsertItem(
+            item: LibraryItem,
+            sidecarPreviewBytes: ByteArray?,
+        ): LibraryItem {
             val existing = libraryItemDao.getItemById(item.id)
             val now = clock.currentTimeMillis()
             val entity =
@@ -72,7 +75,7 @@ class LibraryItemRepositoryImpl
             libraryItemDao.insertItem(SensitiveEntityFieldEncryptors.encrypt(entity, healer))
             // Ingest preview (ENC-1089): produce the preview asset/excerpt once,
             // then return the reloaded row so callers see the stored preview.
-            generateLibraryPreview(entity.toDomain())
+            generateLibraryPreview(entity.toDomain(), sidecarPreviewBytes)
             syncTrigger.trigger()
             return libraryItemDao.getItemById(item.id)?.let { decryptSingleItem(it, healer, readRepairSink) }
                 ?: entity.toDomain()

@@ -37,11 +37,26 @@ class CacSessionLifecycleServiceTest {
         seedEndpointUrl(NORMALIZED_DAEMON_URL)
     }
 
+    private val artifactScheduler = com.browntowndev.enclave.core.testing.FakeCacArtifactIngestSchedulerPort()
+    private val messagePort = com.browntowndev.enclave.core.testing.FakeMessagePort()
+
     private fun newService(
         pollIntervalMs: Long = 10L,
         pollTimeoutMs: Long = 50L,
     ): CacSessionLifecycleService =
-        CacSessionLifecycleService(sessionPort, store, endpointPort, scheduler, pollIntervalMs, pollTimeoutMs) { TEST_NOW }
+        CacSessionLifecycleService(
+            sessionPort,
+            store,
+            endpointPort,
+            scheduler,
+            com.browntowndev.enclave.application.services.cac.CacSessionArtifactPull(
+                scheduler = artifactScheduler,
+                ingestArtifacts = testIngestArtifactsUseCase(messagePort),
+                messagePort = messagePort,
+            ),
+            pollIntervalMs,
+            pollTimeoutMs,
+        ) { TEST_NOW }
 
     /** Points the effective-endpoint fake at [url] (already in pinned, normalized form). */
     private fun seedEndpointUrl(url: String?) {
@@ -224,7 +239,7 @@ class CacSessionLifecycleServiceTest {
         }
 
     @Test
-    fun `completeAndStop records complete before stop`() =
+    fun `completeAndStop records complete before stop and enqueues artifact ingest`() =
         runTest {
             seedBinding()
             seedDaemonState()
@@ -232,6 +247,7 @@ class CacSessionLifecycleServiceTest {
             newService().completeAndStop("chat-1", summary = "done")
 
             assertEquals(listOf("complete:session-1", "stop:session-1"), sessionPort.calls)
+            assertEquals(listOf(Triple("session-1", "chat-1", null)), artifactScheduler.enqueued)
             assertEquals(CacSessionStatus.STOPPED, store.stored("chat-1")!!.status)
         }
 
@@ -554,3 +570,18 @@ class CacSessionLifecycleServiceTest {
         const val GATEWAY_URL = "https://us-central1-test-project.cloudfunctions.net/cacGateway"
     }
 }
+
+/** Real ingest use case over empty fakes: inline pull is a no-op list call in lifecycle tests. */
+internal fun testIngestArtifactsUseCase(messagePort: com.browntowndev.enclave.application.port.repository.MessagePort =
+    com.browntowndev.enclave.core.testing.FakeMessagePort(),
+): com.browntowndev.enclave.application.usecase.cac.IngestCacSessionArtifactsUseCase =
+    com.browntowndev.enclave.application.usecase.cac.IngestCacSessionArtifactsUseCase(
+        com.browntowndev.enclave.core.testing.FakeCacArtifactPort(),
+        com.browntowndev.enclave.application.usecase.library.IngestLibraryItemUseCase(
+            com.browntowndev.enclave.core.testing.FakeLibraryItemPort(),
+            com.browntowndev.enclave.core.testing.TestClock(0L),
+        ),
+        com.browntowndev.enclave.core.testing.FakeLibraryFileStorePort(),
+        com.browntowndev.enclave.core.testing.FakeLibraryItemTitlePort(),
+        messagePort,
+    )

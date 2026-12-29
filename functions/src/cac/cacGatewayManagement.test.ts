@@ -27,6 +27,8 @@ const ROUTES: ReadonlyArray<readonly [string, string]> = [
     ['POST', '/api/account/github/connect'], ['POST', '/api/account/github-installation/unregister'],
     ['GET', '/api/sessions/sess-1/pull-requests'], ['GET', '/api/sessions/sess-1/pull-requests/pr-9'],
     ['POST', '/api/sessions/sess-1/pull-requests/pr-9/merge'], ['GET', '/api/sessions/sess-1/working-diff'],
+    ['GET', '/api/sessions/sess-1/artifacts'],
+    ['POST', '/api/sessions/sess-1/artifacts/art-1/ack'],
 ];
 
 describe('cacGateway management routes (ENC-1102)', () => {
@@ -169,6 +171,35 @@ describe('cacGateway management routes (ENC-1102)', () => {
             const res = await runCacGateway(makeRequest('POST', '/api/environments/env-1/start', { body: {} }), deps);
             expect(res.writeHeadStatus).to.equal(202); expect(res.bodyText()).to.equal(JSON.stringify({ accepted: true }));
             expect(callEvents[0].method).to.equal('POST /api/environments/{seg}/{seg}');
+        });
+        it('artifact download passes binary headers through and sends no JSON Accept', async () => {
+            const { deps, daemonFetch } = makeCacGatewayHarness();
+            daemonFetch.push(new Response(new Uint8Array([37, 80, 68, 70]), {
+                status: 200,
+                headers: {
+                    'Content-Type': 'application/pdf',
+                    'Content-Disposition': 'attachment; filename="report.pdf"',
+                    'Content-Length': '4',
+                    'X-Content-Type-Options': 'nosniff',
+                },
+            }));
+            const res = await runCacGateway(makeRequest('GET', '/api/sessions/sess-1/artifacts/art-1'), deps);
+            expect(res.writeHeadStatus).to.equal(200);
+            expect(res.writeHeadHeaders['content-type']).to.equal('application/pdf');
+            expect(res.writeHeadHeaders['content-disposition']).to.equal('attachment; filename="report.pdf"');
+            expect(res.writeHeadHeaders['content-length']).to.equal('4');
+            expect(res.writeHeadHeaders['x-content-type-options']).to.equal('nosniff');
+            expect(res.writeHeadHeaders['cache-control']).to.equal('no-store');
+            expect(daemonFetch.calls[0].init.headers?.Accept).to.equal(undefined);
+            expect(Array.from(Buffer.from(res.bodyText(), 'latin1')).map((b) => b & 0xff)).to.deep.equal([37, 80, 68, 70]);
+        });
+        it('artifact ack passes the daemon 201 through', async () => {
+            const { deps, daemonFetch, callEvents } = makeCacGatewayHarness();
+            daemonFetch.push(jsonResponse(201, { ok: true, session_id: 'sess-1', artifact_id: 'art-1', seq: 3, type: 'session.artifact_acked' }));
+            const res = await runCacGateway(makeRequest('POST', '/api/sessions/sess-1/artifacts/art-1/ack', { body: {} }), deps);
+            expect(res.writeHeadStatus).to.equal(201);
+            expect(daemonFetch.calls[0].url.endsWith('/artifacts/art-1/ack')).to.equal(true);
+            expect(callEvents[0].method).to.equal('POST /api/sessions/{seg}/artifacts/{seg}/ack');
         });
         it('maps an upstream fetch failure to 502 upstream_error', async () => {
             const { deps, daemonFetch, callEvents } = makeCacGatewayHarness(); daemonFetch.pushError(new Error('connection refused'));
