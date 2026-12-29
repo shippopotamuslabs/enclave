@@ -29,6 +29,91 @@
     "description": "Operation-outcome failure ratios/rates, exceptional rate, volume, and Loki support lookup (correlation.id / session.id). ENC-844 import artifact; datasource UIDs are placeholders ${DS_PROMETHEUS} / ${DS_LOKI} to substitute at import. See docs/observability/grafana/README.md.",
     "editable": true,
     "elements": {
+      "otel-rejections-stat": {
+        "kind": "Panel",
+        "spec": {
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "hidden": false,
+                    "query": {
+                      "datasource": {
+                        "name": "${DS_GOOGLE_CLOUD_LOGGING}"
+                      },
+                      "group": "googlecloud-logging-datasource",
+                      "kind": "DataQuery",
+                      "spec": {
+                        "projectId": "enclave-497101",
+                        "queryText": "jsonPayload.event=\"otel_proxy_gate_rejected\""
+                      },
+                      "version": "v0"
+                    },
+                    "refId": "A"
+                  }
+                }
+              ],
+              "queryOptions": {},
+              "transformations": []
+            }
+          },
+          "description": "Count of otelProxy gate rejections (event otel_proxy_gate_rejected) in the dashboard time window, from server logs only. Any count above 0 means client telemetry was rejected at otelProxy during this window: Operation Outcomes panels below may be blind for that period. Source: server logs (otel_proxy_gate_rejected), not client telemetry. 0 is the healthy state; 1 or more reads red.",
+          "id": 1330,
+          "links": [],
+          "title": "Telemetry ingestion rejections in window (server logs)",
+          "vizConfig": {
+            "group": "stat",
+            "kind": "VizConfig",
+            "spec": {
+              "fieldConfig": {
+                "defaults": {
+                  "color": {
+                    "mode": "thresholds"
+                  },
+                  "decimals": 0,
+                  "mappings": [],
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "green",
+                        "value": null
+                      },
+                      {
+                        "color": "red",
+                        "value": 1
+                      }
+                    ]
+                  },
+                  "unit": "short"
+                },
+                "overrides": []
+              },
+              "options": {
+                "colorMode": "value",
+                "graphMode": "none",
+                "justifyMode": "auto",
+                "orientation": "auto",
+                "percentChangeColorMode": "standard",
+                "reduceOptions": {
+                  "calcs": [
+                    "count"
+                  ],
+                  "fields": "",
+                  "values": false
+                },
+                "showPercentChange": false,
+                "textMode": "auto",
+                "wideLayout": true
+              }
+            },
+            "version": "13.4.0-48246500147"
+          }
+        }
+      },
       "failures-by-op": {
         "kind": "Panel",
         "spec": {
@@ -444,7 +529,7 @@
                   "language": "plaintext",
                   "showLineNumbers": false
                 },
-                "content": "## Enclave operation outcomes\n\nSource instrument (OTLP): `enclave.operation.outcomes` counter, attrs `operation.name`, `operation.outcome`, `enclave.failure.class`, `error.type` only (`OtelTelemetryEmitter.OPERATION_OUTCOMES_INSTRUMENT`). Successes carry no failure labels.\n\n**Assumed Mimir name (VERIFY on import, see README):** `enclave_operation_outcomes_total` with labels `operation_name`, `operation_outcome`, `enclave_failure_class`, `error_type` (dots to underscores, `_total` suffix on the counter). If Explore shows the series without `_total`, find-and-replace in every panel and alert before saving.\n\n- **Expected** ratio/rate = handled failure outcomes. Regression signal: route to a Linear issue, do not page unless the ratio is extreme.\n- **Exceptional** rate (`enclave_failure_class=\"exceptional\"` only) = paging-grade signal, kept in its own panel on purpose.\n- Loki panels are support lookup by `correlation.id` (Ref code) or `session.id`; they assume OTLP log attributes arrive as Loki structured metadata with dots sanitized to underscores, and stream selector `{service_name=\"enclave\"}`. Adjust the selector if Explore shows different stream labels.\n\nThresholds shown (5% yellow / 20% red) mirror the alert defaults and are TUNABLE, not measured SLOs.",
+                "content": "## Enclave operation outcomes\n\nSource instrument (OTLP): `enclave.operation.outcomes` counter, attrs `operation.name`, `operation.outcome`, `enclave.failure.class`, `error.type` only (`OtelTelemetryEmitter.OPERATION_OUTCOMES_INSTRUMENT`). Successes carry no failure labels.\n\n**Assumed Mimir name (VERIFY on import, see README):** `enclave_operation_outcomes_total` with labels `operation_name`, `operation_outcome`, `enclave_failure_class`, `error_type` (dots to underscores, `_total` suffix on the counter). If Explore shows the series without `_total`, find-and-replace in every panel and alert before saving.\n\n- **Expected** ratio/rate = handled failure outcomes. Regression signal: route to a Linear issue, do not page unless the ratio is extreme.\n- **Exceptional** rate (`enclave_failure_class=\"exceptional\"` only) = paging-grade signal, kept in its own panel on purpose.\n- Loki panels are support lookup by `correlation.id` (Ref code) or `session.id`; they assume OTLP log attributes arrive as Loki structured metadata with dots sanitized to underscores, and stream selector `{service_name=\"enclave\"}`. Adjust the selector if Explore shows different stream labels.\n\nThresholds shown (5% yellow / 20% red) mirror the alert defaults and are TUNABLE, not measured SLOs.\n\nIf the top stat panel (Telemetry ingestion rejections in window) is above 0, client telemetry was rejected at otelProxy during this window and the panels below may be blind for that period.",
                 "mode": "markdown",
                 "renderMode": "once"
               }
@@ -1171,143 +1256,156 @@
         }
       }
     },
-    "layout": {
-      "kind": "GridLayout",
-      "spec": {
-        "items": [
-          {
-            "kind": "GridLayoutItem",
-            "spec": {
-              "element": {
-                "kind": "ElementReference",
-                "name": "panel-100"
-              },
-              "height": 4,
-              "width": 24,
-              "x": 0,
-              "y": 0
+      "layout": {
+        "kind": "GridLayout",
+        "spec": {
+          "items": [
+            {
+              "kind": "GridLayoutItem",
+              "spec": {
+                "element": {
+                  "kind": "ElementReference",
+                  "name": "otel-rejections-stat"
+                },
+                "height": 4,
+                "width": 24,
+                "x": 0,
+                "y": 0
+              }
+            },
+            {
+              "kind": "GridLayoutItem",
+              "spec": {
+                "element": {
+                  "kind": "ElementReference",
+                  "name": "panel-100"
+                },
+                "height": 4,
+                "width": 24,
+                "x": 0,
+                "y": 4
+              }
+            },
+            {
+              "kind": "GridLayoutItem",
+              "spec": {
+                "element": {
+                  "kind": "ElementReference",
+                  "name": "panel-1"
+                },
+                "height": 8,
+                "width": 24,
+                "x": 0,
+                "y": 8
+              }
+            },
+            {
+              "kind": "GridLayoutItem",
+              "spec": {
+                "element": {
+                  "kind": "ElementReference",
+                  "name": "panel-2"
+                },
+                "height": 8,
+                "width": 24,
+                "x": 0,
+                "y": 16
+              }
+            },
+            {
+              "kind": "GridLayoutItem",
+              "spec": {
+                "element": {
+                  "kind": "ElementReference",
+                  "name": "panel-3"
+                },
+                "height": 8,
+                "width": 24,
+                "x": 0,
+                "y": 24
+              }
+            },
+            {
+              "kind": "GridLayoutItem",
+              "spec": {
+                "element": {
+                  "kind": "ElementReference",
+                  "name": "panel-4"
+                },
+                "height": 8,
+                "width": 24,
+                "x": 0,
+                "y": 32
+              }
+            },
+            {
+              "kind": "GridLayoutItem",
+              "spec": {
+                "element": {
+                  "kind": "ElementReference",
+                  "name": "failures-over-time"
+                },
+                "height": 9,
+                "width": 24,
+                "x": 0,
+                "y": 40
+              }
+            },
+            {
+              "kind": "GridLayoutItem",
+              "spec": {
+                "element": {
+                  "kind": "ElementReference",
+                  "name": "failures-by-op"
+                },
+                "height": 8,
+                "width": 24,
+                "x": 0,
+                "y": 49
+              }
+            },
+            {
+              "kind": "GridLayoutItem",
+              "spec": {
+                "element": {
+                  "kind": "ElementReference",
+                  "name": "recent-failures"
+                },
+                "height": 10,
+                "width": 24,
+                "x": 0,
+                "y": 57
+              }
+            },
+            {
+              "kind": "GridLayoutItem",
+              "spec": {
+                "element": {
+                  "kind": "ElementReference",
+                  "name": "panel-5"
+                },
+                "height": 10,
+                "width": 12,
+                "x": 0,
+                "y": 67
+              }
+            },
+            {
+              "kind": "GridLayoutItem",
+              "spec": {
+                "element": {
+                  "kind": "ElementReference",
+                  "name": "panel-6"
+                },
+                "height": 10,
+                "width": 12,
+                "x": 12,
+                "y": 67
+              }
             }
-          },
-          {
-            "kind": "GridLayoutItem",
-            "spec": {
-              "element": {
-                "kind": "ElementReference",
-                "name": "panel-1"
-              },
-              "height": 8,
-              "width": 24,
-              "x": 0,
-              "y": 4
-            }
-          },
-          {
-            "kind": "GridLayoutItem",
-            "spec": {
-              "element": {
-                "kind": "ElementReference",
-                "name": "panel-2"
-              },
-              "height": 8,
-              "width": 24,
-              "x": 0,
-              "y": 12
-            }
-          },
-          {
-            "kind": "GridLayoutItem",
-            "spec": {
-              "element": {
-                "kind": "ElementReference",
-                "name": "panel-3"
-              },
-              "height": 8,
-              "width": 24,
-              "x": 0,
-              "y": 20
-            }
-          },
-          {
-            "kind": "GridLayoutItem",
-            "spec": {
-              "element": {
-                "kind": "ElementReference",
-                "name": "panel-4"
-              },
-              "height": 8,
-              "width": 24,
-              "x": 0,
-              "y": 28
-            }
-          },
-          {
-            "kind": "GridLayoutItem",
-            "spec": {
-              "element": {
-                "kind": "ElementReference",
-                "name": "failures-over-time"
-              },
-              "height": 9,
-              "width": 24,
-              "x": 0,
-              "y": 36
-            }
-          },
-          {
-            "kind": "GridLayoutItem",
-            "spec": {
-              "element": {
-                "kind": "ElementReference",
-                "name": "failures-by-op"
-              },
-              "height": 8,
-              "width": 24,
-              "x": 0,
-              "y": 45
-            }
-          },
-          {
-            "kind": "GridLayoutItem",
-            "spec": {
-              "element": {
-                "kind": "ElementReference",
-                "name": "recent-failures"
-              },
-              "height": 10,
-              "width": 24,
-              "x": 0,
-              "y": 53
-            }
-          },
-          {
-            "kind": "GridLayoutItem",
-            "spec": {
-              "element": {
-                "kind": "ElementReference",
-                "name": "panel-5"
-              },
-              "height": 10,
-              "width": 12,
-              "x": 0,
-              "y": 63
-            }
-          },
-          {
-            "kind": "GridLayoutItem",
-            "spec": {
-              "element": {
-                "kind": "ElementReference",
-                "name": "panel-6"
-              },
-              "height": 10,
-              "width": 12,
-              "x": 12,
-              "y": 63
-            }
-          }
-        ]
-      }
-    },
+          ]
+        }
+      },
     "links": [],
     "liveNow": false,
     "preferences": {
