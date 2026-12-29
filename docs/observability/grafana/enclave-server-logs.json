@@ -62,7 +62,7 @@
               "transformations": []
             }
           },
-          "description": "cacGateway calls the gate refused (HTTP 401/404 etc.), over time, split by jsonPayload.status and jsonPayload.method. Filter: jsonPayload.message=\"cac gateway: call\" AND jsonPayload.outcome=\"refused\". Validated ENC-1329: 38 refusals in 2026-12-29T11:44Z..2026-12-30T11:55Z (401 x37, 404 x1). Empty here over a window that should contain refusals means check the datasource binding/filter, not that none occurred.",
+          "description": "cacGateway calls the gate refused (HTTP 401/404 etc.), over time, split by jsonPayload.status and jsonPayload.method. Series grouping by jsonPayload.status and jsonPayload.method is configured at apply time via transformations (labelsToFields, then Group by jsonPayload.status + jsonPayload.method); the query returns raw log rows. Filter: jsonPayload.message=\"cac gateway: call\" AND jsonPayload.outcome=\"refused\". Validated ENC-1329: 38 refusals in 2026-12-29T11:44Z..2026-12-30T11:55Z (401 x37, 404 x1). Empty here over a window that should contain refusals means check the datasource binding/filter, not that none occurred.",
           "id": 132901,
           "links": [],
           "title": "cacGateway refusals over time by status and method",
@@ -223,7 +223,7 @@
                 "sortBy": [
                   {
                     "desc": true,
-                    "displayName": "Count"
+                    "displayName": "timestamp"
                   }
                 ],
                 "zebraStriping": false
@@ -264,7 +264,7 @@
               "transformations": []
             }
           },
-          "description": "HTTP calls to providedFalModelCatalog by httpRequest.status over time. Watch 429 (upstream rate limit) and 5xx. Filter: logName=\"projects/enclave-497101/logs/run.googleapis.com%2Frequests\" AND httpRequest.requestUrl:\"providedFalModelCatalog\". Validated ENC-1329: 77 calls in 2026-12-29T11:44Z..2026-12-30T11:55Z (200 x70, 429 x7 at 2026-12-30T11:39:58Z..11:40:21Z, 5xx x0). No distinct plain falModelCatalog endpoint rows exist in that window (substring search returns these same providedFalModelCatalog rows).",
+          "description": "HTTP calls to providedFalModelCatalog by httpRequest.status over time. Series grouping by httpRequest.status is configured at apply time via transformations (labelsToFields, then Group by httpRequest.status); the query returns raw log rows. Watch 429 (upstream rate limit) and 5xx. Filter: logName=\"projects/enclave-497101/logs/run.googleapis.com%2Frequests\" AND httpRequest.requestUrl:\"providedFalModelCatalog\". Validated ENC-1329: 77 calls in 2026-12-29T11:44Z..2026-12-30T11:55Z (200 x70, 429 x7 at 2026-12-30T11:39:58Z..11:40:21Z, 5xx x0). No distinct plain falModelCatalog endpoint rows exist in that window (substring search returns these same providedFalModelCatalog rows).",
           "id": 132903,
           "links": [],
           "title": "providedFalModelCatalog calls by status",
@@ -425,7 +425,7 @@
                 "sortBy": [
                   {
                     "desc": true,
-                    "displayName": "Count"
+                    "displayName": "timestamp"
                   }
                 ],
                 "zebraStriping": false

@@ -352,10 +352,17 @@ the existing panels from guesswork.
 3. Replace the `${DS_GOOGLE_CLOUD_LOGGING}` placeholder in every query
    with the Google Cloud Logging datasource (`googlecloud-logging-datasource`)
    that the existing server-logs panels already use.
-4. Save. Then re-run the validation below **inside Grafana** for the
-   same window. Confirm the over-time panels split series by
-   status/method and the tables sort newest first. Adjust only the
-   panel display settings if they do not.
+4. Save. Then configure the over-time panel grouping **in Grafana**.
+   This is required apply-time configuration, not a display tweak: the
+   Cloud Logging query returns raw log rows and has no grouping or
+   sort fields. For `panel-132901`, add transformations
+   `labelsToFields`, then **Group by** `jsonPayload.status` +
+   `jsonPayload.method`. For `panel-132903`, add `labelsToFields`,
+   then **Group by** `httpRequest.status`. Then re-run the validation
+   below **inside Grafana** for the same window. Confirm the tables
+   sort by `timestamp` descending (newest first; now preset in the
+   JSON), the cacGateway panel sums to **38**, and the Fal panel
+   shows **7** × 429.
 
 **Queries (project `enclave-497101`, plugin `googlecloud-logging-datasource`):**
 
