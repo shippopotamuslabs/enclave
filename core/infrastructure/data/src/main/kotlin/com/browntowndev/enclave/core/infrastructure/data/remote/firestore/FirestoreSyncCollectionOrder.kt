@@ -25,6 +25,7 @@ internal object FirestoreSyncCollectionOrder {
             "message_inference_telemetry",
             "vision_analysis",
             "documents",
+            "library_item_states",
             "local_model_configs",
             "api_model_configs",
             "default_models",

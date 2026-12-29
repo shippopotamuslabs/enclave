@@ -18,6 +18,7 @@ import com.browntowndev.enclave.core.infrastructure.data.FakeFirestoreSyncPlaceh
 import com.browntowndev.enclave.core.infrastructure.data.FakeLibraryFolderDao
 import com.browntowndev.enclave.core.infrastructure.data.FakeLibraryItemDao
 import com.browntowndev.enclave.core.infrastructure.data.FakeLibraryItemMutationDao
+import com.browntowndev.enclave.core.infrastructure.data.FakeLibraryItemStateDao
 import com.browntowndev.enclave.core.infrastructure.data.FakeLibraryItemStore
 import com.browntowndev.enclave.core.infrastructure.data.FakeLibraryItemSyncDao
 import com.browntowndev.enclave.core.infrastructure.data.FakeLiveVoiceProviderDao
@@ -43,6 +44,7 @@ import com.browntowndev.enclave.core.infrastructure.data.local.FirestoreSyncPlac
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryFolderDao
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemDao
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemMutationDao
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemStateDao
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemSyncDao
 import com.browntowndev.enclave.core.infrastructure.data.local.LiveVoiceProviderDao
 import com.browntowndev.enclave.core.infrastructure.data.local.LocalModelConfigurationsDao
@@ -214,6 +216,7 @@ internal fun createTestFirestoreDataSource(
         FakeLibraryItemMutationDao((libraryItemDao as? FakeLibraryItemDao)?.store ?: FakeLibraryItemStore()),
     libraryItemSyncDao: LibraryItemSyncDao =
         FakeLibraryItemSyncDao((libraryItemDao as? FakeLibraryItemDao)?.store ?: FakeLibraryItemStore()),
+    libraryItemStateDao: LibraryItemStateDao = FakeLibraryItemStateDao(),
     libraryFolderDao: LibraryFolderDao = FakeLibraryFolderDao(),
     messageFileDao: MessageFileDao = FakeMessageFileDao(),
     messageVisionAnalysisDao: MessageVisionAnalysisDao = FakeMessageVisionAnalysisDao(),
@@ -347,6 +350,7 @@ internal fun createTestFirestoreDataSource(
                     libraryItemDao = libraryItemDao,
                     libraryItemMutationDao = libraryItemMutationDao,
                     libraryItemSyncDao = libraryItemSyncDao,
+                    libraryItemStateDao = libraryItemStateDao,
                     libraryFolderDao = libraryFolderDao,
                 ),
             apiKeyManager = apiKeyManager,
@@ -477,6 +481,7 @@ internal fun testFirestoreSyncDaos(
         FakeLibraryItemMutationDao((libraryItemDao as? FakeLibraryItemDao)?.store ?: FakeLibraryItemStore()),
     libraryItemSyncDao: LibraryItemSyncDao =
         FakeLibraryItemSyncDao((libraryItemDao as? FakeLibraryItemDao)?.store ?: FakeLibraryItemStore()),
+    libraryItemStateDao: LibraryItemStateDao = FakeLibraryItemStateDao(),
     libraryFolderDao: LibraryFolderDao = FakeLibraryFolderDao(),
     messageFileDao: MessageFileDao = FakeMessageFileDao(),
     messageVisionAnalysisDao: MessageVisionAnalysisDao = FakeMessageVisionAnalysisDao(),
@@ -517,6 +522,7 @@ internal fun testFirestoreSyncDaos(
                 libraryItemDao = libraryItemDao,
                 libraryItemMutationDao = libraryItemMutationDao,
                 libraryItemSyncDao = libraryItemSyncDao,
+                libraryItemStateDao = libraryItemStateDao,
                 libraryFolderDao = libraryFolderDao,
             ),
     )

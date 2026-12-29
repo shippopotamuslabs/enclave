@@ -2,8 +2,10 @@ package com.browntowndev.enclave.core.infrastructure.data.mapper.library
 
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryFolderEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemStateEntity
 import com.browntowndev.enclave.domain.model.library.LibraryFolder
 import com.browntowndev.enclave.domain.model.library.LibraryItem
+import com.browntowndev.enclave.domain.model.library.LibraryItemState
 import com.browntowndev.enclave.domain.model.library.LibraryProvenance
 import com.browntowndev.enclave.domain.model.library.LibrarySegment
 import com.browntowndev.enclave.domain.model.library.LibrarySourceKind
@@ -112,4 +114,12 @@ fun LibraryItem.toEntity(
         pendingSync = pendingSync,
         updatedAt = updatedAt,
         deleted = deleted,
+    )
+
+/** Maps a decrypted state row to its domain record (ENC-1088). */
+internal fun LibraryItemStateEntity.toStateDomain(): LibraryItemState =
+    LibraryItemState(
+        itemId = itemId,
+        stateJson = stateJson.orEmpty(),
+        updatedAtMillis = updatedAt,
     )

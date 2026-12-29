@@ -6,6 +6,7 @@ import com.browntowndev.enclave.core.infrastructure.data.local.ChatEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatSummaryEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryFolderEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemStateEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.LiveVoiceProviderEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.LocalModelConfigurationEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.MediaProviderEntity
@@ -29,6 +30,7 @@ object SensitiveEntityFieldEncryptors {
     private val part4Delegate = SensitiveEntityFieldEncryptorsDelegate4()
     private val part5Delegate = SensitiveEntityFieldEncryptorsDelegate5()
     private val part6Delegate = SensitiveEntityFieldEncryptorsDelegate6()
+    private val part7Delegate = SensitiveEntityFieldEncryptorsDelegate7()
 
     fun encrypt(
         entity: ChatEntity,
@@ -249,4 +251,15 @@ object SensitiveEntityFieldEncryptors {
         healer: SensitivePersistenceSelfHealer,
         readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
     ): MessageCommittedInferencePromptEntity = part6Delegate.decrypt(entity, healer, readRepairs)
+
+    fun encrypt(
+        entity: LibraryItemStateEntity,
+        healer: SensitivePersistenceSelfHealer,
+    ): LibraryItemStateEntity = part7Delegate.encrypt(entity, healer)
+
+    fun decrypt(
+        entity: LibraryItemStateEntity,
+        healer: SensitivePersistenceSelfHealer,
+        readRepairs: MutableList<SensitiveRoomReadRepair>? = null,
+    ): LibraryItemStateEntity = part7Delegate.decrypt(entity, healer, readRepairs)
 }

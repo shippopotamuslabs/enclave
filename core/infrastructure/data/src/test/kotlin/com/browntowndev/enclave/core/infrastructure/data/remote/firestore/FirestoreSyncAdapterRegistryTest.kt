@@ -18,8 +18,9 @@ class FirestoreSyncAdapterRegistryTest {
         val ctx = createMinimalContext()
         val registry = FirestoreSyncAdapterRegistry(ctx)
 
-        // 23 = production handlers after `LiveVoiceProviderSyncHandler` is registered.
-        assertEquals(23, registry.adapters.size)
+        // 24 = production handlers after `LibraryItemStateSyncHandler` is registered.
+        assertEquals(24, registry.adapters.size)
+        assertTrue(registry.adapters.any { it.collectionPath == "library_item_states" })
         assertTrue(registry.adapters.any { it.collectionPath == "live_voice_providers" })
         assertTrue(registry.adapters.any { it.collectionPath == "memories" })
         assertTrue(registry.adapters.any { it.collectionPath == "api_keys" })

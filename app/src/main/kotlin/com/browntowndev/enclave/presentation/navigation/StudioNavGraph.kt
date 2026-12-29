@@ -14,6 +14,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import androidx.navigation.navDeepLink
 import com.browntowndev.enclave.feature.studio.LibraryDetailScreen
+import com.browntowndev.enclave.feature.studio.LibraryDocumentViewerViewModel
 import com.browntowndev.enclave.feature.studio.LibraryRoute
 import com.browntowndev.enclave.feature.studio.LibraryViewModel
 import com.browntowndev.enclave.feature.studio.MultimodalViewModel
@@ -226,8 +227,11 @@ private fun LibraryDetailRoute(
         }
     val libraryViewModel = hiltViewModel<LibraryViewModel>(libraryBackStackEntry)
     val libraryUiState by libraryViewModel.uiState.collectAsStateWithLifecycle()
+    val documentViewerViewModel = hiltViewModel<LibraryDocumentViewerViewModel>(libraryBackStackEntry)
+    val documentViewerState by documentViewerViewModel.uiState.collectAsStateWithLifecycle()
     LaunchedEffect(assetId) {
         libraryViewModel.loadDetailPreview(assetId)
+        documentViewerViewModel.load(assetId)
     }
 
     FullscreenMediaSaveRoute(
@@ -239,6 +243,18 @@ private fun LibraryDetailRoute(
             albums = libraryUiState.albums,
             hasImageToVideoModel = libraryUiState.hasImageToVideoModel,
             documentPreview = libraryUiState.detailPreview,
+            documentViewer = documentViewerState,
+            onOpenInLibrary = {
+                navController.navigate(Routes.LIBRARY) {
+                    popUpTo(Routes.LIBRARY) { inclusive = false }
+                    launchSingleTop = true
+                }
+            },
+            onShareDocument = documentViewerViewModel::shareDocument,
+            onTogglePinnedToHistory = documentViewerViewModel::togglePinnedToHistory,
+            onDocumentStateChanged = documentViewerViewModel::onInteractiveStateChanged,
+            onDocumentPdfPageRequested = documentViewerViewModel::onPdfPageRequested,
+            onConsumeDocumentSnackbar = documentViewerViewModel::consumeSnackbar,
             onNavigateBack = actions.onNavigateBack,
             onShareMedia = libraryViewModel::shareSingleMedia,
             onSendToStudio = actions.onSendToStudioFromLibrary,

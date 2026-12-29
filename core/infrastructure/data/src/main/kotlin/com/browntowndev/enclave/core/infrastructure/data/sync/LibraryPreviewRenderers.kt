@@ -85,14 +85,26 @@ internal fun videoFramePreviewPng(
 internal fun pdfPagePreviewPng(
     cacheDir: File,
     bytes: ByteArray,
-): ByteArray? {
+): ByteArray? = renderPdfPage(cacheDir, bytes, pageIndex = 0, maxDimensionPx = PREVIEW_MAX_DIMENSION_PX)?.pngBytes
+
+internal data class RenderedPdfPage(
+    val pngBytes: ByteArray,
+    val pageCount: Int,
+)
+
+internal fun renderPdfPage(
+    cacheDir: File,
+    bytes: ByteArray,
+    pageIndex: Int,
+    maxDimensionPx: Int,
+): RenderedPdfPage? {
     val stagingFile = writePreviewStagingFile(cacheDir, "pdf", bytes)
     var parcelFile: ParcelFileDescriptor? = null
     return try {
         parcelFile = ParcelFileDescriptor.open(stagingFile, ParcelFileDescriptor.MODE_READ_ONLY)
         val renderer = PdfRenderer(parcelFile)
         try {
-            renderFirstPdfPage(renderer)
+            renderPdfPage(renderer, pageIndex, maxDimensionPx)
         } finally {
             renderer.close()
         }
@@ -102,13 +114,17 @@ internal fun pdfPagePreviewPng(
     }
 }
 
-private fun renderFirstPdfPage(renderer: PdfRenderer): ByteArray? {
-    if (renderer.pageCount < 1) return null
-    return renderer.openPage(0).use { page ->
+private fun renderPdfPage(
+    renderer: PdfRenderer,
+    pageIndex: Int,
+    maxDimensionPx: Int,
+): RenderedPdfPage? {
+    if (pageIndex !in 0 until renderer.pageCount) return null
+    return renderer.openPage(pageIndex).use { page ->
         val scale =
             minOf(
-                PREVIEW_MAX_DIMENSION_PX.toFloat() / page.width.coerceAtLeast(1).toFloat(),
-                PREVIEW_MAX_DIMENSION_PX.toFloat() / page.height.coerceAtLeast(1).toFloat(),
+                maxDimensionPx.toFloat() / page.width.coerceAtLeast(1).toFloat(),
+                maxDimensionPx.toFloat() / page.height.coerceAtLeast(1).toFloat(),
                 1f,
             )
         val pageBitmap =
@@ -119,7 +135,7 @@ private fun renderFirstPdfPage(renderer: PdfRenderer): ByteArray? {
             )
         val matrix = Matrix().apply { setScale(scale, scale) }
         page.render(pageBitmap, null, matrix, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-        bitmapToPng(pageBitmap)
+        bitmapToPng(pageBitmap)?.let { pngBytes -> RenderedPdfPage(pngBytes = pngBytes, pageCount = renderer.pageCount) }
     }
 }
 

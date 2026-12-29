@@ -25,6 +25,7 @@ import com.browntowndev.enclave.core.infrastructure.data.local.FirestoreSyncPlac
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryFolderDao
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemDao
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemMutationDao
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemStateDao
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemSyncDao
 import com.browntowndev.enclave.core.infrastructure.data.local.LiveVoiceProviderDao
 import com.browntowndev.enclave.core.infrastructure.data.local.LocalModelConfigurationsDao
@@ -554,6 +555,8 @@ internal class FakeEnclaveDatabase : EnclaveDatabase() {
     override fun libraryItemMutationDao(): LibraryItemMutationDao = recordingDao<LibraryItemMutationDao>().dao
 
     override fun libraryItemSyncDao(): LibraryItemSyncDao = recordingDao<LibraryItemSyncDao>().dao
+
+    override fun libraryItemStateDao(): LibraryItemStateDao = recordingDao<LibraryItemStateDao>().dao
 
     override fun artifactBlockEmbeddingDao(): ArtifactBlockEmbeddingDao = recordingDao<ArtifactBlockEmbeddingDao>().dao
 

@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
 import com.browntowndev.enclave.application.port.repository.LibraryItemPort
+import com.browntowndev.enclave.application.port.repository.LibraryItemStatePort
 import com.browntowndev.enclave.application.usecase.library.GenerateLibraryPreviewUseCase
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemDao
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
@@ -24,7 +25,7 @@ import javax.inject.Singleton
 
 @Singleton
 class LibraryItemRepositoryImpl
-    // ENC-943 (LongParameterList, 7 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-943 (LongParameterList, 8 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
     @Suppress("LongParameterList")
     @Inject
     constructor(
@@ -35,6 +36,7 @@ class LibraryItemRepositoryImpl
         private val syncTrigger: CloudSyncTrigger,
         private val clock: Clock,
         private val generateLibraryPreview: GenerateLibraryPreviewUseCase,
+        private val libraryItemStatePort: LibraryItemStatePort,
     ) : LibraryItemPort {
         override fun observeItems(segment: LibrarySegment): Flow<List<LibraryItem>> =
             libraryItemDao.observeItems(segment.name).mapDecrypting(healer, readRepairSink)
@@ -113,6 +115,8 @@ class LibraryItemRepositoryImpl
         override suspend fun deleteItems(itemIds: List<String>) {
             if (itemIds.isEmpty()) return
             libraryItemMutationDao.softDeleteByIds(itemIds, clock.currentTimeMillis())
+            // Living-document state dies with its item (ENC-1088).
+            libraryItemStatePort.deleteStatesForItems(itemIds)
             syncTrigger.trigger()
         }
     }
