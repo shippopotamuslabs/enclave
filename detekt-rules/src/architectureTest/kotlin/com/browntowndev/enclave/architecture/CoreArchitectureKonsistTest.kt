@@ -9,14 +9,14 @@ import org.junit.jupiter.api.Test
 /**
  * Cross-module real-AST core checks for Enclave (ENC-784 slice 1).
  *
- * The `:core:domain` and application-class (`:core:application` plus
- * `:core:telemetry-gate`, ENC-1173) production sources are loaded
- * once with Konsist and every check below runs over that scope:
+ * The `:core:domain` and application-class (`:core:application`)
+ * production sources are loaded once with Konsist and every check below
+ * runs over that scope:
  * 1. Outbound port interfaces end with `*Port`.
  * 2. Single-operation `@Inject` use cases end with `*UseCase`.
  * 3. `:core:domain` stays free of `javax.inject` and `java.io.File`.
- * 4. Application-class modules (`:core:application` plus
- *    `:core:telemetry-gate`) stay free of `java.io.File` and `javax.crypto`.
+ * 4. Application-class module (`:core:application`) stays free of
+ *    `java.io.File` and `javax.crypto`.
  *
  * Scope definitions are deliberate and census-backed (pre-change counts):
  * - Ports: top-level non-sealed interfaces under `application/port/`
@@ -50,9 +50,6 @@ class CoreArchitectureKonsistTest {
     private val domainScope: KoScope by lazy {
         ArchitectureTestSupport.loadScope("core/domain/src/main/kotlin")
     }
-    // ENC-1173: the application-like scope covers both application-class
-    // modules' main sources (see ArchitectureTestSupport.APPLICATION_CLASS_MODULES).
-    // The port/usecase slices below still key on the unchanged package paths.
     private val applicationScope: KoScope by lazy {
         ArchitectureTestSupport.loadModuleScopes(
             ArchitectureTestSupport.APPLICATION_CLASS_MODULES,
@@ -84,20 +81,8 @@ class CoreArchitectureKonsistTest {
             "Expected ChatPort.kt in application-class scope",
         )
         assertTrue(
-            applicationScope.files.any { file -> file.path.endsWith("TelemetryEventPort.kt") },
-            "Expected TelemetryEventPort.kt in application-class scope",
-        )
-        assertTrue(
-            applicationScope.files.any { file -> file.path.endsWith("EmitOperationOutcomeUseCase.kt") },
-            "Expected EmitOperationOutcomeUseCase.kt in application-class scope",
-        )
-        assertTrue(
-            portScope.files.any { file -> file.path.endsWith("TelemetryEventPort.kt") },
-            "Expected TelemetryEventPort.kt in application-class port slice",
-        )
-        assertTrue(
-            useCaseScope.files.any { file -> file.path.endsWith("EmitOperationOutcomeUseCase.kt") },
-            "Expected EmitOperationOutcomeUseCase.kt in application-class usecase slice",
+            applicationScope.files.any { file -> file.path.endsWith("Telemetry.kt") },
+            "Expected Telemetry.kt in application-class scope",
         )
     }
 
@@ -191,22 +176,22 @@ class CoreArchitectureKonsistTest {
     }
 
     @Test
-    fun `application-class modules contain no java io File outside parked domain probing`() {
+    fun `application-class module contains no java io File outside parked domain probing`() {
         val violations = forbiddenViolations(applicationScope, EXEMPT_APPLICATION_FILE_PATHS, ForbiddenKind.FILE)
         assertTrue(
             violations.isEmpty(),
-            "Application-class modules (${ArchitectureTestSupport.APPLICATION_CLASS_MODULE_LABEL}) " +
+            "Application-class module (${ArchitectureTestSupport.APPLICATION_CLASS_MODULE_LABEL}) " +
                 "must not use `java.io.File` outside the parked exemptions:\n" +
                 violations.joinToString("\n"),
         )
     }
 
     @Test
-    fun `application-class modules contain no javax crypto`() {
+    fun `application-class module contains no javax crypto`() {
         val violations = forbiddenViolations(applicationScope, EXEMPT_APPLICATION_CRYPTO_PATHS, ForbiddenKind.CRYPTO)
         assertTrue(
             violations.isEmpty(),
-            "Application-class modules (${ArchitectureTestSupport.APPLICATION_CLASS_MODULE_LABEL}) " +
+            "Application-class module (${ArchitectureTestSupport.APPLICATION_CLASS_MODULE_LABEL}) " +
                 "must not use `javax.crypto` outside the biometric cipher boundary:\n" +
                 violations.joinToString("\n"),
         )

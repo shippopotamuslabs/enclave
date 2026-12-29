@@ -9,11 +9,9 @@ val architectureTest = sourceSets.create("architectureTest") {
     kotlin.srcDir("src/architectureTest/kotlin")
 }
 
-// ENC-1173: architecture tests read the single-source application-class
-// module list from main (EnclavePathFilters.APPLICATION_CLASS_MODULE_DIRS).
 // Associate the architectureTest compilation with main as a friend so it
-// can see main's internal declarations (as the test compilation already
-// does by default), instead of widening visibility or hand-building
+// can read internal declarations (EnclavePathFilters, TelemetryPolicyAllowlists,
+// TelemetryConsolidationDetector) without widening visibility or hand-building
 // classpaths.
 val kotlinJvm = the<org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension>()
 kotlinJvm.target.compilations
@@ -74,7 +72,7 @@ tasks.register<Test>("architectureTest") {
                 "core/infrastructure/inference/src/test/**/*.kt",
                 "core/infrastructure/inference/src/test/**/*.java",
                 "core/infrastructure/inference/build.gradle.kts",
-                // ENC-1173 slice 3: TelemetryGateKonsistTest also censuses
+                // ENC-1283: TelemetryConsolidationKonsistTest also censuses
                 // this shipped module's main sources.
                 "local-image-gen-android/src/main/**/*.kt",
                 "local-image-gen-android/src/main/**/*.java",

@@ -12,9 +12,8 @@ import org.jetbrains.kotlin.psi.KtDotQualifiedExpression
 import org.jetbrains.kotlin.psi.KtElement
 
 /**
- * Enforces deterministic time in the core layers (ENC-776): `:core:domain`,
- * `:core:application`, and `:core:telemetry-gate` (ENC-1173) must not read
- * the system clock directly.
+ * Enforces deterministic time in the core layers (ENC-776): `:core:domain`
+ * and `:core:application` must not read the system clock directly.
  * `System.currentTimeMillis()`, `Instant.now()`, and `LocalDateTime.now()`
  * make logic untestable and non-replayable; inject the domain
  * `Clock` abstraction (`com.browntowndev.enclave.domain.util.Clock`,

@@ -61,7 +61,6 @@ include(":local-image-gen-android")
 // infrastructure/ implements application ports and is wired in :app.
 include(":core:domain")
 include(":core:crash-boundary")
-include(":core:telemetry-gate")
 include(":core:application")
 include(":core:infrastructure:data")
 include(":core:infrastructure:inference")

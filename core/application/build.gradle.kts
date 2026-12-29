@@ -37,10 +37,6 @@ tasks.withType<Test>().configureEach {
 
 dependencies {
     implementation(project(":core:domain"))
-    // api: TelemetryEventPort and EmitOperationOutcomeUseCase moved to the
-    // gate module (ENC-1173 slice 1) but were part of this module's public
-    // API; re-export so consumers naming them compile unchanged.
-    api(project(":core:telemetry-gate"))
     testImplementation(project(":core:infrastructure:logging"))
     implementation("org.jetbrains.kotlin:kotlin-stdlib")
     implementation(libs.kotlinx.serialization.json)

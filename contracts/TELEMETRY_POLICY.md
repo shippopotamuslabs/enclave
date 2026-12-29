@@ -12,7 +12,7 @@ adopted controls as binding local rules. Enforce with
 | System | Contents | Destination |
 |---|---|---|
 | Turn telemetry (`message_inference_telemetry`) | Per-message provider/model/token/cost accounting for in-app usage views | Local Room, synced to Firestore. Not OTLP. |
-| Operational telemetry (`telemetry_events` outbox) | Outcome/metric events via `TelemetryEventPort` (future unified `Telemetry` facade), outer layers only | OTLP logs/metrics → Grafana Cloud via `otelProxy` |
+| Operational telemetry (`telemetry_events` outbox) | Outcome/metric events via the unified `Telemetry` facade, outer layers only | OTLP logs/metrics → Grafana Cloud via `otelProxy` |
 
 Operational event kinds implement the closed `sealed interface TelemetryEvent`
 (ENC-1283): `InferenceOutcome` and `ToolOutcome` (logs), `OperationOutcome`
@@ -108,7 +108,7 @@ instrument is built and the router emits no counter.
 (ENC-840) is the sanctioned bare counter for exceptional-rate alerting;
 callers' outcome emission owns it, never the router.
 
-## Telemetry router (ENC-281, transitioning in ENC-1286–1289)
+## Telemetry router (ENC-281; consolidated in ENC-1286–1289)
 
 `CrashBoundaryImpl` (`:app` `app/telemetry/`) is the sole Crashlytics SDK
 touchpoint for unexpected failures and consent toggling, and
@@ -123,7 +123,7 @@ sources outside the allowlist and the bootstrap file; test sources are skipped.
 | Facade | Legal emit |
 |---|---|
 | `LoggingPort` | Operational local log only (`debug`/`info`/`warning`/`error` never leave Logcat) |
-| `Telemetry` / `TelemetryEventPort` | Outcome emission to the outbox (`InferenceOutcome`, `ToolOutcome`, `OperationOutcome`, `ProviderMetric`) — no exception write path |
+| `Telemetry` | Outcome emission to the outbox (`InferenceOutcome`, `ToolOutcome`, `OperationOutcome`, `ProviderMetric`) — no exception write path |
 | `CrashBoundary` | Approved outer boundaries only (`:core:crash-boundary` -> `CrashBoundaryImpl` in `:app`): unexpected failure recording in Crashlytics |
 | `CrashCollectionConsentPort` | Runtime Crashlytics collection consent toggle (deletes unsent queued reports when disabled) |
 

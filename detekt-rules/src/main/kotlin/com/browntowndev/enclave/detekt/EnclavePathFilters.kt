@@ -72,27 +72,21 @@ internal object EnclavePathFilters {
     fun isDomainMain(path: String): Boolean = path.contains("/core/domain/src/main/", ignoreCase = true)
 
     /**
-     * Application-class module directories (ENC-1173): `:core:application`
-     * plus `:core:telemetry-gate`, which holds application-class code
-     * (TelemetryEventPort, EmitOperationOutcomeUseCase; packages unchanged),
-     * so the inner-layer bans must cover it by path like `:core:application`.
-     * This is the single source for the application-class module list;
+     * Application-class module directories: `:core:application`.
+     * Single source for the application-class module list;
      * [isApplicationClassMain] derives from it and the architecture tests
      * point their module list at this same object.
      */
-    val APPLICATION_CLASS_MODULE_DIRS: List<String> = listOf("core/application", "core/telemetry-gate")
+    val APPLICATION_CLASS_MODULE_DIRS: List<String> = listOf("core/application")
 
     /**
-     * Application-class main sources: `:core:application` plus
-     * `:core:telemetry-gate` (ENC-1173). The single definition of the
-     * application-class path set; rules that gate on application or
-     * gate paths call this instead of hand-writing the union.
+     * Application-class main sources (`:core:application`). The single
+     * definition of the application-class path set.
      */
     fun isApplicationClassMain(path: String): Boolean =
         APPLICATION_CLASS_MODULE_DIRS.any { dir -> path.contains("/$dir/src/main/", ignoreCase = true) }
 
-    // ENC-781: logging is forbidden in both inner layers (domain + application).
-    // ENC-1173: the gate is application-class code, so it gates here too.
+    // Logging is forbidden in both inner layers (domain + application).
     fun isDomainOrApplicationMain(path: String): Boolean =
         isDomainMain(path) || isApplicationClassMain(path)
 

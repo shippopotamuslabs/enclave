@@ -7,13 +7,11 @@ import org.junit.jupiter.api.Test
 
 /**
  * Port-to-Fake ratchet (ENC-904 slice 3): every outbound port in
- * the application-class modules (`:core:application` plus
- * `:core:telemetry-gate`) must have a matching fake in
- * `:core:support:testing`.
+ * the application-class module (`:core:application`) must have a
+ * matching fake in `:core:support:testing`.
  *
  * Definitions (census-backed at introduction: 147 ports, 115 faked):
- * - Port: a top-level, non-sealed interface in the application-class
- *   modules (`:core:application` plus `:core:telemetry-gate`)
+ * - Port: a top-level, non-sealed interface in `:core:application`
  *   `src/main` whose simple name ends with `Port` — the shared
  *   `ArchitectureTestSupport.isOutboundPort` definition
  *   `CoreArchitectureKonsistTest` also consumes for its
@@ -47,9 +45,6 @@ import org.junit.jupiter.api.Test
  * as fakes land — never add to it without a ticket.
  */
 class PortToFakeKonsistTest {
-    // ENC-1173: TelemetryEventPort moved to :core:telemetry-gate, so the
-    // port census covers both application-class modules (see
-    // ArchitectureTestSupport.APPLICATION_CLASS_MODULES).
     private val applicationScope: KoScope by lazy {
         ArchitectureTestSupport.loadModuleScopes(
             ArchitectureTestSupport.APPLICATION_CLASS_MODULES,
@@ -73,15 +68,6 @@ class PortToFakeKonsistTest {
         assertTrue(
             ports.any { iface -> iface.name == "ChatPort" },
             "Expected ChatPort among outbound ports",
-        )
-        assertTrue(
-            ports.any { iface ->
-                ArchitectureTestSupport.fqNameOf(iface) ==
-                    "com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort"
-            },
-            "Expected TelemetryEventPort among outbound ports " +
-                "(application-class census must include " +
-                "${ArchitectureTestSupport.APPLICATION_CLASS_MODULE_LABEL})",
         )
         val portFqs = ports.map { iface -> ArchitectureTestSupport.fqNameOf(iface) }.toSet()
 
