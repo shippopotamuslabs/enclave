@@ -416,10 +416,12 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
             val dao = FakeTelemetryEventDao()
             val repository =
                 TelemetryEventRepositoryImpl(
-                    dao,
-                    FakeLoggingPort(),
-                    FakeAutomaticErrorTrackingGate(enabled = true),
-                    FakeTelemetryCorrelationProvider(),
+                    TelemetryImpl(
+                        dao,
+                        FakeLoggingPort(),
+                        FakeAutomaticErrorTrackingGate(enabled = true),
+                        FakeTelemetryCorrelationProvider(),
+                    ),
                 )
             repository.emitInferenceOutcome(sampleInferenceOutcome())
             assertEquals(1, dao.insertedEvents.size)
@@ -432,10 +434,12 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
             val dao = FakeTelemetryEventDao()
             val repository =
                 TelemetryEventRepositoryImpl(
-                    dao,
-                    FakeLoggingPort(),
-                    FakeAutomaticErrorTrackingGate(enabled = true),
-                    FakeTelemetryCorrelationProvider(),
+                    TelemetryImpl(
+                        dao,
+                        FakeLoggingPort(),
+                        FakeAutomaticErrorTrackingGate(enabled = true),
+                        FakeTelemetryCorrelationProvider(),
+                    ),
                 )
             repository.emitToolOutcome(sampleToolOutcome())
             assertEquals(1, dao.insertedEvents.size)
@@ -466,10 +470,12 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
             dao.countResult = 50_001
             val repository =
                 TelemetryEventRepositoryImpl(
-                    dao,
-                    FakeLoggingPort(),
-                    FakeAutomaticErrorTrackingGate(enabled = true),
-                    FakeTelemetryCorrelationProvider(),
+                    TelemetryImpl(
+                        dao,
+                        FakeLoggingPort(),
+                        FakeAutomaticErrorTrackingGate(enabled = true),
+                        FakeTelemetryCorrelationProvider(),
+                    ),
                 )
             repository.emitInferenceOutcome(sampleInferenceOutcome())
             assertEquals(listOf(1000), dao.evictOldestCalls)
@@ -482,10 +488,12 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
             dao.insertFailure = RuntimeException("Disk full")
             val repository =
                 TelemetryEventRepositoryImpl(
-                    dao,
-                    FakeLoggingPort(),
-                    FakeAutomaticErrorTrackingGate(enabled = true),
-                    FakeTelemetryCorrelationProvider(),
+                    TelemetryImpl(
+                        dao,
+                        FakeLoggingPort(),
+                        FakeAutomaticErrorTrackingGate(enabled = true),
+                        FakeTelemetryCorrelationProvider(),
+                    ),
                 )
             assertDoesNotThrow {
                 repository.emitInferenceOutcome(sampleInferenceOutcome())
@@ -986,10 +994,12 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
             val dao = FakeTelemetryEventDao()
             val repository =
                 TelemetryEventRepositoryImpl(
-                    dao,
-                    FakeLoggingPort(),
-                    FakeAutomaticErrorTrackingGate(enabled = true),
-                    FakeTelemetryCorrelationProvider(),
+                    TelemetryImpl(
+                        dao,
+                        FakeLoggingPort(),
+                        FakeAutomaticErrorTrackingGate(enabled = true),
+                        FakeTelemetryCorrelationProvider(),
+                    ),
                 )
             repository.emitProviderMetric(sampleProviderMetric())
             assertEquals(1, dao.insertedEvents.size)
@@ -1005,10 +1015,12 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
             val dao = FakeTelemetryEventDao()
             val repository =
                 TelemetryEventRepositoryImpl(
-                    dao,
-                    FakeLoggingPort(),
-                    FakeAutomaticErrorTrackingGate(enabled = true),
-                    FakeTelemetryCorrelationProvider(),
+                    TelemetryImpl(
+                        dao,
+                        FakeLoggingPort(),
+                        FakeAutomaticErrorTrackingGate(enabled = true),
+                        FakeTelemetryCorrelationProvider(),
+                    ),
                 )
             val metricOutcome =
                 ProviderMetric(
@@ -1095,10 +1107,12 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
 
     private fun telemetryEventRepository(): TelemetryEventRepositoryImpl =
         TelemetryEventRepositoryImpl(
-            dao = FakeTelemetryEventDao(),
-            loggingPort = FakeLoggingPort(),
-            errorTrackingGate = FakeAutomaticErrorTrackingGate(enabled = true),
-            correlationProvider = FakeTelemetryCorrelationProvider(),
+            TelemetryImpl(
+                dao = FakeTelemetryEventDao(),
+                loggingPort = FakeLoggingPort(),
+                errorTrackingGate = FakeAutomaticErrorTrackingGate(enabled = true),
+                correlationProvider = FakeTelemetryCorrelationProvider(),
+            ),
         )
 
     private fun pendingEntity(
@@ -1392,11 +1406,13 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                 )
             val repository =
                 TelemetryEventRepositoryImpl(
-                    dao = dao,
-                    loggingPort = FakeLoggingPort(),
-                    errorTrackingGate = FakeAutomaticErrorTrackingGate(enabled = true),
-                    correlationProvider = FakeTelemetryCorrelationProvider(),
-                    telemetryUploadScheduler = scheduler,
+                    TelemetryImpl(
+                        dao = dao,
+                        loggingPort = FakeLoggingPort(),
+                        errorTrackingGate = FakeAutomaticErrorTrackingGate(enabled = true),
+                        correlationProvider = FakeTelemetryCorrelationProvider(),
+                        telemetryUploadScheduler = scheduler,
+                    ),
                 )
             repository.emitInferenceOutcome(sampleInferenceOutcome())
             // triggerImmediateUpload() on a configured scheduler enqueues exactly
@@ -1482,7 +1498,10 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                     entitlementPort = FakeEntitlementPort(EntitlementState.Entitled()),
                     errorTrackingGate = gate,
                 )
-            val repository = TelemetryEventRepositoryImpl(dao, FakeLoggingPort(), gate, FakeTelemetryCorrelationProvider(), scheduler)
+            val repository =
+                TelemetryEventRepositoryImpl(
+                    TelemetryImpl(dao, FakeLoggingPort(), gate, FakeTelemetryCorrelationProvider(), scheduler),
+                )
 
             repository.emitInferenceOutcome(sampleInferenceOutcome())
             repository.emitToolOutcome(sampleToolOutcome())

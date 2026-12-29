@@ -5,6 +5,7 @@ import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
 import com.browntowndev.enclave.domain.model.telemetry.ToolOutcome
 import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGatePort
+import com.browntowndev.enclave.application.port.telemetry.CrashCollectionConsentPort
 import com.browntowndev.enclave.application.port.telemetry.ExceptionalFailurePort
 import com.browntowndev.enclave.application.port.telemetry.OperationOutcomePass
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationContext
@@ -186,5 +187,14 @@ class FakeCrashBoundary : CrashBoundary {
 
     override fun recordUnexpected(failure: UnexpectedFailure) {
         recordedFailures += failure
+    }
+}
+
+/** Recording [CrashCollectionConsentPort] fake (ENC-1286). */
+class FakeCrashCollectionConsentPort : CrashCollectionConsentPort {
+    val enabledCalls = mutableListOf<Boolean>()
+
+    override fun setCrashCollectionEnabled(enabled: Boolean) {
+        enabledCalls += enabled
     }
 }

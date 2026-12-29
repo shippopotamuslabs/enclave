@@ -203,6 +203,7 @@ dependencies {
     implementation(libs.whisper.android)
     implementation(project(":core:domain"))
     implementation(project(":core:application"))
+    implementation(project(":core:crash-boundary"))
     implementation(project(":core:infrastructure:data"))
     implementation(project(":core:infrastructure:agent"))
     implementation(project(":core:presentation:ui"))

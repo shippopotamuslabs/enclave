@@ -4,8 +4,10 @@ import android.app.NotificationManager
 import android.content.Context
 import com.browntowndev.enclave.BuildConfig
 import com.browntowndev.enclave.R
+import com.browntowndev.enclave.app.telemetry.CrashBoundaryImpl
 import com.browntowndev.enclave.app.telemetry.TelemetryCorrelationProviderImpl
 import com.browntowndev.enclave.app.telemetry.TelemetryLoggingAdapter
+import com.browntowndev.enclave.core.crashboundary.CrashBoundary
 import com.browntowndev.enclave.core.infrastructure.data.FirebaseAvailability
 import com.browntowndev.enclave.core.infrastructure.data.repository.TelemetryEventRepositoryImpl
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetryRouter
@@ -13,6 +15,7 @@ import com.browntowndev.enclave.core.infrastructure.data.sync.TelemetryUploadCon
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryClientBuild
 import com.browntowndev.enclave.core.logging.LocalLoggingPort
 import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.application.port.telemetry.CrashCollectionConsentPort
 import com.browntowndev.enclave.application.port.telemetry.ExceptionalFailurePort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProviderPort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
@@ -75,4 +78,12 @@ abstract class AppBindingModule {
     @Binds
     @Singleton
     abstract fun bindExceptionalFailurePort(impl: TelemetryRouter): ExceptionalFailurePort
+
+    @Binds
+    @Singleton
+    abstract fun bindCrashBoundary(impl: CrashBoundaryImpl): CrashBoundary
+
+    @Binds
+    @Singleton
+    abstract fun bindCrashCollectionConsentPort(impl: CrashBoundaryImpl): CrashCollectionConsentPort
 }

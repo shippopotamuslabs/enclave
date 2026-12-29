@@ -32,6 +32,7 @@ internal object TelemetryPolicyAllowlists {
     val CRASHLYTICS_ALLOWED_SUFFIXES: List<String> =
         listOf(
             "/core/infrastructure/data/src/main/kotlin/com/browntowndev/enclave/core/infrastructure/data/telemetry/TelemetryRouter.kt",
+            "/app/src/main/kotlin/com/browntowndev/enclave/app/telemetry/CrashBoundaryImpl.kt",
         )
 
     val OTEL_ALLOWED_SUFFIXES: List<String> =

@@ -2,13 +2,16 @@
 
 package com.browntowndev.enclave.app.telemetry
 
-import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetryRouter
+import com.browntowndev.enclave.core.crashboundary.BoundarySite
 import com.browntowndev.enclave.core.infrastructure.inference.AndroidLoggingAdapter
 import com.browntowndev.enclave.core.testing.FakeAutomaticErrorTrackingGate
-import com.browntowndev.enclave.core.testing.FakeTelemetryCorrelationProvider
-import com.browntowndev.enclave.core.testing.FakeExceptionalFailurePort
+import com.browntowndev.enclave.core.testing.FakeCrashBoundary
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeTelemetryCorrelationProvider
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.domain.model.telemetry.CorrelationId
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationName
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import com.google.firebase.crashlytics.FirebaseCrashlytics
 import io.mockk.every
@@ -25,12 +28,12 @@ import org.robolectric.annotation.Config
 import org.robolectric.junit.jupiter.RobolectricExtension
 
 /**
- * ENC-672/ENC-281: Crashlytics is the single home for exceptional
- * failure records, owned by the router in `:core:infrastructure:data`.
+ * ENC-672/ENC-281/ENC-1286: Crashlytics is the single home for exceptional
+ * failure records, owned by [CrashBoundaryImpl] in `:app`.
  * `TelemetryLoggingAdapter` never emits telemetry events itself; the
  * [FakeTelemetryEventPort] instances below are tripwires kept empty,
  * and the cross-adapter tests wire the real chain
- * (adapter -> router -> Crashlytics) as the delegate.
+ * (adapter -> CrashBoundaryImpl -> Crashlytics) as the delegate.
  */
 @ExtendWith(RobolectricExtension::class)
 @Config(application = android.app.Application::class)
@@ -44,7 +47,7 @@ class TelemetryLoggingAdapterTest {
     fun `error with throwable is local-only and emits no telemetry event (ENC-271)`() {
         val delegate = FakeLoggingPort()
         val telemetryPort = FakeTelemetryEventPort()
-        val adapter = TelemetryLoggingAdapter(localLoggingPort = delegate, exceptionalFailurePort = FakeExceptionalFailurePort())
+        val adapter = TelemetryLoggingAdapter(localLoggingPort = delegate, crashBoundary = FakeCrashBoundary())
         val error = IllegalStateException("boom")
         adapter.error("TestTag", "failed", error)
 
@@ -57,7 +60,7 @@ class TelemetryLoggingAdapterTest {
     fun `error with throwable emits no telemetry event when tracking disabled`() {
         val delegate = FakeLoggingPort()
         val telemetryPort = FakeTelemetryEventPort()
-        val adapter = TelemetryLoggingAdapter(localLoggingPort = delegate, exceptionalFailurePort = FakeExceptionalFailurePort())
+        val adapter = TelemetryLoggingAdapter(localLoggingPort = delegate, crashBoundary = FakeCrashBoundary())
         val error = IllegalStateException("secret exception message")
         adapter.error("TestTag", "secret log message", error)
 
@@ -66,38 +69,50 @@ class TelemetryLoggingAdapterTest {
     }
 
     @Test
-    fun `recordExceptionalFailure delegates exceptionally and emits no telemetry event when tracking enabled`() {
+    fun `recordExceptionalFailure delegates to CrashBoundary and emits no telemetry event when tracking enabled`() {
         val delegate = FakeLoggingPort()
         val telemetryPort = FakeTelemetryEventPort()
-        val exceptionalFailurePort = FakeExceptionalFailurePort()
-        val adapter = TelemetryLoggingAdapter(localLoggingPort = delegate, exceptionalFailurePort = exceptionalFailurePort)
+        val crashBoundary = FakeCrashBoundary()
+        val adapter = TelemetryLoggingAdapter(localLoggingPort = delegate, crashBoundary = crashBoundary)
         val error = IllegalStateException("boom")
         adapter.recordExceptionalFailure("BoundaryTag", "unhandled", error)
 
-        // Composite order (ENC-281): local log first, then raw forwarding
-        // to the router port, which owns gate/scrub for egress.
+        // Composite order (ENC-281/ENC-1286): local log first, then delegate
+        // to CrashBoundary, which owns gate/scrub for egress.
         assertEquals(
             listOf(FakeLoggingPort.ErrorCall("BoundaryTag", "unhandled", error)),
             delegate.errorCalls,
         )
         assertTrue(delegate.exceptionalCalls.isEmpty())
-        val recorded = exceptionalFailurePort.recordedFailures.single()
-        assertEquals("BoundaryTag", recorded.tag)
-        assertEquals("unhandled", recorded.message)
+        val recorded = crashBoundary.recordedFailures.single()
+        assertEquals(BoundarySite.APP_SHELL, recorded.site)
+        assertEquals(OperationName("BoundaryTag"), recorded.operation)
+        assertEquals(OperationErrorType.UNKNOWN, recorded.reason)
         assertEquals(error, recorded.throwable)
+        assertEquals(null, recorded.correlationId)
         telemetryPort.assertNoEvents()
     }
 
     @Test
-    fun `recordExceptionalFailure forwards correlationId to ExceptionalFailurePort`() {
+    fun `recordExceptionalFailure forwards correlationId to CrashBoundary`() {
         val delegate = FakeLoggingPort()
-        val exceptionalFailurePort = FakeExceptionalFailurePort()
-        val adapter = TelemetryLoggingAdapter(localLoggingPort = delegate, exceptionalFailurePort = exceptionalFailurePort)
+        val crashBoundary = FakeCrashBoundary()
+        val adapter = TelemetryLoggingAdapter(localLoggingPort = delegate, crashBoundary = crashBoundary)
         val error = IllegalStateException("boom")
         adapter.recordExceptionalFailure("BoundaryTag", "unhandled", error, correlationId = "6DUC-X6FG")
 
-        val recorded = exceptionalFailurePort.recordedFailures.single()
-        assertEquals("6DUC-X6FG", recorded.correlationId)
+        val recorded = crashBoundary.recordedFailures.single()
+        assertEquals(CorrelationId("6DUC-X6FG"), recorded.correlationId)
+    }
+
+    @Test
+    fun `recordExceptionalFailure drops blank correlationId before calling CrashBoundary`() {
+        val delegate = FakeLoggingPort()
+        val crashBoundary = FakeCrashBoundary()
+        val adapter = TelemetryLoggingAdapter(localLoggingPort = delegate, crashBoundary = crashBoundary)
+        adapter.recordExceptionalFailure("BoundaryTag", "unhandled", IllegalStateException("boom"), correlationId = "   ")
+
+        assertEquals(null, crashBoundary.recordedFailures.single().correlationId)
     }
 
     @Test
@@ -108,7 +123,7 @@ class TelemetryLoggingAdapterTest {
         val adapter =
             TelemetryLoggingAdapter(
                 localLoggingPort = AndroidLoggingAdapter(),
-                exceptionalFailurePort = crossAdapterRouter(gate),
+                crashBoundary = crossAdapterBoundary(gate),
             )
 
         adapter.recordExceptionalFailure(
@@ -123,14 +138,14 @@ class TelemetryLoggingAdapterTest {
     }
 
     @Test
-    fun `cross-adapter gate on Crashlytics only receives the scrubbed failure and no telemetry event is emitted`() {
+    fun `cross-adapter gate on Crashlytics only receives the bounded breadcrumb and sanitized throwable`() {
         val gate = FakeAutomaticErrorTrackingGate(enabled = true)
         val telemetryPort = FakeTelemetryEventPort()
         val crashlyticsSink = CrashlyticsSink()
         val adapter =
             TelemetryLoggingAdapter(
                 localLoggingPort = AndroidLoggingAdapter(),
-                exceptionalFailurePort = crossAdapterRouter(gate),
+                crashBoundary = crossAdapterBoundary(gate),
             )
 
         adapter.recordExceptionalFailure(
@@ -140,9 +155,7 @@ class TelemetryLoggingAdapterTest {
         )
 
         val breadcrumb = crashlyticsSink.breadcrumbs.single()
-        assertTrue(breadcrumb.contains("BoundaryTag"))
-        assertTrue(breadcrumb.contains(TelemetryPiiScrubber.REDACTED_EMAIL))
-        assertTrue(breadcrumb.contains(TelemetryPiiScrubber.REDACTED_SECRET))
+        assertEquals("app_shell:BoundaryTag:unknown", breadcrumb)
         assertFalse(breadcrumb.contains("user@example.com"))
         assertFalse(breadcrumb.contains("secretBearerToken999"))
         val recordedMessage = crashlyticsSink.throwables.single().message.orEmpty()
@@ -151,14 +164,12 @@ class TelemetryLoggingAdapterTest {
         telemetryPort.assertNoEvents()
     }
 
-    private fun crossAdapterRouter(gate: FakeAutomaticErrorTrackingGate): TelemetryRouter {
-        val loggingPort = FakeLoggingPort()
-        return TelemetryRouter(
+    private fun crossAdapterBoundary(gate: FakeAutomaticErrorTrackingGate): CrashBoundaryImpl =
+        CrashBoundaryImpl(
             errorTrackingGate = gate,
             correlationProvider = FakeTelemetryCorrelationProvider(),
-            localLoggingPort = loggingPort,
+            localLoggingPort = FakeLoggingPort(),
         )
-    }
 
     /** Recording stand-in for the Crashlytics SDK boundary (ENC-672 cross-adapter tests). */
     private class CrashlyticsSink {
