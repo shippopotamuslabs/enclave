@@ -64,7 +64,9 @@ class HiddenFamilyToolSearchBatteryTest {
                 // X companions (search_x_recent itself is not an anchor)
                 ToolFamily.X_COMPANION.activationTerms.zip(ToolFamily.X_COMPANION.anchorToolNames) +
                 // media kinds (factory-built definitions)
-                ToolFamily.MEDIA.activationTerms.zip(ToolFamily.MEDIA.anchorToolNames)
+                ToolFamily.MEDIA.activationTerms.zip(ToolFamily.MEDIA.anchorToolNames) +
+                // library documents (ENC-1093)
+                ToolFamily.LIBRARY.activationTerms.zip(ToolFamily.LIBRARY.anchorToolNames)
     }
 
     /** Subclass fake returning canned capabilities per provider id (mirrors MediaToolDefinitionFactoryImplTest). */

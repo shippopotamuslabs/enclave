@@ -37,13 +37,14 @@ import javax.inject.Singleton
  * - [ToolDefinition.APPEND_BLOCKS] → [ArtifactToolExecutor]
  * - [ToolDefinition.SEARCH_CURRENT_ARTIFACT] → [SearchArtifactToolExecutor]
  * - [ToolDefinition.X_SEARCH] → [XSearchToolExecutorImpl]
+ * - Library document tools → [LibraryToolExecutor] (ENC-1093)
  * - [ToolDefinition.SEARCH_TOOLS] → no-op (handled by inference host)
  * - Coding command/file/process/status/todos tools → CacCodingToolExecutor use case (ENC-393/394/395)
  * - Remaining coding family (start/stop) → gate-handled in inference; soft-fail here without the gate
  */
 @Singleton
 class CompositeToolExecutor
-    // ENC-943 (LongParameterList, 15 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-943 (LongParameterList, 16 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
     @Suppress("LongParameterList")
     @Inject
     constructor(
@@ -59,6 +60,7 @@ class CompositeToolExecutor
         private val xSearchToolExecutor: XSearchToolExecutorImpl,
         private val mediaToolExecutor: MediaToolExecutor,
         private val cacCodingToolExecutor: CacCodingToolExecutor,
+        private val libraryToolExecutor: LibraryToolExecutor,
         private val eventBus: ToolExecutionEventBus,
         private val telemetryEventPort: TelemetryEventPort,
         // ENC-315: used to surface tool-outcome emit failures exactly once.
@@ -208,6 +210,9 @@ class CompositeToolExecutor
                 ToolDefinition.GENERATE_IMAGE.name to { request -> mediaToolExecutor.execute(request) },
                 ToolDefinition.GENERATE_VIDEO.name to { request -> mediaToolExecutor.execute(request) },
                 ToolDefinition.GENERATE_MUSIC.name to { request -> mediaToolExecutor.execute(request) },
+                ToolDefinition.SEARCH_LIBRARY.name to { request -> libraryToolExecutor.execute(request) },
+                ToolDefinition.LIST_LIBRARY_DOCUMENTS.name to { request -> libraryToolExecutor.execute(request) },
+                ToolDefinition.ATTACH_LIBRARY_DOCUMENT.name to { request -> libraryToolExecutor.execute(request) },
             )
 
         private suspend fun routeToolExecution(request: ToolCallRequest): ToolExecutionResult {

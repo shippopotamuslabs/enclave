@@ -28,10 +28,13 @@ interface LibraryItemDao {
         folderId: String?,
     ): Flow<List<LibraryItemEntity>>
 
+    // Chat documents for the card read model (ENC-1093): DOCGEN and CAC
+    // deliverables anchored by provenance. CAC joins DOCGEN here so CAC
+    // cards and attached documents render in chat; STUDIO_MEDIA stays out.
     @Query(
         """
         SELECT * FROM library_items
-        WHERE source_kind = 'DOCGEN'
+        WHERE source_kind IN ('DOCGEN', 'CAC') AND deleted = 0
           AND (
               chat_id = :chatId
               OR message_id IN (SELECT id FROM message WHERE chat_id = :chatId AND deleted = 0)

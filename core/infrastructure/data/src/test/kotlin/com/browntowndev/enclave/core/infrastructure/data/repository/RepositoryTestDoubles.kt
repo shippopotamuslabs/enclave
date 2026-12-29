@@ -182,6 +182,12 @@ fun EnclaveDatabase.chatRepositoryImpl(
         testIngestLibraryItemUseCase(
             previewPort = com.browntowndev.enclave.core.testing.FakeLibraryPreviewPort(),
         ),
+    getAttachedLibraryDocument: com.browntowndev.enclave.application.usecase.library.GetAttachedLibraryDocumentUseCase =
+        com.browntowndev.enclave.application.usecase.library.GetAttachedLibraryDocumentUseCase(
+            testLibraryItemPort(
+                previewPort = com.browntowndev.enclave.core.testing.FakeLibraryPreviewPort(),
+            ),
+        ),
 ): ChatRepositoryImpl =
     ChatRepositoryImpl(
         syncTrigger = syncTrigger,
@@ -199,6 +205,7 @@ fun EnclaveDatabase.chatRepositoryImpl(
         readRepairApplier = realReadRepairApplier(),
         activeChatTurnSnapshotPort = activeChatTurnSnapshotPort,
         ingestLibraryItem = ingestLibraryItem,
+        getAttachedLibraryDocument = getAttachedLibraryDocument,
     )
 
 /** Real [SensitiveRoomReadRepairApplier] wired over the database's real DAOs. */
@@ -220,6 +227,29 @@ fun EnclaveDatabase.realReadRepairApplier(): SensitiveRoomReadRepairApplier =
         mediaProviderDao = mediaProviderDao(),
         libraryFolderDao = libraryFolderDao(),
         database = this,
+    )
+
+/** Real Library item port over this database's DAOs (ENC-1093 test wiring). */
+fun EnclaveDatabase.testLibraryItemPort(
+    previewPort: com.browntowndev.enclave.application.port.repository.LibraryPreviewPort,
+    syncTrigger: CloudSyncTrigger = RecordingCloudSyncTrigger(),
+    healer: SensitivePersistenceSelfHealer = testSensitiveSelfHealer(FakeLocalDataEncryptionService()),
+): LibraryItemRepositoryImpl =
+    LibraryItemRepositoryImpl(
+        libraryItemDao = libraryItemDao(),
+        libraryItemMutationDao = libraryItemMutationDao(),
+        healer = healer,
+        readRepairSink = SensitiveRoomRepairSink { },
+        syncTrigger = syncTrigger,
+        clock = com.browntowndev.enclave.core.testing.TestClock(10_000L),
+        generateLibraryPreview =
+            com.browntowndev.enclave.application.usecase.library.GenerateLibraryPreviewUseCase(previewPort),
+        libraryItemStatePort =
+            LibraryItemStateRepositoryImpl(
+                libraryItemStateDao = libraryItemStateDao(),
+                healer = healer,
+                syncTrigger = syncTrigger,
+            ),
     )
 
 /** Real ingest use case over this database's DAOs with a recording preview port. */

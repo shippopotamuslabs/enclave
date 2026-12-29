@@ -97,11 +97,22 @@ class FakeLibraryItemPort : LibraryItemPort {
     override suspend fun recordItemOpened(
         itemId: String,
         openedAt: Long,
+        chatId: com.browntowndev.enclave.domain.model.chat.ChatId?,
+        messageId: com.browntowndev.enclave.domain.model.chat.MessageId?,
     ) {
         failure?.let { throw it }
         itemsState.value =
             itemsState.value.map { item ->
-                if (item.id == itemId) item.copy(lastOpenedAt = openedAt) else item
+                if (item.id == itemId) {
+                    val stamped = item.copy(lastOpenedAt = openedAt)
+                    if (chatId == null) {
+                        stamped
+                    } else {
+                        stamped.copy(provenance = stamped.provenance.copy(chatId = chatId, messageId = messageId))
+                    }
+                } else {
+                    item
+                }
             }
     }
 

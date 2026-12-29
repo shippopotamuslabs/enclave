@@ -108,6 +108,7 @@ class RustLoopInferenceService(
             outboundToolConfirmationPort,
             loggingPort,
             cacCodingGateWiring.entitlementPort,
+            cacCodingGateWiring.livingDocumentEditContext,
         )
     private var activeChatId: ChatId? = null
     private val conversationHistory = mutableListOf<ChatMessage>()

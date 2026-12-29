@@ -64,6 +64,15 @@ enum class ToolFamily(
                 "generate music",
             ),
     ),
+    LIBRARY(
+        anchorToolNames = ToolDefinition.LIBRARY_TOOL_NAME_SET.toList(),
+        activationTerms =
+            listOf(
+                "search for a saved document",
+                "list my recent documents",
+                "attach a library document to this chat",
+            ),
+    ),
     ;
 
     /** This family's anchors present in [catalogNames], in anchor order. */

@@ -6,6 +6,7 @@ import com.browntowndev.enclave.core.testing.FakeLibraryFileStorePort
 import com.browntowndev.enclave.core.testing.FakeLibraryItemPort
 import com.browntowndev.enclave.core.testing.FakeLibraryItemTitlePort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
+import com.browntowndev.enclave.core.testing.seed
 import com.browntowndev.enclave.core.testing.TestClock
 import com.browntowndev.enclave.domain.model.cac.CacArtifactDownload
 import com.browntowndev.enclave.domain.model.cac.CacArtifactInfo
@@ -17,7 +18,10 @@ import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.Role
+import com.browntowndev.enclave.domain.model.library.LibraryItem
+import com.browntowndev.enclave.domain.model.library.LibraryProvenance
 import com.browntowndev.enclave.domain.model.library.LibrarySegment
+import com.browntowndev.enclave.domain.model.library.LibrarySourceKind
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -83,6 +87,47 @@ class IngestCacSessionArtifactsUseCaseTest {
             assertEquals(1, items.single().schemaVersion)
             assertEquals(setOf("art-deck", "art-sidecar", "art-manifest"), artifactPort.ackedArtifactIds.toSet())
             assertTrue(itemPort.upsertSidecarBytes.any { it?.contentEquals("sidecar-pdf".toByteArray()) == true })
+        }
+
+    @Test
+    fun invoke_manifestReplacesKeepsExistingIdFolderAndPin() =
+        runTest {
+            itemPort.seed(
+                LibraryItem(
+                    id = "deck-item",
+                    title = "Old Deck",
+                    mimeType = DOCX_MIME,
+                    segment = LibrarySegment.DOCUMENTS,
+                    folderId = "folder-decks",
+                    pinnedInLibrary = true,
+                    createdAt = 10L,
+                    modifiedAt = 20L,
+                    provenance = LibraryProvenance(sourceKind = LibrarySourceKind.CAC, sessionId = "sess-0"),
+                ),
+            )
+            artifactPort.manifestsByArtifactId["art-manifest"] =
+                CacOutboxManifest(
+                    listOf(
+                        CacOutboxManifestItem(
+                            filename = "deck.docx",
+                            replacesItemId = "deck-item",
+                            schemaVersion = 2,
+                        ),
+                    ),
+                )
+            seedBytes("art-manifest", "outbox-manifest.json", "application/json", "{}".toByteArray())
+            seedBytes("art-deck", "deck.docx", DOCX_MIME, "docx-v2".toByteArray())
+
+            val result = useCase(SESSION, CHAT)
+
+            assertTrue(result.isFullyDrained)
+            val items = itemPort.observeAllItems().first()
+            assertEquals(1, items.size)
+            assertEquals("deck-item", items.single().id)
+            assertEquals("folder-decks", items.single().folderId)
+            assertTrue(items.single().pinnedInLibrary)
+            assertEquals(2, items.single().schemaVersion)
+            assertEquals(ChatId(CHAT), items.single().provenance.chatId)
         }
 
     @Test

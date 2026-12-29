@@ -13,6 +13,7 @@ enum class ToolCategory(
     VISION("vision"),
     MEDIA("media"),
     CODING("coding"),
+    LIBRARY("library"),
     ;
 
     companion object {

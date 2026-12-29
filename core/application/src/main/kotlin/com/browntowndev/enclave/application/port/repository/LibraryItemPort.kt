@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.application.port.repository
 
+import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.library.LibraryItem
 import com.browntowndev.enclave.domain.model.library.LibraryPinTarget
 import com.browntowndev.enclave.domain.model.library.LibrarySegment
@@ -43,9 +45,18 @@ interface LibraryItemPort {
         pinned: Boolean,
     )
 
+    /**
+     * Stamps the opened marker ([openedAt]) for [itemId]. With [chatId]
+     * set this is the ENC-1093 chat-attach update: provenance chat/message
+     * move to the attaching message (null clears any foreign message) in
+     * the same targeted write. No body columns, preview, or sync flag
+     * change; soft-deleted rows stay untouched.
+     */
     suspend fun recordItemOpened(
         itemId: String,
         openedAt: Long,
+        chatId: ChatId? = null,
+        messageId: MessageId? = null,
     )
 
     suspend fun deleteItems(itemIds: List<String>)

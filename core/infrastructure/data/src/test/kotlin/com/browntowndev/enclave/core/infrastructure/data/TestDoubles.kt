@@ -864,7 +864,7 @@ open class FakeLibraryItemDao(
         store.itemsFlow.map { stored ->
             stored
                 .filter {
-                    it.sourceKind == "DOCGEN" &&
+                    (it.sourceKind == "DOCGEN" || it.sourceKind == "CAC") && !it.deleted &&
                         (it.chatId == chatId || store.chatIdsByMessageId[it.messageId] == chatId)
                 }.sortedBy { it.createdAt }
         }
@@ -954,9 +954,23 @@ class FakeLibraryItemMutationDao(
     override suspend fun updateLastOpenedAt(
         itemId: String,
         openedAt: Long,
+        chatId: ChatId?,
+        messageId: MessageId?,
+        timestamp: Long,
     ) {
-        store.itemsById[itemId]?.let {
-            store.put(it.copy(lastOpenedAt = openedAt))
+        store.itemsById[itemId]?.takeUnless { it.deleted }?.let {
+            store.put(
+                if (chatId == null) {
+                    it.copy(lastOpenedAt = openedAt)
+                } else {
+                    it.copy(
+                        lastOpenedAt = openedAt,
+                        chatId = chatId,
+                        messageId = messageId,
+                        updatedAt = timestamp,
+                    )
+                },
+            )
         }
     }
 

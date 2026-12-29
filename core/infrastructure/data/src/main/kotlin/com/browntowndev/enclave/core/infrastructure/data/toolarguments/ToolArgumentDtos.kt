@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.data.toolarguments
 
 import com.browntowndev.enclave.domain.model.artifact.MimeType
 import com.browntowndev.enclave.domain.model.inference.AppendBlocksParams
+import com.browntowndev.enclave.domain.model.inference.AttachLibraryDocumentParams
 import com.browntowndev.enclave.domain.model.inference.AttachedImageInspectParams
 import com.browntowndev.enclave.domain.model.inference.CodingSessionStatusParams
 import com.browntowndev.enclave.domain.model.inference.EditFileParams
@@ -16,6 +17,7 @@ import com.browntowndev.enclave.domain.model.inference.GetMessageContextParams
 import com.browntowndev.enclave.domain.model.inference.KillProcessParams
 import com.browntowndev.enclave.domain.model.inference.ListCodingEnvironmentsParams
 import com.browntowndev.enclave.domain.model.inference.ListConversationsParams
+import com.browntowndev.enclave.domain.model.inference.ListLibraryDocumentsParams
 import com.browntowndev.enclave.domain.model.inference.ListProcessesParams
 import com.browntowndev.enclave.domain.model.inference.ManageMemoriesParams
 import com.browntowndev.enclave.domain.model.inference.MemoryAction
@@ -28,6 +30,7 @@ import com.browntowndev.enclave.domain.model.inference.RecordFindingParams
 import com.browntowndev.enclave.domain.model.inference.RunCommandParams
 import com.browntowndev.enclave.domain.model.inference.SearchArtifactParams
 import com.browntowndev.enclave.domain.model.inference.SearchChatHistoryParams
+import com.browntowndev.enclave.domain.model.inference.SearchLibraryParams
 import com.browntowndev.enclave.domain.model.inference.SearchChatParams
 import com.browntowndev.enclave.domain.model.inference.SearchConversationsParams
 import com.browntowndev.enclave.domain.model.inference.SearchToolsParams
@@ -629,5 +632,42 @@ internal class StopCodingSessionParamsDto {
 
     companion object {
         fun fromDomain(): StopCodingSessionParamsDto = StopCodingSessionParamsDto()
+    }
+}
+
+@Serializable
+internal data class SearchLibraryParamsDto(
+    val query: String,
+    val limit: Int = 5,
+) {
+    fun toDomain(): SearchLibraryParams = SearchLibraryParams(query = query, limit = limit)
+
+    companion object {
+        fun fromDomain(params: SearchLibraryParams): SearchLibraryParamsDto =
+            SearchLibraryParamsDto(query = params.query, limit = params.limit)
+    }
+}
+
+@Serializable
+internal data class ListLibraryDocumentsParamsDto(
+    val limit: Int = 10,
+) {
+    fun toDomain(): ListLibraryDocumentsParams = ListLibraryDocumentsParams(limit = limit)
+
+    companion object {
+        fun fromDomain(params: ListLibraryDocumentsParams): ListLibraryDocumentsParamsDto =
+            ListLibraryDocumentsParamsDto(limit = params.limit)
+    }
+}
+
+@Serializable
+internal data class AttachLibraryDocumentParamsDto(
+    val item_id: String,
+) {
+    fun toDomain(): AttachLibraryDocumentParams = AttachLibraryDocumentParams(item_id = item_id)
+
+    companion object {
+        fun fromDomain(params: AttachLibraryDocumentParams): AttachLibraryDocumentParamsDto =
+            AttachLibraryDocumentParamsDto(item_id = params.item_id)
     }
 }

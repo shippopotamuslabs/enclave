@@ -147,6 +147,23 @@ class CompositeToolExecutorTest {
                         lifecyclePort = FakeCacSessionLifecyclePort(cacBindingStore),
                         entitlementPort = cacEntitlementPort,
                     ),
+                libraryToolExecutor =
+                    LibraryToolExecutor(
+                        searchLibraryItems =
+                            com.browntowndev.enclave.application.usecase.library.SearchLibraryItemsUseCase(
+                                com.browntowndev.enclave.core.testing.FakeLibraryItemPort(),
+                            ),
+                        listRecentLibraryDocuments =
+                            com.browntowndev.enclave.application.usecase.library.ListRecentLibraryDocumentsUseCase(
+                                com.browntowndev.enclave.core.testing.FakeLibraryItemPort(),
+                            ),
+                        attachLibraryDocument =
+                            com.browntowndev.enclave.application.usecase.library.AttachLibraryDocumentUseCase(
+                                com.browntowndev.enclave.core.testing.FakeLibraryItemPort(),
+                                com.browntowndev.enclave.core.testing.FakeCloudDocumentExtractor(),
+                                com.browntowndev.enclave.core.testing.TestClock(1L),
+                            ),
+                    ),
                 eventBus = eventBus,
                 telemetryEventPort = telemetryEventPort,
             )
@@ -461,11 +478,24 @@ class CompositeToolExecutorTest {
                     ToolDefinition.LIST_CODING_ENVIRONMENTS.name to "{}",
                 )
 
+            val libraryToolArgs =
+                mapOf(
+                    ToolDefinition.SEARCH_LIBRARY.name to """{"query":"budget"}""",
+                    ToolDefinition.ATTACH_LIBRARY_DOCUMENT.name to """{"item_id":"missing-1"}""",
+                )
+
+            val libraryToolMarkers =
+                mapOf(
+                    ToolDefinition.SEARCH_LIBRARY.name to "\"candidates\"",
+                    ToolDefinition.LIST_LIBRARY_DOCUMENTS.name to "\"documents\"",
+                    ToolDefinition.ATTACH_LIBRARY_DOCUMENT.name to "\"not_found\"",
+                )
+
             ToolDefinition.ALL_TOOLS.forEach { tool ->
                 val request =
                     ToolCallRequest(
                         toolName = tool.name,
-                        argumentsJson = routedCodingArgs[tool.name] ?: "{}",
+                        argumentsJson = routedCodingArgs[tool.name] ?: libraryToolArgs[tool.name] ?: "{}",
                         provider = "test",
                         modelType = ModelType.DEFAULT,
                         chatId = ChatId("chat-1"),
@@ -490,6 +520,14 @@ class CompositeToolExecutorTest {
                     assertTrue(
                         result.resultJson.contains("cac_not_configured"),
                         "Tool ${tool.name} should reach the CAC use case and soft-fail unconfigured: ${result.resultJson}",
+                    )
+                } else if (tool.name in libraryToolMarkers) {
+                    // Library tools route to the real executor over an empty
+                    // fake library (ENC-1093): each returns its result shape.
+                    val result = compositeToolExecutor.execute(request)
+                    assertTrue(
+                        result.resultJson.contains(libraryToolMarkers.getValue(tool.name)),
+                        "Tool ${tool.name} should return its library result shape: ${result.resultJson}",
                     )
                 } else if (
                     tool.name in

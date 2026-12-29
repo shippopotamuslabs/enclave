@@ -87,6 +87,13 @@ class ByokModelOnPresetInferenceTest {
                         FakeAuthManager(AuthState.Authenticated(UserProfile("uid", null, null, null))),
                         FakeSettingsPort(),
                     ),
+                buildLivingDocumentEditContextUseCase =
+                    com.browntowndev.enclave.application.usecase.library.BuildLivingDocumentEditContextUseCase(
+                        com.browntowndev.enclave.application.usecase.library.GetAttachedLibraryDocumentUseCase(
+                            com.browntowndev.enclave.core.testing.FakeLibraryItemPort(),
+                        ),
+                        com.browntowndev.enclave.core.testing.FakeLibraryItemStatePort(),
+                    ),
             )
     }
 
