@@ -2,11 +2,16 @@ package com.browntowndev.enclave.core.ui.error
 
 import app.cash.turbine.test
 import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
+import com.browntowndev.enclave.core.crashboundary.BoundarySite
+import com.browntowndev.enclave.core.crashboundary.UnexpectedFailure
+import com.browntowndev.enclave.core.testing.FakeCrashBoundary
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.core.testing.TestClock
+import com.browntowndev.enclave.domain.model.telemetry.CorrelationId
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationName
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.browntowndev.enclave.domain.util.telemetry.CorrelationIdGenerator
 import kotlinx.coroutines.CancellationException
@@ -24,6 +29,7 @@ import org.junit.jupiter.api.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class ViewModelErrorHandlerImplTest {
     private lateinit var loggingPort: FakeLoggingPort
+    private lateinit var crashBoundary: FakeCrashBoundary
     private lateinit var testClock: TestClock
     private lateinit var telemetryPort: FakeTelemetryEventPort
     private lateinit var applicationScope: TestScope
@@ -32,12 +38,14 @@ class ViewModelErrorHandlerImplTest {
     @BeforeEach
     fun setup() {
         loggingPort = FakeLoggingPort()
+        crashBoundary = FakeCrashBoundary()
         testClock = TestClock()
         telemetryPort = FakeTelemetryEventPort()
         applicationScope = TestScope()
         errorHandler =
             ViewModelErrorHandlerImpl(
                 loggingPort,
+                crashBoundary,
                 testClock,
                 OperationOutcomeEmitter(EmitOperationOutcomeUseCase(telemetryPort), testClock, loggingPort),
                 applicationScope,
@@ -76,7 +84,7 @@ class ViewModelErrorHandlerImplTest {
                 listOf(FakeLoggingPort.WarningCall("chat.history.delete", "Failed to delete chat", cause)),
                 loggingPort.warningWithThrowableCalls,
             )
-            assertTrue(loggingPort.exceptionalCalls.isEmpty())
+            assertTrue(crashBoundary.recordedFailures.isEmpty())
             telemetryPort.assertNoEventsExceptOperationOutcomes()
         }
 
@@ -124,14 +132,15 @@ class ViewModelErrorHandlerImplTest {
             val outcome = telemetryPort.emittedOperationOutcomes.single()
             assertEquals(
                 listOf(
-                    FakeLoggingPort.ErrorCall(
-                        "app.initialize",
-                        "Critical failure during app initialization",
-                        cause,
-                        correlationId = outcome.correlationId?.value,
+                    UnexpectedFailure(
+                        site = BoundarySite.VIEW_MODEL,
+                        operation = OperationName("app.initialize"),
+                        reason = OperationErrorType.UNEXPECTED_FAILURE,
+                        throwable = cause,
+                        correlationId = outcome.correlationId,
                     ),
                 ),
-                loggingPort.exceptionalCalls,
+                crashBoundary.recordedFailures,
             )
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
             assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
@@ -156,11 +165,12 @@ class ViewModelErrorHandlerImplTest {
                 applicationScope.advanceUntilIdle()
             }
 
-            val (tag, message, throwable) = loggingPort.exceptionalCalls.single()
-            assertEquals("app.initialize", tag)
-            assertEquals("no cause supplied", message)
-            assertTrue(throwable is IllegalStateException)
-            assertTrue(throwable?.message.orEmpty().contains("Missing cause"))
+            val recorded = crashBoundary.recordedFailures.single()
+            assertEquals(BoundarySite.VIEW_MODEL, recorded.site)
+            assertEquals(OperationName("app.initialize"), recorded.operation)
+            assertEquals(OperationErrorType.UNEXPECTED_FAILURE, recorded.reason)
+            assertTrue(recorded.throwable is IllegalStateException)
+            assertTrue(recorded.throwable.message.orEmpty().contains("Missing cause"))
             assertEquals(1, telemetryPort.emittedOperationOutcomes.size)
         }
 
@@ -181,7 +191,7 @@ class ViewModelErrorHandlerImplTest {
             }
 
             assertTrue(loggingPort.warningCalls.isEmpty())
-            assertTrue(loggingPort.exceptionalCalls.isEmpty())
+            assertTrue(crashBoundary.recordedFailures.isEmpty())
             assertTrue(telemetryPort.emittedOperationOutcomes.isEmpty())
         }
 
@@ -264,14 +274,15 @@ class ViewModelErrorHandlerImplTest {
 
             assertEquals(
                 listOf(
-                    FakeLoggingPort.ErrorCall(
-                        "chat.message.send",
-                        "Failed to send message",
-                        throwable,
-                        correlationId = telemetryPort.emittedOperationOutcomes.single().correlationId?.value,
+                    UnexpectedFailure(
+                        site = BoundarySite.VIEW_MODEL,
+                        operation = OperationName("chat.message.send"),
+                        reason = OperationErrorType.UNEXPECTED_FAILURE,
+                        throwable = throwable,
+                        correlationId = CorrelationId(telemetryPort.emittedOperationOutcomes.single().correlationId!!.value),
                     ),
                 ),
-                loggingPort.exceptionalCalls,
+                crashBoundary.recordedFailures,
             )
             val outcome = telemetryPort.emittedOperationOutcomes.single()
             assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)

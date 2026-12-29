@@ -510,7 +510,7 @@ class EnclaveRulesTest {
     }
 
     @Test
-    fun portInViewModel_allowsExemptExceptionalFailurePort() {
+    fun portInViewModel_rejectsRemovedExceptionalFailurePort() {
         val ktFile =
             compileSnippet(
                 "app/src/main/kotlin/AutomaticErrorTrackingGateImpl.kt",
@@ -520,7 +520,7 @@ class EnclaveRulesTest {
             )
         val rule = ForbiddenPortInViewModel(Config.empty)
         rule.visitFile(ktFile)
-        assertTrue(rule.findings.isEmpty())
+        assertEquals(1, rule.findings.size)
     }
 
     @Test
@@ -1460,7 +1460,7 @@ class EnclaveRulesTest {
                 import javax.inject.Inject
                 class ChatViewModel {
                     @Inject lateinit var loggingPort: LoggingPort
-                    @Inject lateinit var failurePort: ExceptionalFailurePort
+                    @Inject lateinit var localLoggingPort: LocalLoggingPort
                 }
                 """.trimIndent(),
             )

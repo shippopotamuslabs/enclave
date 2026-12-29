@@ -46,7 +46,6 @@ internal object TelemetryPolicyAllowlists {
             "LoggingPort",
             "LocalLoggingPort",
             "ModelDownloadOrchestratorPort",
-            "ExceptionalFailurePort",
         )
 
     val COMMON_FORBIDDEN_INNER_IMPORT_SUFFIXES: Set<String> =

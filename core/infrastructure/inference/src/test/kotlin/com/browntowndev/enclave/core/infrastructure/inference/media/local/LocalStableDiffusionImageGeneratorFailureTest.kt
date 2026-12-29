@@ -2,6 +2,12 @@ package com.browntowndev.enclave.core.infrastructure.inference.media.local
 
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeQnnModelDirectoryPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationName
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 
 import android.app.ActivityManager
 import android.content.Context
@@ -115,6 +121,7 @@ class LocalStableDiffusionImageGeneratorFailureTest {
                 )
             engine.result = Result.failure(engineUnavailable)
             val loggingPort = FakeLoggingPort()
+            val telemetry = FakeTelemetry()
             val generator =
                 LocalStableDiffusionImageGenerator(
                     context = context,
@@ -123,6 +130,7 @@ class LocalStableDiffusionImageGeneratorFailureTest {
                     inferenceLockManager = lockManager,
                     studioRepository = studioRepository,
                     loggingPort = loggingPort,
+                    telemetry = telemetry,
                     qnnModelDirectoryPort = FakeQnnModelDirectoryPort(),
                     dispatcher = Dispatchers.Unconfined,
                 )
@@ -136,20 +144,24 @@ class LocalStableDiffusionImageGeneratorFailureTest {
 
             assertTrue(result.isFailure)
             assertTrue(result.exceptionOrNull() === engineUnavailable)
-            // The backend only threw the error; the generator boundary
-            // records it, exactly once, under the same correlation id the
-            // user sees (ENC-946).
-            assertEquals(1, loggingPort.exceptionalCalls.size)
-            val record = loggingPort.exceptionalCalls.single()
-            assertTrue(record.throwable === engineUnavailable)
+            // The backend only threw the error; the generator logs locally and
+            // emits one bounded OperationOutcome without raw detail (ENC-946, ENC-1288).
+            val errorCall = loggingPort.errorCalls.single()
+            assertTrue(errorCall.throwable === engineUnavailable)
             assertTrue(
-                record.message.contains(engineUnavailable.correlationId),
-                "record missing correlation id: ${record.message}",
+                errorCall.message.contains(engineUnavailable.correlationId),
+                "error log missing correlation id: ${errorCall.message}",
             )
             assertTrue(
-                record.message.contains(engineUnavailable.detail),
-                "record missing native detail: ${record.message}",
+                errorCall.message.contains(engineUnavailable.detail),
+                "error log missing native detail: ${errorCall.message}",
             )
+            val outcome = telemetry.emittedEvents.single() as OperationOutcome
+            assertEquals(OperationName("image.local.engine_init"), outcome.operationName)
+            assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
+            assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
+            assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
+            assertEquals(true, outcome.isTerminal)
         }
 
     private fun createGenerator(engine: LocalImageGenerationEngine): LocalStableDiffusionImageGenerator =
@@ -160,6 +172,7 @@ class LocalStableDiffusionImageGeneratorFailureTest {
             inferenceLockManager = lockManager,
             studioRepository = studioRepository,
             loggingPort = FakeLoggingPort(),
+            telemetry = FakeTelemetry(),
             qnnModelDirectoryPort = FakeQnnModelDirectoryPort(),
             dispatcher = Dispatchers.Unconfined,
         )
@@ -377,6 +390,7 @@ class LocalStableDiffusionImageGeneratorFailureTest {
                     inferenceLockManager = lockManager,
                     studioRepository = studioRepository,
                     loggingPort = FakeLoggingPort(),
+                    telemetry = FakeTelemetry(),
                     qnnModelDirectoryPort = FakeQnnModelDirectoryPort(),
                     dispatcher = Dispatchers.Unconfined,
                 )

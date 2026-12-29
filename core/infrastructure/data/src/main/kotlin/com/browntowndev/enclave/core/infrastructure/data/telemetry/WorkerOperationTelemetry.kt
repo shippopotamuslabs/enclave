@@ -9,7 +9,6 @@ import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryEventId
 import com.browntowndev.enclave.domain.util.suspendRunCatching
-import kotlinx.coroutines.CancellationException
 import java.util.UUID
 
 /**
@@ -54,19 +53,14 @@ internal data class WorkerFailureContext(
     }
 }
 
-/** Bundled local/Crashlytics record for terminal worker failures (ENC-1283). */
-internal data class TerminalFailureRecord(
-    val message: String,
-    val throwable: Throwable,
-)
-
 /**
  * Centralized operation-outcome emission for `:core:infrastructure:data`.
  * Worker entry point ([emitForResult]): called exactly once per `doWork()`
  * invocation by the worker wrapper — never per item, never per retry.
- * Terminal (exceptional) failures additionally record through
- * [LoggingPort.recordExceptionalFailure] exactly once; expected failures
- * never record there.
+ * Terminal (exceptional) failures emit [OperationOutcome] with
+ * [OperationErrorType.UNEXPECTED_FAILURE] (or [OperationErrorType.UNKNOWN]
+ * fallback), driving `enclave.operation.outcomes{enclave.failure.class="exceptional"}`
+ * without calling `CrashBoundary` from `:core:infrastructure:data` (ENC-1288).
  */
 internal object WorkerOperationTelemetry {
     suspend fun emit(
@@ -74,21 +68,7 @@ internal object WorkerOperationTelemetry {
         logger: LoggingPort,
         tag: String,
         outcome: OperationOutcome,
-        terminalFailure: TerminalFailureRecord? = null,
     ) {
-        if (terminalFailure != null) {
-            try {
-                logger.recordExceptionalFailure(
-                    tag,
-                    terminalFailure.message,
-                    terminalFailure.throwable,
-                )
-            } catch (e: CancellationException) {
-                throw e
-            } catch (t: Throwable) {
-                warnSafely(logger, tag, "Failed to record exceptional failure: ${t::class.simpleName}")
-            }
-        }
         suspendRunCatching {
             emitOperationOutcomeUseCase(outcome)
         }.exceptionOrNull()?.let { failure ->
@@ -103,7 +83,7 @@ internal object WorkerOperationTelemetry {
     ) {
         try {
             logger.warning(tag, message)
-        } catch (e: CancellationException) {
+        } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (_: Throwable) {
             // Secondary logging failure: emission already failed; swallow.
@@ -157,22 +137,11 @@ internal object WorkerOperationTelemetry {
                     exceptionalFailureOutcome(operationName, nowMs, latencyMs, retryAttempt, failure)
                 }
             }
-        val terminalFailure =
-            if (resultKind == WorkerResultKind.FAILURE) {
-                val message = pendingFailure?.boundedMessage ?: failureFallbackMessage
-                TerminalFailureRecord(
-                    message = message,
-                    throwable = pendingFailure?.throwable ?: IllegalStateException(message),
-                )
-            } else {
-                null
-            }
         emit(
             emitOperationOutcomeUseCase = emitOperationOutcomeUseCase,
             logger = logger,
             tag = tag,
             outcome = outcome,
-            terminalFailure = terminalFailure,
         )
     }
 

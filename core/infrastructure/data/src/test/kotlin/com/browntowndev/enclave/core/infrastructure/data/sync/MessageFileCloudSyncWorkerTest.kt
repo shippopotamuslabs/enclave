@@ -140,7 +140,6 @@ class MessageFileCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
             assertEquals("messagefile.cloud.sync", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
-            assertTrue(loggingPort.exceptionalCalls.isEmpty())
             // It was marked uploaded with the recovered URL and the staging URL cleared
             val stored = database.messageFileDao().getById(fileId)
             assertEquals("PCENC:v1:aes-gcm:$stagingUrl", stored?.remoteUrl)
@@ -167,7 +166,6 @@ class MessageFileCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
             assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
             assertEquals(true, outcome.isTerminal)
-            assertEquals(1, loggingPort.exceptionalCalls.size)
         }
 
     @Test
@@ -188,7 +186,6 @@ class MessageFileCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
             assertEquals("messagefile.cloud.sync", outcome.operationName.value)
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(false, outcome.isTerminal)
-            assertTrue(loggingPort.exceptionalCalls.isEmpty())
         }
 
     @Test

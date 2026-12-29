@@ -40,7 +40,7 @@ class ForbiddenTelemetrySdkOutsideRouter(config: Config) : Rule(config) {
                 CodeSmell(
                     issue,
                     Entity.from(importDirective),
-                    "Main source outside the telemetry router must not import `$imported`. Route the fact through LoggingPort / TelemetryEventPort / ExceptionalFailurePort instead. See contracts/TELEMETRY_POLICY.md.",
+                    "Main source outside the telemetry router must not import `$imported`. Route the fact through Telemetry / CrashBoundary instead. See contracts/TELEMETRY_POLICY.md.",
                 ),
             )
         }

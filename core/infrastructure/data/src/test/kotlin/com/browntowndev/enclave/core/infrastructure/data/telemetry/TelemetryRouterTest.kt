@@ -82,7 +82,7 @@ class TelemetryRouterTest {
     fun `gate off reaches no Crashlytics API`() {
         gate.enabled = false
 
-        router().recordExceptionalFailure("TestTag", "Test message", RuntimeException("Test exception"))
+        router().recordLegacyFailure("TestTag", "Test message", RuntimeException("Test exception"))
 
         verify(exactly = 0) { crashlytics.log(any()) }
         verify(exactly = 0) { crashlytics.recordException(any()) }
@@ -93,7 +93,7 @@ class TelemetryRouterTest {
 
     @Test
     fun `gate on sets correlation custom keys, then logs, then records, in order`() {
-        router().recordExceptionalFailure("TestTag", "Test message", RuntimeException("Test exception"))
+        router().recordLegacyFailure("TestTag", "Test message", RuntimeException("Test exception"))
 
         assertEquals(
             listOf(
@@ -120,7 +120,7 @@ class TelemetryRouterTest {
 
     @Test
     fun `mirrors non-blank correlation id as Crashlytics custom key for Ref lookup`() {
-        router().recordExceptionalFailure(
+        router().recordLegacyFailure(
             tag = "TestTag",
             message = "Test message",
             throwable = RuntimeException("Test exception"),
@@ -145,7 +145,7 @@ class TelemetryRouterTest {
 
     @Test
     fun `breadcrumb and recorded throwable are scrubbed before egress`() {
-        router().recordExceptionalFailure(
+        router().recordLegacyFailure(
             "TestTag",
             "Failed for user@example.com with Bearer secretBearerToken999 card 4111-1111-1111-1111",
             RuntimeException("Upstream failed x-api-key=secretTokenValue123 at /home/user/secret.txt"),
@@ -177,7 +177,7 @@ class TelemetryRouterTest {
     fun `SDK failure degrades to a local warning and never throws`() {
         every { FirebaseCrashlytics.getInstance() } throws RuntimeException("Firebase not initialized")
 
-        router().recordExceptionalFailure(
+        router().recordLegacyFailure(
             "TestTag",
             "Test message for user@example.com",
             RuntimeException("Test exception"),
@@ -205,7 +205,7 @@ class TelemetryRouterTest {
                 localLoggingPort = loggingPort,
             )
 
-        router.recordExceptionalFailure("TestTag", "Test message", RuntimeException("Test exception"))
+        router.recordLegacyFailure("TestTag", "Test message", RuntimeException("Test exception"))
 
         verify { crashlytics.log("TestTag: Test message") }
         verify { crashlytics.recordException(any<Throwable>()) }
@@ -215,7 +215,7 @@ class TelemetryRouterTest {
     }
 
     @Test
-    fun `recordExceptionalFailure scrubs canaries in message, cause, and suppressed exceptions`() {
+    fun `recordLegacyFailure scrubs canaries in message, cause, and suppressed exceptions`() {
         val suppressedToken = "secretSuppressed999"
         val causeApiKeyPrefix = "sk-ant-"
         val causeApiKeySuffix = "causeSecret123456"
@@ -233,7 +233,7 @@ class TelemetryRouterTest {
         val recordedSlot = slot<Throwable>()
         every { crashlytics.recordException(capture(recordedSlot)) } answers { callOrder += "recordException" }
 
-        router().recordExceptionalFailure(
+        router().recordLegacyFailure(
             "TestTag",
             "Outer failure for user@example.com",
             outer,
@@ -289,8 +289,8 @@ class TelemetryRouterTest {
     }
 
     @Test
-    fun `setExceptionalTrackingEnabled true enables Crashlytics collection without deleting unsent reports`() {
-        router().setExceptionalTrackingEnabled(true)
+    fun `setLegacyTrackingEnabled true enables Crashlytics collection without deleting unsent reports`() {
+        router().setLegacyTrackingEnabled(true)
 
         verify(exactly = 1) { crashlytics.setCrashlyticsCollectionEnabled(true) }
         verify(exactly = 0) { crashlytics.deleteUnsentReports() }
@@ -298,8 +298,8 @@ class TelemetryRouterTest {
     }
 
     @Test
-    fun `setExceptionalTrackingEnabled false disables Crashlytics collection before deleting unsent reports`() {
-        router().setExceptionalTrackingEnabled(false)
+    fun `setLegacyTrackingEnabled false disables Crashlytics collection before deleting unsent reports`() {
+        router().setLegacyTrackingEnabled(false)
 
         verify(exactly = 1) { crashlytics.setCrashlyticsCollectionEnabled(false) }
         verify(exactly = 1) { crashlytics.deleteUnsentReports() }
@@ -310,10 +310,10 @@ class TelemetryRouterTest {
     }
 
     @Test
-    fun `setExceptionalTrackingEnabled false still deletes unsent reports when disabling collection throws`() {
+    fun `setLegacyTrackingEnabled false still deletes unsent reports when disabling collection throws`() {
         every { crashlytics.setCrashlyticsCollectionEnabled(false) } throws RuntimeException("toggle failed")
 
-        router().setExceptionalTrackingEnabled(false)
+        router().setLegacyTrackingEnabled(false)
 
         verify(exactly = 1) { crashlytics.deleteUnsentReports() }
         assertTrue(
@@ -327,10 +327,10 @@ class TelemetryRouterTest {
     }
 
     @Test
-    fun `setExceptionalTrackingEnabled false warns accurately when deleteUnsentReports throws`() {
+    fun `setLegacyTrackingEnabled false warns accurately when deleteUnsentReports throws`() {
         every { crashlytics.deleteUnsentReports() } throws IllegalStateException("disk error")
 
-        router().setExceptionalTrackingEnabled(false)
+        router().setLegacyTrackingEnabled(false)
 
         verify(exactly = 1) { crashlytics.setCrashlyticsCollectionEnabled(false) }
         verify(exactly = 1) { crashlytics.deleteUnsentReports() }
@@ -345,10 +345,10 @@ class TelemetryRouterTest {
     }
 
     @Test
-    fun `setExceptionalTrackingEnabled failure is guarded and warns locally`() {
+    fun `setLegacyTrackingEnabled failure is guarded and warns locally`() {
         every { FirebaseCrashlytics.getInstance() } throws RuntimeException("Firebase not initialized")
 
-        router().setExceptionalTrackingEnabled(true)
+        router().setLegacyTrackingEnabled(true)
 
         assertTrue(
             loggingPort.warningCalls.any {

@@ -2,7 +2,13 @@ package com.browntowndev.enclave.core.infrastructure.inference.media.local
 
 import android.app.ActivityManager
 import android.content.Context
+import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationName
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryEventId
 import com.browntowndev.enclave.domain.model.media.ImageGenerationProgress
 import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
 import com.browntowndev.enclave.domain.model.media.resolvedImg2ImgDenoiseStrength
@@ -47,7 +53,7 @@ data class LocalStableDiffusionGenerationResult(
  * Vulkan / stable-diffusion.cpp is not used.
  */
 open class LocalStableDiffusionImageGenerator
-    // ENC-943 (LongParameterList, 8 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-943 (LongParameterList, 9 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
     @Suppress("LongParameterList")
     @Inject
     constructor(
@@ -57,6 +63,7 @@ open class LocalStableDiffusionImageGenerator
         private val inferenceLockManager: InferenceLockManager,
         private val studioRepository: StudioPort,
         private val loggingPort: LoggingPort,
+        private val telemetry: Telemetry,
         private val qnnModelDirectoryPort: QnnModelDirectoryPort,
         private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
     ) {
@@ -321,7 +328,7 @@ open class LocalStableDiffusionImageGenerator
             }
         }
 
-        private fun mapGenerationFailure(
+        private suspend fun mapGenerationFailure(
             cause: Throwable,
             target: ImageGenerationTarget.LocalStableDiffusion,
         ): Nothing =
@@ -332,16 +339,32 @@ open class LocalStableDiffusionImageGenerator
                 -> throw cause
                 is LocalImageGenerationError -> {
                     // The generator is the boundary that surfaces local
-                    // generation failures, so an engine-init failure is
-                    // recorded here, exactly once (ENC-946); the backend
-                    // that created the error only threw it.
+                    // generation failures, so an engine-init failure logs
+                    // locally and emits a bounded outcome once here (ENC-946, ENC-1288).
                     if (cause is LocalImageGenerationError.EngineUnavailable) {
-                        loggingPort.recordExceptionalFailure(
+                        loggingPort.error(
                             TAG,
                             "Local image engine failed to initialize for model ${cause.modelId} on " +
                                 "${cause.backend} (Ref: ${cause.correlationId}): ${cause.detail}",
                             cause,
                         )
+                        suspendRunCatching {
+                            telemetry.emit(
+                                OperationOutcome(
+                                    eventId = TelemetryEventId(UUID.randomUUID().toString()),
+                                    timestampMs = System.currentTimeMillis(),
+                                    operationName = OperationName(ENGINE_INIT_OPERATION),
+                                    outcome = OperationOutcomeKind.FAILURE,
+                                    errorType = OperationErrorType.UNEXPECTED_FAILURE,
+                                    isTerminal = true,
+                                ),
+                            )
+                        }.onFailure { emitFailure ->
+                            loggingPort.warning(
+                                TAG,
+                                "Failed to emit local image engine init outcome: ${emitFailure::class.simpleName}",
+                            )
+                        }
                     }
                     throw cause
                 }
@@ -354,6 +377,7 @@ open class LocalStableDiffusionImageGenerator
 
         private companion object {
             const val TAG = "LocalImageGeneration"
+            const val ENGINE_INIT_OPERATION = "image.local.engine_init"
             const val OUTPUT_SUBDIR = "local-image-gen"
             const val GENERATION_FAILED = "Local image generation failed."
             const val PROGRESS_POLL_INTERVAL_MS = 500L

@@ -8,14 +8,11 @@ import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.extension.ExtendWith
 import org.robolectric.junit.jupiter.RobolectricExtension
 
@@ -27,13 +24,10 @@ class WorkerOperationTelemetryTest {
     private val emitOperationOutcomeUseCase = EmitOperationOutcomeUseCase(telemetryEventPort)
     private val loggingPort = StubLoggingPort()
 
-    /** LoggingPort stub with injectable secondary failures (372-2). */
+    /** LoggingPort stub with injectable secondary warning failure. */
     private class StubLoggingPort(
         var warningFailure: Throwable? = null,
-        var recordFailure: Throwable? = null,
     ) : LoggingPort {
-        val exceptionalCalls = mutableListOf<Triple<String, String, Throwable>>()
-
         override fun debug(
             tag: String,
             message: String,
@@ -56,16 +50,6 @@ class WorkerOperationTelemetryTest {
             message: String,
             throwable: Throwable?,
         ) = Unit
-
-        override fun recordExceptionalFailure(
-            tag: String,
-            message: String,
-            throwable: Throwable,
-            correlationId: String?,
-        ) {
-            recordFailure?.let { throw it }
-            exceptionalCalls += Triple(tag, message, throwable)
-        }
     }
 
     private suspend fun emit(
@@ -89,7 +73,7 @@ class WorkerOperationTelemetryTest {
     }
 
     @Test
-    fun `success without a recorded failure emits SUCCESS and records nothing exceptional`() =
+    fun `success without a recorded failure emits SUCCESS`() =
         runTest {
             emit(WorkerResultKind.SUCCESS)
 
@@ -97,7 +81,6 @@ class WorkerOperationTelemetryTest {
             assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
             assertEquals(null, outcome.effectiveFailureClass)
             assertEquals(250L, outcome.latencyMs)
-            assertTrue(loggingPort.exceptionalCalls.isEmpty())
         }
 
     @Test
@@ -113,11 +96,10 @@ class WorkerOperationTelemetryTest {
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.AUTH_NOT_ENTITLED, outcome.errorType)
             assertEquals(false, outcome.isTerminal)
-            assertTrue(loggingPort.exceptionalCalls.isEmpty())
         }
 
     @Test
-    fun `retry emits EXPECTED failure and never records exceptional`() =
+    fun `retry emits EXPECTED failure`() =
         runTest {
             val cause = RuntimeException("transient")
             emit(
@@ -128,11 +110,10 @@ class WorkerOperationTelemetryTest {
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.NETWORK_TIMEOUT, outcome.errorType)
-            assertTrue(loggingPort.exceptionalCalls.isEmpty())
         }
 
     @Test
-    fun `retry without a recorded failure uses UNKNOWN fail-closed and never records exceptional`() =
+    fun `retry without a recorded failure uses TRANSIENT_RETRY`() =
         runTest {
             emit(WorkerResultKind.RETRY)
 
@@ -141,11 +122,10 @@ class WorkerOperationTelemetryTest {
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.TRANSIENT_RETRY, outcome.errorType)
             assertEquals(false, outcome.isTerminal)
-            assertTrue(loggingPort.exceptionalCalls.isEmpty())
         }
 
     @Test
-    fun `failure emits EXCEPTIONAL and records the real cause exactly once`() =
+    fun `failure emits EXCEPTIONAL terminal OperationOutcome`() =
         runTest {
             val cause = IllegalStateException("real cause")
             emit(
@@ -157,27 +137,24 @@ class WorkerOperationTelemetryTest {
             assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
             assertEquals(true, outcome.isTerminal)
-            assertEquals(1, loggingPort.exceptionalCalls.size)
-            assertEquals(cause, loggingPort.exceptionalCalls.single().third)
-            assertEquals("http_5xx after 1 attempts", loggingPort.exceptionalCalls.single().second)
         }
 
     @Test
-    fun `failure without a throwable synthesizes a bounded IllegalStateException exactly once`() =
+    fun `failure without a throwable emits EXCEPTIONAL terminal OperationOutcome`() =
         runTest {
             emit(
                 WorkerResultKind.FAILURE,
                 pendingFailure = WorkerFailureContext(OperationErrorType.VALIDATION_FAILED, "missing_chat_id"),
             )
 
-            assertEquals(1, loggingPort.exceptionalCalls.size)
-            val recorded = loggingPort.exceptionalCalls.single().third
-            assertTrue(recorded is IllegalStateException)
-            assertEquals("missing_chat_id", recorded.message)
+            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
+            assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
+            assertEquals(true, outcome.isTerminal)
         }
 
     @Test
-    fun `failure without a recorded failure uses failureFallbackMessage and synthesizes IllegalStateException`() =
+    fun `failure without a recorded failure uses UNKNOWN fail-closed`() =
         runTest {
             emit(WorkerResultKind.FAILURE)
 
@@ -186,60 +163,20 @@ class WorkerOperationTelemetryTest {
             assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.UNKNOWN, outcome.errorType)
             assertEquals(true, outcome.isTerminal)
-            assertEquals(1, loggingPort.exceptionalCalls.size)
-            val recorded = loggingPort.exceptionalCalls.single().third
-            assertTrue(recorded is IllegalStateException)
-            assertEquals("test_failed", recorded.message)
         }
 
     @Test
     fun `throwing fallback warning cannot break emission`() =
         runTest {
             telemetryEventPort.emitFailure = RuntimeException("emit sink broken")
-            val logger =
-                StubLoggingPort(
-                    warningFailure = RuntimeException("warning sink broken"),
-                    recordFailure = RuntimeException("record sink broken"),
-                )
+            val logger = StubLoggingPort(warningFailure = RuntimeException("warning sink broken"))
 
-            // Both the exceptional-record warning path and the
-            // emit-failure warning path must swallow the secondary throw.
             emit(
                 WorkerResultKind.FAILURE,
                 pendingFailure = WorkerFailureContext(OperationErrorType.UNKNOWN, "test_failed"),
                 logger = logger,
             )
             emit(WorkerResultKind.RETRY, logger = logger)
-        }
-
-    @Test
-    fun `throwing exceptional record cannot break emission`() =
-        runTest {
-            val logger = StubLoggingPort(recordFailure = RuntimeException("record sink broken"))
-            val cause = RuntimeException("real cause")
-            emit(
-                WorkerResultKind.FAILURE,
-                pendingFailure = WorkerFailureContext(OperationErrorType.HTTP_5XX, "http_5xx", cause),
-                logger = logger,
-            )
-
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
-        }
-
-    @Test
-    fun `cancellation from exceptional recording still propagates`() =
-        runTest {
-            val logger = StubLoggingPort(recordFailure = CancellationException("cancelled"))
-
-            assertThrows<CancellationException> {
-                emit(
-                    WorkerResultKind.FAILURE,
-                    pendingFailure = WorkerFailureContext(OperationErrorType.UNKNOWN, "test_failed"),
-                    logger = logger,
-                )
-            }
-            assertTrue(telemetryEventPort.emittedOperationOutcomes.isEmpty())
         }
 
     @Test

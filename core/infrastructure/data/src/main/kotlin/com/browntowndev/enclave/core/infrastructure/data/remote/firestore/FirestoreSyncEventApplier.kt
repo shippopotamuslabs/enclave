@@ -1,8 +1,18 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 
+import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.logging.NoOpLoggingPort
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationName
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryEvent
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryEventId
+import com.browntowndev.enclave.domain.model.telemetry.TraceSpan
+import com.browntowndev.enclave.domain.util.suspendRunCatching
+import java.util.UUID
 
 /**
  * Narrow seam for the data source to dispatch ordered sync events to the applier. Tests stub
@@ -36,6 +46,7 @@ internal class FirestoreSyncEventApplier(
     private val localStore: FirestoreSyncLocalStore = ThrowingFirestoreSyncLocalStore,
     private val stateStore: FirestoreSyncStateStore = FirestoreSyncStateStore(),
     private val loggingPort: LoggingPort = NoOpLoggingPort,
+    private val telemetry: Telemetry = NoOpTelemetry,
 ) : FirestoreSyncEventDispatcher {
     data class ApplyResult(
         val appliedCount: Int,
@@ -140,6 +151,7 @@ internal class FirestoreSyncEventApplier(
                 entityId = doc.entityId,
                 phase = "event apply",
                 outcome = outcome,
+                telemetry = telemetry,
             )
             // Advances the sequence past a poison parent; reconciliation recovers
             // dependent children if the parent failure was transient.
@@ -204,13 +216,25 @@ internal interface FirestoreSyncSourceDocumentStore {
 }
 
 private const val SYNC_DEVICE_ID_FIELD = "_sync_device_id"
+internal const val SYNC_UPSERT_DECODE_OPERATION = "sync.upsert.decode"
+
+/** Shared no-op [Telemetry] matching [NoOpLoggingPort] for unit-test defaults. */
+internal object NoOpTelemetry : Telemetry {
+    override suspend fun emit(event: TelemetryEvent) = Unit
+
+    override suspend fun <T> trace(
+        span: TraceSpan,
+        block: suspend () -> T,
+    ): T = block()
+}
 
 /** Single shared reporting policy for [UpsertLocalOutcome] across reconciler and event applier. */
-internal fun LoggingPort.reportUpsertOutcome(
+internal suspend fun LoggingPort.reportUpsertOutcome(
     collectionPath: String,
     entityId: String,
     phase: String,
     outcome: UpsertLocalOutcome,
+    telemetry: Telemetry = NoOpTelemetry,
 ) {
     when (outcome) {
         UpsertLocalOutcome.Applied -> Unit
@@ -219,12 +243,29 @@ internal fun LoggingPort.reportUpsertOutcome(
                 FirestoreSyncContext.TAG,
                 "Skipping $collectionPath doc $entityId during $phase: ${outcome.reason}",
             )
-        is UpsertLocalOutcome.DecodeFailed ->
-            recordExceptionalFailure(
-                tag = FirestoreSyncContext.TAG,
-                message = outcome.reason,
-                throwable = IllegalStateException(outcome.reason),
+        is UpsertLocalOutcome.DecodeFailed -> {
+            warning(
+                FirestoreSyncContext.TAG,
+                "Decode failed for $collectionPath doc $entityId during $phase: ${outcome.reason}",
             )
+            suspendRunCatching {
+                telemetry.emit(
+                    OperationOutcome(
+                        eventId = TelemetryEventId(UUID.randomUUID().toString()),
+                        timestampMs = System.currentTimeMillis(),
+                        operationName = OperationName(SYNC_UPSERT_DECODE_OPERATION),
+                        outcome = OperationOutcomeKind.FAILURE,
+                        errorType = OperationErrorType.UNEXPECTED_FAILURE,
+                        isTerminal = true,
+                    ),
+                )
+            }.onFailure { emitFailure ->
+                warning(
+                    FirestoreSyncContext.TAG,
+                    "Failed to emit sync decode outcome: ${emitFailure::class.simpleName}",
+                )
+            }
+        }
     }
 }
 

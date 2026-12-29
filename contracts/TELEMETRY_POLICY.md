@@ -81,19 +81,24 @@ export: expected failures are outcome values, not crashes or alerts.
 
 ## Exceptional-failure routing (ENC-672, decided; router in ENC-281)
 
-Crashlytics is the single home for exceptional failure records
+Crashlytics is the single home for unexpected failure records
 (`contracts/gospel/engineering/failures.md`; profile:
-`contracts/gospel/reference/observability.md`). `recordExceptionalFailure`
-delegates through `TelemetryLoggingAdapter` to `AndroidLoggingAdapter`,
-which logs locally (scrubbed) and forwards to the telemetry router
-(`ExceptionalFailurePort` -> `TelemetryRouter` in
-`:core:infrastructure:data`). The router reports to Crashlytics only
-when automatic error tracking is opted in, after scrubbing
-(`TelemetryPiiScrubber`); with the gate off, nothing reaches Crashlytics
-and no OTLP record is emitted either. No persisted exception record is
-written from this path (the type and plumbing were deleted in ENC-281;
-legacy outbox rows are dropped at upload, see above). `error()` and
-`warning()` remain strictly local Logcat in both adapters.
+`contracts/gospel/reference/observability.md`). Approved outer boundaries
+(`EnclaveApplication`, `CoilModule`, `ViewModelErrorHandlerImpl`) record
+unexpected failures directly through `CrashBoundary` (`:core:crash-boundary`),
+implemented by `CrashBoundaryImpl` in `:app` (ENC-1286, ENC-1288).
+`CrashBoundaryImpl` reports to Crashlytics only when automatic error tracking
+is opted in, after scrubbing (`TelemetryPiiScrubber`); with the gate off,
+nothing reaches Crashlytics and no OTLP record is emitted either.
+`CrashCollectionConsentPort` (`:core:application`, bound to
+`CrashBoundaryImpl`) toggles Crashlytics collection and deletes unsent
+queued reports on opt-out. `LoggingPort` is strictly local Logcat only;
+`ExceptionalFailurePort` and `LoggingPort.recordExceptionalFailure` were
+deleted in ENC-1288. No persisted exception record is written from this
+path (the type and plumbing were deleted in ENC-281; legacy outbox rows
+are dropped at upload, see above). Infrastructure layers (`:core:infrastructure:data`,
+`:core:infrastructure:inference`) never reference `CrashBoundary` and
+instead emit bounded `OperationOutcome` events via `Telemetry`.
 
 Bare-counter clarification (ENC-281): no `enclave.exceptional.occurred`
 instrument is built and the router emits no counter.
@@ -118,9 +123,10 @@ test sources are skipped.
 
 | Facade | Legal emit |
 |---|---|
-| `LoggingPort` | Operational local log only (`debug`/`info`/`warning`/`error` never leave Logcat); `recordExceptionalFailure` is the exceptional entry, delegated to the router |
-| `TelemetryEventPort` | Outcome emission to the outbox (`InferenceOutcome`, `ToolOutcome`, `OperationOutcome`, `ProviderMetric`) — no exception write path |
-| `ExceptionalFailurePort` | Router inbound: exceptional recording and the Crashlytics collection toggle |
+| `LoggingPort` | Operational local log only (`debug`/`info`/`warning`/`error` never leave Logcat) |
+| `Telemetry` / `TelemetryEventPort` | Outcome emission to the outbox (`InferenceOutcome`, `ToolOutcome`, `OperationOutcome`, `ProviderMetric`) — no exception write path |
+| `CrashBoundary` | Approved outer boundaries only (`:core:crash-boundary` -> `CrashBoundaryImpl` in `:app`): unexpected failure recording in Crashlytics |
+| `CrashCollectionConsentPort` | Runtime Crashlytics collection consent toggle (deletes unsent queued reports when disabled) |
 
 ## BigQuery bridge + Grafana migration (manual runbook)
 
@@ -184,8 +190,8 @@ the key on account deletion is future work, not implemented in ENC-840. `correla
 `XXXX-XXXX` support reference from `CorrelationIdGenerator` (8 chars,
 uppercase alphanumeric excluding `0/O/1/I`), stamped when the emitting
 boundary supplies one. The same session/install/version values are mirrored
-as Crashlytics custom keys on the `recordExceptionalFailure` path only
-(the router, ENC-281); expected failures never reach Crashlytics.
+as Crashlytics custom keys on the `CrashBoundary.recordUnexpected` path only
+(ENC-1288); expected failures never reach Crashlytics.
 
 ## Export proxy (`otelProxy`)
 

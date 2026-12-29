@@ -31,7 +31,8 @@ graph and local decisions. Telemetry also enforces `TELEMETRY_POLICY.md`.
 :core:infrastructure:agent        -> core:application, core:domain, core:infrastructure:logging
 :core:infrastructure:docgen       -> core:application, core:domain
 :core:infrastructure:logging      -> (pure JVM, javax.inject only)
-:core:presentation:ui             -> core:application, core:domain, core:infrastructure:logging
+:core:presentation:ui             -> core:application, core:domain, core:infrastructure:logging,
+                                     core:crash-boundary
 :core:support:testing             -> core:domain, core:application, core:presentation:ui,
                                      core:infrastructure:logging, core:infrastructure:toolsearch,
                                      core:crash-boundary

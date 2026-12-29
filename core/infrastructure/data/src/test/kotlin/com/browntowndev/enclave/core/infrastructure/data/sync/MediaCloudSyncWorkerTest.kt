@@ -134,7 +134,6 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
             assertEquals("media.cloud.sync", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
-            assertTrue(loggingPort.exceptionalCalls.isEmpty())
             // We did NOT try to read the file or encrypt it (the recovered URL is used as-is)
             assertTrue(cryptoManager.encryptBytesCalls.isEmpty())
             // We did NOT try to upload
@@ -185,7 +184,6 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
             assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
             assertEquals(true, outcome.isTerminal)
-            assertEquals(1, loggingPort.exceptionalCalls.size)
         }
 
     @Test
@@ -226,7 +224,6 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
             assertEquals("media.cloud.sync", outcome.operationName.value)
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(false, outcome.isTerminal)
-            assertTrue(loggingPort.exceptionalCalls.isEmpty())
         }
 
     @Test
@@ -288,7 +285,6 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
             assertEquals("media.cloud.sync", outcome.operationName.value)
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.AUTH_UNAUTHENTICATED, outcome.errorType)
-            assertTrue(loggingPort.exceptionalCalls.isEmpty())
             verify(exactly = 0) { storage.reference }
         }
 

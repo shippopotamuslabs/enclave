@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 
 import android.database.sqlite.SQLiteConstraintException
+import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.core.infrastructure.data.remote.EntitySyncAdapter
 import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.logging.LoggingPort
@@ -12,6 +13,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.tasks.await
 
+@Suppress("LongParameterList")
 internal open class FirestoreSyncEntityReconciler(
     private val firestoreProvider: () -> FirebaseFirestore,
     private val ctx: FirestoreSyncContext,
@@ -19,7 +21,9 @@ internal open class FirestoreSyncEntityReconciler(
     private val localStore: FirestoreSyncLocalStore,
     private val pendingSyncLookup: FirestoreSyncPendingSyncLookup,
     private val loggingPort: LoggingPort,
+    private val telemetry: Telemetry = NoOpTelemetry,
 ) {
+    @Suppress("LongParameterList")
     constructor(
         firestore: FirebaseFirestore,
         ctx: FirestoreSyncContext,
@@ -27,6 +31,7 @@ internal open class FirestoreSyncEntityReconciler(
         localStore: FirestoreSyncLocalStore,
         pendingSyncLookup: FirestoreSyncPendingSyncLookup,
         loggingPort: LoggingPort,
+        telemetry: Telemetry = NoOpTelemetry,
     ) : this(
         firestoreProvider = { firestore },
         ctx = ctx,
@@ -34,6 +39,7 @@ internal open class FirestoreSyncEntityReconciler(
         localStore = localStore,
         pendingSyncLookup = pendingSyncLookup,
         loggingPort = loggingPort,
+        telemetry = telemetry,
     )
 
     private val firestore: FirebaseFirestore
@@ -115,6 +121,7 @@ internal open class FirestoreSyncEntityReconciler(
                             entityId = document.id,
                             phase = "reconciliation",
                             outcome = outcome,
+                            telemetry = telemetry,
                         )
                     }
                 }

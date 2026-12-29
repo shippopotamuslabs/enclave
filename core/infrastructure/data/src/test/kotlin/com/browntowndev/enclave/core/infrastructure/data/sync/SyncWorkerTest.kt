@@ -210,7 +210,6 @@ class SyncWorkerTest {
             assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
             assertEquals(null, outcome.effectiveFailureClass)
             assertEquals(null, outcome.errorType)
-            assertTrue(loggingPort.exceptionalCalls.isEmpty())
         }
 
     @Test
@@ -227,7 +226,6 @@ class SyncWorkerTest {
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.TRANSIENT_RETRY, outcome.errorType)
             assertEquals(false, outcome.isTerminal)
-            assertTrue(loggingPort.exceptionalCalls.isEmpty())
         }
 
     @Test
@@ -250,8 +248,6 @@ class SyncWorkerTest {
             assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
             assertEquals(true, outcome.isTerminal)
-            assertEquals(1, loggingPort.exceptionalCalls.size)
-            assertEquals("SyncWorker", loggingPort.exceptionalCalls.single().tag)
         }
 
     @Test
@@ -266,7 +262,6 @@ class SyncWorkerTest {
             assertEquals("cloud.sync", outcome.operationName.value)
             assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
-            assertEquals(1, loggingPort.exceptionalCalls.size)
             assertEquals(0, cloudSyncPort.count("syncPending"))
         }
 
@@ -284,7 +279,6 @@ class SyncWorkerTest {
 
             assertNotNull(thrown)
             assertTrue(telemetryEventPort.emittedOperationOutcomes.isEmpty())
-            assertTrue(loggingPort.exceptionalCalls.isEmpty())
         }
 
     private inner class SyncWorkerFactory : androidx.work.WorkerFactory() {

@@ -1069,7 +1069,6 @@ class DownloadFinalizeWorkerTest {
             assertEquals(null, outcome.effectiveFailureClass)
             assertEquals(null, outcome.errorType)
             assertEquals(0, outcome.retryAttempt)
-            assertTrue(loggingPort.exceptionalCalls.isEmpty())
         }
 
     @Test
@@ -1095,7 +1094,6 @@ class DownloadFinalizeWorkerTest {
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.TRANSIENT_RETRY, outcome.errorType)
             assertEquals(false, outcome.isTerminal)
-            assertTrue(loggingPort.exceptionalCalls.isEmpty())
         }
 
     @Test
@@ -1121,7 +1119,6 @@ class DownloadFinalizeWorkerTest {
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.NETWORK_TIMEOUT, outcome.errorType)
             assertEquals(false, outcome.isTerminal)
-            assertTrue(loggingPort.exceptionalCalls.isEmpty())
         }
 
     @Test
@@ -1147,9 +1144,6 @@ class DownloadFinalizeWorkerTest {
             assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
             assertEquals(true, outcome.isTerminal)
-            assertEquals(1, loggingPort.exceptionalCalls.size)
-            assertEquals("DownloadFinalizeWorker", loggingPort.exceptionalCalls.single().tag)
-            assertEquals("finalize_failed;resource_not_found", loggingPort.exceptionalCalls.single().message)
         }
 
     @Test
@@ -1178,7 +1172,6 @@ class DownloadFinalizeWorkerTest {
             assertEquals(2, telemetryEventPort.emittedOperationOutcomes.size)
             assertEquals(OperationOutcomeKind.FAILURE, telemetryEventPort.emittedOperationOutcomes[0].outcome)
             assertEquals(OperationOutcomeKind.SUCCESS, telemetryEventPort.emittedOperationOutcomes[1].outcome)
-            assertEquals(1, loggingPort.exceptionalCalls.size)
         }
 
     @Test

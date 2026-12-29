@@ -91,7 +91,6 @@ class ProfileAnalysisWorkerTest {
             assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
             assertEquals(null, outcome.effectiveFailureClass)
             assertEquals(null, outcome.errorType)
-            assertTrue(loggingPort.exceptionalCalls.isEmpty())
             assertEquals(1, runner.runCalls)
         }
 
@@ -109,7 +108,6 @@ class ProfileAnalysisWorkerTest {
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.NETWORK_TIMEOUT, outcome.errorType)
             assertEquals(false, outcome.isTerminal)
-            assertTrue(loggingPort.exceptionalCalls.isEmpty())
         }
 
     @Test
@@ -125,8 +123,6 @@ class ProfileAnalysisWorkerTest {
             assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
             assertEquals(true, outcome.isTerminal)
             assertEquals(3, outcome.retryAttempt)
-            assertEquals(1, loggingPort.exceptionalCalls.size)
-            assertEquals("ProfileAnalysisWorker", loggingPort.exceptionalCalls.single().tag)
         }
 
     @Test
@@ -141,7 +137,6 @@ class ProfileAnalysisWorkerTest {
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
             assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
             assertEquals(true, outcome.isTerminal)
-            assertEquals(1, loggingPort.exceptionalCalls.size)
         }
 
     @Test
@@ -156,7 +151,6 @@ class ProfileAnalysisWorkerTest {
             assertEquals("profile.analysis", outcome.operationName.value)
             assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
-            assertEquals(1, loggingPort.exceptionalCalls.size)
             assertEquals(0, runner.runCalls)
         }
 
@@ -174,7 +168,6 @@ class ProfileAnalysisWorkerTest {
 
             assertNotNull(thrown)
             assertTrue(telemetryEventPort.emittedOperationOutcomes.isEmpty())
-            assertTrue(loggingPort.exceptionalCalls.isEmpty())
         }
 
     private inner class ProfileAnalysisWorkerFactory : androidx.work.WorkerFactory() {

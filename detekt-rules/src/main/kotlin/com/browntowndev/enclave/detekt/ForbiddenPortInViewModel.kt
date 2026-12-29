@@ -102,10 +102,7 @@ class ForbiddenPortInViewModel(config: Config) : Rule(config) {
         // Exempt infrastructure ports (ENC-22): logging is cross-cutting
         // telemetry, and the download orchestrator is the assisted,
         // session-scoped runtime its ViewModel exists to drive (ENC-21).
-        // Neither is a repository/data-source port. ExceptionalFailurePort
-        // joins them in ENC-281: telemetry emission facades are app-shell
-        // mechanisms owned by the boundary, not outbound ports/use cases
-        // (gospel observability profile), same family as LoggingPort.
+        // Neither is a repository/data-source port.
         // LocalLoggingPort is the local-only half of LoggingPort (ENC-281
         // cycle break): same cross-cutting logging family, exempt for the
         // same reason.
@@ -142,8 +139,7 @@ class ForbiddenPortInViewModel(config: Config) : Rule(config) {
         //    :app wiring ports is sanctioned by ARCHITECTURE_RULES.
         //  - OtelSdkInitializer.kt: app telemetry bootstrap; its
         //    AutomaticErrorTrackingGatePort is an ENC-281-family app-shell consent
-        //    gate (same family as exempt ExceptionalFailurePort), consumed
-        //    only here in :app.
+        //    gate, consumed only here in :app.
         //  - CrashBoundaryImpl.kt (ENC-1286): app-shell Crashlytics boundary
         //    implementation; must live in :app so :core:infrastructure:data
         //    never references CrashBoundary, and reads the consent gate and

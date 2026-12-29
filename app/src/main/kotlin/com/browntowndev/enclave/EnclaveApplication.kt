@@ -11,12 +11,17 @@ import com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRost
 import com.browntowndev.enclave.application.usecase.sync.ObserveCloudSyncGateUseCase
 import com.browntowndev.enclave.application.usecase.telemetry.ObserveAutomaticErrorTrackingUseCase
 import com.browntowndev.enclave.application.usecase.telemetry.ScheduleTelemetryUploadUseCase
+import com.browntowndev.enclave.core.crashboundary.BoundarySite
+import com.browntowndev.enclave.core.crashboundary.CrashBoundary
+import com.browntowndev.enclave.core.crashboundary.UnexpectedFailure
 import com.browntowndev.enclave.core.infrastructure.inference.utilityonnx.UtilityOnnxProcessService
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.ui.error.GlobalErrorHandler
 import com.browntowndev.enclave.core.ui.error.UncaughtExceptionBoundary
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.inference.DynamicToolSchemaProvider
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationName
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.browntowndev.enclave.application.qualifier.ApplicationScope
 import dagger.hilt.EntryPoint
@@ -66,6 +71,8 @@ class EnclaveApplication :
 
         fun loggingPort(): LoggingPort
 
+        fun crashBoundary(): CrashBoundary
+
         fun observeAutomaticErrorTrackingUseCase(): ObserveAutomaticErrorTrackingUseCase
 
         fun viewModelErrorHandler(): ViewModelErrorHandler
@@ -97,6 +104,7 @@ class EnclaveApplication :
 
         val entryPoint = mainProcessEntryPoint
         val loggingPort = entryPoint.loggingPort()
+        val crashBoundary = entryPoint.crashBoundary()
         val applicationScope = entryPoint.applicationScope()
         val scheduleTelemetryUploadUseCase = entryPoint.scheduleTelemetryUploadUseCase()
         // ENC-786: resolving the provider forces its construction (and thus
@@ -104,11 +112,18 @@ class EnclaveApplication :
         // same point in startup ordering the field injection occupied.
         entryPoint.dynamicToolSchemaProvider()
 
-        // ENC-311: last-resort exceptional boundary (canon section 11). Installed
+        // ENC-311 / ENC-1288: last-resort unexpected-failure boundary. Installed
         // first so failures during startup still record exactly once; chains to
         // the previously registered handler (Crashlytics fatal capture).
-        UncaughtExceptionBoundary.install { tag, message, throwable ->
-            loggingPort.recordExceptionalFailure(tag, message, throwable)
+        UncaughtExceptionBoundary.install { _, _, throwable ->
+            crashBoundary.recordUnexpected(
+                UnexpectedFailure(
+                    site = BoundarySite.GLOBAL_HANDLER,
+                    operation = OperationName("app.uncaught_exception"),
+                    reason = OperationErrorType.UNEXPECTED_FAILURE,
+                    throwable = throwable,
+                ),
+            )
         }
         // ENC-275: route uncaught coroutine failures through the shell error
         // handler (records once, shows generic copy with Ref code). The sink

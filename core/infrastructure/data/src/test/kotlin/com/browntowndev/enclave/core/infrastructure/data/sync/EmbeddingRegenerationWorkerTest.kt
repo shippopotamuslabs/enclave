@@ -129,7 +129,6 @@ class EmbeddingRegenerationWorkerTest : InMemoryEnclaveDatabaseTest() {
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
             assertEquals("embedding.regeneration", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
-            assertTrue(loggingPort.exceptionalCalls.isEmpty())
             // The worker consumed the queue: nothing remains pending afterwards.
             assertTrue(coordinator.consumePending().isEmpty())
         }
@@ -173,7 +172,6 @@ class EmbeddingRegenerationWorkerTest : InMemoryEnclaveDatabaseTest() {
             assertEquals("embedding.regeneration", outcome.operationName.value)
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(false, outcome.isTerminal)
-            assertTrue(loggingPort.exceptionalCalls.isEmpty())
             // markFailed put the failed items back into the coordinator's pending queue.
             assertTrue(coordinator.consumePending().messageIds.contains("msg1"))
         }
@@ -194,7 +192,6 @@ class EmbeddingRegenerationWorkerTest : InMemoryEnclaveDatabaseTest() {
 
             assertTrue(thrown != null)
             assertTrue(telemetryEventPort.emittedOperationOutcomes.isEmpty())
-            assertTrue(loggingPort.exceptionalCalls.isEmpty())
         }
 
     @Test

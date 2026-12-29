@@ -99,7 +99,6 @@ class FirestoreSyncProductionWiringTest {
                 (outcome as UpsertLocalOutcome.DecodeFailed).reason.contains("chats/chat-bad"),
                 "was ${outcome.reason}",
             )
-            assertEquals(0, loggingPort.exceptionalCalls.size)
             assertEquals(0, loggingPort.warningCalls.size)
         }
 
@@ -108,6 +107,7 @@ class FirestoreSyncProductionWiringTest {
         runTest {
             val stateStore = TrackingSyncStateStore(initialSequence = 4)
             val loggingPort = FakeLoggingPort()
+            val telemetry = com.browntowndev.enclave.core.testing.FakeTelemetry()
             val adapter = FakeSyncAdapter<ChatEntity>(collectionPath = "chats", fromFirestoreResult = null)
             val snapshot = mockk<DocumentSnapshot>()
             every { snapshot.exists() } returns true
@@ -140,6 +140,7 @@ class FirestoreSyncProductionWiringTest {
                     localStore = localStore,
                     stateStore = stateStore,
                     loggingPort = loggingPort,
+                    telemetry = telemetry,
                 )
 
             val result =
@@ -167,10 +168,12 @@ class FirestoreSyncProductionWiringTest {
             assertEquals(0, result.appliedCount)
             assertEquals(5L, result.lastAppliedSequence)
             assertEquals(5L, stateStore.sequence)
-            assertEquals(1, loggingPort.exceptionalCalls.size)
-            val logged = loggingPort.exceptionalCalls.single()
-            assertTrue(logged.message.contains("chats/chat-bad"), "was ${logged.message}")
-            assertTrue(logged.throwable is IllegalStateException, "was ${logged.throwable}")
+            assertEquals(1, telemetry.emittedEvents.size)
+            val outcome = telemetry.emittedEvents.single() as com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
+            assertEquals(com.browntowndev.enclave.domain.model.telemetry.OperationName("sync.upsert.decode"), outcome.operationName)
+            assertEquals(com.browntowndev.enclave.domain.model.telemetry.OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
+            assertEquals(true, outcome.isTerminal)
+            assertTrue(loggingPort.warningCalls.any { (_, msg) -> msg.contains("chats/chat-bad") })
         }
 
     @Test
@@ -249,7 +252,6 @@ class FirestoreSyncProductionWiringTest {
 
             assertEquals(1, result.upsertsSkipped)
             assertEquals(1, result.upsertsApplied)
-            assertEquals(0, loggingPort.exceptionalCalls.size)
             assertEquals(0, loggingPort.debugCalls.size)
             assertEquals(
                 1,
@@ -264,6 +266,7 @@ class FirestoreSyncProductionWiringTest {
         runTest {
             val stateStore = TrackingSyncStateStore(initialSequence = 0)
             val loggingPort = FakeLoggingPort()
+            val telemetry = com.browntowndev.enclave.core.testing.FakeTelemetry()
             val chatAdapter =
                 FakeSyncAdapter<ChatEntity>(
                     collectionPath = "chats",
@@ -345,6 +348,7 @@ class FirestoreSyncProductionWiringTest {
                         ),
                     stateStore = stateStore,
                     loggingPort = loggingPort,
+                    telemetry = telemetry,
                 )
 
             val result =
@@ -371,13 +375,12 @@ class FirestoreSyncProductionWiringTest {
 
             assertEquals(0, result.appliedCount)
             assertEquals(0, fileAdapter.upsertLocalCalls.size)
-            assertEquals(1, loggingPort.exceptionalCalls.size)
-            assertTrue(
-                loggingPort.exceptionalCalls
-                    .single()
-                    .message
-                    .contains("messages/m-1"),
-            )
+            assertEquals(1, telemetry.emittedEvents.size)
+            val outcome = telemetry.emittedEvents.single() as com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
+            assertEquals(com.browntowndev.enclave.domain.model.telemetry.OperationName("sync.upsert.decode"), outcome.operationName)
+            assertEquals(com.browntowndev.enclave.domain.model.telemetry.OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
+            assertEquals(true, outcome.isTerminal)
+            assertTrue(loggingPort.warningCalls.any { (_, msg) -> msg.contains("messages/m-1") })
         }
 
     @Test
