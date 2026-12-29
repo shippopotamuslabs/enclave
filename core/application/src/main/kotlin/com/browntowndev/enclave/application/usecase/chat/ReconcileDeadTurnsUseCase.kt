@@ -94,8 +94,8 @@ open class ReconcileDeadTurnsUseCase
     constructor(
         private val chatPort: ChatPort,
         private val turnSessionRegistry: TurnSessionRegistry,
-        private val steerPort: TurnSteerPort = MemoryTurnSteerPort(),
-        private val steerHandoff: SteerHandoffPort = NoopSteerHandoffWriter,
+        private val steerPort: TurnSteerPort,
+        private val steerHandoff: SteerHandoffPort,
     ) {
         private val invokeMutex = Mutex()
 
