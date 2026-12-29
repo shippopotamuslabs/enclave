@@ -21,8 +21,10 @@ import javax.inject.Inject
 class ChatMessageUiMapper
     @Inject
     constructor(
-        private val clock: com.browntowndev.enclave.domain.util.Clock = com.browntowndev.enclave.domain.util.SystemClock(),
+        private val clock: com.browntowndev.enclave.domain.util.Clock,
     ) {
+        /** Test convenience: production injection always supplies the bound Clock. */
+        constructor() : this(com.browntowndev.enclave.domain.util.SystemClock())
         /** UI-only sentinel until [Message.chatId] is assigned after first persist. */
         private val optimisticPendingChatId = ChatId("optimistic-pending")
 
