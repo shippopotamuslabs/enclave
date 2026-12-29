@@ -321,8 +321,9 @@ private fun DocumentListThumb(
             previewUri = item.previewUri,
             badgeLabel = item.badgeLabel,
             tileIcon = item.tileIcon,
-            excerpt = null,
+            excerpt = item.excerpt,
             contentScale = item.contentScale,
+            compact = true,
             modifier =
                 Modifier
                     .size(64.dp)

@@ -205,3 +205,57 @@ fun LibraryDocumentsPinnedLightPreview() {
 fun LibraryDocumentsPinnedDarkPreview() {
     EnclaveTheme(darkTheme = true) { DocumentsScene(pinnedState()) }
 }
+
+private fun textFamiliesState() =
+    LibraryDocumentsUiState(
+        items =
+            listOf(
+                doc(
+                    "md",
+                    "Release Notes.md",
+                    "MD · 12 KB · Edited 4d ago",
+                    badge = "MD",
+                    icon = LibraryPreviewTileIcon.TEXT,
+                    excerpt = "Highlights ship in 2.4\n\nCsv exports now keep column order.\nSync fixes ride along.",
+                ),
+                doc(
+                    "txt",
+                    "Shopping List.txt",
+                    "TXT · 1 KB · Edited 1d ago",
+                    badge = "TXT",
+                    icon = LibraryPreviewTileIcon.TEXT,
+                    excerpt = "Groceries\n\nOat milk\nCoffee beans\nDish soap",
+                ),
+                doc(
+                    "csv",
+                    "Q3 Receipts.csv",
+                    "CSV · 48 KB · Edited 3d ago",
+                    badge = "CSV",
+                    icon = LibraryPreviewTileIcon.TEXT,
+                    excerpt = "item,total,date,store\nFlight,412.50,2026-09-02,SkyAir\nHotel,388.00,2026-09-03,Pine Inn",
+                ),
+                doc(
+                    "json",
+                    "Settings.json",
+                    "JSON · 2 KB · Edited 2h ago",
+                    badge = "JSON",
+                    icon = LibraryPreviewTileIcon.TEXT,
+                    excerpt = "{\n  \"theme\": \"tonal\",\n  \"sync\": true\n}",
+                ),
+            ),
+        isLoading = false,
+    )
+
+@PreviewTest
+@Preview(name = "LibraryDocuments TextFamilies Tonal Light", showBackground = true)
+@Composable
+fun LibraryDocumentsTextFamiliesLightPreview() {
+    EnclaveTheme(darkTheme = false) { DocumentsScene(textFamiliesState()) }
+}
+
+@PreviewTest
+@Preview(name = "LibraryDocuments TextFamilies Tonal Dark", showBackground = true)
+@Composable
+fun LibraryDocumentsTextFamiliesDarkPreview() {
+    EnclaveTheme(darkTheme = true) { DocumentsScene(textFamiliesState()) }
+}

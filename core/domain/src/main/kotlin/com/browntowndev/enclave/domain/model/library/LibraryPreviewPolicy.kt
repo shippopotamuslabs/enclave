@@ -23,7 +23,8 @@ enum class LibraryPreviewKind {
  * preview source (ENC-1278).
  */
 object LibraryPreviewPolicy {
-    const val MAX_EXCERPT_CHARS: Int = 280
+    const val MAX_PREVIEW_LINES_CHARS: Int = 600
+    const val MAX_PREVIEW_LINES: Int = 8
 
     /**
      * Stamp inside current preview asset file names (ENC-1280): previews
@@ -135,21 +136,25 @@ object LibraryPreviewPolicy {
         }
 
     /**
-     * Collapses [text] to one excerpt line of at most [MAX_EXCERPT_CHARS]
-     * characters, or null when nothing readable remains. Markdown heading
-     * markers and inline link targets are stripped so a Markdown excerpt
-     * reads as prose. Truncation never splits a surrogate pair.
+     * Keeps the first [MAX_PREVIEW_LINES] lines of [text] (at most
+     * [MAX_PREVIEW_LINES_CHARS] characters) for the text-family mini-page
+     * previews (ENC-1281), or null when nothing readable remains. Markdown
+     * heading markers and inline link targets are stripped per line;
+     * leading indentation is preserved so JSON and code keep their shape.
+     * Truncation never splits a surrogate pair.
      */
-    fun excerptFromText(text: String): String? {
-        val cleaned =
+    fun previewLinesFromText(text: String): String? {
+        val lines =
             text
                 .lineSequence()
-                .map { line -> stripMarkdownLine(line) }
-                .joinToString(separator = " ")
-                .replace(Regex("\\s+"), " ")
-                .trim()
-        if (cleaned.isEmpty()) return null
-        return truncateOnCodePointBoundary(cleaned, MAX_EXCERPT_CHARS).trim()
+                .map { line -> stripMarkdownLine(line).trimEnd() }
+                .dropWhile { it.isBlank() }
+                .take(MAX_PREVIEW_LINES)
+                .toList()
+        if (lines.all { it.isBlank() }) return null
+        val joined = lines.joinToString(separator = "\n").trimEnd()
+        if (joined.isBlank()) return null
+        return truncateOnCodePointBoundary(joined, MAX_PREVIEW_LINES_CHARS).trimEnd()
     }
 
     private fun truncateOnCodePointBoundary(
@@ -165,7 +170,11 @@ object LibraryPreviewPolicy {
     private val markdownLinkPattern: Regex = Regex("""\[([^\]]*)]\([^)]*\)""")
 
     private fun stripMarkdownLine(line: String): String {
-        val withoutHeading = line.trimStart().trimStart('#').trimStart()
+        // Heading markers strip only at line start; indented code and JSON
+        // lines keep their exact leading whitespace (ENC-1281).
+        val trimmedStart = line.trimStart()
+        val withoutHeading =
+            if (trimmedStart.startsWith("#")) trimmedStart.trimStart('#').trimStart() else line
         return markdownLinkPattern.replace(withoutHeading, "$1")
     }
 }

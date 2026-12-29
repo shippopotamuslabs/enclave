@@ -132,31 +132,40 @@ class LibraryPreviewPolicyTest {
     }
 
     @Test
-    fun excerptFromText_neverSplitsSurrogatePair() {
-        val text = "a".repeat(LibraryPreviewPolicy.MAX_EXCERPT_CHARS - 1) + "\uD83D\uDE00" + " tail"
-        val excerpt = LibraryPreviewPolicy.excerptFromText(text)
-        assertTrue(excerpt != null && excerpt.length <= LibraryPreviewPolicy.MAX_EXCERPT_CHARS)
-        assertTrue(excerpt != null && !excerpt.last().isHighSurrogate())
+    fun previewLinesFromText_neverSplitsSurrogatePair() {
+        val text = "a".repeat(LibraryPreviewPolicy.MAX_PREVIEW_LINES_CHARS - 1) + "\uD83D\uDE00" + " tail"
+        val lines = LibraryPreviewPolicy.previewLinesFromText(text)
+        assertTrue(lines != null && lines.length <= LibraryPreviewPolicy.MAX_PREVIEW_LINES_CHARS)
+        assertTrue(lines != null && !lines.last().isHighSurrogate())
     }
 
     @Test
-    fun excerptFromText_collapsesWhitespaceAndStripsMarkdown() {
-        val excerpt =
-            LibraryPreviewPolicy.excerptFromText(
-                "# Quarterly Plan\n\nSee [the budget](https://example.com) for   details.\n\nNext steps follow.",
+    fun previewLinesFromText_keepsFirstLinesAndStripsMarkdown() {
+        val lines =
+            LibraryPreviewPolicy.previewLinesFromText(
+                "# Quarterly Plan\n\nSee [the budget](https://example.com) for   details.\nNext steps follow.",
             )
-        assertEquals("Quarterly Plan See the budget for details. Next steps follow.", excerpt)
+        assertEquals("Quarterly Plan\n\nSee the budget for   details.\nNext steps follow.", lines)
     }
 
     @Test
-    fun excerptFromText_truncatesToMaxChars() {
-        val excerpt = LibraryPreviewPolicy.excerptFromText("word ".repeat(200))
-        assertTrue(excerpt != null && excerpt.length <= LibraryPreviewPolicy.MAX_EXCERPT_CHARS)
+    fun previewLinesFromText_capsLinesAndChars() {
+        val many = (1..20).joinToString("\n") { "line $it" }
+        val lines = LibraryPreviewPolicy.previewLinesFromText(many)
+        assertEquals(LibraryPreviewPolicy.MAX_PREVIEW_LINES, lines?.lineSequence()?.count())
+        val long = LibraryPreviewPolicy.previewLinesFromText("word ".repeat(400))
+        assertTrue(long != null && long.length <= LibraryPreviewPolicy.MAX_PREVIEW_LINES_CHARS)
     }
 
     @Test
-    fun excerptFromText_blankReturnsNull() {
-        assertNull(LibraryPreviewPolicy.excerptFromText("  \n\n  "))
-        assertNull(LibraryPreviewPolicy.excerptFromText(""))
+    fun previewLinesFromText_preservesIndentation() {
+        val lines = LibraryPreviewPolicy.previewLinesFromText("{\n  \"a\": 1\n}")
+        assertEquals("{\n  \"a\": 1\n}", lines)
+    }
+
+    @Test
+    fun previewLinesFromText_blankReturnsNull() {
+        assertNull(LibraryPreviewPolicy.previewLinesFromText("  \n\n  "))
+        assertNull(LibraryPreviewPolicy.previewLinesFromText(""))
     }
 }

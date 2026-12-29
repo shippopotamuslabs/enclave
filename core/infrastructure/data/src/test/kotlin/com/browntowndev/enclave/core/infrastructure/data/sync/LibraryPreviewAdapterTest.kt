@@ -175,9 +175,9 @@ class LibraryPreviewAdapterTest : InMemoryEnclaveDatabaseTest() {
                     LibraryPreviewRequest(domainItem(id = "md-1", mimeType = "text/markdown", localUri = "file://${source.absolutePath}")),
                 )
 
-            assertEquals(LibraryPreviewOutcome.TextExcerpt("Quarterly Plan See the budget for details."), outcome)
+            assertEquals(LibraryPreviewOutcome.TextExcerpt("Quarterly Plan\n\nSee the budget for details."), outcome)
             val row = decryptedRow("md-1")
-            assertEquals("Quarterly Plan See the budget for details.", row.extractedText)
+            assertEquals("Quarterly Plan\n\nSee the budget for details.", row.extractedText)
             assertEquals(1, row.pendingSync)
         }
 
