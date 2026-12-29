@@ -237,10 +237,11 @@ class TtsProvidersCoordinatorTest {
                     ttsUseCases = ttsUseCases,
                     errorHandler =
                         com.browntowndev.enclave.core.ui.error.ViewModelErrorHandlerImpl(
-                            FakeLoggingPort(),
-                            SystemClock(),
-                            fakeOperationOutcomeEmitter(telemetryPort = telemetryPort, clock = SystemClock()),
-                            appScope,
+                            loggingPort = FakeLoggingPort(),
+                            crashBoundary = com.browntowndev.enclave.core.testing.FakeCrashBoundary(),
+                            clock = SystemClock(),
+                            operationOutcomeEmitter = fakeOperationOutcomeEmitter(telemetryPort = telemetryPort, clock = SystemClock()),
+                            applicationScope = appScope,
                         ),
                 )
             val ttsState =
