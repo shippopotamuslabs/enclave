@@ -513,6 +513,67 @@ class LiteRtSteerTest {
         assertNull(harness.session.pendingSteer())
     }
 
+    // ENC-1267 (settle-after-final-chunk leg): the source flow completes
+    // right after its only chunk, so settle would follow immediately. The
+    // per-chunk peek still runs after that final chunk and folds the steer
+    // in-turn instead of letting the turn settle and degrade it.
+    @Test
+    fun `steer peeked after the final chunk resumes in-turn instead of settling`() = runTest {
+        val harness = harness()
+        harness.conversation.responseFlows += flowOf(ConversationResponse(text = "Hi"))
+        harness.conversation.responseFlows += flowOf(ConversationResponse(text = "Go"))
+        harness.session.submitSteer(STEER_A)
+        val events = harness.collect("Hello")
+        val envelope = SteeringEnvelope.modelFacing(STEER_A)
+        assertEquals(listOf("Hello", envelope), harness.conversation.sentMessages)
+        assertEquals(listOf("earlier", "Hello", "Hi"), harness.manager.historyCalls.last().map { it.content })
+        assertEquals(1, harness.conversation.cancelProcessCount)
+        assertTrue(events.any { it is InferenceEvent.AnswerStreamBoundary })
+        assertTrue(events.any { it is InferenceEvent.Finished })
+        assertTrue(events.none { it is InferenceEvent.Error })
+        assertEquals(listOf("Hi", "Go"), harness.snapshot().assistantTexts())
+        assertEquals(TurnOutcome.Finished, (harness.snapshot().turnPhase as TurnPhase.Terminal).outcome)
+        assertNull(harness.session.pendingSteer())
+        assertEquals(listOf(envelope), harness.session.sessionSteerMessages().map { it.content })
+        assertEquals(LITERT_STEER_FULL_PREFILL, harness.outcomes.single().errorMessage)
+    }
+
+    // ENC-1267 (thinking-chunk leg): the steer lands between thought chunks
+    // and the peek after the second thought chunk stops the slice. The
+    // closing assistant row carries the accumulated thought, since no
+    // visible text landed in the slice.
+    @Test
+    fun `steer peeked after a thinking chunk closes the slice with its thought`() = runTest {
+        val harness = harness()
+        harness.conversation.responseFlows += flow {
+            emit(ConversationResponse(thought = THOUGHT_ONLY))
+            harness.session.submitSteer(STEER_A)
+            try {
+                emit(ConversationResponse(thought = SECOND_THOUGHT))
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                throw CancellationException("native process cancelled")
+            }
+            while (harness.conversation.cancelProcessCount == 1) yield()
+        }
+        harness.conversation.responseFlows += flowOf(ConversationResponse(text = "Go"))
+        val events = harness.collect("Hello")
+        val envelope = SteeringEnvelope.modelFacing(STEER_A)
+        val preface = harness.manager.historyCalls.last()
+        assertEquals(listOf("earlier", "Hello", THOUGHT_ONLY + SECOND_THOUGHT), preface.map { it.content })
+        assertEquals(Role.ASSISTANT, preface.last().role)
+        assertEquals(listOf("Hello", envelope), harness.conversation.sentMessages)
+        assertEquals(
+            listOf(THOUGHT_ONLY, SECOND_THOUGHT),
+            events.filterIsInstance<InferenceEvent.Thinking>().map { it.chunk },
+        )
+        assertTrue(events.any { it is InferenceEvent.AnswerStreamBoundary })
+        assertTrue(events.none { it is InferenceEvent.Error })
+        assertEquals(listOf("Go"), harness.snapshot().assistantTexts())
+        assertNull(harness.session.pendingSteer())
+        assertEquals(listOf(envelope), harness.session.sessionSteerMessages().map { it.content })
+    }
+
     @Test
     fun `vision steer puts the original image on the amended original turn and keeps the envelope image-free`() = runTest {
         val harness = harness(imageUris = listOf(IMAGE_URI))
@@ -949,6 +1010,7 @@ class LiteRtSteerTest {
         const val STEER_A: String = "steer while you work"
         const val STEER_B: String = "second steer"
         const val THOUGHT_ONLY: String = "thinking it over"
+        const val SECOND_THOUGHT: String = "still thinking"
         const val IMAGE_URI: String = "content://media/original-photo"
         const val TOOL_NAME: String = "tavily_web_search"
         const val TOOL_ARGS: String = """{"query":"play"}"""
