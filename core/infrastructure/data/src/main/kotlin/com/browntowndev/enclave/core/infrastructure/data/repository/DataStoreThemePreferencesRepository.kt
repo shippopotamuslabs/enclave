@@ -7,7 +7,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import com.browntowndev.enclave.application.port.repository.ThemePreferencesPort
 import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.application.telemetry.emitFailureOutcomeSafely
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.settings.SettingsPreferenceKeys
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.theme.ColorMode
@@ -38,7 +38,6 @@ class DataStoreThemePreferencesRepository
     @Inject
     constructor(
         private val dataStore: DataStore<Preferences>,
-        private val loggingPort: LoggingPort,
         private val telemetry: Telemetry,
         private val clock: Clock,
     ) : ThemePreferencesPort {
@@ -65,14 +64,14 @@ class DataStoreThemePreferencesRepository
             if (storedFamily != LEGACY_TONAL_FAMILY) {
                 val failure =
                     IllegalStateException("Stored theme_family value '$storedFamily' is not supported")
-                loggingPort.warning(TAG, failure.message.orEmpty(), failure)
+                DebugLog.w(TAG, failure.message.orEmpty(), failure)
                 telemetry.emitFailureOutcomeSafely(
                     operationName = MIGRATE_LEGACY_FAMILY_OPERATION,
                     errorType = OperationErrorType.UNEXPECTED_FAILURE,
                     isTerminal = false,
                     timestampMs = clock.currentTimeMillis(),
                     onFailure = { emitFailure ->
-                        loggingPort.warning(
+                        DebugLog.w(
                             TAG,
                             "Failed to emit theme family migration outcome: ${emitFailure::class.simpleName}",
                         )

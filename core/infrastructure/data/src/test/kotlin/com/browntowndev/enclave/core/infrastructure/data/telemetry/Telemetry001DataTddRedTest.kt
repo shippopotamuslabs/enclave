@@ -817,7 +817,6 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
             provided.tavilyResult = """{"results":[]}"""
             val executor =
                 SearchToolExecutorImpl(
-                    loggingPort = FakeLoggingPort(),
                     settingsRepository = settingsRepository,
                     telemetry = telemetry,
                     providedSearchRepository = provided,
@@ -851,7 +850,6 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
             provided.failure = UpstreamProviderException("Network error")
             val executor =
                 SearchToolExecutorImpl(
-                    loggingPort = FakeLoggingPort(),
                     settingsRepository = settingsRepository,
                     telemetry = telemetry,
                     providedSearchRepository = provided,
@@ -1076,7 +1074,6 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
         return CompositeToolExecutor(
             searchToolExecutor =
                 SearchToolExecutorImpl(
-                    loggingPort = deps.loggingPort,
                     settingsRepository = deps.settingsRepository,
                     telemetry = null,
                     providedSearchRepository = FakeProvidedSearchRepository(),
@@ -1084,27 +1081,23 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                 ),
             imageInspectToolExecutor =
                 ImageInspectToolExecutor(
-                    loggingPort = deps.loggingPort,
                     messageRepository = deps.messageRepository,
                     analyzeImageUseCase = deps.analyzeImageUseCase,
                 ),
             extractToolExecutor = extractToolExecutor,
             searchChatHistoryToolExecutor =
                 SearchChatHistoryToolExecutor(
-                    loggingPort = deps.loggingPort,
                     messageRepository = deps.messageRepository,
                     chatRepository = FakeChatPort(),
                     embeddingEngine = FakeEmbeddingEngine(),
                 ),
             searchChatToolExecutor =
                 SearchChatToolExecutor(
-                    loggingPort = deps.loggingPort,
                     messageRepository = deps.messageRepository,
                     embeddingEngine = FakeEmbeddingEngine(),
                 ),
             getMessageContextToolExecutor =
                 GetMessageContextToolExecutor(
-                    loggingPort = deps.loggingPort,
                     messageRepository = deps.messageRepository,
                 ),
             manageMemoriesToolExecutor =
@@ -1131,7 +1124,6 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                 ),
             xSearchToolExecutor =
                 XSearchToolExecutorImpl(
-                    loggingPort = deps.loggingPort,
                     settingsRepository = deps.settingsRepository,
                     buildXQueryUseCase = BuildXQueryUseCase(),
                     providedSearchRepository = FakeProvidedSearchRepository(),
@@ -1140,7 +1132,6 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
             mediaToolExecutor =
                 MediaToolExecutor(
                     generateMediaUseCase = deps.generateMediaUseCase,
-                    loggingPort = deps.loggingPort,
                 ),
             cacCodingToolExecutor =
                 CacCodingToolExecutor(
@@ -1158,7 +1149,6 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
     private fun scriptedExtractExecutor(): ScriptedExtractToolExecutor {
         val deps = InertDeps()
         return ScriptedExtractToolExecutor(
-            loggingPort = deps.loggingPort,
             settingsRepository = deps.settingsRepository,
             webSearchSourceDao = database.webSearchSourceDao(),
             eventBus = ToolExecutionEventBus(),
@@ -1169,14 +1159,12 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
 
     /** Extract executor whose [execute] result/failure is scripted per test. */
     private class ScriptedExtractToolExecutor(
-        loggingPort: com.browntowndev.enclave.core.logging.LoggingPort,
         settingsRepository: com.browntowndev.enclave.application.port.repository.SettingsPort,
         webSearchSourceDao: com.browntowndev.enclave.core.infrastructure.data.local.WebSearchSourceDao,
         eventBus: ToolExecutionEventBus,
         extractedUrlTracker: com.browntowndev.enclave.application.port.repository.ExtractedUrlTrackerPort,
         providedSearchRepository: ProvidedSearchRepository,
     ) : ExtractToolExecutorImpl(
-            loggingPort,
             settingsRepository,
             webSearchSourceDao,
             eventBus,
@@ -1214,8 +1202,6 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
     private inner class InertDeps {
         private val context = ApplicationProvider.getApplicationContext<Context>()
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val apiKeyManager: ApiKeyManager = testApiKeyManager(context, scope, "tel_composite_prefs")
-        val loggingPort = FakeLoggingPort()
         val settingsRepository = FakeSettingsPort()
         val messageRepository = FakeMessagePort()
         val tavilySearchRepository = TavilySearchRepository()

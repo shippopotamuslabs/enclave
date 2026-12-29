@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 import com.browntowndev.enclave.application.port.inference.ProvidedEndpointsPort
 import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -110,7 +110,6 @@ internal class ProvidedSearchRepositoryDelegate(
     private val okHttpClient: OkHttpClient,
     private val tokenPort: ProvidedInferenceTokenPort,
     private val endpointsPort: ProvidedEndpointsPort,
-    private val loggingPort: LoggingPort,
 ) {
     suspend fun execute(
         functionName: String,
@@ -165,7 +164,6 @@ internal class ProvidedSearchRepositoryDelegate(
         } catch (e: CancellationException) {
             throw e
         } catch (e: IOException) {
-            loggingPort.warning(PROVIDED_SEARCH_TAG, "Provided search request failed: ${e.message}")
             Result.failure(
                 ProvidedSearchProxyException(
                     ProvidedSearchProxyException.CODE_NETWORK_ERROR,
@@ -185,7 +183,6 @@ internal class ProvidedSearchRepositoryDelegate(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            loggingPort.warning(PROVIDED_SEARCH_TAG, "Provided search malformed response: ${e.message}")
             Result.failure(
                 ProvidedSearchProxyException(
                     ProvidedSearchProxyException.CODE_UPSTREAM_ERROR,
@@ -217,7 +214,6 @@ internal class ProvidedSearchRepositoryDelegate(
         body: String,
     ): ProvidedSearchProxyException {
         val (code, message) = parseErrorBody(body)
-        loggingPort.warning(PROVIDED_SEARCH_TAG, "Provided search HTTP $status code=$code")
         val spec =
             PROXY_ERROR_SPECS.firstOrNull { status in it.statusCodes || code == it.errorCode }
                 ?: UPSTREAM_PROXY_ERROR_SPEC
@@ -235,7 +231,7 @@ internal class ProvidedSearchRepositoryDelegate(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                loggingPort.debug(PROVIDED_SEARCH_TAG, "Failed to parse Provided search error body: ${e.message}")
+                DebugLog.d(PROVIDED_SEARCH_TAG, "Failed to parse Provided search error body: ${e.message}")
                 null
             } ?: return "" to ""
         val error = root["error"] as? JsonObject

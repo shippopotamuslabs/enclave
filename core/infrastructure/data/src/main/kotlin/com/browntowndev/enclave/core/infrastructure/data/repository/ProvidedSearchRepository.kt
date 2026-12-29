@@ -7,7 +7,6 @@ import com.browntowndev.enclave.application.port.inference.PROVIDED_WEB_SEARCH_F
 import com.browntowndev.enclave.application.port.inference.PROVIDED_X_SEARCH_FUNCTION
 import com.browntowndev.enclave.application.port.inference.ProvidedEndpointsPort
 import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
-import com.browntowndev.enclave.core.logging.LoggingPort
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -86,7 +85,6 @@ open class ProvidedSearchRepository
         private val okHttpClient: OkHttpClient,
         private val tokenPort: ProvidedInferenceTokenPort,
         private val endpointsPort: ProvidedEndpointsPort,
-        private val loggingPort: LoggingPort,
         private val tavilySearchRepository: TavilySearchRepository,
         private val exaSearchRepository: ExaSearchRepository,
         private val xSearchRepository: XSearchRepository,
@@ -96,7 +94,6 @@ open class ProvidedSearchRepository
                 okHttpClient = okHttpClient,
                 tokenPort = tokenPort,
                 endpointsPort = endpointsPort,
-                loggingPort = loggingPort,
             )
 
         /**

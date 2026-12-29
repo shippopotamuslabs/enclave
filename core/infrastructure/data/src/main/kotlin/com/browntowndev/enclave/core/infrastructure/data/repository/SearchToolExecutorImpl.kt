@@ -10,7 +10,7 @@ import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.port.repository.SettingsPort
 import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.core.infrastructure.data.toolarguments.ToolArgumentsCodec
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
@@ -29,7 +29,6 @@ import kotlinx.serialization.json.jsonPrimitive
 open class SearchToolExecutorImpl
     @Inject
     constructor(
-        private val loggingPort: LoggingPort,
         private val settingsRepository: SettingsPort,
         private val telemetry: Telemetry? = null,
         private val allowedExtractUrlStore: AllowedExtractUrlStorePort = DenyAllowedExtractUrlStorePort,
@@ -53,7 +52,7 @@ open class SearchToolExecutorImpl
             val settings = settingsRepository.settingsFlow.first()
             requireSearchEnabled(settings)
 
-            loggingPort.info(
+            DebugLog.i(
                 TAG,
                 "Executing search tool provider=${request.provider} " +
                     "modelType=${request.modelType} tool=${request.toolName} " +
@@ -103,7 +102,6 @@ open class SearchToolExecutorImpl
             executeProvidedSearchCall(
                 toolName = request.toolName,
                 tag = TAG,
-                loggingPort = loggingPort,
                 proxyLogPrefix = "Provided search",
                 networkLogPrefix = "Search",
                 onFailure = { _, errorType ->
@@ -114,7 +112,6 @@ open class SearchToolExecutorImpl
                         provider = request.provider,
                         modelId = request.modelId ?: request.modelType.name,
                         errorType = errorType,
-                        loggingPort = loggingPort,
                     )
                 },
             ) {
@@ -131,7 +128,7 @@ open class SearchToolExecutorImpl
         ): ToolExecutionResult {
             registerResultUrls(request = request, resultJson = resultJson)
 
-            loggingPort.info(
+            DebugLog.i(
                 TAG,
                 "Search tool execution complete provider=${request.provider} " +
                     "modelType=${request.modelType} tool=${request.toolName} " +
@@ -142,7 +139,6 @@ open class SearchToolExecutorImpl
                 startedAtMs = startedAtMs,
                 toolName = request.toolName,
                 success = true,
-                loggingPort = loggingPort,
             )
 
             return ToolExecutionResult(
@@ -157,7 +153,6 @@ open class SearchToolExecutorImpl
                     .toAccountPresence(settings.accountPresenceChoice)
                     .isNoAccount
             if (!settings.searchEnabled || isNoAccount) {
-                loggingPort.warning(TAG, "Search tool invoked but search is disabled in settings")
                 throw IllegalStateException("Search is disabled in settings")
             }
         }

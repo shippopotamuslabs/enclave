@@ -5,7 +5,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.browntowndev.enclave.core.infrastructure.data.security.AadContext
 import com.browntowndev.enclave.core.infrastructure.data.security.LocalDataEncryptionService
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 
 internal val CUSTOM_PROMPT_TEXT_KEY = stringPreferencesKey("settings_custom_prompt_text")
 
@@ -23,7 +23,6 @@ internal fun customPromptTextAad(): ByteArray =
 internal class SettingsRepositoryImplDelegate(
     private val dataStore: DataStore<Preferences>,
     private val localEncryption: LocalDataEncryptionService,
-    private val loggingPort: LoggingPort,
 ) {
     /**
      * One read-path repair pass: re-encrypt a legacy plaintext prompt
@@ -44,7 +43,7 @@ internal class SettingsRepositoryImplDelegate(
             }
         }
         if (repairedPrompt != null) {
-            loggingPort.warning(
+            DebugLog.w(
                 SETTINGS_REPOSITORY_TAG,
                 "Sensitive persistence self-heal owner=SettingsRepositoryImpl field=customPromptText action=REPAIRED",
             )
@@ -54,7 +53,7 @@ internal class SettingsRepositoryImplDelegate(
     fun repairedCustomPromptText(stored: String?): String? {
         if (stored.isNullOrEmpty() || localEncryption.isEncrypted(stored)) return null
         if (!localEncryption.isUnlocked()) {
-            loggingPort.warning(
+            DebugLog.w(
                 SETTINGS_REPOSITORY_TAG,
                 "Sensitive persistence self-heal owner=SettingsRepositoryImpl field=customPromptText action=DEFERRED_LOCKED",
             )

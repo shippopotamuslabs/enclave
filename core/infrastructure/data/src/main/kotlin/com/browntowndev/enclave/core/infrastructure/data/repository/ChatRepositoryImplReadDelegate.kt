@@ -14,8 +14,7 @@ import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntit
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveRoomReadRepair
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveRoomReadRepairApplier
-import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.core.logging.NoOpLoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -45,7 +44,6 @@ internal class ChatRepositoryImplReadDelegate(
     private val healer: SensitivePersistenceSelfHealer,
     private val readRepairApplier: SensitiveRoomReadRepairApplier,
     private val activeChatTurnSnapshotPort: ActiveChatTurnSnapshotPort,
-    private val loggingPort: LoggingPort = NoOpLoggingPort,
 ) {
     internal data class ChatStreamFrame(
         val messages: List<MessageWithFiles>,
@@ -64,7 +62,7 @@ internal class ChatRepositoryImplReadDelegate(
             if (domain != null) {
                 domain
             } else {
-                loggingPort.warning(
+                DebugLog.w(
                     TAG,
                     "Skipping transcript segment kind=${decrypted.kind} id=${decrypted.id} ordinal=${decrypted.ordinal}",
                 )
@@ -120,7 +118,7 @@ internal class ChatRepositoryImplReadDelegate(
         return liveStates
             .catch { error ->
                 if (error is CancellationException) throw error
-                loggingPort.warning(TAG, "Live snapshot observation failed for message $messageId", error)
+                DebugLog.w(TAG, "Live snapshot observation failed for message $messageId", error)
                 emit(null)
             }.distinctUntilChanged()
     }

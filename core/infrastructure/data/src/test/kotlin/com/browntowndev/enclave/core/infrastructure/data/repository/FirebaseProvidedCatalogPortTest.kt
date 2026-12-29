@@ -2,7 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.data.repository
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.withRecordingDebugLog
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -46,7 +46,7 @@ class FirebaseProvidedCatalogPortTest {
 
     @Test
     fun `init seeds the bundled snapshot`() {
-        val port = FirebaseProvidedCatalogPort(context, FakeProvidedModelsRemoteConfig(), FakeLoggingPort())
+        val port = FirebaseProvidedCatalogPort(context, FakeProvidedModelsRemoteConfig())
 
         val snapshot = port.snapshot.value
         assertEquals(6, snapshot.roster.size)
@@ -57,49 +57,52 @@ class FirebaseProvidedCatalogPortTest {
     @Test
     fun `refresh success applies the fetched roster`() =
         runTest {
-            val remoteConfig = FakeProvidedModelsRemoteConfig().apply { fetchedJson = fetchedJson() }
-            val loggingPort = FakeLoggingPort()
-            val port = FirebaseProvidedCatalogPort(context, remoteConfig, loggingPort)
+            withRecordingDebugLog { logging ->
+                val remoteConfig = FakeProvidedModelsRemoteConfig().apply { fetchedJson = fetchedJson() }
+                val port = FirebaseProvidedCatalogPort(context, remoteConfig)
 
-            port.refresh()
+                port.refresh()
 
-            assertEquals(listOf("acme/from-remote"), port.snapshot.value.roster.map { it.modelId })
-            assertEquals(setOf("acme/from-remote"), port.snapshot.value.defaultEnabledModelIds)
-            assertTrue(loggingPort.warningCalls.isEmpty())
-            assertTrue(loggingPort.warningWithThrowableCalls.isEmpty())
+                assertEquals(listOf("acme/from-remote"), port.snapshot.value.roster.map { it.modelId })
+                assertEquals(setOf("acme/from-remote"), port.snapshot.value.defaultEnabledModelIds)
+                assertTrue(logging.warningCalls.isEmpty())
+                assertTrue(logging.warningWithThrowableCalls.isEmpty())
+            }
         }
 
     @Test
     fun `refresh fetch failure logs a warning and keeps the snapshot`() =
         runTest {
-            val remoteConfig =
-                FakeProvidedModelsRemoteConfig().apply { fetchError = RuntimeException("rc down") }
-            val loggingPort = FakeLoggingPort()
-            val port = FirebaseProvidedCatalogPort(context, remoteConfig, loggingPort)
-            val before = port.snapshot.value
+            withRecordingDebugLog { logging ->
+                val remoteConfig =
+                    FakeProvidedModelsRemoteConfig().apply { fetchError = RuntimeException("rc down") }
+                val port = FirebaseProvidedCatalogPort(context, remoteConfig)
+                val before = port.snapshot.value
 
-            port.refresh()
+                port.refresh()
 
-            assertEquals(before, port.snapshot.value)
-            assertEquals(1, loggingPort.warningWithThrowableCalls.size)
+                assertEquals(before, port.snapshot.value)
+                assertEquals(1, logging.warningWithThrowableCalls.size)
+            }
         }
 
     @Test
     fun `refresh malformed JSON logs a warning and keeps the snapshot`() =
         runTest {
-            val remoteConfig = FakeProvidedModelsRemoteConfig().apply { fetchedJson = "{broken" }
-            val loggingPort = FakeLoggingPort()
-            val port = FirebaseProvidedCatalogPort(context, remoteConfig, loggingPort)
-            val before = port.snapshot.value
+            withRecordingDebugLog { logging ->
+                val remoteConfig = FakeProvidedModelsRemoteConfig().apply { fetchedJson = "{broken" }
+                val port = FirebaseProvidedCatalogPort(context, remoteConfig)
+                val before = port.snapshot.value
 
-            port.refresh()
+                port.refresh()
 
-            assertEquals(before, port.snapshot.value)
-            assertEquals(1, remoteConfig.fetchCalls)
-            assertTrue(
-                loggingPort.warningCalls.any { it.second.contains("malformed") },
-                "expected a malformed-roster warning, got ${loggingPort.warningCalls}",
-            )
+                assertEquals(before, port.snapshot.value)
+                assertEquals(1, remoteConfig.fetchCalls)
+                assertTrue(
+                    logging.warningCalls.any { it.second.contains("malformed") },
+                    "expected a malformed-roster warning, got ${logging.warningCalls}",
+                )
+            }
         }
 
     @Test
@@ -107,7 +110,7 @@ class FirebaseProvidedCatalogPortTest {
         val remoteConfig =
             FakeProvidedModelsRemoteConfig().apply { defaultsError = RuntimeException("no defaults") }
 
-        val port = FirebaseProvidedCatalogPort(context, remoteConfig, FakeLoggingPort())
+        val port = FirebaseProvidedCatalogPort(context, remoteConfig)
 
         assertEquals(6, port.snapshot.value.roster.size)
         assertEquals("google/gemini-3-flash-preview", port.snapshot.value.roster.first().modelId)
