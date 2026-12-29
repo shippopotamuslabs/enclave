@@ -1,0 +1,127 @@
+package com.browntowndev.enclave.application.usecase.library
+
+import com.browntowndev.enclave.application.port.repository.LibraryItemPort
+import com.browntowndev.enclave.domain.model.library.LibraryItem
+import com.browntowndev.enclave.domain.model.library.LibraryProvenance
+import com.browntowndev.enclave.domain.model.library.LibrarySegment
+import com.browntowndev.enclave.domain.model.library.LibrarySourceKind
+import com.browntowndev.enclave.domain.model.library.LibrarySyncState
+import com.browntowndev.enclave.domain.model.artifact.MimeType
+import com.browntowndev.enclave.domain.util.Clock
+import java.util.UUID
+import javax.inject.Inject
+
+/**
+ * One kept-file ingest request (ENC-1090): a generator produces bytes and
+ * metadata; ingest alone decides item creation. The port upsert stores the
+ * item, produces its preview once, and triggers sync, so every generator
+ * (docgen, Studio media, CAC in ENC-1091) lands through this one function.
+ */
+data class LibraryIngestRequest(
+    val title: String,
+    val mimeType: String,
+    val segment: LibrarySegment,
+    val provenance: LibraryProvenance,
+    val id: String? = null,
+    val localUri: String = "",
+    val documentJson: String? = null,
+    val targetFormat: MimeType? = null,
+    val folderId: String? = null,
+    val prompt: String? = null,
+    val mediaType: String? = null,
+    val author: String? = null,
+    val sizeBytes: Long = 0L,
+    val contentHash: String? = null,
+    val createdAt: Long? = null,
+    /** Metadata edits (Studio update) keep the stored sync state. */
+    val preserveExistingSyncState: Boolean = false,
+)
+
+/**
+ * Creates or replaces the kept Library item for [LibraryIngestRequest].
+ * Re-ingest preserves derived and user state (preview, excerpt, pins,
+ * remote URLs, living-document schema linkage). A blank docgen document
+ * never writes: the existing row (if any) stays untouched, and null
+ * returns when nothing was ever kept under that identity.
+ */
+class IngestLibraryItemUseCase
+    @Inject
+    constructor(
+        private val libraryItemPort: LibraryItemPort,
+        private val clock: Clock,
+    ) {
+        suspend operator fun invoke(request: LibraryIngestRequest): LibraryItem? {
+            val existing = resolveExisting(request)
+            if (isBlankDocgenDocument(request)) return existing
+            val now = clock.currentTimeMillis()
+            return libraryItemPort.upsertItem(mergedItem(request, existing, now))
+        }
+
+        private fun mergedItem(
+            request: LibraryIngestRequest,
+            existing: LibraryItem?,
+            now: Long,
+        ): LibraryItem =
+            LibraryItem(
+                id = prefer(request.id, existing?.id) ?: UUID.randomUUID().toString(),
+                title = request.title,
+                mimeType = request.mimeType,
+                sizeBytes = request.sizeBytes.takeIf { it > 0L } ?: existing?.sizeBytes ?: 0L,
+                contentHash = prefer(request.contentHash, existing?.contentHash),
+                segment = request.segment,
+                folderId = prefer(request.folderId, existing?.folderId),
+                pinnedInLibrary = existing?.pinnedInLibrary ?: false,
+                pinnedToHistory = existing?.pinnedToHistory ?: false,
+                createdAt = prefer(existing?.createdAt, request.createdAt) ?: now,
+                modifiedAt = now,
+                lastOpenedAt = existing?.lastOpenedAt,
+                provenance = request.provenance,
+                syncState = syncStateFor(request, existing),
+                localUri = request.localUri.ifBlank { existing?.localUri.orEmpty() },
+                previewUri = existing?.previewUri,
+                remoteUrl = existing?.remoteUrl,
+                remotePreviewUrl = existing?.remotePreviewUrl,
+                isInteractiveHtml = existing?.isInteractiveHtml ?: false,
+                prompt = prefer(request.prompt, existing?.prompt),
+                mediaType = prefer(request.mediaType, existing?.mediaType),
+                documentJson = prefer(request.documentJson, existing?.documentJson),
+                author = prefer(request.author, existing?.author),
+                targetFormat = prefer(request.targetFormat, existing?.targetFormat),
+                extractedText = existing?.extractedText,
+                stateSchemaJson = existing?.stateSchemaJson,
+                schemaVersion = existing?.schemaVersion,
+                schemaHash = existing?.schemaHash,
+            )
+
+        private fun <T> prefer(
+            primary: T?,
+            fallback: T?,
+        ): T? = primary ?: fallback
+
+        private suspend fun resolveExisting(request: LibraryIngestRequest): LibraryItem? {
+            val byId = request.id?.let { libraryItemPort.getItemById(it) }
+            if (byId != null) return byId
+            val sessionId = request.provenance.sessionId
+            val contentHash = request.contentHash
+            if (sessionId == null || contentHash == null) return null
+            return libraryItemPort.findBySessionAndContentHash(sessionId, contentHash)
+        }
+
+        private fun isBlankDocgenDocument(request: LibraryIngestRequest): Boolean =
+            request.provenance.sourceKind == LibrarySourceKind.DOCGEN && request.documentJson.isNullOrBlank()
+
+        private fun syncStateFor(
+            request: LibraryIngestRequest,
+            existing: LibraryItem?,
+        ): LibrarySyncState {
+            if (request.preserveExistingSyncState) return existing?.syncState ?: initialSyncState(request)
+            return initialSyncState(request)
+        }
+
+        private fun initialSyncState(request: LibraryIngestRequest): LibrarySyncState =
+            if (request.provenance.sourceKind == LibrarySourceKind.DOCGEN) {
+                LibrarySyncState.LOCAL_ONLY
+            } else {
+                LibrarySyncState.PENDING_UPLOAD
+            }
+    }

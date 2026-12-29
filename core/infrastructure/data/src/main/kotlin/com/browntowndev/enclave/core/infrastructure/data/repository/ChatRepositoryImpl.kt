@@ -66,7 +66,7 @@ class ChatRepositoryImpl
         private val readRepairApplier: SensitiveRoomReadRepairApplier,
         private val activeChatTurnSnapshotPort: ActiveChatTurnSnapshotPort,
         private val loggingPort: LoggingPort = NoOpLoggingPort,
-        private val generateLibraryPreview: com.browntowndev.enclave.application.usecase.library.GenerateLibraryPreviewUseCase,
+        private val ingestLibraryItem: com.browntowndev.enclave.application.usecase.library.IngestLibraryItemUseCase,
     ) : ChatPort {
         private val readDelegate =
             ChatRepositoryImplReadDelegate(
@@ -86,12 +86,11 @@ class ChatRepositoryImpl
                 messageDao = messageDao,
                 messageTranscriptSegmentDao = messageTranscriptSegmentDao,
                 webSearchSourceDao = webSearchSourceDao,
-                libraryItemDao = libraryItemDao,
                 transactionProvider = transactionProvider,
                 messageInferenceTelemetryDao = messageInferenceTelemetryDao,
                 healer = healer,
                 triggerSync = { triggerSync() },
-                generateLibraryPreview = generateLibraryPreview,
+                ingestLibraryItem = ingestLibraryItem,
             )
 
         private fun triggerSync() = syncTrigger.trigger()
@@ -340,7 +339,4 @@ class ChatRepositoryImpl
             triggerSync()
         }
 
-        internal companion object {
-            const val PRESERVED_BLANK_ARTIFACT_REINSERT_MAX_CHARS = 50
-        }
     }

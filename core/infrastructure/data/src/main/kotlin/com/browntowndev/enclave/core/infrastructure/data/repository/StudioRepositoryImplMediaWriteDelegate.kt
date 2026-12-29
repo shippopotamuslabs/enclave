@@ -2,15 +2,14 @@ package com.browntowndev.enclave.core.infrastructure.data.repository
 
 import android.content.Context
 import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
-import com.browntowndev.enclave.application.usecase.library.GenerateLibraryPreviewUseCase
-import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemDao
-import com.browntowndev.enclave.core.infrastructure.data.mapper.library.toDomain
-import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
+import com.browntowndev.enclave.application.usecase.library.IngestLibraryItemUseCase
+import com.browntowndev.enclave.application.usecase.library.LibraryIngestRequest
+import com.browntowndev.enclave.domain.model.library.LibraryProvenance
+import com.browntowndev.enclave.domain.model.library.LibrarySegment
+import com.browntowndev.enclave.domain.model.library.LibrarySourceKind
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemMutationDao
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemStateDao
 import com.browntowndev.enclave.core.infrastructure.data.security.EncryptedMediaFileStore
-import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
-import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
 import com.browntowndev.enclave.core.infrastructure.data.sync.LibraryFileExtensionResolver
 import com.browntowndev.enclave.domain.model.library.LibraryMimeResolver
 import kotlinx.coroutines.Dispatchers
@@ -21,15 +20,13 @@ import java.util.UUID
 // ENC-943 (LongParameterList, 10 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
 internal class StudioRepositoryImplMediaWriteDelegate(
-    private val libraryItemDao: LibraryItemDao,
     private val libraryItemMutationDao: LibraryItemMutationDao,
-    private val healer: SensitivePersistenceSelfHealer,
     private val mediaStore: EncryptedMediaFileStore,
     private val context: Context,
     private val getMediaById: suspend (String) -> StudioMediaAsset?,
     private val localPath: (String) -> String,
     private val triggerSync: () -> Unit,
-    private val generateLibraryPreview: GenerateLibraryPreviewUseCase,
+    private val ingestLibraryItem: IngestLibraryItemUseCase,
     private val libraryItemStateDao: LibraryItemStateDao,
 ) {
     suspend fun saveMedia(
@@ -56,41 +53,25 @@ internal class StudioRepositoryImplMediaWriteDelegate(
                 }
             }
 
-        val newId = UUID.randomUUID().toString()
-        val now = System.currentTimeMillis()
-        val plain =
-            LibraryItemEntity(
-                id = newId,
-                title = prompt,
-                mimeType = LibraryMimeResolver.mimeTypeForMediaType(mediaType),
-                segment = "MEDIA",
-                folderId = albumId.toPersistentAlbumId(),
-                createdAt = createdAt ?: now,
-                modifiedAt = now,
-                sourceKind = "STUDIO_MEDIA",
-                syncStatus = "PENDING_UPLOAD",
-                localUri = finalUri,
-                prompt = prompt,
-                mediaType = mediaType,
-                pendingSync = 1,
-                updatedAt = now,
-            )
-        libraryItemDao.insertItem(SensitiveEntityFieldEncryptors.encrypt(plain, healer))
-        generatePreviewFor(newId)
-        triggerSync()
-        return requireNotNull(getMediaById(newId)) {
-            "Inserted media $newId could not be reloaded"
+        val ingested =
+            requireNotNull(
+                ingestLibraryItem(
+                    LibraryIngestRequest(
+                        title = prompt,
+                        mimeType = LibraryMimeResolver.mimeTypeForMediaType(mediaType),
+                        segment = LibrarySegment.MEDIA,
+                        provenance = LibraryProvenance(sourceKind = LibrarySourceKind.STUDIO_MEDIA),
+                        localUri = finalUri,
+                        folderId = albumId.toPersistentAlbumId(),
+                        prompt = prompt,
+                        mediaType = mediaType,
+                        createdAt = createdAt,
+                    ),
+                ),
+            ) { "Studio media ingest returned no item" }
+        return requireNotNull(getMediaById(ingested.id)) {
+            "Inserted media ${ingested.id} could not be reloaded"
         }
-    }
-
-    /** Ingest preview (ENC-1089) for a just-written media row; best-effort. */
-    private suspend fun generatePreviewFor(itemId: String) {
-        generateLibraryPreviewForItemId(
-            dao = libraryItemDao,
-            healer = healer,
-            generatePreview = generateLibraryPreview,
-            itemId = itemId,
-        )
     }
 
     suspend fun saveMedia(
@@ -111,37 +92,21 @@ internal class StudioRepositoryImplMediaWriteDelegate(
         }
 
     suspend fun updateMedia(asset: StudioMediaAsset) {
-        val existing = libraryItemDao.getItemById(asset.id)
-        val now = System.currentTimeMillis()
-        val plain =
-            LibraryItemEntity(
+        ingestLibraryItem(
+            LibraryIngestRequest(
                 id = asset.id,
                 title = asset.prompt,
                 mimeType = LibraryMimeResolver.mimeTypeForMediaType(asset.mediaType),
-                sizeBytes = existing?.sizeBytes ?: 0L,
-                contentHash = existing?.contentHash,
-                segment = "MEDIA",
-                folderId = asset.albumId.toPersistentAlbumId(),
-                pinnedInLibrary = existing?.pinnedInLibrary ?: false,
-                pinnedToHistory = existing?.pinnedToHistory ?: false,
-                createdAt = asset.createdAt,
-                modifiedAt = now,
-                lastOpenedAt = existing?.lastOpenedAt,
-                sourceKind = "STUDIO_MEDIA",
-                syncStatus = existing?.syncStatus ?: "PENDING_UPLOAD",
+                segment = LibrarySegment.MEDIA,
+                provenance = LibraryProvenance(sourceKind = LibrarySourceKind.STUDIO_MEDIA),
                 localUri = asset.localUri,
-                previewUri = existing?.previewUri,
-                remoteUrl = existing?.remoteUrl,
-                remotePreviewUrl = existing?.remotePreviewUrl,
-                stagingRemoteUrl = existing?.stagingRemoteUrl,
+                folderId = asset.albumId.toPersistentAlbumId(),
                 prompt = asset.prompt,
                 mediaType = asset.mediaType,
-                pendingSync = 1,
-                updatedAt = now,
-            )
-        libraryItemDao.insertItem(SensitiveEntityFieldEncryptors.encrypt(plain, healer))
-        generatePreviewFor(asset.id)
-        triggerSync()
+                createdAt = asset.createdAt,
+                preserveExistingSyncState = true,
+            ),
+        )
     }
 
     suspend fun deleteMedia(id: String) {

@@ -94,7 +94,14 @@ class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
                 activeGenerationPersistence = activeGenerationPersistence,
                 mediaStore = unlockedStore(),
                 context = context,
-                generateLibraryPreview = com.browntowndev.enclave.application.usecase.library.GenerateLibraryPreviewUseCase(previewPort),
+                ingestLibraryItem =
+                    database.testIngestLibraryItemUseCase(
+                        previewPort = previewPort,
+                        syncTrigger = syncTrigger,
+                        healer = healer,
+                        itemDao = libraryItemDao,
+                        mutationDao = libraryItemMutationDao,
+                    ),
             libraryItemStateDao = database.libraryItemStateDao(),
             )
     }
@@ -470,7 +477,14 @@ class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
             activeGenerationPersistence = activeGenerationPersistence,
             mediaStore = lockedStore(),
             context = context,
-            generateLibraryPreview = com.browntowndev.enclave.application.usecase.library.GenerateLibraryPreviewUseCase(previewPort),
+            ingestLibraryItem =
+                    database.testIngestLibraryItemUseCase(
+                        previewPort = previewPort,
+                        syncTrigger = syncTrigger,
+                        healer = healer,
+                        itemDao = libraryItemDao,
+                        mutationDao = libraryItemMutationDao,
+                    ),
             libraryItemStateDao = database.libraryItemStateDao(),
         )
 

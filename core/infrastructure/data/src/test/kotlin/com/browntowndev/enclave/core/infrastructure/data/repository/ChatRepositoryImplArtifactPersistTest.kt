@@ -36,8 +36,8 @@ class ChatRepositoryImplArtifactPersistTest {
             repository =
                 database.chatRepositoryImpl(
                     RecordingCloudSyncTrigger(),
-                    generateLibraryPreview =
-                        com.browntowndev.enclave.application.usecase.library.GenerateLibraryPreviewUseCase(previewPort),
+                    ingestLibraryItem =
+                        database.testIngestLibraryItemUseCase(previewPort = previewPort),
                 )
 
             // Parent chat + message rows required by the documents table's foreign key.
