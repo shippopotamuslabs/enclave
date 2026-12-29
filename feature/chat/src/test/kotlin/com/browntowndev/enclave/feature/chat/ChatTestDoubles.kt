@@ -2,6 +2,7 @@ package com.browntowndev.enclave.feature.chat
 
 import com.browntowndev.enclave.application.usecase.auth.ObserveAccountPresenceUseCase
 import com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 
 import com.browntowndev.enclave.domain.util.SystemClock
@@ -370,6 +371,10 @@ class FakeCreateAssistantPlaceholderUseCase :
     /** When set, invoke throws this after recording the call. */
     var failure: Throwable? = null
 
+    /** When set, invoke signals entry here and suspends until [gate] completes (ENC-1265 Fix2). */
+    var entered: CompletableDeferred<Unit>? = null
+    var gate: CompletableDeferred<Unit>? = null
+
     override suspend fun invoke(
         chatId: ChatId,
         userMessageCreatedAtMillis: Long,
@@ -378,6 +383,8 @@ class FakeCreateAssistantPlaceholderUseCase :
     ): AssistantPlaceholderResult {
         calls += assistantMessageId
         failure?.let { throw it }
+        entered?.complete(Unit)
+        gate?.await()
         return AssistantPlaceholderResult(assistantMessageId = assistantMessageId)
     }
 }

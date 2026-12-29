@@ -253,13 +253,17 @@ internal suspend fun degradeStoredSteer(
         steerId = stored.id,
         verbatim = stored.verbatim,
     )
-    return DegradedSteerHandoff(
-        id = stored.id,
-        plainUserText = stored.verbatim,
-        userMessageId = stored.id.toMessageId(),
+    return stored.toDegradedHandoff()
+}
+
+/** The canonical row-to-handoff mapping for a degraded steer (ENC-1265). */
+internal fun SteerRow.toDegradedHandoff(): DegradedSteerHandoff =
+    DegradedSteerHandoff(
+        id = id,
+        plainUserText = verbatim,
+        userMessageId = id.toMessageId(),
         sendImmediately = true,
     )
-}
 
 /** The stored DEGRADED row for [id] when a resume may still save it, else null. */
 private suspend fun resumableDegradedRow(

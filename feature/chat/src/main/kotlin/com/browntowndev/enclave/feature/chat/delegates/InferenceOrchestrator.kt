@@ -110,6 +110,7 @@ open class InferenceOrchestrator
         suspend fun retractPendingSteer(chatId: ChatId): String? = steerComposer.retractPending(chatId)
 
         private var inferenceJob: Job? = null
+        private var activeTurnChatId: ChatId? = null
         private var sendJob: Job? = null
         private val liveSends = mutableListOf<Job>()
 
@@ -254,7 +255,7 @@ open class InferenceOrchestrator
         private fun startGeneration(
             startGenerationArgs: StartGenerationArgs,
         ) {
-            inferenceJob =
+            val job =
                 applicationScope.launch(
                     errorHandler.chatCoroutineExceptionHandler(
                         "chat.inference.generate",
@@ -269,7 +270,24 @@ open class InferenceOrchestrator
                         .userResult, startGenerationArgs.turnKey)
                     startDegradedFollowUp(startGenerationArgs)
                 }
+            inferenceJob = job
+            activeTurnChatId = startGenerationArgs.userResult.chatId
+            job.invokeOnCompletion {
+                if (inferenceJob === job) activeTurnChatId = null
+            }
         }
+
+        /** True while [inferenceJob] is the running turn for [chatId]. */
+        private fun hasActiveTurnFor(chatId: ChatId): Boolean =
+            activeTurnChatId == chatId && inferenceJob?.isActive == true
+
+        /**
+         * True when another coroutine's turn for [chatId] is active. The
+         * chat-open drain must defer to that turn's settle; the settle
+         * drain itself runs inside [inferenceJob] and never defers to self.
+         */
+        private suspend fun isOtherTurnActiveFor(chatId: ChatId): Boolean =
+            hasActiveTurnFor(chatId) && inferenceJob !== currentCoroutineContext()[Job]
 
         /**
          * Starts the next turn for a settled degraded steer whose plain user
@@ -283,11 +301,25 @@ open class InferenceOrchestrator
         private suspend fun startDegradedFollowUp(args: StartGenerationArgs) {
             val chatId = args.userResult.chatId
             if (_currentChatId.value != chatId) return
+            withDegradedFollowUpHandling(chatId) {
+                steerComposer.awaitSessionRemoved(args.turnKey)
+                if (_currentChatId.value != chatId) return@withDegradedFollowUpHandling
+                drainDegradedFollowUp(
+                    chatId = chatId,
+                    responseMode = args.responseMode,
+                    backgroundInferenceEnabled = args.backgroundInferenceEnabled,
+                )
+            }
+        }
+
+        /** Shared failure handling for both degraded-follow-up drain entry points (ENC-1265). */
+        private suspend fun withDegradedFollowUpHandling(
+            chatId: ChatId,
+            block: suspend () -> Unit,
+        ) {
             try {
                 currentCoroutineContext().ensureActive()
-                steerComposer.awaitSessionRemoved(args.turnKey)
-                if (_currentChatId.value != chatId) return
-                drainDegradedFollowUp(chatId, args.responseMode, args.backgroundInferenceEnabled)
+                block()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -323,7 +355,12 @@ open class InferenceOrchestrator
                             if (!steerComposer.acknowledgeDegradedHandoff(chatId, prep.handoff.id)) return
                         }
                         is DegradedFollowUpPrep.Ready -> {
-                            startFollowUpTurn(chatId, prep, responseMode, backgroundInferenceEnabled)
+                            startFollowUpTurn(
+                                chatId = chatId,
+                                prep = prep,
+                                responseMode = responseMode,
+                                backgroundInferenceEnabled = backgroundInferenceEnabled,
+                            )
                             return
                         }
                     }
@@ -335,29 +372,20 @@ open class InferenceOrchestrator
          * Starts the follow-up turn for a reconciled degraded steer on chat
          * open (ENC-1265). App-start reconcile only degrades and stashes;
          * starting needs a current chat, settings, and this orchestrator,
-         * so the start waits for the chat to open. A running turn keeps
-         * ownership: its settle drains the queue instead. Failures leave
+         * so the start waits for the chat to open. A running turn for this
+         * chat keeps ownership: its settle drains the queue instead. A
+         * turn for another chat does not defer this chat. Failures leave
          * the handoff pending for the next chat open.
          */
         private suspend fun startReconciledFollowUp(chatId: ChatId) {
             if (_currentChatId.value != chatId) return
-            if (inferenceJob?.isActive == true) return
-            try {
-                currentCoroutineContext().ensureActive()
+            if (hasActiveTurnFor(chatId)) return
+            withDegradedFollowUpHandling(chatId) {
                 val settings = settingsUseCases.getSettings().first()
                 drainDegradedFollowUp(
-                    chatId,
-                    ChatResponseMode.Default,
-                    settings.backgroundInferenceEnabled,
-                )
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                loggingPort.warning(
-                    "InferenceOrchestrator",
-                    "Degraded steer follow-up failed for chat=${chatId.value}; " +
-                        "handoff stays pending: ${e.message}",
-                    e,
+                    chatId = chatId,
+                    responseMode = ChatResponseMode.Default,
+                    backgroundInferenceEnabled = settings.backgroundInferenceEnabled,
                 )
             }
         }
@@ -369,13 +397,22 @@ open class InferenceOrchestrator
             backgroundInferenceEnabled: Boolean,
         ) {
             if (_currentChatId.value != chatId) return
+            // A user send may have started a turn for this chat during the
+            // drain suspensions. Defer without acknowledging; that turn's
+            // settle drain picks the handoff up.
+            if (isOtherTurnActiveFor(chatId)) return
             val nextAssistantMessageId = MessageId(UUID.randomUUID().toString())
             chatUseCases.createAssistantPlaceholder(
                 chatId = chatId,
                 userMessageCreatedAtMillis = prep.userMessageCreatedAtMillis,
                 assistantMessageId = nextAssistantMessageId,
             )
-            if (_currentChatId.value != chatId) return
+            // No current-chat guard past this point: the placeholder exists,
+            // so generation must follow even if the user navigated away
+            // during the write. Returning here would orphan the placeholder
+            // and read Stale on the next open, losing the steer. Generation
+            // runs on applicationScope independent of the current chat.
+            if (isOtherTurnActiveFor(chatId)) return
             startGeneration(
                 startGenerationArgs =
                     StartGenerationArgs(
@@ -615,6 +652,7 @@ open class InferenceOrchestrator
             cancelLiveSends()
             inferenceJob?.cancel()
             inferenceJob = null
+            activeTurnChatId = null
         }
 
 

@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
+import com.browntowndev.enclave.application.port.repository.SteerHandoffPort
 import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
@@ -18,6 +19,7 @@ import com.browntowndev.enclave.domain.model.chat.SteerRowText
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -160,6 +162,48 @@ class ReconcileDeadTurnsAutostartTest {
             assertEquals(SteerPhase.DEGRADED_TO_NEXT_TURN, port.load(steerId)?.phase)
         }
 
+    // ENC-1265 Fix6: a recovery check that fails after the sweep passed
+    // records a typed failure in this invoke's outcome. The healthy row
+    // still recovers and stashes, and no fresh degrade is counted.
+    @Test
+    fun `a failed recovery records a typed failure and other rows still stash`() =
+        runTest {
+            val badId = SteerId("steer-bad")
+            val goodId = SteerId("steer-good")
+            val port = FakeTurnSteerPort()
+            seedSavedDegradedRow(port, badId, "bad row", MessageId("assistant-bad"))
+            seedSavedDegradedRow(port, goodId, "good row", MessageId("assistant-good"))
+            val messages = FakeMessagePort()
+            val realWriter = MessagePortSteerHandoffWriter(messages, TestClock())
+            realWriter.savePlainUserMessage(chatId, badId, "bad row")
+            realWriter.savePlainUserMessage(chatId, goodId, "good row")
+            // The sweep's existence check (call 1) passes; the recovery
+            // check (call 2) throws for the bad row only.
+            val failing = FailSecondExistsPort(realWriter, badId)
+            val registry = TurnSessionRegistry()
+            val useCase = useCase(port, messages, registry, FakeChatPort(), failing)
+
+            val result = useCase(chatId)
+
+            assertEquals(0, result.degradedSteerCount)
+            assertTrue(result.degradedHandoffs.isEmpty())
+            assertEquals(listOf(badId), result.steerHandoffFailures.map { it.steerId })
+            assertSame(failing.failure, result.steerHandoffFailures.single().cause)
+            assertEquals(listOf(goodId), registry.pendingDegradedHandoffs(chatId).map { it.id })
+            assertEquals(2, messages.messages().size)
+        }
+
+    private suspend fun seedSavedDegradedRow(
+        port: FakeTurnSteerPort,
+        id: SteerId,
+        verbatim: String,
+        rowAssistantMessageId: MessageId,
+    ) {
+        val row = pendingRow(id, verbatim, rowAssistantMessageId = rowAssistantMessageId)
+        assertTrue(port.insertPending(row))
+        assertTrue(port.transition(row.copy(phase = SteerPhase.DEGRADED_TO_NEXT_TURN), SteerPhase.PENDING))
+    }
+
     private fun pendingRow(
         id: SteerId,
         verbatim: String,
@@ -180,11 +224,34 @@ class ReconcileDeadTurnsAutostartTest {
         messages: FakeMessagePort,
         registry: TurnSessionRegistry,
         chatPort: FakeChatPort = FakeChatPort(),
+        steerHandoffPort: SteerHandoffPort? = null,
     ): ReconcileDeadTurnsUseCase =
         ReconcileDeadTurnsUseCase(
             chatPort = chatPort,
             turnSessionRegistry = registry,
             steerPort = port,
-            steerHandoff = MessagePortSteerHandoffWriter(messages, TestClock()),
+            steerHandoff = steerHandoffPort ?: MessagePortSteerHandoffWriter(messages, TestClock()),
         )
+}
+
+/** Fails the second `plainMessageExists` call for `target` (ENC-1265 Fix6). */
+private class FailSecondExistsPort(
+    private val inner: SteerHandoffPort,
+    private val target: SteerId,
+) : SteerHandoffPort {
+    val failure: Throwable = IllegalStateException("exists check down")
+    private val calls = mutableMapOf<SteerId, Int>()
+
+    override suspend fun savePlainUserMessage(
+        chatId: ChatId,
+        steerId: SteerId,
+        verbatim: String,
+    ) = inner.savePlainUserMessage(chatId, steerId, verbatim)
+
+    override suspend fun plainMessageExists(steerId: SteerId): Boolean {
+        val call = (calls[steerId] ?: 0) + 1
+        calls[steerId] = call
+        if (steerId == target && call == 2) throw failure
+        return inner.plainMessageExists(steerId)
+    }
 }
