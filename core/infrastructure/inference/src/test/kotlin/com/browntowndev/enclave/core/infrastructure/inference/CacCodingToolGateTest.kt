@@ -10,6 +10,9 @@ import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.inference.AgentToolCall
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.runTest
@@ -52,6 +55,29 @@ class CacCodingToolGateTest {
             requestId: String,
             approved: Boolean,
         ) = Unit
+    }
+
+    /** Mirrors SuspendedPromptCoordinator semantics: suspends until resolve(). */
+    private class SuspendingConfirmationPort : OutboundToolConfirmationPort {
+        override val pendingRequest: StateFlow<OutboundToolConfirmationRequest?> =
+            MutableStateFlow(null)
+        val requested = CompletableDeferred<Unit>()
+        private val decision = CompletableDeferred<Boolean>()
+
+        override suspend fun requestConfirmation(
+            chatId: ChatId?,
+            toolName: String,
+        ): Boolean {
+            requested.complete(Unit)
+            return decision.await()
+        }
+
+        override fun resolve(
+            requestId: String,
+            approved: Boolean,
+        ) {
+            decision.complete(approved)
+        }
     }
 
     @BeforeEach
@@ -397,5 +423,69 @@ class CacCodingToolGateTest {
             gate.onTerminalError(ChatId("chat-1"))
 
             assertTrue(lifecycle.calls.contains("failAndStop:chat-1"))
+        }
+
+    // ENC-1319 regression suite (converted from the phase-1 probe): an
+    // approved start whose createAndBind fails must soft-fail like deny,
+    // never throw out of intercept and kill the turn.
+
+    @Test
+    fun `approve then createAndBind unauthorized soft-fails instead of throwing`() =
+        runTest {
+            val suspending = SuspendingConfirmationPort()
+            val approvingGate = CacCodingToolGate(lifecycle, suspending, entitlement)
+            lifecycle.createAndBindFailure = CacRemoteException.Unauthorized
+
+            val pending =
+                async {
+                    approvingGate.intercept(
+                        call("start_coding_session", """{"environment":"python-documents-data"}"""),
+                        ChatId("chat-1"),
+                    )
+                }
+            suspending.requested.await()
+            suspending.resolve("req-1", approved = true)
+
+            val decision = pending.await()
+            assertEquals("cac_unauthorized", errorCodeOf(decision))
+            assertTrue(lifecycle.calls.contains("createAndBind:chat-1"), lifecycle.calls.toString())
+        }
+
+    @Test
+    fun `approve then createAndBind unreachable soft-fails instead of throwing`() =
+        runTest {
+            lifecycle.createAndBindFailure = CacRemoteException.Unreachable()
+
+            val decision =
+                gate.intercept(call("start_coding_session"), ChatId("chat-1"))
+
+            assertEquals("cac_unreachable", errorCodeOf(decision))
+            assertTrue(lifecycle.calls.contains("createAndBind:chat-1"), lifecycle.calls.toString())
+        }
+
+    @Test
+    fun `stop during the approval wait cancels cleanly with no soft-fail conversion`() =
+        runTest {
+            val suspending = SuspendingConfirmationPort()
+            val waitingGate = CacCodingToolGate(lifecycle, suspending, entitlement)
+
+            val pending =
+                async {
+                    waitingGate.intercept(
+                        call("start_coding_session", """{"environment":"python-documents-data"}"""),
+                        ChatId("chat-1"),
+                    )
+                }
+            suspending.requested.await()
+
+            pending.cancel()
+            val outcome = runCatching { pending.await() }
+
+            assertTrue(
+                outcome.exceptionOrNull() is CancellationException,
+                "expected CancellationException, got $outcome",
+            )
+            assertTrue(pending.isCancelled)
+            assertFalse(lifecycle.calls.any { it.startsWith("createAndBind") })
         }
 }

@@ -276,4 +276,26 @@ class ReconcileDeadTurnsUseCaseTest {
             assertTrue(result.degradedHandoffs.isEmpty())
             assertTrue(result.steerHandoffFailures.isEmpty())
         }
+
+    // ENC-1319: a tool call suspended on the permission popup lives inside
+    // the registered live session (RUNNING call, session registered for the
+    // whole execute). The reconciler must leave that turn untouched; the
+    // approval-wait is the live-session state, not a parallel one.
+    @Test
+    fun `approval-waiting live turn survives a reconciler pass untouched`() =
+        runTest {
+            val chatPort = FakeChatPort()
+            val registry = TurnSessionRegistry()
+            val session = liveSession(chatPort, registry)
+            session.start()
+            chatPort.seedMessages(listOf(assistant(primaryId, MessageState.PROCESSING)))
+            val useCase = useCase(chatPort, registry)
+
+            assertEquals(0, useCase(chatId).reconciledTurns)
+            assertTrue(chatPort.updateMessageStateCalls.isEmpty())
+            assertEquals(
+                MessageState.PROCESSING,
+                chatPort.messages().single { it.id == primaryId }.messageState,
+            )
+        }
 }

@@ -9,6 +9,7 @@ import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.core.testing.FakeToolSearchResolverPort
+import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.inference.AgentToolCall
@@ -54,8 +55,40 @@ class RustLoopToolDispatchDurationTest {
         override suspend fun readContextReference(referenceId: String): String = "context-content-$referenceId"
     }
 
+    private class DecliningConfirmationPort : OutboundToolConfirmationPort {
+        override val pendingRequest: MutableStateFlow<com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationRequest?> =
+            MutableStateFlow(null)
+
+        override suspend fun requestConfirmation(
+            chatId: ChatId?,
+            toolName: String,
+        ): Boolean = false
+
+        override fun resolve(
+            requestId: String,
+            approved: Boolean,
+        ) = Unit
+    }
+
+    private class ThrowingConfirmationPort : OutboundToolConfirmationPort {
+        override val pendingRequest: MutableStateFlow<com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationRequest?> =
+            MutableStateFlow(null)
+
+        override suspend fun requestConfirmation(
+            chatId: ChatId?,
+            toolName: String,
+        ): Boolean = throw IllegalStateException("confirmation store unavailable")
+
+        override fun resolve(
+            requestId: String,
+            approved: Boolean,
+        ) = Unit
+    }
+
     private fun dispatch(
         agentLoopPort: com.browntowndev.enclave.application.port.inference.AgentLoopPort = FakeAgentLoopPort(),
+        lifecycle: FakeCacSessionLifecyclePort = FakeCacSessionLifecyclePort(),
+        confirmationPort: OutboundToolConfirmationPort = ApprovingConfirmationPort(),
     ): RustLoopToolDispatch =
         RustLoopToolDispatch(
             toolExecutor = toolExecutor,
@@ -68,8 +101,8 @@ class RustLoopToolDispatchDurationTest {
             agentLoopPort = agentLoopPort,
             cacCodingToolGate =
                 CacCodingToolGate(
-                    FakeCacSessionLifecyclePort(),
-                    ApprovingConfirmationPort(),
+                    lifecycle,
+                    confirmationPort,
                     FakeEntitlementPort(EntitlementState.Entitled()),
                 ),
         )
@@ -154,6 +187,80 @@ class RustLoopToolDispatchDurationTest {
             assertTrue(result.softFailure)
             assertTrue(result.resultJson.contains("network_unavailable"), result.resultJson)
             assertNotNull(result.durationMs)
+            assertTrue(toolExecutor.executedRequests.isEmpty())
+        }
+
+    // ENC-1319: a gate throw must never escape dispatch. The producer
+    // channel dies on an escaped throw and the turn settles as Error, so
+    // dispatch converts any gate failure into a soft-fail result and the
+    // next tool call in the turn still runs.
+
+    @Test
+    fun `approved start with failing createAndBind soft-fails at dispatch and the turn continues`() =
+        runTest {
+            val lifecycle = FakeCacSessionLifecyclePort()
+            lifecycle.createAndBindFailure = CacRemoteException.Unauthorized
+            toolExecutor.resultJson = """{"ok":true}"""
+
+            val result =
+                dispatch(lifecycle = lifecycle).executeOneTool(
+                    AgentToolCall(
+                        "c1",
+                        ToolDefinition.START_CODING_SESSION.name,
+                        """{"environment":"python-documents-data"}""",
+                    ),
+                    options(),
+                )
+
+            assertTrue(result.softFailure, result.resultJson)
+            assertTrue(result.resultJson.contains("cac_unauthorized"), result.resultJson)
+            assertTrue(toolExecutor.executedRequests.isEmpty())
+
+            val next =
+                dispatch(lifecycle = lifecycle).executeOneTool(
+                    AgentToolCall("c2", ToolDefinition.WEB_SEARCH.name, """{"query":"cats"}"""),
+                    options(),
+                )
+            assertEquals("""{"ok":true}""", next.resultJson)
+            assertEquals(1, toolExecutor.executedRequests.size)
+        }
+
+    @Test
+    fun `denied start lands as a soft-fail tool result at dispatch`() =
+        runTest {
+            val result =
+                dispatch(confirmationPort = DecliningConfirmationPort()).executeOneTool(
+                    AgentToolCall(
+                        "c1",
+                        ToolDefinition.START_CODING_SESSION.name,
+                        """{"environment":"python-documents-data"}""",
+                    ),
+                    options(),
+                )
+
+            assertTrue(result.softFailure, result.resultJson)
+            assertTrue(
+                result.resultJson.contains("coding_session_confirmation_declined"),
+                result.resultJson,
+            )
+            assertTrue(toolExecutor.executedRequests.isEmpty())
+        }
+
+    @Test
+    fun `a throwing confirmation port soft-fails at dispatch instead of escaping`() =
+        runTest {
+            val result =
+                dispatch(confirmationPort = ThrowingConfirmationPort()).executeOneTool(
+                    AgentToolCall(
+                        "c1",
+                        ToolDefinition.START_CODING_SESSION.name,
+                        """{"environment":"python-documents-data"}""",
+                    ),
+                    options(),
+                )
+
+            assertTrue(result.softFailure, result.resultJson)
+            assertTrue(result.resultJson.contains("tool_execution_failed"), result.resultJson)
             assertTrue(toolExecutor.executedRequests.isEmpty())
         }
 }
