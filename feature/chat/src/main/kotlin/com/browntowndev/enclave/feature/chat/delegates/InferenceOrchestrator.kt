@@ -287,12 +287,7 @@ open class InferenceOrchestrator
                 currentCoroutineContext().ensureActive()
                 steerComposer.awaitSessionRemoved(args.turnKey)
                 if (_currentChatId.value != chatId) return
-                when (val prep = steerComposer.prepareDegradedFollowUp(chatId)) {
-                    DegradedFollowUpPrep.None -> return
-                    is DegradedFollowUpPrep.Stale ->
-                        steerComposer.acknowledgeDegradedHandoff(chatId, prep.handoff.id)
-                    is DegradedFollowUpPrep.Ready -> startReadyFollowUp(args, prep)
-                }
+                drainDegradedFollowUp(chatId, args.responseMode, args.backgroundInferenceEnabled)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -305,11 +300,74 @@ open class InferenceOrchestrator
             }
         }
 
-        private suspend fun startReadyFollowUp(
-            args: StartGenerationArgs,
-            prep: DegradedFollowUpPrep.Ready,
+        /**
+         * Drains the pending degraded queue for [chatId] (ENC-1265): stale
+         * entries are acknowledged without starting, the first ready entry
+         * starts exactly one follow-up turn, and nothing pending returns.
+         * Shared by the live settle path and the chat-open reconciled path
+         * so both obey the same freshness rules and current-chat guard.
+         */
+        private suspend fun drainDegradedFollowUp(
+            chatId: ChatId,
+            responseMode: ChatResponseMode,
+            backgroundInferenceEnabled: Boolean,
         ) {
-            val chatId = args.userResult.chatId
+            // Serialized (ENC-1265): a live settle drain and a chat-open
+            // drain must never prepare the same handoff concurrently.
+            degradedFollowUpMutex.withLock {
+                while (true) {
+                    if (_currentChatId.value != chatId) return
+                    when (val prep = steerComposer.prepareDegradedFollowUp(chatId)) {
+                        DegradedFollowUpPrep.None -> return
+                        is DegradedFollowUpPrep.Stale -> {
+                            if (!steerComposer.acknowledgeDegradedHandoff(chatId, prep.handoff.id)) return
+                        }
+                        is DegradedFollowUpPrep.Ready -> {
+                            startFollowUpTurn(chatId, prep, responseMode, backgroundInferenceEnabled)
+                            return
+                        }
+                    }
+                }
+            }
+        }
+
+        /**
+         * Starts the follow-up turn for a reconciled degraded steer on chat
+         * open (ENC-1265). App-start reconcile only degrades and stashes;
+         * starting needs a current chat, settings, and this orchestrator,
+         * so the start waits for the chat to open. A running turn keeps
+         * ownership: its settle drains the queue instead. Failures leave
+         * the handoff pending for the next chat open.
+         */
+        private suspend fun startReconciledFollowUp(chatId: ChatId) {
+            if (_currentChatId.value != chatId) return
+            if (inferenceJob?.isActive == true) return
+            try {
+                currentCoroutineContext().ensureActive()
+                val settings = settingsUseCases.getSettings().first()
+                drainDegradedFollowUp(
+                    chatId,
+                    ChatResponseMode.Default,
+                    settings.backgroundInferenceEnabled,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                loggingPort.warning(
+                    "InferenceOrchestrator",
+                    "Degraded steer follow-up failed for chat=${chatId.value}; " +
+                        "handoff stays pending: ${e.message}",
+                    e,
+                )
+            }
+        }
+
+        private suspend fun startFollowUpTurn(
+            chatId: ChatId,
+            prep: DegradedFollowUpPrep.Ready,
+            responseMode: ChatResponseMode,
+            backgroundInferenceEnabled: Boolean,
+        ) {
             if (_currentChatId.value != chatId) return
             val nextAssistantMessageId = MessageId(UUID.randomUUID().toString())
             chatUseCases.createAssistantPlaceholder(
@@ -322,8 +380,8 @@ open class InferenceOrchestrator
                 startGenerationArgs =
                     StartGenerationArgs(
                         input = prep.handoff.plainUserText,
-                        responseMode = args.responseMode,
-                        backgroundInferenceEnabled = args.backgroundInferenceEnabled,
+                        responseMode = responseMode,
+                        backgroundInferenceEnabled = backgroundInferenceEnabled,
                         userResult =
                             UserPromptResult(
                                 userMessageId = prep.handoff.userMessageId,
@@ -434,6 +492,8 @@ open class InferenceOrchestrator
 
         private val ensureChatMutex = Mutex()
 
+        private val degradedFollowUpMutex = Mutex()
+
         /**
          * Returns the active chat ID, or creates and adopts a new persisted chat
          * on demand (e.g. when confirming a remote coding session from a fresh chat).
@@ -488,6 +548,12 @@ open class InferenceOrchestrator
                             failure.cause,
                         )
                     }
+                    // ENC-1265: a reconciled degraded steer auto-starts its
+                    // follow-up turn on chat open, through the same
+                    // freshness-checked drain as a live settle. The
+                    // current-chat guard inside applies; a chat that is no
+                    // longer open keeps its handoff pending.
+                    startReconciledFollowUp(navChatId)
                 } catch (e: CancellationException) {
                     // ENC-1255: drainOutcome is non-suspending, so it still
                     // runs here in the cancelled coroutine. Log the rows

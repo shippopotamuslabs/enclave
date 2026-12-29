@@ -5,6 +5,7 @@ import com.browntowndev.enclave.application.port.repository.SteerHandoffPort
 import com.browntowndev.enclave.application.port.repository.TurnSteerPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.DegradedSteerHandoff
+import com.browntowndev.enclave.domain.model.chat.SteerId
 import com.browntowndev.enclave.domain.model.chat.SteerRow
 import com.browntowndev.enclave.domain.model.chat.TurnOutcome
 import com.browntowndev.enclave.domain.model.chat.persistedFailureKindCode
@@ -73,6 +74,19 @@ data class ReconcileResult(
  *
  * Runs at app start ([chatId] null reconciles every chat) and on chat
  * open ([chatId] set reconciles that chat).
+ *
+ * Delivery (ENC-1265): a successful invoke also stashes its deliverable
+ * handoffs in the [TurnSessionRegistry] stash the live settle path uses,
+ * so the chat-open reader can start the follow-up turn through the same
+ * freshness-checked preparation ([SteerComposerUseCase.prepareDegradedFollowUp]).
+ * Stashed are the handoffs degraded by this invoke plus recovered
+ * candidates: stored DEGRADED rows in scope with no live owner whose
+ * plain message already exists (a crash after the save, or after an
+ * app-start stash was lost with the process). Recovered candidates are
+ * never counted in the returned [ReconcileResult]; freshness decides
+ * Ready versus Stale, so an already-sent row never resends. A throw
+ * escaping the sweep stashes nothing; the next invoke recovers those
+ * rows from their persisted plain messages.
  *
  * Instance state and its lifetime (ENC-1255): [invokeMutex] serializes
  * invokes and lives as long as this use-case instance; it carries no
@@ -184,13 +198,13 @@ open class ReconcileDeadTurnsUseCase
             chatId: ChatId?,
             reconciledTurns: Int,
         ): ReconcileResult {
-            val ready = mutableListOf<DegradedSteerHandoff>()
+            val ready = mutableListOf<Pair<SteerRow, DegradedSteerHandoff>>()
             val failures = mutableListOf<SteerHandoffFailure>()
             fun publishPartial() {
                 pendingOutcome.set(
                     ReconcileResult(
                         reconciledTurns = reconciledTurns,
-                        degradedHandoffs = ready.toList(),
+                        degradedHandoffs = ready.map { pair -> pair.second },
                         steerHandoffFailures = failures.toList(),
                     ),
                 )
@@ -209,9 +223,17 @@ open class ReconcileDeadTurnsUseCase
                 publishPartial()
                 throw error
             }
+            // ENC-1265: hand the freshly degraded rows to the registry
+            // stash, grouped by chat, for the chat-open reader. Recovery
+            // of already-saved rows follows; neither feeds the result.
+            ready.groupBy({ pair -> pair.first.chatId }, { pair -> pair.second })
+                .forEach { (rowChatId, handoffs) ->
+                    turnSessionRegistry.stashDegradedHandoffs(rowChatId, handoffs)
+                }
+            stashRecoveredHandoffs(chatId, ready.map { pair -> pair.first.id }.toSet())
             return ReconcileResult(
                 reconciledTurns = reconciledTurns,
-                degradedHandoffs = ready.toList(),
+                degradedHandoffs = ready.map { pair -> pair.second },
                 steerHandoffFailures = failures.toList(),
             )
         }
@@ -219,18 +241,72 @@ open class ReconcileDeadTurnsUseCase
         /** Degrades one row into [ready], or records its failure in [failures]; cancellation propagates. */
         private suspend fun recordOrphanDegrade(
             row: SteerRow,
-            ready: MutableList<DegradedSteerHandoff>,
+            ready: MutableList<Pair<SteerRow, DegradedSteerHandoff>>,
             failures: MutableList<SteerHandoffFailure>,
         ) {
             try {
                 val handoff = degradeOrphanRow(row)
-                if (handoff != null) ready += handoff
+                if (handoff != null) ready += row to handoff
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
                 failures += SteerHandoffFailure(steerId = row.id, cause = error)
             }
         }
+
+        /**
+         * Stashes recovered candidates for [chatId] scope (ENC-1265): stored
+         * DEGRADED rows outside [freshIds] with no live owner whose plain
+         * message already exists. Per-row failures skip the row; the next
+         * invoke retries. Cancellation propagates.
+         */
+        private suspend fun stashRecoveredHandoffs(
+            chatId: ChatId?,
+            freshIds: Set<SteerId>,
+        ) {
+            recoveredHandoffPairs(chatId, freshIds)
+                .groupBy({ pair -> pair.first }, { pair -> pair.second })
+                .forEach { (rowChatId, handoffs) ->
+                    turnSessionRegistry.stashDegradedHandoffs(rowChatId, handoffs)
+                }
+        }
+
+        private suspend fun recoveredHandoffPairs(
+            chatId: ChatId?,
+            freshIds: Set<SteerId>,
+        ): List<Pair<ChatId, DegradedSteerHandoff>> =
+            degradedRowsOrEmpty()
+                .filter { row -> (chatId == null || row.chatId == chatId) && row.id !in freshIds }
+                .mapNotNull { row -> recoveredHandoffOrNull(row)?.let { recovered -> row.chatId to recovered } }
+
+        private suspend fun degradedRowsOrEmpty(): List<SteerRow> =
+            try {
+                steerPort.degraded()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (ignored: Exception) {
+                emptyList()
+            }
+
+        private suspend fun recoveredHandoffOrNull(row: SteerRow): DegradedSteerHandoff? =
+            try {
+                if (turnSessionRegistry.hasLiveSessionForMessage(row.chatId, row.assistantMessageId)) {
+                    null
+                } else if (!steerHandoff.plainMessageExists(row.id)) {
+                    null
+                } else {
+                    DegradedSteerHandoff(
+                        id = row.id,
+                        plainUserText = row.verbatim,
+                        userMessageId = row.id.toMessageId(),
+                        sendImmediately = true,
+                    )
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (ignored: Exception) {
+                null
+            }
 
         /** Degrades [row] unless a live session owns it; a live row yields no handoff. */
         private suspend fun degradeOrphanRow(row: SteerRow): DegradedSteerHandoff? {
