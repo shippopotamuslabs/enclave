@@ -7,7 +7,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
 import com.browntowndev.enclave.domain.model.chat.ChatId
-import com.browntowndev.enclave.core.ui.R as CoreUiR
+import com.browntowndev.enclave.core.notifications.R as NotificationsR
 
 internal fun Context.createOngoingNotification(
     chatId: String,
@@ -28,7 +28,7 @@ internal fun Context.createOngoingNotification(
         .Builder(this, CacSessionProgressService.CHANNEL_ID)
         .setContentTitle("Remote session")
         .setContentText(detail ?: "Running in the background")
-        .setSmallIcon(CoreUiR.drawable.ic_notification)
+        .setSmallIcon(NotificationsR.drawable.ic_notification)
         .setOngoing(true)
         .setSilent(true)
         .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop", stopPendingIntent)

@@ -1,4 +1,4 @@
-<!-- Hippo silhouette for notification small icons. One white fill; Android tints the alpha channel, so the shape must read at 24dp. Simplified from app/src/main/res/drawable/ic_launcher_monochrome.xml. Keep the core:ui and data copies identical (ENC-1343). -->
+<!-- Hippo silhouette for notification small icons. One white fill; Android tints the alpha channel, so the shape must read at 24dp. Simplified from app/src/main/res/drawable/ic_launcher_monochrome.xml. Canonical home in :core:support:notifications (ENC-1343); reference this asset via the notifications R and do not copy it per-module. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"

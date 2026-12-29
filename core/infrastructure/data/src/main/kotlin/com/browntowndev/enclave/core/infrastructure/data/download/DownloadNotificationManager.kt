@@ -10,6 +10,7 @@ import androidx.core.content.ContextCompat
 import androidx.work.ForegroundInfo
 import com.browntowndev.enclave.core.notifications.ForegroundNotificationChannels
 import com.browntowndev.enclave.core.notifications.ProgressNotifications
+import com.browntowndev.enclave.core.notifications.R
 import com.browntowndev.enclave.domain.util.formatBytesPair
 import com.browntowndev.enclave.domain.util.formatDownloadSpeed
 import com.browntowndev.enclave.domain.util.formatEta
@@ -168,7 +169,7 @@ class DownloadNotificationManager(
                 channelId = CHANNEL_ID,
                 title = title,
                 text = currentFile,
-                smallIconRes = android.R.drawable.stat_sys_download,
+                smallIconRes = R.drawable.ic_notification,
                 progress = progress,
                 subText = subText,
                 action =

@@ -14,52 +14,54 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
+import com.browntowndev.enclave.core.notifications.R as NotificationsR
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 
 /**
  * Screenshot goldens for the notification small icon (ENC-1343).
  *
- * The glyph renders white-on-dark in the status bar in both modes, so
- * the sample always sits on the dark scheme surface. Sizes step from
- * the true 24dp notification size up to a review size; the silhouette
+ * The sample follows the Tonal Light + Dark preview matrix: the light
+ * render shows the glyph tinted dark on a light surface, the dark
+ * render shows it tinted light on a dark surface. Sizes step from the
+ * true 24dp notification size up to a review size; the silhouette
  * must read at 24dp.
  */
 @PreviewTest
 @Preview(name = "NotificationIcon Tonal Light", showBackground = true)
 @Composable
 fun NotificationIconTonalLightPreview() {
-    NotificationIconSample()
+    NotificationIconSample(darkTheme = false)
 }
 
 @PreviewTest
 @Preview(name = "NotificationIcon Tonal Dark", showBackground = true)
 @Composable
 fun NotificationIconTonalDarkPreview() {
-    NotificationIconSample()
+    NotificationIconSample(darkTheme = true)
 }
 
 @Composable
-private fun NotificationIconSample() {
-    EnclaveTheme(darkTheme = true) {
+private fun NotificationIconSample(darkTheme: Boolean) {
+    EnclaveTheme(darkTheme = darkTheme) {
         Box(modifier = Modifier.background(MaterialTheme.colorScheme.background)) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 modifier = Modifier.padding(16.dp),
             ) {
                 Icon(
-                    painter = painterResource(R.drawable.ic_notification),
+                    painter = painterResource(NotificationsR.drawable.ic_notification),
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier.size(24.dp),
                 )
                 Icon(
-                    painter = painterResource(R.drawable.ic_notification),
+                    painter = painterResource(NotificationsR.drawable.ic_notification),
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier.size(48.dp),
                 )
                 Icon(
-                    painter = painterResource(R.drawable.ic_notification),
+                    painter = painterResource(NotificationsR.drawable.ic_notification),
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier.size(96.dp),

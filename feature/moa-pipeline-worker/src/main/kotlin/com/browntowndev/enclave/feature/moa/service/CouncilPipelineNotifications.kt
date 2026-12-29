@@ -11,7 +11,7 @@ import androidx.core.app.NotificationCompat
 import com.browntowndev.enclave.core.notifications.ForegroundNotificationChannels
 import com.browntowndev.enclave.core.notifications.ProgressNotifications
 import com.browntowndev.enclave.domain.model.inference.PipelineStep
-import com.browntowndev.enclave.core.ui.R as CoreUiR
+import com.browntowndev.enclave.core.notifications.R as NotificationsR
 
 internal object CouncilPipelineNotifications {
     const val PROGRESS_CHANNEL_ID = "crew_inference_channel"
@@ -97,7 +97,7 @@ internal object CouncilPipelineNotifications {
                 channelId = PROGRESS_CHANNEL_ID,
                 title = contentTitle,
                 text = fullText,
-                smallIconRes = CoreUiR.drawable.ic_notification,
+                smallIconRes = NotificationsR.drawable.ic_notification,
                 progress = progress,
                 contentIntent = pendingIntent,
                 action =
@@ -123,7 +123,7 @@ internal object CouncilPipelineNotifications {
                 .Builder(service, COMPLETION_CHANNEL_ID)
                 .setContentTitle("Crew finished thinking")
                 .setContentText("Completed in ${thinkingDurationSeconds}s - tap to see response")
-                .setSmallIcon(CoreUiR.drawable.ic_notification)
+                .setSmallIcon(NotificationsR.drawable.ic_notification)
                 .setAutoCancel(true)
                 .setContentIntent(pendingIntent)
                 .setDefaults(NotificationCompat.DEFAULT_SOUND)

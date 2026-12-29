@@ -3,7 +3,7 @@ package com.browntowndev.enclave.core.infrastructure.data.profile.analysis
 import android.app.Notification
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import com.browntowndev.enclave.core.ui.R
+import com.browntowndev.enclave.core.notifications.R
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
