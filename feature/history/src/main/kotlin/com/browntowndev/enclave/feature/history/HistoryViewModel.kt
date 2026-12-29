@@ -33,21 +33,20 @@ import javax.inject.Inject
  * ViewModel for the History screen.
  * Wires the UI to the repository via use cases.
  */
-// ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-@Suppress("LongParameterList")
 @HiltViewModel
 class HistoryViewModel
     @Inject
     constructor(
-        private val getAllChatsUseCase: GetAllChatsUseCase,
-        private val searchChatsUseCase: SearchChatsUseCase,
-        private val deleteChatUseCase: DeleteChatUseCase,
-        private val renameChatUseCase: RenameChatUseCase,
-        private val togglePinChatUseCase: TogglePinChatUseCase,
-        private val observeLibraryItemsUseCase: ObserveLibraryItemsUseCase,
-        private val setPinnedToHistoryUseCase: SetLibraryItemPinnedToHistoryUseCase,
-        private val errorHandler: ViewModelErrorHandler,
+        private val deps: HistoryViewModelDeps,
     ) : ViewModel() {
+
+        private val getAllChatsUseCase = deps.getAllChatsUseCase
+        private val searchChatsUseCase = deps.searchChatsUseCase
+        private val deleteChatUseCase = deps.deleteChatUseCase
+        private val renameChatUseCase = deps.renameChatUseCase
+        private val togglePinChatUseCase = deps.togglePinChatUseCase
+        private val setPinnedToHistoryUseCase = deps.setPinnedToHistoryUseCase
+        private val errorHandler = deps.errorHandler
         private val _searchQuery = MutableStateFlow("")
 
         fun onSearchQueryChange(query: String) {
@@ -62,7 +61,7 @@ class HistoryViewModel
         // Pinned-to-History documents (ENC-1095): History is a consumer of
         // the LibraryItem flag; documents only show outside chat search.
         private val pinnedDocumentsFlow =
-            observeLibraryItemsUseCase(LibrarySegment.DOCUMENTS)
+            deps.observeLibraryItemsUseCase(LibrarySegment.DOCUMENTS)
                 .map { items ->
                     val nowMillis = System.currentTimeMillis()
                     items

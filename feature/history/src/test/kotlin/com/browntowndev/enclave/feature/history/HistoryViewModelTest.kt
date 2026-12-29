@@ -123,16 +123,19 @@ class HistoryViewModelTest {
 
     private fun createViewModel(): HistoryViewModel =
         HistoryViewModel(
-            getAllChatsUseCase = getAllChatsUseCase,
-            searchChatsUseCase = searchChatsUseCase,
-            deleteChatUseCase = deleteChatUseCase,
-            renameChatUseCase = renameChatUseCase,
-            togglePinChatUseCase = togglePinChatUseCase,
-            observeLibraryItemsUseCase =
-                com.browntowndev.enclave.application.usecase.library.ObserveLibraryItemsUseCase(fakeLibraryItemPort),
-            setPinnedToHistoryUseCase =
-                com.browntowndev.enclave.application.usecase.library.SetLibraryItemPinnedToHistoryUseCase(fakeLibraryItemPort),
-            errorHandler = errorHandler,
+            deps =
+                HistoryViewModelDeps(
+                    getAllChatsUseCase = getAllChatsUseCase,
+                    searchChatsUseCase = searchChatsUseCase,
+                    deleteChatUseCase = deleteChatUseCase,
+                    renameChatUseCase = renameChatUseCase,
+                    togglePinChatUseCase = togglePinChatUseCase,
+                    observeLibraryItemsUseCase =
+                        com.browntowndev.enclave.application.usecase.library.ObserveLibraryItemsUseCase(fakeLibraryItemPort),
+                    setPinnedToHistoryUseCase =
+                        com.browntowndev.enclave.application.usecase.library.SetLibraryItemPinnedToHistoryUseCase(fakeLibraryItemPort),
+                    errorHandler = errorHandler,
+                ),
         )
 
     @Test
