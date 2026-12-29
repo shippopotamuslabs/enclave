@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.core.testing.FakeTurnSteerPort
+import com.browntowndev.enclave.application.usecase.chat.MessagePortSteerHandoffWriter
 import com.browntowndev.enclave.application.usecase.chat.SteerComposerUseCase
 import com.browntowndev.enclave.application.usecase.chat.consumePendingAtBoundary
 import com.browntowndev.enclave.application.usecase.chat.consumedSteers
@@ -34,12 +35,17 @@ import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.Mode
 import com.browntowndev.enclave.domain.model.chat.Role
+import com.browntowndev.enclave.domain.model.chat.SteerId
+import com.browntowndev.enclave.domain.model.chat.SteerPhase
+import com.browntowndev.enclave.domain.model.chat.SteerRow
+import com.browntowndev.enclave.domain.model.chat.SteerRowText
 import com.browntowndev.enclave.domain.model.chat.SteeringEnvelope
 import com.browntowndev.enclave.domain.model.chat.UserPromptResult
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.util.ChatTurnTiming
 import com.browntowndev.enclave.domain.util.SystemClock
 import com.browntowndev.enclave.feature.chat.delegates.InferenceOrchestrator
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -199,22 +205,250 @@ class InferenceOrchestratorSteerTest {
         assertTrue(harness.registry.pendingDegradedHandoffs(ChatId("chat")).isEmpty())
     }
 
+    // ENC-1265: process death left the steer pending with no registered
+    // session. Chat-open reconcile degrades it once and the drain
+    // auto-starts the follow-up turn once; a later chat open must not resend.
+    @Test
+    fun `chat open after process death degrades the orphan steer and auto-starts its follow-up once`() =
+        runTest(dispatcher) {
+            val harness = idleOrchestrator()
+            val steerId = SteerId("steer-orphan")
+            seedOrphanSteer(harness, steerId, "steer this")
+            harness.prepareSendForChat()
+            harness.orchestrator.adoptChatId(ChatId("other"))
+            harness.orchestrator.syncActiveChatFromNavigation(ChatId("chat"))
+            advanceUntilIdle()
+
+            val calls = harness.chatUseCases.generateChatResponseUseCase.calls
+            assertEquals(1, calls.size)
+            assertEquals("steer this", calls[0].prompt)
+            assertEquals(MessageId(steerId.value), calls[0].userMessageId)
+            assertEquals(ChatId("chat"), calls[0].chatId)
+            assertEquals(ChatResponseMode.Default, calls[0].responseMode)
+            assertFalse(calls[0].backgroundInferenceEnabled)
+            assertTrue(harness.chatUseCases.submitPromptUseCase.calls.isEmpty())
+            assertEquals(listOf(calls[0].assistantMessageId), harness.chatUseCases.createAssistantPlaceholderUseCase.calls)
+            val saved = harness.messagePort.messages()
+            assertEquals(1, saved.size)
+            assertEquals("steer this", saved.single().content.text)
+            assertFalse(saved.single().content.text.contains(SteeringEnvelope.MARKER))
+            assertTrue(harness.registry.pendingDegradedHandoffs(ChatId("chat")).isEmpty())
+
+            // The production placeholder stamps userCreatedAt + 1, so the
+            // recovered candidate reads Stale on the next chat open.
+            val plainCreatedAt = saved.single().createdAt ?: 0L
+            harness.messagePort.seed(saved + followUpAssistantMessage(plainCreatedAt + 1_000L))
+            harness.orchestrator.adoptChatId(ChatId("other"))
+            harness.orchestrator.syncActiveChatFromNavigation(ChatId("chat"))
+            advanceUntilIdle()
+
+            assertEquals(1, harness.chatUseCases.generateChatResponseUseCase.calls.size)
+            assertEquals(1, harness.chatUseCases.createAssistantPlaceholderUseCase.calls.size)
+        }
+
+    // ENC-1265 current-chat guard: navigation away before the chat-open
+    // coroutine runs keeps the handoff pending; the next open starts it once.
+    @Test
+    fun `chat open drain stays pending while another chat is current and starts on a later open`() =
+        runTest(dispatcher) {
+            val harness = idleOrchestrator()
+            val steerId = SteerId("steer-orphan")
+            seedOrphanSteer(harness, steerId, "steer this")
+            harness.prepareSendForChat()
+            harness.orchestrator.adoptChatId(ChatId("other"))
+            harness.orchestrator.syncActiveChatFromNavigation(ChatId("chat"))
+            harness.orchestrator.adoptChatId(ChatId("other"))
+            advanceUntilIdle()
+
+            assertTrue(harness.chatUseCases.generateChatResponseUseCase.calls.isEmpty())
+            assertEquals(listOf(steerId), harness.registry.pendingDegradedHandoffs(ChatId("chat")).map { it.id })
+            assertEquals(1, harness.messagePort.messages().count { it.content.text == "steer this" })
+
+            harness.orchestrator.syncActiveChatFromNavigation(ChatId("chat"))
+            advanceUntilIdle()
+
+            assertEquals(1, harness.chatUseCases.generateChatResponseUseCase.calls.size)
+            assertEquals("steer this", harness.chatUseCases.generateChatResponseUseCase.calls.single().prompt)
+            assertTrue(harness.registry.pendingDegradedHandoffs(ChatId("chat")).isEmpty())
+        }
+
+    // ENC-1265: an already-saved degraded row whose follow-up already ran
+    // (an assistant message exists after the plain message) recovers as a
+    // candidate, reads Stale, and is acknowledged without resending.
+    @Test
+    fun `chat open acknowledges a superseded recovered handoff without resending`() =
+        runTest(dispatcher) {
+            val harness = idleOrchestrator()
+            val steerId = SteerId("steer-old")
+            val row =
+                SteerRow(
+                    id = steerId,
+                    assistantMessageId = MessageId("assistant"),
+                    chatId = ChatId("chat"),
+                    phase = SteerPhase.PENDING,
+                    verbatim = "old steer",
+                    ordinal = SteerRowText.UNPLACED_ORDINAL,
+                )
+            assertTrue(harness.port.insertPending(row))
+            assertTrue(harness.port.transition(row.copy(phase = SteerPhase.DEGRADED_TO_NEXT_TURN), SteerPhase.PENDING))
+            MessagePortSteerHandoffWriter(harness.messagePort, SystemClock())
+                .savePlainUserMessage(ChatId("chat"), steerId, "old steer")
+            val plainCreatedAt = harness.messagePort.messages().single().createdAt ?: 0L
+            harness.messagePort.seed(harness.messagePort.messages() + followUpAssistantMessage(plainCreatedAt + 1_000L))
+            harness.prepareSendForChat()
+            harness.orchestrator.adoptChatId(ChatId("other"))
+            harness.orchestrator.syncActiveChatFromNavigation(ChatId("chat"))
+            advanceUntilIdle()
+
+            assertTrue(harness.chatUseCases.generateChatResponseUseCase.calls.isEmpty())
+            assertTrue(harness.chatUseCases.createAssistantPlaceholderUseCase.calls.isEmpty())
+            assertTrue(harness.registry.pendingDegradedHandoffs(ChatId("chat")).isEmpty())
+        }
+
+    // ENC-1265 Fix1: a user send that starts a turn while the chat-open
+    // drain is suspended in prepare must not be followed by a second
+    // concurrent follow-up start. The handoff stays pending for that
+    // turn's own settle drain.
+    @Test
+    fun `a user send started during the chat-open drain keeps the handoff for its own settle`() =
+        runTest(dispatcher) {
+            val entered = CompletableDeferred<Unit>()
+            val gate = CompletableDeferred<Unit>()
+            val harness = idleOrchestrator(gatedMessagesPort = GatedMessagesPort(FakeMessagePort(), entered, gate))
+            val steerId = SteerId("steer-orphan")
+            seedOrphanSteer(harness, steerId, "steer this")
+            harness.prepareSendForChat()
+            harness.chatUseCases.generateChatResponseUseCase.flow =
+                flow<AccumulatedMessages> { suspendCancellableCoroutine { } }
+            harness.orchestrator.adoptChatId(ChatId("other"))
+            harness.orchestrator.syncActiveChatFromNavigation(ChatId("chat"))
+            advanceUntilIdle()
+            assertTrue(entered.isCompleted)
+
+            send(harness, "hello", emptyList()) { }
+            advanceTimeBy(ChatTurnTiming.ASSISTANT_PLACEHOLDER_DELAY_MS)
+            runCurrent()
+            advanceUntilIdle()
+            assertEquals(1, harness.chatUseCases.generateChatResponseUseCase.calls.size)
+
+            gate.complete(Unit)
+            advanceUntilIdle()
+
+            assertEquals(1, harness.chatUseCases.generateChatResponseUseCase.calls.size)
+            assertTrue(harness.chatUseCases.createAssistantPlaceholderUseCase.calls.isEmpty())
+            assertEquals(listOf(steerId), harness.registry.pendingDegradedHandoffs(ChatId("chat")).map { it.id })
+            harness.orchestrator.cancelInference(this)
+        }
+
+    // ENC-1265 Fix2: navigating away while the placeholder write is
+    // suspended must not lose the steer. The placeholder exists, so the
+    // follow-up starts and acknowledges even though the chat is no
+    // longer current.
+    @Test
+    fun `navigating away during placeholder creation still starts the follow-up turn`() =
+        runTest(dispatcher) {
+            val harness = idleOrchestrator()
+            val steerId = SteerId("steer-orphan")
+            seedOrphanSteer(harness, steerId, "steer this")
+            harness.prepareSendForChat()
+            val entered = CompletableDeferred<Unit>()
+            val gate = CompletableDeferred<Unit>()
+            harness.chatUseCases.createAssistantPlaceholderUseCase.entered = entered
+            harness.chatUseCases.createAssistantPlaceholderUseCase.gate = gate
+            harness.orchestrator.adoptChatId(ChatId("other"))
+            harness.orchestrator.syncActiveChatFromNavigation(ChatId("chat"))
+            advanceUntilIdle()
+            assertTrue(entered.isCompleted)
+
+            harness.orchestrator.adoptChatId(ChatId("other"))
+            gate.complete(Unit)
+            advanceUntilIdle()
+
+            val calls = harness.chatUseCases.generateChatResponseUseCase.calls
+            assertEquals(1, calls.size)
+            assertEquals("steer this", calls.single().prompt)
+            assertEquals(listOf(calls.single().assistantMessageId), harness.chatUseCases.createAssistantPlaceholderUseCase.calls)
+            assertTrue(harness.registry.pendingDegradedHandoffs(ChatId("chat")).isEmpty())
+        }
+
+    // ENC-1265 Fix8: a running turn for another chat must not defer this
+    // chat's chat-open drain. Only a same-chat turn defers.
+    @Test
+    fun `a running turn for another chat does not defer this chat drain`() = runTest(dispatcher) {
+        val harness = idleOrchestrator()
+        val steerId = SteerId("steer-orphan")
+        seedOrphanSteer(harness, steerId, "steer this")
+        harness.prepareSendForChat()
+        harness.chatUseCases.submitPromptUseCase.result =
+            UserPromptResult(userMessageId = MessageId("user-other"), chatId = ChatId("other"), userMessageCreatedAtMillis = 100L)
+        harness.chatUseCases.generateChatResponseUseCase.flow =
+            flow<AccumulatedMessages> { suspendCancellableCoroutine { } }
+        harness.orchestrator.adoptChatId(ChatId("other"))
+        send(harness, "hello other", emptyList()) { }
+        advanceTimeBy(ChatTurnTiming.ASSISTANT_PLACEHOLDER_DELAY_MS)
+        runCurrent()
+        advanceUntilIdle()
+        assertEquals(ChatId("other"), harness.chatUseCases.generateChatResponseUseCase.calls.single().chatId)
+
+        harness.orchestrator.syncActiveChatFromNavigation(ChatId("chat"))
+        advanceUntilIdle()
+
+        val calls = harness.chatUseCases.generateChatResponseUseCase.calls
+        assertEquals(2, calls.size)
+        assertEquals("steer this", calls[1].prompt)
+        assertEquals(ChatId("chat"), calls[1].chatId)
+        assertTrue(harness.registry.pendingDegradedHandoffs(ChatId("chat")).isEmpty())
+        harness.orchestrator.cancelInference(this)
+    }
+
+    private suspend fun seedOrphanSteer(
+        harness: LiveTurn,
+        steerId: SteerId,
+        verbatim: String,
+    ) {
+        assertTrue(
+            harness.port.insertPending(
+                SteerRow(
+                    id = steerId,
+                    assistantMessageId = MessageId("assistant"),
+                    chatId = ChatId("chat"),
+                    phase = SteerPhase.PENDING,
+                    verbatim = verbatim,
+                    ordinal = SteerRowText.UNPLACED_ORDINAL,
+                ),
+            ),
+        )
+    }
+
+    private fun followUpAssistantMessage(createdAt: Long): Message =
+        Message(
+            id = MessageId("follow-up-assistant"),
+            chatId = ChatId("chat"),
+            content = Content(text = ""),
+            role = Role.ASSISTANT,
+            messageState = MessageState.PROCESSING,
+            createdAt = createdAt,
+            updatedAt = createdAt,
+        )
+
     private suspend fun liveTurn(): LiveTurn = idleOrchestrator(startSession = true, activate = true)
 
     private suspend fun idleOrchestrator(
         startSession: Boolean = false,
         activate: Boolean = false,
+        gatedMessagesPort: com.browntowndev.enclave.application.port.repository.MessagePort? = null,
     ): LiveTurn {
         val chatId = ChatId("chat")
         val port = FakeTurnSteerPort()
         val registry = TurnSessionRegistry()
         val messagePort = FakeMessagePort()
+        val effectiveMessagePort = gatedMessagesPort ?: messagePort
         val factory = TurnSessionFactory(
             chatPort = FakeChatPort(),
             snapshotPort = FakeActiveChatTurnSnapshotPort(),
             clock = SystemClock(),
             embeddingEngine = FakeEmbeddingEngine(),
-            messagePort = messagePort,
+            messagePort = effectiveMessagePort,
             extractedUrlTracker = FakeExtractedUrlTracker(),
         )
         factory.steerPort = port
@@ -241,14 +475,14 @@ class InferenceOrchestratorSteerTest {
                 FakeChatPort(),
                 registry,
                 port,
-                com.browntowndev.enclave.application.usecase.chat.MessagePortSteerHandoffWriter(messagePort, SystemClock()),
+                com.browntowndev.enclave.application.usecase.chat.MessagePortSteerHandoffWriter(effectiveMessagePort, SystemClock()),
             ),
             errorHandler = FakeViewModelErrorHandler(),
             savedStateHandle = SavedStateHandle(),
             loggingPort = NoOpLoggingPort,
             stopPipelineUseCase = StopPipelineUseCase(FakePipelineExecutorPort()),
             applicationScope = CoroutineScope(SupervisorJob() + dispatcher),
-            steerComposer = SteerComposerUseCase(registry, messagePort),
+            steerComposer = SteerComposerUseCase(registry, effectiveMessagePort),
         )
         orchestrator.adoptChatId(chatId)
         return LiveTurn(orchestrator, chatUseCases, cancel, port, registry, session, settings, messagePort)
@@ -289,6 +523,19 @@ class InferenceOrchestratorSteerTest {
                 onInputCleared = onCleared,
             )
         }
+    }
+}
+
+/** Gates `getMessagesForChat` so a test can suspend the drain inside prepare (ENC-1265 Fix1). */
+private class GatedMessagesPort(
+    private val delegate: FakeMessagePort,
+    private val entered: CompletableDeferred<Unit>,
+    private val gate: CompletableDeferred<Unit>,
+) : com.browntowndev.enclave.application.port.repository.MessagePort by delegate {
+    override suspend fun getMessagesForChat(chatId: ChatId): List<Message> {
+        entered.complete(Unit)
+        gate.await()
+        return delegate.getMessagesForChat(chatId)
     }
 }
 
