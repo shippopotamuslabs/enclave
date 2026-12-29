@@ -2,7 +2,9 @@ package com.browntowndev.enclave.core.infrastructure.data.remote.telemetry
 
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationContext
 import com.browntowndev.enclave.core.infrastructure.data.local.TelemetryEventEntity
+import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.TelemetryTraceStamp
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.toEntity
+import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.withTraceStamp
 import com.browntowndev.enclave.core.testing.withRecordingDebugLog
 import com.browntowndev.enclave.core.testing.FakeTelemetryCorrelationProvider
 import com.browntowndev.enclave.domain.model.telemetry.CorrelationId
@@ -245,7 +247,59 @@ class OtelTelemetryEmitterTest {
             assertEquals("expected", stringAttr(log.attributes, "enclave.failure.class"))
             assertEquals("rate_limited", stringAttr(log.attributes, "error.type"))
             assertFalse(attributeKeys(log.attributes).contains("error.message"))
+            assertFalse(attributeKeys(log.attributes).contains("trace_id"))
             assertTrue(capturedMetrics.isEmpty())
+        }
+
+    @Test
+    fun `trace-stamped row becomes log record with trace_id and span_id metadata`() =
+        runTest {
+            val outcome =
+                OperationOutcome(
+                    eventId = TelemetryEventId("evt-op-trace"),
+                    timestampMs = 1_716_854_400_000L,
+                    operationName = OperationName("telemetry.upload"),
+                    outcome = OperationOutcomeKind.SUCCESS,
+                )
+            val stamp =
+                TelemetryTraceStamp(
+                    traceId = "00000000000000000000000000000001",
+                    spanId = "0000000000000002",
+                )
+            val entity = outcome.toEntity().withTraceStamp(stamp)
+
+            val result = emitter().emitBatch(listOf(entity))
+
+            assertTrue(result.isSuccess)
+            val log = capturedLogs.single()
+            assertEquals(stamp.traceId, stringAttr(log.attributes, "trace_id"))
+            assertEquals(stamp.spanId, stringAttr(log.attributes, "span_id"))
+            // ENC-1294: stamps never reach metric attributes.
+            assertTrue(capturedCounters.isEmpty() || capturedCounters.all { !attributeKeys(it.attributes).contains("trace_id") })
+        }
+
+    @Test
+    fun `all-zero trace stamp is never exported as correlation metadata`() =
+        runTest {
+            val outcome =
+                OperationOutcome(
+                    eventId = TelemetryEventId("evt-op-zero"),
+                    timestampMs = 1_716_854_400_000L,
+                    operationName = OperationName("telemetry.upload"),
+                    outcome = OperationOutcomeKind.SUCCESS,
+                )
+            val zeroStamp =
+                TelemetryTraceStamp(
+                    traceId = "00000000000000000000000000000000",
+                    spanId = "0000000000000000",
+                )
+
+            val result = emitter().emitBatch(listOf(outcome.toEntity().withTraceStamp(zeroStamp)))
+
+            assertTrue(result.isSuccess)
+            val log = capturedLogs.single()
+            assertFalse(attributeKeys(log.attributes).contains("trace_id"))
+            assertFalse(attributeKeys(log.attributes).contains("span_id"))
         }
 
     @Test

@@ -5,6 +5,7 @@ import com.browntowndev.enclave.application.port.inference.ProvidedEndpointsPort
 import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
 import com.browntowndev.enclave.application.port.repository.NoopProvidedModelRoutingPort
 import com.browntowndev.enclave.application.port.repository.ProvidedModelRoutingPort
+import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -24,6 +25,7 @@ internal class ProvidedInferenceServiceResolver(
     private val cache: ActiveServiceCache,
     private val tokenPort: ProvidedInferenceTokenPort,
     private val endpointPort: ProvidedEndpointsPort,
+    private val telemetry: Telemetry,
     private val httpClient: OkHttpClient,
     private val rustLoopWrapperFactory: RustLoopWrapperFactory,
     private val providedModelRoutingPort: ProvidedModelRoutingPort = NoopProvidedModelRoutingPort,
@@ -67,6 +69,7 @@ internal class ProvidedInferenceServiceResolver(
                 modelType = modelType,
                 tokenPort = tokenPort,
                 endpointPort = endpointPort,
+                telemetry = telemetry,
                 okHttpClient = httpClient,
                 providedModelRoutingPort = providedModelRoutingPort,
             )

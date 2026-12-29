@@ -2,12 +2,14 @@ package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.browntowndev.enclave.core.testing.FakeProvidedEndpointsPort
 import com.browntowndev.enclave.core.testing.FakeProvidedInferenceTokenPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
 import com.browntowndev.enclave.domain.model.inference.AgentFinishReason
 import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.model.telemetry.SpanKind
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -35,6 +37,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 class ProvidedInferenceServiceImplTest {
+    private val telemetry = FakeTelemetry()
     private var capturedRequest: Request? = null
     private var capturedBody: String? = null
 
@@ -67,6 +70,7 @@ class ProvidedInferenceServiceImplTest {
             modelType = ModelType.MAIN,
             tokenPort = FakeProvidedInferenceTokenPort(token),
             endpointPort = FakeProvidedEndpointsPort(),
+            telemetry = telemetry,
             okHttpClient = OkHttpClient.Builder().addInterceptor(interceptor).build(),
         )
     }
@@ -133,6 +137,8 @@ class ProvidedInferenceServiceImplTest {
             assertTrue(body.contains(""""model":"openai/gpt-5""""), body)
             assertTrue(body.contains(""""stream":true"""), body)
             assertTrue(!body.contains("apiKey") && !body.contains("api_key"), body)
+            // ENC-1294: the proxy turn ran inside one PROXY_REQUEST span.
+            assertEquals(listOf(SpanKind.PROXY_REQUEST), telemetry.tracedSpans.map { it.kind })
         }
 
     @Test

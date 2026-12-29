@@ -58,3 +58,14 @@ data class TraceSpan(
     val kind: SpanKind,
     val attributes: List<SpanAttribute> = emptyList(),
 )
+
+/**
+ * Bounded reason marking a span's block as failed with an expected
+ * (handled) outcome (ENC-1294). Wraps the closed [OperationErrorType]
+ * taxonomy, which owns failure classification by construction; spans
+ * never carry raw strings or exceptions.
+ */
+@JvmInline
+value class OutcomeFailureReason(
+    val errorType: OperationErrorType,
+)

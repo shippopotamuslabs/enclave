@@ -12,6 +12,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.application.services.chat.DirectChatInferenceExecutor
+import com.browntowndev.enclave.application.telemetry.Telemetry
+import com.browntowndev.enclave.application.telemetry.markActiveTraceFailure
 import com.browntowndev.enclave.application.usecase.chat.CancelChatInferenceUseCase
 import com.browntowndev.enclave.application.usecase.chat.ChatInferenceErrorClassifier
 import com.browntowndev.enclave.application.usecase.chat.TurnSession
@@ -26,9 +28,16 @@ import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.TurnOutcome
 import com.browntowndev.enclave.domain.model.chat.TurnPhase
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OutcomeFailureReason
 import com.browntowndev.enclave.domain.model.chat.Mode
 import com.browntowndev.enclave.domain.model.error.ActiveModelConfigurationDecryptException
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.model.telemetry.OperationName
+import com.browntowndev.enclave.domain.model.telemetry.SpanAttribute
+import com.browntowndev.enclave.domain.model.telemetry.SpanKind
+import com.browntowndev.enclave.domain.model.telemetry.TraceSpan
+import com.browntowndev.enclave.domain.model.telemetry.outcomeFailureReason
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -97,6 +106,9 @@ class ChatInferenceService : Service() {
 
     @Inject
     lateinit var cancelChatInferenceUseCase: CancelChatInferenceUseCase
+
+    @Inject
+    lateinit var telemetry: Telemetry
 
 
     private val job = SupervisorJob()
@@ -205,7 +217,19 @@ class ChatInferenceService : Service() {
         startForeground(ONGOING_NOTIFICATION_ID, createOngoingNotification(startInferenceArgs.chatId))
         DebugLog.d(TAG, "foreground service started chat=${startInferenceArgs.chatId.value}")
 
-        currentJob = serviceScope.launch { runInferenceJob(startInferenceArgs, effectiveModelType) }
+        // ENC-1294: one agent-turn span per service run; outcome records
+        // emitted inside the turn inherit trace_id/span_id correlation.
+        val turnSpan =
+            TraceSpan(
+                kind = SpanKind.AGENT_TURN,
+                attributes = listOf(SpanAttribute.Operation(OperationName("chat.turn"))),
+            )
+        currentJob =
+            serviceScope.launch {
+                telemetry.trace(turnSpan) {
+                    runInferenceJob(startInferenceArgs, effectiveModelType)
+                }
+            }
     }
 
     private suspend fun kotlinx.coroutines.CoroutineScope.runInferenceJob(
@@ -252,6 +276,7 @@ class ChatInferenceService : Service() {
                     session = this,
                 )
             }
+            markTerminalFailureOutcome(session, startInferenceArgs.assistantMessageId)
         } catch (e: CancellationException) {
             DebugLog.i(
                 TAG,
@@ -261,6 +286,9 @@ class ChatInferenceService : Service() {
             cancelChatInferenceUseCase()
             throw e
         } catch (e: Throwable) {
+            // ENC-1294: the session already settled this failure; mirror the
+            // bounded reason onto the turn span (no exception attached).
+            markActiveTraceFailure(e.outcomeFailureReason())
             logServiceFailure(e, session, startInferenceArgs.assistantMessageId)
         } finally {
             if (currentJob === this) {
@@ -269,6 +297,20 @@ class ChatInferenceService : Service() {
                 stopForeground(ChatInferenceNotificationPolicy.FOREGROUND_STOP_MODE)
                 stopSelf(startInferenceArgs.serviceStartId)
             }
+        }
+    }
+
+    // ENC-1294: failures settled by the session without a Failed state
+    // (blocked, stream ended without terminal) never threw; mark the span
+    // from the terminal outcome. First mark wins, so a typed in-stream
+    // reason is never overwritten.
+    private suspend fun markTerminalFailureOutcome(
+        session: TurnSession,
+        assistantMessageId: MessageId,
+    ) {
+        val terminalOutcome = (session.phaseFor(assistantMessageId) as? TurnPhase.Terminal)?.outcome
+        if (terminalOutcome is TurnOutcome.Failed) {
+            markActiveTraceFailure(OutcomeFailureReason(OperationErrorType.UNKNOWN))
         }
     }
 
@@ -345,6 +387,11 @@ class ChatInferenceService : Service() {
             val mappedState = mapInferenceState(state, effectiveModelType)
             if (mappedState is MessageGenerationState.Finished) {
                 maybeShowCompletionNotification(chatId)
+            }
+            // ENC-1294: failed turns usually arrive as Failed states, not
+            // throwables; mirror the bounded reason onto the turn span.
+            if (mappedState is MessageGenerationState.Failed) {
+                markActiveTraceFailure(mappedState.error.outcomeFailureReason())
             }
             session.applyGenerationState(mappedState)
             DebugLog.d(

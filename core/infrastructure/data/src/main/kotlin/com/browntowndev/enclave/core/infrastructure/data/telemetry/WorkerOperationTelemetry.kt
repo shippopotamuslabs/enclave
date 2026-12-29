@@ -170,12 +170,7 @@ internal object WorkerOperationTelemetry {
         val failure =
             pendingFailure
                 ?: WorkerFailureContext(OperationErrorType.TRANSIENT_RETRY, retryFallbackMessage)
-        val expectedErrorType =
-            if (failure.errorType.failureClass == FailureClassification.EXPECTED) {
-                failure.errorType
-            } else {
-                OperationErrorType.TRANSIENT_RETRY
-            }
+        val expectedErrorType = failure.errorType.expectedOrTransientRetry()
         return expectedFailureOutcome(
             operationName,
             nowMs,

@@ -6,10 +6,12 @@ import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationC
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProviderPort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryUploadSchedulerPort
 import com.browntowndev.enclave.application.telemetry.Telemetry
+import com.browntowndev.enclave.application.telemetry.TelemetryTraceElement
 import com.browntowndev.enclave.core.crashboundary.CrashBoundary
 import com.browntowndev.enclave.core.crashboundary.UnexpectedFailure
 import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
+import com.browntowndev.enclave.domain.model.telemetry.OutcomeFailureReason
 import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryEvent
 import com.browntowndev.enclave.domain.model.telemetry.ToolOutcome
@@ -17,12 +19,19 @@ import com.browntowndev.enclave.domain.model.telemetry.TraceSpan
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
 
 /** Recording [Telemetry] facade fake. */
 class FakeTelemetry : Telemetry {
     val emittedEvents = mutableListOf<TelemetryEvent>()
     val tracedSpans = mutableListOf<TraceSpan>()
+    val markedTraceFailures = mutableListOf<OutcomeFailureReason>()
     var emitFailure: Throwable? = null
+
+    companion object {
+        const val FAKE_TRACE_ID = "00000000000000000000000000000001"
+        const val FAKE_SPAN_ID = "0000000000000002"
+    }
 
     val emittedInferenceOutcomes: List<InferenceOutcome>
         get() = emittedEvents.filterIsInstance<InferenceOutcome>()
@@ -46,7 +55,11 @@ class FakeTelemetry : Telemetry {
         block: suspend () -> T,
     ): T {
         tracedSpans += span
-        return block()
+        val element =
+            TelemetryTraceElement(traceId = FAKE_TRACE_ID, spanId = FAKE_SPAN_ID) { reason ->
+                markedTraceFailures += reason
+            }
+        return withContext(element) { block() }
     }
 
     /** Fails when any non-operation telemetry event was emitted. */

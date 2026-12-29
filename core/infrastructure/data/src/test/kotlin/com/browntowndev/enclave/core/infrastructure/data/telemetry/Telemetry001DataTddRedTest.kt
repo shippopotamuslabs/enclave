@@ -1044,6 +1044,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
             errorTrackingGate = errorTrackingGate,
             correlationProvider = FakeTelemetryCorrelationProvider(),
             telemetryUploadScheduler = telemetryUploadScheduler,
+            spanRecorder = RecordingTelemetrySpanRecorder(),
         )
 
     private fun pendingEntity(

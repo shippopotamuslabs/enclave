@@ -6,12 +6,19 @@ import androidx.work.CoroutineWorker
 import androidx.work.ListenableWorker
 import androidx.work.WorkerParameters
 import com.browntowndev.enclave.application.telemetry.Telemetry
+import com.browntowndev.enclave.application.telemetry.markActiveTraceFailure
 import com.browntowndev.enclave.application.usecase.telemetry.UploadTelemetryUseCase
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureContext
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerOperationTelemetry
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerResultKind
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.expectedOrTransientRetry
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.genericOperationErrorType
 import com.browntowndev.enclave.core.support.debuglog.DebugLog
+import com.browntowndev.enclave.domain.model.telemetry.OperationName
+import com.browntowndev.enclave.domain.model.telemetry.OutcomeFailureReason
+import com.browntowndev.enclave.domain.model.telemetry.SpanAttribute
+import com.browntowndev.enclave.domain.model.telemetry.SpanKind
+import com.browntowndev.enclave.domain.model.telemetry.TraceSpan
 import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import dagger.assisted.Assisted
@@ -47,6 +54,18 @@ class TelemetryUploadWorker
         }
 
         override suspend fun doWork(): ListenableWorker.Result {
+            // ENC-1294: one outbox-flush span per run; the outcome record
+            // emitted below inherits trace_id/span_id correlation, and a
+            // failed upload marks the span with its bounded reason.
+            val span =
+                TraceSpan(
+                    kind = SpanKind.OUTBOX_FLUSH,
+                    attributes = listOf(SpanAttribute.Operation(OperationName(OPERATION_NAME))),
+                )
+            return telemetry.trace(span) { runUpload() }
+        }
+
+        private suspend fun runUpload(): ListenableWorker.Result {
             val startedMs = clock.currentTimeMillis()
             return when (val outcome = uploadTelemetryUseCase()) {
                 UploadTelemetryUseCase.Outcome.Uploaded,
@@ -56,13 +75,16 @@ class TelemetryUploadWorker
                     ListenableWorker.Result.success()
                 }
                 is UploadTelemetryUseCase.Outcome.Failed -> {
+                    val failureType = outcome.cause.genericOperationErrorType()
+                    // Same normalization the retry outcome record applies.
+                    markActiveTraceFailure(OutcomeFailureReason(failureType.expectedOrTransientRetry()))
                     DebugLog.w(
                         TAG,
                         "Telemetry upload worker failed: ${TelemetryPiiScrubber.scrub(outcome.cause?.message).orEmpty()}",
                     )
                     val failure =
                         WorkerFailureContext(
-                            outcome.cause.genericOperationErrorType(),
+                            failureType,
                             "telemetry_upload_failed",
                             outcome.cause,
                         )

@@ -4,6 +4,7 @@ import com.browntowndev.enclave.application.port.inference.LlmInferencePort
 import com.browntowndev.enclave.application.port.inference.ProvidedEndpointsPort
 import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
 import com.browntowndev.enclave.application.port.repository.ApiModelPort
+import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
@@ -19,6 +20,7 @@ internal class InferenceFactoryApiResolver(
     private val apiModelRepository: ApiModelPort,
     private val providedTokenPort: ProvidedInferenceTokenPort,
     private val providedEndpointPort: ProvidedEndpointsPort,
+    private val telemetry: Telemetry,
     private val providedHttpClient: okhttp3.OkHttpClient,
     private val rustLoopWrapperFactory: RustLoopWrapperFactory,
     private val activeCache: ActiveServiceCache,
@@ -42,6 +44,7 @@ internal class InferenceFactoryApiResolver(
             modelType = ModelType.MAIN,
             tokenPort = providedTokenPort,
             endpointPort = providedEndpointPort,
+            telemetry = telemetry,
             okHttpClient = providedHttpClient,
         )
 
@@ -164,6 +167,7 @@ internal class InferenceFactoryApiResolver(
                     modelType = modelType,
                     tokenPort = providedTokenPort,
                     endpointPort = providedEndpointPort,
+                    telemetry = telemetry,
                     okHttpClient = providedHttpClient,
                 )
 
