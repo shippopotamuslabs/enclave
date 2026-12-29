@@ -12,7 +12,8 @@ private typealias FileImports = ArchitectureTestSupport.FileImports
  * Cross-module real-AST presentation checks for Enclave (ENC-890).
  *
  * The `app` + `feature/<module>` production sources are loaded once with
- * Konsist and every check below runs over that scope:
+ * Konsist and checks 1-4 run over that scope; check 5 loads the full
+ * production scope through the same shared loader:
  * 1. One destination owns each ViewModel (1-to-1 by default; ratcheting
  *    allowlist keyed by fully-qualified ViewModel name).
  * 2. Only `*Route` (or `EnclaveApp` / ratcheted entrypoints) bind a ViewModel.
@@ -21,6 +22,11 @@ private typealias FileImports = ArchitectureTestSupport.FileImports
  *    ratcheted nav-graph entrypoint).
  * 4. No `@Composable` outside `*.navigation` packages accepts a
  *    `NavBackStackEntry` (a parent-entry sharing vector).
+ * 5. Every `rememberModalBottomSheetState` call outside
+ *    `JumpFreeModalBottomSheet` passes `skipPartiallyExpanded = true`
+ *    (ENC-1341: the Material default targets a `PartiallyExpanded`
+ *    anchor that short sheet content never creates, which crashes
+ *    `AnchoredDraggableState`).
  *
  * Konsist 0.18 exposes declarations, not call expressions, so ViewModel
  * binding calls are located in each function's body text after comments and
@@ -40,6 +46,7 @@ private typealias FileImports = ArchitectureTestSupport.FileImports
  */
 class PresentationArchitectureKonsistTest {
     private val presentationScope: KoScope by lazy { loadPresentationScope() }
+    private val productionScope: KoScope by lazy { ArchitectureTestSupport.loadProductionScope() }
     private val viewModelFqNames: Set<String> by lazy { collectViewModelFqNames() }
     private val viewModelsBySimpleName: Map<String, List<String>> by lazy {
         viewModelFqNames.groupBy { fqName -> fqName.substringAfterLast('.') }
@@ -150,6 +157,55 @@ class PresentationArchitectureKonsistTest {
                 "(parent-entry ViewModel sharing vector):\n" +
                 violations.joinToString("\n"),
         )
+    }
+
+    @Test
+    fun `every rememberModalBottomSheetState outside JumpFreeModalBottomSheet skips partially expanded`() {
+        val violations = mutableListOf<String>()
+        var matchedCalls = 0
+        productionScope.files.forEach { file ->
+            val relativePath = ArchitectureTestSupport.relativePath(file)
+            if (relativePath.endsWith("/JumpFreeModalBottomSheet.kt")) return@forEach
+            val text = ArchitectureTestSupport.bodyTextWithoutImports(file)
+            SHEET_STATE_CALL_REGEX.findAll(text).forEach { match ->
+                matchedCalls++
+                val arguments =
+                    balancedCallArguments(text, match.range.last)
+                        ?.replace(Regex("\\s+"), "")
+                        .orEmpty()
+                if (!SKIP_PARTIALLY_EXPANDED_REGEX.containsMatchIn(arguments)) {
+                    violations += "$relativePath: rememberModalBottomSheetState($arguments)"
+                }
+            }
+        }
+
+        assertTrue(
+            matchedCalls >= 20,
+            "Expected the sheet-state guard to match production calls, matched $matchedCalls",
+        )
+        assertTrue(
+            violations.isEmpty(),
+            "Every rememberModalBottomSheetState call outside JumpFreeModalBottomSheet must pass " +
+                "skipPartiallyExpanded = true (ENC-1341):\n" +
+                violations.joinToString("\n"),
+        )
+    }
+
+    private fun balancedCallArguments(
+        text: String,
+        openParenIndex: Int,
+    ): String? {
+        var depth = 0
+        for (index in openParenIndex until text.length) {
+            when (text[index]) {
+                '(' -> depth++
+                ')' -> {
+                    depth--
+                    if (depth == 0) return text.substring(openParenIndex + 1, index)
+                }
+            }
+        }
+        return null
     }
 
     private fun ComposableInfo.isInNavigationPackage(): Boolean =
@@ -588,6 +644,11 @@ class PresentationArchitectureKonsistTest {
     }
 
     companion object {
+        private val SHEET_STATE_CALL_REGEX =
+            Regex("(?<![A-Za-z0-9_.])(?:androidx\\.compose\\.material3\\.)?rememberModalBottomSheetState\\s*\\(")
+
+        private val SKIP_PARTIALLY_EXPANDED_REGEX = Regex("(?:^|,)skipPartiallyExpanded=true(?:,|$)")
+
         private val NAV_CONTROLLER_TYPES = setOf("NavController", "NavHostController")
 
         private val CONTROL_FLOW_KEYWORDS = setOf("if", "else", "for", "while", "when", "try", "catch", "finally", "do")
