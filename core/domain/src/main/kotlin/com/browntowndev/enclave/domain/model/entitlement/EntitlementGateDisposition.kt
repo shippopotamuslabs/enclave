@@ -29,15 +29,24 @@ fun entitlementGateDisposition(
     entitlement: EntitlementState,
     onboardingCompleted: Boolean,
 ): EntitlementGateDisposition {
+    // ENC-1342: a transient Checking state holds the startup screen for every
+    // presence/onboarding combination. The bypass shortcuts must not attach
+    // the nav graph while the first check is in flight: cold-start defaults
+    // can report NoAccount / onboarding incomplete before persisted values
+    // load, and a turn sent in that window used to pin the docgen path.
+    if (entitlement == EntitlementState.Checking) return EntitlementGateDisposition.Loading
     if (!onboardingCompleted) return EntitlementGateDisposition.Bypass
     if (presence == AccountPresence.NoAccount) return EntitlementGateDisposition.Bypass
     return when (entitlement) {
         is EntitlementState.Entitled -> EntitlementGateDisposition.Admit
-        EntitlementState.NotEntitled -> EntitlementGateDisposition.Paywall
-        EntitlementState.Error -> EntitlementGateDisposition.Error
-        EntitlementState.Checking,
-        EntitlementState.SignedOut,
-        -> EntitlementGateDisposition.Loading
+        // Terminal states enter the app (ENC-1342): NotEntitled and Error
+        // take the docgen fallback instead of hanging on the startup screen.
+        // CAC surfaces keep their contextual paywall from CacAccess.Paywall.
+        EntitlementState.NotEntitled,
+        EntitlementState.Error,
+        -> EntitlementGateDisposition.Admit
+        EntitlementState.SignedOut -> EntitlementGateDisposition.Loading
+        EntitlementState.Checking -> EntitlementGateDisposition.Loading
     }
 }
 

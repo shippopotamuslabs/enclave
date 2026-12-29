@@ -11,7 +11,7 @@ class ObserveEntitlementStateUseCaseTest {
     @Test
     fun `invoke passes through entitlement state updates`() =
         runTest {
-            val fake = FakeEntitlementPort()
+            val fake = FakeEntitlementPort(EntitlementState.Checking)
             val useCase = ObserveEntitlementStateUseCase(fake)
 
             useCase().test {

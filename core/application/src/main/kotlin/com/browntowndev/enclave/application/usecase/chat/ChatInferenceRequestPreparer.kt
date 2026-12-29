@@ -229,6 +229,10 @@ internal class SearchConfiguration(
     val cacReachable: Boolean,
     val userMessage: Message?,
     val reasoningBudget: Int,
+    // ENC-1342: true only when cacAccess/cacReachable were computed from a
+    // settled (non-Checking) entitlement state. The tool plan builder may
+    // pin a document route only when this holds.
+    val entitlementSettled: Boolean = true,
 )
 
 internal class ToolActivationPlan(

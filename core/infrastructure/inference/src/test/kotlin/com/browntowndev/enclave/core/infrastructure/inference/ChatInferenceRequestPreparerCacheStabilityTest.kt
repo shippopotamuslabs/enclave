@@ -150,7 +150,9 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
                     if (settings.cacPasswordPresent) {
                         com.browntowndev.enclave.domain.model.entitlement.EntitlementState.Entitled()
                     } else {
-                        com.browntowndev.enclave.domain.model.entitlement.EntitlementState.Checking
+                        // ENC-1342: settled non-Live state (was Checking, which
+                        // turn preparation must no longer consume transiently).
+                        com.browntowndev.enclave.domain.model.entitlement.EntitlementState.SignedOut
                     },
                 ),
             embeddingEnginePort = fakeEmbeddingEngine(),

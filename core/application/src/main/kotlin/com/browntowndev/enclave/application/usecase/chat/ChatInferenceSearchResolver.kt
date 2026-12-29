@@ -14,6 +14,7 @@ import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
+import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.inference.ModelSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.coroutines.CancellationException
@@ -59,7 +60,10 @@ internal class ChatInferenceSearchResolver(
             settings.isWebSearchSkillConfigured || (settings.searchEnabled && providedAssignment)
         val xSearchConfigured =
             settings.isXSearchSkillConfigured || (settings.xSearchEnabled && providedAssignment)
-        val cacAccess = entitlementPort.entitlementState.value.toCacAccess()
+        // ENC-1342: never decide a document route from a transient Checking
+        // read. Suspend until the entitlement machine settles, then compute
+        // cacAccess/cacReachable once from the settled state.
+        val cacAccess = awaitSettledEntitlementState().toCacAccess()
         // ENC-1092 availability switch input: "configured and reachable" is
         // an entitled user whose daemon gateway answers a probe at turn
         // start. The local-model half of the switch is applied when tools
@@ -98,8 +102,17 @@ internal class ChatInferenceSearchResolver(
             cacReachable = cacReachable,
             userMessage = userMessage,
             reasoningBudget = reasoningBudget,
+            entitlementSettled = true,
         )
     }
+
+    /**
+     * First settled (non-[EntitlementState.Checking]) entitlement state.
+     * The production machine bounds Checking with its check timeout and then
+     * lands on Entitled, NotEntitled, or Error; SignedOut is settled.
+     */
+    internal suspend fun awaitSettledEntitlementState(): EntitlementState =
+        entitlementPort.entitlementState.first { it != EntitlementState.Checking }
 
     // ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
     @Suppress("LongParameterList")
