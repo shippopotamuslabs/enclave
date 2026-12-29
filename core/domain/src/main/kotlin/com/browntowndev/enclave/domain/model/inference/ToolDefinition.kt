@@ -26,6 +26,12 @@ data class ToolDefinition(
     val schemaDefaults: Map<String, ToolDefaultValue> = emptyMap(),
     val categories: List<ToolCategory> = emptyList(),
     val kind: ToolKind = ToolKind.REAL,
+    /**
+     * Canonical names of built-in tools that must be surfaced and callable
+     * whenever this tool is surfaced (ENC-1318). Enforced by
+     * `ToolPrerequisiteGraphTest` (real targets, no cycles).
+     */
+    val prerequisites: Set<String> = emptySet(),
 ) {
     val schema: ToolSchema by lazy {
         schemaProvider?.getSchema(name)?.let { ToolSchema.fromFullSchema(it) }
@@ -297,6 +303,32 @@ data class ToolDefinition(
         fun expandCodingFamily(activatedNames: List<String>): List<String> =
             if (!hasCodingFamily(activatedNames)) activatedNames
             else activatedNames + CODING_TOOL_NAMES.filterNot { it in activatedNames.toSet() }
+
+        /**
+         * Transitive prerequisite closure of [toolNames] (ENC-1318). Preserves
+         * caller-provided names first (de-duplicated in order), then appends any
+         * missing prerequisite tools discovered via BFS over [ToolDefinition.prerequisites].
+         * Unknown tool names pass through unchanged with no edges.
+         */
+        fun prerequisiteClosure(toolNames: Collection<String>): List<String> {
+            val result = LinkedHashSet<String>()
+            val queue = ArrayDeque<String>()
+            for (name in toolNames) {
+                if (result.add(name)) {
+                    queue.addLast(name)
+                }
+            }
+            while (queue.isNotEmpty()) {
+                val current = queue.removeFirst()
+                val def = fromName(current) ?: continue
+                for (prereq in def.prerequisites) {
+                    if (result.add(prereq)) {
+                        queue.addLast(prereq)
+                    }
+                }
+            }
+            return result.toList()
+        }
 
         private fun List<ToolDefinition>.toolNamesInCategory(category: ToolCategory): Set<String> =
             filter { category in it.categories }.mapTo(linkedSetOf()) { it.name }

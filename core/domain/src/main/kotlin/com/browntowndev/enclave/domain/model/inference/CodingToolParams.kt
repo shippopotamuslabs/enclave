@@ -14,7 +14,6 @@ data class StartCodingSessionParams(
     @ToolParam(
         description =
             "Optional sandbox environment name for the signed-in coding session. " +
-                "If the user names an environment you have not seen, call list_coding_environments first. " +
                 "Omit to use the configured default environment.",
         required = false,
     )
@@ -22,7 +21,6 @@ data class StartCodingSessionParams(
     @ToolParam(
         description =
             "Optional project name inside the environment; accepts an owner/repo slug. " +
-                "Call list_coding_environments first for a project you have not seen. " +
                 "Omit to use the configured default project.",
         required = false,
     )

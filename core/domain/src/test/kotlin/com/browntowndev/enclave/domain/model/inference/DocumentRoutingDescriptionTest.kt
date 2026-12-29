@@ -25,13 +25,14 @@ class DocumentRoutingDescriptionTest {
     }
 
     @Test
-    fun startCodingSession_pointsAtCuratedDocumentEnvironments() {
+    fun startCodingSession_declaresListEnvironmentsPrerequisiteWithoutGuessingSlugs() {
         val description = ToolDefinition.START_CODING_SESSION.description
 
-        assertTrue(description.contains("python-documents-data"))
-        assertTrue(description.contains("node-typescript"))
+        assertTrue(ToolDefinition.LIST_CODING_ENVIRONMENTS.name in ToolDefinition.START_CODING_SESSION.prerequisites)
+        assertFalse(description.contains("python-documents-data"))
+        assertFalse(description.contains("node-typescript"))
         assertFalse(description.contains("outbox/"))
         assertTrue(description.contains("read .enclave/living-contract.md"))
-        assertTrue(description.contains("list_coding_environments first"))
+        assertFalse(description.contains("list_coding_environments first"))
     }
 }
