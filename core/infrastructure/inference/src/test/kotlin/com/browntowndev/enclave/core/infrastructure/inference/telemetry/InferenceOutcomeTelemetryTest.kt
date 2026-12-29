@@ -23,7 +23,6 @@ class InferenceOutcomeTelemetryTest {
                 provider = "OpenAI",
                 modelId = "gpt-test",
                 success = false,
-                errorMessage = "rate limited",
                 loggingPort = loggingPort,
             )
 
@@ -48,12 +47,11 @@ class InferenceOutcomeTelemetryTest {
                 provider = "OpenAI",
                 modelId = "gpt-test",
                 success = false,
-                errorMessage = "offline",
                 errorType = OperationErrorType.NETWORK_OFFLINE,
             )
 
             val outcome = telemetryPort.emittedInferenceOutcomes.single()
             assertEquals(OperationErrorType.NETWORK_OFFLINE, outcome.errorType)
-            assertEquals(null, outcome.failureClass)
+            assertEquals(com.browntowndev.enclave.domain.model.telemetry.FailureClassification.EXPECTED, outcome.effectiveFailureClass)
         }
 }
