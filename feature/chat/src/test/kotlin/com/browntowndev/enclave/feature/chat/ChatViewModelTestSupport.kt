@@ -35,7 +35,6 @@ import com.browntowndev.enclave.application.usecase.share.ImportSharedChatUseCas
 import com.browntowndev.enclave.application.usecase.share.ShareChatUseCase
 import com.browntowndev.enclave.application.usecase.telemetry.ObserveChatTelemetryUseCase
 import com.browntowndev.enclave.application.usecase.telemetry.ObserveMessageTelemetryUseCase
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
@@ -84,7 +83,6 @@ object ChatViewModelTestSupport {
         activeModelProvider: com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort,
         toolExecutionEventPort: ToolExecutionEventPort,
         errorHandler: ViewModelErrorHandler,
-        loggingPort: LoggingPort = FakeLoggingPort(),
         activeChatTurnSnapshotPort: ActiveChatTurnSnapshotPort,
         playbackController: TtsPlaybackControllerPort,
         studioRepository: StudioPort,
@@ -113,7 +111,6 @@ object ChatViewModelTestSupport {
             activeModelProvider = activeModelProvider,
             toolExecutionEventPort = toolExecutionEventPort,
             errorHandler = errorHandler,
-            loggingPort = loggingPort,
             activeChatTurnSnapshotPort = activeChatTurnSnapshotPort,
             playbackController = playbackController,
             studioRepository = studioRepository,
@@ -139,7 +136,6 @@ object ChatViewModelTestSupport {
         activeModelProvider: com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort,
         toolExecutionEventPort: ToolExecutionEventPort,
         errorHandler: ViewModelErrorHandler,
-        loggingPort: LoggingPort = FakeLoggingPort(),
         activeChatTurnSnapshotPort: ActiveChatTurnSnapshotPort,
         playbackController: TtsPlaybackControllerPort,
         studioRepository: StudioPort,
@@ -183,12 +179,10 @@ object ChatViewModelTestSupport {
             SpeechInputCoordinator(
                 chatUseCases = chatUseCases,
                 errorHandler = errorHandler,
-                loggingPort = loggingPort,
             )
         val ttsController =
             TtsController(
                 controlTtsPlaybackUseCase = ControlTtsPlaybackUseCase(playbackController),
-                loggingPort = loggingPort,
                 errorHandler = errorHandler,
             )
         val cacLifecyclePort =
@@ -260,7 +254,6 @@ object ChatViewModelTestSupport {
                     ),
                 activeChatIdOwner = inferenceOrchestrator,
                 errorHandler = errorHandler,
-                loggingPort = loggingPort,
             )
         val providerAuthPromptPort =
             com.browntowndev.enclave.core.testing.FakeProviderAuthPromptPort()
@@ -276,7 +269,6 @@ object ChatViewModelTestSupport {
                     com.browntowndev.enclave.application.usecase.inference.ResolveProviderAuthPromptUseCase(
                         providerAuthPromptPort,
                     ),
-                loggingPort = loggingPort,
             )
         val artifactExportCoordinator =
             ArtifactExportCoordinator(
@@ -285,12 +277,11 @@ object ChatViewModelTestSupport {
                     com.browntowndev.enclave.application.usecase.chat
                         .UpdateArtifactExportPreferenceUseCase(chatRepository),
                 exportArtifactDocumentsUseCase = exportArtifactDocumentsUseCase,
-                loggingPort = loggingPort,
                 operationOutcomeEmitter =
                     com.browntowndev.enclave.core.ui.error.OperationOutcomeEmitter(
                         telemetry = com.browntowndev.enclave.core.testing.FakeTelemetry(),
                         clock = SystemClock(),
-                        loggingPort = loggingPort,
+                        loggingPort = FakeLoggingPort(),
                     ),
                 clock = SystemClock(),
             )
@@ -323,9 +314,8 @@ object ChatViewModelTestSupport {
                 errorHandler = errorHandler,
                 operationOutcomeEmitter =
                     OperationOutcomeEmitter(telemetry = FakeTelemetry(), clock = SystemClock(),
-                        loggingPort = loggingPort,
+                        loggingPort = FakeLoggingPort(),
                     ),
-                loggingPort = loggingPort,
                 executeToolCallUseCase = ExecuteToolCallUseCase(FakeToolExecutor()),
                 voiceChatAudioRouteUseCase = VoiceChatAudioRouteUseCase(FakeVoiceChatAudioRoutePort()),
                 registerAllowedExtractUrlsUseCase =
@@ -405,7 +395,6 @@ object ChatViewModelTestSupport {
                     toolDeps =
                         ChatToolDeps(
                             errorHandler = errorHandler,
-                            loggingPort = loggingPort,
                             inferenceLockManager = inferenceLockManager,
                             observeOutboundToolConfirmation =
                                 ObserveOutboundToolConfirmationUseCase(outboundToolConfirmationPort),
@@ -419,7 +408,7 @@ object ChatViewModelTestSupport {
                                         OperationOutcomeEmitter(
                                             telemetry = FakeTelemetry(),
                                             clock = SystemClock(),
-                                            loggingPort = loggingPort,
+                                            loggingPort = FakeLoggingPort(),
                                         ),
                                 ),
                             setDefaultModel = setDefaultModelUseCase,

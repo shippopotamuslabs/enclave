@@ -7,7 +7,6 @@ import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectionUseCa
 import com.browntowndev.enclave.application.usecase.inference.ObserveProviderAuthPromptUseCase
 import com.browntowndev.enclave.application.usecase.inference.ResolveProviderAuthPromptUseCase
 import com.browntowndev.enclave.core.testing.FakeGitHubConnectionPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeProviderAuthPromptPort
 import com.browntowndev.enclave.core.ui.cac.ProviderAuthCardUiState
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
@@ -33,7 +32,6 @@ class ProviderAuthCoordinatorTest {
                 getGitHubConnectUrlUseCase = GetGitHubConnectUrlUseCase(gitHubPort),
                 observeProviderAuthPromptUseCase = ObserveProviderAuthPromptUseCase(authPort),
                 resolveProviderAuthPromptUseCase = ResolveProviderAuthPromptUseCase(authPort),
-                loggingPort = FakeLoggingPort(),
             )
         return Triple(coordinator, gitHubPort, authPort)
     }

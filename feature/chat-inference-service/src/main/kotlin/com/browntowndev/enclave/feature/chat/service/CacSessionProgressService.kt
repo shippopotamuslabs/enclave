@@ -9,8 +9,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.browntowndev.enclave.application.usecase.cac.CacProgressOutcome
 import com.browntowndev.enclave.application.usecase.cac.CacSessionProgressUseCase
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.notifications.ForegroundNotificationChannels
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
@@ -49,8 +49,6 @@ class CacSessionProgressService : Service() {
     @Inject
     lateinit var progressUseCase: CacSessionProgressUseCase
 
-    @Inject
-    lateinit var loggingPort: LoggingPort
 
     private val job = SupervisorJob()
     // ENC-780: sanctioned per the rule's contract record - Android Service owns its scope, cancelled with the service job.
@@ -66,7 +64,7 @@ class CacSessionProgressService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        loggingPort.info(TAG, "onCreate")
+        DebugLog.i(TAG, "onCreate")
         createNotificationChannels()
     }
 
@@ -80,14 +78,14 @@ class CacSessionProgressService : Service() {
             ACTION_START -> {
                 val chatId = intent.getStringExtra(EXTRA_CHAT_ID)
                 if (chatId.isNullOrBlank()) {
-                    loggingPort.warning(TAG, "start requested without a chat id; stopping")
+                    DebugLog.w(TAG, "start requested without a chat id; stopping")
                     stopSelf(startId)
                 } else {
                     startPolling(chatId, startId)
                 }
             }
             ACTION_STOP -> {
-                loggingPort.info(TAG, "stop requested")
+                DebugLog.i(TAG, "stop requested")
                 currentJob?.cancel()
                 currentJob = null
                 stopSelf(startId)
@@ -104,7 +102,7 @@ class CacSessionProgressService : Service() {
         currentJob?.cancel()
         lastDetail = null
         startForeground(ONGOING_NOTIFICATION_ID, createOngoingNotification(chatId, detail = null))
-        loggingPort.info(TAG, "polling started for chat $chatId")
+        DebugLog.i(TAG, "polling started for chat $chatId")
         currentJob =
             serviceScope.launch {
                 progressUseCase.poll(chatId) { outcome -> handleOutcome(chatId, outcome, startId) }
@@ -166,7 +164,7 @@ class CacSessionProgressService : Service() {
         if (ChatInferenceNotificationPolicy.shouldShowCompletionNotification(isForeground)) {
             showCompletionNotification(chatId, title, text)
         } else {
-            loggingPort.debug(TAG, "App is foregrounded; skipping completion notification")
+            DebugLog.d(TAG, "App is foregrounded; skipping completion notification")
         }
     }
 
@@ -186,7 +184,7 @@ class CacSessionProgressService : Service() {
                 .setContentIntent(ChatNotificationDeepLink.pendingIntent(this, ChatId(chatId)))
                 .build()
         notificationManager().notify(COMPLETION_NOTIFICATION_ID, notification)
-        loggingPort.info(TAG, "completion notification posted for chat $chatId")
+        DebugLog.i(TAG, "completion notification posted for chat $chatId")
     }
 
     private fun createNotificationChannels() {

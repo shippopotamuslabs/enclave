@@ -5,7 +5,6 @@ import app.cash.turbine.test
 import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeChatPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.core.testing.FakeTtsPlaybackController
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
@@ -48,7 +47,6 @@ class ChatViewModelLiveVoiceGateTest {
                 activeModelProvider = FakeActiveModelProvider(),
                 toolExecutionEventPort = FakeToolExecutionEventPort(),
                 errorHandler = errorHandler,
-                loggingPort = FakeLoggingPort(),
                 activeChatTurnSnapshotPort = FakeActiveChatTurnSnapshotPort(),
                 playbackController = FakeTtsPlaybackController(),
                 studioRepository = FakeStudioPort(),

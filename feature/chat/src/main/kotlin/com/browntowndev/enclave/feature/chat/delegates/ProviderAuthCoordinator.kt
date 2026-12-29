@@ -5,7 +5,7 @@ import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectUrlUseCa
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectionUseCase
 import com.browntowndev.enclave.application.usecase.inference.ObserveProviderAuthPromptUseCase
 import com.browntowndev.enclave.application.usecase.inference.ResolveProviderAuthPromptUseCase
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.core.ui.cac.ProviderAuthCardUiState
 import com.browntowndev.enclave.core.ui.cac.isValidGitHubConnectUrl
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
@@ -43,7 +43,6 @@ class ProviderAuthCoordinator
         private val getGitHubConnectUrlUseCase: GetGitHubConnectUrlUseCase,
         private val observeProviderAuthPromptUseCase: ObserveProviderAuthPromptUseCase,
         private val resolveProviderAuthPromptUseCase: ResolveProviderAuthPromptUseCase,
-        private val loggingPort: LoggingPort,
     ) {
         private val _cardState = MutableStateFlow<ProviderAuthCardUiState?>(null)
         val cardState: StateFlow<ProviderAuthCardUiState?> = _cardState.asStateFlow()
@@ -90,7 +89,7 @@ class ProviderAuthCoordinator
 
         fun onBrowserOpenFailed(error: Exception) {
             val requestId = _cardState.value?.requestId ?: return
-            loggingPort.debug(TAG, "Provider auth browser open failed (" + error.javaClass.simpleName + ")")
+            DebugLog.d(TAG, "Provider auth browser open failed (" + error.javaClass.simpleName + ")")
             _cardState.value = ProviderAuthCardUiState.Failed(requestId)
         }
 
@@ -157,7 +156,7 @@ class ProviderAuthCoordinator
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                loggingPort.debug(TAG, "Provider auth check failed (" + error.javaClass.simpleName + ")")
+                DebugLog.d(TAG, "Provider auth check failed (" + error.javaClass.simpleName + ")")
                 if (_cardState.value?.requestId == requestId) {
                     _cardState.value = ProviderAuthCardUiState.Failed(requestId)
                 }

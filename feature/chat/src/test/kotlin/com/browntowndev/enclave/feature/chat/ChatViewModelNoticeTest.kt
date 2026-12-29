@@ -4,7 +4,6 @@ import androidx.lifecycle.SavedStateHandle
 import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeChatPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.core.testing.FakeTtsPlaybackController
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
@@ -44,7 +43,6 @@ class ChatViewModelNoticeTest {
     private val toolExecutionEventPort = FakeToolExecutionEventPort()
     private val modelDisplayNamesUseCase = FakeGetModelDisplayNameUseCase()
     private val errorHandler = FakeViewModelErrorHandler()
-    private val loggingPort = FakeLoggingPort()
     private val activeChatTurnStore = FakeActiveChatTurnSnapshotPort()
     private val playbackController = FakeTtsPlaybackController()
     private val studioRepository = FakeStudioPort()
@@ -105,7 +103,6 @@ class ChatViewModelNoticeTest {
                 activeModelProvider = activeModelProvider,
                 toolExecutionEventPort = toolExecutionEventPort,
                 errorHandler = errorHandler,
-                loggingPort = loggingPort,
                 activeChatTurnSnapshotPort = activeChatTurnStore,
                 playbackController = playbackController,
                 studioRepository = studioRepository,

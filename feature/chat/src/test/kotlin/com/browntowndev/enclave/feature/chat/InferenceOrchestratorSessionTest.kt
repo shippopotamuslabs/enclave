@@ -1,10 +1,10 @@
 package com.browntowndev.enclave.feature.chat
 
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 
 import androidx.lifecycle.SavedStateHandle
 import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
+import com.browntowndev.enclave.core.testing.withRecordingDebugLog
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.feature.chat.delegates.InferenceOrchestrator
 import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
@@ -22,7 +22,6 @@ import org.junit.jupiter.api.Test
 @DisplayName("InferenceOrchestrator session sync")
 class InferenceOrchestratorSessionTest {
     private val turnSessionRegistry = com.browntowndev.enclave.application.usecase.chat.TurnSessionRegistry()
-    private val loggingPort = FakeLoggingPort()
     private val errorHandler = FakeViewModelErrorHandler()
     private lateinit var savedStateHandle: SavedStateHandle
     private lateinit var orchestrator: InferenceOrchestrator
@@ -46,7 +45,6 @@ class InferenceOrchestratorSessionTest {
                 ),
                 errorHandler = errorHandler,
                 savedStateHandle = savedStateHandle,
-                loggingPort = loggingPort,
                 stopPipelineUseCase = com.browntowndev.enclave.application.usecase.inference.StopPipelineUseCase(FakePipelineExecutorPort()),
                 applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
             )
@@ -124,39 +122,40 @@ class InferenceOrchestratorSessionTest {
     @Test
     fun `chat open reconcile failure logs a warning and shows no user error`() =
         kotlinx.coroutines.test.runTest {
-            val failingReconciler =
-                object : com.browntowndev.enclave.application.usecase.chat.ReconcileDeadTurnsUseCase(
-                    FakeChatPort(),
-                    turnSessionRegistry,
-                    com.browntowndev.enclave.application.usecase.chat.MemoryTurnSteerPort(),
-                    com.browntowndev.enclave.application.usecase.chat.NoopSteerHandoffWriter,
-                ) {
-                    override suspend fun invoke(chatId: ChatId?): com.browntowndev.enclave.application.usecase.chat.ReconcileResult =
-                        throw IllegalStateException("db down")
-                }
-            val failingOrchestrator =
-                InferenceOrchestrator(
-                    chatUseCases = FakeChatUseCases(),
-                    settingsUseCases = FakeChatSettingsUseCases(),
-                    cancelInferenceUseCase = FakeCancelInferenceUseCase(),
-                    activeChatTurnSnapshotUseCase = com.browntowndev.enclave.application.usecase.inference.ActiveChatTurnSnapshotUseCase(FakeActiveChatTurnSnapshotPort()),
-                    requestTurnCancelUseCase = com.browntowndev.enclave.application.usecase.chat.RequestTurnCancelUseCase(turnSessionRegistry),
-                    reconcileDeadTurnsUseCase = failingReconciler,
-                    errorHandler = errorHandler,
-                    savedStateHandle = SavedStateHandle(),
-                    loggingPort = loggingPort,
-                    stopPipelineUseCase = com.browntowndev.enclave.application.usecase.inference.StopPipelineUseCase(FakePipelineExecutorPort()),
-                    applicationScope = this,
+            withRecordingDebugLog { logging ->
+                val failingReconciler =
+                    object : com.browntowndev.enclave.application.usecase.chat.ReconcileDeadTurnsUseCase(
+                        FakeChatPort(),
+                        turnSessionRegistry,
+                        com.browntowndev.enclave.application.usecase.chat.MemoryTurnSteerPort(),
+                        com.browntowndev.enclave.application.usecase.chat.NoopSteerHandoffWriter,
+                    ) {
+                        override suspend fun invoke(chatId: ChatId?): com.browntowndev.enclave.application.usecase.chat.ReconcileResult =
+                            throw IllegalStateException("db down")
+                    }
+                val failingOrchestrator =
+                    InferenceOrchestrator(
+                        chatUseCases = FakeChatUseCases(),
+                        settingsUseCases = FakeChatSettingsUseCases(),
+                        cancelInferenceUseCase = FakeCancelInferenceUseCase(),
+                        activeChatTurnSnapshotUseCase = com.browntowndev.enclave.application.usecase.inference.ActiveChatTurnSnapshotUseCase(FakeActiveChatTurnSnapshotPort()),
+                        requestTurnCancelUseCase = com.browntowndev.enclave.application.usecase.chat.RequestTurnCancelUseCase(turnSessionRegistry),
+                        reconcileDeadTurnsUseCase = failingReconciler,
+                        errorHandler = errorHandler,
+                        savedStateHandle = SavedStateHandle(),
+                        stopPipelineUseCase = com.browntowndev.enclave.application.usecase.inference.StopPipelineUseCase(FakePipelineExecutorPort()),
+                        applicationScope = this,
+                    )
+
+                failingOrchestrator.syncActiveChatFromNavigation(ChatId("chat-fail"))
+                advanceUntilIdle()
+
+                assertEquals(
+                    true,
+                    logging.warningWithThrowableCalls.any { it.message.contains("Dead-turn reconciliation failed") },
                 )
-
-            failingOrchestrator.syncActiveChatFromNavigation(ChatId("chat-fail"))
-            advanceUntilIdle()
-
-            assertEquals(
-                true,
-                loggingPort.warningWithThrowableCalls.any { it.message.contains("Dead-turn reconciliation failed") },
-            )
-            assertEquals(emptyList<String>(), errorHandler.handledUserMessages)
+                assertEquals(emptyList<String>(), errorHandler.handledUserMessages)
+            }
         }
 
     private fun InferenceOrchestrator.seedCurrentChatId(chatId: ChatId?) {

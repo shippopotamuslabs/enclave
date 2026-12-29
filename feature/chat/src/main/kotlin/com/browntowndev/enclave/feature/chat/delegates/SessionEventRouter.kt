@@ -1,11 +1,12 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
 import com.browntowndev.enclave.application.port.media.LiveVoiceEvent
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.feature.chat.LiveVoiceUiState
 
 internal suspend fun LiveVoiceCoordinator.handleLiveVoiceEvent(event: LiveVoiceEvent) {
     if (isTearingDown) return
-    loggingPort.debug(LiveVoiceCoordinator.TAG, "Live Voice event: ${event::class.simpleName}")
+    DebugLog.d(LiveVoiceCoordinator.TAG, "Live Voice event: ${event::class.simpleName}")
     when (event) {
         LiveVoiceEvent.Connected -> handleConnected()
         is LiveVoiceEvent.UserTranscriptDelta -> handleUserTranscriptDelta(event)
@@ -91,13 +92,13 @@ internal suspend fun LiveVoiceCoordinator.handleAssistantAudioChunk(event: LiveV
 
 internal suspend fun LiveVoiceCoordinator.handleSpeechStarted() {
     if (!isInterruptibleAssistantOutput()) return
-    loggingPort.debug(LiveVoiceCoordinator.TAG, "Server detected user speech during assistant playback")
+    DebugLog.d(LiveVoiceCoordinator.TAG, "Server detected user speech during assistant playback")
     interruptAssistantOutput(persistPartialTurn = false)
 }
 
 internal fun LiveVoiceCoordinator.handleError(event: LiveVoiceEvent.Error) {
     if (isBenignLiveVoiceError(event.message)) {
-        loggingPort.debug(LiveVoiceCoordinator.TAG, "Ignoring benign live voice error: ${event.message}")
+        DebugLog.d(LiveVoiceCoordinator.TAG, "Ignoring benign live voice error: ${event.message}")
         return
     }
     dispatchLiveVoiceUiEvent(LiveVoiceUiEvent.Failed(event.message))

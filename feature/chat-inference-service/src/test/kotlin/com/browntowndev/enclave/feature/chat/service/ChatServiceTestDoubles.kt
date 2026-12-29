@@ -5,12 +5,10 @@ import com.browntowndev.enclave.domain.util.SystemClock
 import android.content.ContextWrapper
 import com.browntowndev.enclave.application.services.chat.DirectChatInferenceExecutor
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeInferenceFactory
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeMediaToolDefinitionFactoryPort
 import com.browntowndev.enclave.core.testing.FakeMemoriesPort
@@ -44,7 +42,7 @@ data class RecordedExecuteCall(
 )
 
 /** All service calls are recorded here, so the superclass only needs a context with no backing application. */
-class FakeChatInferenceServiceStarter : ChatInferenceServiceStarter(ContextWrapper(null), FakeLoggingPort()) {
+class FakeChatInferenceServiceStarter : ChatInferenceServiceStarter(ContextWrapper(null)) {
     data class StartCall(
         val prompt: String,
         val userMessageId: MessageId,
@@ -170,8 +168,7 @@ class FakeDirectChatInferenceExecutor :
 /** Recording [ChatInferenceServiceExecutor] fake (ENC-28). */
 class FakeChatInferenceServiceExecutor(
     serviceStarter: FakeChatInferenceServiceStarter,
-    loggingPort: LoggingPort,
-) : ChatInferenceServiceExecutor(serviceStarter, loggingPort) {
+) : ChatInferenceServiceExecutor(serviceStarter) {
     val executeCalls = mutableListOf<RecordedExecuteCall>()
     var stopCount = 0
         private set

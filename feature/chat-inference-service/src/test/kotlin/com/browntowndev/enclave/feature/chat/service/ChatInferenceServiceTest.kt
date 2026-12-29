@@ -27,7 +27,6 @@ import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeExtractedUrlTracker
 import com.browntowndev.enclave.core.testing.FakeInferenceFactory
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeMediaToolDefinitionFactoryPort
 import com.browntowndev.enclave.core.testing.FakeMemoriesPort
@@ -38,6 +37,7 @@ import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.core.testing.FatalTestError
+import com.browntowndev.enclave.core.testing.withRecordingDebugLog
 import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageSnapshot
@@ -103,7 +103,6 @@ class ChatInferenceServiceTest {
     private val memoriesRepository = FakeMemoriesPort()
     private val embeddingEnginePort = FakeEmbeddingEngine()
     private val promptComposer = FakePromptComposer()
-    private val loggingPort = FakeLoggingPort()
     private val searchIntentClassifier = FakeSearchIntentClassifier()
     private val toolExecutor = FakeToolExecutor()
     private val activeChatTurnSnapshotPort = FakeActiveChatTurnSnapshotPort()
@@ -166,7 +165,6 @@ class ChatInferenceServiceTest {
         service.turnSessionFactory = turnSessionFactory
         service.turnSessionRegistry = turnSessionRegistry
         service.cancelChatInferenceUseCase = CancelChatInferenceUseCase(NoopOnDeviceInferenceCancellationPort, inferenceLockManager)
-        service.loggingPort = loggingPort
 
         val scopeField = ChatInferenceService::class.java.getDeclaredField("serviceScope")
         scopeField.isAccessible = true
@@ -474,22 +472,24 @@ class ChatInferenceServiceTest {
     @DisplayName("Driver Error failure log carries the settled session correlationId")
     fun driverErrorLogCarriesSettledCorrelationId() =
         runTest(testDispatcher) {
-            llm.promptFlowOverride =
-                flow {
-                    emit(InferenceEvent.PartialResponse("partial", ModelType.DEFAULT))
-                    throw FatalTestError(1)
-                }
+            withRecordingDebugLog { logging ->
+                llm.promptFlowOverride =
+                    flow {
+                        emit(InferenceEvent.PartialResponse("partial", ModelType.DEFAULT))
+                        throw FatalTestError(1)
+                    }
 
-            service.onStartCommand(startIntent(), 0, 1)
-            advanceUntilIdle()
+                service.onStartCommand(startIntent(), 0, 1)
+                advanceUntilIdle()
 
-            val terminal = assistantSnapshots().last { it.isComplete }
-            val settledCorrelationId = terminal.failureCorrelationId
-            assertTrue(settledCorrelationId != null, "expected the failed turn to carry a correlationId; snapshots=${assistantSnapshots()}")
-            assertTrue(
-                loggingPort.errorCalls.any { it.message == "Unknown chat turn failure Reference: $settledCorrelationId" },
-                "expected the service log to carry the settled correlationId; errors=${loggingPort.errorCalls}",
-            )
+                val terminal = assistantSnapshots().last { it.isComplete }
+                val settledCorrelationId = terminal.failureCorrelationId
+                assertTrue(settledCorrelationId != null, "expected the failed turn to carry a correlationId; snapshots=${assistantSnapshots()}")
+                assertTrue(
+                    logging.errorCalls.any { it.second == "Unknown chat turn failure Reference: $settledCorrelationId" },
+                    "expected the service log to carry the settled correlationId; errors=${logging.errorCalls}",
+                )
+            }
         }
 
     @Test

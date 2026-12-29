@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.feature.chat.chatCoroutineExceptionHandler
@@ -82,7 +83,7 @@ internal suspend fun LiveVoiceCoordinator.onSessionOpened(
             throw e
         } catch (e: Exception) {
             // Best-effort cleanup of a stale session; log and continue.
-            loggingPort.warning(LiveVoiceCoordinator.TAG, "Failed to close stale Live Voice session", e)
+            DebugLog.w(LiveVoiceCoordinator.TAG, "Failed to close stale Live Voice session", e)
         }
         return
     }
@@ -124,7 +125,7 @@ internal suspend fun LiveVoiceCoordinator.emitLiveVoiceFailureOutcome(
     devMessage: String,
     error: Throwable,
 ) {
-    loggingPort.warning(operationName, devMessage, error)
+    DebugLog.w(operationName, devMessage, error)
     operationOutcomeEmitter.emitFailure(
         tag = LiveVoiceCoordinator.TAG,
         warningPrefix = "Failed to emit live voice operation outcome",
@@ -139,7 +140,7 @@ internal suspend fun LiveVoiceCoordinator.maybeInterruptForBargeIn(micLevel: Flo
     if (userBargeInActive || !bargeInDetector.observeHighEnergy(micLevel, shouldUseFullDuplexCapture())) {
         return
     }
-    loggingPort.debug(
+    DebugLog.d(
         LiveVoiceCoordinator.TAG,
         "Local barge-in detected at mic level ${micLevel.formatFixed(3)}",
     )

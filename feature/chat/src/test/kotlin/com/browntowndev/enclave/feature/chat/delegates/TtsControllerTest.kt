@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTtsPlaybackController
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.application.port.media.TtsPlaybackStatus
@@ -23,14 +22,13 @@ class TtsControllerTest {
     fun `play error routes failure through errorHandler with user message`() =
         runTest {
             val playbackController = FakeTtsPlaybackController()
-            val loggingPort = FakeLoggingPort()
             val errorHandler = FakeViewModelErrorHandler()
 
             val errorMessage = "API key not found for TTS provider: Grok TTS"
             playbackController.playbackFlow =
                 flowOf(TtsPlaybackStatus.Error(message = errorMessage, cause = null))
 
-            val controller = TtsController(com.browntowndev.enclave.application.usecase.media.ControlTtsPlaybackUseCase(playbackController), loggingPort, errorHandler)
+            val controller = TtsController(com.browntowndev.enclave.application.usecase.media.ControlTtsPlaybackUseCase(playbackController), errorHandler)
 
             val unconfinedScope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
             controller.onPlayTts(text = "hello", scope = unconfinedScope, hasTtsProviderAssigned = true)
@@ -53,7 +51,6 @@ class TtsControllerTest {
     fun `isLoadingTts toggles true on Initializing and false on Playing`() =
         runTest {
             val playbackController = FakeTtsPlaybackController()
-            val loggingPort = FakeLoggingPort()
             val errorHandler = FakeViewModelErrorHandler()
 
             val loadingSnapshots = mutableListOf<Boolean>()
@@ -64,7 +61,7 @@ class TtsControllerTest {
                     emit(TtsPlaybackStatus.Playing)
                 }
 
-            val controller = TtsController(com.browntowndev.enclave.application.usecase.media.ControlTtsPlaybackUseCase(playbackController), loggingPort, errorHandler)
+            val controller = TtsController(com.browntowndev.enclave.application.usecase.media.ControlTtsPlaybackUseCase(playbackController), errorHandler)
 
             val unconfinedScope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
             controller.onPlayTts(text = "hello", scope = unconfinedScope, hasTtsProviderAssigned = true)
@@ -78,9 +75,8 @@ class TtsControllerTest {
     fun `onPauseTts calls pause on playbackController`() =
         runTest {
             val playbackController = FakeTtsPlaybackController()
-            val loggingPort = FakeLoggingPort()
             val errorHandler = FakeViewModelErrorHandler()
-            val controller = TtsController(com.browntowndev.enclave.application.usecase.media.ControlTtsPlaybackUseCase(playbackController), loggingPort, errorHandler)
+            val controller = TtsController(com.browntowndev.enclave.application.usecase.media.ControlTtsPlaybackUseCase(playbackController), errorHandler)
 
             controller.onPauseTts()
 
@@ -91,12 +87,11 @@ class TtsControllerTest {
     fun `TtsPlaybackStatus Paused sets isPausedTts true and isPlayingTts false`() =
         runTest {
             val playbackController = FakeTtsPlaybackController()
-            val loggingPort = FakeLoggingPort()
             val errorHandler = FakeViewModelErrorHandler()
 
             playbackController.playbackFlow = flowOf(TtsPlaybackStatus.Paused)
 
-            val controller = TtsController(com.browntowndev.enclave.application.usecase.media.ControlTtsPlaybackUseCase(playbackController), loggingPort, errorHandler)
+            val controller = TtsController(com.browntowndev.enclave.application.usecase.media.ControlTtsPlaybackUseCase(playbackController), errorHandler)
             val unconfinedScope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
 
             controller.onPlayTts(text = "hello", scope = unconfinedScope, hasTtsProviderAssigned = true)
@@ -109,12 +104,11 @@ class TtsControllerTest {
     fun `onPlayTts resumes when paused with same text`() =
         runTest {
             val playbackController = FakeTtsPlaybackController()
-            val loggingPort = FakeLoggingPort()
             val errorHandler = FakeViewModelErrorHandler()
 
             playbackController.playbackFlow = flowOf(TtsPlaybackStatus.Paused)
 
-            val controller = TtsController(com.browntowndev.enclave.application.usecase.media.ControlTtsPlaybackUseCase(playbackController), loggingPort, errorHandler)
+            val controller = TtsController(com.browntowndev.enclave.application.usecase.media.ControlTtsPlaybackUseCase(playbackController), errorHandler)
             val unconfinedScope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
 
             // Initial play -> transitions to paused
@@ -132,12 +126,11 @@ class TtsControllerTest {
     fun `onPlayTts stops prior and plays new when paused with different text`() =
         runTest {
             val playbackController = FakeTtsPlaybackController()
-            val loggingPort = FakeLoggingPort()
             val errorHandler = FakeViewModelErrorHandler()
 
             playbackController.playbackFlow = flowOf(TtsPlaybackStatus.Paused)
 
-            val controller = TtsController(com.browntowndev.enclave.application.usecase.media.ControlTtsPlaybackUseCase(playbackController), loggingPort, errorHandler)
+            val controller = TtsController(com.browntowndev.enclave.application.usecase.media.ControlTtsPlaybackUseCase(playbackController), errorHandler)
             val unconfinedScope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
 
             // Initial play -> transitions to paused
@@ -156,12 +149,11 @@ class TtsControllerTest {
     fun `onStopTts stops and resets all states including isPausedTts`() =
         runTest {
             val playbackController = FakeTtsPlaybackController()
-            val loggingPort = FakeLoggingPort()
             val errorHandler = FakeViewModelErrorHandler()
 
             playbackController.playbackFlow = flowOf(TtsPlaybackStatus.Paused)
 
-            val controller = TtsController(com.browntowndev.enclave.application.usecase.media.ControlTtsPlaybackUseCase(playbackController), loggingPort, errorHandler)
+            val controller = TtsController(com.browntowndev.enclave.application.usecase.media.ControlTtsPlaybackUseCase(playbackController), errorHandler)
             val unconfinedScope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
 
             controller.onPlayTts(text = "hello", scope = unconfinedScope, hasTtsProviderAssigned = true)

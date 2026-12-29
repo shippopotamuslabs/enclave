@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
 import androidx.annotation.VisibleForTesting
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.core.ui.error.OperationOutcomeEmitter
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
@@ -13,7 +14,6 @@ import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.LiveVoiceToolset
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.media.LiveVoiceEvent
 import com.browntowndev.enclave.application.port.media.RealtimeCaptureEvent
 import com.browntowndev.enclave.application.port.media.StreamingAudioConfig
@@ -76,7 +76,6 @@ class LiveVoiceCoordinator
         internal val streamingAudioPlaybackUseCase: StreamingAudioPlaybackUseCase,
         internal val errorHandler: ViewModelErrorHandler,
         internal val operationOutcomeEmitter: OperationOutcomeEmitter,
-        internal val loggingPort: LoggingPort,
         private val executeToolCallUseCase: ExecuteToolCallUseCase,
         internal val voiceChatAudioRouteUseCase: VoiceChatAudioRouteUseCase,
         internal val registerAllowedExtractUrlsUseCase: RegisterAllowedExtractUrlsUseCase,
@@ -251,7 +250,7 @@ class LiveVoiceCoordinator
                             is RealtimeCaptureEvent.SessionStarted -> {
                                 captureAudioSessionId = event.info.audioSessionId
                                 isEchoCancellationActive = event.info.isEchoCancellationActive
-                                loggingPort.debug(
+                                DebugLog.d(
                                     TAG,
                                     "Capture session ready: aecActive=$isEchoCancellationActive " +
                                         "sessionId=${event.info.audioSessionId}",
@@ -476,7 +475,7 @@ class LiveVoiceCoordinator
             currentAsset = null
             stopJobsAndPlayback()
             liveVoiceSessionController.closeIn(sessionTeardownScope) { error ->
-                loggingPort.error(TAG, "Failed to close Live Voice session: ${error.message}")
+                DebugLog.e(TAG, "Failed to close Live Voice session: ${error.message}")
             }
             dispatchLiveVoiceUiEvent(LiveVoiceUiEvent.Teardown(resetToIdle = resetToIdle))
         }
@@ -485,7 +484,7 @@ class LiveVoiceCoordinator
             fun handleRequested(event: LiveVoiceEvent.ToolCallRequested) {
                 val scope = activeScope ?: return
                 if (!acceptedToolCallIds.add(event.callId)) {
-                    loggingPort.debug(
+                    DebugLog.d(
                         TAG,
                         "Ignoring duplicate Live Voice tool call id=${event.callId} name=${event.name}",
                     )
@@ -511,7 +510,7 @@ class LiveVoiceCoordinator
                 scope: CoroutineScope,
                 event: LiveVoiceEvent.ToolCallRequested,
             ) {
-                loggingPort.warning(TAG, "Blocked disallowed Live Voice tool=${event.name}")
+                DebugLog.w(TAG, "Blocked disallowed Live Voice tool=${event.name}")
                 val disallowedJson = NativeToolResultFormatter.toolNotAllowedResultJson(event.name)
                 scope.launch {
                     suspendRunCatching {
@@ -546,7 +545,7 @@ class LiveVoiceCoordinator
                 if (taintTracker.requiresOutboundConfirmation(event.name)) {
                     val approved = requestOutboundToolConfirmationUseCase(chatId, event.name)
                     if (!approved) {
-                        loggingPort.warning(TAG, "Blocked tainted Live Voice outbound tool=${event.name}")
+                        DebugLog.w(TAG, "Blocked tainted Live Voice outbound tool=${event.name}")
                         liveVoiceSessionController.sendToolResult(
                             event.callId,
                             event.name,
@@ -582,7 +581,7 @@ class LiveVoiceCoordinator
                 generation: Int,
                 error: Exception,
             ) {
-                loggingPort.error(
+                DebugLog.e(
                     TAG,
                     "Live Voice tool failed id=${event.callId} name=${event.name}: ${error.message}",
                     error,
@@ -609,7 +608,7 @@ class LiveVoiceCoordinator
                     }
                 }
                 webSearchOutcome.malformedReasonOrNull()?.let { reason ->
-                    loggingPort.warning(
+                    DebugLog.w(
                         TAG,
                         "Live Voice web search result malformed reason=$reason",
                     )

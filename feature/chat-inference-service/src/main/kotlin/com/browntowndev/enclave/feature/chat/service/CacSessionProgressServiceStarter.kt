@@ -3,7 +3,7 @@ package com.browntowndev.enclave.feature.chat.service
 import android.content.Context
 import android.content.Intent
 import com.browntowndev.enclave.application.port.cac.CacSessionProgressStarterPort
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -20,7 +20,6 @@ class CacSessionProgressServiceStarter
     @Inject
     constructor(
         @ApplicationContext private val context: Context,
-        private val loggingPort: LoggingPort,
     ) : CacSessionProgressStarterPort {
         override fun start(chatId: String) {
             val intent =
@@ -30,9 +29,9 @@ class CacSessionProgressServiceStarter
                 }
             try {
                 context.startForegroundService(intent)
-                loggingPort.info(TAG, "startForegroundService invoked for chat $chatId")
+                DebugLog.i(TAG, "startForegroundService invoked for chat $chatId")
             } catch (error: IllegalStateException) {
-                loggingPort.warning(TAG, "startForegroundService rejected for chat $chatId: " + error.message)
+                DebugLog.w(TAG, "startForegroundService rejected for chat $chatId: " + error.message)
             }
         }
 
@@ -44,9 +43,9 @@ class CacSessionProgressServiceStarter
                 }
             try {
                 context.startService(intent)
-                loggingPort.info(TAG, "stop intent sent for chat $chatId")
+                DebugLog.i(TAG, "stop intent sent for chat $chatId")
             } catch (error: IllegalStateException) {
-                loggingPort.warning(TAG, "stop ignored; service not running for chat $chatId: " + error.message)
+                DebugLog.w(TAG, "stop ignored; service not running for chat $chatId: " + error.message)
             }
         }
 

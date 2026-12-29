@@ -26,7 +26,6 @@ import com.browntowndev.enclave.core.testing.FakeExtractedUrlTracker
 import com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort
 import com.browntowndev.enclave.core.testing.FakeLiveVoiceProviderRepository
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMemoriesPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakeChatInferenceExecutorPort
@@ -936,8 +935,6 @@ class RecordingInferenceOrchestrator(
     pipelineExecutor: PipelineExecutorPort,
     applicationScope: kotlinx.coroutines.CoroutineScope,
     turnSessionRegistry: TurnSessionRegistry = TurnSessionRegistry(),
-    loggingPort: com.browntowndev.enclave.core.logging.LoggingPort =
-        com.browntowndev.enclave.core.logging.NoOpLoggingPort,
     steerComposer: com.browntowndev.enclave.application.usecase.chat.SteerComposerUseCase =
         com.browntowndev.enclave.application.usecase.chat.SteerComposerUseCase.inactive(),
 ) : com.browntowndev.enclave.feature.chat.delegates.InferenceOrchestrator(
@@ -954,7 +951,6 @@ class RecordingInferenceOrchestrator(
         ),
         errorHandler = errorHandler,
         savedStateHandle = savedStateHandle,
-        loggingPort = loggingPort,
         stopPipelineUseCase = com.browntowndev.enclave.application.usecase.inference.StopPipelineUseCase(pipelineExecutor),
         applicationScope = applicationScope,
         steerComposer = steerComposer,

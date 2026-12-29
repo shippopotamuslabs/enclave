@@ -5,7 +5,6 @@ import app.cash.turbine.test
 import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeChatPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.core.testing.FakeTtsPlaybackController
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
@@ -43,7 +42,6 @@ class ChatViewModelShareTest {
         val activeModelProvider = FakeActiveModelProvider()
         val toolExecutionEventPort = FakeToolExecutionEventPort()
         val errorHandler = FakeViewModelErrorHandler()
-        val loggingPort = FakeLoggingPort()
         val activeChatTurnSnapshotPort = FakeActiveChatTurnSnapshotPort()
         val playbackController = FakeTtsPlaybackController()
         val studioRepository = FakeStudioPort()
@@ -59,7 +57,6 @@ class ChatViewModelShareTest {
                 activeModelProvider = activeModelProvider,
                 toolExecutionEventPort = toolExecutionEventPort,
                 errorHandler = errorHandler,
-                loggingPort = loggingPort,
                 activeChatTurnSnapshotPort = activeChatTurnSnapshotPort,
                 playbackController = playbackController,
                 studioRepository = studioRepository,

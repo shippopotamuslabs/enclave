@@ -17,8 +17,8 @@ import com.browntowndev.enclave.application.usecase.chat.ChatInferenceErrorClass
 import com.browntowndev.enclave.application.usecase.chat.TurnSession
 import com.browntowndev.enclave.application.usecase.chat.TurnSessionFactory
 import com.browntowndev.enclave.application.usecase.chat.TurnSessionRegistry
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.notifications.ForegroundNotificationChannels
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
@@ -98,8 +98,6 @@ class ChatInferenceService : Service() {
     @Inject
     lateinit var cancelChatInferenceUseCase: CancelChatInferenceUseCase
 
-    @Inject
-    lateinit var loggingPort: LoggingPort
 
     private val job = SupervisorJob()
     // ENC-780: sanctioned per the rule's contract record - Android Service owns its scope, cancelled with the service job.
@@ -124,7 +122,7 @@ class ChatInferenceService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        loggingPort.info(TAG, "onCreate")
+        DebugLog.i(TAG, "onCreate")
         createNotificationChannels()
     }
 
@@ -134,7 +132,7 @@ class ChatInferenceService : Service() {
         startId: Int,
     ): Int {
         latestStartId = startId
-        loggingPort.info(
+        DebugLog.i(
             TAG,
             "onStartCommand action=${intent?.action} flags=$flags startId=$startId hasIntent=${intent != null}",
         )
@@ -148,7 +146,7 @@ class ChatInferenceService : Service() {
                 val userHasImage = intent.getBooleanExtra(EXTRA_USER_HAS_IMAGE, false)
                 val modelOverride = ChatInferenceServiceIntentCodec.getModelOverride(intent)
                 val modelType = decodeModelTypeExtra(intent.getStringExtra(EXTRA_MODEL_TYPE))
-                loggingPort.info(
+                DebugLog.i(
                     TAG,
                     "ACTION_START chat=${chatId.value} " +
                         "assistantMessageId=${assistantMessageId.value} " +
@@ -170,7 +168,7 @@ class ChatInferenceService : Service() {
                 )
             }
             ACTION_STOP -> {
-                loggingPort.info(TAG, "ACTION_STOP received")
+                DebugLog.i(TAG, "ACTION_STOP received")
                 if (!isStopping) {
                     isStopping = true
                     stopInference()
@@ -181,7 +179,7 @@ class ChatInferenceService : Service() {
                         stopSelf(latestStartId)
                     }
                 } else {
-                    loggingPort.info(TAG, "Already stopping, ignoring ACTION_STOP")
+                    DebugLog.i(TAG, "Already stopping, ignoring ACTION_STOP")
                 }
             }
         }
@@ -197,7 +195,7 @@ class ChatInferenceService : Service() {
         isStopping = false
         val effectiveModelType =
             if (startInferenceArgs.modelOverride != null) ModelType.DEFAULT else startInferenceArgs.modelType
-        loggingPort.info(
+        DebugLog.i(
             TAG,
             "startInference chat=${startInferenceArgs.chatId.value} " +
                 "assistantMessageId=${startInferenceArgs.assistantMessageId.value} " +
@@ -205,7 +203,7 @@ class ChatInferenceService : Service() {
                 "userHasImage=${startInferenceArgs.userHasImage}",
         )
         startForeground(ONGOING_NOTIFICATION_ID, createOngoingNotification(startInferenceArgs.chatId))
-        loggingPort.debug(TAG, "foreground service started chat=${startInferenceArgs.chatId.value}")
+        DebugLog.d(TAG, "foreground service started chat=${startInferenceArgs.chatId.value}")
 
         currentJob = serviceScope.launch { runInferenceJob(startInferenceArgs, effectiveModelType) }
     }
@@ -224,7 +222,7 @@ class ChatInferenceService : Service() {
             )
         currentSession = session
         try {
-            loggingPort.debug(
+            DebugLog.d(
                 TAG,
                 "service job started chat=${startInferenceArgs.chatId.value} " +
                     "assistantMessageId=${startInferenceArgs.assistantMessageId.value}",
@@ -255,7 +253,7 @@ class ChatInferenceService : Service() {
                 )
             }
         } catch (e: CancellationException) {
-            loggingPort.info(
+            DebugLog.i(
                 TAG,
                 "Inference cancelled in service chat=${startInferenceArgs.chatId.value} " +
                     "assistantMessageId=${startInferenceArgs.assistantMessageId.value}",
@@ -287,7 +285,7 @@ class ChatInferenceService : Service() {
             ((session.phaseFor(assistantMessageId) as? TurnPhase.Terminal)?.outcome as? TurnOutcome.Failed)
                 ?.correlationId
         if (settledCorrelationId != null) {
-            loggingPort.error(
+            DebugLog.e(
                 TAG,
                 "Unknown chat turn failure Reference: $settledCorrelationId",
                 error,
@@ -296,13 +294,13 @@ class ChatInferenceService : Service() {
         }
         val classified = ChatInferenceErrorClassifier.classify(error)
         if (classified.kind == ChatInferenceFailureKind.UNKNOWN && classified.correlationId != null) {
-            loggingPort.error(
+            DebugLog.e(
                 TAG,
                 "Unknown chat turn failure Reference: ${classified.correlationId}",
                 error,
             )
         } else {
-            loggingPort.error(TAG, "Inference failed in service", error)
+            DebugLog.e(TAG, "Inference failed in service", error)
         }
     }
 
@@ -349,7 +347,7 @@ class ChatInferenceService : Service() {
                 maybeShowCompletionNotification(chatId)
             }
             session.applyGenerationState(mappedState)
-            loggingPort.debug(
+            DebugLog.d(
                 TAG,
                 "applied evt=${mappedState::class.simpleName} " +
                     "phase=${session.phaseFor(assistantMessageId)}",
@@ -371,7 +369,7 @@ class ChatInferenceService : Service() {
 
 
     private fun stopInference() {
-        loggingPort.info(TAG, "stopInference requested")
+        DebugLog.i(TAG, "stopInference requested")
         cancelChatInferenceUseCase()
         currentJob?.cancel()
 
@@ -430,7 +428,7 @@ class ChatInferenceService : Service() {
         if (ChatInferenceNotificationPolicy.shouldShowCompletionNotification(isForeground)) {
             showCompletionNotification(chatId)
         } else {
-            loggingPort.debug(TAG, "App is foregrounded; skipping completion notification")
+            DebugLog.d(TAG, "App is foregrounded; skipping completion notification")
         }
     }
 

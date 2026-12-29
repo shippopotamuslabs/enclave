@@ -1,12 +1,12 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.artifact.ArtifactExportFormat
 import com.browntowndev.enclave.domain.model.artifact.ArtifactExportOutcome
 import com.browntowndev.enclave.domain.model.artifact.ExportArtifactDocumentsCommand
 import com.browntowndev.enclave.domain.model.artifact.MimeType
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.ui.error.OperationOutcomeEmitter
 import com.browntowndev.enclave.application.usecase.artifact.ExportArtifactDocumentsUseCase
 import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
@@ -43,7 +43,6 @@ class ArtifactExportCoordinator
         private val chatUseCases: ChatUseCases,
         private val updateArtifactExportPreferenceUseCase: UpdateArtifactExportPreferenceUseCase,
         private val exportArtifactDocumentsUseCase: ExportArtifactDocumentsUseCase,
-        private val loggingPort: LoggingPort,
         private val operationOutcomeEmitter: OperationOutcomeEmitter,
         private val clock: Clock,
     ) {
@@ -141,7 +140,7 @@ class ArtifactExportCoordinator
                 throw e
             } catch (e: Throwable) {
                 if (!outcomeEmitted) emitExportFailure(startedMs, OperationErrorType.UNKNOWN)
-                loggingPort.error(TAG, "Artifact export failed", e)
+                DebugLog.e(TAG, "Artifact export failed", e)
                 showArtifactExportError(e.message ?: "Export failed")
             }
         }
@@ -194,7 +193,7 @@ class ArtifactExportCoordinator
                 }.onFailure { error ->
                     onOutcomeEmitted()
                     emitExportFailure(startedMs, OperationErrorType.UNKNOWN)
-                    loggingPort.error(TAG, "Artifact export failed", error)
+                    DebugLog.e(TAG, "Artifact export failed", error)
                     showArtifactExportError(error.message ?: "Export failed")
                 }
         }

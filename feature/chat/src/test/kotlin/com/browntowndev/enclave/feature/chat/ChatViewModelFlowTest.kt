@@ -3,7 +3,6 @@ package com.browntowndev.enclave.feature.chat
 import androidx.lifecycle.SavedStateHandle
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeChatPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.core.testing.FakeTtsPlaybackController
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
@@ -27,7 +26,6 @@ class ChatViewModelFlowTest {
     private lateinit var errorHandler: FakeViewModelErrorHandler
     private lateinit var cancelInferenceUseCase: FakeCancelInferenceUseCase
     private lateinit var toolExecutionEventPort: FakeToolExecutionEventPort
-    private lateinit var loggingPort: FakeLoggingPort
     private lateinit var shareChatUseCase: FakeShareChatUseCase
 
     @BeforeEach
@@ -41,7 +39,6 @@ class ChatViewModelFlowTest {
         errorHandler = FakeViewModelErrorHandler()
         cancelInferenceUseCase = FakeCancelInferenceUseCase()
         toolExecutionEventPort = FakeToolExecutionEventPort()
-        loggingPort = FakeLoggingPort()
         shareChatUseCase = FakeShareChatUseCase()
 
         val savedStateHandle = SavedStateHandle()
@@ -57,7 +54,6 @@ class ChatViewModelFlowTest {
                 activeModelProvider = activeModelProvider,
                 toolExecutionEventPort = toolExecutionEventPort,
                 errorHandler = errorHandler,
-                loggingPort = loggingPort,
                 activeChatTurnSnapshotPort = FakeActiveChatTurnSnapshotPort(),
                 playbackController = FakeTtsPlaybackController(),
                 studioRepository = FakeStudioPort(),
