@@ -127,7 +127,12 @@ class ArtifactCardUiModelTest {
         assertEquals("cac-1", card.artifactId)
         assertEquals("cac-1", card.libraryItemId)
         assertEquals("XLSX", card.badgeLabel)
-        assertEquals("XLSX \u00B7 Edited Dec 31, 1969", card.metaLine)
+        // Epoch 1000ms is Dec 31, 1969 in US zones and Jan 1, 1970 elsewhere.
+        assertTrue(
+            card.metaLine == "XLSX \u00B7 Edited Dec 31, 1969" ||
+                card.metaLine == "XLSX \u00B7 Edited Jan 1, 1970",
+            "unexpected metaLine: ${card.metaLine}",
+        )
         assertEquals(androidx.compose.ui.layout.ContentScale.Crop, card.previewContentScale)
         assertEquals("file:///data/preview_cac1.png", card.previewUri)
     }
