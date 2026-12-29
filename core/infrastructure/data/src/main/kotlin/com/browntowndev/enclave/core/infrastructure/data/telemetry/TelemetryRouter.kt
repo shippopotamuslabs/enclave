@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.telemetry
 
 import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGatePort
-import com.browntowndev.enclave.application.port.telemetry.ExceptionalFailurePort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationAttributes
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProviderPort
 import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
@@ -21,7 +20,7 @@ import javax.inject.Singleton
  * exceptional class; the record itself lives in Crashlytics only (no
  * OTLP dual delivery, no bare counter — callers' operation-outcome
  * emission owns `enclave.operation.outcomes{enclave.failure.class=...}`).
- * Calling [setExceptionalTrackingEnabled] with `false` disables Crashlytics
+ * Calling [setLegacyTrackingEnabled] with `false` disables Crashlytics
  * collection and deletes unsent Crashlytics reports (ENC-1292).
  *
  * Behavior moved unchanged from the former `AndroidLoggingAdapter`
@@ -40,12 +39,12 @@ class TelemetryRouter
         private val errorTrackingGate: AutomaticErrorTrackingGatePort,
         private val correlationProvider: TelemetryCorrelationProviderPort,
         @InternalTelemetryLogging private val localLoggingPort: LocalLoggingPort,
-    ) : ExceptionalFailurePort {
-        override fun recordExceptionalFailure(
+    ) {
+        fun recordLegacyFailure(
             tag: String,
             message: String,
             throwable: Throwable,
-            correlationId: String?,
+            correlationId: String? = null,
         ) {
             if (!errorTrackingGate.isAutomaticErrorTrackingEnabled()) {
                 return
@@ -82,7 +81,7 @@ class TelemetryRouter
             }
         }
 
-        override fun setExceptionalTrackingEnabled(enabled: Boolean) {
+        fun setLegacyTrackingEnabled(enabled: Boolean) {
             val crashlytics =
                 runCatching { FirebaseCrashlytics.getInstance() }.getOrElse { error ->
                     localLoggingPort.warning(

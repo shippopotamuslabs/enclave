@@ -745,13 +745,6 @@ class CloudSteerActionTest {
             message: String,
             throwable: Throwable?,
         ) = Unit
-
-        override fun recordExceptionalFailure(
-            tag: String,
-            message: String,
-            throwable: Throwable,
-            correlationId: String?,
-        ) = Unit
     }
 
     private object NoOpLogging : LoggingPort {
@@ -774,13 +767,6 @@ class CloudSteerActionTest {
             tag: String,
             message: String,
             throwable: Throwable?,
-        ) = Unit
-
-        override fun recordExceptionalFailure(
-            tag: String,
-            message: String,
-            throwable: Throwable,
-            correlationId: String?,
         ) = Unit
     }
 }

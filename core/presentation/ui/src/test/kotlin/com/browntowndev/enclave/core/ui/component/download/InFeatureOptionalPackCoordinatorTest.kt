@@ -89,6 +89,7 @@ class InFeatureOptionalPackCoordinatorTest {
     private fun realHandler(appScope: TestScope): ViewModelErrorHandlerImpl =
         ViewModelErrorHandlerImpl(
             loggingPort,
+            com.browntowndev.enclave.core.testing.FakeCrashBoundary(),
             clock,
             fakeOperationOutcomeEmitter(telemetryPort = telemetryPort, clock = clock, loggingPort = loggingPort),
             appScope,

@@ -74,7 +74,6 @@ class CloudPurgeWorkerTest {
             assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
             assertEquals(null, outcome.effectiveFailureClass)
             assertEquals(null, outcome.errorType)
-            assertTrue(loggingPort.exceptionalCalls.isEmpty())
             assertEquals(1, cloudSyncPort.count("deleteAllChats"))
         }
 
@@ -92,7 +91,6 @@ class CloudPurgeWorkerTest {
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.TRANSIENT_RETRY, outcome.errorType)
             assertEquals(false, outcome.isTerminal)
-            assertTrue(loggingPort.exceptionalCalls.isEmpty())
         }
 
     @Test
@@ -106,8 +104,6 @@ class CloudPurgeWorkerTest {
             assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
             assertEquals(true, outcome.isTerminal)
-            assertEquals(1, loggingPort.exceptionalCalls.size)
-            assertEquals("CloudPurgeWorker", loggingPort.exceptionalCalls.single().tag)
         }
 
     @Test
@@ -120,7 +116,6 @@ class CloudPurgeWorkerTest {
             assertEquals("cloud.purge", outcome.operationName.value)
             assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
-            assertEquals(1, loggingPort.exceptionalCalls.size)
         }
 
     @Test
@@ -135,7 +130,6 @@ class CloudPurgeWorkerTest {
             assertEquals("cloud.purge", outcome.operationName.value)
             assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
-            assertEquals(1, loggingPort.exceptionalCalls.size)
             assertEquals(0, cloudSyncPort.count("deleteAllChats"))
         }
 

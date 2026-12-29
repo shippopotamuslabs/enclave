@@ -182,13 +182,5 @@ class AgentEventMapperTest {
         ) {
             messages += message
         }
-        override fun recordExceptionalFailure(
-            tag: String,
-            message: String,
-            throwable: Throwable,
-            correlationId: String?,
-        ) {
-            error(tag, message, throwable)
-        }
     }
 }

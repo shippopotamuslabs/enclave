@@ -3,6 +3,8 @@ package com.browntowndev.enclave.core.infrastructure.data.remote
 import com.browntowndev.enclave.application.port.repository.CloudSyncPort
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.browntowndev.enclave.application.qualifier.ApplicationScope
+import com.browntowndev.enclave.application.telemetry.Telemetry
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.NoOpTelemetry
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.ChatSyncDaos
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.ConfigSyncDaos
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreCloudPurgeClient
@@ -401,6 +403,7 @@ class FirestoreSyncDependenciesFacade
             val localEncryption: LocalDataEncryptionService,
             val cryptoManager: CryptoManagerPort,
             val loggingPort: LoggingPort,
+            val telemetry: Telemetry,
             val emitter: SyncExpectedFailureEmitter,
             val apiKeyManager: ApiKeyManager,
             val embeddingCoordinator: EmbeddingRegenerationCoordinator,
@@ -434,6 +437,7 @@ class FirestoreSyncDependenciesFacade
             cloudSyncTrigger: com.browntowndev.enclave.core.infrastructure.data.sync.CloudSyncTrigger,
             firebaseFunctions: FirebaseFunctions,
             emitter: SyncExpectedFailureEmitter,
+            telemetry: Telemetry,
         ) : this(
             firestoreProvider = { firestoreProvider.get() },
             chatSyncDaos = chatSyncDaos,
@@ -454,9 +458,10 @@ class FirestoreSyncDependenciesFacade
             mediaDownloadTrigger = cloudSyncTrigger::triggerMediaDownload,
             firebaseFunctions = firebaseFunctions,
             emitter = emitter,
+            telemetry = telemetry,
         )
 
-        // ENC-943 (LongParameterList, 21 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+        // ENC-943 (LongParameterList, 22 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
         @Suppress("LongParameterList")
         private constructor(
             firestoreProvider: () -> FirebaseFirestore,
@@ -481,6 +486,7 @@ class FirestoreSyncDependenciesFacade
                     .FirestoreSyncDocumentCache(firestoreProvider),
             firebaseFunctions: FirebaseFunctions,
             emitter: SyncExpectedFailureEmitter,
+            telemetry: Telemetry = NoOpTelemetry,
         ) : this(
             firestoreProvider = firestoreProvider,
             chatSyncDaos = chatSyncDaos,
@@ -509,6 +515,7 @@ class FirestoreSyncDependenciesFacade
                     localEncryption = localEncryption,
                     cryptoManager = cryptoManager,
                     loggingPort = loggingPort,
+                    telemetry = telemetry,
                     emitter = emitter,
                     apiKeyManager = apiKeyManager,
                     embeddingCoordinator = embeddingCoordinator,
@@ -578,6 +585,7 @@ class FirestoreSyncDependenciesFacade
                     localStore = localStore,
                     stateStore = params.stateStore,
                     loggingPort = syncContext.loggingPort,
+                    telemetry = params.telemetry,
                 )
             }
 
@@ -619,6 +627,7 @@ class FirestoreSyncDependenciesFacade
                             com.browntowndev.enclave.core.infrastructure.data.remote.firestore
                                 .FirestoreSyncPendingSyncLookup(params.database),
                         loggingPort = params.loggingPort,
+                        telemetry = params.telemetry,
                     )
                 return localStore to entityReconciler
             }

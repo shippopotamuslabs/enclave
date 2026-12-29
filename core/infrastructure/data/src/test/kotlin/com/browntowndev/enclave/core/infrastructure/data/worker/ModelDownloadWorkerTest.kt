@@ -223,7 +223,6 @@ class ModelDownloadWorkerTest {
                 assertEquals(null, outcome.effectiveFailureClass)
                 assertEquals(null, outcome.errorType)
                 assertEquals(0, outcome.retryAttempt)
-                assertTrue(logger.exceptionalCalls.isEmpty())
             }
 
         @Test
@@ -240,7 +239,6 @@ class ModelDownloadWorkerTest {
                 assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
                 assertEquals(OperationErrorType.HTTP_5XX, outcome.errorType)
                 assertEquals(false, outcome.isTerminal)
-                assertTrue(logger.exceptionalCalls.isEmpty())
             }
 
         @Test
@@ -257,9 +255,6 @@ class ModelDownloadWorkerTest {
                 assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
                 assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
                 assertEquals(true, outcome.isTerminal)
-                assertEquals(1, logger.exceptionalCalls.size)
-                assertEquals("ModelDownloadWorker", logger.exceptionalCalls.single().tag)
-                assertEquals("sha256_mismatch after 1 attempts", logger.exceptionalCalls.single().message)
             }
 
         @Test
@@ -283,8 +278,6 @@ class ModelDownloadWorkerTest {
                 val outcome = telemetryEventPort.emittedOperationOutcomes.single()
                 assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
                 assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
-                assertEquals(1, logger.exceptionalCalls.size)
-                assertEquals("sha256_mismatch after 1 attempts", logger.exceptionalCalls.single().message)
             }
 
         @Test
@@ -301,7 +294,6 @@ class ModelDownloadWorkerTest {
 
                 assertNotNull(thrown)
                 assertTrue(telemetryEventPort.emittedOperationOutcomes.isEmpty())
-                assertTrue(logger.exceptionalCalls.isEmpty())
             }
     }
 

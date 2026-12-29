@@ -683,13 +683,6 @@ class LiveProvidedCatalogRepositoryImplTest {
                         message: String,
                         throwable: Throwable?,
                     ) = Unit
-
-                    override fun recordExceptionalFailure(
-                        tag: String,
-                        message: String,
-                        throwable: Throwable,
-                        correlationId: String?,
-                    ) = Unit
                 }
             val repo = repoWith(script, loggingPort = throwingLogging)
             repo.refresh()
