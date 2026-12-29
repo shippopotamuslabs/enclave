@@ -12,15 +12,19 @@ import { parseBearerToken, rawBodyFromRequest, runHttpProxyGate, verifyIdTokenRe
 import {
     buildProxyDropCounterPayload,
     filterStaleLogs,
+    filterStaleTraces,
     OUTBOX_DROP_REASON_STALE_PAST_LOKI_HORIZON,
+    OUTBOX_DROP_REASON_STALE_PAST_TEMPO_HORIZON,
     OUTBOX_DROP_SOURCE_PROXY,
     OUTBOX_DROPPED_INSTRUMENT,
+    OutboxDropReason,
     ProxyDropCounterAccumulator,
     STALE_RECORD_MAX_AGE_MS,
 } from './staleOutboxFilter';
 
 export {
     OUTBOX_DROP_REASON_STALE_PAST_LOKI_HORIZON,
+    OUTBOX_DROP_REASON_STALE_PAST_TEMPO_HORIZON,
     OUTBOX_DROP_SOURCE_PROXY,
     OUTBOX_DROPPED_INSTRUMENT,
     parseBearerToken,
@@ -30,9 +34,11 @@ export {
 };
 
 const defaultDropCounterAccumulator = new ProxyDropCounterAccumulator();
+const defaultTraceDropCounterAccumulator = new ProxyDropCounterAccumulator();
 
 export function resetProxyDropCounterForTests(): void {
     defaultDropCounterAccumulator.reset();
+    defaultTraceDropCounterAccumulator.reset();
 }
 
 /**
@@ -42,19 +48,23 @@ export function resetProxyDropCounterForTests(): void {
  * with its Firebase ID token. The function verifies the token, asserts the
  * caller's Stripe entitlement (the ENC-240 `assertUserEntitled` gate), rate
  * limits per user, drops stale `/v1/logs` records past the Loki horizon with
- * a cumulative bounded-enum `/v1/metrics` drop counter (ENC-1291), and
- * forwards metrics and non-stale logs to Grafana Cloud with the ingestion key
- * from Secret Manager. The Grafana key never ships in the APK. App Check is
+ * a cumulative bounded-enum `/v1/metrics` drop counter (ENC-1291), drops stale
+ * `/v1/traces` spans past the same horizon with the same counter mechanics
+ * (ENC-1293), and forwards metrics, non-stale logs, and non-stale traces to
+ * Grafana Cloud with the ingestion key from Secret Manager. The Grafana key
+ * never ships in the APK. App Check is
  * deliberately not used: Enclave is a sideloaded app with no Play Integrity
  * attestation (see callableGuard).
  */
 
 export const MAX_OTLP_PROXY_BODY_BYTES = 256 * 1024;
 export const MAX_OTLP_PROXY_REQUESTS_PER_WINDOW = OTEL_PROXY_RATE_LIMIT.maxRequests;
-// Traces are deliberately not accepted: the app emits no traces
-// (OtelSdkInitializer disables tracing), so the proxy forwards only the
-// signals the emission canon produces.
-export const OTLP_SIGNALS = ['logs', 'metrics'] as const;
+// ENC-1293 accepts traces alongside logs and metrics. The proxy does not
+// sample: head-based sampling stays at the client (ENC-1294); the proxy
+// discards only stale spans past the horizon. Traces forward verbatim to
+// the Tempo `/v1/traces` path on the same configured OTLP gateway endpoint
+// and credentials as logs/metrics; spans never touch the Loki path.
+export const OTLP_SIGNALS = ['logs', 'metrics', 'traces'] as const;
 export type OtlpSignal = (typeof OTLP_SIGNALS)[number];
 
 const OTLP_FORWARD_TIMEOUT_MS = 15_000;
@@ -125,10 +135,11 @@ export interface OtlpProxyDeps {
     forwarder: OtlpRawForwarder;
     nowMs: number;
     dropCounterAccumulator?: ProxyDropCounterAccumulator;
+    traceDropCounterAccumulator?: ProxyDropCounterAccumulator;
 }
 
 /**
- * Extracts the OTLP signal (`logs`/`metrics`) from a request path
+ * Extracts the OTLP signal (`logs`/`metrics`/`traces`) from a request path
  * ending in `/v1/<signal>`, or returns null for non-OTLP paths.
  */
 export function otlpSignalFromPath(path: string): OtlpSignal | null {
@@ -231,25 +242,15 @@ function errorResponse(status: number, message: string): OtlpProxyResponse {
     return { status, contentType: 'application/json', body: Buffer.from(JSON.stringify({ error: message })) };
 }
 
-async function emitStaleDropCounter(
-    droppedCount: number,
-    forwardedCount: number,
+async function postDropCounter(
+    snapshot: ReturnType<ProxyDropCounterAccumulator['record']>,
+    dropReason: OutboxDropReason,
     deps: OtlpProxyDeps,
     authHeader: string,
 ): Promise<void> {
-    console.warn(
-        JSON.stringify({
-            event: 'otel_proxy_stale_logs_dropped',
-            droppedCount,
-            dropReason: OUTBOX_DROP_REASON_STALE_PAST_LOKI_HORIZON,
-            forwardedCount,
-        }),
-    );
-    const accumulator = deps.dropCounterAccumulator ?? defaultDropCounterAccumulator;
-    const snapshot = accumulator.record(droppedCount, deps.nowMs);
     try {
         const metricsUrl = resolveOtlpSignalEndpoint(deps.config.endpointBaseUrl, 'metrics');
-        const counterPayload = buildProxyDropCounterPayload(snapshot);
+        const counterPayload = buildProxyDropCounterPayload(snapshot, dropReason);
         const counterResponse = await deps.forwarder.post(
             metricsUrl,
             authHeader,
@@ -264,11 +265,56 @@ async function emitStaleDropCounter(
     }
 }
 
+interface StaleDropPolicy {
+    event: string;
+    dropReason: OutboxDropReason;
+    accumulator: ProxyDropCounterAccumulator;
+}
+
+function staleDropPolicyFor(signal: OtlpSignal, deps: OtlpProxyDeps): StaleDropPolicy | null {
+    if (signal === 'logs') {
+        return {
+            event: 'otel_proxy_stale_logs_dropped',
+            dropReason: OUTBOX_DROP_REASON_STALE_PAST_LOKI_HORIZON,
+            accumulator: deps.dropCounterAccumulator ?? defaultDropCounterAccumulator,
+        };
+    }
+    if (signal === 'traces') {
+        return {
+            event: 'otel_proxy_stale_spans_dropped',
+            dropReason: OUTBOX_DROP_REASON_STALE_PAST_TEMPO_HORIZON,
+            accumulator: deps.traceDropCounterAccumulator ?? defaultTraceDropCounterAccumulator,
+        };
+    }
+    return null;
+}
+
+async function emitStaleDropCounter(
+    policy: StaleDropPolicy,
+    droppedCount: number,
+    forwardedCount: number,
+    deps: OtlpProxyDeps,
+    authHeader: string,
+): Promise<void> {
+    console.warn(
+        JSON.stringify({
+            event: policy.event,
+            droppedCount,
+            dropReason: policy.dropReason,
+            forwardedCount,
+        }),
+    );
+    const snapshot = policy.accumulator.record(droppedCount, deps.nowMs);
+    await postDropCounter(snapshot, policy.dropReason, deps, authHeader);
+}
+
 /**
  * Pure proxy handler: structural rejection (method/path/content-type/size),
  * then Firebase ID-token verification, the entitlement assert, per-user rate
  * limiting, stale `/v1/logs` filtering with a cumulative drop counter
- * (ENC-1291), and forwarding of metrics and non-stale logs to Grafana Cloud.
+ * (ENC-1291), stale `/v1/traces` span filtering with the same counter
+ * mechanics (ENC-1293), and forwarding of metrics, non-stale logs, and
+ * non-stale traces to Grafana Cloud.
  */
 export async function handleOtlpProxyRequest(
     request: OtlpProxyRequest,
@@ -338,13 +384,17 @@ export async function handleOtlpProxyRequest(
     let forwardBody = request.body;
     let droppedCount = 0;
     let keptCount = 0;
-    if (signal === 'logs') {
-        const filterResult = filterStaleLogs(request.body, contentType, deps.nowMs);
+    const dropPolicy = staleDropPolicyFor(signal, deps);
+    if (dropPolicy !== null) {
+        const filterResult =
+            signal === 'logs'
+                ? filterStaleLogs(request.body, contentType, deps.nowMs)
+                : filterStaleTraces(request.body, contentType, deps.nowMs);
         droppedCount = filterResult.droppedCount;
         keptCount = filterResult.keptCount;
         if (droppedCount > 0) {
             if (filterResult.isEmpty) {
-                await emitStaleDropCounter(droppedCount, keptCount, deps, authHeader);
+                await emitStaleDropCounter(dropPolicy, droppedCount, keptCount, deps, authHeader);
                 return { status: 200 };
             }
             forwardBody = filterResult.body;
@@ -362,8 +412,8 @@ export async function handleOtlpProxyRequest(
         logOtlpForwardFailure(signal, 'upstream_error_status', upstream.status);
         return errorResponse(502, 'Telemetry upstream upload failed.');
     }
-    if (droppedCount > 0) {
-        await emitStaleDropCounter(droppedCount, keptCount, deps, authHeader);
+    if (droppedCount > 0 && dropPolicy !== null) {
+        await emitStaleDropCounter(dropPolicy, droppedCount, keptCount, deps, authHeader);
     }
     return { status: upstream.status, contentType: upstream.contentType, body: upstream.body };
 }
@@ -424,6 +474,7 @@ function defaultOtlpProxyDeps(): OtlpProxyDeps {
         forwarder: new FetchOtlpRawForwarder(),
         nowMs: Date.now(),
         dropCounterAccumulator: defaultDropCounterAccumulator,
+        traceDropCounterAccumulator: defaultTraceDropCounterAccumulator,
     };
 }
 

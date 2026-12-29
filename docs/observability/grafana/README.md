@@ -36,7 +36,7 @@ flows. That is the consent/entitlement gate, not a dashboard defect.
 
 Related, separate systems (do not conflate, per
 [`contracts/TELEMETRY_POLICY.md`](../../../contracts/TELEMETRY_POLICY.md)):
-OTLP logs/metrics via `otelProxy` to Grafana Cloud (this directory), and
+OTLP logs/metrics/traces via `otelProxy` to Grafana Cloud (this directory), and
 Crashlytics via its native BigQuery export to a BigQuery datasource
 (ENC-281 bridge, separate datasource and panels; see TELEMETRY_POLICY
 "BigQuery bridge + Grafana migration").
@@ -107,7 +107,12 @@ series.
 - Grafana Cloud stack with:
   - a **Prometheus/Mimir datasource** receiving OTLP metrics from
     `otelProxy` (the `/v1/metrics` path), and
-  - a **Loki datasource** receiving OTLP logs (`/v1/logs`).
+  - a **Loki datasource** receiving OTLP logs (`/v1/logs`), and
+  - a **Tempo datasource** receiving OTLP traces (`/v1/traces`, ENC-1293;
+    same `otelProxy` auth/entitlement gate and gateway endpoint as logs and
+    metrics; the proxy does not sample — head-based sampling is at the
+    client — and drops only spans past the stale horizon with a cumulative
+    bounded-enum drop counter).
   - The **BigQuery datasource is ENC-281's separate bridge** for
     Crashlytics; it is not used by these artifacts.
 - Live traffic prerequisite: a user must be signed in, entitled, and opted
