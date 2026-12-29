@@ -74,7 +74,7 @@ class FirestoreCloudPurgeClientTest {
             assertTrue(result.isSuccess)
             assertTrue(queriedCollections.contains("users/alice/vision_analysis"))
             assertFalse(queriedCollections.contains("users/alice/message_vision_analysis"))
-            assertEquals(9, queriedCollections.size)
+            assertEquals(10, queriedCollections.size)
         }
 
     @Test

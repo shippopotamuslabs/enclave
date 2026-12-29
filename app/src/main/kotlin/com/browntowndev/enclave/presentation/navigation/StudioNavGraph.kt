@@ -14,6 +14,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import androidx.navigation.navDeepLink
 import com.browntowndev.enclave.feature.studio.LibraryDetailScreen
+import com.browntowndev.enclave.feature.studio.LibraryDocumentViewerCallbacks
+import com.browntowndev.enclave.feature.studio.LibraryDocumentViewerDestination
+import com.browntowndev.enclave.feature.studio.LibraryDocumentViewerViewModel
 import com.browntowndev.enclave.feature.studio.LibraryRoute
 import com.browntowndev.enclave.feature.studio.LibraryViewModel
 import com.browntowndev.enclave.feature.studio.MultimodalViewModel
@@ -226,9 +229,34 @@ private fun LibraryDetailRoute(
         }
     val libraryViewModel = hiltViewModel<LibraryViewModel>(libraryBackStackEntry)
     val libraryUiState by libraryViewModel.uiState.collectAsStateWithLifecycle()
+    val documentViewerViewModel = hiltViewModel<LibraryDocumentViewerViewModel>(libraryBackStackEntry)
+    val documentViewerState by documentViewerViewModel.uiState.collectAsStateWithLifecycle()
     LaunchedEffect(assetId) {
         libraryViewModel.loadDetailPreview(assetId)
+        documentViewerViewModel.load(assetId)
     }
+
+    // Document destination (ENC-1088): the route chooses the fullscreen
+    // viewer here so the media pager screen keeps its own contract.
+    val shownAsDocument =
+        LibraryDocumentViewerDestination(
+            state = documentViewerState,
+            preview = libraryUiState.detailPreview,
+            callbacks =
+                LibraryDocumentViewerCallbacks().apply {
+                    onNavigateBack = actions.onNavigateBack
+                    onOpenInLibrary = {
+                        navController.navigate(Routes.LIBRARY) { popUpTo(Routes.LIBRARY) { inclusive = false }; launchSingleTop = true }
+                    }
+                    onShare = documentViewerViewModel::shareDocument
+                    onDelete = { libraryViewModel.deleteMedia(setOf(assetId)); actions.onNavigateBack() }
+                    onTogglePinnedToHistory = documentViewerViewModel::togglePinnedToHistory
+                    onStateChanged = documentViewerViewModel::onInteractiveStateChanged
+                    onPdfPageRequested = documentViewerViewModel::onPdfPageRequested
+                    onConsumeSnackbar = documentViewerViewModel::consumeSnackbar
+                },
+        )
+    if (shownAsDocument) return
 
     FullscreenMediaSaveRoute(
         onShowSnackbar = { msg, act -> actions.onShowSnackbar(msg, act, null) },

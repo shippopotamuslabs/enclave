@@ -62,8 +62,8 @@ fun LibraryDetailScreen(
         hasContent = assets.isNotEmpty() || documentPreview != null,
     ) { padding ->
         if (assets.isEmpty()) {
-            // Chat deep-link to a document (ENC-1089): static preview until
-            // the ENC-1088 interactive viewer lands.
+            // Chat deep-link to a document before the ENC-1088 viewer route
+            // state arrives: static preview from ENC-1089.
             documentPreview?.let { preview ->
                 LibraryDocumentPreviewContent(
                     preview = preview,

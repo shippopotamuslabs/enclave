@@ -43,6 +43,8 @@ import com.browntowndev.enclave.core.infrastructure.data.local.LibraryFolderEnti
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemDao
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemMutationDao
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemStateDao
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemStateEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemSyncDao
 import com.browntowndev.enclave.core.infrastructure.data.local.LiveVoiceProviderDao
 import com.browntowndev.enclave.core.infrastructure.data.local.LiveVoiceProviderEntity
@@ -1026,6 +1028,78 @@ class FakeLibraryItemMutationDao(
             }
         }
         if (removed) store.publish()
+    }
+}
+
+
+/** In-memory [LibraryItemStateDao] fake (ENC-1088) mirroring the Room queries. */
+class FakeLibraryItemStateDao : LibraryItemStateDao {
+    val statesByItemId: MutableMap<String, LibraryItemStateEntity> = mutableMapOf()
+
+    override suspend fun getStateByItemId(itemId: String): LibraryItemStateEntity? =
+        statesByItemId[itemId]?.takeIf { it.deleted == 0 }
+
+    override suspend fun getStateIncludingDeleted(itemId: String): LibraryItemStateEntity? = statesByItemId[itemId]
+
+    override suspend fun claimPendingStates() {
+        statesByItemId.values
+            .filter { it.pendingSync == 1 }
+            .forEach { statesByItemId[it.itemId] = it.copy(syncStatus = "CLAIMED") }
+    }
+
+    override suspend fun getClaimedStates(): List<LibraryItemStateEntity> =
+        statesByItemId.values.filter { it.syncStatus == "CLAIMED" }
+
+    override suspend fun markStateSynced(
+        itemId: String,
+        claimedUpdatedAt: Long,
+    ) {
+        val current = statesByItemId[itemId]
+        if (current != null && current.syncStatus == "CLAIMED" && current.updatedAt == claimedUpdatedAt) {
+            statesByItemId[itemId] = current.copy(pendingSync = 0, syncStatus = "SYNCED")
+        }
+    }
+
+    override suspend fun softDeleteStatesForItems(
+        itemIds: List<String>,
+        timestamp: Long,
+    ) {
+        itemIds.forEach { itemId ->
+            statesByItemId[itemId]?.let {
+                statesByItemId[itemId] =
+                    it.copy(deleted = 1, pendingSync = 1, syncStatus = "LOCAL_ONLY", updatedAt = timestamp)
+            }
+        }
+    }
+
+    override suspend fun updateStateIfNewer(
+        itemId: String,
+        stateJson: String?,
+        updatedAt: Long,
+        deleted: Int,
+        pendingSync: Int,
+    ): Int {
+        val existing = statesByItemId[itemId] ?: return 0
+        if (updatedAt < existing.updatedAt) return 0
+        statesByItemId[itemId] =
+            existing.copy(
+                stateJson = stateJson,
+                updatedAt = updatedAt,
+                pendingSync = pendingSync,
+                syncStatus = if (pendingSync == 1) "LOCAL_ONLY" else "SYNCED",
+                deleted = deleted,
+            )
+        return 1
+    }
+
+    override suspend fun insertStateIfAbsent(entity: LibraryItemStateEntity): Long {
+        if (entity.itemId in statesByItemId) return -1L
+        statesByItemId[entity.itemId] = entity
+        return 1L
+    }
+
+    override suspend fun hardDeleteStatesForItems(itemIds: List<String>) {
+        itemIds.forEach { itemId -> statesByItemId.remove(itemId) }
     }
 }
 
@@ -3220,6 +3294,7 @@ class FakeEnclaveDatabase : EnclaveDatabase() {
     private val fakeLibraryItemDao = FakeLibraryItemDao(libraryItemStore)
     private val fakeLibraryItemMutationDao = FakeLibraryItemMutationDao(libraryItemStore)
     private val fakeLibraryItemSyncDao = FakeLibraryItemSyncDao(libraryItemStore)
+    private val fakeLibraryItemStateDao = FakeLibraryItemStateDao()
     private val fakeArtifactBlockEmbeddingDao = FakeArtifactBlockEmbeddingDao()
     private val fakeMessageFileDao = FakeMessageFileDao()
     private val fakeMessageTranscriptSegmentDao = FakeMessageTranscriptSegmentDao()
@@ -3276,6 +3351,8 @@ class FakeEnclaveDatabase : EnclaveDatabase() {
     override fun libraryItemMutationDao(): LibraryItemMutationDao = fakeLibraryItemMutationDao
 
     override fun libraryItemSyncDao(): LibraryItemSyncDao = fakeLibraryItemSyncDao
+
+    override fun libraryItemStateDao(): LibraryItemStateDao = fakeLibraryItemStateDao
 
     override fun artifactBlockEmbeddingDao(): ArtifactBlockEmbeddingDao = fakeArtifactBlockEmbeddingDao
 

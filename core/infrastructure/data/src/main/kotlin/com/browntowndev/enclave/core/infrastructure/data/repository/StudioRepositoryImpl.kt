@@ -13,6 +13,7 @@ import com.browntowndev.enclave.core.infrastructure.data.local.LibraryFolderEnti
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemDao
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemMutationDao
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemStateDao
 import com.browntowndev.enclave.core.infrastructure.data.security.EncryptedMediaFileStore
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
@@ -40,7 +41,7 @@ import javax.inject.Singleton
 @Suppress("TooManyFunctions")
 @Singleton
 class StudioRepositoryImpl
-    // ENC-943 (LongParameterList, 12 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-943 (LongParameterList, 13 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
     @Suppress("LongParameterList")
     @Inject
     constructor(
@@ -56,6 +57,7 @@ class StudioRepositoryImpl
         private val mediaStore: EncryptedMediaFileStore,
         @param:ApplicationContext private val context: Context,
         private val generateLibraryPreview: GenerateLibraryPreviewUseCase,
+        private val libraryItemStateDao: LibraryItemStateDao,
     ) : StudioPort {
         // ENC-780: sanctioned per the rule's contract record - singleton repository owns its scope for its lifetime.
         private val repositoryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -84,6 +86,7 @@ class StudioRepositoryImpl
                 localPath = { localUri -> localPath(localUri) },
                 triggerSync = { triggerSync() },
                 generateLibraryPreview = generateLibraryPreview,
+                libraryItemStateDao = libraryItemStateDao,
             )
         private val ephemeralDelegate = StudioRepositoryImplEphemeralDelegate()
 

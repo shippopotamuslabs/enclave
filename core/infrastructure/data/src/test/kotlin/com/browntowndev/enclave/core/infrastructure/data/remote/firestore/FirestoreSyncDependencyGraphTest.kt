@@ -21,8 +21,8 @@ class FirestoreSyncDependencyGraphTest {
                 .toSet()
         val graphPaths = FirestoreSyncDependencyGraph.collectionPaths()
 
-        // 23 = production total after `LiveVoiceProviderSyncHandler` is registered.
-        assertEquals(23, registryPaths.size)
+        // 24 = production total after `LibraryItemStateSyncHandler` is registered.
+        assertEquals(24, registryPaths.size)
         assertEquals(0, registryPaths.minus(graphPaths).size)
         assertEquals(0, graphPaths.minus(registryPaths).size)
     }

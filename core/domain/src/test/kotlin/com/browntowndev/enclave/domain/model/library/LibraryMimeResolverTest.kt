@@ -36,4 +36,13 @@ class LibraryMimeResolverTest {
         assertEquals(LibrarySegment.DOCUMENTS, LibraryMimeResolver.segmentForMimeType(MimeType.EXCEL.value))
         assertEquals(LibrarySegment.DOCUMENTS, LibraryMimeResolver.segmentForMimeType(MimeType.POWERPOINT.value))
     }
+
+    @Test
+    fun documentFormatFor_classifiesHtmlPdfAndOther() {
+        assertEquals(LibraryDocumentFormat.HTML, LibraryMimeResolver.documentFormatFor("text/html", isInteractiveHtml = false))
+        assertEquals(LibraryDocumentFormat.HTML, LibraryMimeResolver.documentFormatFor("APPLICATION/XHTML+XML", isInteractiveHtml = false))
+        assertEquals(LibraryDocumentFormat.HTML, LibraryMimeResolver.documentFormatFor("application/octet-stream", isInteractiveHtml = true))
+        assertEquals(LibraryDocumentFormat.PDF, LibraryMimeResolver.documentFormatFor("application/pdf", isInteractiveHtml = false))
+        assertEquals(LibraryDocumentFormat.OTHER, LibraryMimeResolver.documentFormatFor("text/markdown", isInteractiveHtml = false))
+    }
 }

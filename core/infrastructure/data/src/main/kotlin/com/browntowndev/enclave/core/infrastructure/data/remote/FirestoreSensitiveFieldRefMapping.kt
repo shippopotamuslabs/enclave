@@ -27,6 +27,7 @@ internal object FirestoreSensitiveFieldRefMapping {
             "studio_albums" to "StudioAlbumEntity",
             "studio_gallery" to "StudioMediaEntity",
             "documents" to "DocumentEntity",
+            "library_item_states" to "LibraryItemStateEntity",
         )
 
     private val firestoreSnakeToRoomFieldOverrides =

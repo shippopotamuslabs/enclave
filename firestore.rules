@@ -54,6 +54,7 @@ service cloud.firestore {
         || collection == 'message_transcript_segments'
         || collection == 'message_inference_telemetry'
         || collection == 'documents'
+        || collection == 'library_item_states'
         || collection == 'api_credentials'
         || collection == 'api_keys'
         || collection == 'api_model_configs'

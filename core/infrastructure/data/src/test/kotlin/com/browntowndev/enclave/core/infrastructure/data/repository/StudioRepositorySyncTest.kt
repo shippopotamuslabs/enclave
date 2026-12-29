@@ -67,6 +67,7 @@ class StudioRepositorySyncTest {
                 mediaStore = unlockedStore(),
                 context = context,
                 generateLibraryPreview = com.browntowndev.enclave.application.usecase.library.GenerateLibraryPreviewUseCase(com.browntowndev.enclave.core.testing.FakeLibraryPreviewPort()),
+                libraryItemStateDao = FakeEnclaveDatabase().libraryItemStateDao(),
             )
     }
 

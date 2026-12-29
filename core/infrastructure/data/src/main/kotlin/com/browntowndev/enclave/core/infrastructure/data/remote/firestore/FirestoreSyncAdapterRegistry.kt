@@ -8,6 +8,7 @@ import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handle
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handlers.ChatSyncHandler
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handlers.DefaultModelSyncHandler
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handlers.DocumentSyncHandler
+import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handlers.LibraryItemStateSyncHandler
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handlers.LiveVoiceProviderSyncHandler
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handlers.LocalModelConfigSyncHandler
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handlers.LocalModelSyncHandler
@@ -54,6 +55,7 @@ internal class FirestoreSyncAdapterRegistry(
             StudioAlbumSyncHandler(ctx),
             StudioMediaSyncHandler(ctx),
             DocumentSyncHandler(ctx),
+            LibraryItemStateSyncHandler(ctx),
             SearchToolSettingsSyncHandler(ctx),
         )
 }

@@ -298,6 +298,14 @@ object EnclaveDatabaseMigrations {
             }
         }
 
+    // ENC-1088 (schema v16): library_item_states for living HTML state.
+    val MIGRATION_15_16 =
+        object : Migration(15, 16) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                Migration15To16.migrate(db)
+            }
+        }
+
     /** Canonical ordered migration chain; DataModule and certification tests both derive from this list. */
     val ALL_MIGRATIONS: List<Migration> =
         listOf(
@@ -315,6 +323,7 @@ object EnclaveDatabaseMigrations {
             MIGRATION_12_13,
             MIGRATION_13_14,
             MIGRATION_14_15,
+            MIGRATION_15_16,
         )
 
     /** Current schema version, derived from the chain tail (never hand-maintained separately). */

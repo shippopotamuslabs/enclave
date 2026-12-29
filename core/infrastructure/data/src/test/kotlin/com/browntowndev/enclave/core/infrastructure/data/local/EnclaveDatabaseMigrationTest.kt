@@ -405,7 +405,7 @@ class EnclaveDatabaseMigrationTest {
 
     @Test
     @org.junit.jupiter.api.DisplayName("LV-DB-VERSION-001")
-    fun lvDbVersion001_databaseVersionIsFour() {
+    fun lvDbVersion001_databaseVersionIsSixteen() {
         val db =
             Room
                 .inMemoryDatabaseBuilder(
@@ -415,7 +415,7 @@ class EnclaveDatabaseMigrationTest {
                 .build()
 
         try {
-            assertEquals(15, db.openHelper.writableDatabase.version)
+            assertEquals(16, db.openHelper.writableDatabase.version)
         } finally {
             db.close()
         }
@@ -1408,6 +1408,41 @@ class EnclaveDatabaseMigrationTest {
                 targetVersion = EnclaveDatabaseMigrations.CURRENT_VERSION,
             )
         assertEquals(EnclaveDatabaseMigrations.CURRENT_VERSION, migratedDb.version)
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("SCN-MIGRATION-15-16-001")
+    fun migration15To16_addsLibraryItemStatesTable() {
+        val migratedDb =
+            runMigrationPath(
+                "migration-test-db-15-16",
+                15,
+                listOf(EnclaveDatabaseMigrations.MIGRATION_15_16),
+                targetVersion = 16,
+            )
+
+        assertEquals(16, migratedDb.version)
+        val columnNames =
+            buildList {
+                migratedDb.query("PRAGMA table_info('library_item_states')").use { c ->
+                    val nameIndex = c.getColumnIndexOrThrow("name")
+                    while (c.moveToNext()) add(c.getString(nameIndex))
+                }
+            }
+        assertEquals(
+            listOf("library_item_id", "state_json", "updated_at", "pending_sync", "sync_status", "deleted"),
+            columnNames,
+        )
+
+        migratedDb.execSQL(
+            "INSERT INTO library_item_states (library_item_id, state_json, updated_at, pending_sync, sync_status, deleted) " +
+                "VALUES ('item-1', 'encrypted-json', 100, 1, 'LOCAL_ONLY', 0)",
+        )
+        migratedDb.query("SELECT state_json, updated_at FROM library_item_states WHERE library_item_id = 'item-1'").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("encrypted-json", c.getString(0))
+            assertEquals(100L, c.getLong(1))
+        }
     }
 
     companion object {

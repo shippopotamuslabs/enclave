@@ -113,6 +113,7 @@ internal object FirestoreSyncDependencyGraph {
             "message_transcript_segments" to MESSAGE_CHILD_PARENTS,
             "message_inference_telemetry" to MESSAGE_CHILD_PARENTS,
             "documents" to DOCUMENT_PARENTS,
+            "library_item_states" to NO_PARENTS,
             "api_credentials" to NO_PARENTS,
             "api_keys" to NO_PARENTS,
             "api_model_configs" to API_MODEL_CONFIG_PARENTS,

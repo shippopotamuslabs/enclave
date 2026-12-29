@@ -15,6 +15,7 @@ import com.browntowndev.enclave.core.infrastructure.data.local.EmbeddingDao
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryFolderDao
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemDao
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemMutationDao
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemStateDao
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemSyncDao
 import com.browntowndev.enclave.core.infrastructure.data.local.LiveVoiceProviderDao
 import com.browntowndev.enclave.core.infrastructure.data.local.LocalModelConfigurationsDao
@@ -158,6 +159,7 @@ class FirestoreSyncDocumentCacheTest {
                         libraryItemDao = libraryItemDao,
                         libraryItemMutationDao = libraryItemMutationDao,
                         libraryItemSyncDao = libraryItemSyncDao,
+                        libraryItemStateDao = recordingDao<LibraryItemStateDao>().dao,
                         libraryFolderDao = recordingDao<LibraryFolderDao>().dao,
                     ),
                 apiKeyManager = testApiKeyManager(),

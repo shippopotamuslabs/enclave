@@ -42,8 +42,10 @@ object LibraryPreviewPolicy {
         return when {
             normalized.startsWith("image/") -> LibraryPreviewKind.IMAGE_THUMBNAIL
             normalized.startsWith("video/") -> LibraryPreviewKind.VIDEO_FRAME
-            normalized == MimeType.PDF.value -> LibraryPreviewKind.PDF_PAGE
-            normalized == "text/html" || normalized == "application/xhtml+xml" -> LibraryPreviewKind.HTML_SNAPSHOT
+            LibraryMimeResolver.documentFormatFor(mimeType, isInteractiveHtml = false) == LibraryDocumentFormat.PDF ->
+                LibraryPreviewKind.PDF_PAGE
+            LibraryMimeResolver.documentFormatFor(mimeType, isInteractiveHtml = false) == LibraryDocumentFormat.HTML ->
+                LibraryPreviewKind.HTML_SNAPSHOT
             normalized in textMimeTypes -> LibraryPreviewKind.TEXT_EXCERPT
             else -> LibraryPreviewKind.TYPE_TILE
         }

@@ -32,6 +32,7 @@ internal class FirestoreCloudPurgeClient(
                     "chats",
                     "messages",
                     "documents",
+                    "library_item_states",
                     "chat_summaries",
                     "message_transcript_segments",
                     "message_inference_telemetry",

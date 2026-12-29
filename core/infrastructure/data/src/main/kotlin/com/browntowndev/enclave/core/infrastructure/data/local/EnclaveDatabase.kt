@@ -23,6 +23,7 @@ import androidx.room.TypeConverters
         MemoriesEntity::class,
         MediaProviderEntity::class,
         LibraryFolderEntity::class,
+        LibraryItemStateEntity::class,
         LibraryItemEntity::class,
         MessageFileEntity::class,
         UtilityModelEntity::class,
@@ -35,7 +36,7 @@ import androidx.room.TypeConverters
         ProfileAnalysisRunEntity::class,
         CacChatBindingEntity::class,
     ],
-    version = 15,
+    version = 16,
 )
 @TypeConverters(ModelTypeConverters::class)
 @Suppress("TooManyFunctions")
@@ -81,6 +82,8 @@ abstract class EnclaveDatabase : RoomDatabase() {
     abstract fun libraryItemMutationDao(): LibraryItemMutationDao
 
     abstract fun libraryItemSyncDao(): LibraryItemSyncDao
+
+    abstract fun libraryItemStateDao(): LibraryItemStateDao
 
     abstract fun artifactBlockEmbeddingDao(): ArtifactBlockEmbeddingDao
 

@@ -23,6 +23,7 @@ internal class FirestoreSyncDaos private constructor(
     val libraryItemDao = studioSyncDaos.libraryItemDao
     val libraryItemMutationDao = studioSyncDaos.libraryItemMutationDao
     val libraryItemSyncDao = studioSyncDaos.libraryItemSyncDao
+    val libraryItemStateDao = studioSyncDaos.libraryItemStateDao
     val libraryFolderDao = studioSyncDaos.libraryFolderDao
     val messageFileDao = chatSyncDaos.messageFileDao
     val messageVisionAnalysisDao = chatSyncDaos.messageVisionAnalysisDao

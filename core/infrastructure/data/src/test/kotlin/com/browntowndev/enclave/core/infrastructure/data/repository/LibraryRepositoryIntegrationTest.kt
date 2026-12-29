@@ -81,6 +81,12 @@ class LibraryRepositoryIntegrationTest : InMemoryEnclaveDatabaseTest() {
                 clock = clock,
                 generateLibraryPreview =
                     com.browntowndev.enclave.application.usecase.library.GenerateLibraryPreviewUseCase(previewPort),
+                libraryItemStatePort =
+                    LibraryItemStateRepositoryImpl(
+                        libraryItemStateDao = database.libraryItemStateDao(),
+                        healer = healer,
+                        syncTrigger = syncTrigger,
+                    ),
             )
     }
 

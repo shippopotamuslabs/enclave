@@ -7,6 +7,7 @@ import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemDao
 import com.browntowndev.enclave.core.infrastructure.data.mapper.library.toDomain
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemMutationDao
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemStateDao
 import com.browntowndev.enclave.core.infrastructure.data.security.EncryptedMediaFileStore
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
@@ -17,7 +18,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 
-// ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+// ENC-943 (LongParameterList, 10 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
 internal class StudioRepositoryImplMediaWriteDelegate(
     private val libraryItemDao: LibraryItemDao,
@@ -29,6 +30,7 @@ internal class StudioRepositoryImplMediaWriteDelegate(
     private val localPath: (String) -> String,
     private val triggerSync: () -> Unit,
     private val generateLibraryPreview: GenerateLibraryPreviewUseCase,
+    private val libraryItemStateDao: LibraryItemStateDao,
 ) {
     suspend fun saveMedia(
         localUri: String,
@@ -144,6 +146,7 @@ internal class StudioRepositoryImplMediaWriteDelegate(
 
     suspend fun deleteMedia(id: String) {
         libraryItemMutationDao.softDeleteByIds(listOf(id))
+        libraryItemStateDao.softDeleteStatesForItems(listOf(id), System.currentTimeMillis())
         triggerSync()
     }
 }
