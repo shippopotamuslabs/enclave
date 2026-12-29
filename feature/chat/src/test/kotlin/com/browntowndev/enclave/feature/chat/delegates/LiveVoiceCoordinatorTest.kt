@@ -422,11 +422,10 @@ class LiveVoiceCoordinatorTest {
             assertEquals(0, fakeCapture.captureEventsCallCount)
 
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals("chat.livevoice.start", outcome.operationName)
+            assertEquals("chat.livevoice.start", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
-            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.HTTP_5XX, outcome.errorType)
-            assertEquals("Failed to start Live Voice", outcome.errorMessage)
             assertTrue(
                 loggingPort.warningWithThrowableCalls.any { it.throwable.message == "No Live Voice provider assigned." },
             )
@@ -446,11 +445,10 @@ class LiveVoiceCoordinatorTest {
 
             assertEquals(LiveVoiceUiState.Error("bad provider config"), coordinator.state.value)
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals("chat.livevoice.start", outcome.operationName)
+            assertEquals("chat.livevoice.start", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
-            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.VALIDATION_FAILED, outcome.errorType)
-            assertEquals("Failed to start Live Voice", outcome.errorMessage)
             assertTrue(errorHandler.handledRequests.isEmpty())
         }
 
@@ -491,11 +489,10 @@ class LiveVoiceCoordinatorTest {
 
             assertEquals(LiveVoiceUiState.Error("mic gone"), coordinator.state.value)
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals("chat.livevoice.capture", outcome.operationName)
+            assertEquals("chat.livevoice.capture", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
-            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.HTTP_5XX, outcome.errorType)
-            assertEquals("Microphone capture failed", outcome.errorMessage)
             assertTrue(loggingPort.warningWithThrowableCalls.any { it.throwable.message == "mic gone" })
             assertTrue(loggingPort.errorCalls.isEmpty())
             assertTrue(errorHandler.handledRequests.isEmpty())
@@ -548,9 +545,9 @@ class LiveVoiceCoordinatorTest {
             // dispatch is skipped, so Connecting survives.
             assertEquals(LiveVoiceUiState.Connecting, coordinator.state.value)
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals("chat.livevoice.start", outcome.operationName)
+            assertEquals("chat.livevoice.start", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
-            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertTrue(errorHandler.handledRequests.isEmpty())
         }
 
@@ -582,9 +579,9 @@ class LiveVoiceCoordinatorTest {
             // dispatched and the new session is not torn down.
             assertEquals(LiveVoiceUiState.Connecting, coordinator.state.value)
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals("chat.livevoice.capture", outcome.operationName)
+            assertEquals("chat.livevoice.capture", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
-            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertFalse(fakeSession.closed)
             assertFalse(coordinator.isTearingDown)
             assertEquals(liveVoiceAsset, coordinator.currentAsset)

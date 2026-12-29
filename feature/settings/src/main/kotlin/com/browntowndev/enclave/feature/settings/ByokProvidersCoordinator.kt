@@ -293,7 +293,7 @@ internal class ByokProvidersCoordinator
                 userMessage = "Failed to delete provider",
                 onImmediateSuccess = onSuccess,
                 afterExecute = {
-                    vaultCoordinator.deleteVaultCredential(request.vaultCredentialId, provider, onShowSnackbar)
+                    vaultCoordinator.deleteVaultCredential(request.vaultCredentialId, onShowSnackbar)
                 },
             )
         }

@@ -7,7 +7,6 @@ import com.browntowndev.enclave.domain.model.download.FeaturePackScope
 import com.browntowndev.enclave.domain.model.download.InFeatureOptionalPackPrompt
 import com.browntowndev.enclave.domain.model.download.InFeaturePackOfferKind
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -83,31 +82,8 @@ class InFeatureOptionalPackCoordinator
                 tag = TAG,
                 warningPrefix = "Failed to emit repair prompt outcome",
                 operationName = "$operationNamePrefix.optional_pack.repair_prompt",
-                failureClass = FailureClassification.EXPECTED,
                 errorType = evidenceErrorType(prompt),
-                errorMessage = repairEvidenceMessage(prompt),
             )
-        }
-
-        private fun repairEvidenceMessage(prompt: InFeatureOptionalPackPrompt): String {
-            val segments = mutableListOf<String>()
-            prompt.evidence.repairReason?.let { segments += it.code }
-            segments += "pack=${prompt.packId}"
-            if (prompt.affectedSlots.isNotEmpty()) {
-                segments += "slots=${prompt.affectedSlots.joinToString(",") { it.name }}"
-            }
-            prompt.evidence.missingOrInvalidFileNames.takeIf { it.isNotEmpty() }?.let {
-                segments += "missing=${it.joinToString(",")}"
-            }
-            prompt.evidence.hashFailedArtifactFileNames.takeIf { it.isNotEmpty() }?.let {
-                segments += "hash_failed=${it.joinToString(",")}"
-            }
-            prompt.evidence.partialArtifactFileNames.takeIf { it.isNotEmpty() }?.let {
-                segments += "partial=${it.joinToString(",")}"
-            }
-            val evidence = segments.joinToString(" ")
-            val detail = prompt.errorMessage
-            return if (detail.isNullOrBlank()) evidence else "$evidence | $detail"
         }
 
         fun onDownload(scope: CoroutineScope) {

@@ -47,7 +47,6 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
                 telemetryEventPort.emittedOperationOutcomes.single(),
                 "settings.provider.vault_save.blocked",
                 OperationErrorType.AUTH_UNAUTHENTICATED,
-                "reason=auth_unauthenticated;provider=openai;row=new_credential",
             )
         }
 
@@ -69,7 +68,6 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
                 telemetryEventPort.emittedOperationOutcomes.single(),
                 "settings.provider.vault_save.blocked",
                 OperationErrorType.AUTH_UNAUTHENTICATED,
-                "reason=auth_unauthenticated;provider=openai;row=vaulted_credential",
             )
         }
 
@@ -92,7 +90,6 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
                 telemetryEventPort.emittedOperationOutcomes.single(),
                 "settings.provider.vault_save.blocked",
                 OperationErrorType.BYOK_VAULT_PROVIDER_UNSUPPORTED,
-                "reason=byok_vault_provider_unsupported;provider=anthropic;row=new_credential",
             )
         }
 
@@ -130,11 +127,10 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
             assertEquals(listOf("api-local-3"), keyProvider.deleteApiKeyCalls)
             assertNull(keyProvider.getApiKey("api-local-3"))
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals("settings.provider.vault_save", outcome.operationName)
+            assertEquals("settings.provider.vault_save", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
             assertNull(outcome.errorType)
-            assertNull(outcome.failureClass)
-            assertEquals("migration=legacy_device_credential", outcome.errorMessage)
+            assertNull(outcome.effectiveFailureClass)
         }
 
     @Test
@@ -172,7 +168,6 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
                 telemetryEventPort.emittedOperationOutcomes.single(),
                 "settings.provider.vault_save",
                 OperationErrorType.HTTP_5XX,
-                "reason=vault_enroll_failed;provider=openai;error=http_5xx;step=enroll;migration=legacy_device_credential",
             )
         }
 
@@ -209,7 +204,6 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
                 telemetryEventPort.emittedOperationOutcomes.single(),
                 "settings.provider.vault_save",
                 OperationErrorType.UNKNOWN,
-                "reason=vault_save_failed;provider=openai;error=unknown;step=repoint;migration=legacy_device_credential",
             )
         }
 
@@ -251,7 +245,6 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
                 telemetryEventPort.emittedOperationOutcomes.single(),
                 "settings.provider.vault_save",
                 OperationErrorType.UNKNOWN,
-                "reason=vault_save_failed;provider=openai;error=unknown;step=legacy_delete;migration=legacy_device_credential",
             )
         }
 
@@ -289,7 +282,6 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
                 telemetryEventPort.emittedOperationOutcomes.single(),
                 "settings.provider.vault_save",
                 OperationErrorType.UNKNOWN,
-                "reason=vault_save_failed;provider=openai;error=unknown",
             )
         }
 
@@ -365,7 +357,6 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
                 telemetryEventPort.emittedOperationOutcomes.single(),
                 "settings.provider.vault_delete",
                 OperationErrorType.HTTP_5XX,
-                "reason=vault_delete_failed;provider=openai;error=http_5xx",
             )
         }
 
@@ -445,7 +436,6 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
                 telemetryEventPort.emittedOperationOutcomes.single(),
                 "settings.provider.vault_save.blocked",
                 OperationErrorType.AUTH_UNAUTHENTICATED,
-                "reason=auth_unauthenticated;provider=openai;row=new_credential",
             )
         }
 
@@ -473,7 +463,6 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
                 telemetryEventPort.emittedOperationOutcomes.single(),
                 "settings.provider.vault_save.blocked",
                 OperationErrorType.UNKNOWN,
-                "reason=device_key_retired;provider=openai;row=legacy_device_credential",
             )
         }
 
@@ -511,7 +500,6 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
                 telemetryEventPort.emittedOperationOutcomes.single(),
                 "settings.provider.vault_save",
                 OperationErrorType.AUTH_UNAUTHENTICATED,
-                "reason=vault_enroll_failed;provider=openai;error=auth_unauthenticated",
             )
         }
 
@@ -532,7 +520,6 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
                 telemetryEventPort.emittedOperationOutcomes.single(),
                 "settings.provider.vault_save",
                 OperationErrorType.HTTP_5XX,
-                "reason=vault_enroll_failed;provider=openai;error=http_5xx",
             )
         }
 
@@ -558,7 +545,6 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
                 telemetryEventPort.emittedOperationOutcomes.single(),
                 "settings.provider.vault_save",
                 OperationErrorType.UNKNOWN,
-                "reason=vault_save_failed;provider=openai;error=unknown",
             )
         }
 
@@ -614,7 +600,6 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
                 telemetryEventPort.emittedOperationOutcomes.single(),
                 "settings.provider.vault_delete",
                 OperationErrorType.HTTP_5XX,
-                "reason=vault_delete_failed;error=http_5xx",
             )
         }
 
@@ -661,7 +646,6 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
                 telemetryEventPort.emittedOperationOutcomes.single(),
                 "settings.provider.vault_delete",
                 OperationErrorType.HTTP_5XX,
-                "reason=vault_delete_failed;provider=openai;error=http_5xx",
             )
         }
 
@@ -709,7 +693,6 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
                 telemetryEventPort.emittedOperationOutcomes.single(),
                 "settings.provider.vault_delete",
                 OperationErrorType.HTTP_5XX,
-                "reason=vault_delete_failed;provider=openai;error=http_5xx",
             )
         }
 
@@ -769,7 +752,6 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
                 telemetryEventPort.emittedOperationOutcomes.single(),
                 "settings.provider.vault_delete",
                 OperationErrorType.HTTP_5XX,
-                "reason=vault_delete_failed;provider=anthropic;error=http_5xx",
             )
         }
 
@@ -784,7 +766,7 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
             var cancelled = false
 
             try {
-                coordinator.deleteVaultCredential("cred-1", null) {}
+                coordinator.deleteVaultCredential("cred-1") {}
             } catch (e: CancellationException) {
                 // Observed, not rethrown: runTest would cancel the test body.
                 cancelled = true
@@ -821,7 +803,6 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
                 telemetryEventPort.emittedOperationOutcomes.single(),
                 "settings.provider.vault_save.blocked",
                 OperationErrorType.BYOK_VAULT_PROVIDER_UNSUPPORTED,
-                "reason=byok_vault_provider_unsupported;provider=anthropic;row=vaulted_credential",
             )
         }
 
@@ -873,7 +854,6 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
                 telemetryEventPort.emittedOperationOutcomes.single(),
                 "settings.provider.vault_delete",
                 OperationErrorType.HTTP_5XX,
-                "reason=vault_delete_failed;provider=anthropic;error=http_5xx",
             )
         }
 
@@ -901,10 +881,6 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
                 telemetryEventPort.emittedOperationOutcomes.single(),
                 "settings.provider.vault_save",
                 OperationErrorType.UNKNOWN,
-                "reason=vault_save_failed;provider=openai;error=unknown",
-            )
-            assertTrue(
-                telemetryEventPort.emittedOperationOutcomes.none { it.errorMessage.orEmpty().contains("vault_enroll_failed") },
             )
         }
 }

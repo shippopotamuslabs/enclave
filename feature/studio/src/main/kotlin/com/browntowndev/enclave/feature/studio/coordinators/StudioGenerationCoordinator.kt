@@ -105,9 +105,7 @@ class StudioGenerationCoordinator
                         tag = TAG,
                         warningPrefix = "Failed to emit operation outcome studio.generation.runtime",
                         operationName = "studio.generation.runtime",
-                        failureClass = FailureClassification.EXPECTED,
                         errorType = OperationErrorType.VALIDATION_FAILED,
-                        errorMessage = "studio_generation_moderation_blocked",
                     )
                 }
                 _moderationEvents.send(
@@ -132,9 +130,7 @@ class StudioGenerationCoordinator
                         tag = TAG,
                         warningPrefix = "Failed to emit operation outcome studio.generation.runtime",
                         operationName = "studio.generation.runtime",
-                        failureClass = FailureClassification.EXPECTED,
                         errorType = OperationErrorType.HTTP_5XX,
-                        errorMessage = "studio_generation_failed",
                     )
                 }
                 _error.value = snackbarMessage
@@ -205,9 +201,7 @@ class StudioGenerationCoordinator
                         tag = TAG,
                         warningPrefix = "Failed to emit operation outcome studio.generation.detail_video",
                         operationName = "studio.generation.detail_video",
-                        failureClass = FailureClassification.EXPECTED,
                         errorType = OperationErrorType.RESOURCE_NOT_FOUND,
-                        errorMessage = "studio_detail_video_missing_i2v_model",
                     )
                 }
                 _videoGenerationState.value =

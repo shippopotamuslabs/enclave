@@ -11,7 +11,6 @@ import com.browntowndev.enclave.core.ui.error.OperationOutcomeEmitter
 import com.browntowndev.enclave.application.usecase.artifact.ExportArtifactDocumentsUseCase
 import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
 import com.browntowndev.enclave.application.usecase.chat.UpdateArtifactExportPreferenceUseCase
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.suspendRunCatching
@@ -141,7 +140,7 @@ class ArtifactExportCoordinator
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                if (!outcomeEmitted) emitExportFailure(startedMs, OperationErrorType.UNKNOWN, "export_failed")
+                if (!outcomeEmitted) emitExportFailure(startedMs, OperationErrorType.UNKNOWN)
                 loggingPort.error(TAG, "Artifact export failed", e)
                 showArtifactExportError(e.message ?: "Export failed")
             }
@@ -160,7 +159,6 @@ class ArtifactExportCoordinator
                         emitEarlyExportFailureAndShowError(
                             startedMs = startedMs,
                             errorType = OperationErrorType.RESOURCE_NOT_FOUND,
-                            errorMessage = "document_not_ready",
                             sheetErrorMessage = "Chat is not ready. Try again in a moment.",
                             onOutcomeEmitted = onOutcomeEmitted,
                         )
@@ -170,7 +168,6 @@ class ArtifactExportCoordinator
                 emitEarlyExportFailureAndShowError(
                     startedMs = startedMs,
                     errorType = OperationErrorType.VALIDATION_FAILED,
-                    errorMessage = "document_still_generating",
                     sheetErrorMessage = "Document is still generating. Try again in a moment.",
                     onOutcomeEmitted = onOutcomeEmitted,
                 )
@@ -196,7 +193,7 @@ class ArtifactExportCoordinator
                     dismissArtifactExportSheet()
                 }.onFailure { error ->
                     onOutcomeEmitted()
-                    emitExportFailure(startedMs, OperationErrorType.UNKNOWN, "export_failed")
+                    emitExportFailure(startedMs, OperationErrorType.UNKNOWN)
                     loggingPort.error(TAG, "Artifact export failed", error)
                     showArtifactExportError(error.message ?: "Export failed")
                 }
@@ -229,15 +226,12 @@ class ArtifactExportCoordinator
         private suspend fun emitExportFailure(
             startedMs: Long,
             errorType: OperationErrorType,
-            errorMessage: String,
         ) {
             operationOutcomeEmitter.emitFailure(
                 tag = TAG,
                 warningPrefix = "Failed to emit artifact export outcome",
                 operationName = OPERATION_NAME,
-                failureClass = FailureClassification.EXPECTED,
                 errorType = errorType,
-                errorMessage = errorMessage,
                 startedMs = startedMs,
             )
         }
@@ -250,12 +244,11 @@ class ArtifactExportCoordinator
         private suspend fun emitEarlyExportFailureAndShowError(
             startedMs: Long,
             errorType: OperationErrorType,
-            errorMessage: String,
             sheetErrorMessage: String,
             onOutcomeEmitted: () -> Unit,
         ) {
             onOutcomeEmitted()
-            emitExportFailure(startedMs, errorType, errorMessage)
+            emitExportFailure(startedMs, errorType)
             showArtifactExportError(sheetErrorMessage)
         }
 

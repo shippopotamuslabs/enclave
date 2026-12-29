@@ -102,7 +102,7 @@ class MediaCloudDownloadWorkerTest {
 
             assertEquals(ListenableWorker.Result.success(), result)
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals("media.cloud.download", outcome.operationName)
+            assertEquals("media.cloud.download", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
             assertTrue(loggingPort.exceptionalCalls.isEmpty())
             assertArrayEquals(decrypted, studioRepository.mediaBytes[mediaId])
@@ -134,9 +134,9 @@ class MediaCloudDownloadWorkerTest {
 
             assertEquals(ListenableWorker.Result.failure(), result)
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals("media.cloud.download", outcome.operationName)
-            assertEquals(FailureClassification.EXCEPTIONAL, outcome.failureClass)
-            assertEquals(OperationErrorType.AUTH_NOT_ENTITLED, outcome.errorType)
+            assertEquals("media.cloud.download", outcome.operationName.value)
+            assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
+            assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
             assertEquals(true, outcome.isTerminal)
             assertEquals(1, loggingPort.exceptionalCalls.size)
             assertTrue(studioRepository.mediaBytes.isEmpty())
@@ -156,8 +156,8 @@ class MediaCloudDownloadWorkerTest {
 
             assertEquals(ListenableWorker.Result.retry(), result)
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals("media.cloud.download", outcome.operationName)
-            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals("media.cloud.download", outcome.operationName.value)
+            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(false, outcome.isTerminal)
             assertTrue(loggingPort.exceptionalCalls.isEmpty())
             assertTrue(studioRepository.mediaBytes.isEmpty())

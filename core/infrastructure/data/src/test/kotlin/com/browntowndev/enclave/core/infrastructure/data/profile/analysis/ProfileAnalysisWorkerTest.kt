@@ -87,9 +87,9 @@ class ProfileAnalysisWorkerTest {
 
             assertTrue(result is ListenableWorker.Result.Success)
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals("profile.analysis", outcome.operationName)
+            assertEquals("profile.analysis", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
-            assertEquals(null, outcome.failureClass)
+            assertEquals(null, outcome.effectiveFailureClass)
             assertEquals(null, outcome.errorType)
             assertTrue(loggingPort.exceptionalCalls.isEmpty())
             assertEquals(1, runner.runCalls)
@@ -104,9 +104,9 @@ class ProfileAnalysisWorkerTest {
 
             assertTrue(result is ListenableWorker.Result.Retry)
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals("profile.analysis", outcome.operationName)
+            assertEquals("profile.analysis", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
-            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.NETWORK_TIMEOUT, outcome.errorType)
             assertEquals(false, outcome.isTerminal)
             assertTrue(loggingPort.exceptionalCalls.isEmpty())
@@ -121,8 +121,8 @@ class ProfileAnalysisWorkerTest {
 
             assertTrue(result is ListenableWorker.Result.Failure)
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals("profile.analysis", outcome.operationName)
-            assertEquals(FailureClassification.EXCEPTIONAL, outcome.failureClass)
+            assertEquals("profile.analysis", outcome.operationName.value)
+            assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
             assertEquals(true, outcome.isTerminal)
             assertEquals(3, outcome.retryAttempt)
             assertEquals(1, loggingPort.exceptionalCalls.size)
@@ -139,7 +139,7 @@ class ProfileAnalysisWorkerTest {
             assertTrue(result is ListenableWorker.Result.Failure)
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
-            assertEquals(FailureClassification.EXCEPTIONAL, outcome.failureClass)
+            assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
             assertEquals(true, outcome.isTerminal)
             assertEquals(1, loggingPort.exceptionalCalls.size)
         }
@@ -153,10 +153,9 @@ class ProfileAnalysisWorkerTest {
 
             assertTrue(result is ListenableWorker.Result.Failure)
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals("profile.analysis", outcome.operationName)
-            assertEquals(FailureClassification.EXCEPTIONAL, outcome.failureClass)
-            assertEquals(OperationErrorType.VALIDATION_FAILED, outcome.errorType)
-            assertEquals("missing_corpus_run_id", outcome.errorMessage)
+            assertEquals("profile.analysis", outcome.operationName.value)
+            assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
+            assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
             assertEquals(1, loggingPort.exceptionalCalls.size)
             assertEquals(0, runner.runCalls)
         }

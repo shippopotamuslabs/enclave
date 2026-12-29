@@ -176,7 +176,7 @@ class ModelDownloadOrchestratorImplTest {
     private fun singleOrchestratorOutcome(): OperationOutcome {
         assertEquals(
             0,
-            telemetryEventPort.emittedOperationOutcomes.count { it.operationName == "model.download" },
+            telemetryEventPort.emittedOperationOutcomes.count { it.operationName.value == "model.download" },
         )
         return telemetryEventPort.emittedOperationOutcomes.single()
     }
@@ -522,10 +522,9 @@ class ModelDownloadOrchestratorImplTest {
 
         assertEquals(DownloadStatus.ERROR, orchestrator.downloadState.value.status)
         val outcome = singleOrchestratorOutcome()
-        assertEquals(OPERATION_NAME, outcome.operationName)
-        assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+        assertEquals(OPERATION_NAME, outcome.operationName.value)
+        assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
         assertEquals(OperationErrorType.INSUFFICIENT_STORAGE, outcome.errorType)
-        assertEquals("models_directory_create_failed", outcome.errorMessage)
         assertEquals(false, outcome.isTerminal)
     }
 
@@ -540,10 +539,9 @@ class ModelDownloadOrchestratorImplTest {
 
             assertFalse(started)
             val outcome = singleOrchestratorOutcome()
-            assertEquals(OPERATION_NAME, outcome.operationName)
-            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(OPERATION_NAME, outcome.operationName.value)
+            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.INSUFFICIENT_STORAGE, outcome.errorType)
-            assertEquals("insufficient_storage", outcome.errorMessage)
         }
 
     @Test
@@ -557,10 +555,9 @@ class ModelDownloadOrchestratorImplTest {
 
             assertFalse(started)
             val outcome = singleOrchestratorOutcome()
-            assertEquals(OPERATION_NAME, outcome.operationName)
-            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(OPERATION_NAME, outcome.operationName.value)
+            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.VALIDATION_FAILED, outcome.errorType)
-            assertEquals("payload_too_large;files=30", outcome.errorMessage)
         }
 
     @Test
@@ -579,10 +576,9 @@ class ModelDownloadOrchestratorImplTest {
                 orchestrator.downloadState.value.errorMessage,
             )
             val outcome = singleOrchestratorOutcome()
-            assertEquals(OPERATION_NAME, outcome.operationName)
-            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(OPERATION_NAME, outcome.operationName.value)
+            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.HTTP_5XX, outcome.errorType)
-            assertEquals("enqueue_failed", outcome.errorMessage)
         }
 
     @Test
@@ -596,9 +592,8 @@ class ModelDownloadOrchestratorImplTest {
 
             assertFalse(started)
             val outcome = singleOrchestratorOutcome()
-            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.INSUFFICIENT_STORAGE, outcome.errorType)
-            assertEquals("enqueue_failed", outcome.errorMessage)
         }
 
     @Test
@@ -609,10 +604,9 @@ class ModelDownloadOrchestratorImplTest {
 
             assertEquals(DownloadStatus.ERROR, orchestrator.downloadState.value.status)
             val outcome = singleOrchestratorOutcome()
-            assertEquals(OPERATION_NAME, outcome.operationName)
-            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(OPERATION_NAME, outcome.operationName.value)
+            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.RESOURCE_NOT_FOUND, outcome.errorType)
-            assertEquals("download_state_lost", outcome.errorMessage)
         }
 
     @Test
@@ -623,10 +617,9 @@ class ModelDownloadOrchestratorImplTest {
 
             assertEquals(DownloadStatus.ERROR, orchestrator.downloadState.value.status)
             val outcome = singleOrchestratorOutcome()
-            assertEquals(OPERATION_NAME, outcome.operationName)
-            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(OPERATION_NAME, outcome.operationName.value)
+            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.RESOURCE_NOT_FOUND, outcome.errorType)
-            assertEquals("download_state_lost", outcome.errorMessage)
         }
 
     @Test

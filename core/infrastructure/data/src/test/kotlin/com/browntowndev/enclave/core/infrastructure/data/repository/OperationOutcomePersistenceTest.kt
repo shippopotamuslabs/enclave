@@ -9,10 +9,16 @@ import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.toEnti
 import com.browntowndev.enclave.core.testing.FakeAutomaticErrorTrackingGate
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryCorrelationProvider
+import com.browntowndev.enclave.domain.model.telemetry.CorrelationId
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationName
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryAppVersion
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryEventId
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryInstallIdHash
+import com.browntowndev.enclave.domain.model.telemetry.TelemetrySessionId
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -23,37 +29,33 @@ import org.junit.jupiter.api.Test
 class OperationOutcomePersistenceTest {
     private fun successOutcome(): OperationOutcome =
         OperationOutcome(
-            eventId = "evt-op-success",
+            eventId = TelemetryEventId("evt-op-success"),
             timestampMs = 1_717_000_000_000L,
-            operationName = "model.download",
+            operationName = OperationName("model.download"),
             outcome = OperationOutcomeKind.SUCCESS,
             latencyMs = 250L,
         )
 
     private fun expectedFailureOutcome(): OperationOutcome =
         OperationOutcome(
-            eventId = "evt-op-expected",
+            eventId = TelemetryEventId("evt-op-expected"),
             timestampMs = 1_717_000_000_100L,
-            operationName = "model.download",
+            operationName = OperationName("model.download"),
             outcome = OperationOutcomeKind.FAILURE,
-            failureClass = FailureClassification.EXPECTED,
             errorType = OperationErrorType.SHA256_MISMATCH,
-            errorMessage = "checksum mismatch",
             latencyMs = 900L,
             retryAttempt = 2,
             isTerminal = false,
-            correlationId = "AB3D-EFGH",
+            correlationId = CorrelationId("AB3D-EFGH"),
         )
 
     private fun exceptionalFailureOutcome(): OperationOutcome =
         OperationOutcome(
-            eventId = "evt-op-exceptional",
+            eventId = TelemetryEventId("evt-op-exceptional"),
             timestampMs = 1_717_000_000_200L,
-            operationName = "cloud.sync",
+            operationName = OperationName("cloud.sync"),
             outcome = OperationOutcomeKind.FAILURE,
-            failureClass = FailureClassification.EXCEPTIONAL,
             errorType = OperationErrorType.UNKNOWN,
-            errorMessage = "invariant broken",
             isTerminal = true,
         )
 
@@ -104,7 +106,7 @@ class OperationOutcomePersistenceTest {
     }
 
     @Test
-    fun `unknown error type and outcome codes decode to bounded fallbacks`() {
+    fun `unknown error type and outcome codes decode to bounded fail-closed fallbacks`() {
         val entity =
             TelemetryEventEntity(
                 id = "evt-op-unknown-codes",
@@ -119,7 +121,7 @@ class OperationOutcomePersistenceTest {
 
         assertEquals(OperationOutcomeKind.FAILURE, domain.outcome)
         assertEquals(OperationErrorType.UNKNOWN, domain.errorType)
-        assertEquals(FailureClassification.EXPECTED, domain.failureClass)
+        assertEquals(FailureClassification.EXCEPTIONAL, domain.effectiveFailureClass)
     }
 
     @Test
@@ -140,13 +142,11 @@ class OperationOutcomePersistenceTest {
             val entity = dao.insertedEvents.single()
             assertEquals("OPERATION_OUTCOME", entity.eventType)
             assertEquals("WARNING", entity.severity)
-            // ENC-840: correlation is captured at persist time from the
-            // provider fake's default context.
             val stamped =
                 expectedFailureOutcome().copy(
-                    sessionId = "test-session-id",
-                    installIdHash = "test-install-hash",
-                    appVersion = "test-version",
+                    sessionId = TelemetrySessionId("test-session-id"),
+                    installIdHash = TelemetryInstallIdHash("test-install-hash"),
+                    appVersion = TelemetryAppVersion("test-version"),
                 )
             assertEquals(stamped, (entity.decode() as TelemetryDecodeResult.Decoded).event)
         }
@@ -169,7 +169,7 @@ class OperationOutcomePersistenceTest {
         }
 
     @Test
-    fun `repository redacts secrets in error message before storage`() =
+    fun `repository redacts secrets in operationName and correlationId before storage`() =
         runTest {
             val dao = FakeTelemetryEventDao()
             val repository =
@@ -181,7 +181,7 @@ class OperationOutcomePersistenceTest {
                 )
             val outcome =
                 expectedFailureOutcome().copy(
-                    errorMessage = "token=glc_eyJvIjoiMTIzNDU2In0= user@example.com",
+                    operationName = OperationName("token=glc_eyJvIjoiMTIzNDU2In0= user@example.com"),
                 )
 
             EmitOperationOutcomeUseCase(repository)(outcome)

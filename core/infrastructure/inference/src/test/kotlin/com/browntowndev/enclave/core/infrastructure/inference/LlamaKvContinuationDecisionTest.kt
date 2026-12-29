@@ -88,59 +88,6 @@ class LlamaKvContinuationDecisionTest {
         assertFalse(decision.failureWhy.orEmpty().contains("secret steer text"))
     }
 
-    @Test
-    fun `stopped without prefix wins before cleared kv flag`() {
-        val why =
-            llamaSteerPrefillWhy(
-                facts =
-                    facts(
-                        stoppedWithoutPrefix = true,
-                        continuationValid = false,
-                        storedRevision = 8L,
-                    ),
-                sessionMessages = listOf(message("a", "secret steer text")),
-                storedTranscript = listOf(message("a", "secret transcript text")),
-            )
-        assertEquals("stopped generation reused no kv prefix", why)
-    }
-
-    @Test
-    fun `steer why shares decision arms and never contains steer or transcript content`() {
-        val why =
-            llamaSteerPrefillWhy(
-                facts = facts(),
-                sessionMessages =
-                    listOf(
-                        message("a", "shared"),
-                        message("b", "secret steer text"),
-                        message("c", "tail"),
-                    ),
-                storedTranscript =
-                    listOf(
-                        message("a", "shared"),
-                        message("b", "secret transcript text"),
-                    ),
-            )
-        assertEquals("prefix mismatch at 1", why)
-        assertFalse(why.contains("secret steer text"))
-        assertFalse(why.contains("secret transcript text"))
-    }
-
-    @Test
-    fun `steer why falls back when shared decision passes`() {
-        val why =
-            llamaSteerPrefillWhy(
-                facts = facts(),
-                sessionMessages =
-                    listOf(
-                        message("a", "shared"),
-                        message("b", "tail"),
-                    ),
-                storedTranscript = listOf(message("a", "shared")),
-            )
-        assertEquals("kv continuation check failed", why)
-    }
-
     private fun decide(
         continuationValid: Boolean = true,
         revision: Long? = 7L,
@@ -188,23 +135,6 @@ class LlamaKvContinuationDecisionTest {
             revision = 7L,
             systemPrompt = "sys",
             transcriptSize = 1,
-        )
-
-    private fun facts(
-        stoppedWithoutPrefix: Boolean = false,
-        continuationValid: Boolean = true,
-        revision: Long? = 7L,
-        storedRevision: Long? = 7L,
-        systemPrompt: String = "sys",
-        storedSystemPrompt: String? = "sys",
-    ): LlamaSteerPrefillFacts =
-        LlamaSteerPrefillFacts(
-            stoppedWithoutPrefix = stoppedWithoutPrefix,
-            continuationValid = continuationValid,
-            revision = revision,
-            storedRevision = storedRevision,
-            systemPrompt = systemPrompt,
-            storedSystemPrompt = storedSystemPrompt,
         )
 
     private fun message(

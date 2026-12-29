@@ -108,13 +108,20 @@ class SyncOrchestratorImpl
                 val failureMessage =
                     finishedWorkInfo?.outputData?.getString(InitialSyncWorker.KEY_PROGRESS_STATUS)
                         ?: "Unknown sync error"
+                val isCancelled = finishedWorkInfo?.state == WorkInfo.State.CANCELLED
                 val token =
-                    if (finishedWorkInfo?.state == WorkInfo.State.CANCELLED) {
+                    if (isCancelled) {
                         "initial_sync_work_cancelled"
                     } else {
                         "initial_sync_work_failed"
                     }
-                emitExpectedFailure(OPERATION_INITIAL_RESULT, OperationErrorType.UNKNOWN, token)
+                val errorType =
+                    if (isCancelled) {
+                        OperationErrorType.CANCELED_BY_POLICY
+                    } else {
+                        OperationErrorType.TRANSIENT_RETRY
+                    }
+                emitExpectedFailure(OPERATION_INITIAL_RESULT, errorType, token)
                 Result.failure(IllegalStateException(failureMessage))
             }
         }

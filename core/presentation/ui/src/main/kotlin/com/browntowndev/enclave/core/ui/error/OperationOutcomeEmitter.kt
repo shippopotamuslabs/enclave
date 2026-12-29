@@ -2,10 +2,12 @@ package com.browntowndev.enclave.core.ui.error
 
 import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.CorrelationId
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationName
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryEventId
 import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import java.util.UUID
@@ -31,19 +33,17 @@ class OperationOutcomeEmitter
         private val loggingPort: LoggingPort,
     ) {
     /**
-     * Emits one failure outcome. [failureClass] is the caller's
-     * judgement (expected for routine business outcomes); [errorType]
-     * and [errorMessage] carry the bounded failure detail.
+     * Emits one failure outcome. Failure classification is owned by
+     * [errorType] (ENC-1283); free-form error messages are not stored on
+     * [OperationOutcome].
      */
-    // ENC-1168 (LongParameterList, 9 params): each parameter is a distinct outcome/warning field of the emit contract; grouping rejected: a request holder would reintroduce the deleted indirection.
+    // ENC-1168 (LongParameterList, 7 params): each parameter is a distinct outcome/warning field of the emit contract; grouping rejected: a request holder would reintroduce the deleted indirection.
     @Suppress("LongParameterList")
     suspend fun emitFailure(
         tag: String,
         warningPrefix: String,
         operationName: String,
-        failureClass: FailureClassification,
         errorType: OperationErrorType,
-        errorMessage: String?,
         startedMs: Long? = null,
         correlationId: String? = null,
         timestampMs: Long? = null,
@@ -52,9 +52,7 @@ class OperationOutcomeEmitter
             buildOutcome(
                 kind = OperationOutcomeKind.FAILURE,
                 operationName = operationName,
-                failureClass = failureClass,
                 errorType = errorType,
-                errorMessage = errorMessage,
                 startedMs = startedMs,
                 correlationId = correlationId,
                 timestampMs = timestampMs ?: clock.currentTimeMillis(),
@@ -64,55 +62,44 @@ class OperationOutcomeEmitter
 
     /**
      * Emits one success outcome. Successes carry no failure class or
-     * error type but may carry bounded detail in [detailMessage]
-     * (e.g. a migration marker), stored in the outcome's
-     * error-message field.
+     * error type.
      */
-    // ENC-1168 (LongParameterList, 6 params): each parameter is a distinct outcome/warning field of the emit contract, including detailMessage for bounded success detail; grouping rejected: a request holder would reintroduce the deleted indirection.
-    @Suppress("LongParameterList")
     suspend fun emitSuccess(
         tag: String,
         warningPrefix: String,
         operationName: String,
         startedMs: Long? = null,
         correlationId: String? = null,
-        detailMessage: String? = null,
     ) {
         val outcome =
             buildOutcome(
                 kind = OperationOutcomeKind.SUCCESS,
                 operationName = operationName,
-                failureClass = null,
                 errorType = null,
-                errorMessage = detailMessage,
                 startedMs = startedMs,
                 correlationId = correlationId,
             )
         emit(outcome, tag, warningPrefix)
     }
 
-    // ENC-1168 (LongParameterList, 8 params): each parameter is a distinct outcome/warning field of the emit contract; grouping rejected: a request holder would reintroduce the deleted indirection.
+    // ENC-1168 (LongParameterList, 6 params): each parameter is a distinct outcome/warning field of the emit contract; grouping rejected: a request holder would reintroduce the deleted indirection.
     @Suppress("LongParameterList")
     private fun buildOutcome(
         kind: OperationOutcomeKind,
         operationName: String,
-        failureClass: FailureClassification?,
         errorType: OperationErrorType?,
-        errorMessage: String?,
         startedMs: Long?,
         correlationId: String?,
         timestampMs: Long = clock.currentTimeMillis(),
     ): OperationOutcome =
         OperationOutcome(
-            eventId = UUID.randomUUID().toString(),
+            eventId = TelemetryEventId(UUID.randomUUID().toString()),
             timestampMs = timestampMs,
-            operationName = operationName,
+            operationName = OperationName(operationName),
             outcome = kind,
-            failureClass = failureClass,
             errorType = errorType,
-            errorMessage = errorMessage,
             latencyMs = startedMs?.let { (timestampMs - it).coerceAtLeast(0L) },
-            correlationId = correlationId,
+            correlationId = correlationId?.let(::CorrelationId),
         )
 
     private suspend fun emit(

@@ -158,9 +158,8 @@ class StudioMediaActionsCoordinatorTest {
             )
             assertTrue(dispatcher.startedCalls.isEmpty())
             val outcome = telemetryPort.emittedOperationOutcomes.single()
-            assertEquals("studio.generation.detail_video", outcome.operationName)
-            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals("studio.generation.detail_video", outcome.operationName.value)
+            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.RESOURCE_NOT_FOUND, outcome.errorType)
-            assertEquals("studio_detail_video_missing_i2v_model", outcome.errorMessage)
         }
 }

@@ -4,8 +4,10 @@ import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutco
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationName
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryEventId
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import kotlinx.coroutines.CancellationException
 import java.util.UUID
@@ -52,6 +54,12 @@ internal data class WorkerFailureContext(
     }
 }
 
+/** Bundled local/Crashlytics record for terminal worker failures (ENC-1283). */
+internal data class TerminalFailureRecord(
+    val message: String,
+    val throwable: Throwable,
+)
+
 /**
  * Centralized operation-outcome emission for `:core:infrastructure:data`.
  * Worker entry point ([emitForResult]): called exactly once per `doWork()`
@@ -59,13 +67,6 @@ internal data class WorkerFailureContext(
  * Terminal (exceptional) failures additionally record through
  * [LoggingPort.recordExceptionalFailure] exactly once; expected failures
  * never record there.
- * Shared sink ([emit] + [expectedFailureOutcome]): also serves the
- * sync-layer emitter, which emits once per expected-failure branch
- * outside workers (ENC-1183).
- *
- * Emission failure must never break the caller: the telemetry emit runs
- * in `suspendRunCatching` and failures degrade to a local warning.
- * `CancellationException` always propagates, emitting nothing.
  */
 internal object WorkerOperationTelemetry {
     suspend fun emit(
@@ -73,19 +74,14 @@ internal object WorkerOperationTelemetry {
         logger: LoggingPort,
         tag: String,
         outcome: OperationOutcome,
-        terminalThrowable: Throwable? = null,
+        terminalFailure: TerminalFailureRecord? = null,
     ) {
-        if (terminalThrowable != null) {
-            // Live-device verification of otelProxy traffic (200 vs the
-            // historical all-401 pattern; Sean to confirm with automatic
-            // error tracking ON + signed-in + entitled) is a manual device
-            // step tracked on ENC-834 — code-side emission is proven by
-            // worker tests only.
+        if (terminalFailure != null) {
             try {
                 logger.recordExceptionalFailure(
                     tag,
-                    outcome.errorMessage ?: outcome.operationName,
-                    terminalThrowable,
+                    terminalFailure.message,
+                    terminalFailure.throwable,
                 )
             } catch (e: CancellationException) {
                 throw e
@@ -100,12 +96,6 @@ internal object WorkerOperationTelemetry {
         }
     }
 
-    /**
-     * Fallback logging for emission failures: must never throw for
-     * non-cancellation reasons, or emission itself would break the
-     * worker whose result it merely annotates. Cancellation still
-     * propagates.
-     */
     private fun warnSafely(
         logger: LoggingPort,
         tag: String,
@@ -120,22 +110,6 @@ internal object WorkerOperationTelemetry {
         }
     }
 
-    /**
-     * Builds the single [OperationOutcome] for one `doWork()` invocation
-     * from its [resultKind] plus the [pendingFailure] recorded at the
-     * failure site, then emits it via [emit]:
-     * - [WorkerResultKind.SUCCESS] with no recorded failure → SUCCESS.
-     * - [WorkerResultKind.SUCCESS] with a recorded failure → EXPECTED failure
-     *   (the schedule must continue, but the operation did not succeed;
-     *   the WorkManager result is unchanged).
-     * - [WorkerResultKind.RETRY] → EXPECTED failure, never an exceptional record.
-     * - [WorkerResultKind.FAILURE] → EXCEPTIONAL terminal failure, recorded exactly
-     *   once with the real cause where available, else a synthesized
-     *   bounded `IllegalStateException`.
-     *
-     * `CancellationException` never reaches here: it propagates out of the
-     * worker body and emits nothing (WorkManager cancellation).
-     */
     // ENC-943 (LongParameterList, 11 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
     @Suppress("LongParameterList")
     suspend fun emitForResult(
@@ -157,46 +131,39 @@ internal object WorkerOperationTelemetry {
                 WorkerResultKind.SUCCESS ->
                     if (pendingFailure == null) {
                         OperationOutcome(
-                            eventId = UUID.randomUUID().toString(),
+                            eventId = TelemetryEventId(UUID.randomUUID().toString()),
                             timestampMs = nowMs,
-                            operationName = operationName,
+                            operationName = OperationName(operationName),
                             outcome = OperationOutcomeKind.SUCCESS,
                             latencyMs = latencyMs,
                             retryAttempt = retryAttempt,
                         )
                     } else {
-                        // Success-mapped run with a recorded operation failure:
-                        // emit the expected failure, keep the WorkManager result.
                         expectedFailureOutcome(operationName, nowMs, latencyMs, retryAttempt, pendingFailure)
                     }
-                WorkerResultKind.RETRY -> {
-                    val failure =
-                        pendingFailure
-                            ?: WorkerFailureContext(OperationErrorType.UNKNOWN, retryFallbackMessage)
-                    expectedFailureOutcome(operationName, nowMs, latencyMs, retryAttempt, failure)
-                }
+                WorkerResultKind.RETRY ->
+                    retryFailureOutcome(
+                        operationName = operationName,
+                        nowMs = nowMs,
+                        latencyMs = latencyMs,
+                        retryAttempt = retryAttempt,
+                        pendingFailure = pendingFailure,
+                        retryFallbackMessage = retryFallbackMessage,
+                    )
                 WorkerResultKind.FAILURE -> {
                     val failure =
                         pendingFailure
                             ?: WorkerFailureContext(OperationErrorType.UNKNOWN, failureFallbackMessage)
-                    OperationOutcome(
-                        eventId = UUID.randomUUID().toString(),
-                        timestampMs = nowMs,
-                        operationName = operationName,
-                        outcome = OperationOutcomeKind.FAILURE,
-                        failureClass = FailureClassification.EXCEPTIONAL,
-                        errorType = failure.errorType,
-                        errorMessage = failure.boundedMessage,
-                        latencyMs = latencyMs,
-                        retryAttempt = retryAttempt,
-                        isTerminal = true,
-                    )
+                    exceptionalFailureOutcome(operationName, nowMs, latencyMs, retryAttempt, failure)
                 }
             }
-        val terminalThrowable =
+        val terminalFailure =
             if (resultKind == WorkerResultKind.FAILURE) {
-                pendingFailure?.throwable
-                    ?: IllegalStateException(pendingFailure?.boundedMessage ?: failureFallbackMessage)
+                val message = pendingFailure?.boundedMessage ?: failureFallbackMessage
+                TerminalFailureRecord(
+                    message = message,
+                    throwable = pendingFailure?.throwable ?: IllegalStateException(message),
+                )
             } else {
                 null
             }
@@ -205,7 +172,60 @@ internal object WorkerOperationTelemetry {
             logger = logger,
             tag = tag,
             outcome = outcome,
-            terminalThrowable = terminalThrowable,
+            terminalFailure = terminalFailure,
+        )
+    }
+
+    // ENC-1283 (LongParameterList, 6 params): keeps retry fallback normalization separate from emitForResult.
+    @Suppress("LongParameterList")
+    private fun retryFailureOutcome(
+        operationName: String,
+        nowMs: Long,
+        latencyMs: Long,
+        retryAttempt: Int,
+        pendingFailure: WorkerFailureContext?,
+        retryFallbackMessage: String,
+    ): OperationOutcome {
+        val failure =
+            pendingFailure
+                ?: WorkerFailureContext(OperationErrorType.TRANSIENT_RETRY, retryFallbackMessage)
+        val expectedErrorType =
+            if (failure.errorType.failureClass == FailureClassification.EXPECTED) {
+                failure.errorType
+            } else {
+                OperationErrorType.TRANSIENT_RETRY
+            }
+        return expectedFailureOutcome(
+            operationName,
+            nowMs,
+            latencyMs,
+            retryAttempt,
+            failure.copy(errorType = expectedErrorType),
+        )
+    }
+
+    private fun exceptionalFailureOutcome(
+        operationName: String,
+        nowMs: Long,
+        latencyMs: Long,
+        retryAttempt: Int,
+        failure: WorkerFailureContext,
+    ): OperationOutcome {
+        val exceptionalErrorType =
+            if (failure.errorType.failureClass == FailureClassification.EXCEPTIONAL) {
+                failure.errorType
+            } else {
+                OperationErrorType.UNEXPECTED_FAILURE
+            }
+        return OperationOutcome(
+            eventId = TelemetryEventId(UUID.randomUUID().toString()),
+            timestampMs = nowMs,
+            operationName = OperationName(operationName),
+            outcome = OperationOutcomeKind.FAILURE,
+            errorType = exceptionalErrorType,
+            latencyMs = latencyMs,
+            retryAttempt = retryAttempt,
+            isTerminal = true,
         )
     }
 
@@ -215,17 +235,19 @@ internal object WorkerOperationTelemetry {
         latencyMs: Long? = null,
         retryAttempt: Int? = null,
         failure: WorkerFailureContext,
-    ): OperationOutcome =
-        OperationOutcome(
-            eventId = UUID.randomUUID().toString(),
+    ): OperationOutcome {
+        require(failure.errorType.failureClass == FailureClassification.EXPECTED) {
+            "expectedFailureOutcome requires an EXPECTED errorType, got ${failure.errorType}"
+        }
+        return OperationOutcome(
+            eventId = TelemetryEventId(UUID.randomUUID().toString()),
             timestampMs = nowMs,
-            operationName = operationName,
+            operationName = OperationName(operationName),
             outcome = OperationOutcomeKind.FAILURE,
-            failureClass = FailureClassification.EXPECTED,
             errorType = failure.errorType,
-            errorMessage = failure.boundedMessage,
             latencyMs = latencyMs,
             retryAttempt = retryAttempt,
             isTerminal = false,
         )
+    }
 }

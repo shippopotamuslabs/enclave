@@ -62,17 +62,16 @@ class ViewModelErrorHandlerImplTest {
                 val message = awaitItem()
                 applicationScope.advanceUntilIdle()
 
-                assertEquals("Failed to delete chat (Ref: ${telemetryPort.emittedOperationOutcomes.single().correlationId})", message)
+                assertEquals("Failed to delete chat (Ref: ${telemetryPort.emittedOperationOutcomes.single().correlationId?.value})", message)
                 expectNoEvents()
             }
 
             val outcome = telemetryPort.emittedOperationOutcomes.single()
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
-            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
-            assertEquals(OperationErrorType.UNKNOWN, outcome.errorType)
-            assertEquals("chat.history.delete", outcome.operationName)
-            assertEquals("Failed to delete chat", outcome.errorMessage)
-            assertTrue(isCorrelationId(outcome.correlationId), "correlation id: ${outcome.correlationId}")
+            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
+            assertEquals(OperationErrorType.VALIDATION_FAILED, outcome.errorType)
+            assertEquals("chat.history.delete", outcome.operationName.value)
+            assertTrue(isCorrelationId(outcome.correlationId?.value), "correlation id: ${outcome.correlationId}")
             assertEquals(
                 listOf(FakeLoggingPort.WarningCall("chat.history.delete", "Failed to delete chat", cause)),
                 loggingPort.warningWithThrowableCalls,
@@ -96,7 +95,7 @@ class ViewModelErrorHandlerImplTest {
                 val message = awaitItem()
                 applicationScope.advanceUntilIdle()
 
-                assertEquals("An unexpected error occurred (Ref: ${telemetryPort.emittedOperationOutcomes.single().correlationId})", message)
+                assertEquals("An unexpected error occurred (Ref: ${telemetryPort.emittedOperationOutcomes.single().correlationId?.value})", message)
             }
         }
 
@@ -118,7 +117,7 @@ class ViewModelErrorHandlerImplTest {
                 val message = awaitItem()
                 applicationScope.advanceUntilIdle()
 
-                assertEquals("An unexpected error occurred (Ref: ${telemetryPort.emittedOperationOutcomes.single().correlationId})", message)
+                assertEquals("An unexpected error occurred (Ref: ${telemetryPort.emittedOperationOutcomes.single().correlationId?.value})", message)
                 expectNoEvents()
             }
 
@@ -129,16 +128,15 @@ class ViewModelErrorHandlerImplTest {
                         "app.initialize",
                         "Critical failure during app initialization",
                         cause,
-                        correlationId = outcome.correlationId,
+                        correlationId = outcome.correlationId?.value,
                     ),
                 ),
                 loggingPort.exceptionalCalls,
             )
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
-            assertEquals(FailureClassification.EXCEPTIONAL, outcome.failureClass)
-            assertEquals(OperationErrorType.UNKNOWN, outcome.errorType)
-            assertEquals("Critical failure during app initialization", outcome.errorMessage)
-            assertTrue(isCorrelationId(outcome.correlationId), "correlation id: ${outcome.correlationId}")
+            assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
+            assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
+            assertTrue(isCorrelationId(outcome.correlationId?.value), "correlation id: ${outcome.correlationId}")
             telemetryPort.assertNoEventsExceptOperationOutcomes()
         }
 
@@ -270,13 +268,13 @@ class ViewModelErrorHandlerImplTest {
                         "chat.message.send",
                         "Failed to send message",
                         throwable,
-                        correlationId = telemetryPort.emittedOperationOutcomes.single().correlationId,
+                        correlationId = telemetryPort.emittedOperationOutcomes.single().correlationId?.value,
                     ),
                 ),
                 loggingPort.exceptionalCalls,
             )
             val outcome = telemetryPort.emittedOperationOutcomes.single()
-            assertEquals(FailureClassification.EXCEPTIONAL, outcome.failureClass)
+            assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
         }
 
     @Test
@@ -349,10 +347,9 @@ class ViewModelErrorHandlerImplTest {
             }
 
             val outcome = telemetryPort.emittedOperationOutcomes.single()
-            assertEquals("settings.general.theme.update", outcome.operationName)
-            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals("settings.general.theme.update", outcome.operationName.value)
+            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.VALIDATION_FAILED, outcome.errorType)
-            assertEquals("Failed to update theme", outcome.errorMessage)
         }
 
     @Test
@@ -376,9 +373,8 @@ class ViewModelErrorHandlerImplTest {
             }
 
             val outcome = telemetryPort.emittedOperationOutcomes.single()
-            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.NETWORK_TIMEOUT, outcome.errorType)
-            assertEquals("Failed to test API provider connection", outcome.errorMessage)
         }
 
     private fun isCorrelationId(value: String?): Boolean {

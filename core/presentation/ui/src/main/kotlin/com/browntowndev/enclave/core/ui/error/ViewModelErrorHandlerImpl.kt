@@ -65,7 +65,7 @@ class ViewModelErrorHandlerImpl
                     }
                 }
             }
-            emitOutcome(request, devMessage, correlationId)
+            emitOutcome(request, correlationId)
 
             // 2. Debounce and emit user-facing message. Recording above is
             // never debounced; only the UI event is. Exceptional failures
@@ -95,19 +95,31 @@ class ViewModelErrorHandlerImpl
 
         private fun emitOutcome(
             request: ViewModelErrorRequest,
-            devMessage: String?,
             correlationId: String,
         ) {
             val handledAtMs = clock.currentTimeMillis()
+            val resolvedErrorType =
+                when (request.classification) {
+                    FailureClassification.EXCEPTIONAL ->
+                        if (request.errorType?.failureClass == FailureClassification.EXCEPTIONAL) {
+                            request.errorType
+                        } else {
+                            OperationErrorType.UNEXPECTED_FAILURE
+                        }
+                    FailureClassification.EXPECTED ->
+                        if (request.errorType?.failureClass == FailureClassification.EXPECTED) {
+                            request.errorType
+                        } else {
+                            OperationErrorType.VALIDATION_FAILED
+                        }
+                }
             try {
                 applicationScope.launch {
                     operationOutcomeEmitter.emitFailure(
                         tag = TAG,
                         warningPrefix = "Failed to emit operation outcome telemetry",
                         operationName = request.operationName,
-                        failureClass = request.classification,
-                        errorType = request.errorType ?: OperationErrorType.UNKNOWN,
-                        errorMessage = devMessage,
+                        errorType = resolvedErrorType,
                         correlationId = correlationId,
                         timestampMs = handledAtMs,
                     )

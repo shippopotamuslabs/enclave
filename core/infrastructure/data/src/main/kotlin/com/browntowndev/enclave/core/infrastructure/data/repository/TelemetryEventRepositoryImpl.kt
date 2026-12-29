@@ -13,6 +13,9 @@ import com.browntowndev.enclave.core.logging.LocalLoggingPort
 import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryAppVersion
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryInstallIdHash
+import com.browntowndev.enclave.domain.model.telemetry.TelemetrySessionId
 import com.browntowndev.enclave.domain.model.telemetry.ToolOutcome
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
@@ -54,9 +57,9 @@ class TelemetryEventRepositoryImpl
             val stamped =
                 if (correlation != null) {
                     outcome.copy(
-                        sessionId = correlation.sessionId,
-                        installIdHash = correlation.installIdHash,
-                        appVersion = correlation.appVersion,
+                        sessionId = TelemetrySessionId(correlation.sessionId),
+                        installIdHash = TelemetryInstallIdHash(correlation.installIdHash),
+                        appVersion = TelemetryAppVersion(correlation.appVersion),
                     )
                 } else {
                     outcome

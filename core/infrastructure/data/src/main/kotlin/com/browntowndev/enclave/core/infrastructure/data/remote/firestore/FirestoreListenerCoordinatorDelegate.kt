@@ -1,6 +1,8 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 
 import com.browntowndev.enclave.core.infrastructure.data.sync.syncOperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
@@ -216,10 +218,17 @@ internal class FirestoreListenerCoordinatorDelegate(
         )
         val collection = FirestoreSyncCollectionOrder.boundedCollectionPath(event.collectionPath)
         // Listener-layer EXPECTED outcome (ENC-1183): bounded error type and token only.
+        val rawErrorType = failure.syncOperationErrorType()
+        val expectedErrorType =
+            if (rawErrorType.failureClass == FailureClassification.EXPECTED) {
+                rawErrorType
+            } else {
+                OperationErrorType.TRANSIENT_RETRY
+            }
         ctx.emitter.emitExpectedFailure(
             tag = FirestoreSyncContext.TAG,
             operationName = OPERATION_SYNC_LISTENER,
-            errorType = failure.syncOperationErrorType(),
+            errorType = expectedErrorType,
             boundedMessage = "sync_events_apply_failed;collection=$collection",
         )
         return ContiguousWalkStep.Stop
