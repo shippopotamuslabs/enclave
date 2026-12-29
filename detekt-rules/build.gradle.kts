@@ -84,6 +84,8 @@ tasks.register<Test>("architectureTest") {
                 "llama-android/src/main/java/**/*.kt",
                 "desktop/**/*.kt",
                 "macrobenchmark/src/main/**/*.kt",
+                "core/domain/build.gradle.kts",
+                "core/infrastructure/data/build.gradle.kts",
             )
         },
     )

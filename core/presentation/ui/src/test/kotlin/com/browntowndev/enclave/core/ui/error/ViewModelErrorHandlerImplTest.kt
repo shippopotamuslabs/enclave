@@ -68,8 +68,8 @@ class ViewModelErrorHandlerImplTest {
 
             val outcome = telemetryPort.emittedOperationOutcomes.single()
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
-            assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
-            assertEquals(OperationErrorType.UNKNOWN, outcome.errorType)
+            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
+            assertEquals(OperationErrorType.VALIDATION_FAILED, outcome.errorType)
             assertEquals("chat.history.delete", outcome.operationName.value)
             assertTrue(isCorrelationId(outcome.correlationId?.value), "correlation id: ${outcome.correlationId}")
             assertEquals(
@@ -135,7 +135,7 @@ class ViewModelErrorHandlerImplTest {
             )
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
             assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
-            assertEquals(OperationErrorType.UNKNOWN, outcome.errorType)
+            assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
             assertTrue(isCorrelationId(outcome.correlationId?.value), "correlation id: ${outcome.correlationId}")
             telemetryPort.assertNoEventsExceptOperationOutcomes()
         }

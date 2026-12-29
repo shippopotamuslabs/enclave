@@ -17,7 +17,7 @@ import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import java.math.BigDecimal
 import java.util.UUID
 
-// ENC-943 (LongParameterList, 13 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+// ENC-943 (LongParameterList, 12 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
 internal suspend fun TelemetryEventPort?.emitInferenceExecutionOutcome(
     startedAtMs: Long,
@@ -29,12 +29,8 @@ internal suspend fun TelemetryEventPort?.emitInferenceExecutionOutcome(
     inputTokens: Int? = null,
     cacheReadInputTokens: Int? = null,
     baseUrl: String? = null,
-    // ENC-312: severity is a property of the classified outcome value, set at
-    // the emit source. Expected provider failures are WARNING; only an
-    // unclassified/unexpected failure (generic catch at the call site) is ERROR.
-    severity: TelemetrySeverity = if (success) TelemetrySeverity.INFO else TelemetrySeverity.WARNING,
     // ENC-843: bounded error taxonomy from the caller's typed failure signal;
-    // null leaves the emitter default (unknown).
+    // null fails closed to EXCEPTIONAL / ERROR via InferenceOutcome derivation.
     errorType: OperationErrorType? = null,
     // ENC-315: emit failures are surfaced once at this boundary via the caller's
     // logging port instead of being swallowed (canon section 10/E4).
@@ -66,7 +62,6 @@ internal suspend fun TelemetryEventPort?.emitInferenceExecutionOutcome(
                 tokenCount = tokenCount,
                 costUsd = costUsd,
                 success = success,
-                severity = severity,
                 errorType = errorType,
             ),
         )

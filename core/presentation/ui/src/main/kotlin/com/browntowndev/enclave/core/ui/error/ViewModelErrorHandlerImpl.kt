@@ -98,13 +98,28 @@ class ViewModelErrorHandlerImpl
             correlationId: String,
         ) {
             val handledAtMs = clock.currentTimeMillis()
+            val resolvedErrorType =
+                when (request.classification) {
+                    FailureClassification.EXCEPTIONAL ->
+                        if (request.errorType?.failureClass == FailureClassification.EXCEPTIONAL) {
+                            request.errorType
+                        } else {
+                            OperationErrorType.UNEXPECTED_FAILURE
+                        }
+                    FailureClassification.EXPECTED ->
+                        if (request.errorType?.failureClass == FailureClassification.EXPECTED) {
+                            request.errorType
+                        } else {
+                            OperationErrorType.VALIDATION_FAILED
+                        }
+                }
             try {
                 applicationScope.launch {
                     operationOutcomeEmitter.emitFailure(
                         tag = TAG,
                         warningPrefix = "Failed to emit operation outcome telemetry",
                         operationName = request.operationName,
-                        errorType = request.errorType ?: OperationErrorType.UNKNOWN,
+                        errorType = resolvedErrorType,
                         correlationId = correlationId,
                         timestampMs = handledAtMs,
                     )

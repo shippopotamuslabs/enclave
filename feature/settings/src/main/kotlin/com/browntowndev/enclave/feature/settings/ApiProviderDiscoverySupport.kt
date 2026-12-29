@@ -14,6 +14,7 @@ import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.core.ui.error.discoveryFailureErrorType
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
+import java.util.Locale
 
 /**
  * Reusable credential wins over the draft's own alias; blank aliases never
@@ -30,6 +31,9 @@ internal fun saveSourceCredentialAlias(
     selectedReusableAlias: String?,
     currentApiKey: String,
 ): String? = if (currentApiKey.isBlank()) selectedReusableAlias else null
+
+/** Bounded telemetry segment for a provider: the lowercased enum name. */
+internal fun ApiProvider.telemetryCode(): String = name.lowercase(Locale.ROOT)
 
 /** Bounded model-discovery failure detail (ENC-1171): `model_discovery_failed;provider=<code>`. */
 internal fun modelDiscoveryFailedErrorMessage(provider: ApiProvider): String =

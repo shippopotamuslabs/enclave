@@ -39,7 +39,6 @@ class TelemetryOutcomeCodecTest {
             tokenCount = 42,
             costUsd = BigDecimal("0.01"),
             success = false,
-            severity = TelemetrySeverity.WARNING,
             errorType = OperationErrorType.RATE_LIMITED,
         )
 
@@ -50,7 +49,6 @@ class TelemetryOutcomeCodecTest {
             toolName = TelemetryToolName("web_search"),
             latencyMs = 55L,
             success = false,
-            severity = TelemetrySeverity.WARNING,
             provider = TelemetryProviderName("Tavily"),
             modelId = TelemetryModelId("m1"),
             errorType = OperationErrorType.NETWORK_OFFLINE,

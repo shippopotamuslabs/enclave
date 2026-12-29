@@ -1,6 +1,9 @@
 package com.browntowndev.enclave.architecture
 
 import com.lemonappdev.konsist.api.KoModifier
+import com.lemonappdev.konsist.api.declaration.KoClassDeclaration
+import com.lemonappdev.konsist.api.declaration.KoInterfaceDeclaration
+import com.lemonappdev.konsist.api.declaration.KoObjectDeclaration
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -18,29 +21,77 @@ class TelemetryConsolidationKonsistTest {
         val domainScope = ArchitectureTestSupport.loadScope("core/domain/src/main/kotlin")
         val allClasses = domainScope.classes(includeNested = true, includeLocal = false)
         val allObjects = domainScope.objects(includeNested = true)
+        val allInterfaces = domainScope.interfaces(includeNested = true)
 
         val allTypes: Map<String, TelemetryConsolidationDetector.TypeDecl> =
-            (allClasses + allObjects).associate { decl ->
-                val fqName = decl.fullyQualifiedName ?: decl.name
-                val isValue = decl.hasModifier(KoModifier.VALUE)
-                val isEnum = decl.hasModifier(KoModifier.ENUM)
-                val properties =
-                    if (decl is com.lemonappdev.konsist.api.declaration.KoClassDeclaration) {
-                        val ctorProps =
-                            decl.primaryConstructor?.parameters?.map { param ->
-                                TelemetryConsolidationDetector.PropertyDecl(param.name, param.type.text)
-                            }.orEmpty()
-                        val bodyProps =
-                            decl.properties(includeNested = false).mapNotNull { prop ->
-                                val typeText = prop.type?.text ?: return@mapNotNull null
-                                TelemetryConsolidationDetector.PropertyDecl(prop.name, typeText)
-                            }
-                        (ctorProps + bodyProps).distinctBy { it.name }
-                    } else {
-                        emptyList()
-                    }
-                val superTypes = decl.parents().map { it.text }
-                fqName to TelemetryConsolidationDetector.TypeDecl(fqName, isValue, isEnum, properties, superTypes)
+            buildMap {
+                allClasses.forEach { decl: KoClassDeclaration ->
+                    val fqName = decl.fullyQualifiedName ?: decl.name
+                    val kind =
+                        when {
+                            decl.hasModifier(KoModifier.VALUE) -> TelemetryConsolidationDetector.TypeKind.VALUE_CLASS
+                            decl.hasModifier(KoModifier.ENUM) -> TelemetryConsolidationDetector.TypeKind.ENUM_CLASS
+                            else -> TelemetryConsolidationDetector.TypeKind.CLASS
+                        }
+                    val ctorProps =
+                        decl.primaryConstructor?.parameters?.map { param ->
+                            TelemetryConsolidationDetector.PropertyDecl(param.name, param.type.text)
+                        }.orEmpty()
+                    val bodyProps =
+                        decl.properties(includeNested = false).map { prop ->
+                            TelemetryConsolidationDetector.PropertyDecl(prop.name, prop.type?.text)
+                        }
+                    val fileImports = ArchitectureTestSupport.cachedFileImports(decl.containingFile).localNameToFqName
+                    put(
+                        fqName,
+                        TelemetryConsolidationDetector.TypeDecl(
+                            fqName = fqName,
+                            kind = kind,
+                            properties = (ctorProps + bodyProps).distinctBy { it.name },
+                            superTypes = decl.parents().map { it.text },
+                            packageName = decl.containingFile.packagee?.name.orEmpty(),
+                            imports = fileImports,
+                        ),
+                    )
+                }
+                allObjects.forEach { decl: KoObjectDeclaration ->
+                    val fqName = decl.fullyQualifiedName ?: decl.name
+                    val props =
+                        decl.properties(includeNested = false).map { prop ->
+                            TelemetryConsolidationDetector.PropertyDecl(prop.name, prop.type?.text)
+                        }
+                    val fileImports = ArchitectureTestSupport.cachedFileImports(decl.containingFile).localNameToFqName
+                    put(
+                        fqName,
+                        TelemetryConsolidationDetector.TypeDecl(
+                            fqName = fqName,
+                            kind = TelemetryConsolidationDetector.TypeKind.OBJECT,
+                            properties = props,
+                            superTypes = decl.parents().map { it.text },
+                            packageName = decl.containingFile.packagee?.name.orEmpty(),
+                            imports = fileImports,
+                        ),
+                    )
+                }
+                allInterfaces.forEach { decl: KoInterfaceDeclaration ->
+                    val fqName = decl.fullyQualifiedName ?: decl.name
+                    val props =
+                        decl.properties(includeNested = false).map { prop ->
+                            TelemetryConsolidationDetector.PropertyDecl(prop.name, prop.type?.text)
+                        }
+                    val fileImports = ArchitectureTestSupport.cachedFileImports(decl.containingFile).localNameToFqName
+                    put(
+                        fqName,
+                        TelemetryConsolidationDetector.TypeDecl(
+                            fqName = fqName,
+                            kind = TelemetryConsolidationDetector.TypeKind.INTERFACE,
+                            properties = props,
+                            superTypes = decl.parents().map { it.text },
+                            packageName = decl.containingFile.packagee?.name.orEmpty(),
+                            imports = fileImports,
+                        ),
+                    )
+                }
             }
 
         val aliases: Map<String, TelemetryConsolidationDetector.AliasDecl> =
@@ -48,17 +99,16 @@ class TelemetryConsolidationKonsistTest {
                 val pkg = alias.containingFile.packagee?.name.orEmpty()
                 val fqName = alias.fullyQualifiedName ?: if (pkg.isEmpty()) alias.name else "$pkg.${alias.name}"
                 val target = ArchitectureTestSupport.extractTypeAliasTargetText(alias.text).orEmpty()
-                fqName to TelemetryConsolidationDetector.AliasDecl(fqName, target)
+                val fileImports = ArchitectureTestSupport.cachedFileImports(alias.containingFile).localNameToFqName
+                fqName to TelemetryConsolidationDetector.AliasDecl(fqName, target, pkg, fileImports)
             }
 
-        val rootNames = setOf("TelemetryEvent", "SpanAttribute")
-        val rootSubtypes =
-            allTypes.values.filter { decl ->
-                decl.superTypes.any { parent ->
-                    val head = parent.substringBefore('<').substringBefore('(').trim().substringAfterLast('.')
-                    head in rootNames
-                }
-            }
+        val rootFqNames =
+            setOf(
+                "com.browntowndev.enclave.domain.model.telemetry.TelemetryEvent",
+                "com.browntowndev.enclave.domain.model.telemetry.SpanAttribute",
+            )
+        val rootSubtypes = TelemetryConsolidationDetector.findTransitiveSubtypes(rootFqNames, allTypes)
         assertTrue(
             rootSubtypes.size >= 13,
             "Expected >= 13 TelemetryEvent/SpanAttribute subtypes, found: ${rootSubtypes.map { it.fqName }}",
@@ -126,73 +176,140 @@ class TelemetryConsolidationKonsistTest {
     // ---- Synthetic negative tests proving every loophole is caught ----
 
     @Test
-    fun `synthetic schema detector rejects raw String, nested String, List of String, Map of String, Any, Throwable, and alias`() {
+    fun `synthetic schema detector rejects every loophole including indirect subtypes, variance, interfaces, bad value classes, and generic aliases`() {
         val nestedBad =
             TelemetryConsolidationDetector.TypeDecl(
                 fqName = "com.test.NestedBad",
-                isValueClass = false,
                 properties = listOf(TelemetryConsolidationDetector.PropertyDecl("detail", "String")),
             )
         val approvedId =
             TelemetryConsolidationDetector.TypeDecl(
                 fqName = "com.test.EventId",
-                isValueClass = true,
+                kind = TelemetryConsolidationDetector.TypeKind.VALUE_CLASS,
                 properties = listOf(TelemetryConsolidationDetector.PropertyDecl("value", "String")),
+            )
+        val badValueAny =
+            TelemetryConsolidationDetector.TypeDecl(
+                fqName = "com.test.BadValueAny",
+                kind = TelemetryConsolidationDetector.TypeKind.VALUE_CLASS,
+                properties = listOf(TelemetryConsolidationDetector.PropertyDecl("value", "Any")),
+            )
+        val badValueThrowable =
+            TelemetryConsolidationDetector.TypeDecl(
+                fqName = "com.test.BadValueThrowable",
+                kind = TelemetryConsolidationDetector.TypeKind.VALUE_CLASS,
+                properties = listOf(TelemetryConsolidationDetector.PropertyDecl("value", "Throwable")),
+            )
+        val payloadInterface =
+            TelemetryConsolidationDetector.TypeDecl(
+                fqName = "com.test.PayloadContract",
+                kind = TelemetryConsolidationDetector.TypeKind.INTERFACE,
+                properties = emptyList(),
+            )
+        val badInterfaceImpl =
+            TelemetryConsolidationDetector.TypeDecl(
+                fqName = "com.test.BadPayloadImpl",
+                properties = listOf(TelemetryConsolidationDetector.PropertyDecl("raw", "String")),
+                superTypes = listOf("com.test.PayloadContract"),
+            )
+        val intermediateEvent =
+            TelemetryConsolidationDetector.TypeDecl(
+                fqName = "com.test.FeatureEvent",
+                kind = TelemetryConsolidationDetector.TypeKind.INTERFACE,
+                superTypes = listOf("com.test.TelemetryEvent"),
+            )
+        val indirectEvent =
+            TelemetryConsolidationDetector.TypeDecl(
+                fqName = "com.test.IndirectBadEvent",
+                properties = listOf(TelemetryConsolidationDetector.PropertyDecl("leaked", "String")),
+                superTypes = listOf("com.test.FeatureEvent"),
             )
         val customException =
             TelemetryConsolidationDetector.TypeDecl(
                 fqName = "com.test.CustomBoom",
-                isValueClass = false,
-                properties = emptyList(),
                 superTypes = listOf("RuntimeException"),
+            )
+        val genericBox =
+            TelemetryConsolidationDetector.TypeDecl(
+                fqName = "com.test.Box",
+                properties = listOf(TelemetryConsolidationDetector.PropertyDecl("item", "Int")),
             )
         val aliases =
             mapOf(
                 "com.test.WireText" to TelemetryConsolidationDetector.AliasDecl("com.test.WireText", "String"),
+                "com.test.BoxAlias" to TelemetryConsolidationDetector.AliasDecl("com.test.BoxAlias", "com.test.Box<T>"),
             )
         val badEvent =
             TelemetryConsolidationDetector.TypeDecl(
                 fqName = "com.test.BadEvent",
-                isValueClass = false,
+                superTypes = listOf("com.test.TelemetryEvent"),
                 properties =
                     listOf(
                         TelemetryConsolidationDetector.PropertyDecl("direct", "String"),
-                        TelemetryConsolidationDetector.PropertyDecl("nested", "NestedBad"),
+                        TelemetryConsolidationDetector.PropertyDecl("nested", "com.test.NestedBad"),
                         TelemetryConsolidationDetector.PropertyDecl("list", "List<String>"),
+                        TelemetryConsolidationDetector.PropertyDecl("listOut", "List<out String>"),
+                        TelemetryConsolidationDetector.PropertyDecl("listStar", "List<*>"),
                         TelemetryConsolidationDetector.PropertyDecl("map", "Map<String, Int>"),
                         TelemetryConsolidationDetector.PropertyDecl("anyVal", "Any?"),
                         TelemetryConsolidationDetector.PropertyDecl("boom", "Throwable"),
-                        TelemetryConsolidationDetector.PropertyDecl("subBoom", "CustomBoom"),
-                        TelemetryConsolidationDetector.PropertyDecl("aliased", "WireText"),
-                        TelemetryConsolidationDetector.PropertyDecl("okId", "EventId"),
+                        TelemetryConsolidationDetector.PropertyDecl("subBoom", "com.test.CustomBoom"),
+                        TelemetryConsolidationDetector.PropertyDecl("aliased", "com.test.WireText"),
+                        TelemetryConsolidationDetector.PropertyDecl("genericAliased", "com.test.BoxAlias<String>"),
+                        TelemetryConsolidationDetector.PropertyDecl("builder", "StringBuilder"),
+                        TelemetryConsolidationDetector.PropertyDecl("iface", "com.test.PayloadContract"),
+                        TelemetryConsolidationDetector.PropertyDecl("badValAny", "com.test.BadValueAny"),
+                        TelemetryConsolidationDetector.PropertyDecl("badValThr", "com.test.BadValueThrowable"),
+                        TelemetryConsolidationDetector.PropertyDecl("inferred", null),
+                        TelemetryConsolidationDetector.PropertyDecl("okId", "com.test.EventId"),
                     ),
             )
         val allTypes =
-            mapOf(
-                nestedBad.fqName to nestedBad,
-                approvedId.fqName to approvedId,
-                customException.fqName to customException,
-                badEvent.fqName to badEvent,
-            )
+            listOf(
+                nestedBad,
+                approvedId,
+                badValueAny,
+                badValueThrowable,
+                payloadInterface,
+                badInterfaceImpl,
+                intermediateEvent,
+                indirectEvent,
+                customException,
+                genericBox,
+                badEvent,
+            ).associateBy { it.fqName }
 
-        val violations = TelemetryConsolidationDetector.findForbiddenSchemaProperties(listOf(badEvent), allTypes, aliases)
-        val paths = violations.map { it.propertyPath }.toSet()
+        val subtypes = TelemetryConsolidationDetector.findTransitiveSubtypes(setOf("com.test.TelemetryEvent"), allTypes)
+        assertTrue(subtypes.any { it.fqName == "com.test.IndirectBadEvent" }, "Expected indirect subtype discovered")
 
-        assertTrue("direct" in paths, "Expected direct String flagged, got: $violations")
-        assertTrue("nested.detail" in paths, "Expected nested String flagged, got: $violations")
-        assertTrue("list[0]" in paths, "Expected List<String> flagged, got: $violations")
-        assertTrue("map[0]" in paths, "Expected Map<String, Int> flagged, got: $violations")
-        assertTrue("anyVal" in paths, "Expected Any? flagged, got: $violations")
-        assertTrue("boom" in paths, "Expected Throwable flagged, got: $violations")
-        assertTrue("subBoom" in paths, "Expected Throwable subclass flagged, got: $violations")
-        assertTrue(paths.any { it.startsWith("aliased") }, "Expected typealias String flagged, got: $violations")
-        assertTrue("okId" !in paths, "Expected @JvmInline value class EventId allowed, got: $violations")
+        val violations = TelemetryConsolidationDetector.findForbiddenSchemaProperties(subtypes, allTypes, aliases)
+        val paths = violations.map { "${it.ownerType}#${it.propertyPath}" }.toSet()
+
+        assertTrue("com.test.BadEvent#direct" in paths, "$violations")
+        assertTrue("com.test.BadEvent#nested.detail" in paths, "$violations")
+        assertTrue("com.test.BadEvent#list[0]" in paths, "$violations")
+        assertTrue("com.test.BadEvent#listOut[0]" in paths, "$violations")
+        assertTrue("com.test.BadEvent#listStar[0]" in paths, "$violations")
+        assertTrue("com.test.BadEvent#map[0]" in paths, "$violations")
+        assertTrue("com.test.BadEvent#anyVal" in paths, "$violations")
+        assertTrue("com.test.BadEvent#boom" in paths, "$violations")
+        assertTrue("com.test.BadEvent#subBoom" in paths, "$violations")
+        assertTrue(paths.any { it.startsWith("com.test.BadEvent#aliased") }, "$violations")
+        assertTrue("com.test.BadEvent#genericAliased[0]" in paths, "$violations")
+        assertTrue("com.test.BadEvent#builder" in paths, "$violations")
+        assertTrue("com.test.BadEvent#iface<com.test.BadPayloadImpl>.raw" in paths, "$violations")
+        assertTrue("com.test.BadEvent#badValAny" in paths, "$violations")
+        assertTrue("com.test.BadEvent#badValThr" in paths, "$violations")
+        assertTrue("com.test.BadEvent#inferred" in paths, "$violations")
+        assertTrue("com.test.IndirectBadEvent#leaked" in paths, "$violations")
+        assertTrue("com.test.BadEvent#okId" !in paths, "$violations")
     }
 
     @Test
-    fun `synthetic logging detector catches direct Log, FQN, typealias, jul, println, print, and printStackTrace`() {
+    fun `synthetic logging detector catches wildcard, kotlin_io, System_out, Log, FQN, typealias, jul, println, print, and printStackTrace`() {
         val sample =
             """
+            import android.util.*
             import android.util.Log
             import java.util.logging.Logger
             typealias ALog = android.util.Log
@@ -200,14 +317,19 @@ class TelemetryConsolidationKonsistTest {
                 android.util.Log.d("T", "m")
                 println("hi")
                 print("hi")
+                kotlin.io.println("hi")
+                System.out.println("hi")
                 e.printStackTrace()
             }
             """.trimIndent()
 
         val violations = TelemetryConsolidationDetector.findDirectLoggingViolations("feature/chat/src/main/kotlin/Bad.kt", sample)
         assertTrue(violations.any { it.contains("android.util.Log reference") }, "$violations")
+        assertTrue(violations.any { it.contains("import android.util.*") }, "$violations")
         assertTrue(violations.any { it.contains("android.util.Log typealias") }, "$violations")
         assertTrue(violations.any { it.contains("java.util.logging") }, "$violations")
+        assertTrue(violations.any { it.contains("kotlin.io print/println") }, "$violations")
+        assertTrue(violations.any { it.contains("System.(out|err) print/println") }, "$violations")
         assertTrue(violations.any { it.contains("println()") }, "$violations")
         assertTrue(violations.any { it.contains("print()") }, "$violations")
         assertTrue(violations.any { it.contains("printStackTrace()") }, "$violations")

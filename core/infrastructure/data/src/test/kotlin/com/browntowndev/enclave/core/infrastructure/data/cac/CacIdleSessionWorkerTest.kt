@@ -138,7 +138,7 @@ class CacIdleSessionWorkerTest {
             assertEquals(ListenableWorker.Result.retry(), result)
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
             assertEquals("cac.session.idle.check", outcome.operationName.value)
-            assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
+            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(false, outcome.isTerminal)
             assertTrue(loggingPort.exceptionalCalls.isEmpty())
         }

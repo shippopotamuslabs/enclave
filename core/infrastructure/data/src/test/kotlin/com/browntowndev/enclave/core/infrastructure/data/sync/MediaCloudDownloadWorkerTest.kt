@@ -157,7 +157,7 @@ class MediaCloudDownloadWorkerTest {
             assertEquals(ListenableWorker.Result.retry(), result)
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
             assertEquals("media.cloud.download", outcome.operationName.value)
-            assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
+            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(false, outcome.isTerminal)
             assertTrue(loggingPort.exceptionalCalls.isEmpty())
             assertTrue(studioRepository.mediaBytes.isEmpty())

@@ -140,8 +140,8 @@ class FirestoreListenerCoordinatorDrainTest {
 
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
             assertEquals(OPERATION_SYNC_LISTENER, outcome.operationName.value)
-            assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
-            assertEquals(OperationErrorType.UNKNOWN, outcome.errorType)
+            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
+            assertEquals(OperationErrorType.TRANSIENT_RETRY, outcome.errorType)
         }
 
     @Test
@@ -155,8 +155,8 @@ class FirestoreListenerCoordinatorDrainTest {
 
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
             assertEquals(OPERATION_SYNC_LISTENER, outcome.operationName.value)
-            assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
-            assertEquals(OperationErrorType.UNKNOWN, outcome.errorType)
+            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
+            assertEquals(OperationErrorType.TRANSIENT_RETRY, outcome.errorType)
         }
 
     @Test

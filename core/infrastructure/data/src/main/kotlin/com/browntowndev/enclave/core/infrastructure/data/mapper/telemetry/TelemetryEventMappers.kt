@@ -24,7 +24,7 @@ fun InferenceOutcome.toEntity(): TelemetryEventEntity =
         eventType = EVENT_INFERENCE_OUTCOME,
         timestampMs = timestampMs,
         severity = severity.name,
-        payloadJson = encodeInferenceOutcome(this),
+        payloadJson = encodeInferenceOutcome(redactInferenceOutcome(this)),
     )
 
 fun OperationOutcome.toEntity(): TelemetryEventEntity =
@@ -42,7 +42,7 @@ fun ToolOutcome.toEntity(): TelemetryEventEntity =
         eventType = EVENT_TOOL_OUTCOME,
         timestampMs = timestampMs,
         severity = severity.name,
-        payloadJson = encodeToolOutcome(this),
+        payloadJson = encodeToolOutcome(redactToolOutcome(this)),
     )
 
 fun ProviderMetric.toEntity(): TelemetryEventEntity =

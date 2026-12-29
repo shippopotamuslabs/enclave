@@ -16,7 +16,8 @@ import org.jetbrains.kotlin.psi.KtTypeAlias
  * Enforces ENC-777 (hardened in ENC-1283): raw `android.util.Log` bypasses
  * `TelemetryPiiScrubber` and ENC-271's local-only contract. Allowlist is
  * single-sourced in [TelemetryPolicyAllowlists.ANDROID_LOG_ALLOWED_SUFFIXES].
- * Also catches fully-qualified calls and `typealias` indirection.
+ * Also catches wildcard `import android.util.*`, fully-qualified calls, and
+ * `typealias` indirection.
  */
 class ForbiddenDirectAndroidLog(config: Config) : Rule(config) {
     override val issue =
@@ -31,12 +32,13 @@ class ForbiddenDirectAndroidLog(config: Config) : Rule(config) {
 
     override fun visitImportDirective(importDirective: KtImportDirective) {
         super.visitImportDirective(importDirective)
-        val path = importDirective.containingKtFile.virtualFilePath ?: return
+        val path = importDirective.containingKtFile.virtualFilePath
         if (TestPathFilters.isTestSource(path)) return
         if (TelemetryPolicyAllowlists.isAndroidLogAllowed(path)) return
         val imported = importDirective.importPath?.pathStr ?: return
         if (imported == TelemetryPolicyAllowlists.ANDROID_LOG ||
-            imported.startsWith("${TelemetryPolicyAllowlists.ANDROID_LOG}.")
+            imported.startsWith("${TelemetryPolicyAllowlists.ANDROID_LOG}.") ||
+            imported == "android.util.*"
         ) {
             report(
                 CodeSmell(
@@ -50,7 +52,7 @@ class ForbiddenDirectAndroidLog(config: Config) : Rule(config) {
 
     override fun visitTypeAlias(typeAlias: KtTypeAlias) {
         super.visitTypeAlias(typeAlias)
-        val path = typeAlias.containingKtFile.virtualFilePath ?: return
+        val path = typeAlias.containingKtFile.virtualFilePath
         if (TestPathFilters.isTestSource(path)) return
         if (TelemetryPolicyAllowlists.isAndroidLogAllowed(path)) return
         val target = typeAlias.getTypeReference()?.text?.replace(WHITESPACE_REGEX, "") ?: return
@@ -69,7 +71,7 @@ class ForbiddenDirectAndroidLog(config: Config) : Rule(config) {
 
     override fun visitCallExpression(expression: KtCallExpression) {
         super.visitCallExpression(expression)
-        val path = expression.containingKtFile.virtualFilePath ?: return
+        val path = expression.containingKtFile.virtualFilePath
         if (TestPathFilters.isTestSource(path)) return
         if (TelemetryPolicyAllowlists.isAndroidLogAllowed(path)) return
         val callee = androidLogCallee(expression) ?: return
@@ -84,7 +86,7 @@ class ForbiddenDirectAndroidLog(config: Config) : Rule(config) {
 
     private fun androidLogCallee(expression: KtCallExpression): String? {
         val qualified = expression.parent as? KtDotQualifiedExpression ?: return null
-        val receiver = qualified.receiverExpression?.text ?: return null
+        val receiver = qualified.receiverExpression.text
         val method = expression.calleeExpression?.text ?: return null
         if (receiver == "Log" || receiver == TelemetryPolicyAllowlists.ANDROID_LOG) {
             return if (method in LOG_METHODS) "$receiver.$method" else null

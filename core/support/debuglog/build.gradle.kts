@@ -11,6 +11,10 @@ android {
         minSdk = 34
     }
 
+    buildFeatures {
+        buildConfig = true
+    }
+
     testOptions {
         unitTests {
             isReturnDefaultValues = true

@@ -5,12 +5,18 @@ import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryEventId
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryModelId
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryProviderName
-import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryToolName
 import com.browntowndev.enclave.domain.model.telemetry.ToolOutcome
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
+
+internal fun redactToolOutcome(outcome: ToolOutcome): ToolOutcome =
+    outcome.copy(
+        toolName = TelemetryToolName(TelemetryPayloadRedactor.redact(outcome.toolName.value).orEmpty()),
+        provider = TelemetryPayloadRedactor.redact(outcome.provider?.value)?.let(::TelemetryProviderName),
+        modelId = TelemetryPayloadRedactor.redact(outcome.modelId?.value)?.let(::TelemetryModelId),
+    )
 
 internal fun encodeToolOutcome(outcome: ToolOutcome): String =
     buildJsonObject {
@@ -27,14 +33,13 @@ internal fun encodeToolOutcome(outcome: ToolOutcome): String =
 
 internal fun decodeToolOutcome(payloadJson: String): ToolOutcome {
     val json = telemetryJson.parseToJsonElement(payloadJson).jsonObject
-    // Legacy "failureClass" and "errorMessage" JSON keys (pre-ENC-1283) are intentionally ignored on decode.
+    // Legacy "failureClass", "errorMessage", and "severity" JSON keys (pre-ENC-1283) are derived/ignored on decode.
     return ToolOutcome(
         eventId = TelemetryEventId(json.string("eventId")),
         timestampMs = json.long("timestampMs"),
         toolName = TelemetryToolName(json.string("toolName")),
         latencyMs = json.long("latencyMs"),
         success = json.boolean("success"),
-        severity = TelemetrySeverity.valueOf(json.string("severity")),
         provider = json.stringOrNull("provider")?.let(::TelemetryProviderName),
         modelId = json.stringOrNull("modelId")?.let(::TelemetryModelId),
         errorType = json.stringOrNull("errorType")?.let { OperationErrorType.fromCode(it) },

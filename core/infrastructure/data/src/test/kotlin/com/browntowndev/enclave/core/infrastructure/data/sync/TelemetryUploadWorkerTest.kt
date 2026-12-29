@@ -117,7 +117,7 @@ class TelemetryUploadWorkerTest {
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
             assertEquals(TelemetryUploadWorker.OPERATION_NAME, outcome.operationName.value)
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
-            assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
+            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
         }
 
     @Test

@@ -1760,6 +1760,25 @@ class EnclaveRulesTest {
                 """.trimIndent(),
             )
         assertEquals(0, debugLogFindings)
+
+        val wildcardFindings =
+            directAndroidLogFindings(
+                "feature/chat/src/main/kotlin/Probe.kt",
+                """
+                import android.util.*
+                """.trimIndent(),
+            )
+        assertEquals(1, wildcardFindings)
+
+        val androidPrintPkgFindings =
+            directAndroidLogFindings(
+                "feature/chat/src/main/kotlin/Probe.kt",
+                """
+                package android.print
+                class Doc
+                """.trimIndent(),
+            )
+        assertEquals(0, androidPrintPkgFindings)
     }
 
     @Test
@@ -1769,18 +1788,23 @@ class EnclaveRulesTest {
                 "core/domain/src/main/kotlin/Probe.kt",
                 """
                 import com.browntowndev.enclave.core.support.debuglog.DebugLog
+                import com.browntowndev.enclave.core.support.debuglog.DebugLog.d
+                import com.browntowndev.enclave.application.telemetry.*
                 import com.browntowndev.enclave.application.telemetry.Telemetry
-                class Probe(val telemetry: Telemetry)
+                class Probe(val telemetry: Telemetry) {
+                    fun run() { DebugLog.d("t", "m") }
+                }
                 """.trimIndent(),
             )
         val domainRule = ForbiddenDomainLogging(Config.empty)
         domainRule.visitFile(domainFile)
-        assertEquals(3, domainRule.findings.size)
+        assertEquals(6, domainRule.findings.size)
 
         val appFile =
             compileSnippet(
                 "core/application/src/main/kotlin/Probe.kt",
                 """
+                import com.browntowndev.enclave.core.support.debuglog.*
                 import com.browntowndev.enclave.core.support.debuglog.DebugLog
                 import com.browntowndev.enclave.application.telemetry.Telemetry
                 class Probe(val telemetry: Telemetry)
@@ -1788,6 +1812,6 @@ class EnclaveRulesTest {
             )
         val appRule = ForbiddenDomainLogging(Config.empty)
         appRule.visitFile(appFile)
-        assertEquals(1, appRule.findings.size)
+        assertEquals(2, appRule.findings.size)
     }
 }

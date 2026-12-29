@@ -25,8 +25,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.ProducerScope
 
 internal const val LITERT_STEER_PREFILL_OPERATION: String = "litert.steer.prefill"
-/** Accepted LiteRT cost. Success detail only; the steer text never goes here. */
-internal const val LITERT_STEER_FULL_PREFILL: String = "full re-prefill"
 
 internal class LiteRtSteerRecreateException(cause: Throwable) :
     Exception(cause.message ?: "litert conversation recreate failed", cause)

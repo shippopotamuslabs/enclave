@@ -2,9 +2,7 @@ package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.core.ui.error.OperationOutcomeEmitter
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
-import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
-import java.util.Locale
 
 /** ENC-1168: the one shared code for a legacy on-device credential row, named by both taxonomies. */
 internal const val LEGACY_DEVICE_CREDENTIAL_CODE = "legacy_device_credential"
@@ -52,39 +50,6 @@ internal const val VAULT_SAVE_BLOCKED_OPERATION = "settings.provider.vault_save.
 internal const val VAULT_SAVE_OPERATION = "settings.provider.vault_save"
 internal const val VAULT_DELETE_OPERATION = "settings.provider.vault_delete"
 
-/** Bounded telemetry segment for a provider: the lowercased enum name. */
-internal fun ApiProvider.telemetryCode(): String = name.lowercase(Locale.ROOT)
-
-/**
- * Bounded blocked-save detail (ENC-1168). Fixed order:
- * `reason=<code>;provider=<code>;row=<shape>`. The provider segment is
- * the bounded [ApiProvider] enum name, never display text or user input.
- */
-internal fun vaultSaveBlockedErrorMessage(
-    reasonCode: VaultBlockedReason,
-    provider: ApiProvider,
-    rowShapeCode: VaultRowShape,
-): String = "reason=${reasonCode.code};provider=${provider.telemetryCode()};row=${rowShapeCode.code}"
-
-/**
- * Bounded vault failure detail (ENC-1168). Fixed order:
- * `reason=<code>[;provider=<code>];error=<code>`. The provider segment
- * is included iff [provider] is non-null (the delete outcome passes
- * null when no provider resolved). A legacy migration failure
- * (ENC-1172) appends `;step=<step>;migration=legacy_device_credential`;
- * non-migration failures pass no step and stay byte-identical.
- */
-internal fun vaultFailureErrorMessage(
-    reasonCode: VaultFailureReason,
-    provider: ApiProvider?,
-    errorType: OperationErrorType,
-    step: VaultMigrationStep? = null,
-): String =
-    "reason=${reasonCode.code}" +
-        (provider?.let { ";provider=${it.telemetryCode()}" } ?: "") +
-        ";error=${errorType.code}" +
-        (step?.let { ";step=${it.code};migration=$LEGACY_DEVICE_CREDENTIAL_CODE" } ?: "")
-
 /** Bounded vault failure error type (ENC-1168): HTTP status of a provided-inference failure, else UNKNOWN. */
 internal fun vaultFailureErrorType(error: Throwable): OperationErrorType =
     OperationErrorType.fromHttpStatus((error as? ProvidedInferenceException)?.httpStatus)
@@ -118,17 +83,10 @@ internal class ByokVaultOutcomeEmitter(
         )
     }
 
-    @Suppress("UNUSED_PARAMETER")
-    suspend fun emitSaveFailure(
-        reasonCode: VaultFailureReason,
-        error: Throwable,
-        provider: ApiProvider,
-        step: VaultMigrationStep? = null,
-    ) {
-        val errorType = vaultFailureErrorType(error)
+    suspend fun emitSaveFailure(error: Throwable) {
         emitVaultFailure(
             operationName = VAULT_SAVE_OPERATION,
-            errorType = errorType,
+            errorType = vaultFailureErrorType(error),
         )
     }
 
@@ -141,15 +99,10 @@ internal class ByokVaultOutcomeEmitter(
         )
     }
 
-    @Suppress("UNUSED_PARAMETER")
-    suspend fun emitDeleteFailure(
-        error: Throwable,
-        provider: ApiProvider?,
-    ) {
-        val errorType = vaultFailureErrorType(error)
+    suspend fun emitDeleteFailure(error: Throwable) {
         emitVaultFailure(
             operationName = VAULT_DELETE_OPERATION,
-            errorType = errorType,
+            errorType = vaultFailureErrorType(error),
         )
     }
 
@@ -157,16 +110,15 @@ internal class ByokVaultOutcomeEmitter(
      * ENC-1185: a connection-test Result failure. The error type uses the
      * settings mapping (not the vault HTTP-status mapping) so the Result
      * path records the same type the launch handler records for a thrown
-     * failure; the detail carries no provider segment.
+     * failure.
      */
     suspend fun emitConnectionTestFailure(
         error: Throwable,
         operationName: String,
     ) {
-        val errorType = settingsFailureErrorType(error)
         emitVaultFailure(
             operationName = operationName,
-            errorType = errorType,
+            errorType = settingsFailureErrorType(error),
             warningPrefix = "Failed to emit operation outcome $operationName",
         )
     }

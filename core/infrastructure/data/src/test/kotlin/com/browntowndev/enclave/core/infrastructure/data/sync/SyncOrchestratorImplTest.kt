@@ -130,8 +130,8 @@ class SyncOrchestratorImplTest {
             val outcomes = telemetryEventPort.emittedOperationOutcomes
             assertEquals(1, outcomes.size)
             assertEquals(SyncOrchestratorImpl.OPERATION_INITIAL_RESULT, outcomes.single().operationName.value)
-            assertEquals(OperationErrorType.UNKNOWN, outcomes.single().errorType)
-            assertEquals(FailureClassification.EXCEPTIONAL, outcomes.single().effectiveFailureClass)
+            assertEquals(OperationErrorType.TRANSIENT_RETRY, outcomes.single().errorType)
+            assertEquals(FailureClassification.EXPECTED, outcomes.single().effectiveFailureClass)
         }
 
     @Test

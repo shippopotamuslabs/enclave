@@ -7,14 +7,13 @@ import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryEventId
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryModelId
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryProviderName
-import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryToolName
 import com.browntowndev.enclave.domain.model.telemetry.ToolOutcome
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import java.util.UUID
 
-// ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+// ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
 internal suspend fun TelemetryEventPort?.emitToolExecutionOutcome(
     startedAtMs: Long,
@@ -22,11 +21,8 @@ internal suspend fun TelemetryEventPort?.emitToolExecutionOutcome(
     success: Boolean,
     provider: String? = null,
     modelId: String? = null,
-    // ENC-312: expected tool failures (returned success:false values, network
-    // errors) are WARNING; only unexpected failures are stamped ERROR by callers.
-    severity: TelemetrySeverity = if (success) TelemetrySeverity.INFO else TelemetrySeverity.WARNING,
     // ENC-843: bounded error taxonomy from the caller's typed failure signal;
-    // null leaves the emitter default (unknown).
+    // null fails closed to EXCEPTIONAL / ERROR via ToolOutcome derivation.
     errorType: OperationErrorType? = null,
     // ENC-315: surface emit failures once via the caller's logging port.
     loggingPort: LoggingPort? = null,
@@ -41,7 +37,6 @@ internal suspend fun TelemetryEventPort?.emitToolExecutionOutcome(
                 toolName = TelemetryToolName(telemetryToolName(toolName)),
                 latencyMs = (completedAtMs - startedAtMs).coerceAtLeast(0),
                 success = success,
-                severity = severity,
                 provider = provider?.let(::TelemetryProviderName),
                 modelId = modelId?.let(::TelemetryModelId),
                 errorType = errorType,

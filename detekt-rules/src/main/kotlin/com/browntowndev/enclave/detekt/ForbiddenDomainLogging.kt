@@ -9,6 +9,7 @@ import io.gitlab.arturbosch.detekt.api.Rule
 import io.gitlab.arturbosch.detekt.api.Severity
 import org.jetbrains.kotlin.psi.KtCallExpression
 import org.jetbrains.kotlin.psi.KtClass
+import org.jetbrains.kotlin.psi.KtDotQualifiedExpression
 import org.jetbrains.kotlin.psi.KtElement
 import org.jetbrains.kotlin.psi.KtImportDirective
 
@@ -32,7 +33,7 @@ class ForbiddenDomainLogging(config: Config) : Rule(config) {
 
     override fun visitImportDirective(importDirective: KtImportDirective) {
         super.visitImportDirective(importDirective)
-        val path = importDirective.containingKtFile.virtualFilePath ?: return
+        val path = importDirective.containingKtFile.virtualFilePath
         val isDomain = EnclavePathFilters.isDomainMain(path)
         val isApp = EnclavePathFilters.isApplicationClassMain(path)
         if (!isDomain && !isApp) return
@@ -44,11 +45,22 @@ class ForbiddenDomainLogging(config: Config) : Rule(config) {
                 TelemetryPolicyAllowlists.APPLICATION_FORBIDDEN_IMPORT_SUFFIXES
             }
         val matchesSuffix = forbiddenSuffixes.any { suffix -> imported.endsWith(suffix) }
+        val matchesMemberOrWildcard =
+            imported == "android.util.*" ||
+                imported.startsWith("${TelemetryPolicyAllowlists.DEBUG_LOG_FQN}.") ||
+                imported == "com.browntowndev.enclave.core.support.debuglog.*" ||
+                (
+                    isDomain &&
+                        (
+                            imported.startsWith("${TelemetryPolicyAllowlists.TELEMETRY_FACADE_FQN}.") ||
+                                imported == "com.browntowndev.enclave.application.telemetry.*"
+                        )
+                )
         val matchesPrefix =
             TelemetryPolicyAllowlists.COMMON_FORBIDDEN_INNER_IMPORT_PREFIXES.any { prefix ->
                 imported == prefix || imported.startsWith(prefix)
             }
-        if (matchesSuffix || matchesPrefix) {
+        if (matchesSuffix || matchesMemberOrWildcard || matchesPrefix) {
             report(
                 CodeSmell(
                     issue,
@@ -61,7 +73,7 @@ class ForbiddenDomainLogging(config: Config) : Rule(config) {
 
     override fun visitClass(klass: KtClass) {
         super.visitClass(klass)
-        val path = klass.containingKtFile.virtualFilePath ?: return
+        val path = klass.containingKtFile.virtualFilePath
         val isDomain = EnclavePathFilters.isDomainMain(path)
         if (!isDomain && !EnclavePathFilters.isApplicationClassMain(path)) return
         klass.primaryConstructor?.valueParameters?.forEach { parameter ->
@@ -88,25 +100,30 @@ class ForbiddenDomainLogging(config: Config) : Rule(config) {
     override fun visitCallExpression(expression: KtCallExpression) {
         super.visitCallExpression(expression)
         if (!isDomainOrApplicationMain(expression)) return
-        val callee = expression.calleeExpression?.text ?: return
-        val parentText = expression.parent?.text.orEmpty()
-        if (callee.startsWith("Log.") ||
-            callee.contains(TelemetryPolicyAllowlists.ANDROID_LOG) ||
-            parentText.startsWith("DebugLog.") ||
-            parentText.startsWith("${TelemetryPolicyAllowlists.DEBUG_LOG_FQN}.")
-        ) {
+        val qualified = expression.parent as? KtDotQualifiedExpression ?: return
+        val receiver = qualified.receiverExpression.text
+        val method = expression.calleeExpression?.text ?: return
+        if (receiver in FORBIDDEN_RECEIVERS) {
             report(
                 CodeSmell(
                     issue,
                     Entity.from(expression),
-                    "Domain/application code must not call `$callee`. Log at the boundary from outcome data.",
+                    "Domain/application code must not call `$receiver.$method`. Log at the boundary from outcome data.",
                 ),
             )
         }
     }
 
-    private fun isDomainOrApplicationMain(element: KtElement): Boolean {
-        val path = element.containingKtFile.virtualFilePath ?: return false
-        return EnclavePathFilters.isDomainOrApplicationMain(path)
+    private fun isDomainOrApplicationMain(element: KtElement): Boolean =
+        EnclavePathFilters.isDomainOrApplicationMain(element.containingKtFile.virtualFilePath)
+
+    private companion object {
+        val FORBIDDEN_RECEIVERS =
+            setOf(
+                "Log",
+                TelemetryPolicyAllowlists.ANDROID_LOG,
+                "DebugLog",
+                TelemetryPolicyAllowlists.DEBUG_LOG_FQN,
+            )
     }
 }

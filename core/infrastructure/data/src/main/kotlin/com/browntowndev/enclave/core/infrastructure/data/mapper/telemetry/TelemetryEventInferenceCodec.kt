@@ -6,11 +6,16 @@ import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryEventId
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryModelId
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryProviderName
-import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import java.math.BigDecimal
+
+internal fun redactInferenceOutcome(outcome: InferenceOutcome): InferenceOutcome =
+    outcome.copy(
+        provider = TelemetryProviderName(TelemetryPayloadRedactor.redact(outcome.provider.value).orEmpty()),
+        modelId = TelemetryModelId(TelemetryPayloadRedactor.redact(outcome.modelId.value).orEmpty()),
+    )
 
 internal fun encodeInferenceOutcome(outcome: InferenceOutcome): String =
     buildJsonObject {
@@ -28,7 +33,7 @@ internal fun encodeInferenceOutcome(outcome: InferenceOutcome): String =
 
 internal fun decodeInferenceOutcome(payloadJson: String): InferenceOutcome {
     val json = telemetryJson.parseToJsonElement(payloadJson).jsonObject
-    // Legacy "failureClass" and "errorMessage" JSON keys (pre-ENC-1283) are intentionally ignored on decode.
+    // Legacy "failureClass", "errorMessage", and "severity" JSON keys (pre-ENC-1283) are derived/ignored on decode.
     return InferenceOutcome(
         eventId = TelemetryEventId(json.string("eventId")),
         timestampMs = json.long("timestampMs"),
@@ -38,7 +43,6 @@ internal fun decodeInferenceOutcome(payloadJson: String): InferenceOutcome {
         tokenCount = json.intOrNull("tokenCount"),
         costUsd = json.stringOrNull("costUsd")?.let { BigDecimal(it) },
         success = json.boolean("success"),
-        severity = TelemetrySeverity.valueOf(json.string("severity")),
         errorType = json.stringOrNull("errorType")?.let { OperationErrorType.fromCode(it) },
     )
 }

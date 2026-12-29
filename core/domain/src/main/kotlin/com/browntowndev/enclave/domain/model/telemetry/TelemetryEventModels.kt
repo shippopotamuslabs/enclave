@@ -19,6 +19,26 @@ sealed interface TelemetryEvent {
     val severity: TelemetrySeverity
 }
 
+private fun deriveEffectiveFailureClass(
+    isFailure: Boolean,
+    errorType: OperationErrorType?,
+): FailureClassification? =
+    if (isFailure) {
+        errorType?.failureClass ?: FailureClassification.EXCEPTIONAL
+    } else {
+        null
+    }
+
+private fun deriveOutcomeSeverity(
+    isSuccess: Boolean,
+    effectiveFailureClass: FailureClassification?,
+): TelemetrySeverity =
+    when {
+        isSuccess -> TelemetrySeverity.INFO
+        effectiveFailureClass == FailureClassification.EXPECTED -> TelemetrySeverity.WARNING
+        else -> TelemetrySeverity.ERROR
+    }
+
 data class InferenceOutcome(
     override val eventId: TelemetryEventId,
     override val timestampMs: Long,
@@ -28,7 +48,6 @@ data class InferenceOutcome(
     val tokenCount: Int?,
     val costUsd: BigDecimal?,
     val success: Boolean,
-    override val severity: TelemetrySeverity,
     val errorType: OperationErrorType? = null,
 ) : TelemetryEvent {
     /**
@@ -36,12 +55,11 @@ data class InferenceOutcome(
      * defaulting a missing reason to [FailureClassification.EXCEPTIONAL] (fail-closed).
      */
     val effectiveFailureClass: FailureClassification?
-        get() =
-            if (!success) {
-                errorType?.failureClass ?: FailureClassification.EXCEPTIONAL
-            } else {
-                null
-            }
+        get() = deriveEffectiveFailureClass(isFailure = !success, errorType = errorType)
+
+    /** Derived log severity: INFO success / WARN expected / ERROR exceptional. */
+    override val severity: TelemetrySeverity
+        get() = deriveOutcomeSeverity(isSuccess = success, effectiveFailureClass = effectiveFailureClass)
 }
 
 data class ToolOutcome(
@@ -50,7 +68,6 @@ data class ToolOutcome(
     val toolName: TelemetryToolName,
     val latencyMs: Long,
     val success: Boolean,
-    override val severity: TelemetrySeverity,
     val provider: TelemetryProviderName? = null,
     val modelId: TelemetryModelId? = null,
     val errorType: OperationErrorType? = null,
@@ -60,12 +77,11 @@ data class ToolOutcome(
      * defaulting a missing reason to [FailureClassification.EXCEPTIONAL] (fail-closed).
      */
     val effectiveFailureClass: FailureClassification?
-        get() =
-            if (!success) {
-                errorType?.failureClass ?: FailureClassification.EXCEPTIONAL
-            } else {
-                null
-            }
+        get() = deriveEffectiveFailureClass(isFailure = !success, errorType = errorType)
+
+    /** Derived log severity: INFO success / WARN expected / ERROR exceptional. */
+    override val severity: TelemetrySeverity
+        get() = deriveOutcomeSeverity(isSuccess = success, effectiveFailureClass = effectiveFailureClass)
 }
 
 data class ProviderMetric(
@@ -114,6 +130,7 @@ enum class OperationErrorType(
     RESOURCE_NOT_FOUND("resource_not_found", FailureClassification.EXPECTED),
     CANCELED_BY_POLICY("canceled_by_policy", FailureClassification.EXPECTED),
     BYOK_VAULT_PROVIDER_UNSUPPORTED("byok_vault_provider_unsupported", FailureClassification.EXPECTED),
+    TRANSIENT_RETRY("transient_retry", FailureClassification.EXPECTED),
     UNEXPECTED_FAILURE("unexpected_failure", FailureClassification.EXCEPTIONAL),
     UNKNOWN("unknown", FailureClassification.EXCEPTIONAL),
     ;
@@ -205,19 +222,13 @@ data class OperationOutcome(
      * so a caller bug surfaces as an alert-eligible error, never a pass.
      */
     val effectiveFailureClass: FailureClassification?
-        get() =
-            if (outcome == OperationOutcomeKind.FAILURE) {
-                errorType?.failureClass ?: FailureClassification.EXCEPTIONAL
-            } else {
-                null
-            }
+        get() = deriveEffectiveFailureClass(isFailure = outcome == OperationOutcomeKind.FAILURE, errorType = errorType)
 
     /** Derived log severity (ratified ENC-839): INFO success / WARN expected / ERROR exceptional. */
     override val severity: TelemetrySeverity
         get() =
-            when {
-                outcome == OperationOutcomeKind.SUCCESS -> TelemetrySeverity.INFO
-                effectiveFailureClass == FailureClassification.EXPECTED -> TelemetrySeverity.WARNING
-                else -> TelemetrySeverity.ERROR
-            }
+            deriveOutcomeSeverity(
+                isSuccess = outcome == OperationOutcomeKind.SUCCESS,
+                effectiveFailureClass = effectiveFailureClass,
+            )
 }

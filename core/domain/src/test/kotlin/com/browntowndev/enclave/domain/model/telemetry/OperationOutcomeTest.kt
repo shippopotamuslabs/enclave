@@ -70,6 +70,7 @@ class OperationOutcomeTest {
                 OperationErrorType.RESOURCE_NOT_FOUND,
                 OperationErrorType.CANCELED_BY_POLICY,
                 OperationErrorType.BYOK_VAULT_PROVIDER_UNSUPPORTED,
+                OperationErrorType.TRANSIENT_RETRY,
             )
         val exceptionalTypes =
             setOf(
@@ -93,15 +94,17 @@ class OperationOutcomeTest {
                 tokenCount = null,
                 costUsd = null,
                 success = true,
-                severity = TelemetrySeverity.INFO,
             )
         assertNull(infOk.effectiveFailureClass)
+        assertEquals(TelemetrySeverity.INFO, infOk.severity)
 
         val infExpected = infOk.copy(success = false, errorType = OperationErrorType.RATE_LIMITED)
         assertEquals(FailureClassification.EXPECTED, infExpected.effectiveFailureClass)
+        assertEquals(TelemetrySeverity.WARNING, infExpected.severity)
 
         val infMissing = infOk.copy(success = false, errorType = null)
         assertEquals(FailureClassification.EXCEPTIONAL, infMissing.effectiveFailureClass)
+        assertEquals(TelemetrySeverity.ERROR, infMissing.severity)
 
         val toolOk =
             ToolOutcome(
@@ -110,15 +113,17 @@ class OperationOutcomeTest {
                 toolName = TelemetryToolName("search"),
                 latencyMs = 5L,
                 success = true,
-                severity = TelemetrySeverity.INFO,
             )
         assertNull(toolOk.effectiveFailureClass)
+        assertEquals(TelemetrySeverity.INFO, toolOk.severity)
 
         val toolExpected = toolOk.copy(success = false, errorType = OperationErrorType.NETWORK_OFFLINE)
         assertEquals(FailureClassification.EXPECTED, toolExpected.effectiveFailureClass)
+        assertEquals(TelemetrySeverity.WARNING, toolExpected.severity)
 
         val toolMissing = toolOk.copy(success = false, errorType = null)
         assertEquals(FailureClassification.EXCEPTIONAL, toolMissing.effectiveFailureClass)
+        assertEquals(TelemetrySeverity.ERROR, toolMissing.severity)
     }
 
     @Test

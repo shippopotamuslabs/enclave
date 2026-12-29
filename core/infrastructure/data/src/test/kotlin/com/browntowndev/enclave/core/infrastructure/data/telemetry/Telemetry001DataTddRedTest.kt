@@ -351,7 +351,6 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                 tokenCount = null,
                 costUsd = null,
                 success = true,
-                severity = TelemetrySeverity.INFO,
             )
         val entity = outcome.toEntity()
         assertEquals("evt-1", entity.id)
@@ -808,7 +807,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
             }
             assertTrue(
                 telemetryPort.emittedToolOutcomes.any {
-                    !it.success && it.severity == TelemetrySeverity.ERROR
+                    !it.success && it.severity == TelemetrySeverity.WARNING
                 },
             )
         }
@@ -946,7 +945,6 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                 toolName = TelemetryToolName("search"),
                 latencyMs = 1500,
                 success = true,
-                severity = TelemetrySeverity.INFO,
                 provider = TelemetryProviderName("Anthropic"),
                 modelId = TelemetryModelId("claude-3-5-sonnet"),
             )
@@ -988,7 +986,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                     FakeAutomaticErrorTrackingGate(enabled = true),
                     FakeTelemetryCorrelationProvider(),
                 )
-            val outcome =
+            val metricOutcome =
                 ProviderMetric(
                     eventId = TelemetryEventId("evt-pii"),
                     timestampMs = 1_717_000_000_000L,
@@ -997,11 +995,43 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                     metricValue = 1.0,
                     severity = TelemetrySeverity.ERROR,
                 )
-            repository.emitProviderMetric(outcome)
+            repository.emitProviderMetric(metricOutcome)
             val entity = dao.insertedEvents.single()
             assertFalse(entity.payloadJson.contains("user@example.com"))
             assertFalse(entity.payloadJson.contains("4111-1111-1111-1111"))
             assertFalse(entity.payloadJson.contains("/home/user/secret.txt"))
+
+            repository.emitInferenceOutcome(
+                InferenceOutcome(
+                    eventId = TelemetryEventId("evt-pii-inf"),
+                    timestampMs = 1_717_000_000_001L,
+                    provider = TelemetryProviderName("user@example.com"),
+                    modelId = TelemetryModelId("sk-1234567890abcdef"),
+                    latencyMs = 10L,
+                    tokenCount = null,
+                    costUsd = null,
+                    success = false,
+                ),
+            )
+            val infEntity = dao.insertedEvents.last()
+            assertFalse(infEntity.payloadJson.contains("user@example.com"))
+            assertFalse(infEntity.payloadJson.contains("sk-1234567890abcdef"))
+
+            repository.emitToolOutcome(
+                ToolOutcome(
+                    eventId = TelemetryEventId("evt-pii-tool"),
+                    timestampMs = 1_717_000_000_002L,
+                    toolName = TelemetryToolName("/home/alice/tool"),
+                    latencyMs = 10L,
+                    success = false,
+                    provider = TelemetryProviderName("user@example.com"),
+                    modelId = TelemetryModelId("sk-1234567890abcdef"),
+                ),
+            )
+            val toolEntity = dao.insertedEvents.last()
+            assertFalse(toolEntity.payloadJson.contains("/home/alice/tool"))
+            assertFalse(toolEntity.payloadJson.contains("user@example.com"))
+            assertFalse(toolEntity.payloadJson.contains("sk-1234567890abcdef"))
         }
 
     @Test
@@ -1264,7 +1294,6 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
             tokenCount = 500,
             costUsd = BigDecimal("0.0025"),
             success = true,
-            severity = TelemetrySeverity.INFO,
         )
 
     private fun sampleToolOutcome() =
@@ -1274,7 +1303,6 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
             toolName = TelemetryToolName("search"),
             latencyMs = 3000,
             success = true,
-            severity = TelemetrySeverity.INFO,
         )
 
     private fun sampleProviderMetric() =

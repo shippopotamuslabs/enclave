@@ -394,7 +394,6 @@ class RustLoopInferenceService(
                     provider = provider,
                     modelId = modelType.name,
                     success = false,
-                    severity = TelemetrySeverity.WARNING,
                     errorType = inferenceFailureErrorType(failureKind = event.failureKind, cause = event.cause),
                     baseUrl = baseUrl,
                     loggingPort = loggingPort,

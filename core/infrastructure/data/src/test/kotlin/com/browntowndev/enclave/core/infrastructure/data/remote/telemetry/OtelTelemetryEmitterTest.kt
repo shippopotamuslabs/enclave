@@ -220,7 +220,6 @@ class OtelTelemetryEmitterTest {
                     tokenCount = 42,
                     costUsd = BigDecimal("0.01"),
                     success = false,
-                    severity = TelemetrySeverity.WARNING,
                     errorType = OperationErrorType.RATE_LIMITED,
                 )
 
@@ -254,7 +253,6 @@ class OtelTelemetryEmitterTest {
                     toolName = TelemetryToolName("web_search"),
                     latencyMs = 55L,
                     success = true,
-                    severity = TelemetrySeverity.INFO,
                     provider = TelemetryProviderName("Tavily"),
                     modelId = null,
                 )
@@ -290,7 +288,6 @@ class OtelTelemetryEmitterTest {
                     toolName = TelemetryToolName("web_search"),
                     latencyMs = 55L,
                     success = true,
-                    severity = TelemetrySeverity.INFO,
                     provider = TelemetryProviderName("Tavily"),
                     modelId = null,
                 )
@@ -402,7 +399,6 @@ class OtelTelemetryEmitterTest {
                     tokenCount = null,
                     costUsd = null,
                     success = true,
-                    severity = TelemetrySeverity.INFO,
                 )
 
             val result = otelEmitter.emitBatch(listOf(outcome.toEntity()))
@@ -548,6 +544,9 @@ class OtelTelemetryEmitterTest {
             assertFalse(logValues.contains("glc_eyJvIjoiMTIzNDU2In0="))
             assertFalse(logValues.contains("user@example.com"))
             assertFalse(attributeKeys(log.attributes).contains("error.message"))
+            val emittedPayload = stringAttr(log.attributes, "enclave.event.payload").toString()
+            assertFalse(emittedPayload.contains("errorMessage"), emittedPayload)
+            assertFalse(emittedPayload.contains("failureClass"), emittedPayload)
             val counter = capturedCounters.single()
             val counterValues = counter.attributes.asMap().values.joinToString(" ")
             assertFalse(counterValues.contains("glc_eyJvIjoiMTIzNDU2In0="))
@@ -568,7 +567,6 @@ class OtelTelemetryEmitterTest {
                     tokenCount = null,
                     costUsd = null,
                     success = false,
-                    severity = TelemetrySeverity.ERROR,
                 )
 
             val result = emitter().emitBatch(listOf(outcome.toEntity()))
@@ -597,7 +595,6 @@ class OtelTelemetryEmitterTest {
                     tokenCount = null,
                     costUsd = null,
                     success = false,
-                    severity = TelemetrySeverity.WARNING,
                     errorType = OperationErrorType.NETWORK_TIMEOUT,
                 )
 
@@ -624,7 +621,6 @@ class OtelTelemetryEmitterTest {
                     tokenCount = 1,
                     costUsd = null,
                     success = true,
-                    severity = TelemetrySeverity.INFO,
                 )
             val tool =
                 ToolOutcome(
@@ -633,7 +629,6 @@ class OtelTelemetryEmitterTest {
                     toolName = TelemetryToolName("web_search"),
                     latencyMs = 5L,
                     success = true,
-                    severity = TelemetrySeverity.INFO,
                 )
 
             val result = emitter().emitBatch(listOf(inference.toEntity(), tool.toEntity()))
@@ -661,7 +656,6 @@ class OtelTelemetryEmitterTest {
                     toolName = TelemetryToolName("web_search"),
                     latencyMs = 5L,
                     success = false,
-                    severity = TelemetrySeverity.ERROR,
                 )
 
             val result = emitter().emitBatch(listOf(tool.toEntity()))

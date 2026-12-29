@@ -214,7 +214,7 @@ class CompositeToolExecutorTest {
             assertEquals(errorMessage, finished.error)
         }
 
-    // ENC-1186: an escaping exception emits ERROR with the mapped bounded type.
+    // ENC-1186 / ENC-1283: an escaping exception emits derived severity for the mapped bounded type.
     @Test
     fun `execute emits error outcome with bounded error type for a tool exception`() =
         runTest {
@@ -237,7 +237,7 @@ class CompositeToolExecutorTest {
 
             val outcome = telemetryEventPort.emittedToolOutcomes.single()
             assertFalse(outcome.success)
-            assertEquals(TelemetrySeverity.ERROR, outcome.severity)
+            assertEquals(TelemetrySeverity.WARNING, outcome.severity)
             assertEquals(OperationErrorType.NETWORK_TIMEOUT, outcome.errorType)
             assertEquals("tavily", outcome.provider?.value)
             assertEquals(ModelType.DEFAULT.name, outcome.modelId?.value)

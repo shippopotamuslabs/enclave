@@ -16,7 +16,6 @@ import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.domain.model.inference.WebSearchParams
 import com.browntowndev.enclave.domain.model.settings.SearchProvider
-import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -112,7 +111,6 @@ open class SearchToolExecutorImpl
                         startedAtMs = startedAtMs,
                         toolName = request.toolName,
                         success = false,
-                        severity = TelemetrySeverity.WARNING,
                         provider = request.provider,
                         modelId = request.modelId ?: request.modelType.name,
                         errorType = errorType,
