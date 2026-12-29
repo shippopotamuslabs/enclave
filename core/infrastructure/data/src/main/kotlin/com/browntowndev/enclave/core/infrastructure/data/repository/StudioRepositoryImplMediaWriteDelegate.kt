@@ -8,6 +8,7 @@ import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemMutati
 import com.browntowndev.enclave.core.infrastructure.data.security.EncryptedMediaFileStore
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
+import com.browntowndev.enclave.core.infrastructure.data.sync.LibraryFileExtensionResolver
 import com.browntowndev.enclave.domain.model.library.LibraryMimeResolver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -84,7 +85,7 @@ internal class StudioRepositoryImplMediaWriteDelegate(
         createdAt: Long?,
     ): StudioMediaAsset =
         withContext(Dispatchers.IO) {
-            val extension = LibraryMimeResolver.extensionFor(LibraryMimeResolver.mimeTypeForMediaType(mediaType), mediaType)
+            val extension = LibraryFileExtensionResolver.extensionFor(LibraryMimeResolver.mimeTypeForMediaType(mediaType), mediaType)
             val fileName = "studio_${UUID.randomUUID()}.$extension"
             val file = File(context.filesDir, fileName)
             mediaStore.writeEncryptedOrThrow(file, bytes)

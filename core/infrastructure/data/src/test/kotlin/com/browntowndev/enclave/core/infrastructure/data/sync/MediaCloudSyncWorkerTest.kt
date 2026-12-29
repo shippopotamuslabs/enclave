@@ -477,9 +477,8 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
                 appContext,
                 workerParameters,
                 SyncLibraryBlobsToCloudUseCase(
-                    LibraryCloudSyncAdapter(
+                    LibraryBlobUploadSyncAdapter(
                         appContext,
-                        database.libraryItemDao(),
                         database.libraryItemSyncDao(),
                         EncryptedMediaFileStore(cryptoManager),
                         testSensitiveSelfHealer(localEncryption, loggingPort),

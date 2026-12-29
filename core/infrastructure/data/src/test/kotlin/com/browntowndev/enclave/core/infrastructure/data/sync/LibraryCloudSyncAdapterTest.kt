@@ -37,7 +37,8 @@ import kotlin.test.assertFailsWith
 class LibraryCloudSyncAdapterTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var context: Context
     private lateinit var database: EnclaveDatabase
-    private lateinit var adapter: LibraryCloudSyncAdapter
+    private lateinit var uploadAdapter: LibraryBlobUploadSyncAdapter
+    private lateinit var downloadAdapter: LibraryBlobDownloadSyncAdapter
     private lateinit var tempDir: File
     private val localEncryption = FakeLocalDataEncryptionService()
     private val crypto = AesGcmTestCrypto()
@@ -52,8 +53,15 @@ class LibraryCloudSyncAdapterTest : InMemoryEnclaveDatabaseTest() {
         File(context.filesDir, LIBRARY_FILES_DIR).deleteRecursively()
         File(context.filesDir, LIBRARY_PREVIEWS_DIR).deleteRecursively()
         context.filesDir.listFiles { f -> f.name.startsWith("studio_synced_") }?.forEach(File::delete)
-        adapter =
-            LibraryCloudSyncAdapter(
+        uploadAdapter =
+            LibraryBlobUploadSyncAdapter(
+                context = context,
+                libraryItemSyncDao = database.libraryItemSyncDao(),
+                mediaStore = mediaStore,
+                healer = healer,
+            )
+        downloadAdapter =
+            LibraryBlobDownloadSyncAdapter(
                 context = context,
                 libraryItemDao = database.libraryItemDao(),
                 libraryItemSyncDao = database.libraryItemSyncDao(),
@@ -93,7 +101,7 @@ class LibraryCloudSyncAdapterTest : InMemoryEnclaveDatabaseTest() {
                 ),
             )
 
-            val pending = adapter.pendingUploads().map { it.id }.toSet()
+            val pending = uploadAdapter.pendingUploads().map { it.id }.toSet()
 
             assertEquals(setOf("u-pending", "u-fail-ok", "u-preview-only"), pending)
         }
@@ -135,7 +143,7 @@ class LibraryCloudSyncAdapterTest : InMemoryEnclaveDatabaseTest() {
                 ),
             )
 
-            val downloads = adapter.pendingDownloads().associateBy { it.id }
+            val downloads = downloadAdapter.pendingDownloads().associateBy { it.id }
 
             assertEquals(setOf("d-preview-only", "d-primary-only"), downloads.keys)
             val previewOnly = requireNotNull(downloads["d-preview-only"])
@@ -173,8 +181,8 @@ class LibraryCloudSyncAdapterTest : InMemoryEnclaveDatabaseTest() {
                 ),
             )
 
-            adapter.materializeDownloadedFile("m-1", mediaPlain)
-            adapter.materializeDownloadedFile("c-1", cacPlain)
+            downloadAdapter.materializeDownloadedFile("m-1", mediaPlain)
+            downloadAdapter.materializeDownloadedFile("c-1", cacPlain)
 
             val mediaRow = decrypt(requireNotNull(database.libraryItemDao().getItemById("m-1")))
             val cacRow = decrypt(requireNotNull(database.libraryItemDao().getItemById("c-1")))
@@ -196,12 +204,12 @@ class LibraryCloudSyncAdapterTest : InMemoryEnclaveDatabaseTest() {
     @Test
     fun `materializeDownloadedPreview is a no-op when row is missing or deleted`() =
         runTest {
-            adapter.materializeDownloadedPreview("missing-id", "PREVIEW".toByteArray())
+            downloadAdapter.materializeDownloadedPreview("missing-id", "PREVIEW".toByteArray())
             val missingFile = File(File(context.filesDir, LIBRARY_PREVIEWS_DIR), "library_preview_missing-id.png")
             assertFalse(missingFile.exists())
 
             insertEncrypted(item(id = "deleted-id", syncStatus = "UPLOADED", deleted = true))
-            adapter.materializeDownloadedPreview("deleted-id", "PREVIEW".toByteArray())
+            downloadAdapter.materializeDownloadedPreview("deleted-id", "PREVIEW".toByteArray())
             val deletedFile = File(File(context.filesDir, LIBRARY_PREVIEWS_DIR), "library_preview_deleted-id.png")
             assertFalse(deletedFile.exists())
             assertNull(database.libraryItemDao().getItemById("deleted-id"))
@@ -221,7 +229,7 @@ class LibraryCloudSyncAdapterTest : InMemoryEnclaveDatabaseTest() {
             )
 
             assertFailsWith<IllegalArgumentException> {
-                adapter.pendingUploads()
+                uploadAdapter.pendingUploads()
             }
         }
 

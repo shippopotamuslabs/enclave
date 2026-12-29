@@ -9,6 +9,8 @@ import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.reencr
 import com.browntowndev.enclave.core.infrastructure.data.security.LibraryLegacyAadRegistry
 import com.browntowndev.enclave.core.infrastructure.data.security.RoomFieldBinding
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
+import com.browntowndev.enclave.domain.model.library.LibrarySegment
+import com.browntowndev.enclave.domain.model.library.LibrarySourceKind
 import com.google.firebase.firestore.DocumentSnapshot
 
 internal class DocumentSyncHandler(
@@ -23,9 +25,9 @@ internal class DocumentSyncHandler(
 
     override val collectionPath = "documents"
 
-    override suspend fun claimPending() = ctx.daos.libraryItemSyncDao.claimPendingBySegment("DOCUMENTS")
+    override suspend fun claimPending() = ctx.daos.libraryItemSyncDao.claimPendingBySegment(LibrarySegment.DOCUMENTS.name)
 
-    override suspend fun getClaimedForSync() = ctx.daos.libraryItemSyncDao.getClaimedForSyncBySegment("DOCUMENTS")
+    override suspend fun getClaimedForSync() = ctx.daos.libraryItemSyncDao.getClaimedForSyncBySegment(LibrarySegment.DOCUMENTS.name)
 
     override suspend fun markSynced(entities: List<LibraryItemEntity>) =
         ctx.daos.libraryItemSyncDao.markSynced(entities.map { it.id })
@@ -37,7 +39,7 @@ internal class DocumentSyncHandler(
         val resolvedChatId =
             local.chatId?.value
                 ?: messageId?.let { ctx.daos.messageDao.getMessageChatIdById(it)?.value }
-        val jsonValue = if (local.sourceKind == "DOCGEN") (local.documentJson ?: "") else local.documentJson
+        val jsonValue = if (local.sourceKind == LibrarySourceKind.DOCGEN.name) (local.documentJson ?: "") else local.documentJson
         return buildMap {
             put("message_id", messageId?.value)
             put("chat_id", resolvedChatId)
@@ -124,7 +126,7 @@ private suspend fun applyNewerDocument(
 ) {
     ctx.daos.libraryItemDao.insertItem(merged)
     val shouldEmbed =
-        merged.sourceKind == "DOCGEN" &&
+        merged.sourceKind == LibrarySourceKind.DOCGEN.name &&
             (existing == null || decryptDocumentJson(ctx, existing) != decryptDocumentJson(ctx, merged))
     if (shouldEmbed) {
         ctx.embeddingCoordinator.enqueueDocument(merged.id)
@@ -140,7 +142,7 @@ private suspend fun applyEqualTimestampDocument(
     val existingPlain = SensitiveEntityFieldEncryptors.decrypt(existing, ctx.sensitiveSelfHealer, null)
     if (mergedPlain != existingPlain.copy(pendingSync = 0)) {
         ctx.daos.libraryItemDao.insertItem(merged)
-        if (merged.sourceKind == "DOCGEN" && existingPlain.documentJson != mergedPlain.documentJson) {
+        if (merged.sourceKind == LibrarySourceKind.DOCGEN.name && existingPlain.documentJson != mergedPlain.documentJson) {
             ctx.embeddingCoordinator.enqueueDocument(merged.id)
         }
     }
@@ -195,45 +197,6 @@ private fun mergedDocument(
         pendingSync = 0,
     )
 }
-
-private fun resolveMergedLocalUris(
-    ctx: FirestoreSyncContext,
-    entity: LibraryItemEntity,
-    existing: LibraryItemEntity,
-    doc: DocumentSnapshot,
-): Pair<String, String?> {
-    val hashChanged = doc.contains("content_hash") && entity.contentHash != existing.contentHash
-    val incomingRemoteUrl = decryptItemField(ctx, entity.id, "remoteUrl", entity.remoteUrl)
-    val existingRemoteUrl = decryptItemField(ctx, entity.id, "remoteUrl", existing.remoteUrl)
-    val incomingPreviewUrl = decryptItemField(ctx, entity.id, "remotePreviewUrl", entity.remotePreviewUrl)
-    val existingPreviewUrl = decryptItemField(ctx, entity.id, "remotePreviewUrl", existing.remotePreviewUrl)
-    val primaryChanged = hashChanged || (incomingRemoteUrl != null && incomingRemoteUrl != existingRemoteUrl)
-    val previewChanged = hashChanged || (incomingPreviewUrl != null && incomingPreviewUrl != existingPreviewUrl)
-    val localUri =
-        if (primaryChanged) {
-            LibraryLegacyAadRegistry.encryptField(
-                healer = ctx.sensitiveSelfHealer,
-                binding = RoomFieldBinding(LibraryLegacyAadRegistry.ITEM_OWNER, "localUri", entity.id),
-                value = "",
-            ) ?: ""
-        } else {
-            existing.localUri
-        }
-    val previewUri = if (previewChanged) null else existing.previewUri
-    return localUri to previewUri
-}
-
-private fun decryptItemField(
-    ctx: FirestoreSyncContext,
-    entityId: String,
-    field: String,
-    value: String?,
-): String? =
-    LibraryLegacyAadRegistry.decryptField(
-        healer = ctx.sensitiveSelfHealer,
-        binding = RoomFieldBinding(LibraryLegacyAadRegistry.ITEM_OWNER, field, entityId),
-        value = value,
-    )
 
 private fun decryptDocumentJson(
     ctx: FirestoreSyncContext,

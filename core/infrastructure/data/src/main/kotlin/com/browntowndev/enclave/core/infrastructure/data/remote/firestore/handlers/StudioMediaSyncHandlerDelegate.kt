@@ -3,8 +3,6 @@ package com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handl
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
 import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncContext
-import com.browntowndev.enclave.core.infrastructure.data.security.LibraryLegacyAadRegistry
-import com.browntowndev.enclave.core.infrastructure.data.security.RoomFieldBinding
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
 import com.google.firebase.firestore.DocumentSnapshot
 
@@ -34,7 +32,7 @@ internal class StudioMediaSyncHandlerDelegate(
     ): LibraryItemEntity {
         if (existing == null) return entity.copy(pendingSync = 0)
         return entity.copy(
-            localUri = resolveLocalUri(entity, existing, doc),
+            localUri = resolvePreservedLocalUri(ctx, entity, existing, doc),
             stagingRemoteUrl = existing.stagingRemoteUrl ?: entity.stagingRemoteUrl,
             previewUri = existing.previewUri ?: entity.previewUri,
             sizeBytes = if (doc.contains("size_bytes")) entity.sizeBytes else existing.sizeBytes,
@@ -44,23 +42,6 @@ internal class StudioMediaSyncHandlerDelegate(
             lastOpenedAt = existing.lastOpenedAt ?: entity.lastOpenedAt,
             pendingSync = 0,
         )
-    }
-
-    private fun resolveLocalUri(
-        entity: LibraryItemEntity,
-        existing: LibraryItemEntity,
-        doc: DocumentSnapshot,
-    ): String {
-        val existingRemote = decryptItemField(existing.id, "remoteUrl", existing.remoteUrl)
-        val incomingRemote = decryptItemField(entity.id, "remoteUrl", entity.remoteUrl)
-        val hashChanged = doc.contains("content_hash") && entity.contentHash != existing.contentHash
-        val remoteReplaced = existingRemote != null && incomingRemote != null && incomingRemote != existingRemote
-        if (hashChanged || remoteReplaced) return entity.localUri
-        val existingPlain = decryptItemField(existing.id, "localUri", existing.localUri)
-        if (!existingPlain.isNullOrBlank() && (existingPlain.startsWith("file://") || existingPlain.startsWith("content://"))) {
-            return existing.localUri
-        }
-        return if (decryptItemField(entity.id, "localUri", entity.localUri).isNullOrBlank()) existing.localUri else entity.localUri
     }
 
     suspend fun applySameTimestamp(
@@ -75,15 +56,4 @@ internal class StudioMediaSyncHandlerDelegate(
             ctx.daos.libraryItemDao.insertItem(merged)
         }
     }
-
-    private fun decryptItemField(
-        entityId: String,
-        field: String,
-        value: String?,
-    ): String? =
-        LibraryLegacyAadRegistry.decryptField(
-            healer = ctx.sensitiveSelfHealer,
-            binding = RoomFieldBinding(LibraryLegacyAadRegistry.ITEM_OWNER, field, entityId),
-            value = value,
-        )
 }

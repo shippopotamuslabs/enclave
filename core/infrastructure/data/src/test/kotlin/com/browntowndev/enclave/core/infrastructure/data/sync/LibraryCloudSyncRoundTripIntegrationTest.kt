@@ -139,7 +139,7 @@ class LibraryCloudSyncRoundTripIntegrationTest : InMemoryEnclaveDatabaseTest() {
                 ),
             )
 
-            val adapter = LibraryCloudSyncAdapter(context, database.libraryItemDao(), database.libraryItemSyncDao(), mediaStore, healer)
+            val adapter = LibraryBlobUploadSyncAdapter(context, database.libraryItemSyncDao(), mediaStore, healer)
             val uploadOutcome = SyncLibraryBlobsToCloudUseCase(adapter, cloudStorage, crypto) { "uid-rt" }("uid-rt")
             assertEquals(SyncLibraryBlobsToCloudUseCase.Outcome.Completed(emptyList(), anyMetadataUpdated = true), uploadOutcome)
 
@@ -187,7 +187,9 @@ class LibraryCloudSyncRoundTripIntegrationTest : InMemoryEnclaveDatabaseTest() {
             }
 
             // Download & decrypt onto Device B via real SQLite Room DAOs.
-            val downloadOutcome = DownloadLibraryBlobsFromCloudUseCase(adapter, cloudStorage, crypto) { "uid-rt" }("uid-rt")
+            val downloadAdapter =
+                LibraryBlobDownloadSyncAdapter(context, database.libraryItemDao(), database.libraryItemSyncDao(), mediaStore, healer)
+            val downloadOutcome = DownloadLibraryBlobsFromCloudUseCase(downloadAdapter, cloudStorage, crypto) { "uid-rt" }("uid-rt")
             assertEquals(DownloadLibraryBlobsFromCloudUseCase.Outcome.Completed(emptyList()), downloadOutcome)
 
             val restoredPdfRaw = requireNotNull(database.libraryItemDao().getItemById("doc-pdf-1")) { "Missing restored doc-pdf-1" }
@@ -233,7 +235,7 @@ class LibraryCloudSyncRoundTripIntegrationTest : InMemoryEnclaveDatabaseTest() {
                     healer,
                 ),
             )
-            val adapter = LibraryCloudSyncAdapter(context, database.libraryItemDao(), database.libraryItemSyncDao(), mediaStore, healer)
+            val adapter = LibraryBlobUploadSyncAdapter(context, database.libraryItemSyncDao(), mediaStore, healer)
             val outcome = SyncLibraryBlobsToCloudUseCase(adapter, cloudStorage, crypto) { "uid-del" }("uid-del")
 
             assertEquals(SyncLibraryBlobsToCloudUseCase.Outcome.Completed(emptyList(), anyMetadataUpdated = false), outcome)

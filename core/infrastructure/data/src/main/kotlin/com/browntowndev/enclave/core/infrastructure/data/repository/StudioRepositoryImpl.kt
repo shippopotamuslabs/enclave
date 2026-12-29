@@ -19,6 +19,7 @@ import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveRoomR
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveRoomReadRepairApplier
 import com.browntowndev.enclave.core.infrastructure.data.security.readEncryptedLocalUriBytes
 import com.browntowndev.enclave.core.infrastructure.data.sync.CloudSyncTrigger
+import com.browntowndev.enclave.core.infrastructure.data.sync.LibraryFileExtensionResolver
 import com.browntowndev.enclave.domain.model.library.LibraryMimeResolver
 import com.browntowndev.enclave.domain.model.media.ImageGenerationProgress
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -232,7 +233,7 @@ class StudioRepositoryImpl
                     ephemeralDir.mkdirs()
                 }
 
-                val extension = LibraryMimeResolver.extensionFor(LibraryMimeResolver.mimeTypeForMediaType(mediaType), mediaType)
+                val extension = LibraryFileExtensionResolver.extensionFor(LibraryMimeResolver.mimeTypeForMediaType(mediaType), mediaType)
                 val fileName = "ephemeral_${UUID.randomUUID()}.$extension"
                 val file = File(ephemeralDir, fileName)
                 mediaStore.writeEncryptedOrThrow(file, bytes)

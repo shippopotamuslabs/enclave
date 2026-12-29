@@ -1,10 +1,9 @@
 package com.browntowndev.enclave.application.usecase.sync
 
 import com.browntowndev.enclave.application.port.cloud.CloudStoragePort
-import com.browntowndev.enclave.application.port.repository.LibraryCloudBlobPaths
-import com.browntowndev.enclave.application.port.repository.LibraryCloudSyncPort
-import com.browntowndev.enclave.application.port.repository.PendingLibraryBlobDownload
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
+import com.browntowndev.enclave.application.port.sync.LibraryBlobDownloadSyncPort
+import com.browntowndev.enclave.application.port.sync.PendingLibraryBlobDownload
 import com.browntowndev.enclave.application.port.security.decryptBytesLegacyFallback
 import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
@@ -13,12 +12,12 @@ import javax.inject.Inject
  * Materializes cloud `LibraryItem` binaries and previews whose bytes never landed
  * locally: downloads ciphertext from `users/{uid}/`, decrypts with the
  * cached DEK (preserving legacy null-AAD fallback for studio media), and delegates
- * local encrypted persistence to [LibraryCloudSyncPort].
+ * local encrypted persistence to [LibraryBlobDownloadSyncPort].
  */
 class DownloadLibraryBlobsFromCloudUseCase
     @Inject
     constructor(
-        private val syncPort: LibraryCloudSyncPort,
+        private val syncPort: LibraryBlobDownloadSyncPort,
         private val cloudStoragePort: CloudStoragePort,
         private val cryptoManager: CryptoManagerPort,
         private val userIdProvider: () -> String?,
@@ -65,9 +64,10 @@ class DownloadLibraryBlobsFromCloudUseCase
             item: PendingLibraryBlobDownload,
             failures: MutableList<Throwable>,
         ) {
+            val location = syncPort.primaryBlobLocation(expectedUid, item.id, item.sourceKind)
             downloadAndDecrypt(
-                path = LibraryCloudBlobPaths.primaryBlobPath(expectedUid, item.id, item.sourceKind),
-                aad = LibraryCloudBlobPaths.primaryBlobAad(item.id, item.sourceKind),
+                path = location.path,
+                aad = location.aad,
                 failures = failures,
             ) { decrypted ->
                 syncPort.materializeDownloadedFile(item.id, decrypted)
@@ -79,9 +79,10 @@ class DownloadLibraryBlobsFromCloudUseCase
             item: PendingLibraryBlobDownload,
             failures: MutableList<Throwable>,
         ) {
+            val location = syncPort.previewBlobLocation(expectedUid, item.id)
             downloadAndDecrypt(
-                path = LibraryCloudBlobPaths.previewBlobPath(expectedUid, item.id),
-                aad = LibraryCloudBlobPaths.previewBlobAad(item.id),
+                path = location.path,
+                aad = location.aad,
                 failures = failures,
             ) { decrypted ->
                 syncPort.materializeDownloadedPreview(item.id, decrypted)
@@ -95,7 +96,7 @@ class DownloadLibraryBlobsFromCloudUseCase
             onDecrypted: suspend (ByteArray) -> Unit,
         ) {
             try {
-                val encryptedBytes = cloudStoragePort.downloadBytes(path, MAX_DOWNLOAD_BYTES)
+                val encryptedBytes = cloudStoragePort.downloadBytes(path)
                 val decrypted = cryptoManager.decryptBytesLegacyFallback(encryptedBytes, aad)
                 val failure = decrypted.exceptionOrNull()
                 if (failure != null) {
@@ -108,9 +109,5 @@ class DownloadLibraryBlobsFromCloudUseCase
             } catch (e: Exception) {
                 failures += e
             }
-        }
-
-        private companion object {
-            const val MAX_DOWNLOAD_BYTES = 256L * 1024 * 1024
         }
     }

@@ -11,6 +11,8 @@ import com.browntowndev.enclave.core.infrastructure.data.security.LibraryLegacyA
 import com.browntowndev.enclave.core.infrastructure.data.security.RoomFieldBinding
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
 import com.browntowndev.enclave.domain.model.library.LibraryMimeResolver
+import com.browntowndev.enclave.domain.model.library.LibrarySegment
+import com.browntowndev.enclave.domain.model.library.LibrarySourceKind
 import com.google.firebase.firestore.DocumentSnapshot
 
 internal class StudioMediaSyncHandler(
@@ -27,9 +29,9 @@ internal class StudioMediaSyncHandler(
 
     override val collectionPath = "studio_gallery"
 
-    override suspend fun claimPending() = ctx.daos.libraryItemSyncDao.claimPendingBySegment("MEDIA")
+    override suspend fun claimPending() = ctx.daos.libraryItemSyncDao.claimPendingBySegment(LibrarySegment.MEDIA.name)
 
-    override suspend fun getClaimedForSync() = ctx.daos.libraryItemSyncDao.getClaimedForSyncBySegment("MEDIA")
+    override suspend fun getClaimedForSync() = ctx.daos.libraryItemSyncDao.getClaimedForSyncBySegment(LibrarySegment.MEDIA.name)
 
     override suspend fun markSynced(entities: List<LibraryItemEntity>) =
         ctx.daos.libraryItemSyncDao.markSynced(entities.map { it.id })
@@ -130,7 +132,7 @@ private fun buildMediaEntity(
     remotePreviewUrl: String?,
 ): LibraryItemEntity {
     val mediaType = doc.getString("media_type") ?: "IMAGE"
-    val sourceKind = doc.getString("source_kind")?.takeIf { it.isNotBlank() } ?: "STUDIO_MEDIA"
+    val sourceKind = doc.getString("source_kind")?.takeIf { it.isNotBlank() } ?: LibrarySourceKind.STUDIO_MEDIA.name
     val mimeType =
         doc.getString("mime_type")?.takeIf { it.isNotBlank() }
             ?: LibraryMimeResolver.mimeTypeForMediaType(mediaType)
@@ -141,7 +143,7 @@ private fun buildMediaEntity(
         mimeType = mimeType,
         sizeBytes = doc.getLong("size_bytes") ?: 0L,
         contentHash = doc.getString("content_hash"),
-        segment = "MEDIA",
+        segment = LibrarySegment.MEDIA.name,
         folderId = doc.getString("album_id"),
         pinnedInLibrary = doc.getBoolean("pinned_in_library") ?: false,
         pinnedToHistory = doc.getBoolean("pinned_to_history") ?: false,

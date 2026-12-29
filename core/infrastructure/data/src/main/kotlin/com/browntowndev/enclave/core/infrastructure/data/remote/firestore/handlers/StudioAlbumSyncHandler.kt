@@ -10,6 +10,7 @@ import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.reencr
 import com.browntowndev.enclave.core.infrastructure.data.security.LibraryLegacyAadRegistry
 import com.browntowndev.enclave.core.infrastructure.data.security.RoomFieldBinding
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
+import com.browntowndev.enclave.domain.model.library.LibrarySegment
 import com.google.firebase.firestore.DocumentSnapshot
 
 internal class StudioAlbumSyncHandler(
@@ -57,7 +58,7 @@ internal class StudioAlbumSyncHandler(
                 DecryptedFirestoreField.Failed -> return null
             }
         val updatedAt = doc.getLong("updated_at") ?: 0L
-        val segment = doc.getString("segment")?.takeIf { it.isNotBlank() } ?: "MEDIA"
+        val segment = doc.getString("segment")?.takeIf { it.isNotBlank() } ?: LibrarySegment.MEDIA.name
         val plain =
             LibraryFolderEntity(
                 id = doc.id,

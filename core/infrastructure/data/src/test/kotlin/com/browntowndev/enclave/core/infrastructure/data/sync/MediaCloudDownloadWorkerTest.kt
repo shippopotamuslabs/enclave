@@ -8,11 +8,11 @@ import androidx.work.ListenableWorker
 import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.workDataOf
-import com.browntowndev.enclave.application.port.repository.PendingLibraryBlobDownload
+import com.browntowndev.enclave.application.port.sync.PendingLibraryBlobDownload
 import com.browntowndev.enclave.application.usecase.sync.DownloadLibraryBlobsFromCloudUseCase
 import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
-import com.browntowndev.enclave.core.testing.FakeLibraryCloudSyncPort
+import com.browntowndev.enclave.core.testing.FakeLibraryBlobDownloadSyncPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.domain.model.library.LibrarySourceKind
@@ -41,7 +41,7 @@ import org.robolectric.junit.jupiter.RobolectricExtension
 @Tag("slow")
 class MediaCloudDownloadWorkerTest {
     private lateinit var context: Context
-    private val syncPort = FakeLibraryCloudSyncPort()
+    private val syncPort = FakeLibraryBlobDownloadSyncPort()
     private val storage = mockk<FirebaseStorage>(relaxed = true)
     private val loggingPort = FakeLoggingPort()
     private val telemetryEventPort = FakeTelemetryEventPort()

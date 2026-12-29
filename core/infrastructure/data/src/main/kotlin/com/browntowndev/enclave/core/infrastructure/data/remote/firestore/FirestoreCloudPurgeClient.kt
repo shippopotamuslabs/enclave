@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 
+import com.browntowndev.enclave.domain.model.library.LibrarySegment
+import com.browntowndev.enclave.domain.model.library.LibrarySourceKind
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.Source
@@ -134,12 +136,12 @@ internal class FirestoreCloudPurgeClient(
 
 private fun DocumentSnapshot.isMediaFolder(): Boolean {
     val seg = getString("segment")
-    return seg == null || seg == "MEDIA"
+    return seg == null || seg == LibrarySegment.MEDIA.name
 }
 
 private fun DocumentSnapshot.isDocgenDocument(): Boolean {
     val kind = getString("source_kind")
-    return kind == null || kind == "DOCGEN"
+    return kind == null || kind == LibrarySourceKind.DOCGEN.name
 }
 
 private fun DocumentSnapshot.isDocgenOrChatBound(): Boolean = isDocgenDocument() || !getString("chat_id").isNullOrBlank()

@@ -1,10 +1,10 @@
 package com.browntowndev.enclave.application.usecase.sync
 
-import com.browntowndev.enclave.application.port.repository.PendingLibraryBlobDownload
+import com.browntowndev.enclave.application.port.sync.PendingLibraryBlobDownload
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeCloudStoragePort
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
-import com.browntowndev.enclave.core.testing.FakeLibraryCloudSyncPort
+import com.browntowndev.enclave.core.testing.FakeLibraryBlobDownloadSyncPort
 import com.browntowndev.enclave.domain.model.library.LibrarySourceKind
 import com.browntowndev.enclave.domain.model.security.VaultAadContexts
 import kotlinx.coroutines.test.runTest
@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class DownloadLibraryBlobsFromCloudUseCaseTest {
-    private val syncPort = FakeLibraryCloudSyncPort()
+    private val syncPort = FakeLibraryBlobDownloadSyncPort()
     private val storage = FakeCloudStoragePort()
     private val crypto = AadValidatingCryptoManager()
     private var currentUid: String? = "uid-1"

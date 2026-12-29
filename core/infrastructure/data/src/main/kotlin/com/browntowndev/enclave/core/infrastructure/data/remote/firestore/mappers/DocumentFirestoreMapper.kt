@@ -9,6 +9,8 @@ import com.browntowndev.enclave.domain.model.artifact.MimeType
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.library.LibraryMimeResolver
+import com.browntowndev.enclave.domain.model.library.LibrarySegment
+import com.browntowndev.enclave.domain.model.library.LibrarySourceKind
 import com.google.firebase.firestore.DocumentSnapshot
 
 internal object DocumentFirestoreMapper {
@@ -17,7 +19,7 @@ internal object DocumentFirestoreMapper {
         doc: DocumentSnapshot,
     ): LibraryItemEntity? {
         val decrypted = decryptFields(ctx, doc) ?: return null
-        val sourceKind = doc.getString("source_kind")?.takeIf { it.isNotBlank() } ?: "DOCGEN"
+        val sourceKind = doc.getString("source_kind")?.takeIf { it.isNotBlank() } ?: LibrarySourceKind.DOCGEN.name
         val messageIdStr = doc.getString("message_id")
         if (!hasRequiredDocgenFields(sourceKind, decrypted, messageIdStr)) return null
         val plain = buildPlainEntity(doc, decrypted, sourceKind, messageIdStr)
@@ -29,7 +31,7 @@ internal object DocumentFirestoreMapper {
         decrypted: DecryptedDocumentFields,
         messageIdStr: String?,
     ): Boolean {
-        val isLegacyDocgenJsonOnly = sourceKind == "DOCGEN" && decrypted.remoteUrl.isNullOrBlank()
+        val isLegacyDocgenJsonOnly = sourceKind == LibrarySourceKind.DOCGEN.name && decrypted.remoteUrl.isNullOrBlank()
         return !isLegacyDocgenJsonOnly || (decrypted.json != null && messageIdStr != null)
     }
 
@@ -50,7 +52,7 @@ internal object DocumentFirestoreMapper {
             mimeType = mimeType,
             sizeBytes = doc.getLong("size_bytes") ?: 0L,
             contentHash = doc.getString("content_hash"),
-            segment = "DOCUMENTS",
+            segment = LibrarySegment.DOCUMENTS.name,
             folderId = doc.getString("folder_id"),
             pinnedInLibrary = doc.getBoolean("pinned_in_library") ?: false,
             pinnedToHistory = doc.getBoolean("pinned_to_history") ?: false,

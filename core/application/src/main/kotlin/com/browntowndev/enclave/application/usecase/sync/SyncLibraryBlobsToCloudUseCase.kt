@@ -1,11 +1,10 @@
 package com.browntowndev.enclave.application.usecase.sync
 
 import com.browntowndev.enclave.application.port.cloud.CloudStoragePort
-import com.browntowndev.enclave.application.port.repository.LibraryCloudBlobPaths
-import com.browntowndev.enclave.application.port.repository.LibraryCloudSyncPort
-import com.browntowndev.enclave.application.port.repository.PendingLibraryBlobDeletion
-import com.browntowndev.enclave.application.port.repository.PendingLibraryBlobUpload
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
+import com.browntowndev.enclave.application.port.sync.LibraryBlobUploadSyncPort
+import com.browntowndev.enclave.application.port.sync.PendingLibraryBlobDeletion
+import com.browntowndev.enclave.application.port.sync.PendingLibraryBlobUpload
 import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
 
@@ -18,7 +17,7 @@ import javax.inject.Inject
 class SyncLibraryBlobsToCloudUseCase
     @Inject
     constructor(
-        private val syncPort: LibraryCloudSyncPort,
+        private val syncPort: LibraryBlobUploadSyncPort,
         private val cloudStoragePort: CloudStoragePort,
         private val cryptoManager: CryptoManagerPort,
         private val userIdProvider: () -> String?,
@@ -114,7 +113,8 @@ class SyncLibraryBlobsToCloudUseCase
             userId: String,
             failures: MutableList<Throwable>,
         ): String? {
-            val path = LibraryCloudBlobPaths.primaryBlobPath(userId, item.id, item.sourceKind)
+            val location = syncPort.primaryBlobLocation(userId, item.id, item.sourceKind)
+            val path = location.path
             val staged =
                 item.stagingDownloadUrl
                     ?.takeIf { it.isNotBlank() }
@@ -129,7 +129,7 @@ class SyncLibraryBlobsToCloudUseCase
             val encrypted =
                 encryptOrNull(
                     fileBytes = fileBytes,
-                    aad = LibraryCloudBlobPaths.primaryBlobAad(item.id, item.sourceKind),
+                    aad = location.aad,
                     failures = failures,
                 ) ?: return null
             cloudStoragePort.uploadBytes(path, encrypted)
@@ -149,13 +149,14 @@ class SyncLibraryBlobsToCloudUseCase
                 failures += IllegalStateException("Local library preview missing for upload ${item.id}: $previewUri")
                 return null
             }
+            val location = syncPort.previewBlobLocation(userId, item.id)
             val encrypted =
                 encryptOrNull(
                     fileBytes = previewBytes,
-                    aad = LibraryCloudBlobPaths.previewBlobAad(item.id),
+                    aad = location.aad,
                     failures = failures,
                 ) ?: return null
-            val previewPath = LibraryCloudBlobPaths.previewBlobPath(userId, item.id)
+            val previewPath = location.path
             cloudStoragePort.uploadBytes(previewPath, encrypted)
             return cloudStoragePort.downloadUrl(previewPath)
         }
@@ -182,9 +183,9 @@ class SyncLibraryBlobsToCloudUseCase
             for (deletion in pendingDeletions) {
                 if (!isSessionValid(userId)) return false
                 try {
-                    cloudStoragePort.delete(LibraryCloudBlobPaths.primaryBlobPath(userId, deletion.id, deletion.sourceKind))
+                    cloudStoragePort.delete(syncPort.primaryBlobLocation(userId, deletion.id, deletion.sourceKind).path)
                     if (deletion.hasRemotePreview) {
-                        cloudStoragePort.delete(LibraryCloudBlobPaths.previewBlobPath(userId, deletion.id))
+                        cloudStoragePort.delete(syncPort.previewBlobLocation(userId, deletion.id).path)
                     }
                     syncPort.markCloudDeleted(deletion.id)
                 } catch (e: CancellationException) {
