@@ -55,6 +55,8 @@ data class StoredArtifactPreview(
     val modifiedAtMillis: Long = 0L,
     /** Page previews (PDF, HTML, Office twins) letterbox whole in square cards (ENC-1277). */
     val fitPreview: Boolean = false,
+    /** The backing LibraryItem was soft-deleted (ENC-1095 chat deleted state). */
+    val deleted: Boolean = false,
 )
 
 /**

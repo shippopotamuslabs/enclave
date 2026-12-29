@@ -1,6 +1,14 @@
 package com.browntowndev.enclave.feature.history
 
+import androidx.compose.ui.layout.ContentScale
+import com.browntowndev.enclave.core.ui.component.LibraryDocumentListRowState
+import com.browntowndev.enclave.core.ui.component.libraryMetaLine
+import com.browntowndev.enclave.core.ui.component.libraryPreviewBadgeLabelFor
+import com.browntowndev.enclave.core.ui.component.libraryPreviewTileIconFor
 import com.browntowndev.enclave.domain.model.chat.Chat
+import com.browntowndev.enclave.domain.model.library.LibraryItem
+import com.browntowndev.enclave.domain.model.library.LibraryPreviewKind
+import com.browntowndev.enclave.domain.model.library.LibraryPreviewPolicy
 import com.browntowndev.enclave.domain.util.formatTimeOfDay
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -41,4 +49,39 @@ private fun formatLastModified(date: Date): String {
                 DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault()).format(dateTime)
             }
     }
+}
+
+/**
+ * Maps a pinned-to-History document to its list row (ENC-1095), deriving
+ * meta/badge/scale exactly like the Library Documents segment (ENC-1086).
+ */
+fun LibraryItem.toHistoryDocument(nowMillis: Long): HistoryDocumentUi {
+    val kind = LibraryPreviewPolicy.kindFor(this, hasSidecarPreview = false)
+    return HistoryDocumentUi(
+        id = id,
+        rowState =
+            LibraryDocumentListRowState(
+                title = title,
+                metaLine =
+                    libraryMetaLine(
+                        badgeLabel = libraryPreviewBadgeLabelFor(mimeType),
+                        sizeBytes = sizeBytes,
+                        modifiedAtMillis = modifiedAt,
+                        nowMillis = nowMillis,
+                    ),
+                previewUri = previewUri,
+                badgeLabel = libraryPreviewBadgeLabelFor(mimeType),
+                tileIcon = libraryPreviewTileIconFor(mimeType),
+                excerpt = extractedText,
+                contentScale =
+                    if (kind == LibraryPreviewKind.PDF_PAGE || kind == LibraryPreviewKind.HTML_SNAPSHOT) {
+                        ContentScale.Fit
+                    } else {
+                        ContentScale.Crop
+                    },
+                textFamily = LibraryPreviewPolicy.textFamilyForMimeType(mimeType),
+                showPinBadge = pinnedInLibrary,
+                isInteractiveHtml = isInteractiveHtml,
+            ),
+    )
 }

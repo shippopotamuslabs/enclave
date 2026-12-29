@@ -403,3 +403,37 @@ private fun AssistantResponseActionRowSample() {
         )
     }
 }
+
+@PreviewTest
+@Preview(name = "ChatArtifactCardDeleted Tonal Light", showBackground = true)
+@Composable
+fun ChatArtifactCardDeletedTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) { ChatArtifactCardDeletedSample() }
+}
+
+@PreviewTest
+@Preview(name = "ChatArtifactCardDeleted Tonal Dark", showBackground = true)
+@Composable
+fun ChatArtifactCardDeletedTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) { ChatArtifactCardDeletedSample() }
+}
+
+@Composable
+private fun ChatArtifactCardDeletedSample() {
+    Column(modifier = Modifier.background(EnclaveThemeAccessor.colors.surfaceBase).padding(16.dp)) {
+        ArtifactCard(
+            card =
+                ArtifactCardUiModel(
+                    artifactId = "deleted-1",
+                    title = "Quarterly Plan",
+                    documentJson = "{}",
+                    badgeLabel = "PDF",
+                    metaLine = "Deleted",
+                    libraryItemId = "deleted-1",
+                    mimeType = "application/pdf",
+                    isDeleted = true,
+                ),
+            onClick = {},
+        )
+    }
+}

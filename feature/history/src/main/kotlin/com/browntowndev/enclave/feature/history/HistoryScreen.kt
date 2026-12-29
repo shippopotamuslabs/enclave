@@ -40,7 +40,7 @@ internal sealed interface HistoryOptionsState {
     ) : HistoryOptionsState
 }
 
-// ENC-943 (LongParameterList, 13 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-943 (LongParameterList, 15 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -57,6 +57,8 @@ fun HistoryScreen(
     onRenameChat: (String, String) -> Unit,
     onPinChat: (String) -> Unit,
     onUnpinChat: (String) -> Unit,
+    onDocumentClick: (String) -> Unit,
+    onUnpinDocument: (String) -> Unit,
     onSettingsClick: () -> Unit,
 ) {
     var optionsState by remember { mutableStateOf<HistoryOptionsState>(HistoryOptionsState.Hidden) }
@@ -95,6 +97,8 @@ fun HistoryScreen(
                     onNewChatClick = onNewChatClick,
                     onStudioClick = onStudioClick,
                     onLibraryClick = onLibraryClick,
+                    onDocumentClick = onDocumentClick,
+                    onUnpinDocument = onUnpinDocument,
                 ),
                 onChatClick = onChatClick,
                 onShowOptions = { optionsState = HistoryOptionsState.Sheet(it) },
@@ -156,6 +160,8 @@ private class HistoryNavCallbacks(
     val onNewChatClick: () -> Unit,
     val onStudioClick: () -> Unit,
     val onLibraryClick: () -> Unit,
+    val onDocumentClick: (String) -> Unit,
+    val onUnpinDocument: (String) -> Unit,
 )
 
 private fun androidx.compose.foundation.lazy.LazyListScope.historyListContent(
@@ -175,22 +181,34 @@ private fun androidx.compose.foundation.lazy.LazyListScope.historyListContent(
     if (uiState.isLoading) {
         historySkeletonItems(shimmer = shimmer)
     } else {
-        if (uiState.pinnedChats.isNotEmpty()) {
+        if (uiState.pinnedChats.isNotEmpty() || uiState.pinnedDocuments.isNotEmpty()) {
             historyChatSection(
                 header = "Pinned",
                 chats = uiState.pinnedChats,
-                shimmer = shimmer,
-                onChatClick = onChatClick,
-                onShowOptions = onShowOptions,
+                callbacks =
+                    HistoryChatSectionCallbacks(
+                        shimmer = shimmer,
+                        onChatClick = onChatClick,
+                        onShowOptions = onShowOptions,
+                    ),
+                documentArgs =
+                    HistoryDocumentSectionArgs(
+                        documents = uiState.pinnedDocuments,
+                        onDocumentClick = navCallbacks.onDocumentClick,
+                        onUnpinDocument = navCallbacks.onUnpinDocument,
+                    ),
             )
         }
         if (uiState.otherChats.isNotEmpty()) {
             historyChatSection(
                 header = "Recent",
                 chats = uiState.otherChats,
-                shimmer = shimmer,
-                onChatClick = onChatClick,
-                onShowOptions = onShowOptions,
+                callbacks =
+                    HistoryChatSectionCallbacks(
+                        shimmer = shimmer,
+                        onChatClick = onChatClick,
+                        onShowOptions = onShowOptions,
+                    ),
             )
         }
     }

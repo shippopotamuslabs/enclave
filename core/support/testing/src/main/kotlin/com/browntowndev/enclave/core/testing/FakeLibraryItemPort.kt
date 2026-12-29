@@ -9,9 +9,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 
 class FakeLibraryItemPort : LibraryItemPort {
-    internal val itemsState = MutableStateFlow<List<LibraryItem>>(emptyList())
+    val itemsState = MutableStateFlow<List<LibraryItem>>(emptyList())
 
     var failure: Throwable? = null
+
 
     override fun observeItems(segment: LibrarySegment): Flow<List<LibraryItem>> =
         itemsState.map { list -> list.filter { it.segment == segment }.sortedByDescending { it.createdAt } }

@@ -28,6 +28,14 @@ class ObserveLibraryItemsUseCase
         operator fun invoke(segment: LibrarySegment): Flow<List<LibraryItem>> = itemPort.observeItems(segment)
     }
 
+class ObserveAllLibraryItemsUseCase
+    @Inject
+    constructor(
+        private val itemPort: LibraryItemPort,
+    ) {
+        operator fun invoke(): Flow<List<LibraryItem>> = itemPort.observeAllItems()
+    }
+
 class ObserveLibraryItemsInFolderUseCase
     @Inject
     constructor(

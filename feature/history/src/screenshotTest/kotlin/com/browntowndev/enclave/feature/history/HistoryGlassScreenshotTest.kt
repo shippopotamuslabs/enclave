@@ -120,7 +120,9 @@ private fun HistoryScreenHostedSample() {
                 onDeleteChat = {},
                 onRenameChat = { _, _ -> },
                 onPinChat = {},
-                onUnpinChat = {},
+                onDocumentClick = {},
+            onUnpinDocument = {},
+            onUnpinChat = {},
                 onSettingsClick = {},
             )
         }

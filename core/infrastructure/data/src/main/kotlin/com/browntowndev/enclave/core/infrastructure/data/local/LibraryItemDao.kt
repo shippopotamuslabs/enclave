@@ -31,8 +31,7 @@ interface LibraryItemDao {
     @Query(
         """
         SELECT * FROM library_items
-        WHERE deleted = 0
-          AND source_kind = 'DOCGEN'
+        WHERE source_kind = 'DOCGEN'
           AND (
               chat_id = :chatId
               OR message_id IN (SELECT id FROM message WHERE chat_id = :chatId AND deleted = 0)

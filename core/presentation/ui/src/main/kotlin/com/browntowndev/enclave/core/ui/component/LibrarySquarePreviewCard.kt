@@ -12,6 +12,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Alignment
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,7 +43,9 @@ fun LibrarySquarePreviewCard(
 ) {
     val shape = EnclaveThemeAccessor.shapes.panel
     val gestureModifier =
-        if (onLongClick == null) {
+        if (state.isDeleted) {
+            Modifier
+        } else if (onLongClick == null) {
             Modifier.clickable(onClickLabel = "Open ${state.title}", onClick = onClick)
         } else {
             Modifier.combinedClickable(
@@ -63,15 +70,19 @@ fun LibrarySquarePreviewCard(
                     .aspectRatio(1f)
                     .background(EnclaveThemeAccessor.colors.surfaceSunken),
         ) {
-            LibraryPreviewTile(
-                previewUri = state.previewUri,
-                badgeLabel = state.badgeLabel,
-                tileIcon = state.tileIcon,
-                excerpt = state.excerpt,
-                contentScale = state.contentScale,
-                textFamily = state.textFamily,
-                modifier = Modifier.fillMaxSize(),
-            )
+            if (state.isDeleted) {
+                DeletedPreviewTile(modifier = Modifier.fillMaxSize())
+            } else {
+                LibraryPreviewTile(
+                    previewUri = state.previewUri,
+                    badgeLabel = state.badgeLabel,
+                    tileIcon = state.tileIcon,
+                    excerpt = state.excerpt,
+                    contentScale = state.contentScale,
+                    textFamily = state.textFamily,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
         SquareCardTexts(state = state)
     }
@@ -86,7 +97,12 @@ private fun SquareCardTexts(state: LibrarySquarePreviewCardState) {
                 EnclaveThemeAccessor.spec.typography.bodyLarge.copy(
                     fontWeight = FontWeight.SemiBold,
                 ),
-            color = EnclaveThemeAccessor.colors.textPrimary,
+            color =
+                if (state.isDeleted) {
+                    EnclaveThemeAccessor.colors.textMuted
+                } else {
+                    EnclaveThemeAccessor.colors.textPrimary
+                },
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -114,5 +130,17 @@ private fun SquareCardTexts(state: LibrarySquarePreviewCardState) {
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun DeletedPreviewTile(modifier: Modifier = Modifier) {
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        Icon(
+            imageVector = Icons.Default.Delete,
+            contentDescription = "Deleted document",
+            tint = EnclaveThemeAccessor.colors.textMuted,
+            modifier = Modifier.size(48.dp),
+        )
     }
 }
