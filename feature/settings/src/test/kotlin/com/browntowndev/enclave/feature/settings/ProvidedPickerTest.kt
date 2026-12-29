@@ -193,7 +193,7 @@ class ProvidedPickerTest {
         val offered = providedTtsAssetUi(ttsProviderAssetUiMapper = mapper, isSignedIn = true, isDefault = false)
         assertEquals("provided-tts", offered?.id)
         assertEquals("Enclave Cloud", offered?.displayName)
-        assertEquals("eve", offered?.voiceName)
+        assertEquals("", offered?.voiceName)
         assertEquals(
             com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi.PROVIDED,
             offered?.provider,

@@ -174,7 +174,7 @@ class RelayTtsServiceTest {
             val collecting =
                 async(Dispatchers.IO) {
                     service
-                        .synthesizeSpeechStreaming(text = "hello", voice = "eve", modelId = null)
+                        .synthesizeSpeechStreaming(text = "hello", voice = "", modelId = null)
                         .toList()
                 }
             val socket = awaitSocket()
@@ -188,7 +188,7 @@ class RelayTtsServiceTest {
             val audio = chunks.filterIsInstance<TtsAudioChunk.Data>().flatMap { it.bytes.asList() }
             assertEquals(listOf<Byte>(1, 2, 3, 4, 5), audio)
             assertEquals(
-                """{"type":"start","kind":"tts","idToken":"test-id-token","voice":"eve"}""",
+                """{"type":"start","kind":"tts","idToken":"test-id-token"}""",
                 socket.sentTexts[0],
             )
             assertEquals("""{"type":"text","text":"hello"}""", socket.sentTexts[1])
@@ -202,7 +202,7 @@ class RelayTtsServiceTest {
             val collecting =
                 async(Dispatchers.IO) {
                     service
-                        .synthesizeSpeechStreaming(text = "hello", voice = "eve", modelId = null)
+                        .synthesizeSpeechStreaming(text = "hello", voice = "", modelId = null)
                         .collect { chunk ->
                             received += chunk
                             delay(2)
@@ -228,7 +228,7 @@ class RelayTtsServiceTest {
             val collecting =
                 async(Dispatchers.IO) {
                     service
-                        .synthesizeSpeechStreaming(text = "hello", voice = "eve", modelId = null)
+                        .synthesizeSpeechStreaming(text = "hello", voice = "", modelId = null)
                         .toList()
                 }
             val socket = awaitSocket()
@@ -293,7 +293,7 @@ class RelayTtsServiceTest {
         runBlocking {
             val chunks =
                 serviceWith(provider = ApiProvider.XAI, credential = TtsCredential.DeviceKey("alias-1"))
-                    .synthesizeSpeechStreaming(text = "hello", voice = "eve", modelId = null)
+                    .synthesizeSpeechStreaming(text = "hello", voice = "", modelId = null)
                     .toList()
 
             assertTrue(sockets.isEmpty())
@@ -308,7 +308,7 @@ class RelayTtsServiceTest {
                 RelayTtsCredentialResolver { _, _ -> throw IllegalStateException("resolver boom") }
             val chunks =
                 serviceWith(resolver = resolver)
-                    .synthesizeSpeechStreaming(text = "hello", voice = "eve", modelId = null)
+                    .synthesizeSpeechStreaming(text = "hello", voice = "", modelId = null)
                     .toList()
 
             assertTrue(sockets.isEmpty())
@@ -370,7 +370,7 @@ class RelayTtsServiceTest {
         runBlocking {
             val chunks =
                 serviceWith(tokenPort = FakeProvidedInferenceTokenPort(null))
-                    .synthesizeSpeechStreaming(text = "hello", voice = "eve", modelId = null)
+                    .synthesizeSpeechStreaming(text = "hello", voice = "", modelId = null)
                     .toList()
 
             assertTrue(sockets.isEmpty())
@@ -387,7 +387,7 @@ class RelayTtsServiceTest {
                 }
             val chunks =
                 serviceWith(tokenPort = tokenPort)
-                    .synthesizeSpeechStreaming(text = "hello", voice = "eve", modelId = null)
+                    .synthesizeSpeechStreaming(text = "hello", voice = "", modelId = null)
                     .toList()
 
             assertTrue(sockets.isEmpty())
@@ -405,7 +405,7 @@ class RelayTtsServiceTest {
                 }
             val chunks =
                 serviceWith(tokenPort = tokenPort)
-                    .synthesizeSpeechStreaming(text = "hello", voice = "eve", modelId = null)
+                    .synthesizeSpeechStreaming(text = "hello", voice = "", modelId = null)
                     .toList()
 
             assertTrue(sockets.isEmpty())
@@ -420,7 +420,7 @@ class RelayTtsServiceTest {
                 RelaySocketFactory { _, _ -> throw IOException("connect boom") }
             val chunks =
                 serviceWith(socketFactoryOverride = failingFactory)
-                    .synthesizeSpeechStreaming(text = "hello", voice = "eve", modelId = null)
+                    .synthesizeSpeechStreaming(text = "hello", voice = "", modelId = null)
                     .toList()
 
             assertTrue(sockets.isEmpty())
@@ -433,7 +433,7 @@ class RelayTtsServiceTest {
         runBlocking {
             val blank =
                 serviceWith()
-                    .synthesizeSpeechStreaming(text = "  ", voice = "eve", modelId = null)
+                    .synthesizeSpeechStreaming(text = "  ", voice = "", modelId = null)
                     .toList()
             val blankError = blank.single() as TtsAudioChunk.Error
             assertEquals(
@@ -445,7 +445,7 @@ class RelayTtsServiceTest {
                 serviceWith()
                     .synthesizeSpeechStreaming(
                         text = "x".repeat(RelayTtsProtocol.MAX_TTS_TEXT_CHARS + 1),
-                        voice = "eve",
+                        voice = "",
                         modelId = null,
                     ).toList()
             val longError = long.single() as TtsAudioChunk.Error
@@ -473,7 +473,7 @@ class RelayTtsServiceTest {
                 val collecting =
                     async(Dispatchers.IO) {
                         serviceWith()
-                            .synthesizeSpeechStreaming(text = "hello", voice = "eve", modelId = null)
+                            .synthesizeSpeechStreaming(text = "hello", voice = "", modelId = null)
                             .toList()
                     }
                 val socket = awaitSocket()
@@ -492,7 +492,7 @@ class RelayTtsServiceTest {
             val collecting =
                 async(Dispatchers.IO) {
                     serviceWith()
-                        .synthesizeSpeechStreaming(text = "hello", voice = "eve", modelId = null)
+                        .synthesizeSpeechStreaming(text = "hello", voice = "", modelId = null)
                         .toList()
                 }
             val socket = awaitSocket()
@@ -514,7 +514,7 @@ class RelayTtsServiceTest {
             val collecting =
                 async(Dispatchers.IO) {
                     serviceWith(decoder = decoder)
-                        .synthesizeSpeechStreaming(text = "hello", voice = "eve", modelId = null)
+                        .synthesizeSpeechStreaming(text = "hello", voice = "", modelId = null)
                         .toList()
                 }
             val socket = awaitSocket()
@@ -536,7 +536,7 @@ class RelayTtsServiceTest {
             val collecting =
                 async(Dispatchers.IO) {
                     serviceWith(decoder = decoder)
-                        .synthesizeSpeechStreaming(text = "hello", voice = "eve", modelId = null)
+                        .synthesizeSpeechStreaming(text = "hello", voice = "", modelId = null)
                         .toList()
                 }
             val socket = awaitSocket()
@@ -560,7 +560,7 @@ class RelayTtsServiceTest {
             val collecting =
                 async(Dispatchers.IO) {
                     serviceWith()
-                        .synthesizeSpeechStreaming(text = "hello", voice = "eve", modelId = null)
+                        .synthesizeSpeechStreaming(text = "hello", voice = "", modelId = null)
                         .toList()
                 }
             val socket = awaitSocket()
@@ -583,7 +583,7 @@ class RelayTtsServiceTest {
         runBlocking {
             val synthesizing =
                 async(Dispatchers.IO) {
-                    serviceWith().synthesizeSpeech(text = "hello", voice = "eve", modelId = null)
+                    serviceWith().synthesizeSpeech(text = "hello", voice = "", modelId = null)
                 }
             val socket = awaitSocket()
             socket.startAndReady()
@@ -601,7 +601,7 @@ class RelayTtsServiceTest {
         runBlocking {
             val synthesizing =
                 async(Dispatchers.IO) {
-                    serviceWith().synthesizeSpeech(text = "hello", voice = "eve", modelId = null)
+                    serviceWith().synthesizeSpeech(text = "hello", voice = "", modelId = null)
                 }
             val socket = awaitSocket()
             socket.startAndReady()
@@ -620,7 +620,7 @@ class RelayTtsServiceTest {
         runBlocking {
             val result =
                 serviceWith(provider = ApiProvider.XAI, credential = TtsCredential.DeviceKey("alias-1"))
-                    .synthesizeSpeech(text = "hello", voice = "eve", modelId = null)
+                    .synthesizeSpeech(text = "hello", voice = "", modelId = null)
 
             assertTrue(sockets.isEmpty())
             assertTrue(result.isFailure)
@@ -694,7 +694,7 @@ class RelayTtsServiceTest {
         runBlocking {
             val collecting =
                 async(Dispatchers.IO) {
-                    serviceWith().synthesizeSpeechStreaming(text = "hello", voice = "eve", modelId = null).toList()
+                    serviceWith().synthesizeSpeechStreaming(text = "hello", voice = "", modelId = null).toList()
                 }
             val socket = awaitSocket()
             socket.startAndReady()
@@ -709,7 +709,7 @@ class RelayTtsServiceTest {
         runBlocking {
             val collecting =
                 async(Dispatchers.IO) {
-                    serviceWith().synthesizeSpeechStreaming(text = "hello", voice = "eve", modelId = null).toList()
+                    serviceWith().synthesizeSpeechStreaming(text = "hello", voice = "", modelId = null).toList()
                 }
             val socket = awaitSocket()
             socket.open()
@@ -724,7 +724,7 @@ class RelayTtsServiceTest {
         runBlocking {
             val collecting =
                 async(Dispatchers.IO) {
-                    serviceWith().synthesizeSpeechStreaming(text = "hello", voice = "eve", modelId = null).toList()
+                    serviceWith().synthesizeSpeechStreaming(text = "hello", voice = "", modelId = null).toList()
                 }
             val socket = awaitSocket()
             socket.open()

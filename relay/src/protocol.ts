@@ -6,7 +6,7 @@
  * source: the relay branches server-side on `credentialId` —
  * present means the user's BYOK vault credential (unmetered, gated by
  * entitlement), absent means the Provided GCP key (META_API_KEY for
- * STT, SPACEXAI_API_KEY for TTS) metered against the shared usage
+ * STT, FISH_API_KEY for TTS) metered against the shared usage
  * ledger. No key material ever travels client-side in either branch.
  *
  * Frames:
@@ -15,7 +15,8 @@
  *     "credentialId":"...","voice":"...","keywords":[...]}`
  *   `credentialId`/`voice`/`keywords` are optional; `keywords` is STT
  *   only (personal-dictionary biasing, caps in keywords.ts), `voice`
- *   is TTS only (xAI voice slug; absent = relay default).
+ *   is TTS only (BYOK voice slug; absent = relay default. Provided
+ *   sessions ignore it — the relay fixes the Fish voice server-side).
  * - relay → client, text: `{"type":"ready","sessionId":"...",
  *   "kind":"stt"|"tts"}` once the upstream session is live.
  * - STT client → relay, binary: raw signed 16-bit LE mono PCM at

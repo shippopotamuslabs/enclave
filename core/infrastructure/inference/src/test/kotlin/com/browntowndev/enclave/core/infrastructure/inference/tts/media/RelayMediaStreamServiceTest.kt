@@ -63,7 +63,7 @@ class RelayMediaStreamServiceTest {
         runBlocking {
             val opening =
                 async(Dispatchers.IO) {
-                    serviceWith().openStream(text = "hello", voice = "eve", modelId = null)
+                    serviceWith().openStream(text = "hello", voice = "", modelId = null)
                 }
             val socket = awaitSocket()
             socket.startAndReady("mp3")
@@ -104,7 +104,7 @@ class RelayMediaStreamServiceTest {
         runBlocking {
             val opening =
                 async(Dispatchers.IO) {
-                    serviceWith().openStream(text = "hello", voice = "eve", modelId = null)
+                    serviceWith().openStream(text = "hello", voice = "", modelId = null)
                 }
             val socket = awaitSocket()
             socket.startAndReady("mp3")
@@ -139,7 +139,7 @@ class RelayMediaStreamServiceTest {
             supervisorScope {
                 val opening =
                     async(Dispatchers.IO) {
-                        serviceWith().openStream(text = "hello", voice = "eve", modelId = null)
+                        serviceWith().openStream(text = "hello", voice = "", modelId = null)
                     }
                 val socket = awaitSocket()
                 socket.open()
@@ -183,7 +183,7 @@ class RelayMediaStreamServiceTest {
             supervisorScope {
                 val opening =
                     async(Dispatchers.IO) {
-                        serviceWith().openStream(text = "hello", voice = "eve", modelId = null)
+                        serviceWith().openStream(text = "hello", voice = "", modelId = null)
                     }
                 val socket = awaitSocket()
                 socket.open()
@@ -203,7 +203,7 @@ class RelayMediaStreamServiceTest {
         runBlocking {
             val opening =
                 async(Dispatchers.IO) {
-                    serviceWith().openStream(text = "hello", voice = "eve", modelId = null)
+                    serviceWith().openStream(text = "hello", voice = "", modelId = null)
                 }
             val socket = awaitSocket()
             socket.startAndReady("mp3")

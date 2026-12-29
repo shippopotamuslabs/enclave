@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test
 
 class ProvidedTtsAssetTest {
     @Test
-    fun `synthetic asset carries no credential and defaults to the xAI voice set`() {
+    fun `synthetic asset carries no credential and no client voice`() {
         val asset = ProvidedTtsAsset.asset
 
         assertEquals(ApiProvider.PROVIDED, asset.provider)
@@ -18,8 +18,9 @@ class ProvidedTtsAssetTest {
         assertNull(asset.modelName)
         assertEquals(null, asset.baseUrl)
         assertEquals(ProvidedTtsAsset.DEFAULT_VOICE, asset.voiceName)
-        assertTrue(TtsVoices.getVoicesForProvider(ApiProvider.PROVIDED).any { it.id == asset.voiceName })
-        assertEquals(TtsVoices.xAiVoices, TtsVoices.getVoicesForProvider(ApiProvider.PROVIDED))
+        assertTrue(asset.voiceName.isBlank())
+        assertTrue(TtsVoices.getVoicesForProvider(ApiProvider.PROVIDED).isEmpty())
+        assertEquals(TtsVoices.xAiVoices, TtsVoices.getVoicesForProvider(ApiProvider.XAI))
     }
 
     @Test

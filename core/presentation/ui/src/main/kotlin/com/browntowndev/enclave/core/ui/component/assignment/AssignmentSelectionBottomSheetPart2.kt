@@ -65,7 +65,12 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.assignmentTtsItems(
     items(lists.ttsAssets, key = { "tts_${it.id}" }, contentType = { "assignment_tts_asset" }) { asset ->
         EnclaveChevronCard(
             title = asset.displayName,
-            subtitle = "${asset.provider.displayName} • ${asset.voiceName}",
+            subtitle =
+                if (asset.voiceName.isBlank()) {
+                    asset.provider.displayName
+                } else {
+                    "${asset.provider.displayName} • ${asset.voiceName}"
+                },
             footer = "1 Preset(s) available",
             isSelected = (selection as? AssignmentSelection.Tts)?.id == asset.id,
             onClick = { onSelectionChange(AssignmentSelection.Tts(asset.id)) },
@@ -85,7 +90,12 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.assignmentLiveVoiceI
     ) { asset ->
         EnclaveChevronCard(
             title = asset.displayName,
-            subtitle = "${asset.provider.displayName} • ${asset.voiceName}",
+            subtitle =
+                if (asset.voiceName.isBlank()) {
+                    asset.provider.displayName
+                } else {
+                    "${asset.provider.displayName} • ${asset.voiceName}"
+                },
             footer = "1 Preset(s) available",
             isSelected = (selection as? AssignmentSelection.LiveVoice)?.id == asset.id,
             onClick = { onSelectionChange(AssignmentSelection.LiveVoice(asset.id)) },

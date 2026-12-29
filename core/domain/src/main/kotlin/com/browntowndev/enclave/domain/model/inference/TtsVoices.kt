@@ -52,10 +52,10 @@ object TtsVoices {
             ApiProvider.XAI -> xAiVoices
             ApiProvider.GOOGLE -> googleVoices
             ApiProvider.FAL -> falVoices
-            // Provided TTS streams through the speech relay (ENC-1167),
-            // whose upstream is xAI TTS, so its voice set is the xAI set.
-            // OpenAI voice names are never sent to the relay.
-            ApiProvider.PROVIDED -> xAiVoices
+            // Provided TTS offers no client voices (ENC-1295): the speech
+            // relay fixes the provided voice server-side (Fish Audio Sarah),
+            // so the client sends no voice for PROVIDED.
+            ApiProvider.PROVIDED -> emptyList()
             else -> emptyList()
         }
 }
