@@ -261,6 +261,12 @@ fun EnclaveDatabase.testIngestLibraryItemUseCase(
     mutationDao: com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemMutationDao = libraryItemMutationDao(),
 ): com.browntowndev.enclave.application.usecase.library.IngestLibraryItemUseCase {
     val clock = com.browntowndev.enclave.core.testing.TestClock(10_000L)
+    val statePort =
+        LibraryItemStateRepositoryImpl(
+            libraryItemStateDao = libraryItemStateDao(),
+            healer = healer,
+            syncTrigger = syncTrigger,
+        )
     val port =
         LibraryItemRepositoryImpl(
             libraryItemDao = itemDao,
@@ -271,12 +277,12 @@ fun EnclaveDatabase.testIngestLibraryItemUseCase(
             clock = clock,
             generateLibraryPreview =
                 com.browntowndev.enclave.application.usecase.library.GenerateLibraryPreviewUseCase(previewPort),
-            libraryItemStatePort =
-                LibraryItemStateRepositoryImpl(
-                    libraryItemStateDao = libraryItemStateDao(),
-                    healer = healer,
-                    syncTrigger = syncTrigger,
-                ),
+            libraryItemStatePort = statePort,
         )
-    return com.browntowndev.enclave.application.usecase.library.IngestLibraryItemUseCase(port, clock)
+    return com.browntowndev.enclave.application.usecase.library.IngestLibraryItemUseCase(
+        port,
+        clock,
+        com.browntowndev.enclave.core.testing.FakeLivingPublishGatePort(),
+        statePort,
+    )
 }

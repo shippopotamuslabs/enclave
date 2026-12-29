@@ -1,9 +1,19 @@
 package com.browntowndev.enclave.application.usecase.library
 
 import com.browntowndev.enclave.application.port.repository.LibraryItemPort
+import com.browntowndev.enclave.application.port.repository.LibraryItemStatePort
+import com.browntowndev.enclave.application.port.repository.LivingPublishGateOutcome
+import com.browntowndev.enclave.application.port.repository.LivingPublishGatePort
+import com.browntowndev.enclave.application.port.repository.LivingPublishGateRequest
+import com.browntowndev.enclave.domain.model.cac.CacStateMigrations
+import com.browntowndev.enclave.domain.model.cac.CacStateSchemaExtraction
+import com.browntowndev.enclave.domain.model.cac.CacStateSchemaExtractor
+import com.browntowndev.enclave.domain.model.cac.LivingPublishPlan
+import com.browntowndev.enclave.domain.model.cac.PublishGateFailure
 import com.browntowndev.enclave.domain.model.library.LibraryDocumentFormat
 import com.browntowndev.enclave.domain.model.library.LibraryMimeResolver
 import com.browntowndev.enclave.domain.model.library.LibraryItem
+import com.browntowndev.enclave.domain.model.library.LibraryItemState
 import com.browntowndev.enclave.domain.model.library.LibraryProvenance
 import com.browntowndev.enclave.domain.model.library.LibrarySegment
 import com.browntowndev.enclave.domain.model.library.LibrarySourceKind
@@ -52,7 +62,32 @@ data class LibraryIngestRequest(
     /** Living-document schema linkage from the CAC outbox manifest (ENC-1091). */
     val schemaVersion: Int? = null,
     val schemaHash: String? = null,
+    /**
+     * Staged HTML text for the publish gate (ENC-1096). Set by the CAC path
+     * from the downloaded bytes; null skips the gate (docgen JSON path).
+     */
+    val htmlText: String? = null,
+    /** Declarative state migrations from the manifest (ENC-1096, CAC-100 order). */
+    val stateMigrations: CacStateMigrations? = null,
 )
+
+/** Typed ingest result (ENC-1096): kept item, gate refusal, or blank skip. */
+sealed interface LibraryIngestOutcome {
+    data class Kept(
+        val item: LibraryItem,
+    ) : LibraryIngestOutcome
+
+    /** Gate refused the staged candidate; the live item and state are untouched. */
+    data class GateFailed(
+        val existingItemId: String?,
+        val reasons: List<PublishGateFailure>,
+    ) : LibraryIngestOutcome
+
+    /** Blank docgen document: nothing written; [existing] is the untouched row. */
+    data class Skipped(
+        val existing: LibraryItem?,
+    ) : LibraryIngestOutcome
+}
 
 /**
  * Creates or replaces the kept Library item for [LibraryIngestRequest].
@@ -70,7 +105,11 @@ class IngestLibraryItemUseCase
     constructor(
         private val libraryItemPort: LibraryItemPort,
         private val clock: Clock,
+        private val publishGatePort: LivingPublishGatePort,
+        private val statePort: LibraryItemStatePort,
     ) {
+        private val gateRunner = LivingPublishGateRunner(publishGatePort, statePort)
+
         /**
          * [sidecarPreviewBytes] is an Office `*.preview.pdf` twin paired by
          * the caller (ENC-1091): after the port upsert stores the item, the
@@ -80,21 +119,47 @@ class IngestLibraryItemUseCase
         suspend operator fun invoke(
             request: LibraryIngestRequest,
             sidecarPreviewBytes: ByteArray? = null,
-        ): LibraryItem? {
+        ): LibraryItem? =
+            when (val outcome = invokeWithOutcome(request, sidecarPreviewBytes)) {
+                is LibraryIngestOutcome.Kept -> outcome.item
+                is LibraryIngestOutcome.GateFailed -> null
+                is LibraryIngestOutcome.Skipped -> outcome.existing
+            }
+
+        /**
+         * Typed-outcome ingest (ENC-1096): a living candidate first passes
+         * the publish gate against the saved state; only then does the
+         * merge/swap publish content, migrated state, and schema together.
+         * A gate failure writes nothing: the live row, file, and saved
+         * state stay byte-identical.
+         */
+        suspend fun invokeWithOutcome(
+            request: LibraryIngestRequest,
+            sidecarPreviewBytes: ByteArray? = null,
+        ): LibraryIngestOutcome {
             val existing = resolveExisting(request)
-            if (isBlankDocgenDocument(request)) return existing
+            if (isBlankDocgenDocument(request)) return LibraryIngestOutcome.Skipped(existing)
             val now = clock.currentTimeMillis()
+            val plan = when (val gate = gateRunner.evaluate(request, existing)) {
+                is GateDecision.NotApplicable -> null
+                is GateDecision.Passed -> gate.plan
+                is GateDecision.Failed -> return LibraryIngestOutcome.GateFailed(existing?.id, gate.reasons)
+            }
             // One preview pass inside the port upsert: the sidecar twin
             // (when paired) renders there and replaces any stale asset.
-            return libraryItemPort.upsertItem(mergedItem(request, existing, now), sidecarPreviewBytes)
+            val item = libraryItemPort.upsertItem(mergedItem(request, existing, now, plan), sidecarPreviewBytes)
+            gateRunner.publishMigratedState(plan, item.id, now)
+            return LibraryIngestOutcome.Kept(item)
         }
 
         private fun mergedItem(
             request: LibraryIngestRequest,
             existing: LibraryItem?,
             now: Long,
+            plan: LivingPublishPlan?,
         ): LibraryItem {
             val derivedStale = existing != null && contentChanged(request, existing)
+            val schema = gateRunner.schemaLinkage(request, existing, plan)
             return LibraryItem(
                 id = existing?.id ?: request.id ?: UUID.randomUUID().toString(),
                 title = request.title,
@@ -124,9 +189,9 @@ class IngestLibraryItemUseCase
                 author = prefer(request.author, existing?.author),
                 targetFormat = prefer(request.targetFormat, existing?.targetFormat),
                 extractedText = if (derivedStale) null else existing?.extractedText,
-                stateSchemaJson = existing?.stateSchemaJson,
-                schemaVersion = prefer(request.schemaVersion, existing?.schemaVersion),
-                schemaHash = prefer(request.schemaHash, existing?.schemaHash),
+                stateSchemaJson = schema.stateSchemaJson,
+                schemaVersion = schema.schemaVersion,
+                schemaHash = schema.schemaHash,
             )
         }
 
@@ -194,3 +259,85 @@ class IngestLibraryItemUseCase
                 LibrarySyncState.PENDING_UPLOAD
             }
     }
+
+/** Gate verdict inside [LivingPublishGateRunner] (ENC-1096). */
+private sealed interface GateDecision {
+    data object NotApplicable : GateDecision
+
+    data class Passed(
+        val plan: LivingPublishPlan,
+    ) : GateDecision
+
+    data class Failed(
+        val reasons: List<PublishGateFailure>,
+    ) : GateDecision
+}
+
+/** Living schema values landing on the merged item (ENC-1096). */
+private data class SchemaLinkage(
+    val stateSchemaJson: String?,
+    val schemaVersion: Int?,
+    val schemaHash: String?,
+)
+
+/**
+ * Gate evaluation and migrated-state write for [IngestLibraryItemUseCase]
+ * (ENC-1096), split out to keep the use case cohesion-sized: decides
+ * applicability, runs the gate port, and persists the plan's state.
+ */
+private class LivingPublishGateRunner(
+    private val publishGatePort: LivingPublishGatePort,
+    private val statePort: LibraryItemStatePort,
+) {
+    suspend fun publishMigratedState(
+        plan: LivingPublishPlan?,
+        itemId: String,
+        now: Long,
+    ) {
+        val migrated = plan?.migratedStateJson ?: return
+        statePort.saveState(LibraryItemState(itemId = itemId, stateJson = migrated, updatedAtMillis = now))
+    }
+
+    suspend fun evaluate(
+        request: LibraryIngestRequest,
+        existing: LibraryItem?,
+    ): GateDecision {
+        val htmlText = request.htmlText ?: return GateDecision.NotApplicable
+        val isHtml =
+            LibraryMimeResolver.documentFormatFor(request.mimeType, existing?.isInteractiveHtml == true) ==
+                LibraryDocumentFormat.HTML
+        if (!isHtml) return GateDecision.NotApplicable
+        val savedState = existing?.let { statePort.getState(it.id)?.stateJson }
+        val existingCarries = existing?.stateSchemaJson != null || savedState != null
+        val extraction = CacStateSchemaExtractor.extract(htmlText)
+        val livingCandidate =
+            existingCarries || request.stateMigrations != null || extraction !is CacStateSchemaExtraction.Absent
+        if (!livingCandidate) return GateDecision.NotApplicable
+        val outcome =
+            publishGatePort.evaluate(
+                LivingPublishGateRequest(
+                    htmlText = htmlText,
+                    savedStateJson = savedState,
+                    migrations = request.stateMigrations,
+                    existingCarriesStateOrSchema = existingCarries,
+                    manifestSchemaVersion = request.schemaVersion,
+                    manifestSchemaHash = request.schemaHash,
+                ),
+            )
+        return when (outcome) {
+            is LivingPublishGateOutcome.Passed -> GateDecision.Passed(outcome.plan)
+            is LivingPublishGateOutcome.Failed -> GateDecision.Failed(outcome.reasons)
+        }
+    }
+
+    fun schemaLinkage(
+        request: LibraryIngestRequest,
+        existing: LibraryItem?,
+        plan: LivingPublishPlan?,
+    ): SchemaLinkage =
+        SchemaLinkage(
+            stateSchemaJson = plan?.schemaJson ?: existing?.stateSchemaJson,
+            schemaVersion = plan?.schemaVersion ?: request.schemaVersion ?: existing?.schemaVersion,
+            schemaHash = plan?.schemaHash ?: request.schemaHash ?: existing?.schemaHash,
+        )
+}

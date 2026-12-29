@@ -213,6 +213,17 @@ class ForbiddenJsonEncodingInApplication(config: Config) : Rule(config) {
                 // Structured detail parsing for captured tool-call cards, beside the summarizer (ENC-1197).
                 "/ToolCallDetailParser.kt",
                 "/ToolJsonHelpers.kt",
+                // Living-document state schema extraction (ENC-1096): the
+                // declared-schema contract is host-owned domain policy every
+                // layer depends on (gate policy, ingest, CAC path); decoding
+                // in infrastructure would split extraction from validation.
+                "/CacStateSchema.kt",
+                // Saved-state migration transform (ENC-1096, CAC-100 order):
+                // pure domain policy beside the schema it validates against.
+                "/CacSavedStateMigrator.kt",
+                // Publish-gate policy (ENC-1096): key-loss/type validation
+                // over migrated state, beside the transform it checks.
+                "/LivingPublishGate.kt",
             )
 
         // ENC-781a census: the designated tool-envelope facade in application.

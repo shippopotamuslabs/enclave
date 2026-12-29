@@ -5,7 +5,9 @@ import com.browntowndev.enclave.application.port.repository.LibraryFileStorePort
 import com.browntowndev.enclave.application.port.repository.LibraryItemTitlePort
 import com.browntowndev.enclave.application.port.repository.MessagePort
 import com.browntowndev.enclave.application.usecase.library.IngestLibraryItemUseCase
+import com.browntowndev.enclave.application.usecase.library.LibraryIngestOutcome
 import com.browntowndev.enclave.application.usecase.library.LibraryIngestRequest
+import com.browntowndev.enclave.domain.model.cac.CacArtifactDownload
 import com.browntowndev.enclave.domain.model.cac.CacArtifactInfo
 import com.browntowndev.enclave.domain.model.cac.CacOutboxManifest
 import com.browntowndev.enclave.domain.model.cac.CacOutboxManifestContract
@@ -13,6 +15,8 @@ import com.browntowndev.enclave.domain.model.cac.CacOutboxManifestItem
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.Role
+import com.browntowndev.enclave.domain.model.library.LibraryDocumentFormat
+import com.browntowndev.enclave.domain.model.library.LibraryItem
 import com.browntowndev.enclave.domain.model.library.LibraryMimeResolver
 import com.browntowndev.enclave.domain.model.library.LibraryProvenance
 import com.browntowndev.enclave.domain.model.library.LibrarySourceKind
@@ -25,6 +29,13 @@ data class CacArtifactIngestResult(
     val ingestedItemIds: List<String> = emptyList(),
     val ackedArtifactIds: List<String> = emptyList(),
     val failedArtifactIds: List<String> = emptyList(),
+    /**
+     * Artifacts the publish gate refused (ENC-1096): consumed and acked so
+     * the session drains, but never published; the live item keeps its
+     * previous content and saved state. Kept apart from failures because
+     * a retry would refuse them again.
+     */
+    val gateFailedArtifactIds: List<String> = emptyList(),
 ) {
     val isFullyDrained: Boolean get() = failedArtifactIds.isEmpty()
 }
@@ -38,7 +49,11 @@ data class CacArtifactIngestResult(
  * Office main file. Custody: an artifact is acked only after its bytes
  * verify, store, and ingest; anything else stays listed and retries.
  * Chat anchoring is by provenance message: the read model builds cards
- * from LibraryItems grouped under their message.
+ * from LibraryItems grouped under their message. A publish-gate refusal
+ * (ENC-1096) consumes the artifact (acked, staged file discarded) without
+ * publishing it, and surfaces in [CacArtifactIngestResult.gateFailedArtifactIds];
+ * no chat notice exists yet for refused edits, so the typed result is the
+ * only signal until a notice pattern lands.
  */
 class IngestCacSessionArtifactsUseCase
     @Inject
@@ -103,8 +118,10 @@ class IngestCacSessionArtifactsUseCase
             val ingested = mutableListOf<String>()
             val acked = mutableListOf<String>()
             val failed = mutableListOf<String>()
+            val gateFailed = mutableListOf<String>()
 
-            fun toResult(): CacArtifactIngestResult = CacArtifactIngestResult(ingested, acked, failed)
+            fun toResult(): CacArtifactIngestResult =
+                CacArtifactIngestResult(ingested, acked, failed, gateFailed)
         }
 
         private sealed interface OneOutcome {
@@ -119,6 +136,14 @@ class IngestCacSessionArtifactsUseCase
                 val sidecarId: String? = null,
             ) : OneOutcome
 
+            /** Gate-refused (ENC-1096): consumed like a failure, drained not retried. */
+            data class GateRefused(
+                val artifactId: String,
+                val sidecarId: String? = null,
+                val ackedIds: List<String> = emptyList(),
+                val failedIds: List<String> = emptyList(),
+            ) : OneOutcome
+
             fun fold(ledger: IngestLedger) {
                 when (this) {
                     is Kept -> {
@@ -129,6 +154,12 @@ class IngestCacSessionArtifactsUseCase
                     is Failed -> {
                         ledger.failed += artifactId
                         sidecarId?.let { ledger.failed += it }
+                    }
+                    is GateRefused -> {
+                        ledger.gateFailed += artifactId
+                        sidecarId?.let { ledger.gateFailed += it }
+                        ledger.acked += ackedIds
+                        ledger.failed += failedIds
                     }
                 }
             }
@@ -148,8 +179,7 @@ class IngestCacSessionArtifactsUseCase
             val chatId = work.chatId
             val originMessageId = work.originMessageId
             val artifact = work.artifact
-            val ackedIds = mutableListOf<String>()
-            val failedIds = mutableListOf<String>()
+            val acks = AckLedger()
             try {
                 val download = cacArtifactPort.downloadArtifact(sessionId, artifact.artifactId)
                 if (!bytesMatchListing(artifact, download.bytes)) {
@@ -158,49 +188,105 @@ class IngestCacSessionArtifactsUseCase
                 val sidecarBytes = work.sidecar?.let { cacArtifactPort.downloadArtifact(sessionId, it.artifactId).bytes }
                 val localUri = fileStore.storeEncrypted(download.bytes, storeFileName(artifact))
                 val mimeType = effectiveMimeType(artifact, download.mimeType)
-                val item =
-                    ingestLibraryItem(
-                        LibraryIngestRequest(
-                            id = work.manifestEntry?.replacesItemId,
-                            title = titlePort.titleFor(download.bytes, mimeType, artifact.filename) ?: artifact.filename,
-                            mimeType = mimeType,
-                            segment = LibraryMimeResolver.segmentForMimeType(mimeType),
-                            provenance =
-                                LibraryProvenance(
-                                    sourceKind = LibrarySourceKind.CAC,
-                                    chatId = chatId?.let { ChatId(it) },
-                                    messageId = originMessageId,
-                                    sessionId = sessionId,
-                                ),
-                            localUri = localUri,
-                            contentHash = artifact.sha256,
-                            sizeBytes = artifact.sizeBytes,
-                            schemaVersion = work.manifestEntry?.schemaVersion,
-                            schemaHash = work.manifestEntry?.schemaHash,
-                        ),
-                        sidecarPreviewBytes = sidecarBytes,
-                    ) ?: return OneOutcome.Failed(artifact.artifactId, work.sidecar?.artifactId)
-                // Sidecar acked first: a stranded main can re-download it,
-                // while a stranded sidecar would never pair again.
-                work.sidecar?.let { sidecar ->
-                    if (cacArtifactPort.ackArtifact(sessionId, sidecar.artifactId)) {
-                        ackedIds += sidecar.artifactId
-                    } else {
-                        failedIds += sidecar.artifactId
-                    }
-                }
-                if (cacArtifactPort.ackArtifact(sessionId, artifact.artifactId)) {
-                    ackedIds += artifact.artifactId
-                } else {
-                    failedIds += artifact.artifactId
-                }
-                return OneOutcome.Kept(item.id, ackedIds, failedIds)
+                return publishCandidate(work, CandidateDownload(download, sidecarBytes, localUri, mimeType), acks)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Throwable) {
                 return OneOutcome.Failed(artifact.artifactId, work.sidecar?.artifactId)
             }
         }
+
+        private suspend fun publishCandidate(
+            work: ArtifactWork,
+            candidate: CandidateDownload,
+            acks: AckLedger,
+        ): OneOutcome {
+            val sessionId = work.sessionId
+            val artifact = work.artifact
+            val entry = work.manifestEntry
+            val download = candidate.download
+            val mimeType = candidate.mimeType
+            val outcome =
+                ingestLibraryItem.invokeWithOutcome(
+                    LibraryIngestRequest(
+                        id = entry?.replacesItemId,
+                        replacesItemId = entry?.replacesItemId,
+                        title = titlePort.titleFor(download.bytes, mimeType, artifact.filename) ?: artifact.filename,
+                        mimeType = mimeType,
+                        segment = LibraryMimeResolver.segmentForMimeType(mimeType),
+                        provenance =
+                            LibraryProvenance(
+                                sourceKind = LibrarySourceKind.CAC,
+                                chatId = work.chatId?.let { ChatId(it) },
+                                messageId = work.originMessageId,
+                                sessionId = sessionId,
+                            ),
+                        localUri = candidate.localUri,
+                        contentHash = artifact.sha256,
+                        sizeBytes = artifact.sizeBytes,
+                        schemaVersion = entry?.schemaVersion,
+                        schemaHash = entry?.schemaHash,
+                        htmlText = htmlTextOrNull(download.bytes, mimeType),
+                        stateMigrations = entry?.migrations,
+                    ),
+                    sidecarPreviewBytes = candidate.sidecarBytes,
+                )
+            return when (outcome) {
+                is LibraryIngestOutcome.GateFailed -> {
+                    // ENC-1096: discard the staged file, consume but never publish.
+                    fileStore.discard(candidate.localUri)
+                    ackConsumed(work, acks)
+                    OneOutcome.GateRefused(artifact.artifactId, work.sidecar?.artifactId, acks.acked, acks.failed)
+                }
+                is LibraryIngestOutcome.Skipped -> OneOutcome.Failed(artifact.artifactId, work.sidecar?.artifactId)
+                is LibraryIngestOutcome.Kept -> {
+                    ackConsumed(work, acks)
+                    OneOutcome.Kept(outcome.item.id, acks.acked, acks.failed)
+                }
+            }
+        }
+
+        private data class CandidateDownload(
+            val download: CacArtifactDownload,
+            val sidecarBytes: ByteArray?,
+            val localUri: String,
+            val mimeType: String,
+        )
+
+        private class AckLedger {
+            val acked = mutableListOf<String>()
+            val failed = mutableListOf<String>()
+        }
+
+        /** Acks sidecar then main (ENC-1096): stranded-sidecar safe order. */
+        private suspend fun ackConsumed(
+            work: ArtifactWork,
+            acks: AckLedger,
+        ) {
+            val sessionId = work.sessionId
+            work.sidecar?.let { sidecar ->
+                if (cacArtifactPort.ackArtifact(sessionId, sidecar.artifactId)) {
+                    acks.acked += sidecar.artifactId
+                } else {
+                    acks.failed += sidecar.artifactId
+                }
+            }
+            if (cacArtifactPort.ackArtifact(sessionId, work.artifact.artifactId)) {
+                acks.acked += work.artifact.artifactId
+            } else {
+                acks.failed += work.artifact.artifactId
+            }
+        }
+
+        private fun htmlTextOrNull(
+            bytes: ByteArray,
+            mimeType: String,
+        ): String? =
+            if (LibraryMimeResolver.documentFormatFor(mimeType, isInteractiveHtml = false) == LibraryDocumentFormat.HTML) {
+                String(bytes, Charsets.UTF_8)
+            } else {
+                null
+            }
 
         /**
          * A sidecar whose main file is absent from the listing can never be

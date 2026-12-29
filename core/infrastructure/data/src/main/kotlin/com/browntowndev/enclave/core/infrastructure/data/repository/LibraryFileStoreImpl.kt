@@ -36,6 +36,15 @@ class LibraryFileStoreImpl
                 "file://${file.absolutePath}"
             }
 
+        override suspend fun discard(uri: String) {
+            withContext(Dispatchers.IO) {
+                val path = uri.removePrefix("file://")
+                val file = File(path)
+                val canonicalDir = context.filesDir.canonicalPath
+                if (file.canonicalPath.startsWith(canonicalDir) && file.exists()) file.delete()
+            }
+        }
+
         private fun sanitizeFileName(fileName: String): String {
             val base = fileName.substringAfterLast('/').substringAfterLast('\\')
             val cleaned = base.replace(Regex("[^A-Za-z0-9._-]"), "_").trimStart('.')

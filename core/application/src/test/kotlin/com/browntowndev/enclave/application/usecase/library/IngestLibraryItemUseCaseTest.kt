@@ -1,6 +1,8 @@
 package com.browntowndev.enclave.application.usecase.library
 
 import com.browntowndev.enclave.core.testing.FakeLibraryItemPort
+import com.browntowndev.enclave.core.testing.FakeLibraryItemStatePort
+import com.browntowndev.enclave.core.testing.FakeLivingPublishGatePort
 import com.browntowndev.enclave.domain.model.library.LibraryItem
 import com.browntowndev.enclave.domain.model.library.LibraryProvenance
 import com.browntowndev.enclave.domain.model.library.LibrarySegment
@@ -26,7 +28,7 @@ class IngestLibraryItemUseCaseTest {
 
     @BeforeEach
     fun setUp() {
-        useCase = IngestLibraryItemUseCase(fakePort, clock)
+        useCase = IngestLibraryItemUseCase(fakePort, clock, FakeLivingPublishGatePort(), FakeLibraryItemStatePort())
     }
 
     @Test

@@ -13,6 +13,8 @@ import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutco
 import com.browntowndev.enclave.core.testing.FakeCacArtifactPort
 import com.browntowndev.enclave.core.testing.FakeLibraryFileStorePort
 import com.browntowndev.enclave.core.testing.FakeLibraryItemPort
+import com.browntowndev.enclave.core.testing.FakeLibraryItemStatePort
+import com.browntowndev.enclave.core.testing.FakeLivingPublishGatePort
 import com.browntowndev.enclave.core.testing.FakeLibraryItemTitlePort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
@@ -67,7 +69,7 @@ class CacArtifactIngestWorkerTest {
     private fun useCase(): IngestCacSessionArtifactsUseCase =
         IngestCacSessionArtifactsUseCase(
             artifactPort,
-            IngestLibraryItemUseCase(FakeLibraryItemPort(), TestClock(0L)),
+            IngestLibraryItemUseCase(FakeLibraryItemPort(), TestClock(0L), FakeLivingPublishGatePort(), FakeLibraryItemStatePort()),
             FakeLibraryFileStorePort(),
             FakeLibraryItemTitlePort(),
             FakeMessagePort(),
