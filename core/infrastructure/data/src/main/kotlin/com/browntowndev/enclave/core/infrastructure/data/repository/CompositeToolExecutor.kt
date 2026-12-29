@@ -13,7 +13,6 @@ import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionEvent
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.domain.model.inference.ToolParameters
-import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -97,8 +96,6 @@ class CompositeToolExecutor
                         startedAtMs = startedAtMs,
                         toolName = request.toolName,
                         success = false,
-                        severity = TelemetrySeverity.ERROR,
-                        errorMessage = e.message,
                         errorType = toolExceptionErrorType(e),
                         provider = request.provider,
                         modelId = request.modelId ?: request.modelType.name,
@@ -146,8 +143,6 @@ class CompositeToolExecutor
                         startedAtMs = startedAtMs,
                         toolName = request.toolName,
                         success = false,
-                        severity = TelemetrySeverity.WARNING,
-                        errorMessage = softFailureCode,
                         errorType = toolSoftFailureErrorType(softFailureCode),
                         provider = request.provider,
                         modelId = request.modelId ?: request.modelType.name,

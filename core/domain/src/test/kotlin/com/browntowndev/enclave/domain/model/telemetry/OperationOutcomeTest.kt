@@ -82,4 +82,101 @@ class OperationOutcomeTest {
         exceptionalTypes.forEach { assertEquals(FailureClassification.EXCEPTIONAL, it.failureClass, it.name) }
     }
 
+    @Test
+    fun `inference and tool outcomes derive effectiveFailureClass from errorType`() {
+        val infOk =
+            InferenceOutcome(
+                eventId = TelemetryEventId("evt-inf-ok"),
+                timestampMs = 1L,
+                provider = TelemetryProviderName("OpenAI"),
+                modelId = TelemetryModelId("gpt"),
+                latencyMs = 10L,
+                tokenCount = null,
+                costUsd = null,
+                success = true,
+            )
+        assertNull(infOk.effectiveFailureClass)
+        assertEquals(TelemetrySeverity.INFO, infOk.severity)
+
+        val infExpected = infOk.copy(success = false, errorType = OperationErrorType.RATE_LIMITED)
+        assertEquals(FailureClassification.EXPECTED, infExpected.effectiveFailureClass)
+        assertEquals(TelemetrySeverity.WARNING, infExpected.severity)
+
+        val infMissing = infOk.copy(success = false, errorType = null)
+        assertEquals(FailureClassification.EXCEPTIONAL, infMissing.effectiveFailureClass)
+        assertEquals(TelemetrySeverity.ERROR, infMissing.severity)
+
+        val toolOk =
+            ToolOutcome(
+                eventId = TelemetryEventId("evt-tool-ok"),
+                timestampMs = 1L,
+                toolName = TelemetryToolName("search"),
+                latencyMs = 5L,
+                success = true,
+            )
+        assertNull(toolOk.effectiveFailureClass)
+        assertEquals(TelemetrySeverity.INFO, toolOk.severity)
+
+        val toolExpected = toolOk.copy(success = false, errorType = OperationErrorType.NETWORK_OFFLINE)
+        assertEquals(FailureClassification.EXPECTED, toolExpected.effectiveFailureClass)
+        assertEquals(TelemetrySeverity.WARNING, toolExpected.severity)
+
+        val toolMissing = toolOk.copy(success = false, errorType = null)
+        assertEquals(FailureClassification.EXCEPTIONAL, toolMissing.effectiveFailureClass)
+        assertEquals(TelemetrySeverity.ERROR, toolMissing.severity)
+    }
+
+    @Test
+    fun `trace span contracts expose typed attributes and wire names`() {
+        assertEquals("agent.turn", SpanKind.AGENT_TURN.wireName)
+        assertEquals("proxy.request", SpanKind.PROXY_REQUEST.wireName)
+        assertEquals("outbox.flush", SpanKind.OUTBOX_FLUSH.wireName)
+
+        val span =
+            TraceSpan(
+                kind = SpanKind.AGENT_TURN,
+                attributes =
+                    listOf(
+                        SpanAttribute.Operation(OperationName("agent.turn")),
+                        SpanAttribute.Provider(TelemetryProviderName("OpenAI")),
+                        SpanAttribute.Model(TelemetryModelId("gpt")),
+                        SpanAttribute.Outcome(OperationOutcomeKind.SUCCESS),
+                        SpanAttribute.ErrorType(OperationErrorType.RATE_LIMITED),
+                        SpanAttribute.LatencyMs(42L),
+                        SpanAttribute.RetryAttempt(1),
+                        SpanAttribute.TokenCount(128),
+                        SpanAttribute.IsTerminal(true),
+                    ),
+            )
+        assertEquals(SpanKind.AGENT_TURN, span.kind)
+        assertEquals(9, span.attributes.size)
+    }
+
+    @Test
+    fun `error type codes are lowercase snake_case and round-trip by code`() {
+        OperationErrorType.entries.forEach { type ->
+            assertEquals(type, OperationErrorType.fromCode(type.code))
+            assertTrue(type.code.all { it.isLowerCase() || it.isDigit() || it == '_' })
+        }
+        assertEquals(OperationErrorType.UNKNOWN, OperationErrorType.fromCode("not_a_real_code"))
+        assertEquals(OperationErrorType.NETWORK_TIMEOUT, OperationErrorType.fromCode("network_timeout"))
+        assertEquals(OperationErrorType.SHA256_MISMATCH, OperationErrorType.fromCode("sha256_mismatch"))
+    }
+
+    @Test
+    fun `error type maps http status to bounded taxonomy`() {
+        assertEquals(OperationErrorType.AUTH_UNAUTHENTICATED, OperationErrorType.fromHttpStatus(401))
+        assertEquals(OperationErrorType.RATE_LIMITED, OperationErrorType.fromHttpStatus(429))
+        assertEquals(OperationErrorType.HTTP_4XX, OperationErrorType.fromHttpStatus(404))
+        assertEquals(OperationErrorType.HTTP_5XX, OperationErrorType.fromHttpStatus(503))
+        assertEquals(OperationErrorType.UNKNOWN, OperationErrorType.fromHttpStatus(null))
+    }
+
+    @Test
+    fun `outcome kind codes round-trip and unknown codes decode as failure`() {
+        assertEquals("success", OperationOutcomeKind.SUCCESS.code)
+        assertEquals("failure", OperationOutcomeKind.FAILURE.code)
+        assertEquals(OperationOutcomeKind.SUCCESS, OperationOutcomeKind.fromCode("success"))
+        assertEquals(OperationOutcomeKind.FAILURE, OperationOutcomeKind.fromCode("bogus"))
+    }
 }

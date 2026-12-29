@@ -40,43 +40,59 @@ private fun deriveOutcomeSeverity(
     }
 
 data class InferenceOutcome(
-    val eventId: String,
-    val timestampMs: Long,
-    val provider: String,
-    val modelId: String,
+    override val eventId: TelemetryEventId,
+    override val timestampMs: Long,
+    val provider: TelemetryProviderName,
+    val modelId: TelemetryModelId,
     val latencyMs: Long,
     val tokenCount: Int?,
     val costUsd: BigDecimal?,
     val success: Boolean,
-    val errorMessage: String?,
-    val severity: TelemetrySeverity,
-    val failureClass: FailureClassification? = null,
     val errorType: OperationErrorType? = null,
-)
+) : TelemetryEvent {
+    /**
+     * Derived classification: null on success; on failure owned by [errorType],
+     * defaulting a missing reason to [FailureClassification.EXCEPTIONAL] (fail-closed).
+     */
+    val effectiveFailureClass: FailureClassification?
+        get() = deriveEffectiveFailureClass(isFailure = !success, errorType = errorType)
+
+    /** Derived log severity: INFO success / WARN expected / ERROR exceptional. */
+    override val severity: TelemetrySeverity
+        get() = deriveOutcomeSeverity(isSuccess = success, effectiveFailureClass = effectiveFailureClass)
+}
 
 data class ToolOutcome(
-    val eventId: String,
-    val timestampMs: Long,
-    val toolName: String,
+    override val eventId: TelemetryEventId,
+    override val timestampMs: Long,
+    val toolName: TelemetryToolName,
     val latencyMs: Long,
     val success: Boolean,
-    val errorMessage: String?,
-    val severity: TelemetrySeverity,
-    val provider: String? = null,
-    val modelId: String? = null,
-    val failureClass: FailureClassification? = null,
+    val provider: TelemetryProviderName? = null,
+    val modelId: TelemetryModelId? = null,
     val errorType: OperationErrorType? = null,
-)
+) : TelemetryEvent {
+    /**
+     * Derived classification: null on success; on failure owned by [errorType],
+     * defaulting a missing reason to [FailureClassification.EXCEPTIONAL] (fail-closed).
+     */
+    val effectiveFailureClass: FailureClassification?
+        get() = deriveEffectiveFailureClass(isFailure = !success, errorType = errorType)
+
+    /** Derived log severity: INFO success / WARN expected / ERROR exceptional. */
+    override val severity: TelemetrySeverity
+        get() = deriveOutcomeSeverity(isSuccess = success, effectiveFailureClass = effectiveFailureClass)
+}
 
 data class ProviderMetric(
-    val eventId: String,
-    val timestampMs: Long,
-    val provider: String,
-    val metricName: String,
+    override val eventId: TelemetryEventId,
+    override val timestampMs: Long,
+    val provider: TelemetryProviderName,
+    val metricName: TelemetryMetricName,
     val metricValue: Double,
-    val severity: TelemetrySeverity,
-    val baseUrl: String? = null,
-)
+    override val severity: TelemetrySeverity,
+    val baseUrl: TelemetryBaseUrl? = null,
+) : TelemetryEvent
 
 enum class OperationOutcomeKind(
     val code: String,
@@ -92,9 +108,10 @@ enum class OperationOutcomeKind(
 }
 
 /**
- * Bounded low-cardinality error taxonomy for [OperationOutcome] (OTel
- * semantic-convention style `error.type` codes). Unknown wire codes decode
- * as [UNKNOWN] so the taxonomy stays bounded as it grows.
+ * Bounded low-cardinality error taxonomy for telemetry outcomes (OTel
+ * semantic-convention style `error.type` codes). Each entry owns its
+ * [failureClass] by construction (ENC-1283); unknown wire codes decode
+ * as [UNKNOWN], which fails closed to [FailureClassification.EXCEPTIONAL].
  */
 enum class OperationErrorType(
     val code: String,
@@ -134,7 +151,6 @@ enum class OperationErrorType(
                 httpStatus in HttpStatusCodes.SERVER_ERROR_MIN..HttpStatusCodes.SERVER_ERROR_MAX -> HTTP_5XX
                 else -> UNKNOWN
             }
-
     }
 }
 
