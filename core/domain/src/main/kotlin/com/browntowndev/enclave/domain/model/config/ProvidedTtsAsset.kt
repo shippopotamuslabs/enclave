@@ -16,13 +16,12 @@ import com.browntowndev.enclave.domain.model.inference.ApiProvider
  * [asset] without a repository lookup. Signed-out users never see the
  * entry; with no assignment, read-aloud behaves exactly as before.
  *
- * Voice mirrors the relay's xAI voice set (`TtsVoices` for
- * [ApiProvider.PROVIDED] returns the xAI voices, ENC-1167): the
- * synthetic asset carries the xAI default voice; per-voice selection
- * would need a persisted asset row and is out of this slice. The
- * relay fixes the upstream model server-side, so the asset's
- * [TtsProviderAsset.modelName] is null: there is no client-chosen
- * model to display or send.
+ * The client sends no voice for Provided TTS (ENC-1295): a blank
+ * [TtsProviderAsset.voiceName] maps to no voice in relay request
+ * validation, and the relay fixes the provided voice server-side
+ * (Fish Audio Sarah). The relay also fixes the upstream model
+ * server-side, so the asset's [TtsProviderAsset.modelName] is null:
+ * there is no client-chosen model to display or send.
  */
 object ProvidedTtsAsset {
     /** Reserved assignment id; never a repository row id. */
@@ -30,8 +29,8 @@ object ProvidedTtsAsset {
 
     const val DISPLAY_NAME: String = "Enclave Cloud"
 
-    /** Default voice: the xAI default (`eve`), the relay's own default too. */
-    const val DEFAULT_VOICE: String = "eve"
+    /** No client voice: blank sends no voice; the relay fixes the provided voice server-side. */
+    const val DEFAULT_VOICE: String = ""
 
     val asset: TtsProviderAsset =
         TtsProviderAsset(

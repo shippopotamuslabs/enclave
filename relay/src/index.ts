@@ -1,7 +1,8 @@
 /**
  * Enclave speech relay (ENC-1163): a Cloud Run WebSocket service that
  * streams dictation audio to Muse Voice Transcribe realtime (STT)
- * and text to xAI streaming TTS, returning verbatim partials/finals
+ * and text to streaming TTS (Fish Audio on the Provided branch, the
+ * vault-resolved provider on BYOK), returning verbatim partials/finals
  * (STT) or MP3 chunks (TTS).
  *
  * Deployed `--allow-unauthenticated` at the IAM layer because an app
@@ -9,18 +10,16 @@
  * session; every session is verified in-band (revocation-checked ID
  * token in the start frame) plus entitlement and the shared
  * `inferenceProxy` rate-limit bucket before any upstream socket
- * opens. The Provided keys (META_API_KEY, SPACEXAI_API_KEY) exist
+ * opens. The Provided keys (META_API_KEY, FISH_API_KEY) exist
  * only here, mounted from Secret Manager; BYOK vault keys are
  * unwrapped in-process via Cloud KMS and metered never.
  *
  * Environment:
  * - PORT: set by Cloud Run (default 8080).
- * - META_API_KEY / SPACEXAI_API_KEY: Provided-branch upstream keys,
+ * - META_API_KEY / FISH_API_KEY: Provided-branch upstream keys,
  *   mounted from Secret Manager (`--set-secrets`). Absent key =
- *   sessions fail with `cloud-unconfigured`.
- * - STT_VOICE_MODEL: default xAI TTS voice slug when a session names
- *   none. Code default is the app's current xAI default (`eve`,
- *   TtsVoices.xAiVoices); the owner sets the deployed value.
+ *   sessions fail with `cloud-unconfigured`. The Provided TTS voice
+ *   is the fixed Fish Sarah reference; there is no env override.
  * - BYOK_KMS_KEYRING / BYOK_KMS_KEY: vault envelope key names
  *   (defaults mirror functions/src/inference/byokKms.ts).
  * - GOOGLE_CLOUD_PROJECT / GCLOUD_PROJECT: Firebase project id
@@ -45,6 +44,7 @@ import {
   INFERENCE_PROXY_RATE_LIMIT,
 } from "../../functions/src/security/callableGuard";
 import { createFirebaseAuthVerifier } from "./auth";
+import { createFishSession } from "./fishClient";
 import { createGoogleTtsSession } from "./googleTtsClient";
 import { createMetaSession } from "./metaClient";
 import { createOpenAiTtsSession } from "./openaiTtsClient";
@@ -88,7 +88,8 @@ function main() {
       key: process.env.BYOK_KMS_KEY ?? "byok-credential-key",
     }),
   });
-  const defaultTtsVoice = process.env.STT_VOICE_MODEL ?? DEFAULT_XAI_VOICE;
+  // BYOK xAI fallback voice only; Provided sessions ignore it (Fish Sarah).
+  const defaultTtsVoice = DEFAULT_XAI_VOICE;
 
   const server = createServer((req, res) => {
     if (req.method === "GET" && (req.url === "/" || req.url === "/healthz")) {
@@ -120,9 +121,10 @@ function main() {
         loadVaultCredential,
         meter,
         getProvidedApiKey: (kind) =>
-          kind === "stt" ? process.env.META_API_KEY : process.env.SPACEXAI_API_KEY,
+          kind === "stt" ? process.env.META_API_KEY : process.env.FISH_API_KEY,
         metaFactory: createMetaSession,
         ttsFactories: {
+          fish: createFishSession,
           xai: createXaiSession,
           openai: createOpenAiTtsSession,
           google: createGoogleTtsSession,

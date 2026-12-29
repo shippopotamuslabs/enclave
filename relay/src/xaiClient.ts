@@ -31,7 +31,7 @@ export const XAI_TTS_BIT_RATE = 128_000;
 /**
  * The app's current xAI default voice slug: the first entry of
  * `TtsVoices.xAiVoices` on Android ("eve", labelled "(Default)").
- * `STT_VOICE_MODEL` overrides it at deploy time.
+ * BYOK fallback only — Provided sessions run Fish, never xAI.
  */
 export const DEFAULT_XAI_VOICE = "eve";
 

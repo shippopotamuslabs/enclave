@@ -12,6 +12,12 @@ import {
   type UsageLedgerRepository,
 } from "../../functions/src/inference/usageLedger";
 import { createUsageMeter } from "../../functions/src/inference/usageMeter";
+import {
+  createFishSessionAt,
+  decodeFishFrame,
+  encodeFishFrame,
+  FISH_DEFAULT_VOICE_REFERENCE_ID,
+} from "./fishClient";
 import { buildXaiTtsUrl, createXaiSessionAt } from "./xaiClient";
 
 const UID = "uid-1";
@@ -169,6 +175,57 @@ async function fakeXaiUpstream(script: XaiScript) {
   return { state, close, url: `ws://127.0.0.1:${port}` };
 }
 
+// ---- Fake Fish upstream ---------------------------------------------------
+
+type FishScript = "happy" | "failBeforeAudio" | "stallAfterAudio" | "stallBeforeAudio";
+
+async function fakeFishUpstream(script: FishScript) {
+  const wss = new WebSocketServer({ port: 0 });
+  await new Promise<void>((resolve) => wss.on("listening", resolve));
+  const port = (wss.address() as { port: number }).port;
+  const state = {
+    connections: 0,
+    url: null as string | null,
+    authorization: null as string | null,
+    model: null as string | null,
+    frames: [] as Record<string, unknown>[],
+    closed: false,
+  };
+  wss.on("connection", (socket, req) => {
+    state.connections++;
+    state.url = req.url ?? null;
+    const auth = req.headers.authorization;
+    state.authorization = typeof auth === "string" ? auth : null;
+    const model = req.headers.model;
+    state.model = typeof model === "string" ? model : null;
+    socket.on("close", () => {
+      state.closed = true;
+    });
+    socket.on("message", (data) => {
+      const frame = decodeFishFrame(Buffer.from(data as Buffer)) as Record<string, unknown>;
+      state.frames.push(frame);
+      if (frame.event === "stop") {
+        if (script === "happy") {
+          socket.send(encodeFishFrame({ event: "audio", audio: Buffer.from("mp3-chunk-1") }));
+          socket.send(encodeFishFrame({ event: "audio", audio: Buffer.from("mp3-chunk-2") }));
+          socket.send(encodeFishFrame({ event: "finish", reason: "stop" }));
+        } else if (script === "failBeforeAudio") {
+          socket.send(encodeFishFrame({ event: "error", error: "SECRET-DETAIL" }));
+        } else if (script === "stallBeforeAudio") {
+          // Accept the text, send nothing back.
+        } else {
+          socket.send(encodeFishFrame({ event: "audio", audio: Buffer.from("mp3-chunk-1") }));
+        }
+      }
+    });
+  });
+  const close = () => {
+    for (const client of wss.clients) client.terminate();
+    wss.close();
+  };
+  return { state, close, url: `ws://127.0.0.1:${port}/v1/tts/live` };
+}
+
 // ---- Relay harness ------------------------------------------------------
 
 type RelayHarness = {
@@ -176,6 +233,7 @@ type RelayHarness = {
   logs: string[];
   meterCalls: MeterCall[];
   repo: UsageLedgerRepository;
+  fish: Awaited<ReturnType<typeof fakeFishUpstream>>;
   close: () => void;
 };
 
@@ -188,11 +246,14 @@ async function startRelay(opts: {
   rateLimiter?: SessionDeps["rateLimiter"];
   loadVaultCredential?: SessionDeps["loadVaultCredential"];
   xaiFactory?: TtsSessionFactory;
+  fishFactory?: TtsSessionFactory;
+  fishScript?: FishScript;
   openaiTtsFactory?: TtsSessionFactory;
   googleTtsFactory?: TtsSessionFactory;
   maxSessionMs?: number;
 }): Promise<RelayHarness> {
   const repo = opts.repo ?? createInMemoryUsageLedgerRepository();
+  const fish = await fakeFishUpstream(opts.fishScript ?? "happy");
   const meterCalls: MeterCall[] = [];
   const logs: string[] = [];
   const unusedTtsFactory: TtsSessionFactory = () => {
@@ -211,9 +272,10 @@ async function startRelay(opts: {
       opts.loadVaultCredential ?? (async () => ({ ok: false, reason: "credential_not_found" })),
     meter: spyMeter(realMeter(repo), meterCalls),
     getProvidedApiKey: (kind) =>
-      kind === "stt" ? "provided-meta-key" : "provided-xai-key",
+      kind === "stt" ? "provided-meta-key" : "provided-fish-key",
     metaFactory: createMetaSessionAt(opts.metaUrl),
     ttsFactories: {
+      fish: opts.fishFactory ?? createFishSessionAt(fish.url),
       xai:
         opts.xaiFactory ??
         createXaiSessionAt((voice) =>
@@ -235,9 +297,11 @@ async function startRelay(opts: {
     logs,
     meterCalls,
     repo,
+    fish,
     close: () => {
       for (const client of wss.clients) client.terminate();
       wss.close();
+      fish.close();
     },
   };
 }
@@ -571,7 +635,7 @@ test("Provided STT mid-session failure after partial: settles aborted by duratio
 
 // ---- TTS tests ----------------------------------------------------------
 
-test("Provided TTS: default voice URL, text frames upstream, MP3 chunks + done, fixed settle", async () => {
+test("Provided TTS: Fish with Sarah reference, text+stop upstream, MP3 chunks + done, per-byte settle", async () => {
   const meta = await fakeMetaUpstream({ script: "happy" });
   const xai = await fakeXaiUpstream("happy");
   const relay = await startRelay({ metaUrl: meta.url, xaiUrl: xai.url });
@@ -582,30 +646,41 @@ test("Provided TTS: default voice URL, text frames upstream, MP3 chunks + done, 
     await until(() => client.frameOfType("ready") !== undefined, "ready frame");
     assert.equal(client.frameOfType("ready")?.kind, "tts");
     assert.equal(client.frameOfType("ready")?.format, "mp3");
-    assert.match(xai.state.url ?? "", /voice=eve/);
-    assert.match(xai.state.url ?? "", /codec=mp3/);
-    assert.match(xai.state.url ?? "", /bit_rate=128000/);
-    assert.equal(xai.state.authorization, "Bearer " + "provided-xai-key");
+    assert.equal(relay.fish.state.url, "/v1/tts/live");
+    assert.equal(relay.fish.state.model, "s3-pro");
+    assert.equal(relay.fish.state.authorization, "Bearer " + "provided-fish-key");
+    assert.equal(xai.state.connections, 0);
     client.sendJson({ type: "text", text: "speak this aloud" });
     await client.closed;
     assert.equal(Buffer.concat(client.binary).toString("utf8"), "mp3-chunk-1mp3-chunk-2");
     assert.deepEqual(client.frameOfType("done"), { type: "done" });
     assert.equal(client.closeCode, 1000);
-    assert.deepEqual(xai.state.frames, [
-      { type: "text.delta", delta: "speak this aloud" },
-      { type: "text.done", delta: null },
+    assert.deepEqual(relay.fish.state.frames, [
+      {
+        event: "start",
+        request: {
+          text: "",
+          format: "mp3",
+          sample_rate: 24_000,
+          mp3_bitrate: 128,
+          reference_id: [FISH_DEFAULT_VOICE_REFERENCE_ID],
+        },
+      },
+      { event: "text", text: "speak this aloud" },
+      { event: "stop" },
     ]);
+    // "speak this aloud" is 16 UTF-8 bytes at 15 micro-USD per byte.
     await untilSummary(
       relay.repo,
-      (s) => s?.settledComputeMicroUsd === 15_000 && s?.reservedComputeMicroUsd === 0,
+      (s) => s?.settledComputeMicroUsd === 240 && s?.reservedComputeMicroUsd === 0,
       "tts settle",
     );
     const entry = await relay.repo.getEntry(UID, periodKeyNow(), "res-1");
-    assert.equal(entry?.costMicroUsd, 15_000);
+    assert.equal(entry?.costMicroUsd, 240);
     assert.equal(entry?.status, "completed");
     assert.equal(entry?.note, "relay-tts");
     assert.ok(!relay.logs.join("\n").includes("speak this aloud"), "TTS text leaked to logs");
-    assert.ok(!relay.logs.join("\n").includes("provided-xai-key"), "key leaked to logs");
+    assert.ok(!relay.logs.join("\n").includes("provided-fish-key"), "key leaked to logs");
   } finally {
     relay.close();
     meta.close();
@@ -652,10 +727,52 @@ test("BYOK TTS: vault xai key at upstream, requested voice, zero ledger writes",
   }
 });
 
+test("BYOK TTS: vault xai with no voice uses the eve default at the xAI upstream, zero ledger writes", async () => {
+  const meta = await fakeMetaUpstream({ script: "happy" });
+  const xai = await fakeXaiUpstream("happy");
+  const relay = await startRelay({
+    metaUrl: meta.url,
+    xaiUrl: xai.url,
+    loadVaultCredential: async () => ({
+      ok: true,
+      kind: "tts",
+      provider: "xai",
+      apiKey: "vault-xai-SECRET-KEY",
+    }),
+  });
+  try {
+    const client = connectClient(relay.url);
+    await client.opened;
+    client.sendJson({
+      type: "start",
+      kind: "tts",
+      idToken: "good-token",
+      credentialId: "cred-eve",
+    });
+    await until(() => client.frameOfType("ready") !== undefined, "ready frame");
+    assert.match(xai.state.url ?? "", /voice=eve/);
+    assert.equal(xai.state.authorization, "Bearer " + "vault-xai-SECRET-KEY");
+    assert.equal(relay.fish.state.connections, 0);
+    client.sendJson({ type: "text", text: "hello" });
+    await client.closed;
+    assert.deepEqual(client.frameOfType("done"), { type: "done" });
+    assert.deepEqual(relay.meterCalls, []);
+    assert.equal(await summaryOf(relay.repo), undefined);
+  } finally {
+    relay.close();
+    meta.close();
+    xai.close();
+  }
+});
+
 test("Provided TTS failure after text sent, before first audio byte: settles aborted (text counts as flowed), provider detail not leaked", async () => {
   const meta = await fakeMetaUpstream({ script: "happy" });
   const xai = await fakeXaiUpstream("failBeforeAudio");
-  const relay = await startRelay({ metaUrl: meta.url, xaiUrl: xai.url });
+  const relay = await startRelay({
+    metaUrl: meta.url,
+    xaiUrl: xai.url,
+    fishScript: "failBeforeAudio",
+  });
   try {
     const client = connectClient(relay.url);
     await client.opened;
@@ -668,19 +785,21 @@ test("Provided TTS failure after text sent, before first audio byte: settles abo
       reason: "provider-unavailable",
     });
     assert.equal(client.binary.length, 0);
+    assert.equal(xai.state.connections, 0);
+    // "never heard" is 11 UTF-8 bytes at 15 micro-USD per byte.
     const summary = await untilSummary(
       relay.repo,
-      (s) => s?.settledComputeMicroUsd === 15_000 && s?.reservedComputeMicroUsd === 0,
+      (s) => s?.settledComputeMicroUsd === 165 && s?.reservedComputeMicroUsd === 0,
       "aborted summary",
     );
-    assert.equal(summary?.settledComputeMicroUsd, 15_000);
+    assert.equal(summary?.settledComputeMicroUsd, 165);
     assert.deepEqual(
       relay.meterCalls.map((c) => c.op),
       ["reserve", "settle"],
     );
     const entry = await relay.repo.getEntry(UID, periodKeyNow(), "res-1");
     assert.equal(entry?.status, "aborted");
-    assert.equal(entry?.costMicroUsd, 15_000);
+    assert.equal(entry?.costMicroUsd, 165);
     assert.ok(!relay.logs.join("\n").includes("SECRET-DETAIL"));
     assert.ok(!relay.logs.join("\n").includes("never heard"));
   } finally {
@@ -693,7 +812,11 @@ test("Provided TTS failure after text sent, before first audio byte: settles abo
 test("TTS cancel after ready aborts upstream immediately, no done, hold released", async () => {
   const meta = await fakeMetaUpstream({ script: "happy" });
   const xai = await fakeXaiUpstream("stallAfterAudio");
-  const relay = await startRelay({ metaUrl: meta.url, xaiUrl: xai.url });
+  const relay = await startRelay({
+    metaUrl: meta.url,
+    xaiUrl: xai.url,
+    fishScript: "stallAfterAudio",
+  });
   try {
     const client = connectClient(relay.url);
     await client.opened;
@@ -701,7 +824,7 @@ test("TTS cancel after ready aborts upstream immediately, no done, hold released
     await until(() => client.frameOfType("ready") !== undefined, "ready frame");
     client.sendJson({ type: "cancel" });
     await client.closed;
-    await until(() => xai.state.closed, "upstream abort");
+    await until(() => relay.fish.state.closed, "upstream abort");
     assert.equal(client.frameOfType("done"), undefined);
     const summary = await untilSummary(
       relay.repo,
@@ -716,10 +839,14 @@ test("TTS cancel after ready aborts upstream immediately, no done, hold released
   }
 });
 
-test("TTS cancel after audio flowed settles aborted at the fixed charge", async () => {
+test("TTS cancel after audio flowed settles aborted at the per-byte charge", async () => {
   const meta = await fakeMetaUpstream({ script: "happy" });
   const xai = await fakeXaiUpstream("stallAfterAudio");
-  const relay = await startRelay({ metaUrl: meta.url, xaiUrl: xai.url });
+  const relay = await startRelay({
+    metaUrl: meta.url,
+    xaiUrl: xai.url,
+    fishScript: "stallAfterAudio",
+  });
   try {
     const client = connectClient(relay.url);
     await client.opened;
@@ -729,11 +856,12 @@ test("TTS cancel after audio flowed settles aborted at the fixed charge", async 
     await until(() => client.binary.length === 1, "first audio chunk");
     client.sendJson({ type: "cancel" });
     await client.closed;
-    await until(() => xai.state.closed, "upstream abort");
+    await until(() => relay.fish.state.closed, "upstream abort");
     assert.equal(client.frameOfType("done"), undefined);
+    // "partial speech" is 14 UTF-8 bytes at 15 micro-USD per byte.
     await untilSummary(
       relay.repo,
-      (s) => s?.settledComputeMicroUsd === 15_000 && s?.reservedComputeMicroUsd === 0,
+      (s) => s?.settledComputeMicroUsd === 210 && s?.reservedComputeMicroUsd === 0,
       "aborted settle",
     );
     const entry = await relay.repo.getEntry(UID, periodKeyNow(), "res-1");
@@ -745,28 +873,33 @@ test("TTS cancel after audio flowed settles aborted at the fixed charge", async 
   }
 });
 
-test("TTS cancel after text sent upstream, before first audio: settles aborted at fixed charge, not release", async () => {
+test("TTS cancel after text sent upstream, before first audio: settles aborted at per-byte charge, not release", async () => {
   const meta = await fakeMetaUpstream({ script: "happy" });
   const xai = await fakeXaiUpstream("stallBeforeAudio");
-  const relay = await startRelay({ metaUrl: meta.url, xaiUrl: xai.url });
+  const relay = await startRelay({
+    metaUrl: meta.url,
+    xaiUrl: xai.url,
+    fishScript: "stallBeforeAudio",
+  });
   try {
     const client = connectClient(relay.url);
     await client.opened;
     client.sendJson({ type: "start", kind: "tts", idToken: "good-token" });
     await until(() => client.frameOfType("ready") !== undefined, "ready frame");
     client.sendJson({ type: "text", text: "cancel after this is sent" });
-    // Wait until the text actually reached the upstream (text.sent),
-    // while it has produced no audio yet.
-    await until(() => xai.state.frames.length === 2, "text frames upstream");
+    // Wait until the text actually reached the upstream (Fish start,
+    // text, and stop frames), while it has produced no audio yet.
+    await until(() => relay.fish.state.frames.length === 3, "text frames upstream");
     client.sendJson({ type: "cancel" });
     await client.closed;
-    await until(() => xai.state.closed, "upstream abort");
+    await until(() => relay.fish.state.closed, "upstream abort");
     assert.equal(client.frameOfType("done"), undefined);
     assert.equal(client.binary.length, 0);
+    // "cancel after this is sent" is 25 UTF-8 bytes at 15 micro-USD per byte.
     await untilSummary(
       relay.repo,
-      (s) => s?.settledComputeMicroUsd === 15_000 && s?.reservedComputeMicroUsd === 0,
-      "aborted settle 15000",
+      (s) => s?.settledComputeMicroUsd === 375 && s?.reservedComputeMicroUsd === 0,
+      "aborted settle 375",
     );
     assert.deepEqual(
       relay.meterCalls.map((c) => c.op),
@@ -774,7 +907,7 @@ test("TTS cancel after text sent upstream, before first audio: settles aborted a
     );
     const entry = await relay.repo.getEntry(UID, periodKeyNow(), "res-1");
     assert.equal(entry?.status, "aborted");
-    assert.equal(entry?.costMicroUsd, 15_000);
+    assert.equal(entry?.costMicroUsd, 375);
   } finally {
     relay.close();
     meta.close();
@@ -792,7 +925,7 @@ test("starting-phase session hits the absolute session cap: error frame, hold re
     maxSessionMs: 75,
     // Upstream factory that never becomes ready: session stays in
     // "starting" phase, where the old streaming-only cap never fired.
-    xaiFactory: () => ({ sendText: () => {}, abort: () => {} }),
+    fishFactory: () => ({ sendText: () => {}, abort: () => {} }),
   });
   try {
     const client = connectClient(relay.url);
@@ -822,7 +955,7 @@ test("starting-phase session hits the absolute session cap: error frame, hold re
   }
 });
 
-test("xAI handshake that never completes errors within timeout and releases the Provided hold", async () => {
+test("Fish handshake that never completes errors within timeout and releases the Provided hold", async () => {
   // HTTP server that never answers the upgrade: handshake never completes.
   const hang = createServer(() => {});
   await new Promise<void>((resolve) => hang.listen(0, resolve));
@@ -831,7 +964,7 @@ test("xAI handshake that never completes errors within timeout and releases the 
   const relay = await startRelay({
     metaUrl: meta.url,
     xaiUrl: "ws://127.0.0.1:1",
-    xaiFactory: createXaiSessionAt(() => `ws://127.0.0.1:${hangPort}/v1/tts`, {
+    fishFactory: createFishSessionAt(`ws://127.0.0.1:${hangPort}/v1/tts/live`, {
       handshakeTimeoutMs: 100,
     }),
   });
@@ -1021,30 +1154,38 @@ test("BYOK OpenAI and Google TTS fail closed when voice is omitted instead of se
   }
 });
 
-test("Provided TTS refuses requests carrying model or non-default voice (no OpenAI/Google on Enclave keys)", async () => {
+test("Provided TTS ignores client-suggested voice/model and always routes to Fish with Sarah", async () => {
   const meta = await fakeMetaUpstream({ script: "happy" });
   const xai = await fakeXaiUpstream("happy");
   const relay = await startRelay({ metaUrl: meta.url, xaiUrl: xai.url });
   try {
     for (const payload of [
+      { type: "start", kind: "tts", idToken: "good-token", voice: "eve" },
       { type: "start", kind: "tts", idToken: "good-token", voice: "alloy" },
       { type: "start", kind: "tts", idToken: "good-token", voice: "Puck" },
       { type: "start", kind: "tts", idToken: "good-token", model: "tts-1" },
       { type: "start", kind: "tts", idToken: "good-token", model: "gemini-3.1-flash-tts-preview" },
     ]) {
+      const before = relay.fish.state.connections;
       const client = connectClient(relay.url);
       await client.opened;
       client.sendJson(payload);
+      await until(() => client.frameOfType("ready") !== undefined, "fish ready frame");
+      assert.equal(client.frameOfType("error"), undefined);
+      client.sendJson({ type: "text", text: "hi" });
       await client.closed;
-      assert.deepEqual(client.frameOfType("error"), {
-        type: "error",
-        reason: "provider-not-provided",
-      });
-      assert.equal(client.closeCode, 4403);
+      assert.deepEqual(client.frameOfType("done"), { type: "done" });
+      assert.equal(relay.fish.state.connections, before + 1);
+      assert.equal(xai.state.connections, 0);
     }
-    assert.equal(xai.state.connections, 0);
-    assert.deepEqual(relay.meterCalls, []);
-    assert.equal(await summaryOf(relay.repo), undefined);
+    // Every Fish start frame pinned exactly the Sarah reference_id.
+    const starts = relay.fish.state.frames.filter((f) => f.event === "start");
+    assert.equal(starts.length, 5);
+    for (const start of starts) {
+      assert.deepEqual((start.request as Record<string, unknown>).reference_id, [
+        FISH_DEFAULT_VOICE_REFERENCE_ID,
+      ]);
+    }
   } finally {
     relay.close();
     meta.close();

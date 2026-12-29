@@ -13,16 +13,15 @@
     // functions/src upward (no node_modules there); map them to this
     // package's installed deps. Runtime CJS resolution walks up from
     // lib/functions/src to relay/node_modules on its own.
-    "baseUrl": ".",
     "paths": {
-      "firebase-admin": ["node_modules/firebase-admin"],
-      "firebase-admin/*": ["node_modules/firebase-admin/*"],
-      "firebase-functions": ["node_modules/firebase-functions"],
-      "firebase-functions/v1": ["node_modules/firebase-functions/lib/v1"],
-      "firebase-functions/v2/https": ["node_modules/firebase-functions/lib/v2/providers/https"],
-      "firebase-functions/params": ["node_modules/firebase-functions/lib/params"],
-      "firebase-functions/*": ["node_modules/firebase-functions/*"],
-      "@google-cloud/kms": ["node_modules/@google-cloud/kms"]
+      "firebase-admin": ["./node_modules/firebase-admin"],
+      "firebase-admin/*": ["./node_modules/firebase-admin/*"],
+      "firebase-functions": ["./node_modules/firebase-functions"],
+      "firebase-functions/v1": ["./node_modules/firebase-functions/lib/v1"],
+      "firebase-functions/v2/https": ["./node_modules/firebase-functions/lib/v2/providers/https"],
+      "firebase-functions/params": ["./node_modules/firebase-functions/lib/params"],
+      "firebase-functions/*": ["./node_modules/firebase-functions/*"],
+      "@google-cloud/kms": ["./node_modules/@google-cloud/kms"]
     },
     "esModuleInterop": true,
     "module": "commonjs",

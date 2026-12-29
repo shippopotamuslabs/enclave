@@ -2,15 +2,17 @@
 
 Cloud Run WebSocket service that streams live dictation audio from the
 Enclave app to Muse Voice Transcribe realtime (STT) and app text to
-xAI streaming TTS (MP3), returning verbatim partials/finals (STT) or
-MP3 chunks (TTS). Streaming only — there is no one-shot variant here;
-the one-shot functions (`providedTranscription`, `providedTts`) keep
-their own lanes.
+streaming TTS (Fish Audio S3 Pro on the Provided branch; the
+vault-resolved provider on BYOK), returning verbatim partials/finals
+(STT) or MP3 chunks (TTS). Streaming only — there is no one-shot
+variant here; the one-shot functions (`providedTranscription`,
+`providedTts`) keep their own lanes.
 
 The client-facing protocol is documented in `src/protocol.ts`; the
 Meta realtime handling in `src/metaClient.ts` (ported from the
-Bloviate relay, BLO-235); the xAI handling in `src/xaiClient.ts`
-(mirroring Android `XAiTtsWebSocket.buildUrl`, MP3 variant).
+Bloviate relay, BLO-235); the Fish handling in `src/fishClient.ts`
+(Provided branch); the xAI handling in `src/xaiClient.ts` (BYOK,
+mirroring Android `XAiTtsWebSocket.buildUrl`, MP3 variant).
 
 ## How a session picks its key
 
@@ -25,16 +27,15 @@ The client just opens a relay session. The server decides:
   `openai`, or `google`); any other provider fails closed with
   `unsupported_provider`. Unmetered — no ledger writes at all.
 - `credentialId` absent → **Provided branch**: the GCP-held key
-  (`META_API_KEY` for STT, `SPACEXAI_API_KEY` for TTS, mounted from
+  (`META_API_KEY` for STT, `FISH_API_KEY` for TTS, mounted from
   Secret Manager) is used and the session is metered against the
-  shared usage ledger (see Metering). For TTS, Provided stays
-  xAI-only on the server default voice with no client-supplied
-  `model`; requests carrying a `model` or non-default `voice` fail
-  closed with `provider-not-provided` (close `4403`) before any
-  upstream call or ledger reserve.
+  shared usage ledger (see Metering). For TTS, Provided always runs
+  Fish Audio S3 Pro on the fixed Sarah reference voice; any
+  client-suggested provider, `voice`, or `model` is ignored (legacy
+  clients sending an xAI voice slug keep working).
 
-The TTS `ready` frame carries `format`: `"mp3"` for xAI and OpenAI
-(streamed chunks), or `"pcm16_24k"` for Google Gemini (chunked
+The TTS `ready` frame carries `format`: `"mp3"` for Fish, xAI, and
+OpenAI (streamed chunks), or `"pcm16_24k"` for Google Gemini (chunked
 24 kHz PCM16 absorbed server-side behind the same binary frame
 stream). The client never names a provider or holds a key.
 
@@ -55,8 +56,11 @@ imported — one pool, one implementation):
   placeholder); settle by actual session audio duration
   (seconds × 100), always ≤ the reserve by construction. Placeholder
   — retune when real Meta pricing is confirmed.
-- **TTS**: fixed 15,000 micro-USD per session (the legacy
-  `providedTts` charge), reserve == settle.
+- **TTS (Provided/Fish)**: 15 micro-USD per UTF-8 byte actually sent
+  upstream (the published Fish S3 Pro rate: $15 per 1M UTF-8 bytes;
+  multibyte characters bill by byte). Reserve is the worst case the
+  utterance cap allows (4,096 chars × 4 bytes × 15 = 245,760), so
+  settle never exceeds the reserve.
 - Failure before the first transcript/audio byte releases the hold;
   failure (or cancel) after bytes flowed settles with outcome
   `aborted` — the upstream already metered what was delivered.
@@ -93,8 +97,7 @@ gcloud run deploy enclave-speech-relay \
   --region us-central1 \
   --allow-unauthenticated \
   --service-account enclave-speech-relay@enclave-497101.iam.gserviceaccount.com \
-  --set-secrets META_API_KEY=META_API_KEY:latest,SPACEXAI_API_KEY=SPACEXAI_API_KEY:latest \
-  --set-env-vars STT_VOICE_MODEL=<voice-slug> \
+  --set-secrets META_API_KEY=META_API_KEY:latest,FISH_API_KEY=FISH_API_KEY:latest \
   --min-instances 0 --max-instances 2 \
   --concurrency 20 --timeout 3600 \
   --cpu 1 --memory 512Mi
@@ -102,10 +105,9 @@ gcloud run deploy enclave-speech-relay \
 
 Notes for the deployer:
 
-- `STT_VOICE_MODEL` is the default xAI TTS voice slug when a session
-  names none. The code default is the app's current xAI default voice
-  (`eve`, `TtsVoices.xAiVoices`); set the env var to the deployed
-  value at deploy time.
+- The Provided TTS voice is the fixed Fish Sarah reference
+  (`src/fishClient.ts`); there is no env override. The BYOK xAI
+  fallback voice remains the app's xAI default (`eve`).
 - The service runs as the dedicated
   `enclave-speech-relay@enclave-497101.iam.gserviceaccount.com`
   identity (not the shared functions ledger SA). Before first deploy,
@@ -113,7 +115,7 @@ Notes for the deployer:
   - `roles/datastore.user` (Firestore ledger/vault access),
   - `roles/firebaseauth.viewer` (revocation-checked token verification),
   - Secret Manager Secret Accessor (`roles/secretmanager.secretAccessor`)
-    on `META_API_KEY` and `SPACEXAI_API_KEY`,
+    on `META_API_KEY` and `FISH_API_KEY`,
   - `roles/cloudkms.cryptoKeyEncrypterDecrypter` on the BYOK key, when
     that key is created, for vault unwraps.
 - Scales to zero when idle. The stable URL is the Cloud Run URL's
@@ -126,6 +128,6 @@ npm ci
 npm test
 ```
 
-Tests run entirely against localhost fake Meta/xAI upstream WebSocket
-servers with the real functions ledger core over its in-memory
-repository — no live keys or network.
+Tests run entirely against localhost fake Meta/xAI/Fish upstream
+WebSocket servers with the real functions ledger core over its
+in-memory repository — no live keys or network.

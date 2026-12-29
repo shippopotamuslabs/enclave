@@ -33,11 +33,13 @@ import type { UsageMeter } from "../../functions/src/inference/usageMeter";
 import { AuthError, type VerifyAuth } from "./auth";
 import { exceedsBackpressureHighWater } from "./backpressure";
 import type { MetaSession, MetaSessionFactory } from "./metaClient";
+import { FISH_DEFAULT_VOICE_REFERENCE_ID } from "./fishClient";
 import {
+  FISH_TTS_RESERVE_MICRO_USD,
   STT_LEDGER_NOTE,
   STT_RESERVE_MICRO_USD,
-  TTS_COST_MICRO_USD,
   TTS_LEDGER_NOTE,
+  fishProvidedTtsCostMicroUsd,
   sttCostMicroUsd,
 } from "./metering";
 import {
@@ -49,7 +51,7 @@ import {
   type RelayFrame,
   type SpeechKind,
 } from "./protocol";
-import type { TtsProvider, TtsSession, TtsSessionFactory } from "./ttsTypes";
+import type { RelayTtsProvider, TtsSession, TtsSessionFactory } from "./ttsTypes";
 import type { LoadVaultCredential } from "./vault";
 
 /** The client must send `start` within this window after connecting. */
@@ -81,8 +83,11 @@ export type SessionDeps = {
   meter: RelayMeter;
   getProvidedApiKey: (kind: SpeechKind) => string | undefined;
   metaFactory: MetaSessionFactory;
-  ttsFactories: Record<TtsProvider, TtsSessionFactory>;
-  /** TTS voice when neither frame names one (env STT_VOICE_MODEL ?? "eve"). */
+  ttsFactories: Record<RelayTtsProvider, TtsSessionFactory>;
+  /**
+   * BYOK xAI voice when a vault session names none ("eve"). Provided
+   * sessions never use it: they always run the fixed Fish voice.
+   */
   defaultTtsVoice: string;
   log: SessionLog;
   now?: () => number;
@@ -118,6 +123,7 @@ export function handleClientSocket(socket: WebSocket, deps: SessionDeps): void {
   let transcriptFlowed = false;
   let audioFlowed = false;
   let ttsTextSent = false;
+  let providedTtsUtf8Bytes = 0;
   let openedTtsVoice: string | null = null;
   let pendingText: { text: string; voice?: string } | null = null;
 
@@ -232,10 +238,15 @@ export function handleClientSocket(socket: WebSocket, deps: SessionDeps): void {
     });
   }
 
+  /** Provided TTS settle: UTF-8 bytes actually sent, at the Fish rate. */
+  function providedTtsSettleCost(): number {
+    return fishProvidedTtsCostMicroUsd(providedTtsUtf8Bytes);
+  }
+
   function settleMeterOnAbort(): void {
     if (!reservation) return;
     if (flowed()) {
-      settleMeter("aborted", kind === "stt" ? sttCostMicroUsd(audioBytes) : TTS_COST_MICRO_USD);
+      settleMeter("aborted", kind === "stt" ? sttCostMicroUsd(audioBytes) : providedTtsSettleCost());
     } else {
       settleMeter("release");
     }
@@ -283,7 +294,7 @@ export function handleClientSocket(socket: WebSocket, deps: SessionDeps): void {
         durationMs: now() - startedAt,
         audioBytes,
       });
-      settleMeter("completed", TTS_COST_MICRO_USD);
+      settleMeter("completed", providedTtsSettleCost());
       send({ type: "done" });
       closeSocket(CloseCode.NORMAL);
     });
@@ -343,10 +354,10 @@ export function handleClientSocket(socket: WebSocket, deps: SessionDeps): void {
 
     // Key resolution: vault branch loads + unwraps in-process and
     // resolves the provider from the credential record itself; the
-    // Provided branch stays xAI-only on the server secret. Neither
-    // key is logged.
+    // Provided branch always runs Fish on the server secret (ENC-1295).
+    // Neither key is logged.
     let apiKey: string | undefined;
-    let resolvedTtsProvider: TtsProvider = "xai";
+    let resolvedTtsProvider: RelayTtsProvider = "fish";
     if (frame.credentialId !== undefined) {
       branch = "byok";
       try {
@@ -373,17 +384,12 @@ export function handleClientSocket(socket: WebSocket, deps: SessionDeps): void {
       }
     } else {
       branch = "provided";
-      if (
-        frame.kind === "tts" &&
-        (frame.model !== undefined ||
-          (frame.voice !== undefined && frame.voice !== deps.defaultTtsVoice))
-      ) {
-        // Provided TTS is strictly xAI on the server default voice with no
-        // client-supplied model: OpenAI and Google are never provided on
-        // Enclave keys. Fail closed before reserve/upstream.
-        fail("provider-not-provided", CloseCode.ENTITLEMENT_REQUIRED);
-        return;
-      }
+      // Provided TTS is strictly Fish S3 Pro on the fixed Sarah voice.
+      // Any client-suggested provider, voice, or model is ignored (never
+      // honored, never an error): legacy clients that still send an xAI
+      // voice slug keep working, and the relay alone chooses the
+      // provider. OpenAI and Google are never provided on Enclave keys.
+      resolvedTtsProvider = "fish";
       apiKey = deps.getProvidedApiKey(frame.kind);
       if (!apiKey) {
         fail("cloud-unconfigured", CloseCode.UNCONFIGURED);
@@ -400,7 +406,7 @@ export function handleClientSocket(socket: WebSocket, deps: SessionDeps): void {
           uid,
           note: frame.kind === "stt" ? STT_LEDGER_NOTE : TTS_LEDGER_NOTE,
           estimatedMicroUsd:
-            frame.kind === "stt" ? STT_RESERVE_MICRO_USD : TTS_COST_MICRO_USD,
+            frame.kind === "stt" ? STT_RESERVE_MICRO_USD : FISH_TTS_RESERVE_MICRO_USD,
         });
       } catch {
         fail("internal", CloseCode.INTERNAL);
@@ -464,26 +470,37 @@ export function handleClientSocket(socket: WebSocket, deps: SessionDeps): void {
     const tts = upstream as TtsSession | null;
     if (!tts || ttsTextSent) return;
     ttsTextSent = true;
+    if (branch === "provided") {
+      // Metering counts UTF-8 bytes actually sent upstream, counted
+      // here at the single point text reaches the provider.
+      providedTtsUtf8Bytes += Buffer.byteLength(text, "utf8");
+    }
     tts.sendText(text);
   }
 
   function openTts(
-    provider: TtsProvider,
+    provider: RelayTtsProvider,
     apiKey: string,
     startVoice: string | undefined,
     model: string | undefined,
   ) {
-    if (provider !== "xai" && startVoice === undefined) {
+    if (provider === "fish") {
+      // Provided sessions ignore the client-suggested voice and model
+      // entirely: Fish always runs the fixed Sarah reference voice.
+    } else if (provider !== "xai" && startVoice === undefined) {
       // Never fall back to xAI's default voice slug ("eve") for non-xAI providers.
       fail("protocol", CloseCode.BAD_REQUEST);
       return;
     }
     // The upstream fixes the voice at open; a later text frame may
     // repeat it but cannot change it (checked in the message handler).
-    const voice = startVoice ?? deps.defaultTtsVoice;
+    const voice =
+      provider === "fish"
+        ? FISH_DEFAULT_VOICE_REFERENCE_ID
+        : (startVoice ?? deps.defaultTtsVoice);
     openedTtsVoice = voice;
     const tts = deps.ttsFactories[provider](
-      { apiKey, voice, model },
+      { apiKey, voice, model: provider === "fish" ? undefined : model },
       {
         onReady: (format = "mp3") => {
           if (phase === "closed") return;
@@ -492,7 +509,11 @@ export function handleClientSocket(socket: WebSocket, deps: SessionDeps): void {
           if (pendingText !== null) {
             const pending = pendingText;
             pendingText = null;
-            if (pending.voice !== undefined && pending.voice !== voice) {
+            if (
+              branch !== "provided" &&
+              pending.voice !== undefined &&
+              pending.voice !== voice
+            ) {
               fail("protocol", CloseCode.BAD_REQUEST);
               return;
             }
@@ -565,7 +586,10 @@ export function handleClientSocket(socket: WebSocket, deps: SessionDeps): void {
           kind !== "tts" ||
           ttsTextSent ||
           pendingText !== null ||
-          (frame.voice !== undefined && openedTtsVoice !== null && frame.voice !== openedTtsVoice)
+          (branch !== "provided" &&
+            frame.voice !== undefined &&
+            openedTtsVoice !== null &&
+            frame.voice !== openedTtsVoice)
         ) {
           fail("protocol", CloseCode.BAD_REQUEST);
           return;
