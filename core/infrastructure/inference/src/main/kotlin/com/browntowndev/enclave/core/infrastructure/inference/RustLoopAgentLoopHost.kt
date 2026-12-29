@@ -270,18 +270,31 @@ internal class RustLoopAgentLoopHost(
     }
 
     /**
-     * Session append-only wire registry: preload ∪ tools activated via [tool_discovery_tool] this prompt.
+     * Prompt-start wire tool prefix (ENC-1318): captured eagerly when the host
+     * is constructed at turn start (immediately after `seedRustLoopTurn` seeds
+     * [toolActivationRegistry]), so even if a tool call runs before the first
+     * `completeModelTurn`, mid-turn activations never mutate the provider
+     * `tools[]` prefix.
+     */
+    private val frozenTurnWireTools: List<ToolDefinition> =
+        run {
+            val poolByName = toolDefinitionLookupPool(options).associateBy { it.name }
+            toolActivationRegistry
+                .orderedActiveNames()
+                .sorted()
+                .mapNotNull { poolByName[it] }
+        }
+
+    /**
+     * Returns the turn's prefix-stable wire tool list (ENC-1318). Uses
+     * [frozenTurnWireTools] when the registry was seeded at turn start; falls
+     * back to sorted [activeToolNames] only when callers drive this callback
+     * without a seeded registry.
      */
     private fun wireToolsForRequest(activeToolNames: List<String>): List<ToolDefinition> {
+        if (frozenTurnWireTools.isNotEmpty()) return frozenTurnWireTools
         val poolByName = toolDefinitionLookupPool(options).associateBy { it.name }
-        // Wire tools are seeded once per prompt from the host activation
-        // registry (preparer preloads + search activations during the prompt)
-        // and sorted for prompt-cache stability across turns. Engine active
-        // names (ENC-305) only seed the wire list when the registry is empty
-        // (callers driving the callback without a seeded registry).
-        val registryNames = toolActivationRegistry.orderedActiveNames()
-        val names = if (registryNames.isNotEmpty()) registryNames else activeToolNames
-        return names.sorted().mapNotNull { poolByName[it] }
+        return activeToolNames.sorted().mapNotNull { poolByName[it] }
     }
 
     private fun logCacheHintsIfPresent(cacheHints: List<String>) {

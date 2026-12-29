@@ -171,12 +171,12 @@ class RustLoopInferenceServiceTest {
                 {
                     assertEquals(
                         listOf(
-                            "append_blocks",
                             "tool_discovery_tool",
                             "web_extract",
                             "web_search",
                         ),
                         nextTurnToolNames.sorted(),
+                        "wire tools[] prefix stays frozen within the prompt (ENC-1318)",
                     )
                 },
             )
@@ -575,14 +575,13 @@ class RustLoopInferenceServiceTest {
                 {
                     assertEquals(
                         listOf(
-                            "append_blocks",
-                            "search_current_artifact",
                             "start_artifact",
                             "tool_discovery_tool",
                             "web_extract",
                             "web_search",
                         ),
                         nextTurnToolNames,
+                        "wire tools[] prefix stays frozen within the prompt (ENC-1318)",
                     )
                 },
             )
