@@ -2,22 +2,30 @@
 # Deploy Enclave Firebase Cloud Functions (and their predeploy TypeScript build).
 #
 # Usage:
-#   ./scripts/deploy-firebase-functions.sh              # deploy all functions
+#   ./scripts/deploy-firebase-functions.sh              # deploy all functions + cacGateway smoke check
 #   ./scripts/deploy-firebase-functions.sh --dry-run    # print firebase command only
+#   ./scripts/deploy-firebase-functions.sh --skip-smoke # deploy without the post-deploy smoke check
 #
-# Requires: firebase CLI on PATH, npm, and project login (`firebase login`).
+# Requires: firebase CLI on PATH, npm, curl, and project login (`firebase login`).
 # Target project is read from .firebaserc (projects.default).
+#
+# After a successful deploy, scripts/smoke-cac-gateway.sh probes the
+# cacGateway management GET routes and fails this script on any 405
+# (ENC-1309). Set CAC_GATEWAY_SMOKE_TOKEN to a Firebase ID token of an
+# entitled user to also probe the authenticated path; see that script.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 DRY_RUN=false
+SKIP_SMOKE=false
 for arg in "$@"; do
     case "$arg" in
         --dry-run) DRY_RUN=true ;;
+        --skip-smoke) SKIP_SMOKE=true ;;
         -h | --help)
-            echo "Usage: $0 [--dry-run]"
+            echo "Usage: $0 [--dry-run] [--skip-smoke]"
             exit 0
             ;;
         *)
@@ -97,3 +105,17 @@ if ! "${DEPLOY_CMD[@]}"; then
 fi
 
 echo "==> Deploy complete (project: $FIREBASE_PROJECT)."
+
+if $SKIP_SMOKE; then
+    echo "==> Skipping cacGateway smoke check (--skip-smoke)."
+    exit 0
+fi
+
+echo "==> Running cacGateway smoke check..."
+if ! "$SCRIPT_DIR/smoke-cac-gateway.sh"; then
+    echo "ERROR: cacGateway smoke check failed after deploy. The deploy shipped," >&2
+    echo "       but management GET routes are not serving as registered (ENC-1309)." >&2
+    echo "       Fix the deployment (redeploy cacGateway from current main) and re-run:" >&2
+    echo "         $SCRIPT_DIR/smoke-cac-gateway.sh" >&2
+    exit 1
+fi
