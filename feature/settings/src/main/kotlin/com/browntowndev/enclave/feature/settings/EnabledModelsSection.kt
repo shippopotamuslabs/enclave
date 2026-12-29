@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveFilterChip
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
+import com.browntowndev.enclave.core.ui.component.enclave.DataCollectionChip
 import com.browntowndev.enclave.core.ui.component.enclave.ProvidersDownChip
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSearchField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSectionHeader
@@ -668,6 +669,9 @@ private fun EnabledModelRow(
             ModelDetailLines(detailLines)
             if (model.allProvidersDown) {
                 ProvidersDownChip()
+            }
+            if (model.requiresDataCollection) {
+                DataCollectionChip()
             }
         }
         EnclaveSwitch(

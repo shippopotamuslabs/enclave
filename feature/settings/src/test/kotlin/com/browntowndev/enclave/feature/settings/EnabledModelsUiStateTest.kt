@@ -739,6 +739,25 @@ class EnabledModelsUiStateTest {
         assertTrue(state.models.filter { it.id != "openai/gpt-5" }.none { it.allProvidersDown })
     }
 
+    @Test
+    fun `requiresDataCollection flows from roster model to provided row only`() {
+        val flaggedCatalog =
+            catalog.mapIndexed { index, model ->
+                if (index == 0) model.copy(requiresDataCollection = true) else model
+            }
+        val state =
+            buildEnabledModelsUiState(
+                enabledState = EnabledModelsState(),
+                transient = EnabledModelsTransientState(),
+                defaultModels = emptyList(),
+                catalog = flaggedCatalog,
+                defaultEnabledIds = defaultEnabledIds,
+            )
+
+        assertTrue(state.models.first { it.id == "openai/gpt-5" }.requiresDataCollection)
+        assertTrue(state.models.filter { it.id != "openai/gpt-5" }.none { it.requiresDataCollection })
+    }
+
     private fun endpoint(providerSlug: String = "openai") =
         com.browntowndev.enclave.domain.model.config.OpenRouterModelEndpoint(
             providerName = providerSlug,

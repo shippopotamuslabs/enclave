@@ -138,7 +138,7 @@ class LiveProvidedCatalogRepositoryImplTest {
                 Script().apply {
                     body =
                         """{"builtAt":1700000000000,"models":[
-                        {"id":"nvidia/nemotron:free","name":"Nemotron Free","endpoints":[
+                        {"id":"nvidia/nemotron:free","name":"Nemotron Free","requiresDataCollection":true,"endpoints":[
                             {"name":"Nvidia | n","providerName":"Nvidia","tag":"nvidia","quantization":"fp8","status":-2,"contextLength":1000000,"maxCompletionTokens":131072,"pricing":{"promptUsdPerMillion":0,"completionUsdPerMillion":0},"uptimeLast30m":10.5,"uptimeLast1d":88.0}
                         ]},
                         {"id":"openai/gpt-5","name":"GPT-5","endpoints":[
@@ -157,9 +157,36 @@ class LiveProvidedCatalogRepositoryImplTest {
             assertEquals(-2, loaded.models[0].endpoints.single().status)
             assertEquals(88.0, loaded.models[0].endpoints.single().uptime1d)
             assertEquals(false, loaded.models[1].allProvidersDown)
+            assertTrue(loaded.models[0].requiresDataCollection)
+            assertEquals(false, loaded.models[1].requiresDataCollection)
             assertNull(loaded.models[1].endpoints[1].status)
             assertTrue(loaded.models[1].endpoints[1].isOperational)
             assertEquals(false, loaded.models[0].endpoints.single().isOperational)
+        }
+
+    @Test
+    fun `refresh reads requiresDataCollection strict boolean only`() =
+        runTest {
+            val script =
+                Script().apply {
+                    body =
+                        """{"models":[
+                        {"id":"acme/flagged","requiresDataCollection":true},
+                        {"id":"acme/unflagged","requiresDataCollection":false},
+                        {"id":"acme/absent"},
+                        {"id":"acme/string-flag","requiresDataCollection":"true"},
+                        {"id":"acme/numeric-flag","requiresDataCollection":1}
+                        ]}"""
+                }
+            val repo = repoWith(script)
+
+            repo.refresh()
+
+            val catalog = repo.catalog.value
+            assertEquals(
+                listOf(true, false, false, false, false),
+                catalog.map { it.requiresDataCollection },
+            )
         }
 
     @Test

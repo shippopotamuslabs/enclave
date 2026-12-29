@@ -93,9 +93,31 @@ class ProvidedModelConfigureViewModelTest {
                 assertEquals(0, state.endpoints.single().status)
                 assertEquals(OpenRouterRoutingConfiguration(), state.routing.toDomain())
                 assertFalse(state.allProvidersDown)
+                assertFalse(state.requiresDataCollection)
                 cancelAndIgnoreRemainingEvents()
             }
             assertEquals(0, livePort.refreshCalls)
+        }
+
+    @Test
+    fun `flagged catalog model surfaces requiresDataCollection`() =
+        runTest {
+            val flagged = model.copy(requiresDataCollection = true)
+            val livePort =
+                FakeLiveProvidedCatalogPort(
+                    initialCatalog = listOf(flagged),
+                    initialState = ProvidedCatalogLoadState.Loaded(listOf(flagged)),
+                )
+            val vm = viewModel(livePort = livePort)
+
+            vm.uiState.test {
+                var state = awaitItem()
+                while (!state.isFound) {
+                    state = awaitItem()
+                }
+                assertTrue(state.requiresDataCollection)
+                cancelAndIgnoreRemainingEvents()
+            }
         }
 
     @Test

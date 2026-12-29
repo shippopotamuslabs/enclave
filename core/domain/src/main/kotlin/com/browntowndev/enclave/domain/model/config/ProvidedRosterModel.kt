@@ -26,5 +26,12 @@ data class ProvidedRosterModel(
     val endpoints: List<OpenRouterModelEndpoint> = emptyList(),
     /** True when the model has endpoint data and every endpoint has a known down status (status < 0). */
     val allProvidersDown: Boolean = false,
+    /**
+     * True when every live endpoint requires data collection, so the
+     * model only serves under `data_collection: allow` (ENC-1306). The
+     * catalog pipeline computes this per build; old catalog blobs
+     * without the field read as false.
+     */
+    val requiresDataCollection: Boolean = false,
 )
 

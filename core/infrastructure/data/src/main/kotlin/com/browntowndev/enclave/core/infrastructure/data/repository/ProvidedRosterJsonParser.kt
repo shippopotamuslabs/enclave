@@ -139,6 +139,10 @@ private fun buildRosterModel(obj: kotlinx.serialization.json.JsonObject): Provid
             prompt = pricing?.field("promptUsdPerMillion") { it.jsonPrimitive.nonString()?.doubleOrNull },
             completion =
                 pricing?.field("completionUsdPerMillion") { it.jsonPrimitive.nonString()?.doubleOrNull },
+            // ENC-1306: optional like the server roster parser; a
+            // non-boolean value reads as false and never malforms.
+            requiresDataCollection =
+                obj.field("requiresDataCollection") { it.jsonPrimitive.nonString()?.booleanOrNull } ?: false,
         )
     return fields.toModel()
 }
@@ -159,6 +163,7 @@ private data class RosterFields(
     val maxOutputTokens: Int?,
     val prompt: Double?,
     val completion: Double?,
+    val requiresDataCollection: Boolean = false,
 ) {
     fun toModel(): ProvidedRosterModel? {
         val validPrompt = prompt?.takeIf { it >= 0 && it.isFinite() }
@@ -177,6 +182,7 @@ private data class RosterFields(
                     promptUsdPerMillion = validPrompt,
                     completionUsdPerMillion = validCompletion,
                     supportsReasoning = reasoning,
+                    requiresDataCollection = requiresDataCollection,
                 )
         }
     }

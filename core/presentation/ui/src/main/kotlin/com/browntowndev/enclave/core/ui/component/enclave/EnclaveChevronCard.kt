@@ -49,6 +49,7 @@ fun EnclaveChevronCard(
     isMultimodal: Boolean = false,
     badges: List<String> = emptyList(),
     showProvidersDownChip: Boolean = false,
+    showDataCollectionChip: Boolean = false,
     isSelected: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
@@ -75,6 +76,7 @@ fun EnclaveChevronCard(
                 isMultimodal = isMultimodal,
                 badges = badges,
                 showProvidersDownChip = showProvidersDownChip,
+                showDataCollectionChip = showDataCollectionChip,
                 isSelected = isSelected,
             )
             if (isSelected) {
@@ -99,6 +101,7 @@ private fun androidx.compose.foundation.layout.RowScope.ChevronCardTextColumn(
     isMultimodal: Boolean,
     badges: List<String> = emptyList(),
     showProvidersDownChip: Boolean = false,
+    showDataCollectionChip: Boolean = false,
     isSelected: Boolean = false,
     subtitleTabularNumerals: Boolean = false,
 ) {
@@ -128,8 +131,12 @@ private fun androidx.compose.foundation.layout.RowScope.ChevronCardTextColumn(
                 modifier = Modifier.padding(top = 2.dp),
             )
         }
-        if (badges.isNotEmpty() || showProvidersDownChip) {
-            ChevronCardBadges(badges = badges, showProvidersDownChip = showProvidersDownChip)
+        if (badges.isNotEmpty() || showProvidersDownChip || showDataCollectionChip) {
+            ChevronCardBadges(
+                badges = badges,
+                showProvidersDownChip = showProvidersDownChip,
+                showDataCollectionChip = showDataCollectionChip,
+            )
         }
         if (footer != null) {
             Text(
@@ -159,6 +166,7 @@ private fun chevronCardSubtitleStyle(tabularNumerals: Boolean) =
 private fun ChevronCardBadges(
     badges: List<String>,
     showProvidersDownChip: Boolean = false,
+    showDataCollectionChip: Boolean = false,
 ) {
     Row(
         modifier = Modifier.padding(top = 4.dp),
@@ -167,6 +175,9 @@ private fun ChevronCardBadges(
     ) {
         if (showProvidersDownChip) {
             ProvidersDownChip()
+        }
+        if (showDataCollectionChip) {
+            DataCollectionChip()
         }
         badges.forEach { badge ->
             Text(

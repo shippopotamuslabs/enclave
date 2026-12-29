@@ -31,4 +31,30 @@ class ProvidedModelAssetUiMapperTest {
 
         assertFalse(asset.allProvidersDown)
     }
+
+    @Test
+    fun `requiresDataCollection flows from roster model to asset ui`() {
+        val flagged =
+            ProvidedRosterModel(
+                modelId = "nvidia/nemotron-3.5-lightning:free",
+                displayName = "NVIDIA: Nemotron 3.5 Lightning (free)",
+                isMultimodal = false,
+                contextLength = 1000000,
+                promptUsdPerMillion = 0.0,
+                completionUsdPerMillion = 0.0,
+                supportsReasoning = false,
+                requiresDataCollection = true,
+            )
+        val unflagged = flagged.copy(modelId = "openai/gpt-5", displayName = "OpenAI: GPT-5", requiresDataCollection = false)
+
+        assertTrue(flagged.toUi().requiresDataCollection)
+        assertFalse(unflagged.toUi().requiresDataCollection)
+    }
+
+    @Test
+    fun `direct construction defaults requiresDataCollection to false`() {
+        val asset = ProvidedModelAssetUi(modelId = "openai/gpt-5", displayName = "OpenAI: GPT-5")
+
+        assertFalse(asset.requiresDataCollection)
+    }
 }

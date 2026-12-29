@@ -23,6 +23,7 @@ import com.browntowndev.enclave.core.ui.component.byok.endpointPricingLabel
 import com.browntowndev.enclave.core.ui.component.byok.endpointStatus
 import com.browntowndev.enclave.core.ui.component.byok.endpointStatusLabel
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveProviderConfigureScaffold
+import com.browntowndev.enclave.core.ui.component.enclave.DataCollectionChip
 import com.browntowndev.enclave.core.ui.component.enclave.ProvidersDownChip
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
@@ -116,6 +117,9 @@ private fun ProvidedModelHeader(uiState: ProvidedModelConfigureUiState) {
         ModelDetailLines(detailLines)
         if (uiState.allProvidersDown) {
             ProvidersDownChip(modifier = Modifier.padding(top = ShippopotamusSpacing.s4))
+        }
+        if (uiState.requiresDataCollection) {
+            DataCollectionChip(modifier = Modifier.padding(top = ShippopotamusSpacing.s4))
         }
     }
 }

@@ -365,6 +365,12 @@ private fun parseRow(
         supportsReasoning = false,
         endpoints = endpoints,
         allProvidersDown = allProvidersDown,
+        // ENC-1306: strict boolean read; absent or non-boolean reads
+        // as false, so pre-flag cached blobs stay unflagged.
+        requiresDataCollection =
+            (row["requiresDataCollection"] as? JsonPrimitive)
+                ?.takeIf { !it.isString }
+                ?.booleanOrNull ?: false,
     )
 }
 

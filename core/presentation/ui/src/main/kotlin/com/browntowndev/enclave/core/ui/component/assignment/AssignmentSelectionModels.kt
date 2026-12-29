@@ -71,6 +71,8 @@ data class ProvidedModelAssetUi(
     val supportsReasoning: Boolean = false,
     /** True when every catalog endpoint is known down (ENC-1077). */
     val allProvidersDown: Boolean = false,
+    /** True when every live endpoint requires data collection (ENC-1306). */
+    val requiresDataCollection: Boolean = false,
 )
 
 /** Shared Provided catalog row mapper; sits beside [ProvidedModelAssetUi] so both features map catalog rows identically. */
@@ -84,6 +86,7 @@ fun ProvidedRosterModel.toUi(): ProvidedModelAssetUi =
         completionUsdPerMillion = completionUsdPerMillion,
         supportsReasoning = supportsReasoning,
         allProvidersDown = allProvidersDown,
+        requiresDataCollection = requiresDataCollection,
     )
 
 /**
