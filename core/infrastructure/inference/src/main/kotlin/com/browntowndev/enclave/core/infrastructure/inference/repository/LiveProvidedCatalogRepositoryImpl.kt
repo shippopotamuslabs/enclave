@@ -323,7 +323,11 @@ private fun parseModels(
             null
         } ?: return null
     val builtAtMillis = longOrNullStrict(root, "builtAt")?.takeIf { it > 0L }
-    val trendingModelIds = parseTrendingModelIds(root["trendingModelIds"])
+    val trendingModelIds =
+        (root["trendingModelIds"] as? JsonArray)
+            ?.mapNotNull(::nonBlankStringOrNull)
+            ?.distinct()
+            .orEmpty()
     var skipped = 0
     val models = mutableListOf<ProvidedRosterModel>()
     val seenIds = mutableSetOf<String>()
@@ -339,12 +343,6 @@ private fun parseModels(
         skippedRows = skipped,
     )
 }
-
-private fun parseTrendingModelIds(element: JsonElement?): List<String> =
-    (element as? JsonArray)
-        ?.mapNotNull(::nonBlankStringOrNull)
-        ?.distinct()
-        .orEmpty()
 
 private val WHITESPACE_REGEX = Regex("\\s+")
 
