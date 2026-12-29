@@ -12,7 +12,6 @@ import com.browntowndev.enclave.core.infrastructure.data.repository.FakeLocalDat
 import com.browntowndev.enclave.core.infrastructure.data.repository.testSensitiveSelfHealer
 import com.browntowndev.enclave.core.infrastructure.data.security.EncryptedMediaFileStore
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.library.LibraryItem
 import com.browntowndev.enclave.domain.model.library.LibraryProvenance
 import com.browntowndev.enclave.domain.model.library.LibrarySegment
@@ -40,7 +39,7 @@ class LibraryPreviewAdapterTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var tempDir: File
 
     private val mediaStore = EncryptedMediaFileStore(FakeLocalDataEncryptionServiceCrypto())
-    private val healer = testSensitiveSelfHealer(FakeLocalDataEncryptionService(), FakeLoggingPort())
+    private val healer = testSensitiveSelfHealer(FakeLocalDataEncryptionService())
 
     @BeforeEach
     fun setup() {
@@ -436,7 +435,6 @@ class LibraryPreviewAdapterTest : InMemoryEnclaveDatabaseTest() {
             cloudSyncPort = cloudSyncAdapter,
             libraryItemSyncDao = database.libraryItemSyncDao(),
             healer = healer,
-            loggingPort = FakeLoggingPort(),
             renderers =
                 LibraryPreviewRenderers(
                     imagePreview = imagePreview,

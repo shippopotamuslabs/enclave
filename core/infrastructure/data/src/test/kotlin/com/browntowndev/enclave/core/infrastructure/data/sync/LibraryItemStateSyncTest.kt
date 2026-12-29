@@ -16,7 +16,6 @@ import com.browntowndev.enclave.core.infrastructure.data.repository.LibraryItemS
 import com.browntowndev.enclave.core.infrastructure.data.repository.RecordingCloudSyncTrigger
 import com.browntowndev.enclave.core.infrastructure.data.repository.testSensitiveSelfHealer
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.library.LibraryItemState
 import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.DocumentReference
@@ -40,7 +39,7 @@ import org.robolectric.junit.jupiter.RobolectricExtension
 class LibraryItemStateSyncTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var database: EnclaveDatabase
     private val localEncryption = FakeLocalDataEncryptionService()
-    private val healer = testSensitiveSelfHealer(localEncryption, FakeLoggingPort())
+    private val healer = testSensitiveSelfHealer(localEncryption)
     private lateinit var repository: LibraryItemStateRepositoryImpl
 
     @BeforeEach

@@ -11,7 +11,7 @@ import com.browntowndev.enclave.core.infrastructure.data.security.LibraryLegacyA
 import com.browntowndev.enclave.core.infrastructure.data.security.RoomFieldBinding
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
 import com.browntowndev.enclave.core.infrastructure.data.security.readEncryptedLocalUriBytes
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.library.LibraryItem
 import com.browntowndev.enclave.domain.model.library.LibraryPreviewKind
 import com.browntowndev.enclave.domain.model.library.LibraryPreviewPolicy
@@ -46,7 +46,7 @@ class LibraryPreviewRenderers(
  */
 @Singleton
 class LibraryPreviewAdapter
-    // ENC-943 (LongParameterList, 7 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-943 (LongParameterList, 6 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
     @Suppress("LongParameterList")
     @Inject
     constructor(
@@ -55,7 +55,6 @@ class LibraryPreviewAdapter
         private val cloudSyncPort: LibraryBlobDownloadSyncPort,
         private val libraryItemSyncDao: LibraryItemSyncDao,
         private val healer: SensitivePersistenceSelfHealer,
-        private val loggingPort: LoggingPort,
         private val renderers: LibraryPreviewRenderers,
     ) : LibraryPreviewPort {
         override suspend fun generatePreview(request: LibraryPreviewRequest): LibraryPreviewOutcome =
@@ -64,7 +63,7 @@ class LibraryPreviewAdapter
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                loggingPort.warning(TAG, "Library preview generation failed for ${request.item.id}", e)
+                DebugLog.w(TAG, "Library preview generation failed for ${request.item.id}", e)
                 LibraryPreviewOutcome.TypeTile
             }
 

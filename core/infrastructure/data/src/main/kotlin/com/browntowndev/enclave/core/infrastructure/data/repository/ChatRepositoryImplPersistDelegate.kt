@@ -16,6 +16,7 @@ import com.browntowndev.enclave.core.infrastructure.data.security.PersistenceBou
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveFieldRef
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.ThinkingData
@@ -23,7 +24,6 @@ import com.browntowndev.enclave.domain.model.chat.WebSearchSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.PipelineStep
 import com.browntowndev.enclave.domain.model.library.LibraryMimeResolver
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry
 import java.util.UUID
 
@@ -35,7 +35,7 @@ internal typealias PersistAllMessageDataParams = PersistMessageDataRequest
 
 private const val TAG: String = "ChatRepositoryImplPersistDelegate"
 
-// ENC-943 (LongParameterList, 10 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+// ENC-943 (LongParameterList, 9 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
 internal class ChatRepositoryImplPersistDelegate(
     private val messageDao: MessageDao,
@@ -47,7 +47,6 @@ internal class ChatRepositoryImplPersistDelegate(
     private val triggerSync: () -> Unit,
     private val ingestLibraryItem: IngestLibraryItemUseCase,
     private val getAttachedLibraryDocument: GetAttachedLibraryDocumentUseCase,
-    private val loggingPort: LoggingPort,
 ) {
     // ENC-943 (LongParameterList, 14 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
     @Suppress("LongParameterList")
@@ -257,7 +256,7 @@ internal class ChatRepositoryImplPersistDelegate(
             } catch (failure: Throwable) {
                 // The message already committed: record the lost kept file at
                 // this boundary instead of failing the saved turn (ENC-1090).
-                loggingPort.error(
+                DebugLog.e(
                     TAG,
                     "Kept-document ingest failed for artifact ${artifact.artifactId}; message stays saved without its Library row",
                     failure,
