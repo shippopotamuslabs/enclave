@@ -182,6 +182,8 @@ internal typealias MediaProvidersTransientState = ProviderAssetTransientState<Me
 internal data class AssignmentDialogTransientState(
     val isOpen: Boolean = false,
     val editingSlot: com.browntowndev.enclave.domain.model.inference.ModelType? = null,
+    /** Role-named save failure shown inside the open sheet (ENC-1311). */
+    val errorMessage: String? = null,
 )
 
 /** UI-only state for the Enabled Models section (ENC-644); durable facts stay in the allowlist store. */

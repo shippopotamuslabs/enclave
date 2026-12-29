@@ -49,6 +49,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -380,6 +381,34 @@ class ModelConfigurationViewModelTest {
                 setDefaultModelCalls,
             )
             assertEquals(AssignmentDialogTransientState(), assignmentHolder.assignmentsState.value)
+        }
+
+    @Test
+    fun `onSetDefaultModel persists Provided TTS target through the sheet path (ENC-1311)`() =
+        runTest {
+            viewModel.onShowAssignmentDialog(true, ModelType.TTS)
+
+            viewModel.onSetDefaultModel(
+                ModelType.TTS,
+                DefaultModelTarget.Tts(
+                    com.browntowndev.enclave.domain.model.config.ProvidedTtsAsset.ID,
+                ),
+            )
+            advanceUntilIdle()
+
+            assertEquals(
+                listOf(
+                    FakeSetDefaultModelUseCase.Args(
+                        ModelType.TTS,
+                        DefaultModelTarget.Tts(
+                            com.browntowndev.enclave.domain.model.config.ProvidedTtsAsset.ID,
+                        ),
+                    ),
+                ),
+                setDefaultModelCalls,
+            )
+            assertEquals(AssignmentDialogTransientState(), assignmentHolder.assignmentsState.value)
+            assertNull(assignmentHolder.assignmentsState.value.errorMessage)
         }
 
     @Test

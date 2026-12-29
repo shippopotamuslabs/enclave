@@ -541,6 +541,7 @@ class SettingsUiStateAssembler
                         editingSlot = assignmentsState.editingSlot?.toUi(),
                         providedAssets = providedAssetsForEditingSlot,
                         selectedProvidedModelId = selectedProvidedModelIdForEditingSlot,
+                        dialogErrorMessage = assignmentsState.errorMessage,
                     ),
                 enabledModels =
                     buildEnabledModelsUiState(

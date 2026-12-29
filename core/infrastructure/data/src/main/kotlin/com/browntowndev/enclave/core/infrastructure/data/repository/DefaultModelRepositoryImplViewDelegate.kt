@@ -1,7 +1,10 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 import com.browntowndev.enclave.core.infrastructure.data.local.DefaultModelAssignmentView
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
+import com.browntowndev.enclave.domain.model.config.ProvidedTtsAsset
 import com.browntowndev.enclave.domain.model.config.firstNonBlankModelId
+import com.browntowndev.enclave.domain.model.inference.ModelSource
+import com.browntowndev.enclave.domain.model.inference.ModelType
 
 internal class DefaultModelRepositoryImplViewDelegate(
     private val viewDisplayDelegate: DefaultModelRepositoryImplViewDisplayDelegate,
@@ -23,13 +26,23 @@ internal class DefaultModelRepositoryImplViewDelegate(
         UNKNOWN,
     }
 
+    // ENC-1311: decode the Provided TTS stored encoding (PROVIDED source
+    // with the synthetic catalog id) back to the synthetic provider id,
+    // mirroring DefaultModelRepositoryImplDelegate.resolveAssignment.
+    internal fun DefaultModelAssignmentView.isProvidedTtsAssignment(): Boolean =
+        modelType == ModelType.TTS &&
+            source == ModelSource.PROVIDED &&
+            providedModelId == ProvidedTtsAsset.ID.value
+
     fun toDomain(view: DefaultModelAssignmentView): DefaultModelAssignment {
         val refs = viewKindRefs(view)
         return DefaultModelAssignment(
             modelType = view.modelType,
             localConfigId = view.localConfigId,
             apiConfigId = view.apiConfigId,
-            ttsProviderId = view.ttsProviderId,
+            ttsProviderId =
+                view.ttsProviderId
+                    ?: ProvidedTtsAsset.ID.takeIf { view.isProvidedTtsAssignment() },
             mediaProviderId = view.mediaProviderId,
             liveVoiceProviderId = view.liveVoiceProviderId,
             displayName = viewDisplayDelegate.resolveViewDisplayName(refs),

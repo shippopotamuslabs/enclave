@@ -26,6 +26,7 @@ import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
+import com.browntowndev.enclave.domain.model.config.ProvidedTtsAsset
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
@@ -586,5 +587,74 @@ class DefaultModelRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
             assertEquals(ModelSource.PROVIDED, result?.source)
             assertEquals("provided-catalog-model-9", result?.providedModelId)
             assertEquals(1, syncTrigger.triggerCalls)
+        }
+
+    @Test
+    fun `setDefault Provided TTS persists without a provider row and survives re-read`() =
+        runTest {
+            // ENC-1311: the synthetic Enclave Cloud TTS asset has no
+            // tts_providers row, so the assignment must persist through the
+            // PROVIDED encoding instead of the FK-bound tts_provider_id.
+            repo.setDefault(
+                ModelType.TTS,
+                DefaultModelTarget.Tts(ProvidedTtsAsset.ID),
+            )
+
+            val restartedRepo = buildRepository(localEncryption)
+            val result = restartedRepo.getDefault(ModelType.TTS)
+
+            assertEquals(ProvidedTtsAsset.ID, result?.ttsProviderId)
+            assertEquals(DefaultModelTarget.Tts(ProvidedTtsAsset.ID), result?.target)
+            assertEquals(ProvidedTtsAsset.DISPLAY_NAME, result?.displayName)
+        }
+
+    @Test
+    fun `failed setDefault leaves previous TTS assignment and other roles untouched`() =
+        runTest {
+            // ENC-1311 invariant (d): a failed save changes nothing.
+            val grokId = TtsProviderId("grok-tts-1")
+            seedTtsProvider(
+                TtsProviderEntity(
+                    id = grokId.value,
+                    displayName = localEncryption.encryptString("Grok TTS"),
+                    provider = ApiProvider.XAI,
+                    voiceName = localEncryption.encryptString("eve"),
+                    credentialAlias = "xai-key",
+                ),
+            )
+            repo.setDefault(ModelType.TTS, DefaultModelTarget.Tts(grokId))
+            repo.setDefault(
+                ModelType.DEFAULT,
+                DefaultModelTarget.Provided("provided-catalog-model-1"),
+            )
+
+            val failure =
+                runCatching {
+                    repo.setDefault(ModelType.TTS, DefaultModelTarget.Tts(TtsProviderId("missing-tts")))
+                }.exceptionOrNull()
+            assertEquals("android.database.SQLException", failure?.javaClass?.name)
+
+            val restartedRepo = buildRepository(localEncryption)
+            assertEquals(grokId, restartedRepo.getDefault(ModelType.TTS)?.ttsProviderId)
+            assertEquals(
+                "provided-catalog-model-1",
+                restartedRepo.getDefault(ModelType.DEFAULT)?.providedModelId,
+            )
+        }
+
+    @Test
+    fun `observeDefaults maps Provided TTS encoding back to the synthetic provider id`() =
+        runTest {
+            repo.setDefault(
+                ModelType.TTS,
+                DefaultModelTarget.Tts(ProvidedTtsAsset.ID),
+            )
+
+            repo.observeDefaults().test {
+                val assignment = awaitItem().single { it.modelType == ModelType.TTS }
+                assertEquals(ProvidedTtsAsset.ID, assignment.ttsProviderId)
+                assertEquals(DefaultModelTarget.Tts(ProvidedTtsAsset.ID), assignment.target)
+                cancelAndIgnoreRemainingEvents()
+            }
         }
 }

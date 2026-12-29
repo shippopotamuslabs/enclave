@@ -58,6 +58,11 @@ data class DefaultModelAssignment(
     val target: DefaultModelTarget?
         get() =
             when {
+                // ENC-1311: the synthetic Provided TTS assignment is stored
+                // through the PROVIDED encoding; its target is the TTS
+                // target, not a Provided catalog target.
+                ProvidedTtsAsset.isProvidedTts(ttsProviderId) ->
+                    ttsProviderId?.let { DefaultModelTarget.Tts(it) }
                 source == ModelSource.PROVIDED -> providedModelId?.let { DefaultModelTarget.Provided(it) }
                 localConfigId != null -> DefaultModelTarget.Local(localConfigId)
                 apiConfigId != null -> DefaultModelTarget.Api(apiConfigId)

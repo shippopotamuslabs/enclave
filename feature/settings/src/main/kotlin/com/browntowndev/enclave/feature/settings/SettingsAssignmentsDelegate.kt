@@ -9,6 +9,7 @@ import com.browntowndev.enclave.domain.model.config.SetEnabledModelOutcome
 import com.browntowndev.enclave.domain.model.config.SetLocalModelEnabledOutcome
 import com.browntowndev.enclave.domain.model.config.SetProvidedMediaModelEnabledOutcome
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -28,29 +29,48 @@ internal class SettingsAssignmentsDelegate
             show: Boolean,
             modelType: ModelType?,
         ) {
-            assignmentState.update { it.copy(isOpen = show, editingSlot = modelType) }
+            assignmentState.update { it.copy(isOpen = show, editingSlot = modelType, errorMessage = null) }
         }
 
+        /**
+         * Persists [target] for [modelType] through the shared assignment
+         * use case (ENC-1311). A failure keeps the sheet open, leaves the
+         * previous assignment in place, records the failure at this
+         * boundary, and shows a role-named message inside the sheet — the
+         * app snackbar renders under the modal sheet window, so a
+         * sheet-action failure must surface in the sheet itself.
+         */
         fun onSetDefaultModel(
             scope: CoroutineScope,
             assignmentState: MutableStateFlow<AssignmentDialogTransientState>,
             modelType: ModelType,
             target: DefaultModelTarget,
         ) {
-            scope.launch(
-                errorHandler.settingsCoroutineExceptionHandler(
-                    "settings.model.default.set",
-                    "Failed to set default model",
-                    "Failed to update default model",
-                ),
-            ) {
-                assignmentUseCases
-                    .setDefaultModel(
-                        modelType = modelType,
-                        target = target,
-                    ).failureOrNull()
-                    ?.let { throw it }
-                onShowAssignmentDialog(assignmentState, false, null)
+            scope.launch {
+                val failure =
+                    try {
+                        assignmentUseCases
+                            .setDefaultModel(
+                                modelType = modelType,
+                                target = target,
+                            ).failureOrNull()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        e
+                    }
+                if (failure == null) {
+                    onShowAssignmentDialog(assignmentState, false, null)
+                } else {
+                    val message = "Failed to update ${modelType.displayName()} model"
+                    errorHandler.handleSettingsFailure(
+                        operationName = "settings.model.default.set",
+                        userMessage = message,
+                        cause = failure,
+                        devMessage = "Failed to set ${modelType.displayName()} model",
+                    )
+                    assignmentState.update { it.copy(errorMessage = message) }
+                }
             }
         }
 
