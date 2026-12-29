@@ -29,6 +29,12 @@ interface Telemetry {
 }
 
 /**
+ * Bounded operation name for cloud steer feed outcomes (ENC-1282).
+ * Shared by `:core:infrastructure:agent` and `:core:infrastructure:inference`.
+ */
+const val CLOUD_STEER_FEED_OPERATION: String = "cloud.steer.feed"
+
+/**
  * Emits a bounded failure [OperationOutcome] while propagating
  * [CancellationException] and guarding secondary failures in [onFailure]
  * (ENC-1288).
@@ -43,13 +49,58 @@ suspend fun Telemetry.emitFailureOutcomeSafely(
     correlationId: CorrelationId? = null,
     onFailure: (Throwable) -> Unit,
 ) {
+    emitOperationOutcomeSafely(
+        operationName = operationName,
+        outcome = OperationOutcomeKind.FAILURE,
+        errorType = errorType,
+        isTerminal = isTerminal,
+        timestampMs = timestampMs,
+        correlationId = correlationId,
+        onFailure = onFailure,
+    )
+}
+
+/**
+ * Emits a bounded success [OperationOutcome] so ratio-based failure alerts
+ * retain a denominator, while propagating [CancellationException] and guarding
+ * secondary failures in [onFailure] (ENC-1282).
+ */
+suspend fun Telemetry.emitSuccessOutcomeSafely(
+    operationName: String,
+    isTerminal: Boolean,
+    timestampMs: Long,
+    correlationId: CorrelationId? = null,
+    onFailure: (Throwable) -> Unit,
+) {
+    emitOperationOutcomeSafely(
+        operationName = operationName,
+        outcome = OperationOutcomeKind.SUCCESS,
+        errorType = null,
+        isTerminal = isTerminal,
+        timestampMs = timestampMs,
+        correlationId = correlationId,
+        onFailure = onFailure,
+    )
+}
+
+// ENC-1282 (LongParameterList, 7 params): shared internal emit implementation backing failure/success helpers.
+@Suppress("LongParameterList")
+private suspend fun Telemetry.emitOperationOutcomeSafely(
+    operationName: String,
+    outcome: OperationOutcomeKind,
+    errorType: OperationErrorType?,
+    isTerminal: Boolean,
+    timestampMs: Long,
+    correlationId: CorrelationId?,
+    onFailure: (Throwable) -> Unit,
+) {
     suspendRunCatching {
         emit(
             OperationOutcome(
                 eventId = TelemetryEventId(UUID.randomUUID().toString()),
                 timestampMs = timestampMs,
                 operationName = OperationName(operationName),
-                outcome = OperationOutcomeKind.FAILURE,
+                outcome = outcome,
                 errorType = errorType,
                 isTerminal = isTerminal,
                 correlationId = correlationId,
@@ -64,4 +115,40 @@ suspend fun Telemetry.emitFailureOutcomeSafely(
             // Secondary reporting failure: emit already failed; swallow.
         }
     }
+}
+
+/**
+ * Emits a bounded `cloud.steer.feed` discard outcome without attaching a raw
+ * domain steer UUID to `correlation.id` (ENC-1282).
+ */
+suspend fun Telemetry.emitCloudSteerDiscardSafely(
+    errorType: OperationErrorType,
+    timestampMs: Long,
+    onFailure: (Throwable) -> Unit,
+) {
+    emitFailureOutcomeSafely(
+        operationName = CLOUD_STEER_FEED_OPERATION,
+        errorType = errorType,
+        isTerminal = false,
+        timestampMs = timestampMs,
+        correlationId = null,
+        onFailure = onFailure,
+    )
+}
+
+/**
+ * Emits a bounded `cloud.steer.feed` success outcome so discard-rate alerts
+ * have a denominator (ENC-1282).
+ */
+suspend fun Telemetry.emitCloudSteerSuccessSafely(
+    timestampMs: Long,
+    onFailure: (Throwable) -> Unit,
+) {
+    emitSuccessOutcomeSafely(
+        operationName = CLOUD_STEER_FEED_OPERATION,
+        isTerminal = false,
+        timestampMs = timestampMs,
+        correlationId = null,
+        onFailure = onFailure,
+    )
 }

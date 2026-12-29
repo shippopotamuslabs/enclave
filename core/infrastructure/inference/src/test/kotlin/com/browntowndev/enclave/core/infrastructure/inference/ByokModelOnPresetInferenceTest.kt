@@ -68,6 +68,7 @@ class ByokModelOnPresetInferenceTest {
                     FakeToolStreamGatePort(),
                 telemetrySupport = testInferenceTelemetrySupport(),
                 telemetryEventPort = telemetryEventPort,
+                telemetry = com.browntowndev.enclave.core.testing.FakeTelemetry(),
                 emitOperationOutcomeUseCase = EmitOperationOutcomeUseCase(telemetryEventPort),
                 embeddingEnginePort = FakeEmbeddingEngine(),
                 toolSearchResolverPort = FakeToolSearchResolverPort(),

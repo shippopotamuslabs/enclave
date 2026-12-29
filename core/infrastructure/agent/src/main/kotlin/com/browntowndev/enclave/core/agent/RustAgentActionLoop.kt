@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.agent
 
 import com.browntowndev.enclave.application.port.inference.AgentLoopEvent
 import com.browntowndev.enclave.application.port.inference.ToolStreamGatePort
+import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.inference.AgentLoopConfig
 import com.browntowndev.enclave.domain.model.inference.AgentLoopHostCallbacks
@@ -27,6 +28,7 @@ internal enum class LoopOutcome { CONTINUE, RETURN }
 internal class RustAgentActionLoop(
     private val loggingPort: LoggingPort,
     private val toolStreamGatePort: ToolStreamGatePort,
+    private val telemetry: Telemetry,
 ) {
     companion object {
         private const val TAG = "RustAgentEngineAdapter"
@@ -37,14 +39,9 @@ internal class RustAgentActionLoop(
         val session: FfiSession,
         val host: AgentLoopHostCallbacks,
         val config: AgentLoopConfig,
+        val steer: CloudSteerLoopState,
     ) {
         var lastModelTurnError: Throwable? = null
-
-        // ENC-1226: steer fed to the engine but not yet folded into a CallModel.
-        var submittedSteer: CloudSteerSubmit? = null
-
-        // ENC-1232: steer consumed at fold but not yet delivered by a successful call.
-        var foldedSteer: CloudSteerSubmit? = null
     }
 
     suspend fun kotlinx.coroutines.channels.ProducerScope<AgentLoopEvent>.runActionLoop(
@@ -53,33 +50,26 @@ internal class RustAgentActionLoop(
         host: AgentLoopHostCallbacks,
         config: AgentLoopConfig,
     ) {
-        val state = ActionLoopState(engine, session, host, config)
+        val state =
+            ActionLoopState(
+                engine = engine,
+                session = session,
+                host = host,
+                config = config,
+                steer = CloudSteerLoopState(loggingPort = loggingPort, telemetry = telemetry),
+            )
         try {
             while (true) {
                 emitEngineEvents(state.engine, state.session)
-                val pending =
-                    feedPendingCloudSteer(
-                        engine = state.engine,
-                        session = state.session,
-                        host = state.host,
-                        previouslySubmitted = state.submittedSteer,
-                        loggingPort = loggingPort,
-                    )
-                state.submittedSteer = pending
+                val acceptedForFold =
+                    state.steer.feed(engine = state.engine, session = state.session, host = state.host)
                 val action = state.engine.nextAction(state.session)
-                if (
-                    consumeFoldedCloudSteer(
-                        host = state.host,
-                        action = action,
-                        pending = pending,
-                        loggingPort = loggingPort,
-                    )
-                ) {
-                    state.submittedSteer = null
-                    state.foldedSteer = pending
-                }
-                val outcome = dispatchAction(state, action)
-                if (outcome == LoopOutcome.RETURN) return
+                state.steer.consumeFolded(
+                    host = state.host,
+                    action = action,
+                    acceptedForFold = acceptedForFold,
+                )
+                if (dispatchAction(state, action) == LoopOutcome.RETURN) return
             }
         } catch (e: AgentException) {
             send(
@@ -176,7 +166,7 @@ internal class RustAgentActionLoop(
             )
             // ENC-1232: the engine received the response, so the folded steer is
             // delivered. Only now may the no-rollback decision be taken.
-            state.foldedSteer = null
+            state.steer.foldedSteer = null
             state.lastModelTurnError = null
             return LoopOutcome.CONTINUE
         } catch (e: CancellationException) {
@@ -253,7 +243,7 @@ internal class RustAgentActionLoop(
      * swallowed (the steer stays marked folded); Errors propagate.
      */
     private suspend fun rollbackFoldedSteer(state: ActionLoopState) {
-        val folded = state.foldedSteer ?: return
+        val folded = state.steer.foldedSteer ?: return
         try {
             state.host.onCloudSteerFoldFailed(folded.id)
         } catch (e: CancellationException) {
@@ -266,7 +256,7 @@ internal class RustAgentActionLoop(
             )
             return
         }
-        state.foldedSteer = null
+        state.steer.foldedSteer = null
     }
 
     /**

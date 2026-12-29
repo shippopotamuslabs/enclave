@@ -71,6 +71,16 @@ class OperationOutcomeTest {
                 OperationErrorType.CANCELED_BY_POLICY,
                 OperationErrorType.BYOK_VAULT_PROVIDER_UNSUPPORTED,
                 OperationErrorType.TRANSIENT_RETRY,
+                OperationErrorType.CLOUD_STEER_CLEAR_MISSED,
+                OperationErrorType.CLOUD_STEER_SUBMIT_REJECTED_BLANK,
+                OperationErrorType.CLOUD_STEER_SUBMIT_REJECTED_NOT_ACCEPTING,
+                OperationErrorType.CLOUD_STEER_SUBMIT_REJECTED_ALREADY_PENDING,
+                OperationErrorType.CLOUD_STEER_SUBMIT_REJECTED_ALREADY_CONSUMED,
+                OperationErrorType.CLOUD_STEER_FOLD_COPY_COUNT_MISMATCH,
+                OperationErrorType.CLOUD_STEER_NO_TURN_KEY,
+                OperationErrorType.CLOUD_STEER_NO_FEED,
+                OperationErrorType.CLOUD_STEER_CONSUME_RETURNED_FALSE,
+                OperationErrorType.CLOUD_STEER_ROLLBACK_RETURNED_FALSE,
             )
         val exceptionalTypes =
             setOf(
