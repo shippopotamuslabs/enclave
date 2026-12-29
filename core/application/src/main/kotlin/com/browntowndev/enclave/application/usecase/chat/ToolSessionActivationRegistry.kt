@@ -25,6 +25,7 @@ class ToolSessionActivationRegistry(
     private val onSearchDiscoveredNewTools: () -> Unit = {},
 ) {
     private val orderedNames = ArrayList<String>()
+    private var seededCount: Int = 0
 
     fun orderedActiveNames(): List<String> = synchronized(orderedNames) { orderedNames.toList() }
 
@@ -36,6 +37,7 @@ class ToolSessionActivationRegistry(
             synchronized(orderedNames) {
                 orderedNames.clear()
                 preloadNames.forEach { addUnique(it) }
+                seededCount = orderedNames.size
                 orderedNames.toList()
             }
         onActiveNamesUpdated(updated)
@@ -47,7 +49,9 @@ class ToolSessionActivationRegistry(
             synchronized(orderedNames) {
                 val preserved = orderedNames.toList()
                 orderedNames.clear()
-                (preloadNames + preserved).forEach { addUnique(it) }
+                preloadNames.forEach { addUnique(it) }
+                seededCount = orderedNames.size
+                preserved.forEach { addUnique(it) }
                 orderedNames.toList()
             }
         onActiveNamesUpdated(updated)
@@ -62,8 +66,9 @@ class ToolSessionActivationRegistry(
         val persistedNames = mutableListOf<String>()
         val updated =
             synchronized(orderedNames) {
+                val maxTotal = seededCount + ToolSearchThresholds.MAX_ACTIVATED_TOOLS_PER_SESSION
                 activatedNames.forEach { name ->
-                    if (orderedNames.size >= ToolSearchThresholds.MAX_ACTIVATED_TOOLS_PER_SESSION) return@forEach
+                    if (orderedNames.size >= maxTotal) return@forEach
                     if (addUnique(name)) {
                         changed = true
                         persistedNames += name

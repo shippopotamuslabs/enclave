@@ -22,8 +22,11 @@ class DocumentCreationRoutingTest {
 
     private fun names(cacDocumentPathActive: Boolean): Set<String> =
         eligibleTools(
-            webSearchConfigured = false,
-            xSearchConfigured = false,
+            skillFlags =
+                ToolSkillFlags(
+                    webSearchConfigured = false,
+                    xSearchConfigured = false,
+                ),
             cacDocumentPathActive = cacDocumentPathActive,
             imageHandling = ChatImageHandling.NONE,
             mediaTools = MediaToolSelection(imageTool = null, videoTool = null, musicTool = null),
@@ -40,8 +43,12 @@ class DocumentCreationRoutingTest {
         val union = mutableSetOf<String>()
         listOf(true, false).forEach { cacActive ->
             union += eligibleTools(
-                webSearchConfigured = true,
-                xSearchConfigured = true,
+                skillFlags =
+                    ToolSkillFlags(
+                        webSearchConfigured = true,
+                        xSearchConfigured = true,
+                        hasDeferredExtensions = true,
+                    ),
                 cacDocumentPathActive = cacActive,
                 imageHandling = ChatImageHandling.TOOL,
                 mediaTools =

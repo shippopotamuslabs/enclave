@@ -50,7 +50,11 @@ class SearchToolPromptComposerTest {
         val prompt =
             composer.compose(
                 baseSystemPrompt = "Be concise.",
-                toolCatalog = listOf(catalogEntry("tool_discovery_tool", ToolDisclosureMode.PRELOADED)),
+                toolCatalog =
+                    listOf(
+                        catalogEntry("tool_discovery_tool", ToolDisclosureMode.PRELOADED),
+                        catalogEntry("mcp_ext_tool", ToolDisclosureMode.DISCLOSE_ON_DEMAND),
+                    ),
                 activeTools = listOf(ToolDefinition.SEARCH_TOOLS),
                 strategy = ToolCallStrategy.JSON_XML_ENVELOPE,
             )
@@ -97,7 +101,11 @@ class SearchToolPromptComposerTest {
         val prompt =
             composer.compose(
                 baseSystemPrompt = "Be concise.",
-                toolCatalog = listOf(catalogEntry("tool_discovery_tool", ToolDisclosureMode.PRELOADED)),
+                toolCatalog =
+                    listOf(
+                        catalogEntry("tool_discovery_tool", ToolDisclosureMode.PRELOADED),
+                        catalogEntry("mcp_ext_tool", ToolDisclosureMode.DISCLOSE_ON_DEMAND),
+                    ),
                 activeTools = listOf(ToolDefinition.SEARCH_TOOLS),
                 strategy = ToolCallStrategy.LITE_RT_NATIVE,
             )

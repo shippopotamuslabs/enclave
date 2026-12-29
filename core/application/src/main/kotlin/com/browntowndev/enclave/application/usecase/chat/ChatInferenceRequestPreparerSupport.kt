@@ -7,18 +7,23 @@ import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.WebSearchSource
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
+import com.browntowndev.enclave.domain.model.inference.LiteRtNativeToolNames
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallStrategy
 import com.browntowndev.enclave.domain.model.inference.ToolCatalogEntry
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
+import com.browntowndev.enclave.domain.model.inference.ToolDisclosureMode
 import com.browntowndev.enclave.domain.model.inference.ToolFamily
 import com.browntowndev.enclave.domain.model.inference.ToolSearchIndexSnapshot
 import kotlinx.coroutines.flow.first
 
+/**
+ * Always-upfront core tools independent of family bundles (ENC-1318).
+ * Kept for callers inspecting the minimal static core set.
+ */
 internal val PRELOADED_TOOL_NAMES =
     setOf(
-        ToolDefinition.SEARCH_TOOLS.name,
         ToolDefinition.READ_CONTEXT_REFERENCE.name,
         ToolDefinition.WEB_SEARCH.name,
         ToolDefinition.WEB_EXTRACT.name,
@@ -89,6 +94,12 @@ internal fun rawIntentActivatedNames(intentDecision: ToolIntentActivationDecisio
         }
     }
 
+internal data class ToolSkillFlags(
+    val webSearchConfigured: Boolean,
+    val xSearchConfigured: Boolean,
+    val hasDeferredExtensions: Boolean = false,
+)
+
 /** The turn's resolved media tools, bundled for eligibility assembly. */
 internal data class MediaToolSelection(
     val imageTool: ToolDefinition?,
@@ -104,18 +115,23 @@ internal data class MediaToolSelection(
  * [cacDocumentPathActive] (CAC configured+reachable, non-local model) →
  * coding tools only, the docgen artifact tools stay out. Otherwise → the
  * docgen artifact tools are the document path and coding tools stay out.
+ *
+ * Built-in catalog tools are exposed statically in prefix-stable, atomic
+ * family bundles (ENC-1318). `tool_discovery_tool` is only added when
+ * non-built-in (extension/MCP) tools require deferred discovery.
  */
 internal fun eligibleTools(
-    webSearchConfigured: Boolean,
-    xSearchConfigured: Boolean,
+    skillFlags: ToolSkillFlags,
     cacDocumentPathActive: Boolean,
     imageHandling: ChatImageHandling,
     mediaTools: MediaToolSelection,
 ): List<ToolDefinition> =
     buildList {
-        add(ToolDefinition.SEARCH_TOOLS)
+        if (skillFlags.hasDeferredExtensions) {
+            add(ToolDefinition.SEARCH_TOOLS)
+        }
         add(ToolDefinition.READ_CONTEXT_REFERENCE)
-        if (webSearchConfigured) {
+        if (skillFlags.webSearchConfigured) {
             add(ToolDefinition.WEB_SEARCH)
             add(ToolDefinition.WEB_EXTRACT)
         }
@@ -129,7 +145,7 @@ internal fun eligibleTools(
             add(ToolDefinition.APPEND_BLOCKS)
             add(ToolDefinition.SEARCH_CURRENT_ARTIFACT)
         }
-        if (xSearchConfigured) {
+        if (skillFlags.xSearchConfigured) {
             add(ToolDefinition.X_SEARCH)
             // X companions from the domain tool family anchor list (ENC-975);
             // X_SEARCH stays separate — it is deliberately not a hint anchor.
@@ -213,48 +229,58 @@ internal fun buildGenerationOptions(
 
 internal fun buildToolCatalog(
     eligibleTools: List<ToolDefinition>,
+    staticActiveToolNames: Set<String>,
     sessionActivatedNames: Set<String>,
-): List<com.browntowndev.enclave.domain.model.inference.ToolCatalogEntry> =
+): List<ToolCatalogEntry> =
     eligibleTools.map { tool ->
         val disclosureMode =
             when {
-                tool.name in PRELOADED_TOOL_NAMES ->
-                    com.browntowndev.enclave.domain.model.inference.ToolDisclosureMode.PRELOADED
-                tool.name in sessionActivatedNames ->
-                    com.browntowndev.enclave.domain.model.inference.ToolDisclosureMode.INTENT_ACTIVATED
-                else ->
-                    com.browntowndev.enclave.domain.model.inference.ToolDisclosureMode.DISCLOSE_ON_DEMAND
+                tool.name in staticActiveToolNames -> ToolDisclosureMode.PRELOADED
+                tool.name in sessionActivatedNames -> ToolDisclosureMode.INTENT_ACTIVATED
+                else -> ToolDisclosureMode.DISCLOSE_ON_DEMAND
             }
         tool.catalogEntry().copy(disclosureMode = disclosureMode)
     }
 
+/**
+ * Resolves the static, prefix-stable upfront active tool set for a turn (ENC-1318).
+ *
+ * - **LiteRT (`LITE_RT_NATIVE`)**: exposes only eligible tools in
+ *   [LiteRtNativeToolNames.CALLABLE] upfront, with zero mid-turn tool-set
+ *   mutation or conversation rebuilds.
+ * - **All other paths (cloud / OpenAI-compatible / Provided / BYOK / Llama)**:
+ *   attaches every eligible built-in tool's atomic family bundle (plus
+ *   transitive prerequisites, intersected with [eligibleTools]) from turn 1.
+ *   Non-built-in extension/MCP tools remain deferred until discovered via
+ *   `tool_discovery_tool`.
+ */
 internal fun resolvePreloadedActiveToolNames(
-    webSearchConfigured: Boolean,
-    xSearchConfigured: Boolean,
-    imageHandling: ChatImageHandling,
-    sessionActivatedNames: Set<String>,
-): Set<String> =
-    buildSet {
-        add(ToolDefinition.SEARCH_TOOLS.name)
-        // Preload read_context_reference: it is the universal affordance for reading spilled
-        // tool outputs, so it is almost always activated mid-session on the first spill. Adding
-        // it lazily inserts a new tool into the (alphabetically sorted) wire tools[] block, which
-        // sits before the system prompt + conversation and busts the entire provider prompt-cache
-        // prefix. Preloading keeps the active set stable from turn 1 for a tiny token cost.
-        add(ToolDefinition.READ_CONTEXT_REFERENCE.name)
-        if (webSearchConfigured) {
-            add(ToolDefinition.WEB_SEARCH.name)
-            add(ToolDefinition.WEB_EXTRACT.name)
+    eligibleTools: List<ToolDefinition>,
+    strategy: ToolCallStrategy,
+    sessionActivatedNames: Set<String> = emptySet(),
+): Set<String> {
+    val eligibleNames = eligibleTools.mapTo(linkedSetOf()) { it.name }
+    val staticBuiltIns =
+        when (strategy) {
+            ToolCallStrategy.LITE_RT_NATIVE ->
+                eligibleNames.filterTo(linkedSetOf()) { name ->
+                    name != ToolDefinition.SEARCH_TOOLS.name && LiteRtNativeToolNames.isCallable(name)
+                }
+            else -> {
+                val builtInNames =
+                    eligibleTools
+                        .filter { tool -> ToolDefinition.fromName(tool.name) != null }
+                        .map { it.name }
+                ToolDefinition
+                    .expandFamiliesAndPrerequisites(builtInNames)
+                    .filterTo(linkedSetOf()) { it in eligibleNames }
+            }
         }
-        // Preload search_x_recent on par with web_search: it is high-frequency, and intent-only
-        // activation inserts it into the sorted wire tools[] block mid-session, busting the
-        // prompt-cache prefix. Preloading whenever X search is configured keeps the active set
-        // stable from turn 1. Companion X tools (threads/trending/etc.) stay discover-on-demand.
-        if (xSearchConfigured) {
-            add(ToolDefinition.X_SEARCH.name)
+    return buildSet {
+        if (ToolDefinition.SEARCH_TOOLS.name in eligibleNames) {
+            add(ToolDefinition.SEARCH_TOOLS.name)
         }
-        if (imageHandling == ChatImageHandling.TOOL) {
-            add(ToolDefinition.ATTACHED_IMAGE_INSPECT.name)
-        }
-        addAll(sessionActivatedNames)
+        addAll(staticBuiltIns)
+        addAll(sessionActivatedNames.filter { it in eligibleNames })
     }
+}

@@ -40,7 +40,7 @@ import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 
 class ChatInferenceRequestPreparerToolSearchTest {
     @Test
-    fun `TSD-01 preparer preloads search_tools and excludes disclose_tool_schemas`() =
+    fun `TSD-01 preparer preloads static built-in bundles and excludes disclose_tool_schemas`() =
         runTest {
             val preparer = preparer(searchEnabled = true, imageTarget = null)
 
@@ -53,13 +53,20 @@ class ChatInferenceRequestPreparerToolSearchTest {
                     modelType = ModelType.DEFAULT,
                 )
 
+            val activeNames = request.options.activeTools.map { it.name }
             assertAll(
                 {
-                    assertEquals(
-                        listOf("tool_discovery_tool", "read_context_reference", "web_search", "web_extract"),
-                        request.options.activeTools.map { it.name },
+                    assertTrue(
+                        activeNames.containsAll(
+                            listOf("read_context_reference", "web_search", "web_extract") +
+                                ToolDefinition.MEMORY_TOOL_NAME_SET +
+                                ToolDefinition.ARTIFACT_TOOL_NAME_SET +
+                                ToolDefinition.LIBRARY_TOOL_NAME_SET,
+                        ),
+                        "expected static built-in bundles active from turn 1: $activeNames",
                     )
                 },
+                { assertFalse("tool_discovery_tool" in activeNames, "no discovery tool without deferred extensions") },
                 {
                     assertFalse(
                         request.options.toolCatalog
@@ -67,14 +74,7 @@ class ChatInferenceRequestPreparerToolSearchTest {
                             .contains("disclose_tool_schemas"),
                     )
                 },
-                {
-                    assertTrue(
-                        request.options.toolCatalog
-                            .map { it.name }
-                            .contains("append_blocks"),
-                    )
-                },
-                { assertNotNull(request.options.toolSearchIndex) },
+                { assertEquals(null, request.options.toolSearchIndex) },
                 {
                     assertEquals(
                         ToolDisclosureMode.PRELOADED,
@@ -85,7 +85,7 @@ class ChatInferenceRequestPreparerToolSearchTest {
                 },
                 {
                     assertEquals(
-                        ToolDisclosureMode.DISCLOSE_ON_DEMAND,
+                        ToolDisclosureMode.PRELOADED,
                         request.options.toolCatalog
                             .single { it.name == "append_blocks" }
                             .disclosureMode,
@@ -185,10 +185,11 @@ class ChatInferenceRequestPreparerToolSearchTest {
                     )
                 },
                 {
-                    assertEquals(
-                        listOf("tool_discovery_tool", "read_context_reference"),
-                        request.options.activeTools.map { it.name },
-                    )
+                    val activeNames = request.options.activeTools.map { it.name }
+                    assertFalse("web_search" in activeNames)
+                    assertFalse("web_extract" in activeNames)
+                    assertFalse("tool_discovery_tool" in activeNames)
+                    assertTrue("read_context_reference" in activeNames)
                 },
             )
         }
@@ -258,7 +259,7 @@ class ChatInferenceRequestPreparerToolSearchTest {
                 { assertTrue(activeNames.contains("search_current_artifact")) },
                 {
                     assertEquals(
-                        ToolDisclosureMode.INTENT_ACTIVATED,
+                        ToolDisclosureMode.PRELOADED,
                         request.options.toolCatalog
                             .single { it.name == "start_artifact" }
                             .disclosureMode,
@@ -352,7 +353,7 @@ class ChatInferenceRequestPreparerToolSearchTest {
         }
 
     @Test
-    fun `CAC-02 configured cac puts coding family in catalog on demand but not preloaded`() =
+    fun `CAC-02 configured cac preloads full coding family atomically from turn 1`() =
         runTest {
             val preparer =
                 preparer(searchEnabled = true, imageTarget = null, cacConfigured = true, isLocalModel = false)
@@ -370,12 +371,20 @@ class ChatInferenceRequestPreparerToolSearchTest {
             val activeNames = request.options.activeTools.map { it.name }
             assertAll(
                 { assertTrue(codingToolNames.all { it in catalogNames }, "catalog should contain coding family: $catalogNames") },
-                { assertTrue(codingToolNames.all { it !in activeNames }, "coding family must not preload: $activeNames") },
+                { assertTrue(codingToolNames.all { it in activeNames }, "coding family must preload atomically: $activeNames") },
                 {
                     assertEquals(
-                        ToolDisclosureMode.DISCLOSE_ON_DEMAND,
+                        ToolDisclosureMode.PRELOADED,
                         request.options.toolCatalog
                             .single { it.name == "run_command" }
+                            .disclosureMode,
+                    )
+                },
+                {
+                    assertEquals(
+                        ToolDisclosureMode.PRELOADED,
+                        request.options.toolCatalog
+                            .single { it.name == "list_coding_environments" }
                             .disclosureMode,
                     )
                 },
@@ -434,11 +443,8 @@ class ChatInferenceRequestPreparerToolSearchTest {
             assertTrue(codingToolNames.none { it in catalogNames }, "unreachable CAC excludes coding family: $catalogNames")
         }
 
-    // ENC-396 cap evaluation (Sean decision): the family gets no exemption
-    // from the 15-tool session cap. Whatever does not fit drops in order and
-    // stays re-discoverable from the catalog, exactly like every other tool.
     @Test
-    fun `CAC-03 coding family activates within the session cap alongside preloads`() =
+    fun `CAC-03 full coding family stays active alongside static preloads without cap truncation`() =
         runTest {
             val preparer =
                 preparer(searchEnabled = true, imageTarget = null, cacConfigured = true, isLocalModel = false)
@@ -452,49 +458,48 @@ class ChatInferenceRequestPreparerToolSearchTest {
                     modelType = ModelType.DEFAULT,
                 )
 
-            val preloadNames = request.options.activeTools.map { it.name }
-            val catalogNames = request.options.toolCatalog.map { it.name }
-            assertTrue(preloadNames.none { it in codingToolNames }, "preload must stay coding-free: " + preloadNames)
+            val activeNames = request.options.activeTools.map { it.name }
+            assertTrue(
+                activeNames.size > ToolSearchThresholds.MAX_ACTIVATED_TOOLS_PER_SESSION,
+                "static built-in prefix with 12 coding tools exceeds legacy 15-tool cap: $activeNames",
+            )
+            assertTrue(
+                codingToolNames.all { it in activeNames },
+                "all 12 coding tools must be active with zero cap truncation: $activeNames",
+            )
 
             val monotonic = FakeMonotonicToolActivationPort()
             val registry = ToolSessionActivationRegistry(monotonicToolActivation = monotonic)
-            registry.seedTurn(preloadNames)
-            // Discovery activates start first; the gate then companion-activates
-            // the remaining family in catalog order (RustLoop Handled path).
-            registry.applySearchActivations(listOf("start_coding_session"), ChatId("chat"))
-            registry.applySearchActivations(codingToolNames.drop(1), ChatId("chat"))
+            registry.seedTurn(activeNames)
+            // Dynamic extension discovery still gets its own budget on top of the static prefix.
+            registry.applySearchActivations(listOf("mcp_ext_tool"), ChatId("chat"))
+            assertTrue("mcp_ext_tool" in registry.orderedActiveNames())
+        }
 
-            val activatedNames = registry.orderedActiveNames()
-            val expectedAccepted = codingToolNames.take(ToolSearchThresholds.MAX_ACTIVATED_TOOLS_PER_SESSION - preloadNames.size)
-            assertAll(
-                {
-                    assertEquals(
-                        preloadNames + expectedAccepted,
-                        activatedNames,
-                        "preloads first, then family in order until the cap",
-                    )
-                },
-                {
-                    assertEquals(
-                        minOf(ToolSearchThresholds.MAX_ACTIVATED_TOOLS_PER_SESSION, preloadNames.size + codingToolNames.size),
-                        activatedNames.size,
-                    )
-                },
-                {
-                    val dropped = codingToolNames.filter { it !in activatedNames }
-                    assertTrue(
-                        dropped.all { it in catalogNames },
-                        "dropped family tools must remain catalog-discoverable: " + dropped,
-                    )
-                },
-                {
-                    assertEquals(
-                        expectedAccepted.toSet(),
-                        monotonic.activatedNames(ChatId("chat")),
-                        "accepted activations persist monotonically",
-                    )
-                },
-            )
+    @Test
+    fun `ENC-1318 LiteRT tier exposes only eligible LiteRtNativeToolNames CALLABLE upfront`() =
+        runTest {
+            val eligible =
+                eligibleTools(
+                    skillFlags =
+                        ToolSkillFlags(
+                            webSearchConfigured = true,
+                            xSearchConfigured = true,
+                            hasDeferredExtensions = false,
+                        ),
+                    cacDocumentPathActive = false,
+                    imageHandling = ChatImageHandling.TOOL,
+                    mediaTools = MediaToolSelection(null, null, null),
+                )
+            val activeNames =
+                resolvePreloadedActiveToolNames(
+                    eligibleTools = eligible,
+                    strategy = com.browntowndev.enclave.domain.model.inference.ToolCallStrategy.LITE_RT_NATIVE,
+                )
+            val expected =
+                com.browntowndev.enclave.domain.model.inference.LiteRtNativeToolNames.CALLABLE -
+                    ToolDefinition.SEARCH_TOOLS.name
+            assertEquals(expected, activeNames)
         }
 
     private val codingToolNames =
