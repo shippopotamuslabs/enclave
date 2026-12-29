@@ -99,6 +99,25 @@ class GenerateLibraryPreviewUseCaseTest {
         }
 
     @Test
+    fun invoke_legacyLongSingleLineExcerptRegenerates() =
+        runTest {
+            val legacy = "word ".repeat(40).trim()
+            previewPort.outcome = LibraryPreviewOutcome.TextExcerpt("fresh\nlines")
+            val outcome =
+                useCase(
+                    item(
+                        id = "d6",
+                        mimeType = "text/markdown",
+                        extractedText = legacy,
+                    ),
+                )
+
+            assertEquals(1, previewPort.requests.size)
+            assertTrue(useCase.needsPreviewBackfill(item(id = "d6", mimeType = "text/markdown", extractedText = legacy)))
+            assertEquals(LibraryPreviewOutcome.TextExcerpt("fresh\nlines"), outcome)
+        }
+
+    @Test
     fun invoke_portFailureDegradesToTypeTile() =
         runTest {
             previewPort.failure = IllegalStateException("renderer exploded")

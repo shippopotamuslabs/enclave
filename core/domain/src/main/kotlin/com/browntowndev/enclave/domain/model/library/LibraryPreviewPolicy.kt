@@ -4,6 +4,15 @@ import com.browntowndev.enclave.domain.model.artifact.MimeType
 import java.util.Locale
 
 /** How the ingest preview pipeline produces the preview asset for one item. */
+/** Text preview family for mini-page rendering (ENC-1281). */
+enum class LibraryTextFamily {
+    MARKDOWN,
+    PLAIN,
+    CSV,
+    JSON,
+    OTHER,
+}
+
 enum class LibraryPreviewKind {
     IMAGE_THUMBNAIL,
     VIDEO_FRAME,
@@ -23,7 +32,9 @@ enum class LibraryPreviewKind {
  * preview source (ENC-1278).
  */
 object LibraryPreviewPolicy {
-    const val MAX_EXCERPT_CHARS: Int = 280
+    const val LEGACY_EXCERPT_REGEN_MIN_CHARS: Int = 120
+    const val MAX_PREVIEW_LINES_CHARS: Int = 600
+    const val MAX_PREVIEW_LINES: Int = 8
 
     /**
      * Stamp inside current preview asset file names (ENC-1280): previews
@@ -95,6 +106,18 @@ object LibraryPreviewPolicy {
     }
 
     /** MIME-only preview kind (tile icons); sidecar and docgen twins excluded. */
+    /** Typed text family for [mimeType] (ENC-1281); OTHER for non-text types. */
+    fun textFamilyForMimeType(mimeType: String): LibraryTextFamily {
+        val normalized = mimeType.lowercase(Locale.ROOT)
+        return when (normalized) {
+            MimeType.MARKDOWN.value -> LibraryTextFamily.MARKDOWN
+            MimeType.PLAIN_TEXT.value -> LibraryTextFamily.PLAIN
+            "text/csv" -> LibraryTextFamily.CSV
+            "application/json" -> LibraryTextFamily.JSON
+            else -> LibraryTextFamily.OTHER
+        }
+    }
+
     fun kindForMimeType(mimeType: String): LibraryPreviewKind {
         val normalized = mimeType.lowercase(Locale.ROOT)
         return when {
@@ -123,49 +146,84 @@ object LibraryPreviewPolicy {
 
     fun badgeLabelFor(mimeType: String): String {
         val normalized = mimeType.lowercase(Locale.ROOT)
-        return badgeLabels[normalized] ?: badgeLabelForFamily(normalized)
+        return badgeLabels[normalized]
+            ?: when {
+                normalized.startsWith("image/") -> "IMG"
+                normalized.startsWith("video/") -> "VID"
+                normalized.startsWith("audio/") -> "AUD"
+                else -> "FILE"
+            }
     }
 
-    private fun badgeLabelForFamily(normalizedMimeType: String): String =
-        when {
-            normalizedMimeType.startsWith("image/") -> "IMG"
-            normalizedMimeType.startsWith("video/") -> "VID"
-            normalizedMimeType.startsWith("audio/") -> "AUD"
-            else -> "FILE"
-        }
 
     /**
-     * Collapses [text] to one excerpt line of at most [MAX_EXCERPT_CHARS]
-     * characters, or null when nothing readable remains. Markdown heading
-     * markers and inline link targets are stripped so a Markdown excerpt
-     * reads as prose. Truncation never splits a surrogate pair.
+     * Keeps the first [MAX_PREVIEW_LINES] lines of [text] (at most
+     * [MAX_PREVIEW_LINES_CHARS] characters) for the text-family mini-page
+     * previews (ENC-1281), or null when nothing readable remains. Markdown
+     * heading markers and inline link targets are stripped per line;
+     * leading indentation is preserved so JSON and code keep their shape.
+     * Truncation never splits a surrogate pair.
      */
-    fun excerptFromText(text: String): String? {
-        val cleaned =
+    fun previewLinesFromText(
+        text: String,
+        markdown: Boolean,
+    ): String? {
+        val mapped =
             text
                 .lineSequence()
-                .map { line -> stripMarkdownLine(line) }
-                .joinToString(separator = " ")
-                .replace(Regex("\\s+"), " ")
-                .trim()
-        if (cleaned.isEmpty()) return null
-        return truncateOnCodePointBoundary(cleaned, MAX_EXCERPT_CHARS).trim()
+                .map { line -> if (markdown) markdownLinkStrip(line).trimEnd() else line.trimEnd() }
+                .dropWhile { it.isBlank() }
+        val lines =
+            if (markdown) {
+                collapseBlankRuns(mapped).take(MAX_PREVIEW_LINES)
+            } else {
+                mapped.filter { it.isNotBlank() }.take(MAX_PREVIEW_LINES)
+            }.toList()
+        if (lines.all { it.isBlank() }) return null
+        val joined = lines.joinToString(separator = "\n").trimEnd()
+        if (joined.isBlank()) return null
+        return truncateOnCodePointBoundary(joined, MAX_PREVIEW_LINES_CHARS).trimEnd()
     }
 
-    private fun truncateOnCodePointBoundary(
-        text: String,
-        maxChars: Int,
+    /**
+     * True for pre-ENC-1281 collapsed single-line excerpts long enough to
+     * have lost real line structure; short ones render acceptably as-is.
+     */
+    fun excerptNeedsRegeneration(excerpt: String?): Boolean =
+        excerpt != null && !excerpt.contains('\n') && excerpt.length > LEGACY_EXCERPT_REGEN_MIN_CHARS
+
+
+
+}
+
+/** Collapses consecutive blank runs to one blank line (ENC-1281 extraction). */
+private fun collapseBlankRuns(lines: Sequence<String>): Sequence<String> {
+    val out = mutableListOf<String>()
+    var previousBlank = true
+    lines.take(LibraryPreviewPolicy.MAX_PREVIEW_LINES * 2).forEach { line ->
+        val blank = line.isBlank()
+        if (!(blank && previousBlank)) out += if (blank) "" else line
+        previousBlank = blank
+    }
+    while (out.lastOrNull() == "") out.removeAt(out.lastIndex)
+    return out.asSequence()
+}
+
+private fun truncateOnCodePointBoundary(
+    text: String,
+    maxChars: Int,
     ): String {
-        if (text.length <= maxChars) return text
-        var end = maxChars
-        if (end > 0 && text[end - 1].isHighSurrogate()) end -= 1
-        return text.substring(0, end)
-    }
+    if (text.length <= maxChars) return text
+    var end = maxChars
+    if (end > 0 && text[end - 1].isHighSurrogate()) end -= 1
+    return text.substring(0, end)
+}
 
-    private val markdownLinkPattern: Regex = Regex("""\[([^\]]*)]\([^)]*\)""")
 
-    private fun stripMarkdownLine(line: String): String {
-        val withoutHeading = line.trimStart().trimStart('#').trimStart()
-        return markdownLinkPattern.replace(withoutHeading, "$1")
-    }
+private val MARKDOWN_LINK_PATTERN: Regex = Regex("""\[([^\]]*)]\([^)]*\)""")
+
+private fun markdownLinkStrip(line: String): String {
+    // Markdown mode joins prose: inline link targets go, heading markers
+    // stay for the tile parser to interpret (ENC-1281 heading ownership).
+    return MARKDOWN_LINK_PATTERN.replace(line, "$1")
 }

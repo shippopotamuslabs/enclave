@@ -175,6 +175,7 @@ private fun LibraryDocumentUi.toSquareState(): LibrarySquarePreviewCardState =
         excerpt = excerpt,
         contentScale = contentScale,
         showInteractiveChip = isInteractiveHtml,
+        textFamily = com.browntowndev.enclave.domain.model.library.LibraryPreviewPolicy.textFamilyForMimeType(mimeType),
     )
 
 @Composable
@@ -321,8 +322,10 @@ private fun DocumentListThumb(
             previewUri = item.previewUri,
             badgeLabel = item.badgeLabel,
             tileIcon = item.tileIcon,
-            excerpt = null,
+            excerpt = item.excerpt,
             contentScale = item.contentScale,
+            compact = true,
+            textFamily = com.browntowndev.enclave.domain.model.library.LibraryPreviewPolicy.textFamilyForMimeType(item.mimeType),
             modifier =
                 Modifier
                     .size(64.dp)

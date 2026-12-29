@@ -26,7 +26,9 @@ class GenerateLibraryPreviewUseCase
          * (ENC-1278 twin, or a stale-stamp asset from older renderers, ENC-1280).
          */
         fun needsPreviewBackfill(item: LibraryItem): Boolean =
-            !LibraryPreviewPolicy.hasCurrentPreviewAsset(item) && LibraryPreviewPolicy.needsDocumentJsonPdfPreview(item)
+            (!LibraryPreviewPolicy.hasCurrentPreviewAsset(item) && LibraryPreviewPolicy.needsDocumentJsonPdfPreview(item)) ||
+                (LibraryPreviewPolicy.kindForMimeType(item.mimeType) == LibraryPreviewKind.TEXT_EXCERPT &&
+                    LibraryPreviewPolicy.excerptNeedsRegeneration(item.extractedText))
 
         suspend operator fun invoke(
             item: LibraryItem,
@@ -38,7 +40,9 @@ class GenerateLibraryPreviewUseCase
             }
             val kind = LibraryPreviewPolicy.kindFor(item, hasSidecarPreview = sidecarPreviewBytes != null)
             val existingExcerpt = item.extractedText
-            if (kind == LibraryPreviewKind.TEXT_EXCERPT && !existingExcerpt.isNullOrBlank()) {
+            if (kind == LibraryPreviewKind.TEXT_EXCERPT && !existingExcerpt.isNullOrBlank() &&
+                !LibraryPreviewPolicy.excerptNeedsRegeneration(existingExcerpt)
+            ) {
                 return LibraryPreviewOutcome.TextExcerpt(existingExcerpt)
             }
             return try {
