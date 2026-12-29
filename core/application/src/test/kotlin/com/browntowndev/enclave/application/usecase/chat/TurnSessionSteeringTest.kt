@@ -4,6 +4,7 @@ import com.browntowndev.enclave.application.port.repository.TurnSteerPort
 import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakeTurnSteerPort
+import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 import com.browntowndev.enclave.domain.model.chat.ConsumedSteer
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -19,6 +20,7 @@ import com.browntowndev.enclave.domain.model.chat.SteerRowText
 import com.browntowndev.enclave.domain.model.chat.SteerSubmitResult
 import com.browntowndev.enclave.domain.model.chat.SteeringEnvelope
 import com.browntowndev.enclave.domain.model.chat.ToolCallStatus
+import com.browntowndev.enclave.domain.model.chat.TurnFailureKind
 import com.browntowndev.enclave.domain.model.chat.TurnOutcome
 import com.browntowndev.enclave.domain.model.chat.TurnPhase
 import com.browntowndev.enclave.domain.model.inference.AgentToolCall
@@ -31,6 +33,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -341,6 +344,35 @@ class TurnSessionSteeringTest {
             }
 
             assertDegradedOnce(session, port, messagePort, submitted, "send next", TurnOutcome.Finished)
+            assertEquals("partial answer", session.snapshot().content)
+        }
+
+    // ENC-1267 (cloud over-ceiling leg): the Rust engine keeps a steer that
+    // never folds queued and unsent (steer.rs). The Kotlin driver then fails,
+    // so the Failed settle must degrade the queued steer plain, once, and
+    // consume nothing.
+    @Test
+    fun `failed settle degrades a never-folded steer plain and consumes nothing`() =
+        runTest {
+            val port = FakeTurnSteerPort()
+            val messagePort = FakeMessagePort()
+            val session = started(port, messagePort = messagePort)
+            session.start()
+            session.applyGenerationState(MessageGenerationState.GeneratingText("partial answer", ModelType.DEFAULT))
+            val submitted = session.submitSteer("queued over the ceiling").accepted()
+            val failure = IllegalStateException("engine failed over ceiling")
+
+            val thrown =
+                assertThrows<IllegalStateException> {
+                    session.execute { throw failure }
+                }
+
+            assertSame(failure, thrown)
+            val outcome = (session.phaseFor(assistantMessageId) as TurnPhase.Terminal).outcome as TurnOutcome.Failed
+            assertEquals(TurnFailureKind.Classified(ChatInferenceFailureKind.UNKNOWN), outcome.failureKind)
+            assertNotNull(outcome.correlationId)
+            assertDegradedOnce(session, port, messagePort, submitted, "queued over the ceiling", outcome)
+            assertNull(session.pendingSteer())
             assertEquals("partial answer", session.snapshot().content)
         }
 

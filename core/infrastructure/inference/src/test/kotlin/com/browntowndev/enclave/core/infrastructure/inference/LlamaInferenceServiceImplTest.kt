@@ -4,6 +4,7 @@ import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.application.usecase.chat.TurnSession
 import com.browntowndev.enclave.application.usecase.chat.TurnSessionFactory
 import com.browntowndev.enclave.application.usecase.chat.TurnSessionRegistry
+import com.browntowndev.enclave.application.usecase.chat.degradedHandoffs
 import com.browntowndev.enclave.application.usecase.chat.pendingSteer
 import com.browntowndev.enclave.application.usecase.chat.retractPendingSteer
 import com.browntowndev.enclave.application.usecase.chat.sessionSteerMessages
@@ -646,6 +647,49 @@ class LlamaInferenceServiceImplTest {
             assertEquals(1, engineFake.stopGenerationCount)
             assertTrue(events.none { it is InferenceEvent.AnswerStreamBoundary })
             // The retracted row stays retracted: never consumed, never resurrected.
+            assertNull(steer.session.pendingSteer())
+            assertTrue(steer.session.sessionSteerMessages().isEmpty())
+            assertTrue(steer.outcomes.isEmpty())
+        }
+
+    // ENC-1267 (settle-instant leg): the peek runs only after a token, so a
+    // steer submitted after the last token's peek never stops the slice. The
+    // slice commits as the final answer and the turn settle degrades the
+    // steer plain for the next turn instead of folding it in-turn.
+    @Test
+    fun `steer submitted after the last token skips the peek and degrades at settle`() =
+        runTest {
+            val steer = steerHarness()
+            engineFake.generateWithOptionsResults.addAll(
+                listOf(
+                    flow {
+                        emit(GenerationEvent.Token("Hi"))
+                        // Lands after this token's peek: no later token re-peeks.
+                        steer.session.submitSteer(STEER_VERBATIM)
+                        emit(GenerationEvent.Completed(fullText = "Hi", prefixReusedTokens = 8))
+                    },
+                ),
+            )
+            val events = mutableListOf<InferenceEvent>()
+            val result =
+                steer.turn(
+                    messages = listOf(AgentLoopMessage(id = "u1", role = Role.USER, content = "next")),
+                    onEvent = { event -> events += event },
+                )
+            assertEquals("Hi", result.assistantText)
+            assertTrue(result.midTurnMessages.isEmpty())
+            assertNull(result.foldedPartialText)
+            assertEquals(1, engineFake.generateWithOptionsCalls.size)
+            assertEquals(0, engineFake.stopGenerationCount)
+            assertTrue(events.none { it is InferenceEvent.AnswerStreamBoundary })
+            assertEquals(STEER_VERBATIM, steer.session.pendingSteer()?.verbatim)
+            assertTrue(steer.session.sessionSteerMessages().isEmpty())
+
+            steer.session.execute { }
+
+            val handoff = steer.session.degradedHandoffs().single()
+            assertEquals(STEER_VERBATIM, handoff.plainUserText)
+            assertTrue(handoff.sendImmediately)
             assertNull(steer.session.pendingSteer())
             assertTrue(steer.session.sessionSteerMessages().isEmpty())
             assertTrue(steer.outcomes.isEmpty())
