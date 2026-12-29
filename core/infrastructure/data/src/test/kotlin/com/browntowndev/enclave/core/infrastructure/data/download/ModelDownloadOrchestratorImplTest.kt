@@ -49,7 +49,7 @@ class ModelDownloadOrchestratorImplTest {
     private class FakeDownloadWorkScheduler(
         context: Context,
         workManager: WorkManager,
-    ) : DownloadWorkScheduler(context, workManager, FakeLoggingPort()) {
+    ) : DownloadWorkScheduler(context, workManager) {
         val enqueuedRequests = mutableListOf<DownloadWorkRequest>()
         var enqueueFailure: Throwable? = null
         var cancelCalls = 0
@@ -97,7 +97,6 @@ class ModelDownloadOrchestratorImplTest {
     private lateinit var sessionManager: DownloadSessionManager
     private val deviceEnvironment = FakeDeviceEnvironmentPort()
     private lateinit var workScheduler: FakeDownloadWorkScheduler
-    private val logger = FakeLoggingPort()
     private val speedTracker = FakeDownloadSpeedTracker()
     private val telemetry = FakeTelemetry()
     private val emitterScope = TestScope()
@@ -153,13 +152,12 @@ class ModelDownloadOrchestratorImplTest {
                         deviceEnvironmentRepository = deviceEnvironment,
                         initializeFileProgress = InitializeFileProgressUseCase(),
                         workScheduler = workScheduler,
-                        logger = logger,
                         speedTracker = speedTracker,
                     ),
                 emitter =
                     SyncExpectedFailureEmitter(
                         telemetry = telemetry,
-                        logger = logger,
+                        logger = FakeLoggingPort(),
                         clock = SystemClock(),
                         scope = emitterScope,
                     ),

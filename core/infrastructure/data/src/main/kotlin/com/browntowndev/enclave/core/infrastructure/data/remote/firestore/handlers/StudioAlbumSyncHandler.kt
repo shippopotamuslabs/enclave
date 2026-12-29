@@ -10,6 +10,7 @@ import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.reencr
 import com.browntowndev.enclave.core.infrastructure.data.security.LibraryLegacyAadRegistry
 import com.browntowndev.enclave.core.infrastructure.data.security.RoomFieldBinding
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.library.LibrarySegment
 import com.google.firebase.firestore.DocumentSnapshot
 
@@ -89,7 +90,7 @@ internal class StudioAlbumSyncHandler(
                 deleted = entity.deleted,
             )
         } else {
-            ctx.loggingPort.debug(
+            DebugLog.d(
                 FirestoreSyncContext.TAG,
                 "StudioAlbum ${entity.id} local is newer or same age, skipping remote update",
             )

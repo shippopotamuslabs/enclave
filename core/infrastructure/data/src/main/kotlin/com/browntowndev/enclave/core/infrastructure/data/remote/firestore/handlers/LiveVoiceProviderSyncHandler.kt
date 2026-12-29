@@ -5,6 +5,7 @@ import com.browntowndev.enclave.core.infrastructure.data.remote.EntitySyncAdapte
 import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.*
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.google.firebase.firestore.DocumentSnapshot
 
 internal class LiveVoiceProviderSyncHandler(
@@ -64,7 +65,7 @@ internal class LiveVoiceProviderSyncHandler(
         if (existing == null || entity.updatedAt >= existing.updatedAt) {
             ctx.daos.liveVoiceProviderDao.upsertLiveVoiceProvider(entity.copy(pendingSync = 0))
         } else {
-            ctx.loggingPort.debug(
+            DebugLog.d(
                 FirestoreSyncContext.TAG,
                 "LiveVoiceProvider ${entity.id} local is newer or same age, skipping remote update",
             )

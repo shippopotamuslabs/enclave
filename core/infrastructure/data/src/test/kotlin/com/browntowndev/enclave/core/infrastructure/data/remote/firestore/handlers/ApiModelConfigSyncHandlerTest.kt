@@ -12,7 +12,6 @@ import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutco
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncContext
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.testSyncContext
 import com.browntowndev.enclave.core.infrastructure.data.remote.testFirestoreSyncDaos
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
@@ -89,7 +88,6 @@ class ApiModelConfigSyncHandlerTest {
                     createContext(
                         apiCredentialsDao = FakeApiCredentialsDao(),
                         apiModelConfigurationsDao = configurationsDao,
-                        loggingPort = FakeLoggingPort(),
                     ),
                 )
             val entity = configurationEntity(modelId = "grok-4", isMultimodal = false)
@@ -127,7 +125,6 @@ class ApiModelConfigSyncHandlerTest {
                     createContext(
                         apiCredentialsDao = credentialsDao,
                         apiModelConfigurationsDao = configurationsDao,
-                        loggingPort = FakeLoggingPort(),
                     ),
                 )
             val entity = configurationEntity(modelId = "grok-4", isMultimodal = false)
@@ -157,7 +154,6 @@ class ApiModelConfigSyncHandlerTest {
                     createContext(
                         apiCredentialsDao = credentialsDao,
                         apiModelConfigurationsDao = configurationsDao,
-                        loggingPort = FakeLoggingPort(),
                     ),
                 )
             val entity = configurationEntity(modelId = "grok-4", isMultimodal = false)
@@ -171,7 +167,6 @@ class ApiModelConfigSyncHandlerTest {
     private fun createContext(
         apiCredentialsDao: FakeApiCredentialsDao,
         apiModelConfigurationsDao: FakeApiModelConfigurationsDao,
-        loggingPort: FakeLoggingPort,
     ): FirestoreSyncContext =
         testSyncContext(
             daos =
@@ -179,7 +174,6 @@ class ApiModelConfigSyncHandlerTest {
                     apiCredentialsDao = apiCredentialsDao,
                     apiModelConfigurationsDao = apiModelConfigurationsDao,
                 ),
-            loggingPort = loggingPort,
         )
 
     private fun configurationEntity(

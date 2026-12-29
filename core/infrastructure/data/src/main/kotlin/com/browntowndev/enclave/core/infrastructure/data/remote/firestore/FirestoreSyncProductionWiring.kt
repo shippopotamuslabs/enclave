@@ -9,7 +9,7 @@ import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutco
 import com.browntowndev.enclave.core.infrastructure.data.sync.EmbeddingRegenerationCoordinator
 import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
 import com.browntowndev.enclave.core.infrastructure.data.sync.syncOperationErrorType
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
@@ -32,7 +32,6 @@ internal const val OPERATION_SYNC_LISTENER = "cloud.sync.listener"
 internal class FirestoreBackedSyncEventQueryGateway(
     private val firestoreProvider: () -> FirebaseFirestore,
     private val externalScope: CoroutineScope,
-    private val loggingPort: LoggingPort,
     private val emitter: SyncExpectedFailureEmitter,
 ) : FirestoreSyncEventQueryGateway {
     private val firestore: FirebaseFirestore
@@ -67,7 +66,6 @@ internal class FirestoreBackedSyncEventQueryGateway(
         onEvents: suspend (List<FirestoreSyncEvent>) -> Unit,
     ) {
         if (error != null) {
-            loggingPort.error(FirestoreSyncContext.TAG, "sync_events listener error", error)
             emitListenerError(error)
             return
         }
@@ -110,7 +108,7 @@ internal class FirestoreBackedSyncEventQueryGateway(
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (failure: Throwable) {
-                loggingPort.error(
+                DebugLog.e(
                     FirestoreSyncContext.TAG,
                     "sync_events listener dispatch failed",
                     failure,
@@ -188,7 +186,6 @@ internal class RoomFirestoreSyncLocalStore(
     private val adapterLookup: Map<String, EntitySyncAdapter<*>>,
     private val repairer: FirestoreSensitiveFieldRepairer,
     private val embeddingCoordinator: EmbeddingRegenerationCoordinator,
-    private val loggingPort: LoggingPort,
     private val syncStateStore: FirestoreSyncStateStore,
     private val pendingSyncLookup: FirestoreSyncPendingSyncLookup,
     private val cache: FirestoreSyncDocumentCache? = null,
@@ -205,7 +202,6 @@ internal class RoomFirestoreSyncLocalStore(
         adapterLookup: Map<String, EntitySyncAdapter<*>>,
         repairer: FirestoreSensitiveFieldRepairer,
         embeddingCoordinator: EmbeddingRegenerationCoordinator,
-        loggingPort: LoggingPort,
         syncStateStore: FirestoreSyncStateStore,
         pendingSyncLookup: FirestoreSyncPendingSyncLookup,
         cache: FirestoreSyncDocumentCache? = null,
@@ -217,7 +213,6 @@ internal class RoomFirestoreSyncLocalStore(
         adapterLookup = adapterLookup,
         repairer = repairer,
         embeddingCoordinator = embeddingCoordinator,
-        loggingPort = loggingPort,
         syncStateStore = syncStateStore,
         pendingSyncLookup = pendingSyncLookup,
         cache = cache,
@@ -253,7 +248,7 @@ internal class RoomFirestoreSyncLocalStore(
                 suspendRunCatching {
                     docRef.set(repaired, SetOptions.merge()).await()
                 }.onFailure { failure ->
-                    loggingPort.error(
+                    DebugLog.e(
                         FirestoreSyncContext.TAG,
                         "Failed to write back repaired doc $collectionPath/$entityId",
                         failure,

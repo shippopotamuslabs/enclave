@@ -1,13 +1,11 @@
 package com.browntowndev.enclave.core.infrastructure.data.download.remote
 import com.browntowndev.enclave.application.port.download.FileDownloaderPort
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.download.ModelDownloadDir
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 
 internal class HttpFileDownloaderDelegate(
-    private val logger: LoggingPort,
     private val requestDelegate: HttpFileDownloaderRequestDelegate,
     private val resumeDelegate: HttpFileDownloaderResumeDelegate,
     private val streamDelegate: HttpFileDownloaderStreamDelegate,
@@ -30,7 +28,6 @@ internal class HttpFileDownloaderDelegate(
                             existingBytes = existingBytes,
                             progressCallback = progressCallback,
                         ),
-                    log = DownloadLog(loggingPort = logger, tag = TAG),
                     operations =
                         DownloadRequestOperations(
                             buildRequest = requestDelegate::buildDownloadRequest,
@@ -68,7 +65,6 @@ internal class HttpFileDownloaderDelegate(
                             isResuming = response.code == HTTP_PARTIAL_CONTENT,
                             progressCallback = progressCallback,
                         ),
-                    log = DownloadLog(loggingPort = logger, tag = TAG),
                     operations =
                         DownloadIoOperations(
                             requireTrusted = requestDelegate::requireTrustedFinalResponse,

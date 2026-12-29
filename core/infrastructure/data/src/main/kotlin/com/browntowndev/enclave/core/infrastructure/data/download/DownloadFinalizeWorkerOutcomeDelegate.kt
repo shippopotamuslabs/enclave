@@ -5,12 +5,11 @@ import com.browntowndev.enclave.core.infrastructure.data.download.remote.Downloa
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureContext
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureRecorder
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerRunResult
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 
 internal class DownloadFinalizeWorkerOutcomeDelegate(
-    private val logger: LoggingPort,
     private val runAttemptCount: Int,
 ) {
     fun handleFinalizeOutcome(
@@ -58,7 +57,7 @@ internal class DownloadFinalizeWorkerOutcomeDelegate(
         e: Exception,
         recorder: WorkerFailureRecorder,
     ): WorkerRunResult {
-        logger.error(DOWNLOAD_FINALIZE_TAG, "Finalization error: ${e.message}", e)
+        DebugLog.e(DOWNLOAD_FINALIZE_TAG, "Finalization error: ${e.message}", e)
         val errorType = DownloadHttpErrors.operationErrorType(e)
         val failure = WorkerFailureContext.forAttempt(errorType, runAttemptCount, e)
         return if (runAttemptCount >= ModelConfig.MAX_RETRY_ATTEMPTS) {

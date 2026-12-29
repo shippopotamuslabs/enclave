@@ -4,7 +4,7 @@ import com.browntowndev.enclave.application.port.download.ExternalFilesDirectory
 import com.browntowndev.enclave.application.port.download.ModelFileScannerPort
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
@@ -28,10 +28,9 @@ class ModelFileScanner
         private val externalFilesDirectory: ExternalFilesDirectoryPort,
         private val localModelRepository: LocalModelPort,
         private val activeModelProvider: ActiveModelProviderPort,
-        private val logger: LoggingPort,
-    ) : ModelFileScannerPort {
-        private val delegate = ModelFileScannerDelegate(externalFilesDirectory = externalFilesDirectory, logger = logger)
-        private val scanDelegate = ModelFileScannerScanDelegate(logger = logger, delegate = delegate)
+        ) : ModelFileScannerPort {
+        private val delegate = ModelFileScannerDelegate(externalFilesDirectory = externalFilesDirectory)
+        private val scanDelegate = ModelFileScannerScanDelegate(delegate = delegate)
 
         /**
          * Scan the models directory and create it if it doesn't exist.
@@ -50,7 +49,7 @@ class ModelFileScanner
                 if (!modelsDir.exists()) {
                     val created = modelsDir.mkdirs()
                     if (!created && !modelsDir.exists()) {
-                        logger.error(MODEL_FILE_SCANNER_TAG, "Failed to create models directory")
+                        DebugLog.e(MODEL_FILE_SCANNER_TAG, "Failed to create models directory")
                         return@withContext ModelScanResult(
                             missingModels = expectedAssets.toList(),
                             partialDownloads = emptyMap(),
@@ -88,7 +87,7 @@ class ModelFileScanner
                         delegate.deleteArtifactFileSet(modelsDir = modelsDir, localFileName = artifact.localFileName)
                     }
                 } else {
-                    logger.warning(MODEL_FILE_SCANNER_TAG, "Could not find model with ID $localModelId to delete file")
+                    DebugLog.w(MODEL_FILE_SCANNER_TAG, "Could not find model with ID $localModelId to delete file")
                 }
             }
         }

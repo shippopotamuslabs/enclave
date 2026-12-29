@@ -11,7 +11,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import com.browntowndev.enclave.application.port.download.DownloadWorkSchedulerPort
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.download.DownloadWorkRequest
 import com.browntowndev.enclave.domain.model.download.ModelConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -30,8 +30,7 @@ open class DownloadWorkScheduler
     constructor(
         @param:ApplicationContext private val context: Context,
         private val workManager: WorkManager,
-        private val loggingPort: LoggingPort,
-    ) : DownloadWorkSchedulerPort {
+        ) : DownloadWorkSchedulerPort {
         companion object {
             private const val TAG = "DownloadWorkScheduler"
             private const val MAX_WORK_DATA_BYTES = Data.MAX_DATA_BYTES
@@ -73,7 +72,7 @@ open class DownloadWorkScheduler
                         DownloadWorkKeys.KEY_TARGET_MODEL_ID to request.targetModelId?.value,
                     )
                 } catch (e: IllegalArgumentException) {
-                    loggingPort.error(
+                    DebugLog.e(
                         TAG,
                         "Download work payload exceeds $MAX_WORK_DATA_BYTES bytes for ${request.files.size} file specs",
                         e,
@@ -136,7 +135,7 @@ open class DownloadWorkScheduler
                 val modelsDir = File(context.getExternalFilesDir(null), ModelConfig.MODELS_DIR)
                 modelsDir.listFiles()?.forEach { file ->
                     if (file.extension == "tmp" || file.name.endsWith(ModelConfig.TEMP_META_EXTENSION)) {
-                        loggingPort.debug(TAG, "Deleting partial file: ${file.name}")
+                        DebugLog.d(TAG, "Deleting partial file: ${file.name}")
                         file.delete()
                     }
                 }

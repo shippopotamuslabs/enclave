@@ -3,6 +3,7 @@ import com.browntowndev.enclave.core.infrastructure.data.local.*
 import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.*
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.mappers.*
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.chat.*
 import com.browntowndev.enclave.domain.model.config.*
 import com.browntowndev.enclave.domain.model.inference.*
@@ -21,7 +22,7 @@ internal class MessageSyncHandlerMergeDelegate(
         existing: MessageWithFiles?,
     ): UpsertLocalOutcome? {
         if (existing == null || entity.message.updatedAt >= existing.message.updatedAt) return null
-        ctx.loggingPort.debug(
+        DebugLog.d(
             FirestoreSyncContext.TAG,
             "Message ${entity.message.id.value} stale echo " +
                 "(incoming ${entity.message.updatedAt} < local ${existing.message.updatedAt}), " +
@@ -43,7 +44,7 @@ internal class MessageSyncHandlerMergeDelegate(
         existing: MessageWithFiles?,
     ): UpsertLocalOutcome? {
         if (existing == null || existing.message.messageState.isTerminal) return null
-        ctx.loggingPort.debug(
+        DebugLog.d(
             FirestoreSyncContext.TAG,
             "Message ${entity.message.id.value} local in transient state " +
                 "${existing.message.messageState}, skipping live echo overwrite",

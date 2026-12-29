@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.download.remote
 import com.browntowndev.enclave.application.port.download.FileDownloaderPort
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.error.FileDownloadException
 import okhttp3.HttpUrl
 import okhttp3.Request
@@ -11,7 +11,6 @@ import java.nio.file.StandardOpenOption
 import java.security.MessageDigest
 
 internal class HttpFileDownloaderResumeDelegate(
-    private val logger: LoggingPort,
     private val downloadWithRetry: suspend (
         Request,
         FileDownloaderPort.FileDownloadConfig,
@@ -72,7 +71,7 @@ internal class HttpFileDownloaderResumeDelegate(
         paths: DownloadSecurity.DownloadPaths,
         progressCallback: FileDownloaderPort.ProgressCallback?,
     ): FileDownloaderPort.DownloadResult {
-        logger.warning(TAG, reason)
+        DebugLog.w(TAG, reason)
         paths.tempFile.delete()
         paths.metaFile.delete()
         val retryRequest =
@@ -84,14 +83,9 @@ internal class HttpFileDownloaderResumeDelegate(
         return downloadWithRetry(retryRequest, config, targetDir, progressCallback)
     }
 
-    fun requireSuccessfulResponse(
-        response: Response,
-        filename: String,
-        failureLabel: String,
-    ) {
+    fun requireSuccessfulResponse(response: Response) {
         if (!response.isSuccessful) {
             val errorMsg = "HTTP ${response.code}: ${response.message}"
-            logger.error(TAG, "$failureLabel for $filename: $errorMsg")
             throw FileDownloadException(errorMsg)
         }
     }
@@ -104,7 +98,7 @@ internal class HttpFileDownloaderResumeDelegate(
         filename: String,
     ): Long {
         if (existingBytes > 0 && !isResuming) {
-            logger.warning(
+            DebugLog.w(
                 TAG,
                 "Server ignored Range header for $filename; restarting download from scratch.",
             )

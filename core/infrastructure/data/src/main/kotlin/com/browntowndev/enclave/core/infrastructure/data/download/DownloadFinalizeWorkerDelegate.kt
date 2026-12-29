@@ -9,7 +9,7 @@ import com.browntowndev.enclave.core.infrastructure.data.download.remote.Downloa
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureContext
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureRecorder
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerRunResult
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.browntowndev.enclave.domain.model.download.ModelDownloadDir
@@ -24,7 +24,6 @@ import java.util.UUID
 @Suppress("LongParameterList")
 internal class DownloadFinalizeWorkerDelegate(
     private val notificationManager: DownloadNotificationManager,
-    private val logger: LoggingPort,
     private val outcomeDelegate: DownloadFinalizeWorkerOutcomeDelegate,
     private val applicationContext: Context,
     private val id: UUID,
@@ -46,13 +45,13 @@ internal class DownloadFinalizeWorkerDelegate(
             )
             null
         } catch (e: ForegroundServiceStartNotAllowedException) {
-            logger.warning(DOWNLOAD_FINALIZE_TAG, "Foreground not allowed (app not in foreground), returning retry: ${e.message}")
+            DebugLog.w(DOWNLOAD_FINALIZE_TAG, "Foreground not allowed (app not in foreground), returning retry: ${e.message}")
             recorder.recordFailure(DownloadHttpErrors.operationErrorType(e), "foreground_not_allowed", e)
             WorkerRunResult.retry()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            logger.warning(DOWNLOAD_FINALIZE_TAG, "Failed to promote finalize worker to foreground: ${e.message}")
+            DebugLog.w(DOWNLOAD_FINALIZE_TAG, "Failed to promote finalize worker to foreground: ${e.message}")
             null
         }
 
@@ -143,7 +142,7 @@ internal class DownloadFinalizeWorkerDelegate(
         try {
             Json.decodeFromString(json)
         } catch (e: Exception) {
-            logger.warning(DOWNLOAD_FINALIZE_TAG, "Failed to parse SHAs JSON: ${e.message}")
+            DebugLog.w(DOWNLOAD_FINALIZE_TAG, "Failed to parse SHAs JSON: ${e.message}")
             emptyList()
         }
 }

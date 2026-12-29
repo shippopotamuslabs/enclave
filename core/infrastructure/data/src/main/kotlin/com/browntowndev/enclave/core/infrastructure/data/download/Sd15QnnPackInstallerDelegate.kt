@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.download
 import com.browntowndev.enclave.application.port.download.ExternalFilesDirectoryPort
 import com.browntowndev.enclave.application.port.download.QnnPackInstallProgressListener
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
 import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.browntowndev.enclave.domain.util.suspendRunCatching
@@ -27,7 +27,6 @@ internal const val COPY_BUFFER_BYTES = 1 * 1024 * 1024
 
 internal class Sd15QnnPackInstallerDelegate(
     private val externalFilesDirectory: ExternalFilesDirectoryPort,
-    private val logger: LoggingPort,
     private val manifestStore: QnnPackManifestStore,
 ) {
     /** Total/listener/state threaded through zip entry writes (ENC-936 grouping). */
@@ -50,19 +49,19 @@ internal class Sd15QnnPackInstallerDelegate(
         val modelsDir = File(externalFilesDirectory.externalFilesDir()?.raw, ModelConfig.MODELS_DIR)
         val packDir = File(modelsDir, packSubdir)
         if (artifactsPresent(packDir) && manifestStore.verifyPack(packSubdir, metadata.sha256, packDir)) {
-            logger.debug(SD15_QNN_PACK_TAG, "$label QNN pack already present and verified at ${packDir.absolutePath}")
+            DebugLog.d(SD15_QNN_PACK_TAG, "$label QNN pack already present and verified at ${packDir.absolutePath}")
             deleteZipIfPresent(modelsDir, metadata.localFileName)
             progressListener?.onProgress(metadata.sizeInBytes, metadata.sizeInBytes)
             return true
         }
         val zipFile = File(modelsDir, metadata.localFileName)
         if (!zipFile.isFile) {
-            logger.warning(SD15_QNN_PACK_TAG, "$label QNN pack zip missing: ${zipFile.absolutePath}")
+            DebugLog.w(SD15_QNN_PACK_TAG, "$label QNN pack zip missing: ${zipFile.absolutePath}")
             return false
         }
         val zipSha256 = zipFile.sha256Hex()
         if (!zipSha256.equals(metadata.sha256, ignoreCase = true)) {
-            logger.warning(SD15_QNN_PACK_TAG, "$label QNN pack zip hash mismatch: expected=${metadata.sha256} actual=$zipSha256")
+            DebugLog.w(SD15_QNN_PACK_TAG, "$label QNN pack zip hash mismatch: expected=${metadata.sha256} actual=$zipSha256")
             return false
         }
         val totalBytes = estimateUncompressedZipBytes(zipFile).coerceAtLeast(zipFile.length())
@@ -75,7 +74,7 @@ internal class Sd15QnnPackInstallerDelegate(
                     progressListener = progressListener,
                 )
             }.onFailure { error ->
-                logger.error(SD15_QNN_PACK_TAG, "Failed to extract $label QNN pack: ${error.message}", error)
+                DebugLog.e(SD15_QNN_PACK_TAG, "Failed to extract $label QNN pack: ${error.message}", error)
             }.isSuccess
         if (!extracted) {
             return false
@@ -84,10 +83,10 @@ internal class Sd15QnnPackInstallerDelegate(
         if (ready) {
             manifestStore.writeManifest(packSubdir, metadata.sha256, packDir)
             deleteZipIfPresent(modelsDir, metadata.localFileName)
-            logger.info(SD15_QNN_PACK_TAG, "Installed $label QNN pack to ${packDir.absolutePath}")
+            DebugLog.i(SD15_QNN_PACK_TAG, "Installed $label QNN pack to ${packDir.absolutePath}")
             progressListener?.onProgress(totalBytes, totalBytes)
         } else {
-            logger.error(SD15_QNN_PACK_TAG, "$label QNN pack extract incomplete under ${packDir.absolutePath}")
+            DebugLog.e(SD15_QNN_PACK_TAG, "$label QNN pack extract incomplete under ${packDir.absolutePath}")
         }
         return ready
     }

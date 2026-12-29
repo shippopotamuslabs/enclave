@@ -11,6 +11,7 @@ import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetryCoro
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureRecorder
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerRunResult
 import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import dagger.assisted.Assisted
@@ -47,13 +48,11 @@ class DownloadFinalizeWorker
             )
         private val outcomeDelegate =
             DownloadFinalizeWorkerOutcomeDelegate(
-                logger = logger,
                 runAttemptCount = runAttemptCount,
             )
         private val delegate =
             DownloadFinalizeWorkerDelegate(
                 notificationManager = notificationManager,
-                logger = logger,
                 outcomeDelegate = outcomeDelegate,
                 applicationContext = applicationContext,
                 id = id,
@@ -92,7 +91,7 @@ class DownloadFinalizeWorker
                         is FinalizeInputParse.Failed -> return parsed.result
                     }
 
-                logger.info(
+                DebugLog.i(
                     DOWNLOAD_FINALIZE_TAG,
                     "Finalizing download: sessionId=${inputs.sessionId}, requestKind=${inputs.requestKindStr}, " +
                         "shas=${inputs.downloadedShas.size}, localOnly=${inputs.localOnly}",
