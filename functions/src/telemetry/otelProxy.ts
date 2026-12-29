@@ -9,8 +9,31 @@ import {
     OTEL_PROXY_RATE_LIMIT,
 } from '../security/callableGuard';
 import { parseBearerToken, rawBodyFromRequest, runHttpProxyGate, verifyIdTokenRevocationChecked } from '../security/httpProxyGuard';
+import {
+    buildProxyDropCounterPayload,
+    filterStaleLogs,
+    OUTBOX_DROP_REASON_STALE_PAST_LOKI_HORIZON,
+    OUTBOX_DROP_SOURCE_PROXY,
+    OUTBOX_DROPPED_INSTRUMENT,
+    ProxyDropCounterAccumulator,
+    STALE_RECORD_MAX_AGE_MS,
+} from './staleOutboxFilter';
 
-export { parseBearerToken, rawBodyFromRequest };
+export {
+    OUTBOX_DROP_REASON_STALE_PAST_LOKI_HORIZON,
+    OUTBOX_DROP_SOURCE_PROXY,
+    OUTBOX_DROPPED_INSTRUMENT,
+    parseBearerToken,
+    ProxyDropCounterAccumulator,
+    rawBodyFromRequest,
+    STALE_RECORD_MAX_AGE_MS,
+};
+
+const defaultDropCounterAccumulator = new ProxyDropCounterAccumulator();
+
+export function resetProxyDropCounterForTests(): void {
+    defaultDropCounterAccumulator.reset();
+}
 
 /**
  * ENC-482: authenticated OTLP/HTTP proxy.
@@ -18,10 +41,12 @@ export { parseBearerToken, rawBodyFromRequest };
  * The app POSTs OTLP payloads (protobuf or JSON) to this Gen 2 HTTPS function
  * with its Firebase ID token. The function verifies the token, asserts the
  * caller's Stripe entitlement (the ENC-240 `assertUserEntitled` gate), rate
- * limits per user, and forwards the raw body + content type unchanged to
- * Grafana Cloud with the ingestion key from Secret Manager. The Grafana key
- * never ships in the APK. App Check is deliberately not used: Enclave is a
- * sideloaded app with no Play Integrity attestation (see callableGuard).
+ * limits per user, drops stale `/v1/logs` records past the Loki horizon with
+ * a cumulative bounded-enum `/v1/metrics` drop counter (ENC-1291), and
+ * forwards metrics and non-stale logs to Grafana Cloud with the ingestion key
+ * from Secret Manager. The Grafana key never ships in the APK. App Check is
+ * deliberately not used: Enclave is a sideloaded app with no Play Integrity
+ * attestation (see callableGuard).
  */
 
 export const MAX_OTLP_PROXY_BODY_BYTES = 256 * 1024;
@@ -99,6 +124,7 @@ export interface OtlpProxyDeps {
     rateLimiter: OtlpProxyRateLimiter;
     forwarder: OtlpRawForwarder;
     nowMs: number;
+    dropCounterAccumulator?: ProxyDropCounterAccumulator;
 }
 
 /**
@@ -205,10 +231,44 @@ function errorResponse(status: number, message: string): OtlpProxyResponse {
     return { status, contentType: 'application/json', body: Buffer.from(JSON.stringify({ error: message })) };
 }
 
+async function emitStaleDropCounter(
+    droppedCount: number,
+    forwardedCount: number,
+    deps: OtlpProxyDeps,
+    authHeader: string,
+): Promise<void> {
+    console.warn(
+        JSON.stringify({
+            event: 'otel_proxy_stale_logs_dropped',
+            droppedCount,
+            dropReason: OUTBOX_DROP_REASON_STALE_PAST_LOKI_HORIZON,
+            forwardedCount,
+        }),
+    );
+    const accumulator = deps.dropCounterAccumulator ?? defaultDropCounterAccumulator;
+    const snapshot = accumulator.record(droppedCount, deps.nowMs);
+    try {
+        const metricsUrl = resolveOtlpSignalEndpoint(deps.config.endpointBaseUrl, 'metrics');
+        const counterPayload = buildProxyDropCounterPayload(snapshot);
+        const counterResponse = await deps.forwarder.post(
+            metricsUrl,
+            authHeader,
+            'application/json',
+            counterPayload,
+        );
+        if (!counterResponse.ok) {
+            logOtlpForwardFailure('metrics', 'drop_counter_error_status', counterResponse.status);
+        }
+    } catch {
+        logOtlpForwardFailure('metrics', 'drop_counter_request_failed');
+    }
+}
+
 /**
  * Pure proxy handler: structural rejection (method/path/content-type/size),
  * then Firebase ID-token verification, the entitlement assert, per-user rate
- * limiting, and a near-passthrough forward of the raw body and content type.
+ * limiting, stale `/v1/logs` filtering with a cumulative drop counter
+ * (ENC-1291), and forwarding of metrics and non-stale logs to Grafana Cloud.
  */
 export async function handleOtlpProxyRequest(
     request: OtlpProxyRequest,
@@ -275,9 +335,25 @@ export async function handleOtlpProxyRequest(
         return errorResponse(502, 'Telemetry upstream upload failed.');
     }
 
+    let forwardBody = request.body;
+    let droppedCount = 0;
+    let keptCount = 0;
+    if (signal === 'logs') {
+        const filterResult = filterStaleLogs(request.body, contentType, deps.nowMs);
+        droppedCount = filterResult.droppedCount;
+        keptCount = filterResult.keptCount;
+        if (droppedCount > 0) {
+            if (filterResult.isEmpty) {
+                await emitStaleDropCounter(droppedCount, keptCount, deps, authHeader);
+                return { status: 200 };
+            }
+            forwardBody = filterResult.body;
+        }
+    }
+
     let upstream: OtlpRawForwardResponse;
     try {
-        upstream = await deps.forwarder.post(upstreamUrl, authHeader, contentType, request.body);
+        upstream = await deps.forwarder.post(upstreamUrl, authHeader, contentType, forwardBody);
     } catch {
         logOtlpForwardFailure(signal, 'upstream_request_failed');
         return errorResponse(502, 'Telemetry upstream upload failed.');
@@ -285,6 +361,9 @@ export async function handleOtlpProxyRequest(
     if (!upstream.ok) {
         logOtlpForwardFailure(signal, 'upstream_error_status', upstream.status);
         return errorResponse(502, 'Telemetry upstream upload failed.');
+    }
+    if (droppedCount > 0) {
+        await emitStaleDropCounter(droppedCount, keptCount, deps, authHeader);
     }
     return { status: upstream.status, contentType: upstream.contentType, body: upstream.body };
 }
@@ -344,6 +423,7 @@ function defaultOtlpProxyDeps(): OtlpProxyDeps {
         rateLimiter: asOtlpProxyRateLimiter(createFirestoreCallableRateLimiter(admin.firestore())),
         forwarder: new FetchOtlpRawForwarder(),
         nowMs: Date.now(),
+        dropCounterAccumulator: defaultDropCounterAccumulator,
     };
 }
 

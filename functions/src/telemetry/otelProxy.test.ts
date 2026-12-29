@@ -16,9 +16,15 @@ import {
     OtlpProxyRequest,
     OtlpRawForwarder,
     otlpSignalFromPath,
+    OUTBOX_DROP_REASON_STALE_PAST_LOKI_HORIZON,
+    OUTBOX_DROP_SOURCE_PROXY,
+    OUTBOX_DROPPED_INSTRUMENT,
     parseBearerToken,
+    ProxyDropCounterAccumulator,
     rawBodyFromRequest,
+    resetProxyDropCounterForTests,
     resolveOtlpSignalEndpoint,
+    STALE_RECORD_MAX_AGE_MS,
 } from './otelProxy';
 
 const SAMPLE_JSON_LOGS = Buffer.from(
@@ -73,6 +79,7 @@ function makeDeps(
         rateLimiter: new InMemoryOtlpProxyRateLimiter(),
         forwarder,
         nowMs: 1_700_000_000_000,
+        dropCounterAccumulator: new ProxyDropCounterAccumulator(),
         ...overrides,
     };
 }
@@ -92,6 +99,7 @@ function makeRequest(overrides: Partial<OtlpProxyRequest> = {}): OtlpProxyReques
 describe('otelProxy (ENC-482)', () => {
     afterEach(() => {
         resetEntitlementFirestoreGetter();
+        resetProxyDropCounterForTests();
     });
 
     it('pins the dedicated least-privilege service account (ENC-1037)', () => {
@@ -483,6 +491,601 @@ describe('otelProxy (ENC-482)', () => {
                 event: 'otel_proxy_forward_failed',
                 signal: 'logs',
                 failureClass: 'upstream_request_failed',
+            });
+        });
+    });
+
+    describe('stale outbox policy (ENC-1291)', () => {
+        const NANOS_PER_MS = BigInt(1_000_000);
+        const ONE = BigInt(1);
+        const NOW_MS = 1_700_000_000_000;
+        const CUTOFF_NS = BigInt(NOW_MS - STALE_RECORD_MAX_AGE_MS) * NANOS_PER_MS;
+        const FRESH_NS = BigInt(NOW_MS - 60_000) * NANOS_PER_MS;
+        const STALE_NS = CUTOFF_NS - NANOS_PER_MS;
+
+        function encodeVarint(value: number): Buffer {
+            const bytes: number[] = [];
+            let remaining = value;
+            while (remaining >= 0x80) {
+                bytes.push((remaining & 0x7f) | 0x80);
+                remaining >>>= 7;
+            }
+            bytes.push(remaining);
+            return Buffer.from(bytes);
+        }
+
+        function pbLen(fieldNumber: number, payload: Buffer): Buffer {
+            return Buffer.concat([encodeVarint((fieldNumber << 3) | 2), encodeVarint(payload.byteLength), payload]);
+        }
+
+        function pbFixed64(fieldNumber: number, value: bigint): Buffer {
+            const buf = Buffer.alloc(8);
+            buf.writeBigUInt64LE(value, 0);
+            return Buffer.concat([encodeVarint((fieldNumber << 3) | 1), buf]);
+        }
+
+        function pbString(fieldNumber: number, text: string): Buffer {
+            return pbLen(fieldNumber, Buffer.from(text, 'utf8'));
+        }
+
+        function pbLogRecord(opts: { timeNs?: bigint; observedNs?: bigint; severityText?: string }): Buffer {
+            const parts: Buffer[] = [];
+            if (opts.timeNs !== undefined) {
+                parts.push(pbFixed64(1, opts.timeNs));
+            }
+            if (opts.observedNs !== undefined) {
+                parts.push(pbFixed64(11, opts.observedNs));
+            }
+            if (opts.severityText !== undefined) {
+                parts.push(pbString(3, opts.severityText));
+            }
+            return Buffer.concat(parts);
+        }
+
+        function pbExportLogs(resourceScopes: Array<{ records: Buffer[]; resourceMarker?: string }>): Buffer {
+            const resources = resourceScopes.map(({ records, resourceMarker }) => {
+                const scopeParts = records.map((r) => pbLen(2, r));
+                const scopeLogs = pbLen(2, Buffer.concat(scopeParts));
+                const resourceParts: Buffer[] = [];
+                if (resourceMarker !== undefined) {
+                    // Field 1 on ResourceLogs is Resource; keep opaque bytes to verify preservation.
+                    resourceParts.push(pbLen(1, pbString(1, resourceMarker)));
+                }
+                resourceParts.push(scopeLogs);
+                return pbLen(1, Buffer.concat(resourceParts));
+            });
+            return Buffer.concat(resources);
+        }
+
+        function expectDropCounterCall(
+            call: { url: string; contentType: string; body: Buffer },
+            expectedCount: number,
+            expectedStartMs: number,
+            expectedNowMs = expectedStartMs,
+        ): void {
+            expect(call.url).to.equal('https://otlp-gateway.example.com/otlp/v1/metrics');
+            expect(call.contentType).to.equal('application/json');
+            const parsed = JSON.parse(call.body.toString('utf8'));
+            const metric = parsed.resourceMetrics[0].scopeMetrics[0].metrics[0];
+            expect(metric.name).to.equal(OUTBOX_DROPPED_INSTRUMENT);
+            expect(metric.sum.aggregationTemporality).to.equal(2);
+            expect(metric.sum.isMonotonic).to.equal(true);
+            const dp = metric.sum.dataPoints[0];
+            expect(dp.asInt).to.equal(String(expectedCount));
+            const expectedStartNs = (BigInt(expectedStartMs) * NANOS_PER_MS).toString();
+            const expectedNowNs = (BigInt(expectedNowMs) * NANOS_PER_MS).toString();
+            expect(dp.startTimeUnixNano).to.equal(expectedStartNs);
+            expect(dp.timeUnixNano).to.equal(expectedNowNs);
+            expect(dp.attributes).to.deep.equal([
+                { key: 'drop.reason', value: { stringValue: OUTBOX_DROP_REASON_STALE_PAST_LOKI_HORIZON } },
+                { key: 'drop.source', value: { stringValue: OUTBOX_DROP_SOURCE_PROXY } },
+            ]);
+        }
+
+        it('drops stale JSON log records, preserves fresh timestamps untouched, and emits drop counter', async () => {
+            const payload = Buffer.from(
+                JSON.stringify({
+                    resourceLogs: [
+                        {
+                            scopeLogs: [
+                                {
+                                    logRecords: [
+                                        { timeUnixNano: STALE_NS.toString(), body: { stringValue: 'stale-1' } },
+                                        { timeUnixNano: FRESH_NS.toString(), body: { stringValue: 'fresh-1' } },
+                                        { timeUnixNano: CUTOFF_NS.toString(), body: { stringValue: 'boundary-keep' } },
+                                    ],
+                                },
+                                {
+                                    logRecords: [
+                                        { timeUnixNano: (CUTOFF_NS - ONE).toString(), body: { stringValue: 'stale-2' } },
+                                    ],
+                                },
+                            ],
+                        },
+                        {
+                            scopeLogs: [
+                                {
+                                    logRecords: [
+                                        { timeUnixNano: STALE_NS.toString(), body: { stringValue: 'stale-3' } },
+                                    ],
+                                },
+                            ],
+                        },
+                    ],
+                }),
+                'utf8',
+            );
+
+            const warnings: string[] = [];
+            const originalWarn = console.warn;
+            console.warn = (...args: unknown[]) => {
+                warnings.push(args.map(String).join(' '));
+            };
+            const forwarder = new RecordingForwarder();
+            try {
+                const response = await handleOtlpProxyRequest(
+                    makeRequest({ body: payload, contentLength: payload.byteLength }),
+                    makeDeps(forwarder, { nowMs: NOW_MS }),
+                );
+                expect(response.status).to.equal(200);
+            } finally {
+                console.warn = originalWarn;
+            }
+
+            expect(forwarder.calls).to.have.lengthOf(2);
+            // Mixed batch forwards /v1/logs BEFORE posting the drop counter.
+            const logsCall = forwarder.calls[0];
+            expect(logsCall.url).to.equal('https://otlp-gateway.example.com/otlp/v1/logs');
+            const forwarded = JSON.parse(logsCall.body.toString('utf8'));
+            // Second resourceLogs and second scopeLogs dropped completely because empty.
+            expect(forwarded.resourceLogs).to.have.lengthOf(1);
+            expect(forwarded.resourceLogs[0].scopeLogs).to.have.lengthOf(1);
+            expect(forwarded.resourceLogs[0].scopeLogs[0].logRecords).to.deep.equal([
+                { timeUnixNano: FRESH_NS.toString(), body: { stringValue: 'fresh-1' } },
+                { timeUnixNano: CUTOFF_NS.toString(), body: { stringValue: 'boundary-keep' } },
+            ]);
+            expectDropCounterCall(forwarder.calls[1], 3, NOW_MS);
+            expect(JSON.parse(warnings[0])).to.deep.equal({
+                event: 'otel_proxy_stale_logs_dropped',
+                droppedCount: 3,
+                dropReason: OUTBOX_DROP_REASON_STALE_PAST_LOKI_HORIZON,
+                forwardedCount: 2,
+            });
+        });
+
+        it('skips /v1/logs forward and returns 200 when all JSON log records are stale', async () => {
+            const payload = Buffer.from(
+                JSON.stringify({
+                    resourceLogs: [
+                        {
+                            scopeLogs: [
+                                {
+                                    logRecords: [
+                                        { timeUnixNano: STALE_NS.toString(), body: { stringValue: 'stale' } },
+                                    ],
+                                },
+                            ],
+                        },
+                    ],
+                }),
+                'utf8',
+            );
+            const forwarder = new RecordingForwarder();
+            const response = await handleOtlpProxyRequest(
+                makeRequest({ body: payload, contentLength: payload.byteLength }),
+                makeDeps(forwarder, { nowMs: NOW_MS }),
+            );
+            expect(response.status).to.equal(200);
+            expect(forwarder.calls).to.have.lengthOf(1);
+            expectDropCounterCall(forwarder.calls[0], 1, NOW_MS);
+        });
+
+        it('forwards all-fresh JSON logs byte-for-byte unchanged with no drop counter', async () => {
+            const payload = Buffer.from(
+                `{ "resourceLogs": [ { "scopeLogs": [ { "logRecords": [ { "timeUnixNano": "${FRESH_NS.toString()}" } ] } ] } ] }`,
+                'utf8',
+            );
+            const forwarder = new RecordingForwarder();
+            const response = await handleOtlpProxyRequest(
+                makeRequest({ body: payload, contentLength: payload.byteLength }),
+                makeDeps(forwarder, { nowMs: NOW_MS }),
+            );
+            expect(response.status).to.equal(200);
+            expect(forwarder.calls).to.have.lengthOf(1);
+            expect(forwarder.calls[0].url).to.equal('https://otlp-gateway.example.com/otlp/v1/logs');
+            expect(forwarder.calls[0].body.equals(payload)).to.equal(true);
+        });
+
+        it('drops JSON log record when only observedTimeUnixNano is present and stale', async () => {
+            const payload = Buffer.from(
+                JSON.stringify({
+                    resourceLogs: [
+                        {
+                            scopeLogs: [
+                                {
+                                    logRecords: [
+                                        { observedTimeUnixNano: STALE_NS.toString(), body: { stringValue: 'obs-stale' } },
+                                        { body: { stringValue: 'no-timestamp-pass-through' } },
+                                    ],
+                                },
+                            ],
+                        },
+                    ],
+                }),
+                'utf8',
+            );
+            const forwarder = new RecordingForwarder();
+            const response = await handleOtlpProxyRequest(
+                makeRequest({ body: payload, contentLength: payload.byteLength }),
+                makeDeps(forwarder, { nowMs: NOW_MS }),
+            );
+            expect(response.status).to.equal(200);
+            expect(forwarder.calls).to.have.lengthOf(2);
+            expect(forwarder.calls[0].url).to.equal('https://otlp-gateway.example.com/otlp/v1/logs');
+            const forwarded = JSON.parse(forwarder.calls[0].body.toString('utf8'));
+            expect(forwarded.resourceLogs[0].scopeLogs[0].logRecords).to.deep.equal([
+                { body: { stringValue: 'no-timestamp-pass-through' } },
+            ]);
+            expectDropCounterCall(forwarder.calls[1], 1, NOW_MS);
+        });
+
+        it('filters stale protobuf LogRecords while preserving fresh records byte-for-byte', async () => {
+            const freshRecord = pbLogRecord({ timeNs: FRESH_NS, severityText: 'INFO' });
+            const staleRecord = pbLogRecord({ timeNs: STALE_NS, severityText: 'WARN' });
+            const payload = pbExportLogs([
+                { records: [staleRecord, freshRecord], resourceMarker: 'svc-enclave' },
+            ]);
+            const expectedForwarded = pbExportLogs([
+                { records: [freshRecord], resourceMarker: 'svc-enclave' },
+            ]);
+
+            const forwarder = new RecordingForwarder();
+            const response = await handleOtlpProxyRequest(
+                makeRequest({
+                    contentType: 'application/x-protobuf',
+                    contentLength: payload.byteLength,
+                    body: payload,
+                }),
+                makeDeps(forwarder, { nowMs: NOW_MS }),
+            );
+            expect(response.status).to.equal(200);
+            expect(forwarder.calls).to.have.lengthOf(2);
+            expect(forwarder.calls[0].url).to.equal('https://otlp-gateway.example.com/otlp/v1/logs');
+            expect(forwarder.calls[0].contentType).to.equal('application/x-protobuf');
+            expect(forwarder.calls[0].body.equals(expectedForwarded)).to.equal(true);
+            expectDropCounterCall(forwarder.calls[1], 1, NOW_MS);
+        });
+
+        it('drops protobuf LogRecord when only observed_time_unix_nano (field 11) is stale', async () => {
+            const freshRecord = pbLogRecord({ timeNs: FRESH_NS, severityText: 'INFO' });
+            const obsStaleRecord = pbLogRecord({ observedNs: STALE_NS, severityText: 'DEBUG' });
+            const payload = pbExportLogs([{ records: [obsStaleRecord, freshRecord] }]);
+            const expectedForwarded = pbExportLogs([{ records: [freshRecord] }]);
+
+            const forwarder = new RecordingForwarder();
+            const response = await handleOtlpProxyRequest(
+                makeRequest({
+                    contentType: 'application/x-protobuf',
+                    contentLength: payload.byteLength,
+                    body: payload,
+                }),
+                makeDeps(forwarder, { nowMs: NOW_MS }),
+            );
+            expect(response.status).to.equal(200);
+            expect(forwarder.calls).to.have.lengthOf(2);
+            expect(forwarder.calls[0].body.equals(expectedForwarded)).to.equal(true);
+            expectDropCounterCall(forwarder.calls[1], 1, NOW_MS);
+        });
+
+        it('skips /v1/logs forward and returns 200 when all protobuf LogRecords are stale', async () => {
+            const payload = pbExportLogs([
+                { records: [pbLogRecord({ timeNs: STALE_NS, severityText: 'ERROR' })] },
+            ]);
+            const forwarder = new RecordingForwarder();
+            const response = await handleOtlpProxyRequest(
+                makeRequest({
+                    contentType: 'application/x-protobuf',
+                    contentLength: payload.byteLength,
+                    body: payload,
+                }),
+                makeDeps(forwarder, { nowMs: NOW_MS }),
+            );
+            expect(response.status).to.equal(200);
+            expect(forwarder.calls).to.have.lengthOf(1);
+            expectDropCounterCall(forwarder.calls[0], 1, NOW_MS);
+        });
+
+        it('fails open and forwards malformed protobuf bytes unchanged', async () => {
+            const malformed = Buffer.from([0x0a, 0xff, 0xff, 0xff, 0x01, 0x02]);
+            const warnings: string[] = [];
+            const originalWarn = console.warn;
+            console.warn = (...args: unknown[]) => {
+                warnings.push(args.map(String).join(' '));
+            };
+            const forwarder = new RecordingForwarder();
+            try {
+                const response = await handleOtlpProxyRequest(
+                    makeRequest({
+                        contentType: 'application/x-protobuf',
+                        contentLength: malformed.byteLength,
+                        body: malformed,
+                    }),
+                    makeDeps(forwarder, { nowMs: NOW_MS }),
+                );
+                expect(response.status).to.equal(200);
+            } finally {
+                console.warn = originalWarn;
+            }
+            expect(forwarder.calls).to.have.lengthOf(1);
+            expect(forwarder.calls[0].url).to.equal('https://otlp-gateway.example.com/otlp/v1/logs');
+            expect(forwarder.calls[0].body.equals(malformed)).to.equal(true);
+            expect(JSON.parse(warnings[0])).to.deep.equal({
+                event: 'otel_proxy_stale_filter_failed_open',
+                format: 'protobuf',
+                reason: 'malformed_protobuf',
+            });
+        });
+
+        it('fails open and forwards malformed JSON bytes unchanged', async () => {
+            const malformed = Buffer.from('{not valid json', 'utf8');
+            const warnings: string[] = [];
+            const originalWarn = console.warn;
+            console.warn = (...args: unknown[]) => {
+                warnings.push(args.map(String).join(' '));
+            };
+            const forwarder = new RecordingForwarder();
+            try {
+                const response = await handleOtlpProxyRequest(
+                    makeRequest({ body: malformed, contentLength: malformed.byteLength }),
+                    makeDeps(forwarder, { nowMs: NOW_MS }),
+                );
+                expect(response.status).to.equal(200);
+            } finally {
+                console.warn = originalWarn;
+            }
+            expect(forwarder.calls).to.have.lengthOf(1);
+            expect(forwarder.calls[0].url).to.equal('https://otlp-gateway.example.com/otlp/v1/logs');
+            expect(forwarder.calls[0].body.equals(malformed)).to.equal(true);
+            expect(JSON.parse(warnings[0])).to.deep.equal({
+                event: 'otel_proxy_stale_filter_failed_open',
+                format: 'json',
+                reason: 'malformed_json',
+            });
+        });
+
+        it('preserves non-object resourceLogs entries when sibling stale records are dropped', async () => {
+            const payload = Buffer.from(
+                JSON.stringify({
+                    resourceLogs: [
+                        'opaque-entry',
+                        {
+                            scopeLogs: [
+                                {
+                                    logRecords: [
+                                        { timeUnixNano: STALE_NS.toString(), body: { stringValue: 'stale' } },
+                                    ],
+                                },
+                            ],
+                        },
+                    ],
+                }),
+                'utf8',
+            );
+            const forwarder = new RecordingForwarder();
+            const response = await handleOtlpProxyRequest(
+                makeRequest({ body: payload, contentLength: payload.byteLength }),
+                makeDeps(forwarder, { nowMs: NOW_MS }),
+            );
+            expect(response.status).to.equal(200);
+            expect(forwarder.calls).to.have.lengthOf(2);
+            expect(forwarder.calls[0].url).to.equal('https://otlp-gateway.example.com/otlp/v1/logs');
+            expect(JSON.parse(forwarder.calls[0].body.toString('utf8'))).to.deep.equal({
+                resourceLogs: ['opaque-entry'],
+            });
+            expectDropCounterCall(forwarder.calls[1], 1, NOW_MS);
+        });
+
+        it('forwards all-fresh protobuf logs byte-for-byte including missing timestamp and exact boundary', async () => {
+            const freshRecord = pbLogRecord({ timeNs: FRESH_NS, severityText: 'INFO' });
+            const boundaryRecord = pbLogRecord({ timeNs: CUTOFF_NS, severityText: 'WARN' });
+            const missingTsRecord = pbLogRecord({ severityText: 'DEBUG' });
+            const payload = pbExportLogs([
+                { records: [freshRecord, boundaryRecord, missingTsRecord], resourceMarker: 'svc-enclave' },
+            ]);
+            const forwarder = new RecordingForwarder();
+            const response = await handleOtlpProxyRequest(
+                makeRequest({
+                    contentType: 'application/x-protobuf',
+                    contentLength: payload.byteLength,
+                    body: payload,
+                }),
+                makeDeps(forwarder, { nowMs: NOW_MS }),
+            );
+            expect(response.status).to.equal(200);
+            expect(forwarder.calls).to.have.lengthOf(1);
+            expect(forwarder.calls[0].url).to.equal('https://otlp-gateway.example.com/otlp/v1/logs');
+            expect(forwarder.calls[0].body.equals(payload)).to.equal(true);
+        });
+
+        it('does not post drop counter when forwarding mixed /v1/logs fails with 502', async () => {
+            const payload = Buffer.from(
+                JSON.stringify({
+                    resourceLogs: [
+                        {
+                            scopeLogs: [
+                                {
+                                    logRecords: [
+                                        { timeUnixNano: STALE_NS.toString(), body: { stringValue: 'stale' } },
+                                        { timeUnixNano: FRESH_NS.toString(), body: { stringValue: 'fresh' } },
+                                    ],
+                                },
+                            ],
+                        },
+                    ],
+                }),
+                'utf8',
+            );
+            const forwarder = new RecordingForwarder();
+            forwarder.nextOk = false;
+            forwarder.nextStatus = 502;
+            const accumulator = new ProxyDropCounterAccumulator();
+            const response = await handleOtlpProxyRequest(
+                makeRequest({ body: payload, contentLength: payload.byteLength }),
+                makeDeps(forwarder, { nowMs: NOW_MS, dropCounterAccumulator: accumulator }),
+            );
+            expect(response.status).to.equal(502);
+            expect(forwarder.calls).to.have.lengthOf(1);
+            expect(forwarder.calls[0].url).to.equal('https://otlp-gateway.example.com/otlp/v1/logs');
+            // Subsequent retry starts cleanly from 0 (no double-count).
+            expect(accumulator.record(0, NOW_MS).cumulativeCount).to.equal(0);
+        });
+
+        it('logs drop_counter_error_status on non-2xx /v1/metrics response without failing logs', async () => {
+            const payload = Buffer.from(
+                JSON.stringify({
+                    resourceLogs: [
+                        {
+                            scopeLogs: [
+                                {
+                                    logRecords: [
+                                        { timeUnixNano: STALE_NS.toString(), body: { stringValue: 'stale' } },
+                                        { timeUnixNano: FRESH_NS.toString(), body: { stringValue: 'fresh' } },
+                                    ],
+                                },
+                            ],
+                        },
+                    ],
+                }),
+                'utf8',
+            );
+            const calls: string[] = [];
+            const forwarder: OtlpRawForwarder = {
+                async post(url) {
+                    calls.push(url);
+                    if (url.endsWith('/v1/metrics')) {
+                        return { ok: false, status: 400 };
+                    }
+                    return { ok: true, status: 200 };
+                },
+            };
+            const errors: string[] = [];
+            const originalError = console.error;
+            console.error = (...args: unknown[]) => {
+                errors.push(args.map(String).join(' '));
+            };
+            try {
+                const response = await handleOtlpProxyRequest(
+                    makeRequest({ body: payload, contentLength: payload.byteLength }),
+                    makeDeps(new RecordingForwarder(), { forwarder, nowMs: NOW_MS }),
+                );
+                expect(response.status).to.equal(200);
+            } finally {
+                console.error = originalError;
+            }
+            expect(calls).to.deep.equal([
+                'https://otlp-gateway.example.com/otlp/v1/logs',
+                'https://otlp-gateway.example.com/otlp/v1/metrics',
+            ]);
+            expect(JSON.parse(errors[0])).to.deep.equal({
+                event: 'otel_proxy_forward_failed',
+                signal: 'metrics',
+                failureClass: 'drop_counter_error_status',
+                upstreamStatus: 400,
+            });
+        });
+
+        it('accumulates cumulative drop counts with a stable startTimeUnixNano across batches', async () => {
+            const accumulator = new ProxyDropCounterAccumulator();
+            const makeStaleBatch = (count: number) =>
+                Buffer.from(
+                    JSON.stringify({
+                        resourceLogs: [
+                            {
+                                scopeLogs: [
+                                    {
+                                        logRecords: Array.from({ length: count }, (_, i) => ({
+                                            timeUnixNano: STALE_NS.toString(),
+                                            body: { stringValue: `stale-${i}` },
+                                        })),
+                                    },
+                                ],
+                            },
+                        ],
+                    }),
+                    'utf8',
+                );
+            const forwarder = new RecordingForwarder();
+            const batch1 = makeStaleBatch(2);
+            const batch2 = makeStaleBatch(3);
+            const t1 = NOW_MS;
+            const t2 = NOW_MS + 30_000;
+
+            const r1 = await handleOtlpProxyRequest(
+                makeRequest({ body: batch1, contentLength: batch1.byteLength }),
+                makeDeps(forwarder, { nowMs: t1, dropCounterAccumulator: accumulator }),
+            );
+            const r2 = await handleOtlpProxyRequest(
+                makeRequest({ body: batch2, contentLength: batch2.byteLength }),
+                makeDeps(forwarder, { nowMs: t2, dropCounterAccumulator: accumulator }),
+            );
+            expect(r1.status).to.equal(200);
+            expect(r2.status).to.equal(200);
+            expect(forwarder.calls).to.have.lengthOf(2);
+            expectDropCounterCall(forwarder.calls[0], 2, t1, t1);
+            expectDropCounterCall(forwarder.calls[1], 5, t1, t2);
+        });
+
+        it('still forwards fresh logs when emitting the drop counter fails', async () => {
+            const payload = Buffer.from(
+                JSON.stringify({
+                    resourceLogs: [
+                        {
+                            scopeLogs: [
+                                {
+                                    logRecords: [
+                                        { timeUnixNano: STALE_NS.toString(), body: { stringValue: 'stale' } },
+                                        { timeUnixNano: FRESH_NS.toString(), body: { stringValue: 'fresh' } },
+                                    ],
+                                },
+                            ],
+                        },
+                    ],
+                }),
+                'utf8',
+            );
+            const calls: string[] = [];
+            const forwarder: OtlpRawForwarder = {
+                async post(url) {
+                    calls.push(url);
+                    if (url.endsWith('/v1/metrics')) {
+                        throw new Error('metrics endpoint unavailable');
+                    }
+                    return { ok: true, status: 200 };
+                },
+            };
+            const errors: string[] = [];
+            const originalError = console.error;
+            console.error = (...args: unknown[]) => {
+                errors.push(args.map(String).join(' '));
+            };
+            try {
+                const response = await handleOtlpProxyRequest(
+                    makeRequest({ body: payload, contentLength: payload.byteLength }),
+                    makeDeps(new RecordingForwarder(), { forwarder, nowMs: NOW_MS }),
+                );
+                expect(response.status).to.equal(200);
+            } finally {
+                console.error = originalError;
+            }
+            expect(calls).to.deep.equal([
+                'https://otlp-gateway.example.com/otlp/v1/logs',
+                'https://otlp-gateway.example.com/otlp/v1/metrics',
+            ]);
+            expect(errors).to.have.lengthOf(1);
+            expect(JSON.parse(errors[0])).to.deep.equal({
+                event: 'otel_proxy_forward_failed',
+                signal: 'metrics',
+                failureClass: 'drop_counter_request_failed',
             });
         });
     });

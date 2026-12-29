@@ -89,10 +89,45 @@ class OtelTelemetryEmitter(
         }
     }
 
+    override suspend fun recordOutboxDropped(
+        count: Int,
+        reason: OutboxDropReason,
+        refreshToken: Boolean,
+    ): Result<Unit> {
+        if (count <= 0) {
+            return Result.success(Unit)
+        }
+        return try {
+            if (refreshToken) {
+                tokenCache.refresh()
+            }
+            val counter =
+                meterProvider()
+                    .counterBuilder(OUTBOX_DROPPED_INSTRUMENT)
+                    .setUnit("1")
+                    .setDescription("Enclave telemetry outbox records dropped")
+                    .build()
+            val attributes =
+                Attributes
+                    .builder()
+                    .put(AttributeKey.stringKey("drop.reason"), reason.code)
+                    .put(AttributeKey.stringKey("drop.source"), OutboxDropSource.CLIENT.code)
+                    .build()
+            counter.add(count.toLong(), attributes)
+            Result.success(Unit)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            // Caller (TelemetryUploadAdapter) owns warning logging so failures are logged once.
+            delegate.scrubbedFailureResult(error)
+        }
+    }
+
     companion object {
         const val INSTRUMENTATION_SCOPE_NAME = "com.browntowndev.enclave.telemetry"
         const val PROVIDER_METRIC_INSTRUMENT = "enclave.provider.metric"
         const val OPERATION_OUTCOMES_INSTRUMENT = "enclave.operation.outcomes"
+        const val OUTBOX_DROPPED_INSTRUMENT = "enclave.telemetry.outbox.dropped"
 
         // Bounded dot-separated segments (e.g. `model.download`); anything
         // else (URLs, paths, user input) collapses to the fallback on the
@@ -428,17 +463,22 @@ internal class OtelTelemetryEmitterEmitDelegate(
         helpersDelegate.emitLog(entity, helpersDelegate.recordedSeverity(entity), logger, attributes.build())
     }
 
-    fun failureResult(error: Throwable): Result<Unit> {
+    fun scrubbedFailureResult(error: Throwable): Result<Unit> {
         val scrubbedError = TelemetryPiiScrubber.scrub(error.message).orEmpty()
-        loggingPort.warning(
-            TAG,
-            "Telemetry emit failed with error: $scrubbedError",
-        )
         return Result.failure(
             IOException(
                 scrubbedError.ifBlank { "Telemetry emit failed" },
                 TelemetryPiiScrubber.sanitizeThrowable(error),
             ),
         )
+    }
+
+    fun failureResult(error: Throwable): Result<Unit> {
+        val scrubbedError = TelemetryPiiScrubber.scrub(error.message).orEmpty()
+        loggingPort.warning(
+            TAG,
+            "Telemetry emit failed with error: $scrubbedError",
+        )
+        return scrubbedFailureResult(error)
     }
 }

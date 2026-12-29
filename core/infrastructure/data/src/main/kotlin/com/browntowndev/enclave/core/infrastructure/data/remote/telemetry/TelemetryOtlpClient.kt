@@ -4,4 +4,10 @@ import com.browntowndev.enclave.core.infrastructure.data.local.TelemetryEventEnt
 
 interface TelemetryOtlpClient {
     suspend fun uploadBatch(events: List<TelemetryEventEntity>): Result<Unit>
+
+    suspend fun recordOutboxDropped(
+        count: Int,
+        reason: OutboxDropReason,
+        refreshToken: Boolean,
+    ): Result<Unit>
 }

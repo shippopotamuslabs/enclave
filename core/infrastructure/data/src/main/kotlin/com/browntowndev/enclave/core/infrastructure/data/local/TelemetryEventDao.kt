@@ -24,4 +24,7 @@ abstract class TelemetryEventDao {
 
     @Query("DELETE FROM telemetry_events WHERE uploaded = 1")
     abstract suspend fun deleteUploaded()
+
+    @Query("DELETE FROM telemetry_events WHERE id IN (:ids)")
+    abstract suspend fun deleteByIds(ids: List<String>)
 }
