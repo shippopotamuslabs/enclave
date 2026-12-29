@@ -454,8 +454,13 @@ the new layout row into live `smmv9t4`, replace
 re-validate the 1058 total in Grafana. Operation Outcomes — import the
 updated spec (or copy `otel-rejections-stat`), replace the
 `${DS_GOOGLE_CLOUD_LOGGING}` placeholder with the live Google Cloud
-Logging datasource, and confirm the stat counts rows in the reference
-window (1058-rejection window reads red).
+Logging datasource, and verify the stat two ways:
+(i) in a window containing known `otel_proxy_gate_rejected` rows (the
+reference window has 1058) the stat must show that count (>0, red),
+because it counts `timestamp`-field values = rows;
+(ii) in a window with zero rejections, record what the stat actually
+shows (0 vs No data) and adjust the panel text if No data would be
+misread as healthy.
 
 **Client investigation (no code changed):** the bearer for OTLP export
 comes from a sync header supplier

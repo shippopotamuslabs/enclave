@@ -102,7 +102,7 @@
                   "calcs": [
                     "count"
                   ],
-                  "fields": "",
+                  "fields": "timestamp",
                   "values": false
                 },
                 "showPercentChange": false,
