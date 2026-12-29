@@ -48,6 +48,7 @@ fun ArtifactCardUiModel.toSquarePreviewCardState(): LibrarySquarePreviewCardStat
         tileIcon = previewIcon,
         excerpt = if (previewUri == null) excerpt else null,
         contentScale = previewContentScale,
+        textFamily = LibraryPreviewPolicy.textFamilyForMimeType(mimeType),
     )
 
 fun ArtifactGenerationRequest.toArtifactCardUiModel(nowMillis: Long): ArtifactCardUiModel {

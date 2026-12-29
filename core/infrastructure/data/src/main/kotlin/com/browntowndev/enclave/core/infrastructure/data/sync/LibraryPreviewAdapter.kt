@@ -127,7 +127,12 @@ class LibraryPreviewAdapter
         ): LibraryPreviewOutcome {
             if (kind != LibraryPreviewKind.TEXT_EXCERPT) return LibraryPreviewOutcome.TypeTile
             val bytes = readLocalBytes(item.localUri) ?: return LibraryPreviewOutcome.TypeTile
-            val excerpt = LibraryPreviewPolicy.previewLinesFromText(bytes.toString(Charsets.UTF_8)) ?: return LibraryPreviewOutcome.TypeTile
+            val excerpt = LibraryPreviewPolicy.previewLinesFromText(
+                        bytes.toString(Charsets.UTF_8),
+                        markdown =
+                            LibraryPreviewPolicy.textFamilyForMimeType(item.mimeType) ==
+                                com.browntowndev.enclave.domain.model.library.LibraryTextFamily.MARKDOWN,
+                    ) ?: return LibraryPreviewOutcome.TypeTile
             storeExcerpt(item.id, excerpt)
             return LibraryPreviewOutcome.TextExcerpt(excerpt)
         }

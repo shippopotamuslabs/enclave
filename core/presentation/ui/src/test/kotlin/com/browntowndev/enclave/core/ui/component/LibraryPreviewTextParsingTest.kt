@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test
 class LibraryPreviewTextParsingTest {
     @Test
     fun `markdown title line followed by blank becomes the heading`() {
-        val page = parseMiniPage("Quarterly Plan\n\nSee the budget for details.\nNext steps follow.")
+        val page = parseMiniPage("# Quarterly Plan\n\nSee the budget for details.\nNext steps follow.", markdown = true)
 
         assertEquals("Quarterly Plan", page.heading)
         assertEquals(listOf("See the budget for details.", "Next steps follow."), page.bodyLines)
@@ -17,18 +17,26 @@ class LibraryPreviewTextParsingTest {
     @Test
     fun `long first line stays body without a heading`() {
         val first = "This opening sentence runs well past the heading length limit for sure."
-        val page = parseMiniPage("$first\nSecond line here.")
+        val page = parseMiniPage("$first\nSecond line here.", markdown = false)
 
         assertNull(page.heading)
         assertEquals(listOf(first, "Second line here."), page.bodyLines)
     }
 
     @Test
-    fun `single short line is the heading with no body`() {
-        val page = parseMiniPage("Release Notes")
+    fun `single short line stays body without a heading`() {
+        val page = parseMiniPage("Release Notes", markdown = false)
 
-        assertEquals("Release Notes", page.heading)
-        assertEquals(emptyList<String>(), page.bodyLines)
+        assertNull(page.heading)
+        assertEquals(listOf("Release Notes"), page.bodyLines)
+    }
+
+    @Test
+    fun `markdown heading without body stays body`() {
+        val page = parseMiniPage("# Release Notes", markdown = true)
+
+        assertNull(page.heading)
+        assertEquals(listOf("# Release Notes"), page.bodyLines)
     }
 
     @Test
@@ -43,10 +51,10 @@ class LibraryPreviewTextParsingTest {
     }
 
     @Test
-    fun `csv short rows keep their cells`() {
-        val rows = parseCsvRows("name,total\napples,12")
+    fun `csv short rows pad to the widest row`() {
+        val rows = parseCsvRows("name,total,date\napples,12")
 
-        assertEquals(listOf(listOf("name", "total"), listOf("apples", "12")), rows)
+        assertEquals(listOf(listOf("name", "total", "date"), listOf("apples", "12", "")), rows)
     }
 
     @Test

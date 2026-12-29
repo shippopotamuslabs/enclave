@@ -69,6 +69,7 @@ fun LibrarySquarePreviewCard(
                 tileIcon = state.tileIcon,
                 excerpt = state.excerpt,
                 contentScale = state.contentScale,
+                textFamily = state.textFamily,
                 modifier = Modifier.fillMaxSize(),
             )
         }

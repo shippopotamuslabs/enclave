@@ -23,18 +23,28 @@ import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 
 /**
  * Splits stored preview lines into a heading plus body lines (ENC-1281).
- * The first line is the heading when it is short and stands alone (single
- * line, followed by a blank line, or followed by a longer body line);
- * Markdown heading markers were already stripped at extraction time.
+ * Markdown headings keep their `#` marker from extraction and always count
+ * when a body follows. Plain text promotes a short first line only when a
+ * blank line or a longer body line follows it. A lone line stays body.
  */
-internal fun parseMiniPage(text: String): MiniPage {
+internal fun parseMiniPage(
+    text: String,
+    markdown: Boolean,
+): MiniPage {
     val lines = text.lines().dropWhile { it.isBlank() }
     if (lines.isEmpty()) return MiniPage(heading = null, bodyLines = emptyList())
     val first = lines.first().trim()
-    val standsAlone =
-        lines.size == 1 || lines[1].isBlank() || lines[1].trim().length > MAX_HEADING_CHARS
-    return if (first.length <= MAX_HEADING_CHARS && standsAlone) {
-        MiniPage(heading = first, bodyLines = collapseBlanks(lines.drop(1)).take(MAX_BODY_LINES))
+    val rest = collapseBlanks(lines.drop(1))
+    val markdownHeading =
+        if (markdown && first.startsWith("#") && rest.isNotEmpty()) first.trimStart('#').trim() else null
+    val shortFirst = first.length <= MAX_HEADING_CHARS
+    val secondLine = lines.getOrNull(1)
+    val standsAlone = secondLine == null || secondLine.isBlank() || secondLine.trim().length > MAX_HEADING_CHARS
+    val wantsPlainHeading = !markdown && shortFirst && rest.isNotEmpty() && standsAlone
+    val plainHeading = if (wantsPlainHeading) first else null
+    val heading = markdownHeading ?: plainHeading
+    return if (heading != null) {
+        MiniPage(heading = heading, bodyLines = rest.take(MAX_BODY_LINES))
     } else {
         MiniPage(heading = null, bodyLines = collapseBlanks(lines).take(MAX_BODY_LINES))
     }
@@ -58,12 +68,11 @@ private fun collapseBlanks(lines: List<String>): List<String> {
  * columns; a row with more columns marks its last shown cell with an
  * ellipsis. Naive comma split — quoted commas are rare in preview rows.
  */
-internal fun parseCsvRows(text: String): List<List<String>> =
-    text
-        .lineSequence()
-        .filter { it.isNotBlank() }
-        .take(MAX_CSV_ROWS)
-        .map { line ->
+internal fun parseCsvRows(text: String): List<List<String>> {
+    val allLines = text.lineSequence().filter { it.isNotBlank() }.toList()
+    val truncated = allLines.size > MAX_CSV_ROWS
+    val parsed =
+        allLines.take(MAX_CSV_ROWS).map { line ->
             val cells = line.split(',').map { it.trim() }
             if (cells.size > MAX_CSV_COLUMNS) {
                 cells.take(MAX_CSV_COLUMNS).mapIndexed { index, cell ->
@@ -72,7 +81,13 @@ internal fun parseCsvRows(text: String): List<List<String>> =
             } else {
                 cells
             }
-        }.toList()
+        }
+    val columns = parsed.maxOfOrNull { it.size } ?: 0
+    val padded = parsed.map { row -> row + List(columns - row.size) { "" } }
+    if (!truncated || padded.isEmpty()) return padded
+    val last = padded.last()
+    return padded.dropLast(1) + listOf(listOf(last.firstOrNull().orEmpty() + "…") + last.drop(1))
+}
 
 /** First code lines with indentation preserved (ENC-1281). */
 internal fun codeLines(text: String): List<String> =
@@ -87,29 +102,28 @@ internal const val MAX_HEADING_CHARS: Int = 64
 internal const val MAX_BODY_LINES: Int = 6
 internal const val MAX_CSV_ROWS: Int = 5
 internal const val MAX_CSV_COLUMNS: Int = 4
-internal const val MAX_CODE_LINES: Int = 9
+internal const val MAX_CODE_LINES: Int = 8
 
-/** Text-family mini-page renderings at card size (ENC-1281). */
+/** Plain excerpt block for compact thumbs and untyped text (ENC-1281). */
 @Composable
 internal fun TextFamilyPreview(
-    badgeLabel: String,
+    textFamily: com.browntowndev.enclave.domain.model.library.LibraryTextFamily,
     excerpt: String,
 ) {
-    when (badgeLabel.uppercase()) {
-        "CSV" -> CsvTablePreview(rows = parseCsvRows(excerpt))
-        "JSON" -> CodePreview(lines = codeLines(excerpt))
-        "MD", "TXT" -> MiniPagePreview(page = parseMiniPage(excerpt))
-        else ->
-            Text(
-                text = excerpt,
-                style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                color = EnclaveThemeAccessor.colors.textMuted,
-                maxLines = 5,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxSize().padding(ShippopotamusSpacing.s8),
-            )
+    val remembered = androidx.compose.runtime.remember(excerpt, textFamily) { excerpt }
+    when (textFamily) {
+        com.browntowndev.enclave.domain.model.library.LibraryTextFamily.CSV ->
+            CsvTablePreview(rows = parseCsvRows(remembered))
+        com.browntowndev.enclave.domain.model.library.LibraryTextFamily.JSON ->
+            CodePreview(lines = codeLines(remembered))
+        com.browntowndev.enclave.domain.model.library.LibraryTextFamily.MARKDOWN ->
+            MiniPagePreview(page = parseMiniPage(remembered, markdown = true))
+        com.browntowndev.enclave.domain.model.library.LibraryTextFamily.PLAIN ->
+            MiniPagePreview(page = parseMiniPage(remembered, markdown = false))
+        com.browntowndev.enclave.domain.model.library.LibraryTextFamily.OTHER -> PlainExcerptText(text = remembered)
     }
 }
+
 
 /** Page surface inset inside the square: surfaceBase sheet, 1dp subtle border. */
 @Composable
@@ -223,11 +237,16 @@ private fun CodePreview(lines: List<String>) {
                             fontFamily = FontFamily.Monospace,
                         ),
                     color = EnclaveThemeAccessor.colors.textPrimary,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    softWrap = false,
                 )
             }
         }
     }
 }
+
+/** Parsed mini document page for text-family previews (ENC-1281). */
+internal data class MiniPage(
+    val heading: String?,
+    val bodyLines: List<String>,
+)

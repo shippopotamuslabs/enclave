@@ -134,7 +134,7 @@ class LibraryPreviewPolicyTest {
     @Test
     fun previewLinesFromText_neverSplitsSurrogatePair() {
         val text = "a".repeat(LibraryPreviewPolicy.MAX_PREVIEW_LINES_CHARS - 1) + "\uD83D\uDE00" + " tail"
-        val lines = LibraryPreviewPolicy.previewLinesFromText(text)
+        val lines = LibraryPreviewPolicy.previewLinesFromText(text, markdown = false)
         assertTrue(lines != null && lines.length <= LibraryPreviewPolicy.MAX_PREVIEW_LINES_CHARS)
         assertTrue(lines != null && !lines.last().isHighSurrogate())
     }
@@ -144,28 +144,65 @@ class LibraryPreviewPolicyTest {
         val lines =
             LibraryPreviewPolicy.previewLinesFromText(
                 "# Quarterly Plan\n\nSee [the budget](https://example.com) for   details.\nNext steps follow.",
+                markdown = true,
             )
-        assertEquals("Quarterly Plan\n\nSee the budget for   details.\nNext steps follow.", lines)
+        assertEquals("# Quarterly Plan\n\nSee the budget for   details.\nNext steps follow.", lines)
     }
 
     @Test
     fun previewLinesFromText_capsLinesAndChars() {
         val many = (1..20).joinToString("\n") { "line $it" }
-        val lines = LibraryPreviewPolicy.previewLinesFromText(many)
+        val lines = LibraryPreviewPolicy.previewLinesFromText(many, markdown = false)
         assertEquals(LibraryPreviewPolicy.MAX_PREVIEW_LINES, lines?.lineSequence()?.count())
-        val long = LibraryPreviewPolicy.previewLinesFromText("word ".repeat(400))
+        val long = LibraryPreviewPolicy.previewLinesFromText("word ".repeat(400), markdown = false)
         assertTrue(long != null && long.length <= LibraryPreviewPolicy.MAX_PREVIEW_LINES_CHARS)
     }
 
     @Test
     fun previewLinesFromText_preservesIndentation() {
-        val lines = LibraryPreviewPolicy.previewLinesFromText("{\n  \"a\": 1\n}")
+        val lines = LibraryPreviewPolicy.previewLinesFromText("{\n  \"a\": 1\n}", markdown = false)
         assertEquals("{\n  \"a\": 1\n}", lines)
     }
 
     @Test
+    fun textFamilyForMimeType_mapsTextFamilies() {
+        assertEquals(
+            com.browntowndev.enclave.domain.model.library.LibraryTextFamily.MARKDOWN,
+            LibraryPreviewPolicy.textFamilyForMimeType("text/markdown"),
+        )
+        assertEquals(
+            com.browntowndev.enclave.domain.model.library.LibraryTextFamily.CSV,
+            LibraryPreviewPolicy.textFamilyForMimeType("text/csv"),
+        )
+        assertEquals(
+            com.browntowndev.enclave.domain.model.library.LibraryTextFamily.JSON,
+            LibraryPreviewPolicy.textFamilyForMimeType("application/json"),
+        )
+        assertEquals(
+            com.browntowndev.enclave.domain.model.library.LibraryTextFamily.OTHER,
+            LibraryPreviewPolicy.textFamilyForMimeType("application/pdf"),
+        )
+    }
+
+    @Test
+    fun previewLinesFromText_collapsesBlankRunsAndDropsBlanksForNonMarkdown() {
+        val markdown = LibraryPreviewPolicy.previewLinesFromText("Title\n\n\n\nBody", markdown = true)
+        assertEquals("Title\n\nBody", markdown)
+        val plain = LibraryPreviewPolicy.previewLinesFromText("a\n\nb", markdown = false)
+        assertEquals("a\nb", plain)
+    }
+
+    @Test
+    fun excerptNeedsRegeneration_onlyForLongSingleLineLegacy() {
+        assertTrue(LibraryPreviewPolicy.excerptNeedsRegeneration("word ".repeat(40)))
+        assertTrue(!LibraryPreviewPolicy.excerptNeedsRegeneration("short legacy line"))
+        assertTrue(!LibraryPreviewPolicy.excerptNeedsRegeneration("multi\nline\nformat"))
+        assertTrue(!LibraryPreviewPolicy.excerptNeedsRegeneration(null))
+    }
+
+    @Test
     fun previewLinesFromText_blankReturnsNull() {
-        assertNull(LibraryPreviewPolicy.previewLinesFromText("  \n\n  "))
-        assertNull(LibraryPreviewPolicy.previewLinesFromText(""))
+        assertNull(LibraryPreviewPolicy.previewLinesFromText("  \n\n  ", markdown = false))
+        assertNull(LibraryPreviewPolicy.previewLinesFromText("", markdown = true))
     }
 }

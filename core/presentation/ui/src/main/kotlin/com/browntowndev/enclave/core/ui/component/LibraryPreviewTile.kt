@@ -57,6 +57,8 @@ fun LibraryPreviewTile(
     contentDescription: String? = null,
     contentScale: ContentScale = ContentScale.Crop,
     compact: Boolean = false,
+    textFamily: com.browntowndev.enclave.domain.model.library.LibraryTextFamily =
+        com.browntowndev.enclave.domain.model.library.LibraryTextFamily.OTHER,
     modifier: Modifier = Modifier,
 ) {
     Box(
@@ -77,16 +79,9 @@ fun LibraryPreviewTile(
 
             !excerpt.isNullOrBlank() -> {
                 if (compact) {
-                    Text(
-                        text = excerpt,
-                        style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                        color = EnclaveThemeAccessor.colors.textMuted,
-                        maxLines = 5,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.fillMaxSize().padding(ShippopotamusSpacing.s8),
-                    )
+                    PlainExcerptText(text = excerpt.replace(Regex("\\s+"), " ").trim(), maxLines = 3)
                 } else {
-                    TextFamilyPreview(badgeLabel = badgeLabel, excerpt = excerpt)
+                    TextFamilyPreview(textFamily = textFamily, excerpt = excerpt)
                 }
             }
 
@@ -111,12 +106,6 @@ fun LibraryPreviewTile(
  * page shows (ENC-1280); photo thumbnails center-crop to fill. [metaLine]
  * starts with [badgeLabel] by construction at the mapping site.
  */
-/** Parsed mini document page for text-family previews (ENC-1281). */
-internal data class MiniPage(
-    val heading: String?,
-    val bodyLines: List<String>,
-)
-
 @Immutable
 data class LibrarySquarePreviewCardState(
     val title: String,
@@ -127,6 +116,8 @@ data class LibrarySquarePreviewCardState(
     val excerpt: String? = null,
     val contentScale: ContentScale = ContentScale.Crop,
     val showInteractiveChip: Boolean = false,
+    val textFamily: com.browntowndev.enclave.domain.model.library.LibraryTextFamily =
+        com.browntowndev.enclave.domain.model.library.LibraryTextFamily.OTHER,
 )
 
 @Composable
@@ -198,3 +189,17 @@ private fun LibraryPreviewTileDarkPreview() {
     }
 }
 
+@Composable
+internal fun PlainExcerptText(
+    text: String,
+    maxLines: Int = 5,
+) {
+    Text(
+        text = text,
+        style = EnclaveThemeAccessor.spec.typography.bodySmall,
+        color = EnclaveThemeAccessor.colors.textMuted,
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.fillMaxSize().padding(ShippopotamusSpacing.s8),
+    )
+}
