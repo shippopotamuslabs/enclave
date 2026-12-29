@@ -25,9 +25,8 @@ test("Fish wire constants pin endpoint, model, and the Sarah reference voice", (
     event: "start",
     request: {
       text: "",
-      format: "mp3",
+      format: "pcm",
       sample_rate: 24_000,
-      mp3_bitrate: 128,
       reference_id: ["933563129e564b19a115bedd57b7406a"],
     },
   });
@@ -38,17 +37,17 @@ test("msgpack codec round-trips the frame shapes Fish uses", () => {
     event: "start",
     request: {
       text: "",
-      format: "mp3",
+      format: "pcm",
       sample_rate: 24_000,
       reference_id: ["933563129e564b19a115bedd57b7406a"],
     },
   };
   assert.deepEqual(decodeFishFrame(encodeFishFrame(frame)), frame);
   const audio = decodeFishFrame(
-    encodeFishFrame({ event: "audio", audio: Buffer.from("mp3-bytes") }),
+    encodeFishFrame({ event: "audio", audio: Buffer.from("pcm-bytes") }),
   ) as Record<string, unknown>;
   assert.equal(audio.event, "audio");
-  assert.deepEqual(audio.audio, Buffer.from("mp3-bytes"));
+  assert.deepEqual(audio.audio, Buffer.from("pcm-bytes"));
   assert.deepEqual(decodeFishFrame(encodeFishFrame({ event: "stop" })), { event: "stop" });
 });
 
@@ -91,10 +90,10 @@ function collectEvents() {
   const events: string[] = [];
   const audio: Buffer[] = [];
   const sink: FishSessionEvents = {
-    onReady: (format) => events.push(`ready:${format ?? "mp3"}`),
-    onAudio: (mp3) => {
-      audio.push(mp3);
-      events.push(`audio:${mp3.toString("utf8")}`);
+    onReady: (format) => events.push(`ready:${format ?? "pcm16_24k"}`),
+    onAudio: (pcm) => {
+      audio.push(pcm);
+      events.push(`audio:${pcm.toString("utf8")}`);
     },
     onDone: () => events.push("done"),
     onError: (reason) => events.push(`error:${reason}`),
@@ -118,9 +117,8 @@ test("sends Bearer auth, model header, start with Sarah reference_id, text then 
       event: "start",
       request: {
         text: "",
-        format: "mp3",
+        format: "pcm",
         sample_rate: 24_000,
-        mp3_bitrate: 128,
         reference_id: ["933563129e564b19a115bedd57b7406a"],
       },
     });
@@ -128,12 +126,12 @@ test("sends Bearer auth, model header, start with Sarah reference_id, text then 
     await until(() => state.frames.length === 3, "text and stop frames");
     assert.deepEqual(state.frames[1], { event: "text", text: "hello world" });
     assert.deepEqual(state.frames[2], { event: "stop" });
-    state.socket?.send(encodeFishFrame({ event: "audio", audio: Buffer.from("mp3-chunk-1") }));
-    state.socket?.send(encodeFishFrame({ event: "audio", audio: Buffer.from("mp3-chunk-2") }));
+    state.socket?.send(encodeFishFrame({ event: "audio", audio: Buffer.from("pcm-chunk-1") }));
+    state.socket?.send(encodeFishFrame({ event: "audio", audio: Buffer.from("pcm-chunk-2") }));
     await until(() => events.length === 3, "audio events");
     state.socket?.send(encodeFishFrame({ event: "finish", reason: "stop" }));
     await until(() => events.length === 4, "done event");
-    assert.deepEqual(events, ["ready:mp3", "audio:mp3-chunk-1", "audio:mp3-chunk-2", "done"]);
+    assert.deepEqual(events, ["ready:pcm16_24k", "audio:pcm-chunk-1", "audio:pcm-chunk-2", "done"]);
   } finally {
     close();
   }
@@ -148,7 +146,7 @@ test("provider error event maps to a stable reason without the provider message"
     await until(() => events.length === 1, "ready");
     state.socket?.send(encodeFishFrame({ event: "error", error: "provider-secret-detail" }));
     await until(() => events.length === 2, "error event");
-    assert.deepEqual(events, ["ready:mp3", "error:provider-unavailable"]);
+    assert.deepEqual(events, ["ready:pcm16_24k", "error:provider-unavailable"]);
   } finally {
     close();
   }
@@ -163,7 +161,7 @@ test("finish with reason error maps to a stable reason", async () => {
     await until(() => events.length === 1, "ready");
     state.socket?.send(encodeFishFrame({ event: "finish", reason: "error" }));
     await until(() => events.length === 2, "error event");
-    assert.deepEqual(events, ["ready:mp3", "error:provider-unavailable"]);
+    assert.deepEqual(events, ["ready:pcm16_24k", "error:provider-unavailable"]);
   } finally {
     close();
   }
@@ -180,7 +178,7 @@ test("abort closes the upstream and suppresses settlement", async () => {
     await until(() => state.closed, "upstream close");
     state.socket?.send(encodeFishFrame({ event: "finish", reason: "stop" }));
     await new Promise((resolve) => setTimeout(resolve, 50));
-    assert.deepEqual(events, ["ready:mp3"]);
+    assert.deepEqual(events, ["ready:pcm16_24k"]);
   } finally {
     close();
   }
