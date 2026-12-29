@@ -21,6 +21,7 @@ import com.browntowndev.enclave.core.infrastructure.data.sync.LibraryPreviewRend
 import com.browntowndev.enclave.core.infrastructure.data.sync.decodeImagePreviewPng
 import com.browntowndev.enclave.core.infrastructure.data.sync.htmlSnapshotPreviewPng
 import com.browntowndev.enclave.core.infrastructure.data.sync.pdfPagePreviewPng
+import com.browntowndev.enclave.core.infrastructure.data.sync.squarePreviewEdgePx
 import com.browntowndev.enclave.core.infrastructure.data.sync.videoFramePreviewPng
 import com.browntowndev.enclave.core.infrastructure.data.sync.MessageFileCloudSyncAdapter
 import dagger.Module
@@ -41,6 +42,22 @@ import javax.inject.Singleton
 object DataSyncProvidesModule {
     private const val MAX_DOCUMENT_JSON_PREVIEW_BYTES: Int = 4 * 1024 * 1024
     private const val DOCUMENT_JSON_PREVIEW_TIMEOUT_MS: Long = 15_000L
+
+    // Mirrors ShippopotamusTokens surfaceBase (dark BgBase / light BgBase);
+    // the data layer cannot depend on presentation theme types (ENC-1280).
+    private const val HTML_SNAPSHOT_BG_DARK_ARGB: Int = 0xFF0D0E11.toInt()
+    private const val HTML_SNAPSHOT_BG_LIGHT_ARGB: Int = 0xFFF4F4F8.toInt()
+
+    private fun htmlSnapshotBackgroundArgb(context: Context): Int {
+        val nightMask =
+            context.resources.configuration.uiMode and
+                android.content.res.Configuration.UI_MODE_NIGHT_MASK
+        return if (nightMask == android.content.res.Configuration.UI_MODE_NIGHT_YES) {
+            HTML_SNAPSHOT_BG_DARK_ARGB
+        } else {
+            HTML_SNAPSHOT_BG_LIGHT_ARGB
+        }
+    }
 
     @Provides
     @Singleton
@@ -63,12 +80,17 @@ object DataSyncProvidesModule {
     fun provideLibraryPreviewRenderers(
         @ApplicationContext context: Context,
     ): LibraryPreviewRenderers {
-        val pdfPage: (ByteArray) -> ByteArray? = { bytes -> pdfPagePreviewPng(context.cacheDir, bytes) }
+        val density = context.resources.displayMetrics.density
+        val pdfPage: (ByteArray) -> ByteArray? = { bytes ->
+            pdfPagePreviewPng(context.cacheDir, bytes, targetEdgePx = squarePreviewEdgePx(density))
+        }
         return LibraryPreviewRenderers(
             imagePreview = ::decodeImagePreviewPng,
             videoFrame = { bytes -> videoFramePreviewPng(context.cacheDir, bytes) },
             pdfPage = pdfPage,
-            htmlSnapshot = { html -> htmlSnapshotPreviewPng(context, html) },
+            htmlSnapshot = { html ->
+                htmlSnapshotPreviewPng(context, html, backgroundArgb = htmlSnapshotBackgroundArgb(context))
+            },
             documentJson = { documentJson ->
                 // Bounded rendition (ENC-1278): oversized or slow documents
                 // degrade to the type tile instead of parsing unbounded input.

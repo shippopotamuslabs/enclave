@@ -56,12 +56,30 @@ class GenerateLibraryPreviewUseCaseTest {
                     item(
                         id = "d3",
                         mimeType = "application/pdf",
+                        previewUri = "file:///previews/library_preview_v2_d3.png",
+                    ),
+                )
+
+            assertEquals(LibraryPreviewOutcome.Asset("file:///previews/library_preview_v2_d3.png"), outcome)
+            assertTrue(previewPort.requests.isEmpty())
+        }
+
+    @Test
+    fun invoke_staleStampPreviewRegenerates() =
+        runTest {
+            previewPort.outcome = LibraryPreviewOutcome.Asset("file:///previews/library_preview_v2_d3.png")
+
+            val outcome =
+                useCase(
+                    item(
+                        id = "d3",
+                        mimeType = "application/pdf",
                         previewUri = "file:///previews/library_preview_d3.png",
                     ),
                 )
 
-            assertEquals(LibraryPreviewOutcome.Asset("file:///previews/library_preview_d3.png"), outcome)
-            assertTrue(previewPort.requests.isEmpty())
+            assertEquals(LibraryPreviewOutcome.Asset("file:///previews/library_preview_v2_d3.png"), outcome)
+            assertEquals(1, previewPort.requests.size)
         }
 
     @Test

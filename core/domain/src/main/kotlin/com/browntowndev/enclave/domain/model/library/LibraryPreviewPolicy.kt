@@ -25,6 +25,18 @@ enum class LibraryPreviewKind {
 object LibraryPreviewPolicy {
     const val MAX_EXCERPT_CHARS: Int = 280
 
+    /**
+     * Stamp inside current preview asset file names (ENC-1280): previews
+     * rendered before the square-size targets lack it and regenerate
+     * lazily on next ingest, edit, or detail open. Bump when renderer
+     * targets change again; the file naming site mirrors this token.
+     */
+    const val PREVIEW_ASSET_VERSION_TOKEN: String = "_v2_"
+
+    /** True when [item]'s stored preview asset carries the current renderer stamp. */
+    fun hasCurrentPreviewAsset(item: LibraryItem): Boolean =
+        item.previewUri?.contains(PREVIEW_ASSET_VERSION_TOKEN) == true
+
     private val textMimeTypes: Set<String> =
         setOf(
             MimeType.PLAIN_TEXT.value,

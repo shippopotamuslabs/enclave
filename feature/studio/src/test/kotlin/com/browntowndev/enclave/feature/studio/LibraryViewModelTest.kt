@@ -442,7 +442,7 @@ class LibraryViewModelTest {
                             sourceKind = com.browntowndev.enclave.domain.model.library.LibrarySourceKind.DOCGEN,
                         ),
                     localUri = "file:///ready.docx",
-                    previewUri = "file:///preview/docx-ready.png",
+                    previewUri = "file:///preview/library_preview_v2_docx-ready.png",
                     documentJson = "{}",
                 ),
                 com.browntowndev.enclave.domain.model.library.LibraryItem(
