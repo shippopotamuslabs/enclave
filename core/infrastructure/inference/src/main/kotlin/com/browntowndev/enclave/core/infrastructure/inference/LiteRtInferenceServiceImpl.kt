@@ -58,7 +58,12 @@ class LiteRtInferenceServiceImpl
         override fun sendPrompt(
             prompt: String,
             closeConversation: Boolean,
-        ): Flow<InferenceEvent> = sendPrompt(prompt, GenerationOptions(reasoningBudget = 0, modelType = modelType), closeConversation)
+        ): Flow<InferenceEvent> =
+            sendPrompt(
+                prompt = prompt,
+                options = GenerationOptions(reasoningBudget = 0, modelType = modelType),
+                closeConversation = closeConversation,
+            )
 
         override suspend fun closeSession() {
             conversationManager.closeConversation()

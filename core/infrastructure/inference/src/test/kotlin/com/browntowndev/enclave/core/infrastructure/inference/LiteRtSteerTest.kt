@@ -512,7 +512,7 @@ class LiteRtSteerTest {
         harness.conversation.responseFlows += flow {
             // The tool completes before the model's next text; the steer interrupt
             // is thrown into this flow at the emit, so record first.
-            harness.manager.recordCompletedNativeToolTurn(TOOL_NAME, TOOL_ARGS, TOOL_RESULT)
+            harness.manager.recordCompletedNativeToolTurn(toolName = TOOL_NAME, argumentsJson = TOOL_ARGS, resultJson = TOOL_RESULT)
             emit(ConversationResponse(text = "Working"))
             while (harness.conversation.cancelProcessCount == 0) yield()
         }
@@ -526,7 +526,7 @@ class LiteRtSteerTest {
         val assistantRow = preface.last()
         assertEquals(Role.ASSISTANT, assistantRow.role)
         assertEquals(
-            listOf(CompletedNativeToolTurn(TOOL_NAME, TOOL_ARGS, TOOL_RESULT)),
+            listOf(CompletedNativeToolTurn(toolName = TOOL_NAME, argumentsJson = TOOL_ARGS, resultJson = TOOL_RESULT)),
             ConversationHistoryHandler.nativeToolTurnsFromMetadataJson(assistantRow.metadataJson),
         )
         // The recreated history shows the completed play, so the follow-up cannot re-call the tool.
@@ -552,13 +552,13 @@ class LiteRtSteerTest {
     fun `second steer does not duplicate earlier native tool turns`() = runTest {
         val harness = harness()
         harness.conversation.responseFlows += flow {
-            harness.manager.recordCompletedNativeToolTurn(TOOL_NAME, TOOL_ARGS, TOOL_RESULT)
+            harness.manager.recordCompletedNativeToolTurn(toolName = TOOL_NAME, argumentsJson = TOOL_ARGS, resultJson = TOOL_RESULT)
             emit(ConversationResponse(text = "First"))
             while (harness.conversation.cancelProcessCount == 0) yield()
         }
         harness.conversation.responseFlows += flow {
             harness.session.submitSteer(STEER_B)
-            harness.manager.recordCompletedNativeToolTurn(TOOL_NAME_B, TOOL_ARGS_B, TOOL_RESULT_B)
+            harness.manager.recordCompletedNativeToolTurn(toolName = TOOL_NAME_B, argumentsJson = TOOL_ARGS_B, resultJson = TOOL_RESULT_B)
             emit(ConversationResponse(text = "Mid"))
             while (harness.conversation.cancelProcessCount == 1) yield()
         }
@@ -570,18 +570,18 @@ class LiteRtSteerTest {
         assertEquals(listOf("Hello", envelopeA, envelopeB), harness.conversation.sentMessages)
         val firstAssistantRow = harness.manager.historyCalls.first().last()
         assertEquals(
-            listOf(CompletedNativeToolTurn(TOOL_NAME, TOOL_ARGS, TOOL_RESULT)),
+            listOf(CompletedNativeToolTurn(toolName = TOOL_NAME, argumentsJson = TOOL_ARGS, resultJson = TOOL_RESULT)),
             ConversationHistoryHandler.nativeToolTurnsFromMetadataJson(firstAssistantRow.metadataJson),
         )
         val preface = harness.manager.historyCalls.last()
         val assistantRows = preface.filter { it.role == Role.ASSISTANT }
         assertEquals(2, assistantRows.size)
         assertEquals(
-            listOf(CompletedNativeToolTurn(TOOL_NAME, TOOL_ARGS, TOOL_RESULT)),
+            listOf(CompletedNativeToolTurn(toolName = TOOL_NAME, argumentsJson = TOOL_ARGS, resultJson = TOOL_RESULT)),
             ConversationHistoryHandler.nativeToolTurnsFromMetadataJson(assistantRows[0].metadataJson),
         )
         assertEquals(
-            listOf(CompletedNativeToolTurn(TOOL_NAME_B, TOOL_ARGS_B, TOOL_RESULT_B)),
+            listOf(CompletedNativeToolTurn(toolName = TOOL_NAME_B, argumentsJson = TOOL_ARGS_B, resultJson = TOOL_RESULT_B)),
             ConversationHistoryHandler.nativeToolTurnsFromMetadataJson(assistantRows[1].metadataJson),
         )
         assertTrue(events.none { it is InferenceEvent.Error })
@@ -591,7 +591,7 @@ class LiteRtSteerTest {
     @Test
     fun `steer after a retry does not replay turns already committed in the history`() = runTest {
         val harness = harness()
-        val committedTurn = CompletedNativeToolTurn(TOOL_NAME, TOOL_ARGS, TOOL_RESULT)
+        val committedTurn = CompletedNativeToolTurn(toolName = TOOL_NAME, argumentsJson = TOOL_ARGS, resultJson = TOOL_RESULT)
         harness.manager.telemetryContextResult =
             ConversationTelemetryContext(
                 history =
@@ -607,8 +607,8 @@ class LiteRtSteerTest {
             )
         harness.conversation.responseFlows += flow {
             // The recorder still holds the pre-failure committed turn; the retry adds a new one.
-            harness.manager.recordCompletedNativeToolTurn(TOOL_NAME, TOOL_ARGS, TOOL_RESULT)
-            harness.manager.recordCompletedNativeToolTurn(TOOL_NAME_B, TOOL_ARGS_B, TOOL_RESULT_B)
+            harness.manager.recordCompletedNativeToolTurn(toolName = TOOL_NAME, argumentsJson = TOOL_ARGS, resultJson = TOOL_RESULT)
+            harness.manager.recordCompletedNativeToolTurn(toolName = TOOL_NAME_B, argumentsJson = TOOL_ARGS_B, resultJson = TOOL_RESULT_B)
             emit(ConversationResponse(text = "Again"))
             while (harness.conversation.cancelProcessCount == 0) yield()
         }
@@ -617,7 +617,7 @@ class LiteRtSteerTest {
         val events = harness.collect("Hello")
         val preface = harness.manager.historyCalls.last()
         assertEquals(
-            listOf(CompletedNativeToolTurn(TOOL_NAME_B, TOOL_ARGS_B, TOOL_RESULT_B)),
+            listOf(CompletedNativeToolTurn(toolName = TOOL_NAME_B, argumentsJson = TOOL_ARGS_B, resultJson = TOOL_RESULT_B)),
             ConversationHistoryHandler.nativeToolTurnsFromMetadataJson(preface.last().metadataJson),
         )
         // The expanded recreated history holds each completed turn exactly once.
@@ -632,7 +632,7 @@ class LiteRtSteerTest {
     fun `steer folds in a tool turn that completes during recreate`() = runTest {
         val harness = harness(recordDuringRecreate = true)
         harness.conversation.responseFlows += flow {
-            harness.manager.recordCompletedNativeToolTurn(TOOL_NAME, TOOL_ARGS, TOOL_RESULT)
+            harness.manager.recordCompletedNativeToolTurn(toolName = TOOL_NAME, argumentsJson = TOOL_ARGS, resultJson = TOOL_RESULT)
             emit(ConversationResponse(text = "Working"))
             while (harness.conversation.cancelProcessCount == 0) yield()
         }
@@ -646,8 +646,8 @@ class LiteRtSteerTest {
         val preface = harness.manager.historyCalls.last()
         assertEquals(
             listOf(
-                CompletedNativeToolTurn(TOOL_NAME, TOOL_ARGS, TOOL_RESULT),
-                CompletedNativeToolTurn(TOOL_NAME_B, TOOL_ARGS_B, TOOL_RESULT_B),
+                CompletedNativeToolTurn(toolName = TOOL_NAME, argumentsJson = TOOL_ARGS, resultJson = TOOL_RESULT),
+                CompletedNativeToolTurn(toolName = TOOL_NAME_B, argumentsJson = TOOL_ARGS_B, resultJson = TOOL_RESULT_B),
             ),
             ConversationHistoryHandler.nativeToolTurnsFromMetadataJson(preface.last().metadataJson),
         )
@@ -704,7 +704,7 @@ class LiteRtSteerTest {
                 when {
                     failRecreate -> RecreateFailingManager(manager)
                     recordDuringRecreate -> RecordingOnRecreateManager(manager)
-                    retractSteerDuringRecreate -> RetractOnRecreateManager(manager, session, recreated!!)
+                    retractSteerDuringRecreate -> RetractOnRecreateManager(delegate = manager, session = session, recreated = recreated!!)
                     userStopOnSetHistory -> UserStopOnSetHistoryManager(manager)
                     failToolTurnsAfterRecreate -> toolTurnsFailing
                     else -> manager
@@ -762,7 +762,7 @@ class LiteRtSteerTest {
     }
 
     private suspend fun Harness.collectInto(prompt: String, events: MutableList<InferenceEvent>) {
-        service.sendPrompt(prompt, options, false).collect { event ->
+        service.sendPrompt(prompt = prompt, options = options, closeConversation = false).collect { event ->
             events += event
             val state = when (event) {
                 is InferenceEvent.PartialResponse -> MessageGenerationState.GeneratingText(event.chunk, event.modelType)
@@ -776,7 +776,8 @@ class LiteRtSteerTest {
         }
     }
 
-    private suspend fun Harness.snapshot(): MessageSnapshot = snapshots.getSnapshot(key)!!.messages.getValue(assistantId)
+    private suspend fun Harness.snapshot(): MessageSnapshot =
+        requireNotNull(snapshots.getSnapshot(key)) { "harness snapshot must exist" }.messages.getValue(assistantId)
 
     private fun MessageSnapshot.assistantTexts(): List<String> =
         transcriptSegments.filterIsInstance<MessageTranscriptSegment.AssistantText>().map { it.text }
@@ -805,8 +806,10 @@ class LiteRtSteerTest {
             modelType: ModelType, options: GenerationOptions?, onLoadingStarted: suspend () -> Unit,
         ): OnDeviceConversationPort {
             gets += 1
-            if (gets == 2) delegate.recordCompletedNativeToolTurn(TOOL_NAME_B, TOOL_ARGS_B, TOOL_RESULT_B)
-            return delegate.getConversation(modelType, options, onLoadingStarted)
+            if (gets == 2) delegate.recordCompletedNativeToolTurn(
+                toolName = TOOL_NAME_B, argumentsJson = TOOL_ARGS_B, resultJson = TOOL_RESULT_B,
+            )
+            return delegate.getConversation(modelType = modelType, options = options, onLoadingStarted = onLoadingStarted)
         }
     }
 
@@ -824,7 +827,7 @@ class LiteRtSteerTest {
             gets += 1
             if (gets == 2) session.retractPendingSteer()
             if (gets >= 2) return recreated
-            return delegate.getConversation(modelType, options, onLoadingStarted)
+            return delegate.getConversation(modelType = modelType, options = options, onLoadingStarted = onLoadingStarted)
         }
     }
 
@@ -852,7 +855,7 @@ class LiteRtSteerTest {
         ): OnDeviceConversationPort {
             gets += 1
             if (gets > 1) throw IllegalStateException("recreate failed")
-            return delegate.getConversation(modelType, options, onLoadingStarted)
+            return delegate.getConversation(modelType = modelType, options = options, onLoadingStarted = onLoadingStarted)
         }
     }
 
