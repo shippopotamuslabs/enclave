@@ -6,8 +6,8 @@ package com.browntowndev.enclave.core.agent
 import com.browntowndev.enclave.application.port.inference.AgentLoopEvent
 import com.browntowndev.enclave.application.telemetry.CLOUD_STEER_FEED_OPERATION
 import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
+import com.browntowndev.enclave.core.testing.withRecordingDebugLog
 import com.browntowndev.enclave.domain.model.chat.SteeringEnvelope
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
@@ -44,7 +44,6 @@ class CloudSteerActionTest {
     private val session = mockk<FfiSession>(relaxed = true)
     private val actionLoop =
         RustAgentActionLoop(
-            loggingPort = NoOpLogging,
             toolStreamGatePort = FakeToolStreamGatePort(),
             telemetry = FakeTelemetry(),
         )
@@ -473,45 +472,45 @@ class CloudSteerActionTest {
     @Test
     fun `rejected submit logs the engine result without the steer text`() =
         runTest {
-            val logging = CapturingLogging()
-            val telemetry = FakeTelemetry()
-            val loop =
-                RustAgentActionLoop(
-                    loggingPort = logging,
-                    toolStreamGatePort = FakeToolStreamGatePort(),
-                    telemetry = telemetry,
-                )
-            var folded = 0
-            every {
-                engine.submitSteer(session = session, steerId = "s1", verbatim = verbatim)
-            } returns FfiSteerSubmit.REJECTED_NOT_ACCEPTING
-            every { engine.nextAction(session) } returnsMany
-                listOf(
-                    FfiAgentAction.CallModel(request(listOf(message("u1", "hello")))),
-                    FfiAgentAction.Finished,
-                )
-            val host = host(onFolded = { folded += 1 })
+            withRecordingDebugLog { logging ->
+                val telemetry = FakeTelemetry()
+                val loop =
+                    RustAgentActionLoop(
+                        toolStreamGatePort = FakeToolStreamGatePort(),
+                        telemetry = telemetry,
+                    )
+                var folded = 0
+                every {
+                    engine.submitSteer(session = session, steerId = "s1", verbatim = verbatim)
+                } returns FfiSteerSubmit.REJECTED_NOT_ACCEPTING
+                every { engine.nextAction(session) } returnsMany
+                    listOf(
+                        FfiAgentAction.CallModel(request(listOf(message("u1", "hello")))),
+                        FfiAgentAction.Finished,
+                    )
+                val host = host(onFolded = { folded += 1 })
 
-            val events =
-                channelFlow {
-                    with(loop) { runActionLoop(engine = engine, session = session, host = host, config = config()) }
-                }.toList()
+                val events =
+                    channelFlow {
+                        with(loop) { runActionLoop(engine = engine, session = session, host = host, config = config()) }
+                    }.toList()
 
-            assertEquals(0, folded)
-            assertEquals(AgentLoopEvent.Finished, events.last())
-            assertTrue(
-                logging.warningCalls.any {
-                    it.second == "cloud_steer_submit_rejected steerId=s1 result=REJECTED_NOT_ACCEPTING"
-                },
-            )
-            assertTrue(logging.warningCalls.none { it.second.contains(verbatim) })
-            // Deduplicated per (steerId, errorType) and does not cascade into copy-count mismatch.
-            val emitted = telemetry.emittedEvents.filterIsInstance<OperationOutcome>()
-            assertEquals(1, emitted.size)
-            assertCloudSteerOutcome(
-                outcome = emitted.single(),
-                expectedErrorType = OperationErrorType.CLOUD_STEER_SUBMIT_REJECTED_NOT_ACCEPTING,
-            )
+                assertEquals(0, folded)
+                assertEquals(AgentLoopEvent.Finished, events.last())
+                assertTrue(
+                    logging.warningCalls.any {
+                        it.second == "cloud_steer_submit_rejected steerId=s1 result=REJECTED_NOT_ACCEPTING"
+                    },
+                )
+                assertTrue(logging.warningCalls.none { it.second.contains(verbatim) })
+                // Deduplicated per (steerId, errorType) and does not cascade into copy-count mismatch.
+                val emitted = telemetry.emittedEvents.filterIsInstance<OperationOutcome>()
+                assertEquals(1, emitted.size)
+                assertCloudSteerOutcome(
+                    outcome = emitted.single(),
+                    expectedErrorType = OperationErrorType.CLOUD_STEER_SUBMIT_REJECTED_NOT_ACCEPTING,
+                )
+            }
         }
 
     @Test
@@ -525,11 +524,9 @@ class CloudSteerActionTest {
                     FfiSteerSubmit.REJECTED_ALREADY_CONSUMED to OperationErrorType.CLOUD_STEER_SUBMIT_REJECTED_ALREADY_CONSUMED,
                 )
             cases.forEach { (rejection, expectedErrorType) ->
-                val logging = CapturingLogging()
                 val telemetry = FakeTelemetry()
                 val loop =
                     RustAgentActionLoop(
-                        loggingPort = logging,
                         toolStreamGatePort = FakeToolStreamGatePort(),
                         telemetry = telemetry,
                     )
@@ -557,87 +554,87 @@ class CloudSteerActionTest {
     @Test
     fun `call model with zero envelope copies logs the copy count mismatch`() =
         runTest {
-            val logging = CapturingLogging()
-            val telemetry = FakeTelemetry()
-            val loop =
-                RustAgentActionLoop(
-                    loggingPort = logging,
-                    toolStreamGatePort = FakeToolStreamGatePort(),
-                    telemetry = telemetry,
-                )
-            var folded = 0
-            every {
-                engine.submitSteer(session = session, steerId = "s1", verbatim = verbatim)
-            } returns FfiSteerSubmit.ACCEPTED
-            every { engine.nextAction(session) } returnsMany
-                listOf(
-                    FfiAgentAction.CallModel(request(listOf(message("u1", "hello")))),
-                    FfiAgentAction.Finished,
-                )
-            val host = host(onFolded = { folded += 1 })
+            withRecordingDebugLog { logging ->
+                val telemetry = FakeTelemetry()
+                val loop =
+                    RustAgentActionLoop(
+                        toolStreamGatePort = FakeToolStreamGatePort(),
+                        telemetry = telemetry,
+                    )
+                var folded = 0
+                every {
+                    engine.submitSteer(session = session, steerId = "s1", verbatim = verbatim)
+                } returns FfiSteerSubmit.ACCEPTED
+                every { engine.nextAction(session) } returnsMany
+                    listOf(
+                        FfiAgentAction.CallModel(request(listOf(message("u1", "hello")))),
+                        FfiAgentAction.Finished,
+                    )
+                val host = host(onFolded = { folded += 1 })
 
-            channelFlow {
-                with(loop) { runActionLoop(engine = engine, session = session, host = host, config = config()) }
-            }.toList()
+                channelFlow {
+                    with(loop) { runActionLoop(engine = engine, session = session, host = host, config = config()) }
+                }.toList()
 
-            assertEquals(0, folded)
-            val mismatches =
-                logging.warningCalls.map { it.second }.filter {
-                    it.startsWith("cloud_steer_fold_copy_count_mismatch")
-                }
-            assertEquals(
-                listOf("cloud_steer_fold_copy_count_mismatch steerId=s1 copies=0 expected=1"),
-                mismatches,
-            )
-            assertTrue(logging.warningCalls.none { it.second.contains(verbatim) })
-            assertCloudSteerOutcome(
-                outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
-                expectedErrorType = OperationErrorType.CLOUD_STEER_FOLD_COPY_COUNT_MISMATCH,
-            )
+                assertEquals(0, folded)
+                val mismatches =
+                    logging.warningCalls.map { it.second }.filter {
+                        it.startsWith("cloud_steer_fold_copy_count_mismatch")
+                    }
+                assertEquals(
+                    listOf("cloud_steer_fold_copy_count_mismatch steerId=s1 copies=0 expected=1"),
+                    mismatches,
+                )
+                assertTrue(logging.warningCalls.none { it.second.contains(verbatim) })
+                assertCloudSteerOutcome(
+                    outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
+                    expectedErrorType = OperationErrorType.CLOUD_STEER_FOLD_COPY_COUNT_MISMATCH,
+                )
+            }
         }
 
     // ENC-1259 / ENC-1282: more than one envelope copy is the same mismatch surface.
     @Test
     fun `call model with two envelope copies logs the copy count mismatch`() =
         runTest {
-            val logging = CapturingLogging()
-            val telemetry = FakeTelemetry()
-            val loop =
-                RustAgentActionLoop(
-                    loggingPort = logging,
-                    toolStreamGatePort = FakeToolStreamGatePort(),
-                    telemetry = telemetry,
-                )
-            var folded = 0
-            every {
-                engine.submitSteer(session = session, steerId = "s1", verbatim = verbatim)
-            } returns FfiSteerSubmit.ACCEPTED
-            every { engine.nextAction(session) } returnsMany
-                listOf(
-                    FfiAgentAction.CallModel(
-                        request(listOf(message("u1", "hello"), message("s1", envelope), message("s1", envelope))),
-                    ),
-                    FfiAgentAction.Finished,
-                )
-            val host = host(onFolded = { folded += 1 })
+            withRecordingDebugLog { logging ->
+                val telemetry = FakeTelemetry()
+                val loop =
+                    RustAgentActionLoop(
+                        toolStreamGatePort = FakeToolStreamGatePort(),
+                        telemetry = telemetry,
+                    )
+                var folded = 0
+                every {
+                    engine.submitSteer(session = session, steerId = "s1", verbatim = verbatim)
+                } returns FfiSteerSubmit.ACCEPTED
+                every { engine.nextAction(session) } returnsMany
+                    listOf(
+                        FfiAgentAction.CallModel(
+                            request(listOf(message("u1", "hello"), message("s1", envelope), message("s1", envelope))),
+                        ),
+                        FfiAgentAction.Finished,
+                    )
+                val host = host(onFolded = { folded += 1 })
 
-            channelFlow {
-                with(loop) { runActionLoop(engine = engine, session = session, host = host, config = config()) }
-            }.toList()
+                channelFlow {
+                    with(loop) { runActionLoop(engine = engine, session = session, host = host, config = config()) }
+                }.toList()
 
-            assertEquals(0, folded)
-            val mismatches =
-                logging.warningCalls.map { it.second }.filter {
-                    it.startsWith("cloud_steer_fold_copy_count_mismatch")
-                }
-            assertEquals(
-                listOf("cloud_steer_fold_copy_count_mismatch steerId=s1 copies=2 expected=1"),
-                mismatches,
-            )
-            assertCloudSteerOutcome(
-                outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
-                expectedErrorType = OperationErrorType.CLOUD_STEER_FOLD_COPY_COUNT_MISMATCH,
-            )
+                assertEquals(0, folded)
+                val mismatches =
+                    logging.warningCalls.map { it.second }.filter {
+                        it.startsWith("cloud_steer_fold_copy_count_mismatch")
+                    }
+                assertEquals(
+                    listOf("cloud_steer_fold_copy_count_mismatch steerId=s1 copies=2 expected=1"),
+                    mismatches,
+                )
+                assertCloudSteerOutcome(
+                    outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
+                    expectedErrorType = OperationErrorType.CLOUD_STEER_FOLD_COPY_COUNT_MISMATCH,
+                )
+            }
         }
 
     // ENC-1259 / ENC-1282: retracting host-side while the engine no longer queues the
@@ -645,102 +642,102 @@ class CloudSteerActionTest {
     @Test
     fun `clear miss on retract logs the clear miss`() =
         runTest {
-            val logging = CapturingLogging()
-            val telemetry = FakeTelemetry()
-            val loop =
-                RustAgentActionLoop(
-                    loggingPort = logging,
-                    toolStreamGatePort = FakeToolStreamGatePort(),
-                    telemetry = telemetry,
-                )
-            val seen = mutableListOf<List<String>>()
-            var folded = 0
-            every {
-                engine.submitSteer(session = session, steerId = "s1", verbatim = verbatim)
-            } returns FfiSteerSubmit.ACCEPTED
-            every { engine.clearSteer(session = session, steerId = "s1") } returns false
-            every { engine.nextAction(session) } returnsMany
-                listOf(
-                    FfiAgentAction.ExecuteTools(
-                        listOf(
-                            FfiToolCallRecord(
-                                callId = "c1",
-                                name = "web_search",
-                                argumentsJson = "{}",
-                                repairMetadata = null,
+            withRecordingDebugLog { logging ->
+                val telemetry = FakeTelemetry()
+                val loop =
+                    RustAgentActionLoop(
+                        toolStreamGatePort = FakeToolStreamGatePort(),
+                        telemetry = telemetry,
+                    )
+                val seen = mutableListOf<List<String>>()
+                var folded = 0
+                every {
+                    engine.submitSteer(session = session, steerId = "s1", verbatim = verbatim)
+                } returns FfiSteerSubmit.ACCEPTED
+                every { engine.clearSteer(session = session, steerId = "s1") } returns false
+                every { engine.nextAction(session) } returnsMany
+                    listOf(
+                        FfiAgentAction.ExecuteTools(
+                            listOf(
+                                FfiToolCallRecord(
+                                    callId = "c1",
+                                    name = "web_search",
+                                    argumentsJson = "{}",
+                                    repairMetadata = null,
+                                ),
                             ),
                         ),
-                    ),
-                    FfiAgentAction.CallModel(request(listOf(message("u1", "hello")))),
-                    FfiAgentAction.Finished,
-                )
-            val host =
-                host(
-                    onTurn = { messages -> seen += messages.map { it.content } },
-                    onTools = {
-                        listOf(
-                            AgentToolResult(
-                                callId = "c1",
-                                resultJson = """{"ok":true}""",
-                                softFailure = false,
-                                truncated = false,
-                            ),
-                        )
-                    },
-                    onFolded = { folded += 1 },
-                    retractDuringToolBatch = true,
-                )
+                        FfiAgentAction.CallModel(request(listOf(message("u1", "hello")))),
+                        FfiAgentAction.Finished,
+                    )
+                val host =
+                    host(
+                        onTurn = { messages -> seen += messages.map { it.content } },
+                        onTools = {
+                            listOf(
+                                AgentToolResult(
+                                    callId = "c1",
+                                    resultJson = """{"ok":true}""",
+                                    softFailure = false,
+                                    truncated = false,
+                                ),
+                            )
+                        },
+                        onFolded = { folded += 1 },
+                        retractDuringToolBatch = true,
+                    )
 
-            channelFlow {
-                with(loop) { runActionLoop(engine = engine, session = session, host = host, config = config()) }
-            }.toList()
+                channelFlow {
+                    with(loop) { runActionLoop(engine = engine, session = session, host = host, config = config()) }
+                }.toList()
 
-            assertEquals(0, folded)
-            assertEquals(listOf("hello"), seen.single())
-            assertTrue(
-                logging.warningCalls.any { it.second == "cloud_steer_clear_missed steerId=s1" },
-            )
-            val clearOutcome =
-                telemetry.emittedEvents
-                    .filterIsInstance<OperationOutcome>()
-                    .single { it.errorType == OperationErrorType.CLOUD_STEER_CLEAR_MISSED }
-            assertCloudSteerOutcome(
-                outcome = clearOutcome,
-                expectedErrorType = OperationErrorType.CLOUD_STEER_CLEAR_MISSED,
-            )
+                assertEquals(0, folded)
+                assertEquals(listOf("hello"), seen.single())
+                assertTrue(
+                    logging.warningCalls.any { it.second == "cloud_steer_clear_missed steerId=s1" },
+                )
+                val clearOutcome =
+                    telemetry.emittedEvents
+                        .filterIsInstance<OperationOutcome>()
+                        .single { it.errorType == OperationErrorType.CLOUD_STEER_CLEAR_MISSED }
+                assertCloudSteerOutcome(
+                    outcome = clearOutcome,
+                    expectedErrorType = OperationErrorType.CLOUD_STEER_CLEAR_MISSED,
+                )
+            }
         }
 
     @Test
     fun `telemetry emit failure on rejected submit degrades cleanly and logs warning`() =
         runTest {
-            val logging = CapturingLogging()
-            val telemetry = FakeTelemetry().apply { emitFailure = RuntimeException("outbox full") }
-            val loop =
-                RustAgentActionLoop(
-                    loggingPort = logging,
-                    toolStreamGatePort = FakeToolStreamGatePort(),
-                    telemetry = telemetry,
-                )
-            every {
-                engine.submitSteer(session = session, steerId = "s1", verbatim = verbatim)
-            } returns FfiSteerSubmit.REJECTED_NOT_ACCEPTING
-            every { engine.nextAction(session) } returnsMany
-                listOf(
-                    FfiAgentAction.CallModel(request(listOf(message("u1", "hello")))),
-                    FfiAgentAction.Finished,
-                )
+            withRecordingDebugLog { logging ->
+                val telemetry = FakeTelemetry().apply { emitFailure = RuntimeException("outbox full") }
+                val loop =
+                    RustAgentActionLoop(
+                        toolStreamGatePort = FakeToolStreamGatePort(),
+                        telemetry = telemetry,
+                    )
+                every {
+                    engine.submitSteer(session = session, steerId = "s1", verbatim = verbatim)
+                } returns FfiSteerSubmit.REJECTED_NOT_ACCEPTING
+                every { engine.nextAction(session) } returnsMany
+                    listOf(
+                        FfiAgentAction.CallModel(request(listOf(message("u1", "hello")))),
+                        FfiAgentAction.Finished,
+                    )
 
-            val events =
-                channelFlow {
-                    with(loop) { runActionLoop(engine = engine, session = session, host = host(), config = config()) }
-                }.toList()
+                val events =
+                    channelFlow {
+                        with(loop) { runActionLoop(engine = engine, session = session, host = host(), config = config()) }
+                    }.toList()
 
-            assertEquals(AgentLoopEvent.Finished, events.last())
-            assertTrue(
-                logging.warningCalls.any {
-                    it.second.contains("Failed to emit cloud steer outcome (cloud_steer_submit_rejected_not_accepting): RuntimeException")
-                },
-            )
+                assertEquals(AgentLoopEvent.Finished, events.last())
+                assertTrue(
+                    logging.warningCalls.any {
+                        it.second.contains("Failed to emit cloud steer outcome (cloud_steer_submit_rejected_not_accepting): RuntimeException")
+                    },
+                )
+            }
         }
 
     private fun assertCloudSteerOutcome(
@@ -860,55 +857,4 @@ class CloudSteerActionTest {
                     systemPrompt = "system",
                 ),
         )
-
-
-    private class CapturingLogging : LoggingPort {
-        val warningCalls = mutableListOf<Pair<String, String>>()
-
-        override fun debug(
-            tag: String,
-            message: String,
-        ) = Unit
-
-        override fun info(
-            tag: String,
-            message: String,
-        ) = Unit
-
-        override fun warning(
-            tag: String,
-            message: String,
-        ) {
-            warningCalls += tag to message
-        }
-
-        override fun error(
-            tag: String,
-            message: String,
-            throwable: Throwable?,
-        ) = Unit
-    }
-
-    private object NoOpLogging : LoggingPort {
-        override fun debug(
-            tag: String,
-            message: String,
-        ) = Unit
-
-        override fun info(
-            tag: String,
-            message: String,
-        ) = Unit
-
-        override fun warning(
-            tag: String,
-            message: String,
-        ) = Unit
-
-        override fun error(
-            tag: String,
-            message: String,
-            throwable: Throwable?,
-        ) = Unit
-    }
 }

@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.core.agent
 
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.inference.AgentFinishReason
 import com.browntowndev.enclave.domain.model.inference.AgentLoopToolCallFormat
 import com.browntowndev.enclave.domain.model.inference.AgentModelTurnResult
@@ -8,19 +7,19 @@ import com.browntowndev.enclave.domain.model.inference.AgentRawToolCall
 import com.browntowndev.enclave.domain.model.inference.AgentSummaryResult
 import com.browntowndev.enclave.domain.model.inference.AgentToolResult
 
-internal fun AgentModelTurnResult.toFfi(loggingPort: LoggingPort? = null): FfiModelResponse =
+internal fun AgentModelTurnResult.toFfi(): FfiModelResponse =
     FfiModelResponse(
-        assistantText = FfiPayloadGuard.capAssistantText(assistantText, loggingPort),
-        toolCalls = toolCalls.map { it.toFfi(loggingPort) },
+        assistantText = FfiPayloadGuard.capAssistantText(assistantText),
+        toolCalls = toolCalls.map { it.toFfi() },
         finishReason = finishReason.toFfi(),
         providerReasoningContent = providerReasoningContent,
     )
 
-internal fun AgentRawToolCall.toFfi(loggingPort: LoggingPort? = null): FfiRawToolCall =
+internal fun AgentRawToolCall.toFfi(): FfiRawToolCall =
     FfiRawToolCall(
         id = id,
         name = name,
-        argumentsJson = FfiPayloadGuard.capToolArgs(argumentsJson, name, loggingPort),
+        argumentsJson = FfiPayloadGuard.capToolArgs(argumentsJson, name),
     )
 
 internal fun AgentFinishReason.toFfi(): FfiFinishReason =

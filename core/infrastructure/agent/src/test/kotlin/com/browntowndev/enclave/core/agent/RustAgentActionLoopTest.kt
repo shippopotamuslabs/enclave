@@ -5,7 +5,6 @@ package com.browntowndev.enclave.core.agent
 
 import com.browntowndev.enclave.application.port.inference.AgentLoopEvent
 import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 import com.browntowndev.enclave.domain.model.error.AgentFailureException
@@ -44,7 +43,6 @@ class RustAgentActionLoopTest {
     private val session = mockk<FfiSession>(relaxed = true)
     private val actionLoop =
         RustAgentActionLoop(
-            loggingPort = NoOpLogging,
             toolStreamGatePort = FakeToolStreamGatePort(),
             telemetry = FakeTelemetry(),
         )
@@ -387,27 +385,4 @@ class RustAgentActionLoopTest {
                     systemPrompt = "system",
                 ),
         )
-
-    private object NoOpLogging : LoggingPort {
-        override fun debug(
-            tag: String,
-            message: String,
-        ) {}
-
-        override fun info(
-            tag: String,
-            message: String,
-        ) {}
-
-        override fun warning(
-            tag: String,
-            message: String,
-        ) {}
-
-        override fun error(
-            tag: String,
-            message: String,
-            throwable: Throwable?,
-        ) {}
-    }
 }

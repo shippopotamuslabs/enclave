@@ -3,7 +3,7 @@ package com.browntowndev.enclave.core.agent
 import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.application.telemetry.emitCloudSteerDiscardSafely
 import com.browntowndev.enclave.application.telemetry.emitCloudSteerSuccessSafely
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.chat.SteeringEnvelope
 import com.browntowndev.enclave.domain.model.inference.AgentLoopHostCallbacks
 import com.browntowndev.enclave.domain.model.inference.CloudSteerSubmit
@@ -17,7 +17,6 @@ private const val TAG = "RustAgentEngineAdapter"
  * (ENC-1282).
  */
 internal class CloudSteerLoopState(
-    private val loggingPort: LoggingPort,
     private val telemetry: Telemetry,
 ) {
     private var submittedSteer: CloudSteerSubmit? = null
@@ -36,7 +35,6 @@ internal class CloudSteerLoopState(
                 session = session,
                 host = host,
                 previouslySubmitted = submittedSteer,
-                loggingPort = loggingPort,
                 telemetry = telemetry,
                 emittedDiscards = emittedDiscards,
             )
@@ -54,7 +52,6 @@ internal class CloudSteerLoopState(
                 host = host,
                 action = action,
                 pending = acceptedForFold,
-                loggingPort = loggingPort,
                 telemetry = telemetry,
                 emittedDiscards = emittedDiscards,
             )
@@ -77,14 +74,13 @@ internal data class CloudSteerFeedResult(
     val acceptedForFold: CloudSteerSubmit?,
 )
 
-// ENC-1282 (LongParameterList, 7 params): cohesive action-loop collaborators for cloud steer feeding.
+// ENC-1282 (LongParameterList, 6 params): cohesive action-loop collaborators for cloud steer feeding.
 @Suppress("LongParameterList")
 internal suspend fun feedPendingCloudSteer(
     engine: FfiAgentEngine,
     session: FfiSession,
     host: AgentLoopHostCallbacks,
     previouslySubmitted: CloudSteerSubmit?,
-    loggingPort: LoggingPort,
     telemetry: Telemetry,
     emittedDiscards: MutableSet<Pair<String, OperationErrorType>>,
 ): CloudSteerFeedResult {
@@ -100,11 +96,11 @@ internal suspend fun feedPendingCloudSteer(
     if (previouslySubmitted != null && pending?.id != previouslySubmitted.id) {
         val cleared = engine.clearSteer(session = session, steerId = previouslySubmitted.id)
         if (cleared) {
-            emitCloudSteerSuccess(telemetry = telemetry, loggingPort = loggingPort)
+            emitCloudSteerSuccess(telemetry = telemetry)
         } else {
             // ENC-1259 / ENC-1282: the engine no longer queued that id (already folded,
             // consumed, or cleared), so the retract raced the engine slot.
-            loggingPort.warning(
+            DebugLog.w(
                 TAG,
                 "cloud_steer_clear_missed steerId=${previouslySubmitted.id}",
             )
@@ -113,7 +109,6 @@ internal suspend fun feedPendingCloudSteer(
                 errorType = OperationErrorType.CLOUD_STEER_CLEAR_MISSED,
                 steerId = previouslySubmitted.id,
                 emittedDiscards = emittedDiscards,
-                loggingPort = loggingPort,
             )
         }
         trackedForClear = null
@@ -126,7 +121,7 @@ internal suspend fun feedPendingCloudSteer(
     if (rejectionErrorType != null) {
         // ENC-1259 / ENC-1282: surface the engine rejection once per (steerId, reason).
         // Only the steer id and result enum are safe here; steer text never enters logs/telemetry.
-        loggingPort.warning(
+        DebugLog.w(
             TAG,
             "cloud_steer_submit_rejected steerId=${pending.id} result=$result",
         )
@@ -135,7 +130,6 @@ internal suspend fun feedPendingCloudSteer(
             errorType = rejectionErrorType,
             steerId = pending.id,
             emittedDiscards = emittedDiscards,
-            loggingPort = loggingPort,
         )
         val nextClearTarget =
             if (result == FfiSteerSubmit.REJECTED_ALREADY_PENDING) {
@@ -148,13 +142,10 @@ internal suspend fun feedPendingCloudSteer(
     return CloudSteerFeedResult(submittedForClear = pending, acceptedForFold = pending)
 }
 
-// ENC-1282 (LongParameterList, 6 params): cohesive action-loop collaborators for folded steer consumption.
-@Suppress("LongParameterList")
 internal suspend fun consumeFoldedCloudSteer(
     host: AgentLoopHostCallbacks,
     action: FfiAgentAction,
     pending: CloudSteerSubmit?,
-    loggingPort: LoggingPort,
     telemetry: Telemetry,
     emittedDiscards: MutableSet<Pair<String, OperationErrorType>>,
 ): Boolean {
@@ -169,14 +160,14 @@ internal suspend fun consumeFoldedCloudSteer(
         }
     if (copies == 1) {
         host.onCloudSteerFolded(submitted.id)
-        emitCloudSteerSuccess(telemetry = telemetry, loggingPort = loggingPort)
+        emitCloudSteerSuccess(telemetry = telemetry)
         return true
     }
     // ENC-1259 / ENC-1282: copies=0 means the built request never folded the steer (or
     // its content/id mismatched); copies>1 means it folded more than once.
     // Either way the steer stays pending. Only the count is logged, never
     // message content.
-    loggingPort.warning(
+    DebugLog.w(
         TAG,
         "cloud_steer_fold_copy_count_mismatch steerId=${submitted.id} copies=$copies expected=1",
     )
@@ -185,7 +176,6 @@ internal suspend fun consumeFoldedCloudSteer(
         errorType = OperationErrorType.CLOUD_STEER_FOLD_COPY_COUNT_MISMATCH,
         steerId = submitted.id,
         emittedDiscards = emittedDiscards,
-        loggingPort = loggingPort,
     )
     return false
 }
@@ -204,14 +194,13 @@ private suspend fun emitCloudSteerDiscardOnce(
     errorType: OperationErrorType,
     steerId: String,
     emittedDiscards: MutableSet<Pair<String, OperationErrorType>>,
-    loggingPort: LoggingPort,
 ) {
     if (!emittedDiscards.add(steerId to errorType)) return
     telemetry.emitCloudSteerDiscardSafely(
         errorType = errorType,
         timestampMs = System.currentTimeMillis(),
         onFailure = { emitFailure ->
-            loggingPort.warning(
+            DebugLog.w(
                 TAG,
                 "Failed to emit cloud steer outcome (${errorType.code}): ${emitFailure::class.simpleName}",
             )
@@ -219,14 +208,11 @@ private suspend fun emitCloudSteerDiscardOnce(
     )
 }
 
-private suspend fun emitCloudSteerSuccess(
-    telemetry: Telemetry,
-    loggingPort: LoggingPort,
-) {
+private suspend fun emitCloudSteerSuccess(telemetry: Telemetry) {
     telemetry.emitCloudSteerSuccessSafely(
         timestampMs = System.currentTimeMillis(),
         onFailure = { emitFailure ->
-            loggingPort.warning(
+            DebugLog.w(
                 TAG,
                 "Failed to emit cloud steer success outcome: ${emitFailure::class.simpleName}",
             )
