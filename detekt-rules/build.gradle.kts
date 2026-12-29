@@ -78,6 +78,14 @@ tasks.register<Test>("architectureTest") {
                 // this shipped module's main sources.
                 "local-image-gen-android/src/main/**/*.kt",
                 "local-image-gen-android/src/main/**/*.java",
+                // ENC-1283: TelemetryConsolidationKonsistTest extended module walk
+                // (never walks vendored src/main/cpp).
+                "llama-android/src/main/kotlin/**/*.kt",
+                "llama-android/src/main/java/**/*.kt",
+                "desktop/**/*.kt",
+                "macrobenchmark/src/main/**/*.kt",
+                "core/domain/build.gradle.kts",
+                "core/infrastructure/data/build.gradle.kts",
             )
         },
     )
