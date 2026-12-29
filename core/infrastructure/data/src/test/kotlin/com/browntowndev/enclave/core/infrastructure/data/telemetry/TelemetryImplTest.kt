@@ -179,6 +179,23 @@ class TelemetryImplTest {
         }
 
     @Test
+    fun `emit redacts secrets in operationName before storage`() =
+        runTest {
+            val dao = FakeTelemetryEventDao()
+            val subject = telemetry(dao = dao)
+            val outcome =
+                sampleOperationOutcome().copy(
+                    operationName = OperationName("token=glc_eyJvIjoiMTIzNDU2In0= user@example.com"),
+                )
+
+            subject.emit(outcome)
+
+            val persisted = dao.insertedEvents.single()
+            assertFalse(persisted.payloadJson.contains("glc_eyJvIjoiMTIzNDU2In0="))
+            assertFalse(persisted.payloadJson.contains("user@example.com"))
+        }
+
+    @Test
     fun `correlation failure still persists unstamped OperationOutcome`() =
         runTest {
             val dao = FakeTelemetryEventDao()

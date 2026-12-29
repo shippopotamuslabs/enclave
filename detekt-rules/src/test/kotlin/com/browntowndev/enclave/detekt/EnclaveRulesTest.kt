@@ -1227,7 +1227,7 @@ class EnclaveRulesTest {
     }
 
     @Test
-    fun telemetrySdk_allowsCrashlyticsImportInDataTelemetryRouter() {
+    fun telemetrySdk_flagsCrashlyticsImportInDataModule() {
         val findings =
             telemetrySdkFindings(
                 "core/infrastructure/data/src/main/kotlin/com/browntowndev/enclave/core/infrastructure/data/telemetry/TelemetryRouter.kt",
@@ -1236,7 +1236,7 @@ class EnclaveRulesTest {
                 fun f() { FirebaseCrashlytics.getInstance() }
                 """.trimIndent(),
             )
-        assertEquals(0, findings)
+        assertEquals(1, findings)
     }
 
     @Test
@@ -1273,10 +1273,10 @@ class EnclaveRulesTest {
     }
 
     @Test
-    fun telemetrySdk_flagsOtelImportInRouterFile() {
+    fun telemetrySdk_flagsOtelImportInCrashBoundaryFile() {
         val findings =
             telemetrySdkFindings(
-                "core/infrastructure/data/src/main/kotlin/com/browntowndev/enclave/core/infrastructure/data/telemetry/TelemetryRouter.kt",
+                "app/src/main/kotlin/com/browntowndev/enclave/app/telemetry/CrashBoundaryImpl.kt",
                 """
                 import io.opentelemetry.api.GlobalOpenTelemetry
                 fun f() { GlobalOpenTelemetry.get() }

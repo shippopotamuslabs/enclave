@@ -110,10 +110,9 @@ callers' outcome emission owns it, never the router.
 
 ## Telemetry router (ENC-281, transitioning in ENC-1286–1289)
 
-`CrashBoundaryImpl` (`:app` `app/telemetry/`) is the active Crashlytics SDK
-touchpoint for unexpected failures and consent toggling (with legacy
-`TelemetryRouter` in `:core:infrastructure:data` retained unreferenced pending
-removal in ENC-1289), and `OtelTelemetryEmitter` (`data/remote/telemetry/`) is
+`CrashBoundaryImpl` (`:app` `app/telemetry/`) is the sole Crashlytics SDK
+touchpoint for unexpected failures and consent toggling, and
+`OtelTelemetryEmitter` (`data/remote/telemetry/`) is
 the only OpenTelemetry emission touchpoint; `OtelSdkInitializer` (`:app`) is
 bootstrap-only (SDK init, no emission). Scrubbing, the consent gate and
 correlation are applied inside those SDK boundaries and nowhere else. Detekt

@@ -1,15 +1,9 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
-import com.browntowndev.enclave.core.infrastructure.data.FakeTelemetryEventDao
 import com.browntowndev.enclave.core.infrastructure.data.local.TelemetryEventEntity
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.TelemetryDecodeResult
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.decode
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.toEntity
-import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetryImpl
-import com.browntowndev.enclave.core.testing.FakeAutomaticErrorTrackingGate
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeTelemetryCorrelationProvider
 import com.browntowndev.enclave.domain.model.telemetry.CorrelationId
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
@@ -124,77 +118,4 @@ class OperationOutcomePersistenceTest {
         assertEquals(OperationErrorType.UNKNOWN, domain.errorType)
         assertEquals(FailureClassification.EXCEPTIONAL, domain.effectiveFailureClass)
     }
-
-    @Test
-    fun `repository buffers operation outcome when tracking enabled`() =
-        runTest {
-            val dao = FakeTelemetryEventDao()
-            val repository =
-                TelemetryEventRepositoryImpl(
-                    TelemetryImpl(
-                        dao,
-                        FakeLoggingPort(),
-                        FakeAutomaticErrorTrackingGate(enabled = true),
-                        FakeTelemetryCorrelationProvider(),
-                    ),
-                )
-
-            EmitOperationOutcomeUseCase(repository)(expectedFailureOutcome())
-
-            assertEquals(1, dao.insertedEvents.size)
-            val entity = dao.insertedEvents.single()
-            assertEquals("OPERATION_OUTCOME", entity.eventType)
-            assertEquals("WARNING", entity.severity)
-            val stamped =
-                expectedFailureOutcome().copy(
-                    sessionId = TelemetrySessionId("test-session-id"),
-                    installIdHash = TelemetryInstallIdHash("test-install-hash"),
-                    appVersion = TelemetryAppVersion("test-version"),
-                )
-            assertEquals(stamped, (entity.decode() as TelemetryDecodeResult.Decoded).event)
-        }
-
-    @Test
-    fun `repository drops operation outcome at persist when tracking opted out`() =
-        runTest {
-            val dao = FakeTelemetryEventDao()
-            val repository =
-                TelemetryEventRepositoryImpl(
-                    TelemetryImpl(
-                        dao,
-                        FakeLoggingPort(),
-                        FakeAutomaticErrorTrackingGate(enabled = false),
-                        FakeTelemetryCorrelationProvider(),
-                    ),
-                )
-
-            EmitOperationOutcomeUseCase(repository)(expectedFailureOutcome())
-
-            assertTrue(dao.insertedEvents.isEmpty())
-        }
-
-    @Test
-    fun `repository redacts secrets in operationName and correlationId before storage`() =
-        runTest {
-            val dao = FakeTelemetryEventDao()
-            val repository =
-                TelemetryEventRepositoryImpl(
-                    TelemetryImpl(
-                        dao,
-                        FakeLoggingPort(),
-                        FakeAutomaticErrorTrackingGate(enabled = true),
-                        FakeTelemetryCorrelationProvider(),
-                    ),
-                )
-            val outcome =
-                expectedFailureOutcome().copy(
-                    operationName = OperationName("token=glc_eyJvIjoiMTIzNDU2In0= user@example.com"),
-                )
-
-            EmitOperationOutcomeUseCase(repository)(outcome)
-
-            val persisted = dao.insertedEvents.single()
-            assertFalse(persisted.payloadJson.contains("glc_eyJvIjoiMTIzNDU2In0="))
-            assertFalse(persisted.payloadJson.contains("user@example.com"))
-        }
 }
