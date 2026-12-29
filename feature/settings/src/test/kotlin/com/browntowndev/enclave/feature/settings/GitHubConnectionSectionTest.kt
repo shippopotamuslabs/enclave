@@ -103,19 +103,20 @@ class GitHubConnectionSectionTest {
 
     @Test
     fun repoPicker_emptyShowsManageLink() {
-        var installations = 0
+        var connects = 0
         composeExtension.setContent {
             EnclaveTheme {
                 GitHubRepoPicker(
                     state = GitHubSectionUiState.Connected("octocat", emptyList()),
                     selectedRepository = "",
-                    actions = GitHubRepoPickerActions(onOpenInstallations = { installations++ }),
+                    // ENC-1338: the manage action runs the connect flow.
+                    actions = GitHubRepoPickerActions(onConnect = { connects++ }),
                 )
             }
         }
         composeExtension.onNodeWithText("No repositories found. Add one on GitHub, then try again.").assertExists()
         composeExtension.onNodeWithText("Manage app on GitHub").performClick()
-        assertEquals(1, installations)
+        assertEquals(1, connects)
     }
 
     @Test

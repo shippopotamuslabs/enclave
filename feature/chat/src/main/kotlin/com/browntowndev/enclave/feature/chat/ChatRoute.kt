@@ -301,12 +301,6 @@ private fun chatCacSessionActions(
                             .viewModel::onCacRepoBrowserOpenFailed)
                     }
                 },
-                onOpenInstallations = {
-                    chatCacSessionActionsArgs.viewModel.onCacRepoConnectClick { url ->
-                        openGitHubUrl(chatCacSessionActionsArgs.context, url, chatCacSessionActionsArgs
-                            .viewModel::onCacRepoBrowserOpenFailed)
-                    }
-                },
             ),
         onChooserStartClick = chatCacSessionActionsArgs.viewModel::onCacStartSessionClick,
         onChooserDismiss = chatCacSessionActionsArgs.viewModel::onCacChooserDismiss,

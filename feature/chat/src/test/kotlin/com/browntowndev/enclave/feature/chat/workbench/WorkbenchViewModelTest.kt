@@ -674,6 +674,51 @@ class WorkbenchViewModelTest {
             assertTrue(request.devMessage?.contains("IllegalStateException") == true)
         }
 
+    // ENC-1338: Empty (connected, zero repositories) surfaces the
+    // connect failure as Failed; it must not read as Disconnected.
+    @Test
+    fun `onBrowserOpenFailed from empty picker surfaces Failed`() =
+        runTest {
+            gitHubPort.seededState = GitHubConnectionResult.Success(GitHubConnectionState.Connected("octocat", emptyList()))
+            viewModel.loadRepositories()
+            subscribeUiState()
+            advanceUntilIdle()
+            assertEquals(
+                GitHubRepoPickerUiState.Empty,
+                (viewModel.uiState.value.step as WorkbenchStepUi.Setup).repoPicker,
+            )
+
+            viewModel.onBrowserOpenFailed(IllegalStateException("no browser"))
+            runCurrent()
+
+            assertEquals(
+                GitHubRepoPickerUiState.Failed(GITHUB_CONNECT_FAILED_COPY),
+                (viewModel.uiState.value.step as WorkbenchStepUi.Setup).repoPicker,
+            )
+        }
+
+    // ENC-1338: a connect-URL fetch failure from Empty routes through
+    // onBrowserOpenFailed instead of dropping the tap silently.
+    @Test
+    fun `onConnectGitHub fetch failure from empty picker surfaces Failed and opens nothing`() =
+        runTest {
+            gitHubPort.seededState = GitHubConnectionResult.Success(GitHubConnectionState.Connected("octocat", emptyList()))
+            gitHubPort.seededConnectUrl = GitHubConnectionResult.Success("")
+            viewModel.loadRepositories()
+            subscribeUiState()
+            advanceUntilIdle()
+
+            val opened = mutableListOf<String>()
+            viewModel.onConnectGitHub { opened.add(it) }
+            advanceUntilIdle()
+
+            assertTrue(opened.isEmpty())
+            assertEquals(
+                GitHubRepoPickerUiState.Failed(GITHUB_CONNECT_FAILED_COPY),
+                (viewModel.uiState.value.step as WorkbenchStepUi.Setup).repoPicker,
+            )
+        }
+
     @Test
     fun `onBrowserOpenFailed does not clobber Ready picker state`() =
         runTest {

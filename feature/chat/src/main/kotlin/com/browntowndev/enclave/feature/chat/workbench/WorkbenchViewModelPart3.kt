@@ -42,10 +42,16 @@ fun WorkbenchViewModel.onBrowserOpenFailed(error: Exception) {
     )
     mutableUiStateFlow().update { state ->
         val setup = state.step as? WorkbenchStepUi.Setup ?: return@update state
-        if (setup.repoPicker !is GitHubRepoPickerUiState.Disconnected) return@update state
-        state.copy(
-            step = setup.copy(repoPicker = GitHubRepoPickerUiState.Disconnected(GITHUB_CONNECT_FAILED_COPY)),
-        )
+        // ENC-1338: Empty (connected, zero repositories) surfaces the
+        // failure as Failed; it must not read as Disconnected, and
+        // Ready/Hidden/Loading stay untouched.
+        val next =
+            when (setup.repoPicker) {
+                is GitHubRepoPickerUiState.Disconnected -> GitHubRepoPickerUiState.Disconnected(GITHUB_CONNECT_FAILED_COPY)
+                GitHubRepoPickerUiState.Empty -> GitHubRepoPickerUiState.Failed(GITHUB_CONNECT_FAILED_COPY)
+                else -> return@update state
+            }
+        state.copy(step = setup.copy(repoPicker = next))
     }
 }
 

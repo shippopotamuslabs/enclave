@@ -842,6 +842,27 @@ class CacSessionCoordinatorTest {
             assertEquals(GITHUB_CONNECT_FAILED_COPY, (picker as GitHubRepoPickerUiState.Disconnected).message)
         }
 
+    // ENC-1338: a failed connect tap from Empty (connected, zero
+    // repositories) surfaces Failed, never a false Disconnected.
+    @Test
+    fun `browser open failure from empty picker surfaces Failed not Disconnected`() =
+        runTest {
+            sessionPort.environments = listOf(env("stratum"))
+            gitHubPort.seededState = GitHubConnectionResult.Success(GitHubConnectionState.Connected("octocat", emptyList()))
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            coordinator.openChooser(backgroundScope)
+            runCurrent()
+            assertEquals(GitHubRepoPickerUiState.Empty, coordinator.uiState.value.chooser?.repoPicker)
+
+            coordinator.onBrowserOpenFailed(IllegalStateException("no browser"))
+
+            assertEquals(
+                GitHubRepoPickerUiState.Failed(GITHUB_CONNECT_FAILED_COPY),
+                coordinator.uiState.value.chooser?.repoPicker,
+            )
+        }
+
     @Test
     fun `rapid double tap on repo connect click launches only one browser request`() =
         runTest {

@@ -220,11 +220,6 @@ private fun workbenchRepoPickerActions(
                 openGitHubUrl(context = context, url = url, onFail = viewModel::onBrowserOpenFailed)
             }
         },
-        onOpenInstallations = {
-            viewModel.onConnectGitHub { url ->
-                openGitHubUrl(context = context, url = url, onFail = viewModel::onBrowserOpenFailed)
-            }
-        },
     )
 
 @Composable
