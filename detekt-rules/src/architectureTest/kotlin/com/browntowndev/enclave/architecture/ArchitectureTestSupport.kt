@@ -26,10 +26,8 @@ internal object ArchitectureTestSupport {
     )
 
     /**
-     * Application-class module directories (ENC-1173):
-     * `:core:application` plus `:core:telemetry-gate`, which holds
-     * application-class code (packages unchanged). Points at the
-     * single-source list in `EnclavePathFilters.APPLICATION_CLASS_MODULE_DIRS`;
+     * Application-class module directories (`:core:application`). Points at
+     * the single-source list in `EnclavePathFilters.APPLICATION_CLASS_MODULE_DIRS`;
      * gates that scope to application-class sources load it through
      * [loadModuleScopes].
      */
@@ -38,7 +36,7 @@ internal object ArchitectureTestSupport {
     /**
      * Gradle-style label for [APPLICATION_CLASS_MODULES], derived from
      * that list so assertion messages name the modules from the single
-     * source: `:core:application plus :core:telemetry-gate` today.
+     * source: `:core:application` today.
      */
     val APPLICATION_CLASS_MODULE_LABEL: String =
         APPLICATION_CLASS_MODULES.joinToString(separator = " plus ") { moduleDir ->
