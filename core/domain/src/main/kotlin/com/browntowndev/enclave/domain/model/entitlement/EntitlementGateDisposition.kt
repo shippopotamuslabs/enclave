@@ -37,14 +37,16 @@ fun entitlementGateDisposition(
     if (entitlement == EntitlementState.Checking) return EntitlementGateDisposition.Loading
     if (!onboardingCompleted) return EntitlementGateDisposition.Bypass
     if (presence == AccountPresence.NoAccount) return EntitlementGateDisposition.Bypass
+    // Sean's rule (Dec 30 clarification, ENC-1342): the paywall (NotEntitled)
+    // and error (Error) screens still gate entry. Only CAC availability must
+    // never block an entitled user, so Entitled admits here regardless of CAC.
+    // The gate inputs carry no CAC-reachability signal: Entitled comes from
+    // the checkEntitlement verdict alone, and CAC reachability only picks
+    // the document path at turn preparation.
     return when (entitlement) {
         is EntitlementState.Entitled -> EntitlementGateDisposition.Admit
-        // Terminal states enter the app (ENC-1342): NotEntitled and Error
-        // take the docgen fallback instead of hanging on the startup screen.
-        // CAC surfaces keep their contextual paywall from CacAccess.Paywall.
-        EntitlementState.NotEntitled,
-        EntitlementState.Error,
-        -> EntitlementGateDisposition.Admit
+        EntitlementState.NotEntitled -> EntitlementGateDisposition.Paywall
+        EntitlementState.Error -> EntitlementGateDisposition.Error
         EntitlementState.SignedOut -> EntitlementGateDisposition.Loading
         EntitlementState.Checking -> EntitlementGateDisposition.Loading
     }

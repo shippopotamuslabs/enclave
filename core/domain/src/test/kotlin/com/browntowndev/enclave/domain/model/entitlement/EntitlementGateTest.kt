@@ -30,9 +30,9 @@ class EntitlementGateTest {
     }
 
     @Test
-    fun `signed-in not entitled user enters the app on the docgen path`() {
+    fun `signed-in not entitled user sees the paywall`() {
         assertEquals(
-            EntitlementGateDisposition.Admit,
+            EntitlementGateDisposition.Paywall,
             entitlementGateDisposition(AccountPresence.SignedIn, EntitlementState.NotEntitled, true),
         )
     }
@@ -46,9 +46,9 @@ class EntitlementGateTest {
     }
 
     @Test
-    fun `signed-in failed entitlement check enters the app instead of hanging on startup`() {
+    fun `signed-in failed entitlement check shows error instead of paywall`() {
         assertEquals(
-            EntitlementGateDisposition.Admit,
+            EntitlementGateDisposition.Error,
             entitlementGateDisposition(AccountPresence.SignedIn, EntitlementState.Error, true),
         )
     }
