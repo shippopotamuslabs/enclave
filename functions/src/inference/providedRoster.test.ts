@@ -111,6 +111,30 @@ describe('parseProvidedModelsJson', () => {
         }
     });
 
+    it('carries requiresDataCollection true onto the CatalogModel (ENC-1306)', () => {
+        const flagged = { ...GPT5, requiresDataCollection: true };
+        const parsed = parseProvidedModelsJson(
+            JSON.stringify({ roster: [flagged], defaultEnabledIds: [] }),
+        );
+        expect(parsed?.roster[0].requiresDataCollection).to.equal(true);
+    });
+
+    it('leaves requiresDataCollection absent when the row omits it (ENC-1306)', () => {
+        const parsed = parseProvidedModelsJson(rosterJson());
+        expect(parsed?.roster[0]).to.not.have.property('requiresDataCollection');
+    });
+
+    it('drops a non-boolean requiresDataCollection and keeps the row (ENC-1306)', () => {
+        for (const bad of ['yes', 1, null]) {
+            const row = { ...GPT5, requiresDataCollection: bad };
+            const parsed = parseProvidedModelsJson(
+                JSON.stringify({ roster: [row], defaultEnabledIds: [] }),
+            );
+            expect(parsed, `requiresDataCollection=${String(bad)}`).to.not.equal(undefined);
+            expect(parsed?.roster[0]).to.not.have.property('requiresDataCollection');
+        }
+    });
+
     // Parity cases (ENC-1042): mirror ProvidedRosterJsonParserTest exactly.
 
     it('parity: malformed disabled row makes the whole payload unavailable', () => {

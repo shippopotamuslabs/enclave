@@ -7,6 +7,8 @@ import {
     encodeModelPath,
     isModelAllProvidersDown,
     MergedCatalogBlob,
+    modelRequiresDataCollection,
+    OpenRouterModelEndpoint,
     normalizeOpenRouterEndpoints,
     normalizeOpenRouterLiveModels,
 } from './openRouterCatalogBuilder';
@@ -268,6 +270,103 @@ describe('openRouterCatalogBuilder (ENC-1082)', () => {
         const mixed = [...down, ...normalizeOpenRouterEndpoints(endpointsPayload(0, 'Bedrock', 'bedrock'))!];
         expect(isModelAllProvidersDown({ id: 'x', name: 'x', endpoints: down })).to.equal(true);
         expect(isModelAllProvidersDown({ id: 'x', name: 'x', endpoints: mixed })).to.equal(false);
+    });
+
+    // ENC-1306: synthetic fixtures only — classification reads endpoint
+    // pricing, never model ids or names.
+    const pricedEndpoint = (
+        promptUsdPerMillion: number | undefined,
+        completionUsdPerMillion: number | undefined,
+    ): OpenRouterModelEndpoint => ({
+        name: 'Synthetic | synthetic/model',
+        providerName: 'Synthetic',
+        tag: 'synthetic',
+        pricing: {
+            ...(promptUsdPerMillion !== undefined ? { promptUsdPerMillion } : {}),
+            ...(completionUsdPerMillion !== undefined ? { completionUsdPerMillion } : {}),
+        },
+    });
+
+    it('flags a model when every endpoint is zero-priced (ENC-1306)', () => {
+        expect(modelRequiresDataCollection([pricedEndpoint(0, 0)])).to.equal(true);
+        expect(
+            modelRequiresDataCollection([pricedEndpoint(0, 0), pricedEndpoint(0, 0)]),
+        ).to.equal(true);
+    });
+
+    it('does not flag a model with any deny-capable (priced) endpoint (ENC-1306)', () => {
+        expect(modelRequiresDataCollection([pricedEndpoint(3, 15)])).to.equal(false);
+        expect(
+            modelRequiresDataCollection([pricedEndpoint(0, 0), pricedEndpoint(3, 15)]),
+        ).to.equal(false);
+        expect(modelRequiresDataCollection([pricedEndpoint(0, 15)])).to.equal(false);
+        expect(modelRequiresDataCollection([pricedEndpoint(3, 0)])).to.equal(false);
+    });
+
+    it('does not flag a model with empty or unpriced endpoint data (ENC-1306)', () => {
+        expect(modelRequiresDataCollection([])).to.equal(false);
+        expect(modelRequiresDataCollection([pricedEndpoint(undefined, undefined)])).to.equal(false);
+        expect(modelRequiresDataCollection([pricedEndpoint(0, undefined)])).to.equal(false);
+        expect(modelRequiresDataCollection([pricedEndpoint(undefined, 0)])).to.equal(false);
+    });
+
+    it('derives requiresDataCollection per model during the merged build (ENC-1306)', async () => {
+        const syntheticModels = {
+            data: [
+                {
+                    id: 'synthetic/alpha:free',
+                    name: 'Synthetic Alpha (free)',
+                    context_length: 8000,
+                    architecture: { modality: 'text->text' },
+                    pricing: { prompt: '0', completion: '0' },
+                    top_provider: { max_completion_tokens: 1000 },
+                },
+                {
+                    id: 'synthetic/beta',
+                    name: 'Synthetic Beta',
+                    context_length: 8000,
+                    architecture: { modality: 'text->text' },
+                    pricing: { prompt: '0.000001', completion: '0.000005' },
+                    top_provider: { max_completion_tokens: 1000 },
+                },
+            ],
+        };
+        const zeroEndpoints = {
+            data: {
+                endpoints: [
+                    {
+                        name: 'Synthetic | synthetic/alpha:free',
+                        provider_name: 'Synthetic',
+                        tag: 'synthetic',
+                        status: 0,
+                        pricing: { prompt: '0', completion: '0', discount: 0 },
+                    },
+                ],
+            },
+        };
+        const result = await buildMergedOpenRouterCatalog({
+            nowMs: () => NOW,
+            sleep: async () => undefined,
+            upstreamFetch: (async (url: string | URL | Request) => {
+                const u = String(url);
+                if (u.endsWith('/models')) {
+                    return new Response(JSON.stringify(syntheticModels), { status: 200 });
+                }
+                if (u.includes('alpha')) {
+                    return new Response(JSON.stringify(zeroEndpoints), { status: 200 });
+                }
+                return new Response(JSON.stringify(endpointsPayload(0, 'Synthetic', 'synthetic')), {
+                    status: 200,
+                });
+            }) as typeof fetch,
+        });
+
+        expect(result.kind).to.equal('ok');
+        if (result.kind !== 'ok') return;
+        expect(result.blob.models[0].id).to.equal('synthetic/alpha:free');
+        expect(result.blob.models[0].requiresDataCollection).to.equal(true);
+        expect(result.blob.models[1].id).to.equal('synthetic/beta');
+        expect(result.blob.models[1].requiresDataCollection).to.equal(false);
     });
 
     it('encodes model paths keeping colons literal and rejecting traversal', () => {

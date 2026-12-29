@@ -74,9 +74,14 @@ function positiveIntOrZero(value: number | undefined): number {
 /**
  * Builds the metering `CatalogModel` for a live model (ENC-1044).
  * Returns undefined when prompt or completion pricing is missing or
- * invalid — pricing absence fails closed.
+ * invalid — pricing absence fails closed. The ENC-1306
+ * `requiresDataCollection` flag rides along only when the merged
+ * catalog computed it from endpoint data; list-only discoveries
+ * carry no flag and stay unflagged.
  */
-export function catalogModelFromLiveModel(model: DiscoveredModel): CatalogModel | undefined {
+export function catalogModelFromLiveModel(
+    model: DiscoveredModel & { requiresDataCollection?: boolean },
+): CatalogModel | undefined {
     const prompt = nonNegativeFiniteNumber(model.promptUsdPerMillion);
     const completion = nonNegativeFiniteNumber(model.completionUsdPerMillion);
     if (!model.id || prompt === undefined || completion === undefined) {
@@ -91,6 +96,7 @@ export function catalogModelFromLiveModel(model: DiscoveredModel): CatalogModel 
         upstreamId: model.id,
         displayName: model.name && model.name.length > 0 ? model.name : model.id,
         enabled: true,
+        ...(model.requiresDataCollection === true ? { requiresDataCollection: true } : {}),
         contextLength: positiveIntOrZero(model.contextWindowTokens),
         maxOutputTokens: positiveIntOrZero(model.maxOutputTokens),
         capabilities: {
@@ -121,7 +127,10 @@ export function createProvidedLiveModelResolver(
     catalogService: OpenRouterCatalogReader,
     fallbackFetch: typeof fetch = fetch,
 ): ProvidedLiveModelResolver {
-    const resolveFromList = (models: DiscoveredModel[], modelId: string): CatalogResolution => {
+    const resolveFromList = (
+        models: (DiscoveredModel & { requiresDataCollection?: boolean })[],
+        modelId: string,
+    ): CatalogResolution => {
         const live = models.find((model) => model.id === modelId);
         if (!live) {
             return { kind: 'not_found' };

@@ -19,6 +19,10 @@ export interface CatalogModel {
     upstreamId: string;
     displayName: string;
     enabled: boolean;
+    /** ENC-1306: true when every live endpoint requires data
+     * collection, so Provided routing sends `data_collection: allow`
+     * (and the picker shows the disclosure chip). Absent = false. */
+    requiresDataCollection?: boolean;
     contextLength: number;
     maxOutputTokens: number;
     capabilities: {
@@ -142,11 +146,16 @@ function parseCatalogModel(row: unknown): CatalogModel | undefined {
     // omitted), never poisons the whole roster; the row keeps its
     // prompt/completion rates.
     const cacheReadUsdPerMillion = nonNegativeFiniteNumber(pricing.cacheReadUsdPerMillion);
+    // ENC-1306: like the optional cache-read rate, a non-boolean
+    // `requiresDataCollection` is dropped (read as false) and never
+    // poisons the whole roster.
+    const requiresDataCollection = row.requiresDataCollection === true;
     return {
         modelId,
         upstreamId,
         displayName,
         enabled,
+        ...(requiresDataCollection ? { requiresDataCollection } : {}),
         contextLength,
         maxOutputTokens,
         capabilities: {

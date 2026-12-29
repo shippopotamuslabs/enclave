@@ -386,6 +386,13 @@ describe('providedLiveCatalog (ENC-1072 / ENC-1082)', () => {
         expect(catalogModelFromLiveModel({ id: 'acme/m', name: 'M', promptUsdPerMillion: 3 })).to.equal(undefined);
     });
 
+    it('carries requiresDataCollection from a merged live model (ENC-1306)', () => {
+        const base = { id: 'acme/m', name: 'M', promptUsdPerMillion: 0, completionUsdPerMillion: 0 };
+        expect(catalogModelFromLiveModel({ ...base, requiresDataCollection: true })?.requiresDataCollection).to.equal(true);
+        expect(catalogModelFromLiveModel(base)).to.not.have.property('requiresDataCollection');
+        expect(catalogModelFromLiveModel({ ...base, requiresDataCollection: false })).to.not.have.property('requiresDataCollection');
+    });
+
     it('re-exports normalizeOpenRouterLiveModels', () => {
         expect(normalizeOpenRouterLiveModels({ data: [] })).to.deep.equal([]);
     });

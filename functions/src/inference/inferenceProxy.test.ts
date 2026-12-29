@@ -722,7 +722,9 @@ describe('inferenceProxy (ENC-740)', () => {
                 expect(res.errorBody().error.code).to.equal('provided_upstream_error');
                 const upstreamLog = logged.find((entry) => entry.msg === 'inference proxy: upstream error');
                 expect(upstreamLog).to.not.equal(undefined);
-                expect(upstreamLog?.meta).to.not.have.property('providerRouting');
+                // ENC-1306: routing is always set server-side, so the
+                // log carries the catalog decision even with no caller provider.
+                expect(upstreamLog?.meta.providerRouting).to.deep.equal({ data_collection: 'deny' });
                 const combined = `${String(upstreamLog?.meta.upstreamBody ?? '')} ${res.errorBody().error.message}`;
                 for (const sensitive of [staleKey, freshKey, maskedKey, email]) {
                     expect(combined).to.not.include(sensitive);
@@ -794,7 +796,9 @@ describe('inferenceProxy (ENC-740)', () => {
                 unknown
             >;
             expect(sentBody).to.not.have.property('models');
-            expect(sentBody).to.not.have.property('provider');
+            // ENC-1306: the catalog decision always sets data_collection;
+            // an unflagged model routes deny even with no caller provider.
+            expect(sentBody.provider).to.deep.equal({ data_collection: 'deny' });
             expect(sentBody.model).to.equal(VALID_MODEL);
         });
 
@@ -901,6 +905,60 @@ describe('inferenceProxy (ENC-740)', () => {
                 zdr: true,
                 sort: 'price',
             });
+        });
+
+        // ENC-1306: synthetic fixture — the flag, not the model name,
+        // drives allow routing; a caller-sent deny cannot override it.
+        const FLAGGED_MODEL: CatalogModel = {
+            ...GPT5_MODEL,
+            modelId: 'synthetic/alpha:free',
+            upstreamId: 'synthetic/alpha:free',
+            requiresDataCollection: true,
+            pricing: { promptUsdPerMillion: 0, completionUsdPerMillion: 0 },
+        };
+
+        const okUpstream = () =>
+            jsonResponse(200, {
+                id: 'chatcmpl-1',
+                choices: [{ message: { role: 'assistant', content: 'hello' } }],
+                usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+            });
+
+        it('routes a flagged model with data_collection allow, overriding caller deny (ENC-1306)', async () => {
+            const { deps, fetch } = makeDeps(
+                { providedLiveCatalog: fakeLiveCatalog([FLAGGED_MODEL]) },
+                [okUpstream()],
+            );
+            const res = await run(
+                makeRequest({
+                    body: {
+                        model: FLAGGED_MODEL.modelId,
+                        messages: [{ role: 'user', content: 'hi' }],
+                        provider: { data_collection: 'deny', sort: 'price' },
+                    },
+                }),
+                deps,
+            );
+            expect(res.statusCode).to.equal(200);
+            const sentBody = JSON.parse(fetch.calls[0].init.body ?? '{}') as Record<string, unknown>;
+            expect(sentBody.provider).to.deep.equal({ sort: 'price', data_collection: 'allow' });
+        });
+
+        it('routes an unflagged model with data_collection deny, overriding caller allow (ENC-1306)', async () => {
+            const { deps, fetch } = makeDeps({}, [okUpstream()]);
+            const res = await run(
+                makeRequest({
+                    body: {
+                        model: VALID_MODEL,
+                        messages: [{ role: 'user', content: 'hi' }],
+                        provider: { data_collection: 'allow' },
+                    },
+                }),
+                deps,
+            );
+            expect(res.statusCode).to.equal(200);
+            const sentBody = JSON.parse(fetch.calls[0].init.body ?? '{}') as Record<string, unknown>;
+            expect(sentBody.provider).to.deep.equal({ data_collection: 'deny' });
         });
 
         it('fires onUsage once (completed, no usage) on a non-streaming 200 with invalid JSON', async () => {

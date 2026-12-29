@@ -434,11 +434,14 @@ export async function validateCatalogRequest(
             message: 'Invalid provider routing configuration.',
         };
     }
-    if (providerResult.value !== undefined) {
-        upstreamBody.provider = providerResult.value;
-    } else {
-        delete upstreamBody.provider;
-    }
+    // ENC-1306: `data_collection` is a per-model catalog decision, not
+    // a caller choice. Flagged models (every live endpoint requires
+    // collection) route with `allow`; everything else always routes
+    // with `deny`. A caller-sent value is validated above, then
+    // replaced here so neither direction can be overridden client-side.
+    const providerRouting: Record<string, unknown> = { ...(providerResult.value ?? {}) };
+    providerRouting.data_collection = catalogModel.requiresDataCollection ? 'allow' : 'deny';
+    upstreamBody.provider = providerRouting;
     if (stream) {
         const callerStreamOptions = isRecord(callerBody.stream_options)
             ? callerBody.stream_options
