@@ -10,13 +10,13 @@ import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.workDataOf
 import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
 import com.browntowndev.enclave.application.usecase.sync.DownloadStudioMediaFromCloudUseCase
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.browntowndev.enclave.domain.util.SystemClock
 import com.google.android.gms.tasks.Tasks
@@ -43,7 +43,7 @@ class MediaCloudDownloadWorkerTest {
     private val studioRepository = FakeStudioPort()
     private val storage = mockk<FirebaseStorage>(relaxed = true)
     private val loggingPort = FakeLoggingPort()
-    private val telemetryEventPort = FakeTelemetryEventPort()
+    private val telemetry = FakeTelemetry()
     private val cryptoManager = FakeCryptoManagerPort()
     private val userIdProvider = { "user123" }
 
@@ -101,7 +101,7 @@ class MediaCloudDownloadWorkerTest {
             val result = worker.doWork()
 
             assertEquals(ListenableWorker.Result.success(), result)
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("media.cloud.download", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
             assertArrayEquals(decrypted, studioRepository.mediaBytes[mediaId])
@@ -132,7 +132,7 @@ class MediaCloudDownloadWorkerTest {
             val result = worker.doWork()
 
             assertEquals(ListenableWorker.Result.failure(), result)
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("media.cloud.download", outcome.operationName.value)
             assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
@@ -153,7 +153,7 @@ class MediaCloudDownloadWorkerTest {
             val result = worker.doWork()
 
             assertEquals(ListenableWorker.Result.retry(), result)
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("media.cloud.download", outcome.operationName.value)
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(false, outcome.isTerminal)
@@ -213,7 +213,7 @@ class MediaCloudDownloadWorkerTest {
                 ),
                 loggingPort,
                 userIdProvider,
-                EmitOperationOutcomeUseCase(telemetryEventPort),
+                telemetry,
                 SystemClock(),
             )
     }

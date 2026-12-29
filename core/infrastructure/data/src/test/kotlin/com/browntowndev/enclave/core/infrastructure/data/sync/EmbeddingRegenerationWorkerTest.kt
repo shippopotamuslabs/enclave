@@ -11,7 +11,6 @@ import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import androidx.work.workDataOf
 import com.browntowndev.enclave.application.usecase.inference.RegenerateEmbeddingsUseCase
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.local.InMemoryEnclaveDatabaseExtension
 import com.browntowndev.enclave.core.infrastructure.data.local.InMemoryEnclaveDatabaseTest
@@ -24,7 +23,7 @@ import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMemoriesPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
 import com.browntowndev.enclave.domain.model.chat.Message
@@ -33,8 +32,11 @@ import com.browntowndev.enclave.domain.model.error.EmbeddingModelNotReadyExcepti
 import com.browntowndev.enclave.domain.model.memory.Memory
 import com.browntowndev.enclave.domain.model.memory.MemoryCategory
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.browntowndev.enclave.domain.util.SystemClock
+import java.io.File
+import java.util.concurrent.Executor
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.AfterEach
@@ -45,8 +47,6 @@ import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.robolectric.junit.jupiter.RobolectricExtension
-import java.io.File
-import java.util.concurrent.Executor
 
 @ExtendWith(RobolectricExtension::class, InMemoryEnclaveDatabaseExtension::class)
 @Tag("slow")
@@ -66,7 +66,7 @@ class EmbeddingRegenerationWorkerTest : InMemoryEnclaveDatabaseTest() {
     private val artifactBlockEmbeddingDao = FakeArtifactBlockEmbeddingDao()
     private val embeddingDao = FakeEmbeddingDao()
     private val loggingPort = FakeLoggingPort()
-    private val telemetryEventPort = FakeTelemetryEventPort()
+    private val telemetry = FakeTelemetry()
 
     @BeforeEach
     fun setup() {
@@ -126,7 +126,7 @@ class EmbeddingRegenerationWorkerTest : InMemoryEnclaveDatabaseTest() {
             val result = worker.doWork()
 
             assertEquals(ListenableWorker.Result.success(), result)
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("embedding.regeneration", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
             // The worker consumed the queue: nothing remains pending afterwards.
@@ -168,7 +168,7 @@ class EmbeddingRegenerationWorkerTest : InMemoryEnclaveDatabaseTest() {
             val result = worker.doWork()
 
             assertEquals(ListenableWorker.Result.retry(), result)
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("embedding.regeneration", outcome.operationName.value)
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(false, outcome.isTerminal)
@@ -191,7 +191,7 @@ class EmbeddingRegenerationWorkerTest : InMemoryEnclaveDatabaseTest() {
             }
 
             assertTrue(thrown != null)
-            assertTrue(telemetryEventPort.emittedOperationOutcomes.isEmpty())
+            assertTrue(telemetry.emittedEvents.filterIsInstance<OperationOutcome>().isEmpty())
         }
 
     @Test
@@ -269,7 +269,7 @@ class EmbeddingRegenerationWorkerTest : InMemoryEnclaveDatabaseTest() {
                 ),
                 cryptoManager,
                 loggingPort,
-                EmitOperationOutcomeUseCase(telemetryEventPort),
+                telemetry,
                 SystemClock(),
             )
         } else {
@@ -306,7 +306,7 @@ class EmbeddingRegenerationWorkerTest : InMemoryEnclaveDatabaseTest() {
                 ),
                 cryptoManager,
                 loggingPort,
-                EmitOperationOutcomeUseCase(telemetryEventPort),
+                telemetry,
                 SystemClock(),
             )
     }

@@ -12,7 +12,6 @@ import com.browntowndev.enclave.application.port.download.DownloadSpeedTrackerPo
 import com.browntowndev.enclave.application.port.download.FileDownloaderPort
 import com.browntowndev.enclave.application.port.download.ModelUrlProviderPort
 import com.browntowndev.enclave.application.usecase.download.DownloadModelFilesUseCase
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.infrastructure.data.download.DownloadNotificationManager
 import com.browntowndev.enclave.core.infrastructure.data.download.DownloadProgressTracker
 import com.browntowndev.enclave.core.infrastructure.data.download.DownloadWorkKeys
@@ -20,7 +19,7 @@ import com.browntowndev.enclave.core.infrastructure.data.download.ModelDownloadW
 import com.browntowndev.enclave.core.infrastructure.data.download.remote.DownloadHttpErrors
 import com.browntowndev.enclave.core.infrastructure.data.sync.realWorkerParameters
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.download.DownloadFileSpec
 import com.browntowndev.enclave.domain.model.download.DownloadedModelPath
 import com.browntowndev.enclave.domain.model.download.ModelDownloadDir
@@ -28,6 +27,7 @@ import com.browntowndev.enclave.domain.model.download.ModelFileName
 import com.browntowndev.enclave.domain.model.error.FileDownloadException
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.browntowndev.enclave.domain.util.SystemClock
 import kotlinx.coroutines.CancellationException
@@ -115,7 +115,7 @@ class ModelDownloadWorkerTest {
 
     private lateinit var context: Context
     private lateinit var logger: FakeLoggingPort
-    private lateinit var telemetryEventPort: FakeTelemetryEventPort
+    private lateinit var telemetry: FakeTelemetry
     private lateinit var notificationManager: DownloadNotificationManager
     private lateinit var progressTracker: DownloadProgressTracker
     private lateinit var fileDownloader: FakeFileDownloader
@@ -127,7 +127,7 @@ class ModelDownloadWorkerTest {
         context = ApplicationProvider.getApplicationContext()
         WorkManagerTestInitHelper.initializeTestWorkManager(context)
         logger = FakeLoggingPort()
-        telemetryEventPort = FakeTelemetryEventPort()
+        telemetry = FakeTelemetry()
         notificationManager =
             DownloadNotificationManager(
                 context,
@@ -203,7 +203,7 @@ class ModelDownloadWorkerTest {
             notificationManager = notificationManager,
             progressTracker = progressTracker,
             downloadModelFilesUseCase = DownloadModelFilesUseCase(fileDownloader, modelUrlProvider),
-            emitOperationOutcomeUseCase = EmitOperationOutcomeUseCase(telemetryEventPort),
+            telemetry = telemetry,
             clock = SystemClock(),
         )
     }
@@ -217,7 +217,7 @@ class ModelDownloadWorkerTest {
                 val result = buildDoWorkWorker().doWork()
 
                 assertTrue(result is ListenableWorker.Result.Success)
-                val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+                val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
                 assertEquals("model.download", outcome.operationName.value)
                 assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
                 assertEquals(null, outcome.effectiveFailureClass)
@@ -233,7 +233,7 @@ class ModelDownloadWorkerTest {
                 val result = buildDoWorkWorker().doWork()
 
                 assertTrue(result is ListenableWorker.Result.Retry)
-                val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+                val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
                 assertEquals("model.download", outcome.operationName.value)
                 assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
                 assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
@@ -249,7 +249,7 @@ class ModelDownloadWorkerTest {
                 val result = buildDoWorkWorker().doWork()
 
                 assertTrue(result is ListenableWorker.Result.Failure)
-                val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+                val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
                 assertEquals("model.download", outcome.operationName.value)
                 assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
                 assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
@@ -275,7 +275,7 @@ class ModelDownloadWorkerTest {
                 val result = buildDoWorkWorker(filesJson).doWork()
 
                 assertTrue(result is ListenableWorker.Result.Failure)
-                val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+                val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
                 assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
                 assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
             }
@@ -293,7 +293,7 @@ class ModelDownloadWorkerTest {
                 }
 
                 assertNotNull(thrown)
-                assertTrue(telemetryEventPort.emittedOperationOutcomes.isEmpty())
+                assertTrue(telemetry.emittedEvents.filterIsInstance<OperationOutcome>().isEmpty())
             }
     }
 
@@ -310,7 +310,7 @@ class ModelDownloadWorkerTest {
                 notificationManager = notificationManager,
                 progressTracker = progressTracker,
                 downloadModelFilesUseCase = DownloadModelFilesUseCase(fileDownloader, modelUrlProvider),
-                emitOperationOutcomeUseCase = EmitOperationOutcomeUseCase(telemetryEventPort),
+                telemetry = telemetry,
                 clock = SystemClock(),
             )
     }

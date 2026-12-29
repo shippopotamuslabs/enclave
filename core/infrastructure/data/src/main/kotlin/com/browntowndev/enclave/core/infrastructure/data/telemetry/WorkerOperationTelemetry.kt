@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.telemetry
 
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
+import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
@@ -9,8 +9,8 @@ import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryEventId
 import com.browntowndev.enclave.domain.util.suspendRunCatching
-import kotlinx.coroutines.CancellationException
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 
 /**
  * App-owned WorkManager outcome classification used by [WorkerOperationTelemetry]
@@ -65,13 +65,13 @@ internal data class WorkerFailureContext(
  */
 internal object WorkerOperationTelemetry {
     suspend fun emit(
-        emitOperationOutcomeUseCase: EmitOperationOutcomeUseCase,
+        telemetry: Telemetry,
         logger: LoggingPort,
         tag: String,
         outcome: OperationOutcome,
     ) {
         suspendRunCatching {
-            emitOperationOutcomeUseCase(outcome)
+            telemetry.emit(outcome)
         }.exceptionOrNull()?.let { failure ->
             warnSafely(logger, tag, "Failed to emit operation outcome: ${failure::class.simpleName}")
         }
@@ -109,7 +109,7 @@ internal object WorkerOperationTelemetry {
     // ENC-943 (LongParameterList, 11 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
     @Suppress("LongParameterList")
     suspend fun emitForResult(
-        emitOperationOutcomeUseCase: EmitOperationOutcomeUseCase,
+        telemetry: Telemetry,
         logger: LoggingPort,
         tag: String,
         operationName: String,
@@ -155,7 +155,7 @@ internal object WorkerOperationTelemetry {
                 }
             }
         emit(
-            emitOperationOutcomeUseCase = emitOperationOutcomeUseCase,
+            telemetry = telemetry,
             logger = logger,
             tag = tag,
             outcome = outcome,

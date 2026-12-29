@@ -1,18 +1,19 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacToolErrorCode
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
 import com.browntowndev.enclave.domain.model.error.UpstreamProviderException
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.ToolOutcome
+import java.io.FileNotFoundException
+import java.net.SocketTimeoutException
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import java.io.FileNotFoundException
-import java.net.SocketTimeoutException
 
 class ToolOutcomeTelemetryTest {
     // ENC-315: a failed tool-outcome emit is surfaced once, never swallowed.
@@ -20,10 +21,10 @@ class ToolOutcomeTelemetryTest {
     fun `emit failure warns through logging port exactly once`() =
         runTest {
             val loggingPort = FakeLoggingPort()
-            val telemetryPort =
-                FakeTelemetryEventPort().apply { emitFailure = IllegalStateException("db exploded") }
+            val telemetry =
+                FakeTelemetry().apply { emitFailure = IllegalStateException("db exploded") }
 
-            telemetryPort.emitToolExecutionOutcome(
+            telemetry.emitToolExecutionOutcome(
                 startedAtMs = 0L,
                 toolName = "web_search",
                 success = false,
@@ -44,16 +45,16 @@ class ToolOutcomeTelemetryTest {
     @Test
     fun `error type passes through to the emitted tool outcome`() =
         runTest {
-            val telemetryPort = FakeTelemetryEventPort()
+            val telemetry = FakeTelemetry()
 
-            telemetryPort.emitToolExecutionOutcome(
+            telemetry.emitToolExecutionOutcome(
                 startedAtMs = 0L,
                 toolName = "web_search",
                 success = false,
                 errorType = OperationErrorType.NETWORK_OFFLINE,
             )
 
-            val outcome = telemetryPort.emittedToolOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<ToolOutcome>().single()
             assertEquals(OperationErrorType.NETWORK_OFFLINE, outcome.errorType)
             assertEquals(com.browntowndev.enclave.domain.model.telemetry.FailureClassification.EXPECTED, outcome.effectiveFailureClass)
         }

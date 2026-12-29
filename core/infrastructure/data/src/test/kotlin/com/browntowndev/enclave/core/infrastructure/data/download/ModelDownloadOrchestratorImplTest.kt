@@ -7,13 +7,11 @@ import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.browntowndev.enclave.application.port.download.DownloadSpeedTrackerPort
 import com.browntowndev.enclave.application.usecase.download.InitializeFileProgressUseCase
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
 import com.browntowndev.enclave.core.testing.FakeDeviceEnvironmentPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
-import com.browntowndev.enclave.domain.model.download.ModelFileName
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
@@ -21,6 +19,7 @@ import com.browntowndev.enclave.domain.model.download.DownloadProgressUpdate
 import com.browntowndev.enclave.domain.model.download.DownloadRequestKind
 import com.browntowndev.enclave.domain.model.download.DownloadStatus
 import com.browntowndev.enclave.domain.model.download.DownloadWorkRequest
+import com.browntowndev.enclave.domain.model.download.ModelFileName
 import com.browntowndev.enclave.domain.model.download.ModelScanResult
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -28,6 +27,7 @@ import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.util.SystemClock
+import java.util.concurrent.Executor
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -41,7 +41,6 @@ import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.robolectric.junit.jupiter.RobolectricExtension
-import java.util.concurrent.Executor
 
 @ExtendWith(RobolectricExtension::class)
 @Tag("slow")
@@ -100,7 +99,7 @@ class ModelDownloadOrchestratorImplTest {
     private lateinit var workScheduler: FakeDownloadWorkScheduler
     private val logger = FakeLoggingPort()
     private val speedTracker = FakeDownloadSpeedTracker()
-    private val telemetryEventPort = FakeTelemetryEventPort()
+    private val telemetry = FakeTelemetry()
     private val emitterScope = TestScope()
 
     private lateinit var orchestrator: ModelDownloadOrchestratorImpl
@@ -159,7 +158,7 @@ class ModelDownloadOrchestratorImplTest {
                     ),
                 emitter =
                     SyncExpectedFailureEmitter(
-                        emitOperationOutcomeUseCase = EmitOperationOutcomeUseCase(telemetryEventPort),
+                        telemetry = telemetry,
                         logger = logger,
                         clock = SystemClock(),
                         scope = emitterScope,
@@ -176,9 +175,9 @@ class ModelDownloadOrchestratorImplTest {
     private fun singleOrchestratorOutcome(): OperationOutcome {
         assertEquals(
             0,
-            telemetryEventPort.emittedOperationOutcomes.count { it.operationName.value == "model.download" },
+            telemetry.emittedEvents.filterIsInstance<OperationOutcome>().count { it.operationName.value == "model.download" },
         )
-        return telemetryEventPort.emittedOperationOutcomes.single()
+        return telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
     }
 
     @Test
@@ -636,7 +635,7 @@ class ModelDownloadOrchestratorImplTest {
             "HTTP 503 from upstream at /secret/path",
             orchestrator.downloadState.value.errorMessage,
         )
-        assertTrue(telemetryEventPort.emittedOperationOutcomes.isEmpty())
+        assertTrue(telemetry.emittedEvents.filterIsInstance<OperationOutcome>().isEmpty())
     }
 
     @Test
@@ -649,6 +648,6 @@ class ModelDownloadOrchestratorImplTest {
 
             assertTrue(started)
             assertEquals(DownloadStatus.DOWNLOADING, orchestrator.downloadState.value.status)
-            assertTrue(telemetryEventPort.emittedOperationOutcomes.isEmpty())
+            assertTrue(telemetry.emittedEvents.filterIsInstance<OperationOutcome>().isEmpty())
         }
 }
