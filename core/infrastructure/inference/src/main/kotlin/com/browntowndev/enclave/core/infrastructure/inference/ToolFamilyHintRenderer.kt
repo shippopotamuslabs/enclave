@@ -34,6 +34,7 @@ object ToolFamilyHintRenderer {
             ToolFamily.MEMORY to "Conversation memory tools",
             ToolFamily.X_COMPANION to "X companion tools",
             ToolFamily.MEDIA to "Media generation tools",
+            ToolFamily.LIBRARY to "Library document tools",
         )
 
     /** The semantic title of [family]'s hint block. */
@@ -64,6 +65,13 @@ object ToolFamilyHintRenderer {
             "If the user asks you to remember something or refers to a past conversation or a personal fact " +
             "not in your current context, search your tools for ${joinWithCommaOr(ToolFamily.MEMORY.activationTerms)} " +
             "instead of guessing or saying you do not remember."
+
+    /** Built from [ToolFamily.LIBRARY] activation terms so prose and battery queries cannot drift. */
+    val LIBRARY_HINT_TEXT: String =
+        "You can open the user's saved Library documents in this chat. " +
+            "If the user refers to a document saved earlier or asks you to update one, " +
+            "search your tools for ${joinWithCommaOr(ToolFamily.LIBRARY.activationTerms)} " +
+            "instead of guessing which document they mean."
 
     /** Built from [ToolFamily.X_COMPANION] activation terms so prose and battery queries cannot drift. */
     val X_HINT_TEXT: String =
@@ -98,6 +106,7 @@ object ToolFamilyHintRenderer {
             ToolFamily.MEMORY -> MEMORY_HINT_TEXT
             ToolFamily.X_COMPANION -> X_HINT_TEXT
             ToolFamily.MEDIA -> mediaHintText(presentAnchors)
+            ToolFamily.LIBRARY -> LIBRARY_HINT_TEXT
         }
 
     private fun mediaHintText(presentAnchorNames: Set<String>): String {

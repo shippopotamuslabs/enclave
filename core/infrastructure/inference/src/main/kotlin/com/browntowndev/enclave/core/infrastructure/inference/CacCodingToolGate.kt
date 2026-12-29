@@ -11,6 +11,7 @@ import com.browntowndev.enclave.domain.model.cac.CacSessionIndependentToolPolicy
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacToolErrorCode
 import com.browntowndev.enclave.domain.model.cac.CacToolSoftFailure
+import com.browntowndev.enclave.domain.model.cac.LivingDocumentEditContext
 import com.browntowndev.enclave.domain.model.cac.cacSoftFailureFor
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.inference.AgentToolCall
@@ -47,6 +48,7 @@ internal class CacCodingToolGate(
     private val confirmationPort: OutboundToolConfirmationPort,
     private val loggingPort: LoggingPort,
     private val entitlementPort: EntitlementPort,
+    private val resolveLivingDocumentContext: suspend (ChatId) -> LivingDocumentEditContext? = { null },
 ) {
     sealed interface Decision {
         data object PassThrough : Decision
@@ -103,7 +105,10 @@ internal class CacCodingToolGate(
                 }
             }
             val (environment, project) = parseStartArgs(call.argumentsJson)
-            val created = lifecycle.createAndBind(chatId.value, environment, project)
+            // ENC-1093: a chat with an attached Library document starts its
+            // session as an edit session for that document; the lifecycle
+            // write injects the contract plus state/schema context.
+            val created = lifecycle.createAndBind(chatId.value, environment, project, resolveLivingDocumentContext(chatId))
             Decision.Handled(startResultJson(created))
         }
 

@@ -55,6 +55,9 @@ class ToolUniverseTest {
                 "coding_session_status",
                 "set_coding_todos",
                 "stop_coding_session",
+                "search_library",
+                "list_library_documents",
+                "attach_library_document",
             ),
             ToolDefinition.ALL_TOOLS.map { it.name },
         )

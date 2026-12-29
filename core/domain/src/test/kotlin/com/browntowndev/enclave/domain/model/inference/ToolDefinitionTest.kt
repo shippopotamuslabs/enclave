@@ -143,6 +143,9 @@ class ToolDefinitionTest {
                 "generate_image" to listOf("media"),
                 "generate_video" to listOf("media"),
                 "generate_music" to listOf("media"),
+                "search_library" to listOf("library"),
+                "list_library_documents" to listOf("library"),
+                "attach_library_document" to listOf("library"),
             ) + ToolDefinition.CODING_TOOL_NAMES.associateWith { listOf("coding") }
 
         assertEquals(expected.keys, ToolDefinition.ALL_TOOLS.map { it.name }.toSet())

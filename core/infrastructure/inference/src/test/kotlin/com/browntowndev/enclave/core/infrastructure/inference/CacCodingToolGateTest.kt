@@ -142,6 +142,30 @@ class CacCodingToolGateTest {
         }
 
     @Test
+    fun `start passes living document edit context for the attached item`() =
+        runTest {
+            val context =
+                com.browntowndev.enclave.domain.model.cac.LivingDocumentEditContext(
+                    replacesItemId = "living-doc-1",
+                    currentStateJson = """{"balance":10}""",
+                    schemaJson = """{"version":1,"keys":{}}""",
+                )
+            val contextGate =
+                CacCodingToolGate(
+                    lifecycle,
+                    confirmation,
+                    FakeLoggingPort(),
+                    entitlement,
+                    resolveLivingDocumentContext = { context },
+                )
+
+            val decision = contextGate.intercept(call("start_coding_session"), ChatId("chat-1"))
+
+            assertTrue(decision is CacCodingToolGate.Decision.Handled)
+            assertEquals(context, lifecycle.lastLivingDocumentContext)
+        }
+
+    @Test
     fun `later start with an existing binding skips confirmation`() =
         runTest {
             seedBinding(status = CacSessionStatus.STOPPED)

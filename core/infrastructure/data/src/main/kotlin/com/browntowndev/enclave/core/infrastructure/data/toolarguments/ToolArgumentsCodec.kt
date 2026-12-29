@@ -76,6 +76,11 @@ object ToolArgumentsCodec {
             ToolDefinition.APPEND_BLOCKS.name -> json.decodeFromString<AppendBlocksParamsDto>(normalized).toDomain()
             ToolDefinition.SEARCH_CURRENT_ARTIFACT.name ->
                 json.decodeFromString<SearchArtifactParamsDto>(normalized).toDomain()
+            ToolDefinition.SEARCH_LIBRARY.name -> json.decodeFromString<SearchLibraryParamsDto>(normalized).toDomain()
+            ToolDefinition.LIST_LIBRARY_DOCUMENTS.name ->
+                json.decodeFromString<ListLibraryDocumentsParamsDto>(normalized).toDomain()
+            ToolDefinition.ATTACH_LIBRARY_DOCUMENT.name ->
+                json.decodeFromString<AttachLibraryDocumentParamsDto>(normalized).toDomain()
             else -> delegate.decodeSecondToolGroup(toolName, normalized)
         }
     }

@@ -28,6 +28,7 @@ import com.browntowndev.enclave.core.infrastructure.data.local.dao.message.Messa
 import com.browntowndev.enclave.core.infrastructure.data.remote.FirestoreDataSource
 import com.browntowndev.enclave.core.infrastructure.data.remote.createTestFirestoreDataSource
 import com.browntowndev.enclave.core.infrastructure.data.repository.testIngestLibraryItemUseCase
+import com.browntowndev.enclave.core.infrastructure.data.repository.testLibraryItemPort
 import com.browntowndev.enclave.core.infrastructure.data.repository.ChatRepositoryImpl
 import com.browntowndev.enclave.core.infrastructure.data.repository.FakeLocalDataEncryptionService
 import com.browntowndev.enclave.core.infrastructure.data.repository.createFrameworkInMemoryEnclaveDatabase
@@ -188,6 +189,10 @@ class ArtifactSyncIntegrationTest {
                 readRepairApplier = readRepairApplier(),
                 activeChatTurnSnapshotPort = com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort(),
                 ingestLibraryItem = database.testIngestLibraryItemUseCase(previewPort = com.browntowndev.enclave.core.testing.FakeLibraryPreviewPort()),
+                getAttachedLibraryDocument =
+                    com.browntowndev.enclave.application.usecase.library.GetAttachedLibraryDocumentUseCase(
+                        database.testLibraryItemPort(previewPort = com.browntowndev.enclave.core.testing.FakeLibraryPreviewPort()),
+                    ),
             )
 
         dataSource =

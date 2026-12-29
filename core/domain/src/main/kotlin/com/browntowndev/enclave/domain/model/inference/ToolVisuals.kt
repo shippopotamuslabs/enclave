@@ -103,16 +103,24 @@ object ToolVisuals {
                     ToolDefinition.WEB_SEARCH.name -> ToolIconToken.SEARCH to ToolTintToken.SKY
                     else -> ToolIconToken.BUILD to ToolTintToken.SLATE
                 }
+            ToolCategory.MEDIA -> mediaIconAndTint(definition)
+            null -> ToolIconToken.BUILD to ToolTintToken.SLATE
+            else -> simpleCategoryIconAndTint(category)
+        }
+
+    /** One icon/tint per remaining category; WEB and MEDIA split by tool name above. */
+    private fun simpleCategoryIconAndTint(category: ToolCategory): Pair<ToolIconToken, ToolTintToken> =
+        when (category) {
             ToolCategory.X, ToolCategory.X_COMPANION ->
                 ToolIconToken.ALTERNATE_EMAIL to ToolTintToken.SLATE
             ToolCategory.CODING -> ToolIconToken.TERMINAL to ToolTintToken.GREEN
             ToolCategory.ARTIFACT -> ToolIconToken.DESCRIPTION to ToolTintToken.AMBER
             ToolCategory.MEMORY -> ToolIconToken.HISTORY to ToolTintToken.INDIGO
-            ToolCategory.MEDIA -> mediaIconAndTint(definition)
             ToolCategory.VISION -> ToolIconToken.IMAGE_SEARCH to ToolTintToken.SKY
             ToolCategory.CONTEXT -> ToolIconToken.LINK to ToolTintToken.VIOLET
             ToolCategory.DISCOVERY -> ToolIconToken.EXTENSION to ToolTintToken.AMBER
-            null -> ToolIconToken.BUILD to ToolTintToken.SLATE
+            ToolCategory.LIBRARY -> ToolIconToken.DESCRIPTION to ToolTintToken.VIOLET
+            ToolCategory.WEB, ToolCategory.MEDIA -> ToolIconToken.BUILD to ToolTintToken.SLATE
         }
 
     // MEDIA splits by explicit tool name only: an unlisted future MEDIA

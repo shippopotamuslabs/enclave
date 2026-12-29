@@ -25,6 +25,12 @@ data class LibraryIngestRequest(
     val segment: LibrarySegment,
     val provenance: LibraryProvenance,
     val id: String? = null,
+    /**
+     * The existing item this ingest replaces as a new version (ENC-1093):
+     * resolution prefers it over [id] and session+hash, so the attached
+     * item keeps its id, folder, pins, and living-document state.
+     */
+    val replacesItemId: String? = null,
     val localUri: String = "",
     val documentJson: String? = null,
     val targetFormat: MimeType? = null,
@@ -124,6 +130,8 @@ class IngestLibraryItemUseCase
         ): T? = primary ?: fallback
 
         private suspend fun resolveExisting(request: LibraryIngestRequest): LibraryItem? {
+            val byReplaces = request.replacesItemId?.let { libraryItemPort.getItemById(it) }
+            if (byReplaces != null) return byReplaces
             val byId = request.id?.let { libraryItemPort.getItemById(it) }
             if (byId != null) return byId
             val sessionId = request.provenance.sessionId

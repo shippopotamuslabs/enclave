@@ -864,7 +864,7 @@ open class FakeLibraryItemDao(
         store.itemsFlow.map { stored ->
             stored
                 .filter {
-                    it.sourceKind == "DOCGEN" &&
+                    (it.sourceKind == "DOCGEN" || it.sourceKind == "CAC") &&
                         (it.chatId == chatId || store.chatIdsByMessageId[it.messageId] == chatId)
                 }.sortedBy { it.createdAt }
         }

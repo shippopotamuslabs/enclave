@@ -262,6 +262,38 @@ class IngestLibraryItemUseCaseTest {
             assertNull(kept?.folderId)
         }
 
+    @Test
+    fun invoke_replacesItemIdKeepsExistingIdentityOverFreshArtifactId() =
+        runTest {
+            fakePort.upsertItem(
+                storedItem(id = "kept-doc").copy(
+                    folderId = "folder-9",
+                    pinnedInLibrary = true,
+                    pinnedToHistory = true,
+                ),
+            )
+
+            val item =
+                useCase(
+                    LibraryIngestRequest(
+                        id = "fresh-artifact-id",
+                        replacesItemId = "kept-doc",
+                        title = "Budget v2",
+                        mimeType = "text/html",
+                        segment = LibrarySegment.DOCUMENTS,
+                        provenance = LibraryProvenance(sourceKind = LibrarySourceKind.CAC, sessionId = "s-2"),
+                        documentJson = "<html>v2</html>",
+                    ),
+                )
+
+            assertEquals("kept-doc", item?.id)
+            assertEquals("Budget v2", item?.title)
+            assertEquals("folder-9", item?.folderId)
+            assertTrue(item?.pinnedInLibrary == true)
+            assertTrue(item?.pinnedToHistory == true)
+            assertEquals(1, fakePort.allItems().size)
+        }
+
     private fun storedItem(id: String): LibraryItem =
         LibraryItem(
             id = id,
