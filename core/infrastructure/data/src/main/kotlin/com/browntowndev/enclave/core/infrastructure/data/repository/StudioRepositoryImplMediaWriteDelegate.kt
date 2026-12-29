@@ -2,7 +2,9 @@ package com.browntowndev.enclave.core.infrastructure.data.repository
 
 import android.content.Context
 import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
+import com.browntowndev.enclave.application.usecase.library.GenerateLibraryPreviewUseCase
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemDao
+import com.browntowndev.enclave.core.infrastructure.data.mapper.library.toDomain
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemMutationDao
 import com.browntowndev.enclave.core.infrastructure.data.security.EncryptedMediaFileStore
@@ -26,6 +28,7 @@ internal class StudioRepositoryImplMediaWriteDelegate(
     private val getMediaById: suspend (String) -> StudioMediaAsset?,
     private val localPath: (String) -> String,
     private val triggerSync: () -> Unit,
+    private val generateLibraryPreview: GenerateLibraryPreviewUseCase,
 ) {
     suspend fun saveMedia(
         localUri: String,
@@ -71,10 +74,21 @@ internal class StudioRepositoryImplMediaWriteDelegate(
                 updatedAt = now,
             )
         libraryItemDao.insertItem(SensitiveEntityFieldEncryptors.encrypt(plain, healer))
+        generatePreviewFor(newId)
         triggerSync()
         return requireNotNull(getMediaById(newId)) {
             "Inserted media $newId could not be reloaded"
         }
+    }
+
+    /** Ingest preview (ENC-1089) for a just-written media row; best-effort. */
+    private suspend fun generatePreviewFor(itemId: String) {
+        generateLibraryPreviewForItemId(
+            dao = libraryItemDao,
+            healer = healer,
+            generatePreview = generateLibraryPreview,
+            itemId = itemId,
+        )
     }
 
     suspend fun saveMedia(
@@ -124,6 +138,7 @@ internal class StudioRepositoryImplMediaWriteDelegate(
                 updatedAt = now,
             )
         libraryItemDao.insertItem(SensitiveEntityFieldEncryptors.encrypt(plain, healer))
+        generatePreviewFor(asset.id)
         triggerSync()
     }
 

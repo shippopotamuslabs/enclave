@@ -157,6 +157,7 @@ private fun HostedChatRoute(
             onNavigateToHistory = actions.onNavigateToHistory,
             onNewChat = onNewChat,
             onNavigateToStudio = actions.onNavigateToStudio,
+            onNavigateToLibraryItem = actions.onNavigateToLibraryItem,
             onNavigateToSettings = actions.onNavigateToSettings,
             onNavigateToWorkbench = actions.onNavigateToWorkbench,
             onNavigateToWorkbenchReview = actions.onNavigateToWorkbenchReview,

@@ -42,6 +42,7 @@ class LibraryRepositoryIntegrationTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var recordedRepairs: MutableList<SensitiveRoomReadRepair>
     private lateinit var folderRepository: LibraryFolderRepositoryImpl
     private lateinit var itemRepository: LibraryItemRepositoryImpl
+    private val previewPort = com.browntowndev.enclave.core.testing.FakeLibraryPreviewPort()
     private var nowMillis = 10_000L
 
     private val clock =
@@ -78,8 +79,18 @@ class LibraryRepositoryIntegrationTest : InMemoryEnclaveDatabaseTest() {
                 readRepairSink = repairSink,
                 syncTrigger = syncTrigger,
                 clock = clock,
+                generateLibraryPreview =
+                    com.browntowndev.enclave.application.usecase.library.GenerateLibraryPreviewUseCase(previewPort),
             )
     }
+
+    @Test
+    fun upsertItem_generatesIngestPreview() =
+        runTest {
+            itemRepository.upsertItem(sampleItem("doc-preview", LibrarySegment.DOCUMENTS, LibrarySourceKind.DOCGEN))
+
+            assertEquals(listOf("doc-preview"), previewPort.requests.map { request -> request.item.id })
+        }
 
     @Test
     fun folderRename_preservesChildItemFolderIdFk() =

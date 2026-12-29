@@ -218,12 +218,17 @@ private fun LibraryDetailRoute(
     // Scope to the parent LIBRARY entry (mirroring StudioDetailRoute) so
     // viewModelScope survives popping this detail destination; a detail-scoped
     // ViewModel would cancel an in-flight move/delete on navigate-back.
+    // Chat deep-links (ENC-1089) arrive without a LIBRARY entry on the stack:
+    // fall back to this destination entry instead of throwing.
     val libraryBackStackEntry =
         remember(backStackEntry) {
-            navController.getBackStackEntry(Routes.LIBRARY)
+            runCatching { navController.getBackStackEntry(Routes.LIBRARY) }.getOrElse { backStackEntry }
         }
     val libraryViewModel = hiltViewModel<LibraryViewModel>(libraryBackStackEntry)
     val libraryUiState by libraryViewModel.uiState.collectAsStateWithLifecycle()
+    LaunchedEffect(assetId) {
+        libraryViewModel.loadDetailPreview(assetId)
+    }
 
     FullscreenMediaSaveRoute(
         onShowSnackbar = { msg, act -> actions.onShowSnackbar(msg, act, null) },
@@ -233,6 +238,7 @@ private fun LibraryDetailRoute(
             assetId = assetId,
             albums = libraryUiState.albums,
             hasImageToVideoModel = libraryUiState.hasImageToVideoModel,
+            documentPreview = libraryUiState.detailPreview,
             onNavigateBack = actions.onNavigateBack,
             onShareMedia = libraryViewModel::shareSingleMedia,
             onSendToStudio = actions.onSendToStudioFromLibrary,

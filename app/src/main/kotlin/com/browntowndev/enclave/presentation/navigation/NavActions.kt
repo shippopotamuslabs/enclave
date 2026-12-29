@@ -11,6 +11,8 @@ data class ChatNavActions(
         prompts: List<String>,
     ) -> Unit,
     val onShowSnackbar: (message: String, actionLabel: String?, onActionClick: (() -> Unit)?) -> Unit,
+    /** Deep-link to one Library item from a chat card (ENC-1089). */
+    val onNavigateToLibraryItem: (itemId: String) -> Unit = { },
     val onNavigateToImportedChat: (com.browntowndev.enclave.domain.model.chat.ChatId) -> Unit = {},
     val onNavigateToSettings: () -> Unit = {},
     val onNavigateToWorkbench: () -> Unit = {},

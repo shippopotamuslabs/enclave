@@ -38,6 +38,19 @@ data class ArtifactGenerationRequest(
     val targetFormat: MimeType? = null,
     val title: String,
     val content: String,
+    /**
+     * Stored Library preview state (ENC-1089), populated only when this row was
+     * read back from a persisted LibraryItem. Null on live-generation rows that
+     * were never persisted.
+     */
+    val storedPreview: StoredArtifactPreview? = null,
+)
+
+/** Preview state stored on the persisted LibraryItem row for one artifact (ENC-1089). */
+data class StoredArtifactPreview(
+    val mimeType: String,
+    val previewUri: String? = null,
+    val extractedText: String? = null,
 )
 
 /**

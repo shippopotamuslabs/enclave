@@ -31,6 +31,7 @@ fun ChatRoute(
     onShowSnackbar: (message: String, actionLabel: String?, onActionClick: (() -> Unit)?) -> Unit,
     onNewChat: () -> Unit,
     onNavigateToStudio: (ids: List<String>, uris: List<String>, types: List<String>, prompts: List<String>) -> Unit,
+    onNavigateToLibraryItem: (String) -> Unit = {},
     onNavigateToSettings: () -> Unit = {},
     onNavigateToWorkbench: () -> Unit = {},
     onNavigateToWorkbenchReview: (String) -> Unit = {},
@@ -83,6 +84,7 @@ fun ChatRoute(
                 onShowSnackbar = onShowSnackbar,
                 onNewChat = onNewChat,
                 onNavigateToStudio = onNavigateToStudio,
+                onNavigateToLibraryItem = onNavigateToLibraryItem,
                 onNavigateToSettings = onNavigateToSettings,
                 onNavigateToWorkbench = onNavigateToWorkbench,
                 onNavigateToWorkbenchReview = onNavigateToWorkbenchReview,
@@ -147,6 +149,7 @@ private class ChatRouteNavCallbacks(
     val onShowSnackbar: (message: String, actionLabel: String?, onActionClick: (() -> Unit)?) -> Unit,
     val onNewChat: () -> Unit,
     val onNavigateToStudio: (ids: List<String>, uris: List<String>, types: List<String>, prompts: List<String>) -> Unit,
+    val onNavigateToLibraryItem: (String) -> Unit,
     val onNavigateToSettings: () -> Unit,
     val onNavigateToWorkbench: () -> Unit,
     val onNavigateToWorkbenchReview: (String) -> Unit,
@@ -190,7 +193,7 @@ private fun ChatScreenRouteContent(
             },
             onMicClick = viewModel::onMicClick, onStartLiveVoice = viewModel::onStartLiveVoice,
             onEndLiveVoice = viewModel::onEndLiveVoice, onToggleLiveVoiceMute = viewModel::onToggleMute,
-            onArtifactCardClick = { id, card -> viewModel.onArtifactCardClick(MessageId(id), card) },
+            onArtifactCardClick = artifactCardClickHandler(nav = nav, viewModel = viewModel),
             onNavigateToStudio = nav.onNavigateToStudio,
             onShareClick = { viewModel.onShareClick(MessageId(it)) },
             onShareTurn = viewModel::onShareTurn, onShareFullChat = viewModel::onShareFullChat,
@@ -219,6 +222,21 @@ private fun ChatScreenRouteContent(
         )
     }
 }
+
+// ENC-1089: a Library-linked card deep-links to its Library item; unlinked
+// artifacts keep the export wizard flow.
+private fun artifactCardClickHandler(
+    nav: ChatRouteNavCallbacks,
+    viewModel: ChatViewModel,
+): (String, ArtifactCardUiModel) -> Unit =
+    { id, card ->
+        val libraryItemId = card.libraryItemId
+        if (libraryItemId != null) {
+            nav.onNavigateToLibraryItem(libraryItemId)
+        } else {
+            viewModel.onArtifactCardClick(MessageId(id), card)
+        }
+    }
 
 private fun handleTurnErrorAction(
     viewModel: ChatViewModel,

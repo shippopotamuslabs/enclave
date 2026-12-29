@@ -8,6 +8,8 @@ import com.browntowndev.enclave.core.ui.model.AlbumMediaTypeUi
 data class StudioMediaUi(
     val id: String,
     val localUri: String,
+    /** Ingest preview asset (ENC-1089); grids render it when present. */
+    val previewUri: String? = null,
     val remoteUrl: String? = null,
     val prompt: String,
     val mediaType: AlbumMediaTypeUi,
@@ -27,6 +29,7 @@ fun StudioMediaAsset.toUi(): StudioMediaUi {
     return StudioMediaUi(
         id = id,
         localUri = localUri,
+        previewUri = previewUri,
         remoteUrl = remoteUrl,
         prompt = prompt,
         mediaType = resolvedMediaType,

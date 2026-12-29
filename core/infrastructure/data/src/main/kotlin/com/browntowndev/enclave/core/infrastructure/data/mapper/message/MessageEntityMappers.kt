@@ -41,6 +41,12 @@ fun MessageEntity.toDomain(
                             targetFormat = it.targetFormat,
                             title = it.title,
                             content = it.documentJson.orEmpty(),
+                            storedPreview =
+                                com.browntowndev.enclave.domain.model.artifact.StoredArtifactPreview(
+                                    mimeType = it.mimeType,
+                                    previewUri = it.previewUri,
+                                    extractedText = it.extractedText,
+                                ),
                         )
                     },
                 fileAttachments = files.map { it.toDomain() },

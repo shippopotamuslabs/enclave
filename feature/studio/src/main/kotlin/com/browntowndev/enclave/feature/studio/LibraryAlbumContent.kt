@@ -259,7 +259,7 @@ private fun AlbumCoverItem(
 ) {
     val itemModifier = modifier.aspectRatio(1f)
 
-    if (item.mediaType == AlbumMediaTypeUi.VIDEO) {
+    if (item.mediaType == AlbumMediaTypeUi.VIDEO && item.previewUri == null) {
         VideoThumbnail(
             videoUri = item.bestUri?.toString() ?: "",
             thumbnail = videoThumbnail,
@@ -272,8 +272,10 @@ private fun AlbumCoverItem(
             modifier = itemModifier,
         )
     } else {
+        // ENC-1089: the ingest preview asset is the grid thumbnail; the
+        // primary-file pipeline above stays as the legacy fallback.
         AsyncImage(
-            model = item.bestUri,
+            model = item.previewUri ?: item.bestUri,
             contentDescription = null,
             modifier = itemModifier,
             contentScale = ContentScale.Crop,
@@ -397,61 +399,5 @@ private fun BoxScope.AlbumMediaTypeBadge(mediaType: AlbumMediaTypeUi) {
                         .size(16.dp),
             )
         }
-    }
-}
-
-@Composable
-private fun AlbumMediaTileContent(
-    item: StudioMediaUi,
-    videoThumbnail: Bitmap?,
-    onMediaItemMeasured: (String, Float) -> Unit,
-    tileShape: androidx.compose.ui.graphics.Shape,
-) {
-    if (item.isAwaitingDownload) {
-        DownloadingTile(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .clip(tileShape),
-        )
-    } else if (item.mediaType == AlbumMediaTypeUi.VIDEO) {
-        VideoThumbnail(
-            videoUri = item.localUri,
-            thumbnail = videoThumbnail,
-            contentDescription = item.prompt,
-            onThumbnailMeasured = { aspectRatio ->
-                onMediaItemMeasured(item.id, aspectRatio)
-            },
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .clip(tileShape),
-        )
-    } else if (item.mediaType == AlbumMediaTypeUi.MUSIC) {
-        MusicPlaceholder(
-            iconSize = 48.dp,
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .clip(tileShape),
-        )
-    } else {
-        AsyncImage(
-            model = item.localUri,
-            contentDescription = null,
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .clip(tileShape),
-            contentScale = ContentScale.Crop,
-            onState = { state ->
-                if (state is AsyncImagePainter.State.Success) {
-                    val size = state.painter.intrinsicSize
-                    if (size.width > 0 && size.height > 0) {
-                        onMediaItemMeasured(item.id, size.width / size.height)
-                    }
-                }
-            },
-        )
     }
 }

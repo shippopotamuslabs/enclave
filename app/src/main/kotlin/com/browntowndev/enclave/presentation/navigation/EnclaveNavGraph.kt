@@ -79,6 +79,16 @@ private fun chatNavActions(
             navController.navigate(Routes.studioWithRehydration(ids, uris, types, prompts))
         },
         onShowSnackbar = onShowSnackbar,
+        onNavigateToLibraryItem = { itemId ->
+            // Land the LIBRARY destination first so the detail ViewModel is
+            // scoped to it and in-flight move/delete work survives pop (ENC-1089).
+            val libraryOnStack =
+                navController.currentBackStack.value.any { entry -> entry.destination.route == Routes.LIBRARY }
+            if (!libraryOnStack) {
+                navController.navigate(Routes.LIBRARY) { launchSingleTop = true }
+            }
+            navController.navigate(Routes.libraryDetail(albumId = null, assetId = itemId))
+        },
         onNavigateToImportedChat = { chatId ->
             navController.navigate(
                 Routes.CHAT_WITH_ID.replace("{${ChatNavArgs.CHAT_ID}}", chatId.value),
@@ -137,11 +147,7 @@ private fun studioNavActions(
             navController.navigate(Routes.STUDIO_DETAIL.replace("{assetId}", assetId))
         },
         onNavigateToLibraryDetail = { albumId, assetId ->
-            navController.navigate(
-                Routes.LIBRARY_DETAIL
-                    .replace("{albumId}", albumId)
-                    .replace("{assetId}", assetId),
-            )
+            navController.navigate(Routes.libraryDetail(albumId = albumId, assetId = assetId))
         },
         onSendToStudioFromLibrary = { id, mode, prompt ->
             val targetRoute =

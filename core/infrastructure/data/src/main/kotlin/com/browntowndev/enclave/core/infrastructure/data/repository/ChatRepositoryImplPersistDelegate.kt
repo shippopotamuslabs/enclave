@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 import com.browntowndev.enclave.application.port.repository.PersistMessageDataRequest
+import com.browntowndev.enclave.application.usecase.library.GenerateLibraryPreviewUseCase
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemDao
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageDao
@@ -8,6 +9,7 @@ import com.browntowndev.enclave.core.infrastructure.data.local.MessageTranscript
 import com.browntowndev.enclave.core.infrastructure.data.local.WebSearchSourceDao
 import com.browntowndev.enclave.core.infrastructure.data.local.dao.message.MessagePersistPayload
 import com.browntowndev.enclave.core.infrastructure.data.mapper.chat.toEntity
+import com.browntowndev.enclave.core.infrastructure.data.mapper.library.toDomain
 import com.browntowndev.enclave.core.infrastructure.data.mapper.message.toEntity
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.toEntity
 import com.browntowndev.enclave.core.infrastructure.data.security.PersistenceBoundary
@@ -41,6 +43,7 @@ internal class ChatRepositoryImplPersistDelegate(
     private val messageInferenceTelemetryDao: MessageInferenceTelemetryDao,
     private val healer: SensitivePersistenceSelfHealer,
     private val triggerSync: () -> Unit,
+    private val generateLibraryPreview: GenerateLibraryPreviewUseCase,
 ) {
     // ENC-943 (LongParameterList, 14 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
     @Suppress("LongParameterList")
@@ -112,6 +115,19 @@ internal class ChatRepositoryImplPersistDelegate(
                 },
         )
 
+    private suspend fun previousPreviewFields(artifactId: String): Pair<String?, String?>? {
+        val existing = libraryItemDao.getItemById(artifactId) ?: return null
+        val decrypted =
+            try {
+                SensitiveEntityFieldEncryptors.decrypt(existing, healer, null)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                return null
+            }
+        return decrypted.previewUri to decrypted.extractedText
+    }
+
     suspend fun documentEntityForPersist(
         messageId: MessageId,
         artifact: com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest,
@@ -123,6 +139,9 @@ internal class ChatRepositoryImplPersistDelegate(
             }
         }
         val now = System.currentTimeMillis()
+        // Carry the previously generated preview across a REPLACE reinsert so a
+        // regeneration failure cannot wipe a good asset (ENC-1089 review).
+        val previousPreview = previousPreviewFields(artifact.artifactId)
         return SensitiveEntityFieldEncryptors.encrypt(
             LibraryItemEntity(
                 id = artifact.artifactId,
@@ -138,6 +157,8 @@ internal class ChatRepositoryImplPersistDelegate(
                 author = null,
                 targetFormat = artifact.targetFormat,
                 pendingSync = 1,
+                previewUri = previousPreview?.first,
+                extractedText = previousPreview?.second,
                 updatedAt = now,
             ),
             healer,
@@ -202,6 +223,7 @@ internal class ChatRepositoryImplPersistDelegate(
             persistMessagePayload(params, mediaUrisJson, mediaAssetIdsJson, mediaTypesJson, mediaPromptsJson)
             replaceSegmentsAndTelemetry(params)
         }
+        generatePreviewsForArtifacts(params.artifacts)
         triggerSync()
     }
 
@@ -234,7 +256,28 @@ internal class ChatRepositoryImplPersistDelegate(
                 replaceSegmentsAndTelemetry(preparedParams.params)
             }
         }
+        prepared.forEach { generatePreviewsForArtifacts(it.params.artifacts) }
         triggerSync()
+    }
+
+    /**
+     * Ingest previews (ENC-1089) run after the persist transaction commits:
+     * rendering (PDF/WebView) must not hold the Room transaction open. A
+     * preview failure never fails the persist; the card degrades to its tile.
+     */
+    private suspend fun generatePreviewsForArtifacts(
+        artifacts: List<com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest>,
+    ) {
+        artifacts
+            .filter { artifact -> artifact.content.isNotBlank() }
+            .forEach { artifact ->
+                generateLibraryPreviewForItemId(
+                    dao = libraryItemDao,
+                    healer = healer,
+                    generatePreview = generateLibraryPreview,
+                    itemId = artifact.artifactId,
+                )
+            }
     }
 
     private data class PreparedPersist(

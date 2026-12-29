@@ -1117,8 +1117,17 @@ class FakeLibraryItemSyncDao(
     override suspend fun updatePreviewUri(
         id: String,
         previewUri: String,
+        updatedAt: Long,
     ) {
-        store.itemsById[id]?.let { store.put(it.copy(previewUri = previewUri)) }
+        store.itemsById[id]?.let { store.put(it.copy(previewUri = previewUri, updatedAt = updatedAt)) }
+    }
+
+    override suspend fun updateExtractedText(
+        id: String,
+        extractedText: String,
+        updatedAt: Long,
+    ) {
+        store.itemsById[id]?.let { store.put(it.copy(extractedText = extractedText, pendingSync = 1, updatedAt = updatedAt)) }
     }
 
     override suspend fun markUploadFailed(

@@ -1,0 +1,159 @@
+package com.browntowndev.enclave.core.ui.component
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Article
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import coil3.compose.SubcomposeAsyncImage
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveBadge
+import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
+
+/**
+ * Shared Library preview surface (ENC-1089): renders the ingest preview asset
+ * when present, else the stored text excerpt, else a clean type tile with the
+ * type badge. Never a bare filename. Chat cards and Library grids consume
+ * this one component; preview production lives in `LibraryPreviewPort`.
+ */
+// ENC-943 (LongParameterList, 6 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+@Suppress("LongParameterList")
+@Composable
+fun LibraryPreviewTile(
+    previewUri: String?,
+    badgeLabel: String,
+    tileIcon: LibraryPreviewTileIcon,
+    excerpt: String? = null,
+    contentDescription: String? = null,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier.background(EnclaveThemeAccessor.colors.surfaceRaised),
+        contentAlignment = Alignment.Center,
+    ) {
+        when {
+            previewUri != null -> {
+                SubcomposeAsyncImage(
+                    model = previewUri,
+                    contentDescription = contentDescription,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                    loading = { LibraryPreviewTileFallback(tileIcon = tileIcon) },
+                    error = { LibraryPreviewTileFallback(tileIcon = tileIcon) },
+                )
+            }
+
+            !excerpt.isNullOrBlank() -> {
+                Text(
+                    text = excerpt,
+                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                    color = EnclaveThemeAccessor.colors.textMuted,
+                    maxLines = 5,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxSize().padding(ShippopotamusSpacing.s8),
+                )
+            }
+
+            else -> LibraryPreviewTileFallback(tileIcon = tileIcon)
+        }
+        EnclaveBadge(
+            label = badgeLabel,
+            containerColor = EnclaveThemeAccessor.colors.accent,
+            contentColor = EnclaveThemeAccessor.colors.onAccent,
+            textStyle = EnclaveThemeAccessor.spec.typography.artifactBadge,
+            shape = RoundedCornerShape(EnclaveThemeAccessor.shapes.extraSmallCorner),
+            contentPadding = PaddingValues(horizontal = ShippopotamusSpacing.s4, vertical = 1.dp),
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = ShippopotamusSpacing.s4),
+        )
+    }
+}
+
+@Composable
+private fun LibraryPreviewTileFallback(tileIcon: LibraryPreviewTileIcon) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        Icon(
+            imageVector = imageVectorFor(tileIcon),
+            contentDescription = null,
+            tint = EnclaveThemeAccessor.colors.accent,
+            modifier = Modifier.size(28.dp),
+        )
+    }
+}
+
+private fun imageVectorFor(tileIcon: LibraryPreviewTileIcon) =
+    when (tileIcon) {
+        LibraryPreviewTileIcon.IMAGE -> Icons.Filled.Image
+        LibraryPreviewTileIcon.VIDEO -> Icons.Filled.Movie
+        LibraryPreviewTileIcon.WEB -> Icons.Filled.Language
+        LibraryPreviewTileIcon.TEXT -> Icons.AutoMirrored.Filled.Article
+        LibraryPreviewTileIcon.AUDIO -> Icons.Filled.MusicNote
+        LibraryPreviewTileIcon.DOCUMENT -> Icons.Filled.Description
+    }
+
+@Preview(name = "Library preview tile light", showBackground = true)
+@Composable
+private fun LibraryPreviewTileLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            LibraryPreviewTile(
+                previewUri = null,
+                badgeLabel = "PDF",
+                tileIcon = LibraryPreviewTileIcon.DOCUMENT,
+                modifier = Modifier.size(56.dp, 76.dp),
+            )
+            LibraryPreviewTile(
+                previewUri = null,
+                badgeLabel = "MD",
+                tileIcon = LibraryPreviewTileIcon.TEXT,
+                excerpt = "Sync fixes and cache notes for files.",
+                modifier = Modifier.size(56.dp, 76.dp),
+            )
+        }
+    }
+}
+
+@Preview(name = "Library preview tile dark", showBackground = true)
+@Composable
+private fun LibraryPreviewTileDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            LibraryPreviewTile(
+                previewUri = null,
+                badgeLabel = "XLSX",
+                tileIcon = LibraryPreviewTileIcon.DOCUMENT,
+                modifier = Modifier.size(56.dp, 76.dp),
+            )
+            LibraryPreviewTile(
+                previewUri = null,
+                badgeLabel = "HTML",
+                tileIcon = LibraryPreviewTileIcon.WEB,
+                modifier = Modifier.size(56.dp, 76.dp),
+            )
+        }
+    }
+}

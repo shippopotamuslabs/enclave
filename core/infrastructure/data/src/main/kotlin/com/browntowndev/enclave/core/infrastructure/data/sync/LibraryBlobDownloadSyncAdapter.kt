@@ -67,7 +67,7 @@ class LibraryBlobDownloadSyncAdapter
             bytes: ByteArray,
         ) {
             libraryItemDao.getItemById(id) ?: return
-            val targetFile = File(File(context.filesDir, LIBRARY_PREVIEWS_DIR), "library_preview_$id.png")
+            val targetFile = libraryPreviewFile(context.filesDir, id)
             val encryptedUri = writeEncryptedAndEncryptUri(id, "previewUri", targetFile, bytes)
             libraryItemSyncDao.updatePreviewUri(id, encryptedUri)
         }

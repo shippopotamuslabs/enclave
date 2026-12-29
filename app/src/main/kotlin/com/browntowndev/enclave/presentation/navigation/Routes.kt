@@ -75,6 +75,18 @@ object Routes {
      */
     fun isSharedChatDeepLinkAllowed(initialRoute: String): Boolean = initialRoute == CHAT
 
+    /**
+     * Library detail route. A null [albumId] (chat deep-link, ENC-1089) leaves
+     * it empty; the detail screen then resolves the album by asset.
+     */
+    fun libraryDetail(
+        albumId: String?,
+        assetId: String,
+    ): String =
+        LIBRARY_DETAIL
+            .replace("{albumId}", albumId?.let { android.net.Uri.encode(it) }.orEmpty())
+            .replace("{assetId}", android.net.Uri.encode(assetId))
+
     fun studioWithEditAsset(assetId: String): String = "$STUDIO?editAssetId=$assetId"
 
     fun studioWithAnimateAsset(

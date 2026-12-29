@@ -83,3 +83,54 @@ fun LibraryDetailSheetTonalDarkPreview() {
         EnclaveFullscreenActionsSheetScene(actions = libraryDetailSampleActions)
     }
 }
+
+private val libraryDocumentPreviewSample =
+    LibraryDocumentPreviewUi(
+        title = "Quarterly Plan",
+        previewUri = null,
+        badgeLabel = "PDF",
+        previewIcon = com.browntowndev.enclave.core.ui.component.LibraryPreviewTileIcon.DOCUMENT,
+        excerpt = null,
+    )
+
+@PreviewTest
+@Preview(name = "LibraryDetail Document Tonal Light", showBackground = true)
+@Composable
+fun LibraryDetailDocumentTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        LibraryDetailScreen(
+            albumId = "",
+            assetId = "doc-1",
+            albums = emptyList(),
+            onNavigateBack = {},
+            onShareMedia = {},
+            onSendToStudio = { _, _, _ -> },
+            onDeleteMedia = {},
+            onMoveMedia = { _, _ -> },
+            onAddAlbum = {},
+            onSaveMedia = {},
+            documentPreview = libraryDocumentPreviewSample,
+        )
+    }
+}
+
+@PreviewTest
+@Preview(name = "LibraryDetail Document Tonal Dark", showBackground = true)
+@Composable
+fun LibraryDetailDocumentTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        LibraryDetailScreen(
+            albumId = "",
+            assetId = "doc-1",
+            albums = emptyList(),
+            onNavigateBack = {},
+            onShareMedia = {},
+            onSendToStudio = { _, _, _ -> },
+            onDeleteMedia = {},
+            onMoveMedia = { _, _ -> },
+            onAddAlbum = {},
+            onSaveMedia = {},
+            documentPreview = libraryDocumentPreviewSample,
+        )
+    }
+}

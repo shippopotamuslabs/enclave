@@ -6,6 +6,7 @@ import com.browntowndev.enclave.application.port.repository.StudioAlbumAsset
 import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
 import com.browntowndev.enclave.application.port.repository.StudioPort
 import com.browntowndev.enclave.application.port.repository.TransactionProviderPort
+import com.browntowndev.enclave.application.usecase.library.GenerateLibraryPreviewUseCase
 import com.browntowndev.enclave.core.infrastructure.data.local.CleanupDao
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryFolderDao
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryFolderEntity
@@ -39,7 +40,7 @@ import javax.inject.Singleton
 @Suppress("TooManyFunctions")
 @Singleton
 class StudioRepositoryImpl
-    // ENC-943 (LongParameterList, 10 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-943 (LongParameterList, 12 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
     @Suppress("LongParameterList")
     @Inject
     constructor(
@@ -54,6 +55,7 @@ class StudioRepositoryImpl
         private val activeGenerationPersistence: ActiveStudioGenerationPersistence,
         private val mediaStore: EncryptedMediaFileStore,
         @param:ApplicationContext private val context: Context,
+        private val generateLibraryPreview: GenerateLibraryPreviewUseCase,
     ) : StudioPort {
         // ENC-780: sanctioned per the rule's contract record - singleton repository owns its scope for its lifetime.
         private val repositoryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -81,6 +83,7 @@ class StudioRepositoryImpl
                 getMediaById = { id -> getMediaById(id) },
                 localPath = { localUri -> localPath(localUri) },
                 triggerSync = { triggerSync() },
+                generateLibraryPreview = generateLibraryPreview,
             )
         private val ephemeralDelegate = StudioRepositoryImplEphemeralDelegate()
 
@@ -317,6 +320,7 @@ class StudioRepositoryImpl
             return StudioMediaAsset(
                 id = e.id,
                 localUri = e.localUri,
+                previewUri = e.previewUri,
                 remoteUrl = e.remoteUrl,
                 prompt = e.prompt ?: e.title,
                 mediaType = e.mediaType ?: "IMAGE",
