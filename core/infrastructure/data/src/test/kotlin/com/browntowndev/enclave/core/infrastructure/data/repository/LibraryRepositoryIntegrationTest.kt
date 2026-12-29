@@ -17,7 +17,9 @@ import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTransactionProvider
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
+import com.browntowndev.enclave.application.port.repository.LibraryStateWriteRejectedException
 import com.browntowndev.enclave.domain.model.library.LibraryItem
+import com.browntowndev.enclave.domain.model.library.LibraryItemState
 import com.browntowndev.enclave.domain.model.library.LibraryPinTarget
 import com.browntowndev.enclave.domain.model.library.LibraryProvenance
 import com.browntowndev.enclave.domain.model.library.LibrarySegment
@@ -88,6 +90,8 @@ class LibraryRepositoryIntegrationTest : InMemoryEnclaveDatabaseTest() {
                         healer = healer,
                         syncTrigger = syncTrigger,
                     ),
+                libraryItemStateDao = database.libraryItemStateDao(),
+                transactionProvider = FakeTransactionProvider(),
             )
     }
 
@@ -97,6 +101,50 @@ class LibraryRepositoryIntegrationTest : InMemoryEnclaveDatabaseTest() {
             itemRepository.upsertItem(sampleItem("doc-preview", LibrarySegment.DOCUMENTS, LibrarySourceKind.DOCGEN))
 
             assertEquals(listOf("doc-preview"), previewPort.requests.map { request -> request.item.id })
+        }
+
+
+    @Test
+    fun upsertItem_withState_writesItemAndStateTogether() =
+        runTest {
+            val stateRepository =
+                LibraryItemStateRepositoryImpl(
+                    libraryItemStateDao = database.libraryItemStateDao(),
+                    healer = healer,
+                    syncTrigger = RecordingCloudSyncTrigger(),
+                )
+            val item = sampleItem("doc-atomic", LibrarySegment.DOCUMENTS, LibrarySourceKind.CAC)
+            val state = LibraryItemState("doc-atomic", """{"met":true}""", updatedAtMillis = 5_000L)
+
+            itemRepository.upsertItem(item, state = state)
+
+            assertNotNull(itemRepository.getItemById("doc-atomic"))
+            assertEquals("""{"met":true}""", stateRepository.getState("doc-atomic")?.stateJson)
+        }
+
+    @Test
+    fun upsertItem_withStaleState_rejectsAndWritesNothing() =
+        runTest {
+            val stateRepository =
+                LibraryItemStateRepositoryImpl(
+                    libraryItemStateDao = database.libraryItemStateDao(),
+                    healer = healer,
+                    syncTrigger = RecordingCloudSyncTrigger(),
+                )
+            itemRepository.upsertItem(sampleItem("doc-atomic-2", LibrarySegment.DOCUMENTS, LibrarySourceKind.CAC))
+            stateRepository.saveState(LibraryItemState("doc-atomic-2", """{"met":"user-edit"}""", updatedAtMillis = 9_000L))
+
+            val replacement = sampleItem("doc-atomic-2", LibrarySegment.DOCUMENTS, LibrarySourceKind.CAC)
+                .copy(title = "Replacement Title")
+            assertFailsWith<LibraryStateWriteRejectedException> {
+                itemRepository.upsertItem(
+                    replacement,
+                    state = LibraryItemState("doc-atomic-2", """{"met":false}""", updatedAtMillis = 5_000L),
+                )
+            }
+
+            assertEquals("Title doc-atomic-2", itemRepository.getItemById("doc-atomic-2")?.title)
+            assertEquals("""{"met":"user-edit"}""", stateRepository.getState("doc-atomic-2")?.stateJson)
         }
 
     @Test

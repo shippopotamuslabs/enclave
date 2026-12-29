@@ -68,8 +68,19 @@ class CacArtifactIngestWorker
             loggingPort.debug(
                 TAG,
                 "CAC artifact ingest for session $sessionId finished: " +
-                    "ingested=${result.ingestedItemIds.size} failed=${result.failedArtifactIds.size}",
+                    "ingested=${result.ingestedItemIds.size} failed=${result.failedArtifactIds.size} " +
+                    "gateFailed=${result.gateFailed.size}",
             )
+            // Deterministic refusals drain as worker success (a retry cannot
+            // pass); transient ones also land in failedArtifactIds and retry.
+            result.gateFailed.forEach { refusal ->
+                val reasons = refusal.reasons.joinToString { it.reason.name }
+                loggingPort.error(
+                    TAG,
+                    "CAC publish gate refused ${refusal.filename} (artifact ${refusal.artifactId}) " +
+                        "for item ${refusal.existingItemId}: $reasons",
+                )
+            }
             return if (result.isFullyDrained) {
                 WorkerRunResult.success()
             } else {

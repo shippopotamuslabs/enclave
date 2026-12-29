@@ -3,6 +3,7 @@ package com.browntowndev.enclave.application.usecase.library
 import com.browntowndev.enclave.core.testing.FakeCloudDocumentExtractor
 import com.browntowndev.enclave.core.testing.FakeLibraryItemPort
 import com.browntowndev.enclave.core.testing.FakeLibraryItemStatePort
+import com.browntowndev.enclave.core.testing.FakeLivingPublishGatePort
 import com.browntowndev.enclave.core.testing.seed
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -34,7 +35,7 @@ class LibraryToolUseCasesTest {
     private val listRecent = ListRecentLibraryDocumentsUseCase(itemPort)
     private val attach = AttachLibraryDocumentUseCase(itemPort, extractor, clock)
     private val getAttached = GetAttachedLibraryDocumentUseCase(itemPort)
-    private val ingest = IngestLibraryItemUseCase(itemPort, clock)
+    private val ingest = IngestLibraryItemUseCase(itemPort, clock, FakeLivingPublishGatePort(), statePort)
 
     @Test
     fun search_findsDocumentByVagueTitleQueryFromFreshChat() =

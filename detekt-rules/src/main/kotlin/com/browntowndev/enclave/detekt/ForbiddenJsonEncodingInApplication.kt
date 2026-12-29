@@ -22,9 +22,10 @@ import org.jetbrains.kotlin.psi.KtImportDirective
  *      `Json.`-qualified / receiver forms of both) is flagged in
  *      `:core:application` main alongside encoding.
  *  (b) Unsanctioned JSON encode/decode in `:core:domain` main is flagged
- *      outside the tool-parameter allowlist ([ALLOWLISTED_DOMAIN_FILE_SUFFIXES]):
- *      the domain-held contract with `agent_core` (`ToolParameters` and
- *      related tool-definition types).
+ *      outside the sanctioned domain-exception allowlist
+ *      ([ALLOWLISTED_DOMAIN_FILE_SUFFIXES]): the domain-held contracts with
+ *      `agent_core` (tool parameters and tool-result parsers) and the
+ *      living-document schema/migration/gate policy (ENC-1096).
  *  (c) Wire JSON encode/decode in `:feature:*` main is flagged — features
  *      receive typed outcomes and must not shape or parse wire formats;
  *      wire protocols belong to their infrastructure adapters.
@@ -213,6 +214,17 @@ class ForbiddenJsonEncodingInApplication(config: Config) : Rule(config) {
                 // Structured detail parsing for captured tool-call cards, beside the summarizer (ENC-1197).
                 "/ToolCallDetailParser.kt",
                 "/ToolJsonHelpers.kt",
+                // Living-document state schema extraction (ENC-1096): the
+                // declared-schema contract is host-owned domain policy every
+                // layer depends on (gate policy, ingest, CAC path); decoding
+                // in infrastructure would split extraction from validation.
+                "/CacStateSchema.kt",
+                // Saved-state migration transform (ENC-1096, CAC-100 order):
+                // pure domain policy beside the schema it validates against.
+                "/CacSavedStateMigrator.kt",
+                // Publish-gate policy (ENC-1096): key-loss/type validation
+                // over migrated state, beside the transform it checks.
+                "/LivingPublishGate.kt",
             )
 
         // ENC-781a census: the designated tool-envelope facade in application.

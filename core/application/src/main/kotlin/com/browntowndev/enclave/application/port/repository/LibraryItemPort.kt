@@ -3,6 +3,7 @@ package com.browntowndev.enclave.application.port.repository
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.library.LibraryItem
+import com.browntowndev.enclave.domain.model.library.LibraryItemState
 import com.browntowndev.enclave.domain.model.library.LibraryPinTarget
 import com.browntowndev.enclave.domain.model.library.LibrarySegment
 import kotlinx.coroutines.flow.Flow
@@ -28,10 +29,15 @@ interface LibraryItemPort {
      * Stores [item] and produces its preview once. [sidecarPreviewBytes]
      * is an Office `*.preview.pdf` twin paired by the caller (ENC-1091);
      * when present it renders the preview even over an existing asset.
+     * When [state] is present the item row and state row publish in one
+     * transaction with a single sync trigger after commit (ENC-1096
+     * atomic swap); a stale state write throws
+     * [LibraryStateWriteRejectedException] and nothing is written.
      */
     suspend fun upsertItem(
         item: LibraryItem,
         sidecarPreviewBytes: ByteArray? = null,
+        state: LibraryItemState? = null,
     ): LibraryItem
 
     suspend fun moveItemsToFolder(
@@ -61,3 +67,8 @@ interface LibraryItemPort {
 
     suspend fun deleteItems(itemIds: List<String>)
 }
+
+/** Thrown when an atomic item+state publish loses last-write-wins (ENC-1096). */
+class LibraryStateWriteRejectedException(
+    message: String,
+) : Exception(message)

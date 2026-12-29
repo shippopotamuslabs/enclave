@@ -4,6 +4,8 @@ import com.browntowndev.enclave.application.usecase.library.IngestLibraryItemUse
 import com.browntowndev.enclave.core.testing.FakeCacArtifactPort
 import com.browntowndev.enclave.core.testing.FakeLibraryFileStorePort
 import com.browntowndev.enclave.core.testing.FakeLibraryItemPort
+import com.browntowndev.enclave.core.testing.FakeLibraryItemStatePort
+import com.browntowndev.enclave.core.testing.FakeLivingPublishGatePort
 import com.browntowndev.enclave.core.testing.FakeLibraryItemTitlePort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.seed
@@ -12,6 +14,7 @@ import com.browntowndev.enclave.domain.model.cac.CacArtifactDownload
 import com.browntowndev.enclave.domain.model.cac.CacArtifactInfo
 import com.browntowndev.enclave.domain.model.cac.CacOutboxManifest
 import com.browntowndev.enclave.domain.model.cac.CacOutboxManifestItem
+import com.browntowndev.enclave.domain.model.cac.CacStateMigrations
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
 import com.browntowndev.enclave.domain.model.chat.Message
@@ -19,6 +22,7 @@ import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.library.LibraryItem
+import com.browntowndev.enclave.domain.model.library.LibraryItemState
 import com.browntowndev.enclave.domain.model.library.LibraryProvenance
 import com.browntowndev.enclave.domain.model.library.LibrarySegment
 import com.browntowndev.enclave.domain.model.library.LibrarySourceKind
@@ -35,7 +39,13 @@ class IngestCacSessionArtifactsUseCaseTest {
     private val fileStore = FakeLibraryFileStorePort()
     private val titlePort = FakeLibraryItemTitlePort()
     private val messagePort = FakeMessagePort()
-    private val ingest = IngestLibraryItemUseCase(itemPort, TestClock(5_000L))
+    private val statePort = FakeLibraryItemStatePort()
+    private val gatePort = FakeLivingPublishGatePort()
+    private val ingest = IngestLibraryItemUseCase(itemPort, TestClock(5_000L), gatePort, statePort)
+
+    init {
+        itemPort.atomicStatePort = statePort
+    }
     private val useCase =
         IngestCacSessionArtifactsUseCase(artifactPort, ingest, fileStore, titlePort, messagePort)
 
@@ -268,6 +278,127 @@ class IngestCacSessionArtifactsUseCaseTest {
             )
         }
 
+
+    @Test
+    fun invoke_gateRefusedArtifactIsConsumedUnpublishedAndStagedFileDiscarded() =
+        runTest {
+            seedLivingV1()
+            seedWitcherV2(migration = null)
+
+            val result = useCase(SESSION, CHAT)
+
+            assertEquals(listOf("art-v2"), result.gateFailed.map { it.artifactId })
+            assertTrue(result.isFullyDrained)
+            assertTrue(result.ingestedItemIds.isEmpty())
+            assertEquals(setOf("art-v2", "art-manifest"), artifactPort.ackedArtifactIds.toSet())
+            assertTrue(fileStore.discardedUris.isNotEmpty())
+            val kept = itemPort.getItemById("witcher-doc")
+            assertEquals("file:///v1.html", kept?.localUri)
+            assertEquals(1, kept?.schemaVersion)
+            assertEquals(V1_STATE, statePort.getState("witcher-doc")?.stateJson)
+        }
+
+    @Test
+    fun invoke_gatePassedArtifactPublishesMigratedState() =
+        runTest {
+            seedLivingV1()
+            seedWitcherV2(migration = CacStateMigrations(renames = mapOf("discovered" to "met")))
+
+            val result = useCase(SESSION, CHAT)
+
+            assertTrue(result.isFullyDrained)
+            assertTrue(result.gateFailed.isEmpty())
+            val kept = itemPort.getItemById("witcher-doc")
+            assertEquals(2, kept?.schemaVersion)
+            val stateJson = statePort.getState("witcher-doc")?.stateJson.orEmpty()
+            assertTrue(stateJson.contains("\"met\":true"), stateJson)
+            assertTrue(!stateJson.contains("discovered"), stateJson)
+        }
+
+    @Test
+    fun invoke_gateRefusalPostsChatNoticeWithReasons() =
+        runTest {
+            seedOriginMessage()
+            seedLivingV1()
+            seedWitcherV2(migration = null)
+
+            useCase(SESSION, CHAT)
+
+            val notice = messagePort.messages().single { it.content.text.contains("refused a document update") }
+            assertTrue(notice.content.text.contains("UNMIGRATED_STATE_KEY"), notice.content.text)
+            assertTrue(notice.content.text.contains("journal.html"), notice.content.text)
+        }
+
+    @Test
+    fun invoke_transientLoadErrorStaysUnackedForRetryWithoutDiscardOrNotice() =
+        runTest {
+            seedOriginMessage()
+            seedLivingV1()
+            seedWitcherV2(migration = CacStateMigrations(renames = mapOf("discovered" to "met")))
+            gatePort.loadErrors = listOf("TypeError: busy")
+
+            val result = useCase(SESSION, CHAT)
+
+            assertEquals(listOf("art-v2"), result.failedArtifactIds)
+            assertTrue(!result.isFullyDrained)
+            assertEquals(listOf("LOAD_ERROR"), result.gateFailed.single().reasons.map { it.reason.name })
+            assertTrue(artifactPort.ackedArtifactIds.isEmpty())
+            assertTrue(fileStore.discardedUris.isEmpty())
+            assertTrue(messagePort.messages().none { it.content.text.contains("refused a document update") })
+            assertEquals("file:///v1.html", itemPort.getItemById("witcher-doc")?.localUri)
+            assertEquals(V1_STATE, statePort.getState("witcher-doc")?.stateJson)
+        }
+
+    @Test
+    fun invoke_gateRefusedStagedCollisionWithLiveUriIsNotDiscarded() =
+        runTest {
+            seedOriginMessage()
+            seedLivingV1()
+            seedWitcherV2(migration = null)
+            fileStore.uriOverride = "file:///v1.html"
+
+            val result = useCase(SESSION, CHAT)
+
+            assertEquals(1, result.gateFailed.size)
+            assertTrue(fileStore.discardedUris.isEmpty())
+            assertEquals(setOf("art-v2", "art-manifest"), artifactPort.ackedArtifactIds.toSet())
+        }
+
+    private suspend fun seedLivingV1() {
+        itemPort.seed(
+            LibraryItem(
+                id = "witcher-doc",
+                title = "Witcher Journal",
+                mimeType = "text/html",
+                segment = LibrarySegment.DOCUMENTS,
+                createdAt = 10L,
+                modifiedAt = 20L,
+                provenance = LibraryProvenance(sourceKind = LibrarySourceKind.CAC, sessionId = "sess-0"),
+                localUri = "file:///v1.html",
+                stateSchemaJson = V1_SCHEMA,
+                schemaVersion = 1,
+                schemaHash = "v1-hash",
+            ),
+        )
+        statePort.saveState(LibraryItemState("witcher-doc", V1_STATE, updatedAtMillis = 100L))
+    }
+
+    private fun seedWitcherV2(migration: CacStateMigrations?) {
+        artifactPort.manifestsByArtifactId["art-manifest"] =
+            CacOutboxManifest(
+                listOf(
+                    CacOutboxManifestItem(
+                        filename = "journal.html",
+                        replacesItemId = "witcher-doc",
+                        schemaVersion = 2,
+                        migrations = migration,
+                    ),
+                ),
+            )
+        seedBytes("art-manifest", "outbox-manifest.json", "application/json", "{}".toByteArray())
+        seedBytes("art-v2", "journal.html", "text/html", V2_HTML.toByteArray())
+    }
+
     private fun seedBytes(
         artifactId: String,
         filename: String,
@@ -299,6 +430,16 @@ class IngestCacSessionArtifactsUseCaseTest {
     private companion object {
         const val SESSION: String = "sess-1"
         const val CHAT: String = "chat-1"
+        const val V1_STATE: String = "{\"discovered\":true,\"name\":\"Ciri\"}"
+        const val V1_SCHEMA: String =
+            "{\"version\":1,\"keys\":{\"discovered\":{\"type\":\"boolean\",\"default\":false}," +
+                "\"name\":{\"type\":\"string\",\"default\":\"\" }}}"
+        const val V2_HTML: String =
+            "<!DOCTYPE html><html><head>" +
+                "<script type=\"application/json\" data-cac-state-schema>" +
+                "{\"version\":2,\"keys\":{\"met\":{\"type\":\"boolean\",\"default\":false}," +
+                "\"name\":{\"type\":\"string\",\"default\":\"\"}}}" +
+                "</script></head><body><script>const s = window.CACBridge.getState();</script></body></html>"
         const val DOCX_MIME: String =
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     }

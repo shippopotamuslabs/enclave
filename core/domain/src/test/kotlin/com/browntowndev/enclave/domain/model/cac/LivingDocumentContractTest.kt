@@ -68,8 +68,9 @@ class LivingDocumentContractTest {
                 "```json\n" +
                 "{\"version\":1,\"keys\":{}}\n" +
                 "```\n" +
-                "Keep the keys above unless you migrate them in load code and declare " +
-                "the migrations in the manifest entry.\n",
+                "Keep the keys above unless you declare the change in the manifest " +
+                "migrations (drops, renames, defaults). Load-code migration alone " +
+                "does not pass the publish gate.\n",
             context,
         )
     }

@@ -250,6 +250,9 @@ fun EnclaveDatabase.testLibraryItemPort(
                 healer = healer,
                 syncTrigger = syncTrigger,
             ),
+        libraryItemStateDao = libraryItemStateDao(),
+        transactionProvider =
+            com.browntowndev.enclave.core.infrastructure.data.repository.RoomTransactionProvider(this),
     )
 
 /** Real ingest use case over this database's DAOs with a recording preview port. */
@@ -261,6 +264,12 @@ fun EnclaveDatabase.testIngestLibraryItemUseCase(
     mutationDao: com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemMutationDao = libraryItemMutationDao(),
 ): com.browntowndev.enclave.application.usecase.library.IngestLibraryItemUseCase {
     val clock = com.browntowndev.enclave.core.testing.TestClock(10_000L)
+    val statePort =
+        LibraryItemStateRepositoryImpl(
+            libraryItemStateDao = libraryItemStateDao(),
+            healer = healer,
+            syncTrigger = syncTrigger,
+        )
     val port =
         LibraryItemRepositoryImpl(
             libraryItemDao = itemDao,
@@ -271,12 +280,15 @@ fun EnclaveDatabase.testIngestLibraryItemUseCase(
             clock = clock,
             generateLibraryPreview =
                 com.browntowndev.enclave.application.usecase.library.GenerateLibraryPreviewUseCase(previewPort),
-            libraryItemStatePort =
-                LibraryItemStateRepositoryImpl(
-                    libraryItemStateDao = libraryItemStateDao(),
-                    healer = healer,
-                    syncTrigger = syncTrigger,
-                ),
+            libraryItemStatePort = statePort,
+            libraryItemStateDao = libraryItemStateDao(),
+            transactionProvider =
+                com.browntowndev.enclave.core.infrastructure.data.repository.RoomTransactionProvider(this),
         )
-    return com.browntowndev.enclave.application.usecase.library.IngestLibraryItemUseCase(port, clock)
+    return com.browntowndev.enclave.application.usecase.library.IngestLibraryItemUseCase(
+        port,
+        clock,
+        com.browntowndev.enclave.core.testing.FakeLivingPublishGatePort(),
+        statePort,
+    )
 }

@@ -11,4 +11,13 @@ interface LibraryFileStorePort {
         bytes: ByteArray,
         fileName: String,
     ): String
+
+    /**
+     * Deletes one previously staged file by its store URI (ENC-1096):
+     * the CAC path discards a gate-refused candidate so no unpublished
+     * copy stays on disk. Only files this store staged are eligible;
+     * unknown or foreign URIs are a no-op. Returns true when a file was
+     * deleted; callers treat false as best-effort cleanup failure.
+     */
+    suspend fun discard(uri: String): Boolean
 }

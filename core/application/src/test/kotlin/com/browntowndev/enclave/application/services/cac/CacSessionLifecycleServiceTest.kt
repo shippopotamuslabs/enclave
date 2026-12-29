@@ -656,6 +656,8 @@ internal fun testIngestArtifactsUseCase(messagePort: com.browntowndev.enclave.ap
         com.browntowndev.enclave.application.usecase.library.IngestLibraryItemUseCase(
             com.browntowndev.enclave.core.testing.FakeLibraryItemPort(),
             com.browntowndev.enclave.core.testing.TestClock(0L),
+            com.browntowndev.enclave.core.testing.FakeLivingPublishGatePort(),
+            com.browntowndev.enclave.core.testing.FakeLibraryItemStatePort(),
         ),
         com.browntowndev.enclave.core.testing.FakeLibraryFileStorePort(),
         com.browntowndev.enclave.core.testing.FakeLibraryItemTitlePort(),
