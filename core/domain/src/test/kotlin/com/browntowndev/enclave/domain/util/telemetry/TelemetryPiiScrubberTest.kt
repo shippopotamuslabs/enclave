@@ -231,6 +231,54 @@ class TelemetryPiiScrubberTest {
             current = current.suppressed.singleOrNull()
             if (current != null) depth++
         }
-        assertEquals(8, depth)
+        assertEquals(TelemetryPiiScrubber.MAX_EXCEPTION_DEPTH, depth)
+    }
+
+    @Test
+    fun `sanitizeThrowable caps suppressed fan-out per throwable`() {
+        val outer = RuntimeException("outer user@example.com")
+        repeat(TelemetryPiiScrubber.MAX_SUPPRESSED_PER_THROWABLE + 15) { index ->
+            outer.addSuppressed(IllegalStateException("suppressed-$index user$index@example.com"))
+        }
+
+        val sanitized = TelemetryPiiScrubber.sanitizeThrowable(outer)
+
+        assertEquals(TelemetryPiiScrubber.MAX_SUPPRESSED_PER_THROWABLE, sanitized.suppressed.size)
+        for (suppressed in sanitized.suppressed) {
+            val msg = suppressed.message.orEmpty()
+            assertTrue(msg.contains(TelemetryPiiScrubber.REDACTED_EMAIL))
+            assertFalse(msg.contains("@example.com"), "Unredacted email leaked: $msg")
+        }
+    }
+
+    @Test
+    fun `sanitizeThrowable caps total throwable nodes across wide trees`() {
+        val outer = RuntimeException("outer user@example.com")
+        repeat(6) { parentIdx ->
+            val parent = IllegalStateException("parent-$parentIdx parent$parentIdx@example.com")
+            repeat(8) { childIdx ->
+                parent.addSuppressed(IllegalArgumentException("child-$parentIdx-$childIdx c$childIdx@example.com"))
+            }
+            outer.addSuppressed(parent)
+        }
+
+        val sanitized = TelemetryPiiScrubber.sanitizeThrowable(outer)
+
+        val allNodes = mutableListOf<Throwable>()
+        val queue = ArrayDeque<Throwable>()
+        queue.add(sanitized)
+        while (queue.isNotEmpty()) {
+            val current = queue.removeFirst()
+            allNodes.add(current)
+            current.cause?.let(queue::add)
+            current.suppressed.forEach(queue::add)
+        }
+
+        assertEquals(TelemetryPiiScrubber.MAX_TOTAL_THROWABLE_NODES, allNodes.size)
+        for (node in allNodes) {
+            val msg = node.message.orEmpty()
+            assertTrue(msg.contains(TelemetryPiiScrubber.REDACTED_EMAIL))
+            assertFalse(msg.contains("@example.com"), "Unredacted email leaked: $msg")
+        }
     }
 }

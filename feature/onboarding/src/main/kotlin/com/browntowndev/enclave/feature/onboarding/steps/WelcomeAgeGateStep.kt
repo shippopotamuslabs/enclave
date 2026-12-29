@@ -167,7 +167,7 @@ private fun WelcomeTrackingSection(
         ageGateCheckboxRowArgs = AgeGateCheckboxRowArgs(
             checked = checked,
             onCheckedChange = onCheckedChange,
-            label = "Allow automatic tracking of errors",
+            label = "Allow automatic error and crash reporting",
             contentDescription = OnboardingViewModel.AUTOMATIC_ERROR_TRACKING_CONTENT_DESCRIPTION,
         ),
     )

@@ -25,5 +25,9 @@ interface ExceptionalFailurePort {
         throwable: Throwable,
     ) = recordExceptionalFailure(tag, message, throwable, correlationId = null)
 
+    /**
+     * Enables or disables Crashlytics collection. Passing `false` stops
+     * collection and deletes any unsent Crashlytics reports (ENC-1292).
+     */
     fun setExceptionalTrackingEnabled(enabled: Boolean)
 }

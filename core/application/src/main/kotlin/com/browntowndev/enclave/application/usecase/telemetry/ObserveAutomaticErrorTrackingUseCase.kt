@@ -22,10 +22,12 @@ class ObserveAutomaticErrorTrackingUseCase
         private val telemetryUploadScheduler: TelemetryUploadSchedulerPort,
     ) {
         fun start(scope: CoroutineScope) {
-            gate.isEnabledFlow
+            gate.resolvedEnabledFlow
                 .onEach { isEnabled ->
                     // ENC-281: the router owns every Crashlytics SDK call,
                     // including the collection toggle (guarded there).
+                    // ENC-1292: collect resolvedEnabledFlow so the pre-load
+                    // placeholder false never triggers deleteUnsentReports().
                     exceptionalFailurePort.setExceptionalTrackingEnabled(isEnabled)
                     if (isEnabled) {
                         telemetryUploadScheduler.schedule()
