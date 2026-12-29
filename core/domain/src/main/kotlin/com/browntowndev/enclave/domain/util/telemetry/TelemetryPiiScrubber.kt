@@ -57,8 +57,9 @@ object TelemetryPiiScrubber {
     }
 
     /**
-     * Returns a sanitized [Throwable] copy whose message and cause chain have PII/secrets redacted
-     * and oversized error bodies truncated, while preserving original class names and stack traces.
+     * Returns a sanitized [Throwable] copy whose message, cause chain, and suppressed exceptions
+     * have PII/secrets redacted and oversized error bodies truncated, while preserving original
+     * class names and stack traces.
      */
     fun sanitizeThrowable(throwable: Throwable): Throwable {
         val visited = Collections.newSetFromMap(IdentityHashMap<Throwable, Boolean>())
@@ -94,9 +95,16 @@ object TelemetryPiiScrubber {
                 ?.takeIf { depth < MAX_CAUSE_DEPTH && it !in visited }
                 ?.let { cause -> sanitizeThrowableInternal(cause, depth + 1, visited) }
 
-        return SanitizedTelemetryException(renderedMessage, sanitizedCause).apply {
-            stackTrace = throwable.stackTrace
+        val sanitized =
+            SanitizedTelemetryException(renderedMessage, sanitizedCause).apply {
+                stackTrace = throwable.stackTrace
+            }
+        for (suppressed in throwable.suppressed) {
+            if (depth < MAX_CAUSE_DEPTH && suppressed !in visited) {
+                sanitized.addSuppressed(sanitizeThrowableInternal(suppressed, depth + 1, visited))
+            }
         }
+        return sanitized
     }
 
     private class SanitizedTelemetryException(

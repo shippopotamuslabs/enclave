@@ -79,7 +79,11 @@ class TelemetryRouter
 
         override fun setExceptionalTrackingEnabled(enabled: Boolean) {
             runCatching {
-                FirebaseCrashlytics.getInstance().setCrashlyticsCollectionEnabled(enabled)
+                val crashlytics = FirebaseCrashlytics.getInstance()
+                crashlytics.setCrashlyticsCollectionEnabled(enabled)
+                if (!enabled) {
+                    crashlytics.deleteUnsentReports()
+                }
             }.onFailure { error ->
                 localLoggingPort.warning(
                     TAG,

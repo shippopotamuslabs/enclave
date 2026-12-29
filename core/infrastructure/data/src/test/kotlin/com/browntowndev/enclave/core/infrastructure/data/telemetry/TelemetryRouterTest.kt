@@ -210,14 +210,71 @@ class TelemetryRouterTest {
     }
 
     @Test
-    fun `setExceptionalTrackingEnabled toggles Crashlytics collection`() {
+    fun `recordExceptionalFailure scrubs canaries in message, cause, and suppressed exceptions`() {
+        val suppressed = IllegalStateException("suppressed user@example.com Bearer secretSuppressed999")
+        val cause = IllegalArgumentException("cause x-api-key=sk-ant-causeSecret123456 at /var/tmp/leak.txt")
+        val outer =
+            RuntimeException(
+                "outer card 4111-1111-1111-1111 at /home/user/secret.txt",
+                cause,
+            ).apply {
+                addSuppressed(suppressed)
+            }
+
+        router().recordExceptionalFailure(
+            "TestTag",
+            "Outer failure for user@example.com",
+            outer,
+        )
+
+        val canaries =
+            listOf(
+                "user@example.com",
+                "secretSuppressed999",
+                "sk-ant-causeSecret123456",
+                "/var/tmp/leak.txt",
+                "4111-1111-1111-1111",
+                "/home/user/secret.txt",
+            )
+        verify {
+            crashlytics.recordException(
+                match { sanitized ->
+                    val sanitizedCause = sanitized.cause
+                    val sanitizedSuppressed = sanitized.suppressed.singleOrNull()
+                    val messages =
+                        listOf(
+                            sanitized.message.orEmpty(),
+                            sanitizedCause?.message.orEmpty(),
+                            sanitizedSuppressed?.message.orEmpty(),
+                        )
+                    sanitized.message.orEmpty().startsWith("java.lang.RuntimeException:") &&
+                        sanitized.stackTrace.toList() == outer.stackTrace.toList() &&
+                        sanitizedCause != null &&
+                        sanitizedCause.message.orEmpty().startsWith("java.lang.IllegalArgumentException:") &&
+                        sanitizedCause.stackTrace.toList() == cause.stackTrace.toList() &&
+                        sanitizedSuppressed != null &&
+                        sanitizedSuppressed.message.orEmpty().startsWith("java.lang.IllegalStateException:") &&
+                        sanitizedSuppressed.stackTrace.toList() == suppressed.stackTrace.toList() &&
+                        messages.none { msg -> canaries.any { canary -> msg.contains(canary) } }
+                },
+            )
+        }
+    }
+
+    @Test
+    fun `setExceptionalTrackingEnabled true enables Crashlytics collection without deleting unsent reports`() {
         router().setExceptionalTrackingEnabled(true)
+
+        verify(exactly = 1) { crashlytics.setCrashlyticsCollectionEnabled(true) }
+        verify(exactly = 0) { crashlytics.deleteUnsentReports() }
+    }
+
+    @Test
+    fun `setExceptionalTrackingEnabled false disables Crashlytics collection and deletes unsent reports`() {
         router().setExceptionalTrackingEnabled(false)
 
-        verify {
-            crashlytics.setCrashlyticsCollectionEnabled(true)
-            crashlytics.setCrashlyticsCollectionEnabled(false)
-        }
+        verify(exactly = 1) { crashlytics.setCrashlyticsCollectionEnabled(false) }
+        verify(exactly = 1) { crashlytics.deleteUnsentReports() }
     }
 
     @Test
