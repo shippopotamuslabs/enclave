@@ -8,7 +8,7 @@ import com.browntowndev.enclave.application.usecase.sync.DownloadLibraryBlobsFro
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetryCoroutineWorker
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureRecorder
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerRunResult
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.util.Clock
 import dagger.assisted.Assisted
@@ -29,11 +29,10 @@ class MediaCloudDownloadWorker
         @Assisted context: Context,
         @Assisted params: WorkerParameters,
         private val downloadLibraryBlobsFromCloudUseCase: DownloadLibraryBlobsFromCloudUseCase,
-        private val loggingPort: LoggingPort,
         private val userIdProvider: () -> String?,
         private val telemetry: Telemetry,
         private val clock: Clock,
-    ) : TelemetryCoroutineWorker(context, params, telemetry, loggingPort, clock) {
+    ) : TelemetryCoroutineWorker(context, params, telemetry, clock) {
         override val telemetryOperationName: String = OPERATION_NAME
         override val telemetryTag: String = TAG
 
@@ -51,7 +50,6 @@ class MediaCloudDownloadWorker
                 verifySyncOriginUid(
                     originUid = inputData.getString(CloudSyncTrigger.KEY_ORIGIN_UID),
                     currentUid = userIdProvider(),
-                    loggingPort = loggingPort,
                     tag = TAG,
                 )
             if (userId == null) {
@@ -61,13 +59,13 @@ class MediaCloudDownloadWorker
 
             return when (val outcome = downloadLibraryBlobsFromCloudUseCase(userId)) {
                 DownloadLibraryBlobsFromCloudUseCase.Outcome.Locked -> {
-                    loggingPort.debug(TAG, "Vault locked; deferring library download")
+                    DebugLog.d(TAG, "Vault locked; deferring library download")
                     recorder.recordFailure(OperationErrorType.AUTH_UNAUTHENTICATED, "vault_locked")
                     WorkerRunResult.retry()
                 }
                 DownloadLibraryBlobsFromCloudUseCase.Outcome.NoWork -> WorkerRunResult.success()
                 DownloadLibraryBlobsFromCloudUseCase.Outcome.Aborted -> {
-                    loggingPort.warning(TAG, "Aborting library download: auth or vault state changed")
+                    DebugLog.w(TAG, "Aborting library download: auth or vault state changed")
                     recorder.recordFailure(OperationErrorType.AUTH_UNAUTHENTICATED, "session_aborted")
                     WorkerRunResult.failure()
                 }

@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.telemetry
 
 import com.browntowndev.enclave.application.telemetry.Telemetry
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.OperationName
@@ -28,7 +28,7 @@ internal enum class WorkerResultKind {
  * the worker-boundary emission wrapper (ENC-834, generalized ENC-842,
  * ENC-1288). [throwable] is the real failure cause where the site has one,
  * or null where the outcome collapses failure to a bounded token; terminal
- * failures log locally via [LoggingPort.error] without synthesizing a
+ * failures log locally via `DebugLog.e` without synthesizing a
  * throwable. [boundedMessage] carries only error-type codes/tokens/counts —
  * never raw exception text, paths, ids, or URLs.
  */
@@ -66,24 +66,22 @@ internal data class WorkerFailureContext(
 internal object WorkerOperationTelemetry {
     suspend fun emit(
         telemetry: Telemetry,
-        logger: LoggingPort,
         tag: String,
         outcome: OperationOutcome,
     ) {
         suspendRunCatching {
             telemetry.emit(outcome)
         }.exceptionOrNull()?.let { failure ->
-            warnSafely(logger, tag, "Failed to emit operation outcome: ${failure::class.simpleName}")
+            warnSafely(tag, "Failed to emit operation outcome: ${failure::class.simpleName}")
         }
     }
 
     private fun warnSafely(
-        logger: LoggingPort,
         tag: String,
         message: String,
     ) {
         try {
-            logger.warning(tag, message)
+            DebugLog.w(tag, message)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Throwable) {
@@ -92,17 +90,16 @@ internal object WorkerOperationTelemetry {
     }
 
     private fun logTerminalFailureSafely(
-        logger: LoggingPort,
         tag: String,
         message: String,
         throwable: Throwable?,
     ) {
         try {
-            logger.error(tag, message, throwable)
+            DebugLog.e(tag, message, throwable)
         } catch (e: CancellationException) {
             throw e
         } catch (t: Throwable) {
-            warnSafely(logger, tag, "Failed to log terminal failure: ${t::class.simpleName}")
+            warnSafely(tag, "Failed to log terminal failure: ${t::class.simpleName}")
         }
     }
 
@@ -110,7 +107,6 @@ internal object WorkerOperationTelemetry {
     @Suppress("LongParameterList")
     suspend fun emitForResult(
         telemetry: Telemetry,
-        logger: LoggingPort,
         tag: String,
         operationName: String,
         resultKind: WorkerResultKind,
@@ -150,13 +146,12 @@ internal object WorkerOperationTelemetry {
                     val failure =
                         pendingFailure
                             ?: WorkerFailureContext(OperationErrorType.UNKNOWN, failureFallbackMessage)
-                    logTerminalFailureSafely(logger, tag, failure.boundedMessage, failure.throwable)
+                    logTerminalFailureSafely(tag, failure.boundedMessage, failure.throwable)
                     exceptionalFailureOutcome(operationName, nowMs, latencyMs, retryAttempt, failure)
                 }
             }
         emit(
             telemetry = telemetry,
-            logger = logger,
             tag = tag,
             outcome = outcome,
         )

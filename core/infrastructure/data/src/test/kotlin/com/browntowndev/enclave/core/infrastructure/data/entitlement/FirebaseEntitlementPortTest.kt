@@ -6,7 +6,6 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.cash.turbine.test
 import com.browntowndev.enclave.core.infrastructure.data.FirebaseAvailability
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.TestClock
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementDenial
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementRouteTarget
@@ -67,7 +66,6 @@ class FirebaseEntitlementPortTest {
     private val callable = mockk<HttpsCallableReference>()
     private val clock = TestClock(NOW)
     private val graceStore = FakeGraceStore()
-    private val loggingPort = FakeLoggingPort()
     private val authListenerSlot = slot<FirebaseAuth.AuthStateListener>()
     private var currentUid: String? = null
     private lateinit var context: Context
@@ -113,7 +111,6 @@ class FirebaseEntitlementPortTest {
         FirebaseEntitlementPort(
             deps = EntitlementCheckDeps(firebaseAuth, functions, context, scope),
             clock = clock,
-            loggingPort = loggingPort,
             graceStore = graceStore,
         )
 

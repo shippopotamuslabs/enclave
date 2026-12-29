@@ -13,7 +13,7 @@ import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetryCoro
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureContext
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureRecorder
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerRunResult
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.util.Clock
 import dagger.assisted.Assisted
@@ -30,13 +30,12 @@ class InitialSyncWorker
         @Assisted context: Context,
         @Assisted params: WorkerParameters,
         private val startCloudSyncListeningUseCase: StartCloudSyncListeningUseCase,
-        private val loggingPort: LoggingPort,
         private val cloudSyncTrigger: CloudSyncTrigger,
         private val userIdProvider: () -> String?,
         private val telemetry: Telemetry,
         private val clock: Clock,
         private val embeddingRegenerationEnqueuePort: EmbeddingRegenerationEnqueuePort,
-    ) : TelemetryCoroutineWorker(context, params, telemetry, loggingPort, clock) {
+    ) : TelemetryCoroutineWorker(context, params, telemetry, clock) {
         override val telemetryOperationName: String = OPERATION_NAME
         override val telemetryTag: String = TAG
         override val telemetryRetryFallbackMessage: String = "initial_sync_retry"
@@ -68,7 +67,6 @@ class InitialSyncWorker
                 verifySyncOriginUid(
                     originUid = inputData.getString(CloudSyncTrigger.KEY_ORIGIN_UID),
                     currentUid = userIdProvider(),
-                    loggingPort = loggingPort,
                     tag = TAG,
                 )
             if (originUid == null) {
@@ -77,27 +75,27 @@ class InitialSyncWorker
             }
 
             SyncForegroundNotificationHelper.ensureChannel(applicationContext)
-            trySetSyncForeground(getForegroundInfo(), loggingPort, TAG)
+            trySetSyncForeground(getForegroundInfo(), TAG)
 
             return try {
                 val uploadLocalFirst = inputData.getBoolean(KEY_UPLOAD_LOCAL_FIRST, true)
-                loggingPort.debug(TAG, "Starting initial sync worker, uploadLocalFirst=$uploadLocalFirst")
+                DebugLog.d(TAG, "Starting initial sync worker, uploadLocalFirst=$uploadLocalFirst")
 
                 when (val syncResult = runCloudSync(uploadLocalFirst)) {
                     is StartCloudSyncResult.Started -> {
-                        loggingPort.info(TAG, "Initial sync completed successfully")
+                        DebugLog.i(TAG, "Initial sync completed successfully")
                         cloudSyncTrigger.triggerMediaDownload()
                         runGuardedResume()
                         WorkerRunResult.success()
                     }
                     is StartCloudSyncResult.SubscriptionRequired -> {
-                        loggingPort.info(TAG, "Initial sync skipped: subscription required")
+                        DebugLog.i(TAG, "Initial sync skipped: subscription required")
                         recorder.recordFailure(OperationErrorType.AUTH_NOT_ENTITLED, "subscription_required")
                         WorkerRunResult.success()
                     }
                     is StartCloudSyncResult.Failed -> {
                         val error = syncResult.cause
-                        loggingPort.error(TAG, "Initial sync failed", error)
+                        DebugLog.e(TAG, "Initial sync failed", error)
                         val errorType = error.syncOperationErrorType()
                         recorder.recordFailure(WorkerFailureContext.forAttempt(errorType, runAttemptCount, error))
                         if (error.isRetryableIoError() && runAttemptCount < MAX_RETRY_ATTEMPTS) {
@@ -110,7 +108,7 @@ class InitialSyncWorker
                     }
                 }
             } catch (e: CancellationException) {
-                loggingPort.info(TAG, "Initial sync worker cancelled")
+                DebugLog.i(TAG, "Initial sync worker cancelled")
                 throw e
             } catch (e: IOException) {
                 handleExceptionResult(e, retryable = runAttemptCount < MAX_RETRY_ATTEMPTS, recorder = recorder)
@@ -126,7 +124,7 @@ class InitialSyncWorker
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                loggingPort.warning(TAG, "Post-sync indexing resume failed: ${e.message}")
+                DebugLog.w(TAG, "Post-sync indexing resume failed: ${e.message}")
             }
         }
 
@@ -150,7 +148,6 @@ class InitialSyncWorker
                             text = progress.status,
                             progressFraction = progress.progressFraction,
                         ),
-                        loggingPort,
                         TAG,
                     )
                 },
@@ -161,7 +158,7 @@ class InitialSyncWorker
             retryable: Boolean,
             recorder: WorkerFailureRecorder,
         ): WorkerRunResult {
-            loggingPort.error(TAG, "Initial sync worker threw exception", error)
+            DebugLog.e(TAG, "Initial sync worker threw exception", error)
             val errorType = error.syncOperationErrorType()
             recorder.recordFailure(WorkerFailureContext.forAttempt(errorType, runAttemptCount, error))
             return if (retryable) {

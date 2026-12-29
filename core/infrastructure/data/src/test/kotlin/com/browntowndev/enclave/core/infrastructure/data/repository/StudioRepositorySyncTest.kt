@@ -8,7 +8,6 @@ import com.browntowndev.enclave.core.infrastructure.data.FakeEnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
 import com.browntowndev.enclave.core.infrastructure.data.security.CryptoManagerImpl
 import com.browntowndev.enclave.core.infrastructure.data.security.EncryptedMediaFileStore
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
@@ -37,7 +36,7 @@ class StudioRepositorySyncTest {
     private lateinit var syncTrigger: RecordingCloudSyncTrigger
     private val transactionProvider = FakeTransactionProvider()
     private lateinit var context: Context
-    private val healer = testSensitiveSelfHealer(FakeLocalDataEncryptionService(), FakeLoggingPort())
+    private val healer = testSensitiveSelfHealer(FakeLocalDataEncryptionService())
     private lateinit var activeGenerationPersistence: ActiveStudioGenerationPersistence
 
     private lateinit var repository: StudioRepositoryImpl

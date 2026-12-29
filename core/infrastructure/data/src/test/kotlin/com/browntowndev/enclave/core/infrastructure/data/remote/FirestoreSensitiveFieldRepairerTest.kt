@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote
 
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.infrastructure.data.security.LocalDataEncryptionService
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveRepairAction
@@ -17,7 +16,6 @@ class FirestoreSensitiveFieldRepairerTest {
             healer =
                 SensitivePersistenceSelfHealer(
                     localEncryption = FakeLocalDataEncryptionService(),
-                    loggingPort = FakeLoggingPort(),
                 ),
         )
 
@@ -29,7 +27,6 @@ class FirestoreSensitiveFieldRepairerTest {
                 healer =
                     SensitivePersistenceSelfHealer(
                         localEncryption = FakeLocalDataEncryptionService(),
-                        loggingPort = FakeLoggingPort(),
                     ),
             )
         fresh.repairOutbound(
@@ -96,7 +93,6 @@ class FirestoreSensitiveFieldRepairerTest {
                 healer =
                     SensitivePersistenceSelfHealer(
                         localEncryption = aadRecordingFake,
-                        loggingPort = FakeLoggingPort(),
                     ),
             )
 

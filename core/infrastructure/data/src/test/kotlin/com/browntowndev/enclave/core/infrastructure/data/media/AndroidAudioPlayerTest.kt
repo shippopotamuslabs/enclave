@@ -2,8 +2,6 @@ package com.browntowndev.enclave.core.infrastructure.data.media
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertDoesNotThrow
 import org.junit.jupiter.api.BeforeEach
@@ -23,13 +21,12 @@ import org.robolectric.junit.jupiter.RobolectricExtension
 @Tag("slow")
 class AndroidAudioPlayerTest {
     private lateinit var player: AndroidAudioPlayer
-    private val fakeLogger: LoggingPort = FakeLoggingPort()
     private lateinit var context: Context
 
     @BeforeEach
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
-        player = AndroidAudioPlayer(context, fakeLogger)
+        player = AndroidAudioPlayer(context)
     }
 
     @Test

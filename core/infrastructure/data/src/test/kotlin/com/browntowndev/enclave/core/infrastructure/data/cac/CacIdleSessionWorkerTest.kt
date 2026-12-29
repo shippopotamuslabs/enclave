@@ -11,7 +11,6 @@ import com.browntowndev.enclave.application.usecase.cac.StopIdleCacSessionsUseCa
 import com.browntowndev.enclave.core.testing.FakeCacChatBindingStorePort
 import com.browntowndev.enclave.core.testing.FakeCacSessionLifecyclePort
 import com.browntowndev.enclave.core.testing.FakeCacSessionPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
@@ -44,7 +43,6 @@ class CacIdleSessionWorkerTest {
     private val sessionPort = FakeCacSessionPort()
     private val bindingStore = FakeCacChatBindingStorePort()
     private val settingsPort = FakeSettingsPort()
-    private val loggingPort = FakeLoggingPort()
     private val telemetry = FakeTelemetry()
 
     private inner class IdleWorkerFactory(
@@ -54,7 +52,7 @@ class CacIdleSessionWorkerTest {
             appContext: Context,
             workerClassName: String,
             workerParameters: WorkerParameters,
-        ): ListenableWorker = CacIdleSessionWorker(appContext, workerParameters, useCase, loggingPort, telemetry, SystemClock())
+        ): ListenableWorker = CacIdleSessionWorker(appContext, workerParameters, useCase, telemetry, SystemClock())
     }
 
     @BeforeEach

@@ -11,7 +11,7 @@ import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailure
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerOperationTelemetry
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerResultKind
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.genericOperationErrorType
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import dagger.assisted.Assisted
@@ -38,7 +38,6 @@ class TelemetryUploadWorker
         @Assisted context: Context,
         @Assisted params: WorkerParameters,
         private val uploadTelemetryUseCase: UploadTelemetryUseCase,
-        private val loggingPort: LoggingPort,
         private val telemetry: Telemetry,
         private val clock: Clock,
     ) : CoroutineWorker(context, params) {
@@ -57,7 +56,7 @@ class TelemetryUploadWorker
                     ListenableWorker.Result.success()
                 }
                 is UploadTelemetryUseCase.Outcome.Failed -> {
-                    loggingPort.warning(
+                    DebugLog.w(
                         TAG,
                         "Telemetry upload worker failed: ${TelemetryPiiScrubber.scrub(outcome.cause?.message).orEmpty()}",
                     )
@@ -80,7 +79,6 @@ class TelemetryUploadWorker
         ) {
             WorkerOperationTelemetry.emitForResult(
                 telemetry = telemetry,
-                logger = loggingPort,
                 tag = TAG,
                 operationName = OPERATION_NAME,
                 resultKind = resultKind,

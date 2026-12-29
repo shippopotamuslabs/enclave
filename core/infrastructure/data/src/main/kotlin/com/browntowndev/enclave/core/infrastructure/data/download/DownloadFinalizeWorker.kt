@@ -10,7 +10,6 @@ import com.browntowndev.enclave.application.usecase.download.FinalizeDownloadUse
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetryCoroutineWorker
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureRecorder
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerRunResult
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.suspendRunCatching
@@ -34,10 +33,9 @@ class DownloadFinalizeWorker
         @Assisted workerParams: WorkerParameters,
         private val finalizeDownloadUseCase: FinalizeDownloadUseCase,
         private val notificationManager: DownloadNotificationManager,
-        private val logger: LoggingPort,
         private val telemetry: Telemetry,
         private val clock: Clock,
-    ) : TelemetryCoroutineWorker(context, workerParams, telemetry, logger, clock) {
+    ) : TelemetryCoroutineWorker(context, workerParams, telemetry, clock) {
         private val progressDelegate =
             DownloadFinalizeWorkerProgressDelegate(
                 notificationManager = notificationManager,

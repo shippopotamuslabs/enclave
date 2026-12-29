@@ -19,7 +19,6 @@ import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailure
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureRecorder
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerRunResult
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.genericOperationErrorType
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.notifications.ForegroundNotificationChannels
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.error.InferenceIOException
@@ -42,10 +41,9 @@ class ProfileAnalysisWorker
         @Assisted private val context: Context,
         @Assisted params: WorkerParameters,
         private val runProfileAnalysisUseCase: RunProfileAnalysisUseCase,
-        private val loggingPort: LoggingPort,
         private val telemetry: Telemetry,
         private val clock: Clock,
-    ) : TelemetryCoroutineWorker(context, params, telemetry, loggingPort, clock) {
+    ) : TelemetryCoroutineWorker(context, params, telemetry, clock) {
         override val telemetryOperationName: String = OPERATION_NAME
         override val telemetryTag: String = TAG
 

@@ -5,8 +5,7 @@ import com.browntowndev.enclave.application.port.repository.EntitlementPort
 import com.browntowndev.enclave.application.qualifier.ApplicationScope
 import com.browntowndev.enclave.core.infrastructure.data.FirebaseAvailability
 import com.browntowndev.enclave.core.infrastructure.data.remote.callablePayloadMap
-import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
-import com.browntowndev.enclave.core.logging.LocalLoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementDenial
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementRouteTarget
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
@@ -46,7 +45,6 @@ class FirebaseEntitlementPort
     constructor(
         private val deps: EntitlementCheckDeps,
         private val clock: Clock,
-        @param:InternalTelemetryLogging private val loggingPort: LocalLoggingPort,
         private val graceStore: EntitlementGraceStore,
     ) : EntitlementPort {
         private val firebaseAuth: FirebaseAuth get() = deps.firebaseAuth
@@ -215,13 +213,13 @@ class FirebaseEntitlementPort
                         (now - cached.cachedAtMillis) in 0L..FALLBACK_WINDOW_MILLIS
                 }
             if (usableCached != null) {
-                loggingPort.info(
+                DebugLog.i(
                     TAG,
                     "checkEntitlement failed ($reason: ${error.message.orEmpty()}); admitting on cached verdict",
                 )
                 _entitlementState.value = EntitlementState.Entitled(expiryTimeMillis = usableCached.expiryTimeMillis)
             } else {
-                loggingPort.warning(
+                DebugLog.w(
                     TAG,
                     "checkEntitlement failed ($reason: ${error.message.orEmpty()}) with no valid cached verdict",
                 )

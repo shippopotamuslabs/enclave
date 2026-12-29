@@ -5,7 +5,7 @@ import android.media.AudioFormat
 import android.media.AudioTrack
 import com.browntowndev.enclave.application.port.media.StreamingAudioConfig
 import com.browntowndev.enclave.application.port.media.StreamingAudioPlayerPort
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -25,9 +25,7 @@ import javax.inject.Singleton
 @Singleton
 class AndroidStreamingAudioPlayer
     @Inject
-    constructor(
-        private val logger: LoggingPort,
-    ) : StreamingAudioPlayerPort {
+    constructor() : StreamingAudioPlayerPort {
         private var audioTrack: AudioTrack? = null
         private var currentConfig: StreamingAudioConfig? = null
         private val trackLock = Any()
@@ -104,7 +102,7 @@ class AndroidStreamingAudioPlayer
                         }
 
                 currentConfig = config
-                logger.debug(TAG, "Initialized with config: ${config.sampleRate}Hz, ${config.channels}ch, ${config.bitsPerSample}bit")
+                DebugLog.d(TAG, "Initialized with config: ${config.sampleRate}Hz, ${config.channels}ch, ${config.bitsPerSample}bit")
             }
 
         override suspend fun enqueueChunk(audioChunk: ByteArray): Unit =
@@ -121,17 +119,17 @@ class AndroidStreamingAudioPlayer
                             runCatching {
                                 activeTrack.write(audioChunk, offset, bytesToWrite - offset)
                             }.getOrElse { error ->
-                                logger.debug(TAG, "AudioTrack write aborted after stop: ${error.message}")
+                                DebugLog.d(TAG, "AudioTrack write aborted after stop: ${error.message}")
                                 return@withContext
                             }
                         if (written < 0) {
-                            logger.error(TAG, "AudioTrack write error: $written")
+                            DebugLog.e(TAG, "AudioTrack write error: $written")
                             throw IllegalStateException("AudioTrack write failed with error code: $written")
                         }
                         offset += written
                     }
 
-                    logger.debug(TAG, "Enqueued ${audioChunk.size} bytes (total written: $offset)")
+                    DebugLog.d(TAG, "Enqueued ${audioChunk.size} bytes (total written: $offset)")
                 }
             }
 
@@ -140,7 +138,7 @@ class AndroidStreamingAudioPlayer
                 audioTrack?.play()
                     ?: throw IllegalStateException("AudioTrack not initialized. Call initialize() first.")
             }
-            logger.debug(TAG, "Playback started")
+            DebugLog.d(TAG, "Playback started")
         }
 
         override fun stop() {
@@ -148,7 +146,7 @@ class AndroidStreamingAudioPlayer
                 runCatching {
                     stopInternal()
                 }.onFailure { e ->
-                    logger.error(TAG, "Error during stop", e)
+                    DebugLog.e(TAG, "Error during stop", e)
                 }
             }
         }
@@ -159,7 +157,7 @@ class AndroidStreamingAudioPlayer
                     track.stop()
                 }
                 track.release()
-                logger.debug(TAG, "AudioTrack stopped and released")
+                DebugLog.d(TAG, "AudioTrack stopped and released")
             }
             audioTrack = null
             currentConfig = null

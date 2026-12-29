@@ -5,7 +5,6 @@ import com.browntowndev.enclave.core.infrastructure.data.local.ProfileCorpusDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileCorpusMessageEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileFindingsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileFindingsEntity
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -13,7 +12,6 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class EncryptingSensitiveFieldDaoTest {
-    private val loggingPort = FakeLoggingPort()
 
     @Test
     fun corpusInsertStoresCiphertextAndReadReturnsPlaintext() =
@@ -148,7 +146,6 @@ class EncryptingSensitiveFieldDaoTest {
     private fun healer(unlocked: Boolean): SensitivePersistenceSelfHealer =
         SensitivePersistenceSelfHealer(
             PrefixLocalDataEncryptionService(unlocked = unlocked),
-            loggingPort,
         )
 
     private fun conversation(

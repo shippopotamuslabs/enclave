@@ -4,7 +4,6 @@ import android.content.Context
 import android.os.Build
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
-import com.browntowndev.enclave.core.logging.LocalLoggingPort
 import io.requery.android.database.sqlite.RequerySQLiteOpenHelperFactory
 import io.requery.android.database.sqlite.RequerySQLiteOpenHelperFactory.ConfigurationOptions
 import io.requery.android.database.sqlite.SQLiteCustomExtension
@@ -82,12 +81,9 @@ internal object SQLiteVecInstaller {
      * Failures are logged and swallowed per table: embeddings are
      * regenerable, so a prune bug must never brick database open.
      */
-    fun pruneOrphanedEmbeddings(
-        db: SupportSQLiteDatabase,
-        loggingPort: LocalLoggingPort,
-    ) {
-        delegate.pruneOrphanedEmbeddings(db, "document_embeddings", "message", loggingPort)
-        delegate.pruneOrphanedEmbeddings(db, "memory_embeddings", "memories", loggingPort)
+    fun pruneOrphanedEmbeddings(db: SupportSQLiteDatabase) {
+        delegate.pruneOrphanedEmbeddings(db, "document_embeddings", "message")
+        delegate.pruneOrphanedEmbeddings(db, "memory_embeddings", "memories")
     }
 
     internal fun sqliteVecExtensionPath(context: Context): String {

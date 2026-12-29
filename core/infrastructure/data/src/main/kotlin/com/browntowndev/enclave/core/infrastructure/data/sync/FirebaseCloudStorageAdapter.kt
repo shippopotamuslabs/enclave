@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.sync
 
 import com.browntowndev.enclave.application.port.cloud.CloudStoragePort
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.google.firebase.storage.FirebaseStorage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
@@ -12,7 +12,6 @@ class FirebaseCloudStorageAdapter
     @Inject
     constructor(
         private val storage: FirebaseStorage,
-        private val loggingPort: LoggingPort,
     ) : CloudStoragePort {
         private companion object {
             const val TAG = "FirebaseCloudStorageAdapter"
@@ -54,7 +53,7 @@ class FirebaseCloudStorageAdapter
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                loggingPort.debug(TAG, "Storage metadata lookup failed for $path: ${e.message}")
+                DebugLog.d(TAG, "Storage metadata lookup failed for $path: ${e.message}")
                 false
             }
 
@@ -67,7 +66,7 @@ class FirebaseCloudStorageAdapter
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                loggingPort.debug(TAG, "Cloud object already gone or delete failed for $path: ${e.message}")
+                DebugLog.d(TAG, "Cloud object already gone or delete failed for $path: ${e.message}")
             }
         }
 

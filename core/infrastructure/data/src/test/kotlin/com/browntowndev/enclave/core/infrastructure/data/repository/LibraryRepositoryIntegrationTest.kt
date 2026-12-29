@@ -13,7 +13,6 @@ import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersi
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveRoomReadRepair
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveRoomReadRepairApplier
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveRoomRepairSink
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTransactionProvider
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -54,7 +53,7 @@ class LibraryRepositoryIntegrationTest : InMemoryEnclaveDatabaseTest() {
     fun setup() {
         database = currentInMemoryEnclaveDatabase()
         encryption = AadEnforcingLocalEncryption()
-        healer = SensitivePersistenceSelfHealer(encryption, FakeLoggingPort())
+        healer = SensitivePersistenceSelfHealer(encryption)
         recordedRepairs = mutableListOf()
         val repairSink =
             SensitiveRoomRepairSink { repairs ->

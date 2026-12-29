@@ -7,7 +7,7 @@ import android.os.Build
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import com.browntowndev.enclave.core.infrastructure.data.R
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.core.notifications.ForegroundNotificationChannels
 import com.browntowndev.enclave.core.notifications.ProgressNotifications
 import kotlinx.coroutines.CancellationException
@@ -66,7 +66,6 @@ internal object SyncForegroundNotificationHelper {
 
 internal suspend fun CoroutineWorker.trySetSyncForeground(
     info: ForegroundInfo,
-    loggingPort: LoggingPort,
     tag: String,
 ) {
     try {
@@ -74,6 +73,6 @@ internal suspend fun CoroutineWorker.trySetSyncForeground(
     } catch (e: CancellationException) {
         throw e
     } catch (e: IllegalStateException) {
-        loggingPort.warning(tag, "Unable to promote worker to foreground service: ${e.message}")
+        DebugLog.w(tag, "Unable to promote worker to foreground service: ${e.message}")
     }
 }

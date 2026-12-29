@@ -61,7 +61,6 @@ import com.browntowndev.enclave.core.infrastructure.data.sync.EmbeddingRegenerat
 import com.browntowndev.enclave.core.infrastructure.data.sync.SearchToolSettingsSyncQueue
 import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.util.SystemClock
 import com.google.firebase.firestore.DocumentSnapshot
@@ -165,7 +164,7 @@ internal fun testEmbeddingRegenerationCoordinator(workManager: WorkManager = ine
 internal class FakeFirestoreSensitiveFieldRepairer :
     FirestoreSensitiveFieldRepairer(
         StaticSensitiveFieldCatalog(),
-        SensitivePersistenceSelfHealer(FakeLocalDataEncryptionService(), FakeLoggingPort()),
+        SensitivePersistenceSelfHealer(FakeLocalDataEncryptionService()),
     ) {
     data class RepairCall(
         val collectionPath: String,
@@ -601,7 +600,7 @@ internal fun testSyncContext(
     daos: FirestoreSyncDaos = testFirestoreSyncDaos(),
     localEncryption: LocalDataEncryptionService = FakeLocalDataEncryptionService(),
     emitter: SyncExpectedFailureEmitter =
-        SyncExpectedFailureEmitter(FakeTelemetry(), FakeLoggingPort(), SystemClock(), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)),
+        SyncExpectedFailureEmitter(FakeTelemetry(), SystemClock(), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)),
     cryptoManager: CryptoManagerPort = FakeCryptoManagerPort(),
     repairer: FirestoreSensitiveFieldRepairer = FakeFirestoreSensitiveFieldRepairer(),
     apiKeyManager: ApiKeyManager = testApiKeyManager(),
@@ -615,7 +614,7 @@ internal fun testSyncContext(
         firestore = firestore,
         daos = daos,
         localEncryption = localEncryption,
-        sensitiveSelfHealer = SensitivePersistenceSelfHealer(localEncryption, FakeLoggingPort()),
+        sensitiveSelfHealer = SensitivePersistenceSelfHealer(localEncryption),
         firestoreSensitiveFieldRepairer = repairer,
         cryptoManager = cryptoManager,
         emitter = emitter,

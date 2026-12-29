@@ -16,7 +16,6 @@ import com.browntowndev.enclave.core.infrastructure.data.sync.EmbeddingRegenerat
 import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
 import com.browntowndev.enclave.core.infrastructure.data.testWorkManager
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.util.SystemClock
 import com.google.firebase.firestore.FirebaseFirestore
@@ -96,8 +95,7 @@ class FirestoreSensitiveFieldRefMappingContractTest {
 
     private fun createMinimalContext(): FirestoreSyncContext {
         val localEncryption = FakeLocalDataEncryptionService()
-        val loggingPort = FakeLoggingPort()
-        val healer = SensitivePersistenceSelfHealer(localEncryption, loggingPort)
+        val healer = SensitivePersistenceSelfHealer(localEncryption)
         return FirestoreSyncContext(
             firestore = mockk<FirebaseFirestore>(relaxed = true),
             daos = testFirestoreSyncDaos(),
@@ -112,7 +110,6 @@ class FirestoreSensitiveFieldRefMappingContractTest {
             emitter =
                 SyncExpectedFailureEmitter(
                     FakeTelemetry(),
-                    FakeLoggingPort(),
                     SystemClock(),
                     CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
                 ),

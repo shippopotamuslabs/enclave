@@ -4,7 +4,6 @@ import com.browntowndev.enclave.application.port.download.FileDownloaderPort
 import com.browntowndev.enclave.domain.model.download.ModelDownloadDir
 import com.browntowndev.enclave.domain.model.download.ModelFileName
 import com.browntowndev.enclave.core.infrastructure.data.download.DownloadMetaFile
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.error.FileDownloadException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers

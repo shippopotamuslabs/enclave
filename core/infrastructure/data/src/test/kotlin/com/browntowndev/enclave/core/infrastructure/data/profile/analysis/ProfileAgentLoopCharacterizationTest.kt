@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.core.infrastructure.data.profile.analysis
 
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeProfileAnalysisInferencePort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
@@ -32,7 +31,6 @@ class ProfileAgentLoopCharacterizationTest {
             systemPrompt = "system",
             tools = emptyList(),
             toolExecutor = toolExecutor,
-            loggingPort = FakeLoggingPort(),
             passName = "test",
             requireRecordFinding = requireRecordFinding,
         )

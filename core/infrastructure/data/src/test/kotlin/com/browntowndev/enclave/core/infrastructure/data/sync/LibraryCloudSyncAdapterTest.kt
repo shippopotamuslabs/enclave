@@ -12,7 +12,6 @@ import com.browntowndev.enclave.core.infrastructure.data.repository.testSensitiv
 import com.browntowndev.enclave.core.infrastructure.data.security.EncryptedMediaFileStore
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -43,7 +42,7 @@ class LibraryCloudSyncAdapterTest : InMemoryEnclaveDatabaseTest() {
     private val localEncryption = FakeLocalDataEncryptionService()
     private val crypto = AesGcmTestCrypto()
     private val mediaStore = EncryptedMediaFileStore(crypto)
-    private val healer = testSensitiveSelfHealer(localEncryption, FakeLoggingPort())
+    private val healer = testSensitiveSelfHealer(localEncryption)
 
     @BeforeEach
     fun setup() {

@@ -21,7 +21,7 @@ import com.browntowndev.enclave.core.infrastructure.data.repository.FakeLocalDat
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.withRecordingDebugLog
 import com.browntowndev.enclave.core.testing.FakeMemoriesPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
@@ -49,7 +49,6 @@ class EmbeddingRegenerationTddRedTest : InMemoryEnclaveDatabaseTest() {
 
     /** Scope driving worker-test coordinators; settled explicitly per test. */
     private val workerCoordinatorScope = TestScope()
-    private val loggingPort = FakeLoggingPort()
     private val telemetry = FakeTelemetry()
 
     @BeforeEach
@@ -127,14 +126,13 @@ class EmbeddingRegenerationTddRedTest : InMemoryEnclaveDatabaseTest() {
                     artifactBlockEmbeddingDao,
                     FakeEmbeddingDao(),
                     messageRepository,
-                    SensitivePersistenceSelfHealer(FakeLocalDataEncryptionService(), loggingPort),
+                    SensitivePersistenceSelfHealer(FakeLocalDataEncryptionService()),
                 ),
                 messageRepository,
                 FakeMemoriesPort(),
                 embeddingEngine,
             ),
             cryptoManager,
-            loggingPort,
             telemetry,
             SystemClock(),
         )
@@ -324,24 +322,26 @@ class EmbeddingRegenerationTddRedTest : InMemoryEnclaveDatabaseTest() {
             listOf("doc1", "doc2", "doc3").forEach { coordinator.enqueueDocument(it) }
             settleCoordinator()
 
-            val worker =
-                buildWorker(
-                    coordinator = coordinator,
-                    embeddingEngine = embeddingEngine,
-                    libraryItemDao = libraryItemDao,
+            withRecordingDebugLog { logging ->
+                val worker =
+                    buildWorker(
+                        coordinator = coordinator,
+                        embeddingEngine = embeddingEngine,
+                        libraryItemDao = libraryItemDao,
+                    )
+
+                val result = worker.doWork()
+
+                assertEquals(
+                    androidx.work.ListenableWorker.Result
+                        .success(),
+                    result,
                 )
-
-            val result = worker.doWork()
-
-            assertEquals(
-                androidx.work.ListenableWorker.Result
-                    .success(),
-                result,
-            )
-            assertEquals(
-                1,
-                loggingPort.errorCalls.count { it.message.contains("Failed to parse document JSON") },
-            )
+                assertEquals(
+                    1,
+                    logging.errorWithThrowableCalls.count { it.message.contains("Failed to parse document JSON") },
+                )
+            }
             assertEquals(1, embeddingEngine.queries.count { it == "content1" })
             assertEquals(1, embeddingEngine.queries.count { it == "content3" })
             assertEquals(0, embeddingEngine.queries.count { it == "content2" })

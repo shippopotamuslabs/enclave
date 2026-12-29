@@ -84,7 +84,6 @@ import com.browntowndev.enclave.core.testing.FakeImageGenerationPort
 import com.browntowndev.enclave.core.testing.FakeInferenceFactory
 import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeMemoriesPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
@@ -532,7 +531,6 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
             val params = testWorkerParameters()
             val dao = FakeTelemetryEventDao()
             val otlp = FakeTelemetryOtlpClient()
-            val loggingPort = FakeLoggingPort()
             val pending =
                 (1..50).map { i ->
                     TelemetryEventEntity(
@@ -553,7 +551,6 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                         FakeEntitlementPort(),
                         FakeAutomaticErrorTrackingGate(enabled = true),
                     ),
-                    loggingPort,
                     FakeTelemetry(),
                     SystemClock(),
                 )
@@ -573,7 +570,6 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
             val params = testWorkerParameters()
             val dao = FakeTelemetryEventDao()
             val otlp = FakeTelemetryOtlpClient()
-            val loggingPort = FakeLoggingPort()
             val pending =
                 (1..10).map { i ->
                     TelemetryEventEntity(
@@ -595,7 +591,6 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                         FakeEntitlementPort(),
                         FakeAutomaticErrorTrackingGate(enabled = true),
                     ),
-                    loggingPort,
                     FakeTelemetry(),
                     SystemClock(),
                 )
@@ -611,7 +606,6 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
             val params = testWorkerParameters()
             val dao = FakeTelemetryEventDao()
             val otlp = FakeTelemetryOtlpClient()
-            val loggingPort = FakeLoggingPort()
             val batch1 = (1..100).map { i -> pendingEntity("batch1-$i", i.toLong()) }
             val batch2 = (1..100).map { i -> pendingEntity("batch2-$i", (100 + i).toLong()) }
             dao.pendingUploadsQueue.addLast(batch1)
@@ -628,7 +622,6 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                         FakeEntitlementPort(),
                         FakeAutomaticErrorTrackingGate(enabled = true),
                     ),
-                    loggingPort,
                     FakeTelemetry(),
                     SystemClock(),
                 )
@@ -648,7 +641,6 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
             val params = testWorkerParameters()
             val dao = FakeTelemetryEventDao()
             val otlp = FakeTelemetryOtlpClient()
-            val loggingPort = FakeLoggingPort()
             dao.pendingUploadsResult = emptyList()
             val worker =
                 TelemetryUploadWorker(
@@ -659,7 +651,6 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                         FakeEntitlementPort(),
                         FakeAutomaticErrorTrackingGate(enabled = true),
                     ),
-                    loggingPort,
                     FakeTelemetry(),
                     SystemClock(),
                 )
@@ -1049,7 +1040,6 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
     ): TelemetryImpl =
         TelemetryImpl(
             dao = dao,
-            loggingPort = FakeLoggingPort(),
             errorTrackingGate = errorTrackingGate,
             correlationProvider = FakeTelemetryCorrelationProvider(),
             telemetryUploadScheduler = telemetryUploadScheduler,
@@ -1389,7 +1379,6 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                         FakeEntitlementPort(EntitlementState.NotEntitled),
                         FakeAutomaticErrorTrackingGate(enabled = true),
                     ),
-                    FakeLoggingPort(),
                     FakeTelemetry(),
                     SystemClock(),
                 )
@@ -1480,7 +1469,6 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                         FakeEntitlementPort(EntitlementState.Entitled()),
                         FakeAutomaticErrorTrackingGate(enabled = false),
                     ),
-                    FakeLoggingPort(),
                     FakeTelemetry(),
                     SystemClock(),
                 )

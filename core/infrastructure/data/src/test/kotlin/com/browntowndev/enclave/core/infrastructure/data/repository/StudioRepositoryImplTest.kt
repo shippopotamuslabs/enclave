@@ -15,7 +15,6 @@ import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
 import com.browntowndev.enclave.core.infrastructure.data.security.CryptoManagerImpl
 import com.browntowndev.enclave.core.infrastructure.data.security.EncryptedMediaFileStore
 import com.browntowndev.enclave.core.infrastructure.data.security.EncryptionLockedException
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.media.EncryptedMediaFileFormat
 import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
@@ -59,7 +58,7 @@ class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
 
     private lateinit var cacheDir: File
     private lateinit var filesDir: File
-    private val healer = testSensitiveSelfHealer(FakeLocalDataEncryptionService(), FakeLoggingPort())
+    private val healer = testSensitiveSelfHealer(FakeLocalDataEncryptionService())
     private lateinit var activeGenerationPersistence: ActiveStudioGenerationPersistence
     private lateinit var repository: StudioRepositoryImpl
 

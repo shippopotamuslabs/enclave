@@ -10,7 +10,7 @@ import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetryCoro
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureContext
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureRecorder
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerRunResult
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.util.Clock
 import dagger.assisted.Assisted
@@ -32,11 +32,10 @@ class CloudPurgeWorker
         @Assisted context: Context,
         @Assisted params: WorkerParameters,
         private val purgeCloudDataUseCase: PurgeCloudDataUseCase,
-        private val loggingPort: LoggingPort,
         private val userIdProvider: () -> String?,
         private val telemetry: Telemetry,
         private val clock: Clock,
-    ) : TelemetryCoroutineWorker(context, params, telemetry, loggingPort, clock) {
+    ) : TelemetryCoroutineWorker(context, params, telemetry, clock) {
         override val telemetryOperationName: String = OPERATION_NAME
         override val telemetryTag: String = TAG
 
@@ -61,7 +60,6 @@ class CloudPurgeWorker
                 verifySyncOriginUid(
                     originUid = inputData.getString(CloudSyncTrigger.KEY_ORIGIN_UID),
                     currentUid = userIdProvider(),
-                    loggingPort = loggingPort,
                     tag = TAG,
                 )
             if (originUid == null) {
@@ -76,7 +74,7 @@ class CloudPurgeWorker
                     TYPE_MEMORIES -> CloudPurgeType.MEMORIES
                     TYPE_ARTIFACTS -> CloudPurgeType.ARTIFACTS
                     else -> {
-                        loggingPort.error(TAG, "Unknown purge type: ${inputData.getString(KEY_PURGE_TYPE)}")
+                        DebugLog.e(TAG, "Unknown purge type: ${inputData.getString(KEY_PURGE_TYPE)}")
                         recorder.recordFailure(OperationErrorType.VALIDATION_FAILED, "unknown_purge_type")
                         return WorkerRunResult.failure()
                     }
@@ -87,19 +85,19 @@ class CloudPurgeWorker
             // delete-all action under the new build.
             val cutoffMillis = inputData.getLong(KEY_PURGE_CUTOFF_MILLIS, 0L)
             if (cutoffMillis <= 0L) {
-                loggingPort.error(TAG, "Cloud purge missing cutoff for type: $purgeType; refusing unbounded purge")
+                DebugLog.e(TAG, "Cloud purge missing cutoff for type: $purgeType; refusing unbounded purge")
                 recorder.recordFailure(OperationErrorType.VALIDATION_FAILED, "missing_cutoff")
                 return WorkerRunResult.failure()
             }
-            loggingPort.debug(TAG, "Starting cloud purge for type: $purgeType with cutoff=$cutoffMillis")
+            DebugLog.d(TAG, "Starting cloud purge for type: $purgeType with cutoff=$cutoffMillis")
 
             return when (val outcome = purgeCloudDataUseCase(purgeType, cutoffMillis)) {
                 PurgeCloudDataUseCase.Outcome.Success -> {
-                    loggingPort.debug(TAG, "Cloud purge successful for type: $purgeType")
+                    DebugLog.d(TAG, "Cloud purge successful for type: $purgeType")
                     WorkerRunResult.success()
                 }
                 is PurgeCloudDataUseCase.Outcome.Failed -> {
-                    loggingPort.warning(TAG, "Cloud purge failed for type: $purgeType, error: ${outcome.cause?.message}")
+                    DebugLog.w(TAG, "Cloud purge failed for type: $purgeType, error: ${outcome.cause?.message}")
                     val errorType = outcome.cause.syncOperationErrorType()
                     recorder.recordFailure(WorkerFailureContext.forAttempt(errorType, runAttemptCount, outcome.cause))
                     WorkerRunResult.retry()

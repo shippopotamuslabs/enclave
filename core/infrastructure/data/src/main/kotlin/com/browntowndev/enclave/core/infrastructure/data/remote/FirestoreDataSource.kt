@@ -37,7 +37,6 @@ import com.browntowndev.enclave.core.infrastructure.data.sync.CloudSyncTrigger
 import com.browntowndev.enclave.core.infrastructure.data.sync.EmbeddingRegenerationCoordinator
 import com.browntowndev.enclave.core.infrastructure.data.sync.SearchToolSettingsSyncQueue
 import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.chat.Chat
 import com.browntowndev.enclave.domain.model.chat.Message
@@ -493,7 +492,7 @@ class FirestoreSyncDependenciesFacade
             userIdProvider = userIdProvider,
             embeddingCoordinator = embeddingCoordinator,
             localEncryption = localEncryption,
-            sensitiveSelfHealer = SensitivePersistenceSelfHealer(localEncryption, debugLogPort),
+            sensitiveSelfHealer = SensitivePersistenceSelfHealer(localEncryption),
             purgeInProgress = AtomicBoolean(false),
             searchToolSettingsSyncQueue = searchToolSettingsSyncQueue,
             settingsRepository = settingsRepository,
@@ -631,7 +630,7 @@ class FirestoreSyncDependenciesFacade
                 FirestoreSensitiveFieldRepairer,
                 Map<String, EntitySyncAdapter<*>>,
             > {
-                val healer = SensitivePersistenceSelfHealer(params.localEncryption, debugLogPort)
+                val healer = SensitivePersistenceSelfHealer(params.localEncryption)
                 val repairer =
                     FirestoreSensitiveFieldRepairer(
                         StaticSensitiveFieldCatalog(),
@@ -755,42 +754,6 @@ class FirestoreSyncDependenciesFacade
 
             private const val DELETE_USER_ACCOUNT_CALLABLE = "deleteUserAccount"
         }
-    }
-
-/**
- * Interim DebugLog-backed [LoggingPort] for the manually built
- * [SensitivePersistenceSelfHealer] instances in this file: the healer
- * (security package) still takes a LoggingPort until its own migration
- * stage, so its repair/decrypt logs keep flowing to local Logcat.
- */
-private val debugLogPort: LoggingPort =
-    object : LoggingPort {
-        override fun debug(
-            tag: String,
-            message: String,
-        ) = DebugLog.d(tag, message)
-
-        override fun info(
-            tag: String,
-            message: String,
-        ) = DebugLog.i(tag, message)
-
-        override fun warning(
-            tag: String,
-            message: String,
-        ) = DebugLog.w(tag, message)
-
-        override fun warning(
-            tag: String,
-            message: String,
-            throwable: Throwable,
-        ) = DebugLog.w(tag, message, throwable)
-
-        override fun error(
-            tag: String,
-            message: String,
-            throwable: Throwable?,
-        ) = DebugLog.e(tag, message, throwable)
     }
 
 /**

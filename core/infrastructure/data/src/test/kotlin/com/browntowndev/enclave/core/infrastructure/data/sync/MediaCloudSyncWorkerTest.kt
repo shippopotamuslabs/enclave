@@ -22,7 +22,6 @@ import com.browntowndev.enclave.core.infrastructure.data.security.EncryptedMedia
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
@@ -58,7 +57,6 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var context: Context
     private lateinit var database: EnclaveDatabase
     private val storage = mockk<FirebaseStorage>(relaxed = true)
-    private val loggingPort = FakeLoggingPort()
     private val telemetry = FakeTelemetry()
     private val cryptoManager = FakeCryptoManagerPort()
     private val localEncryption = FakeLocalDataEncryptionService()
@@ -82,9 +80,8 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
         syncTrigger =
             CloudSyncTrigger(
                 WorkManager.getInstance(context),
-                loggingPort,
                 FakeEntitlementPort(EntitlementState.Entitled()),
-                SyncExpectedFailureEmitter(telemetry, loggingPort, SystemClock(), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)),
+                SyncExpectedFailureEmitter(telemetry, SystemClock(), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)),
                 CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
                 userIdProvider = userIdProvider,
             )
@@ -477,13 +474,12 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
                         appContext,
                         database.libraryItemSyncDao(),
                         EncryptedMediaFileStore(cryptoManager),
-                        testSensitiveSelfHealer(localEncryption, loggingPort),
+                        testSensitiveSelfHealer(localEncryption),
                     ),
-                    FirebaseCloudStorageAdapter(storage, loggingPort),
+                    FirebaseCloudStorageAdapter(storage),
                     cryptoManager,
                     userIdProvider,
                 ),
-                loggingPort,
                 userIdProvider,
                 syncTrigger,
                 telemetry,

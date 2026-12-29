@@ -4,7 +4,6 @@ import com.browntowndev.enclave.core.infrastructure.data.FakeCleanupDao
 import com.browntowndev.enclave.core.infrastructure.data.FakeEnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.local.MemoriesEntity
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTransactionProvider
 import com.browntowndev.enclave.domain.model.memory.MemoryCategory
 import kotlinx.coroutines.test.runTest
@@ -40,7 +39,7 @@ class MemoriesRepositorySyncTest {
                 memoriesDao = memoriesDao,
                 embeddingDao = embeddingDao,
                 embeddingEngine = embeddingEngine,
-                healer = testSensitiveSelfHealer(FakeLocalDataEncryptionService(), FakeLoggingPort()),
+                healer = testSensitiveSelfHealer(FakeLocalDataEncryptionService()),
                 readRepairApplier = FakeEnclaveDatabase().realReadRepairApplier(),
                 cleanupDao = FakeCleanupDao(),
                 transactionProvider = FakeTransactionProvider(),

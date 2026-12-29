@@ -5,7 +5,6 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import io.requery.android.database.sqlite.SQLiteDatabase
 import io.requery.android.database.sqlite.SQLiteDatabaseConfiguration
 import org.junit.jupiter.api.extension.ExtendWith
@@ -90,7 +89,7 @@ class SQLiteVecInstallerTest {
             db.execSQL("INSERT INTO memory_embeddings (id, vector) VALUES ('orphan-mem', X'00')")
             db.execSQL("INSERT INTO artifact_block_embeddings (id, vector) VALUES ('orphan-artifact_0', X'00')")
 
-            SQLiteVecInstaller.pruneOrphanedEmbeddings(db, FakeLoggingPort())
+            SQLiteVecInstaller.pruneOrphanedEmbeddings(db)
 
             assertEquals(listOf("msg-1"), idsIn(db, "document_embeddings"))
             assertEquals(listOf("mem-1"), idsIn(db, "memory_embeddings"))
@@ -115,7 +114,7 @@ class SQLiteVecInstallerTest {
             db.execSQL("INSERT INTO message (id) VALUES ('msg-1')")
             db.execSQL("INSERT INTO memory_embeddings (id, vector) VALUES ('mem-1', X'00')")
 
-            SQLiteVecInstaller.pruneOrphanedEmbeddings(db, FakeLoggingPort())
+            SQLiteVecInstaller.pruneOrphanedEmbeddings(db)
 
             assertEquals(listOf("mem-1"), idsIn(db, "memory_embeddings"))
         } finally {

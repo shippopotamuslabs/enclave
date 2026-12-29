@@ -7,7 +7,6 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
@@ -66,9 +65,8 @@ class CloudSyncTriggerTest {
         trigger =
             CloudSyncTrigger(
                 workManager,
-                FakeLoggingPort(),
                 entitlementPort,
-                SyncExpectedFailureEmitter(telemetry, FakeLoggingPort(), SystemClock(), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)),
+                SyncExpectedFailureEmitter(telemetry, SystemClock(), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)),
                 CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
             ) { currentUid }
     }
@@ -257,9 +255,8 @@ class CloudSyncTriggerTest {
         val cancelledTrigger =
             CloudSyncTrigger(
                 workManager,
-                FakeLoggingPort(),
                 entitlementPort,
-                SyncExpectedFailureEmitter(telemetry, FakeLoggingPort(), SystemClock(), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)),
+                SyncExpectedFailureEmitter(telemetry, SystemClock(), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)),
                 CoroutineScope(job),
             ) { currentUid }
 

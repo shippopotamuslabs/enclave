@@ -10,7 +10,6 @@ import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.application.port.inference.BYOK_CAC_BACKUP_PROVIDER_ID
 import com.browntowndev.enclave.application.port.inference.CacBackupCredential
 import com.browntowndev.enclave.core.testing.FakeByokVaultPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.settings.SettingsPreferenceKeys
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
@@ -59,7 +58,7 @@ class CacCredentialPortImplTest {
             )
         apiKeyManager = ApiKeyManager({ prefs }, dataStore, testScope) { "user-a" }
         vaultPort = FakeByokVaultPort()
-        port = CacCredentialPortImpl(apiKeyManager, dataStore, vaultPort, FakeLoggingPort())
+        port = CacCredentialPortImpl(apiKeyManager, dataStore, vaultPort)
     }
 
     @AfterEach
@@ -224,7 +223,7 @@ class CacCredentialPortImplTest {
             assertEquals(0, vaultPort.fetchCacBackupCallCount)
 
             val laterProcess =
-                CacCredentialPortImpl(apiKeyManager, dataStore, vaultPort, FakeLoggingPort())
+                CacCredentialPortImpl(apiKeyManager, dataStore, vaultPort)
             assertNull(laterProcess.getCacMcpPassword())
             assertEquals(0, vaultPort.fetchCacBackupCallCount)
         }
@@ -234,7 +233,7 @@ class CacCredentialPortImplTest {
         runTest {
             val failingStore = FailingVaultIdDataStore(dataStore)
             val failingPort =
-                CacCredentialPortImpl(apiKeyManager, failingStore, vaultPort, FakeLoggingPort())
+                CacCredentialPortImpl(apiKeyManager, failingStore, vaultPort)
             failingStore.failVaultIdEdits = true
 
             failingPort.saveCacMcpPassword("cac-secret")

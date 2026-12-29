@@ -9,7 +9,6 @@ import com.browntowndev.enclave.application.usecase.download.DownloadModelFilesU
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetryCoroutineWorker
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureRecorder
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerRunResult
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.browntowndev.enclave.domain.util.Clock
@@ -33,13 +32,12 @@ class ModelDownloadWorker
     constructor(
         @Assisted context: Context,
         @Assisted params: WorkerParameters,
-        private val logger: LoggingPort,
         private val notificationManager: DownloadNotificationManager,
         private val progressTracker: DownloadProgressTracker,
         private val downloadModelFilesUseCase: DownloadModelFilesUseCase,
         private val telemetry: Telemetry,
         private val clock: Clock,
-    ) : TelemetryCoroutineWorker(context, params, telemetry, logger, clock) {
+    ) : TelemetryCoroutineWorker(context, params, telemetry, clock) {
         private val delegate: ModelDownloadWorkerDelegate =
             ModelDownloadWorkerDelegate(
                 notificationManager = notificationManager,

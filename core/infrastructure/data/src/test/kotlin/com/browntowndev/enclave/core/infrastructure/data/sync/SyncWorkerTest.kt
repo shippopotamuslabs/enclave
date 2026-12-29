@@ -8,7 +8,6 @@ import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.workDataOf
 import com.browntowndev.enclave.application.usecase.sync.SyncPendingChangesUseCase
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
@@ -32,7 +31,6 @@ import org.robolectric.junit.jupiter.RobolectricExtension
 class SyncWorkerTest {
     private lateinit var context: Context
     private val cloudSyncPort = FakeCloudSyncPort()
-    private val loggingPort = FakeLoggingPort()
     private val telemetry = FakeTelemetry()
     private var currentUid: String? = "user-1"
 
@@ -291,7 +289,6 @@ class SyncWorkerTest {
                 appContext,
                 workerParameters,
                 SyncPendingChangesUseCase(cloudSyncPort),
-                loggingPort,
                 { currentUid },
                 telemetry,
                 SystemClock(),

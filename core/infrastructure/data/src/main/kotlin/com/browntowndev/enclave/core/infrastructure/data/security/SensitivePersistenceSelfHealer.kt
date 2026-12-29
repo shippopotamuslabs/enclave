@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.security
 
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -9,7 +9,6 @@ class SensitivePersistenceSelfHealer
     @Inject
     constructor(
         private val localEncryption: LocalDataEncryptionService,
-        private val loggingPort: LoggingPort,
     ) {
         fun repairString(
             ref: SensitiveFieldRef,
@@ -211,7 +210,7 @@ class SensitivePersistenceSelfHealer
                         request.sourceSide,
                     )
                 logRepair(event)
-                loggingPort.error(TAG, "Malformed envelope for ${request.ref.owner}.${request.ref.field}", failure.error)
+                DebugLog.e(TAG, "Malformed envelope for ${request.ref.owner}.${request.ref.field}", failure.error)
             } else {
                 val event =
                     SensitiveRepairEvent(
@@ -221,7 +220,7 @@ class SensitivePersistenceSelfHealer
                         request.sourceSide,
                     )
                 logRepair(event)
-                loggingPort.error(TAG, "Sensitive persistence decrypt failed for ${request.ref.owner}.${request.ref.field}", failure.error)
+                DebugLog.e(TAG, "Sensitive persistence decrypt failed for ${request.ref.owner}.${request.ref.field}", failure.error)
             }
             return null
         }
@@ -229,7 +228,7 @@ class SensitivePersistenceSelfHealer
         fun isEncrypted(value: String?): Boolean = value == null || localEncryption.isEncrypted(value)
 
         private fun logRepair(event: SensitiveRepairEvent) {
-            loggingPort.warning(
+            DebugLog.w(
                 TAG,
                 "Sensitive persistence self-heal owner=${event.ref.owner} field=${event.ref.field} " +
                     "boundary=${event.ref.boundary} entity=${event.entityId} source=${event.sourceSide} action=${event.action}",

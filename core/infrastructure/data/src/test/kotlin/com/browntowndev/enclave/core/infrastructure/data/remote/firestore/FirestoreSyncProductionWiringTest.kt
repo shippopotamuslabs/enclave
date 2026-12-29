@@ -15,7 +15,6 @@ import com.browntowndev.enclave.core.infrastructure.data.remote.testFirestoreSyn
 import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
 import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.withRecordingDebugLog
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
@@ -740,7 +739,6 @@ class FirestoreBackedSyncEventQueryGatewayListenerTest {
                 emitter =
                     SyncExpectedFailureEmitter(
                         telemetry,
-                        FakeLoggingPort(),
                         SystemClock(),
                         CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
                     ),

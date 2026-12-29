@@ -8,7 +8,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import com.browntowndev.enclave.application.port.inference.BYOK_CAC_BACKUP_PROVIDER_ID
 import com.browntowndev.enclave.application.port.inference.ByokVaultPort
 import com.browntowndev.enclave.application.port.security.CacCredentialPort
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.settings.SettingsPreferenceKeys
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
@@ -28,7 +28,6 @@ class CacCredentialPortImpl
         private val apiKeyManager: ApiKeyManager,
         private val dataStore: DataStore<Preferences>,
         private val byokVaultPort: ByokVaultPort,
-        private val loggingPort: LoggingPort,
     ) : CacCredentialPort {
         private val mutex = Mutex()
         private val restoreAttempted = AtomicBoolean(false)
@@ -189,7 +188,7 @@ class CacCredentialPortImpl
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                loggingPort.warning(TAG, logMessage, error)
+                DebugLog.w(TAG, logMessage, error)
                 onFailure()
             }
 
