@@ -1,8 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 import com.browntowndev.enclave.application.port.repository.PersistMessageDataRequest
-import com.browntowndev.enclave.application.usecase.library.GenerateLibraryPreviewUseCase
-import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemDao
-import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
+import com.browntowndev.enclave.application.usecase.library.IngestLibraryItemUseCase
+import com.browntowndev.enclave.application.usecase.library.LibraryIngestRequest
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageInferenceTelemetryDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageTranscriptSegmentDao
@@ -23,6 +22,7 @@ import com.browntowndev.enclave.domain.model.chat.WebSearchSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.PipelineStep
 import com.browntowndev.enclave.domain.model.library.LibraryMimeResolver
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry
 import java.util.UUID
 
@@ -32,18 +32,20 @@ import java.util.UUID
  */
 internal typealias PersistAllMessageDataParams = PersistMessageDataRequest
 
+private const val TAG: String = "ChatRepositoryImplPersistDelegate"
+
 // ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
 internal class ChatRepositoryImplPersistDelegate(
     private val messageDao: MessageDao,
     private val messageTranscriptSegmentDao: MessageTranscriptSegmentDao,
     private val webSearchSourceDao: WebSearchSourceDao,
-    private val libraryItemDao: LibraryItemDao,
     private val transactionProvider: com.browntowndev.enclave.application.port.repository.TransactionProviderPort,
     private val messageInferenceTelemetryDao: MessageInferenceTelemetryDao,
     private val healer: SensitivePersistenceSelfHealer,
     private val triggerSync: () -> Unit,
-    private val generateLibraryPreview: GenerateLibraryPreviewUseCase,
+    private val ingestLibraryItem: IngestLibraryItemUseCase,
+    private val loggingPort: LoggingPort,
 ) {
     // ENC-943 (LongParameterList, 14 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
     @Suppress("LongParameterList")
@@ -115,56 +117,6 @@ internal class ChatRepositoryImplPersistDelegate(
                 },
         )
 
-    private suspend fun previousPreviewFields(artifactId: String): Pair<String?, String?>? {
-        val existing = libraryItemDao.getItemById(artifactId) ?: return null
-        val decrypted =
-            try {
-                SensitiveEntityFieldEncryptors.decrypt(existing, healer, null)
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (_: Throwable) {
-                return null
-            }
-        return decrypted.previewUri to decrypted.extractedText
-    }
-
-    suspend fun documentEntityForPersist(
-        messageId: MessageId,
-        artifact: com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest,
-    ): LibraryItemEntity? {
-        if (artifact.content.isBlank()) {
-            val existing = libraryItemDao.getItemById(artifact.artifactId) ?: return null
-            return existing.takeIf { document ->
-                (document.documentJson?.length ?: 0) <= ChatRepositoryImpl.PRESERVED_BLANK_ARTIFACT_REINSERT_MAX_CHARS
-            }
-        }
-        val now = System.currentTimeMillis()
-        // Carry the previously generated preview across a REPLACE reinsert so a
-        // regeneration failure cannot wipe a good asset (ENC-1089 review).
-        val previousPreview = previousPreviewFields(artifact.artifactId)
-        return SensitiveEntityFieldEncryptors.encrypt(
-            LibraryItemEntity(
-                id = artifact.artifactId,
-                title = artifact.title,
-                mimeType = LibraryMimeResolver.mimeTypeForArtifactFormat(artifact.targetFormat),
-                segment = "DOCUMENTS",
-                createdAt = now,
-                modifiedAt = now,
-                sourceKind = "DOCGEN",
-                messageId = messageId,
-                syncStatus = "LOCAL_ONLY",
-                documentJson = artifact.content,
-                author = null,
-                targetFormat = artifact.targetFormat,
-                pendingSync = 1,
-                previewUri = previousPreview?.first,
-                extractedText = previousPreview?.second,
-                updatedAt = now,
-            ),
-            healer,
-        )
-    }
-
     suspend fun saveAssistantMessage(
         messageId: MessageId,
         content: String,
@@ -223,7 +175,7 @@ internal class ChatRepositoryImplPersistDelegate(
             persistMessagePayload(params, mediaUrisJson, mediaAssetIdsJson, mediaTypesJson, mediaPromptsJson)
             replaceSegmentsAndTelemetry(params)
         }
-        generatePreviewsForArtifacts(params.artifacts)
+        ingestArtifacts(params.messageId, params.artifacts)
         triggerSync()
     }
 
@@ -256,28 +208,49 @@ internal class ChatRepositoryImplPersistDelegate(
                 replaceSegmentsAndTelemetry(preparedParams.params)
             }
         }
-        prepared.forEach { generatePreviewsForArtifacts(it.params.artifacts) }
+        prepared.forEach { ingestArtifacts(it.params.messageId, it.params.artifacts) }
         triggerSync()
     }
 
     /**
-     * Ingest previews (ENC-1089) run after the persist transaction commits:
-     * rendering (PDF/WebView) must not hold the Room transaction open. A
-     * preview failure never fails the persist; the card degrades to its tile.
+     * Kept-document ingest (ENC-1090) runs after the message transaction
+     * commits: preview rendering must not hold it open, and item creation
+     * is owned by [IngestLibraryItemUseCase] alone. Best-effort per
+     * artifact: one bad artifact never fails the persisted message.
      */
-    private suspend fun generatePreviewsForArtifacts(
+    private suspend fun ingestArtifacts(
+        messageId: com.browntowndev.enclave.domain.model.chat.MessageId,
         artifacts: List<com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest>,
     ) {
-        artifacts
-            .filter { artifact -> artifact.content.isNotBlank() }
-            .forEach { artifact ->
-                generateLibraryPreviewForItemId(
-                    dao = libraryItemDao,
-                    healer = healer,
-                    generatePreview = generateLibraryPreview,
-                    itemId = artifact.artifactId,
+        artifacts.forEach { artifact ->
+            try {
+                ingestLibraryItem(
+                    LibraryIngestRequest(
+                        id = artifact.artifactId,
+                        title = artifact.title,
+                        mimeType = LibraryMimeResolver.mimeTypeForArtifactFormat(artifact.targetFormat),
+                        segment = com.browntowndev.enclave.domain.model.library.LibrarySegment.DOCUMENTS,
+                        provenance =
+                            com.browntowndev.enclave.domain.model.library.LibraryProvenance(
+                                sourceKind = com.browntowndev.enclave.domain.model.library.LibrarySourceKind.DOCGEN,
+                                messageId = messageId,
+                            ),
+                        documentJson = artifact.content,
+                        targetFormat = artifact.targetFormat,
+                    ),
+                )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (failure: Throwable) {
+                // The message already committed: record the lost kept file at
+                // this boundary instead of failing the saved turn (ENC-1090).
+                loggingPort.error(
+                    TAG,
+                    "Kept-document ingest failed for artifact ${artifact.artifactId}; message stays saved without its Library row",
+                    failure,
                 )
             }
+        }
     }
 
     private data class PreparedPersist(
@@ -314,12 +287,6 @@ internal class ChatRepositoryImplPersistDelegate(
                 mediaPromptsJson = mediaPromptsJson,
             ),
         )
-        params.artifacts.forEach { artifact ->
-            val documentEntity = documentEntityForPersist(params.messageId, artifact)
-            if (documentEntity != null) {
-                libraryItemDao.insertItem(documentEntity)
-            }
-        }
     }
 
     private suspend fun replaceSegmentsAndTelemetry(params: PersistAllMessageDataParams) {

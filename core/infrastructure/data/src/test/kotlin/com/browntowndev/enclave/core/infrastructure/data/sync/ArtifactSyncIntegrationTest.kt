@@ -27,6 +27,7 @@ import com.browntowndev.enclave.core.infrastructure.data.local.WebSearchSourceEn
 import com.browntowndev.enclave.core.infrastructure.data.local.dao.message.MessageDaoPersist
 import com.browntowndev.enclave.core.infrastructure.data.remote.FirestoreDataSource
 import com.browntowndev.enclave.core.infrastructure.data.remote.createTestFirestoreDataSource
+import com.browntowndev.enclave.core.infrastructure.data.repository.testIngestLibraryItemUseCase
 import com.browntowndev.enclave.core.infrastructure.data.repository.ChatRepositoryImpl
 import com.browntowndev.enclave.core.infrastructure.data.repository.FakeLocalDataEncryptionService
 import com.browntowndev.enclave.core.infrastructure.data.repository.createFrameworkInMemoryEnclaveDatabase
@@ -186,7 +187,7 @@ class ArtifactSyncIntegrationTest {
                 healer = testSensitiveSelfHealer(FakeLocalDataEncryptionService(), FakeLoggingPort()),
                 readRepairApplier = readRepairApplier(),
                 activeChatTurnSnapshotPort = com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort(),
-                generateLibraryPreview = com.browntowndev.enclave.application.usecase.library.GenerateLibraryPreviewUseCase(com.browntowndev.enclave.core.testing.FakeLibraryPreviewPort()),
+                ingestLibraryItem = database.testIngestLibraryItemUseCase(previewPort = com.browntowndev.enclave.core.testing.FakeLibraryPreviewPort()),
             )
 
         dataSource =
