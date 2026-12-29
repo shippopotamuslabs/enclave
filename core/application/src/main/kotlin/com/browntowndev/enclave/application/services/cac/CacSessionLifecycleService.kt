@@ -18,6 +18,8 @@ import com.browntowndev.enclave.domain.model.cac.CacReattachOutcome
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacSessionState
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
+import com.browntowndev.enclave.domain.model.cac.LivingDocumentContract
+import com.browntowndev.enclave.domain.model.cac.LivingDocumentEditContext
 import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.SystemClock
 import kotlinx.coroutines.delay
@@ -69,6 +71,7 @@ class CacSessionLifecycleService
         private val artifactPull: CacSessionArtifactPull,
         private val clock: Clock,
     ) : CacSessionLifecyclePort {
+        private val contractWriter = LivingContractWriter(cacSessionPort)
         private var pollIntervalMs: Long = DEFAULT_POLL_INTERVAL_MS
         private var pollTimeoutMs: Long = DEFAULT_POLL_TIMEOUT_MS
         private var nowMillis: () -> Long = { clock.currentTimeMillis() }
@@ -102,6 +105,7 @@ class CacSessionLifecycleService
             chatId: String,
             environment: String?,
             project: String?,
+            livingDocumentContext: LivingDocumentEditContext?,
         ): CacChatBinding {
             val daemonUrl = currentEndpointUrlOrThrow()
             val created = cacSessionPort.createSession(environment, project)
@@ -119,8 +123,13 @@ class CacSessionLifecycleService
                     workdir = created.workdir,
                 )
             bindingStore.upsert(binding)
-            return pollProvisioning(binding)
+            val ready = pollProvisioning(binding)
+            if (ready.status == CacSessionStatus.RUNNING && !ready.pendingStop) {
+                contractWriter.write(ready.sessionId, livingDocumentContext)
+            }
+            return ready
         }
+
 
         override suspend fun reattach(chatId: String): CacReattachOutcome {
             val binding = bindingStore.get(chatId) ?: return CacReattachOutcome.NoBinding
@@ -137,7 +146,12 @@ class CacSessionLifecycleService
             }
             val refreshed = binding.refreshedFrom(state, nowMillis())
             bindingStore.upsert(refreshed)
-            if (refreshed.status.isTerminal) pullSessionArtifacts(refreshed, chatId)
+            if (refreshed.status.isTerminal) {
+                pullSessionArtifacts(refreshed, chatId)
+            } else if (refreshed.status == CacSessionStatus.RUNNING && !refreshed.pendingStop) {
+                // Heal a contract write missed at bind time (ENC-1094).
+                contractWriter.write(refreshed.sessionId, null)
+            }
             return outcomeFor(refreshed, state)
         }
 
@@ -194,8 +208,18 @@ class CacSessionLifecycleService
         override suspend fun refreshBindingFromDaemonState(
             chatId: String,
             state: CacSessionState,
-        ): CacChatBinding? =
-            updateBindingIfWritable(chatId) { current -> current.refreshedFrom(state, nowMillis()) }
+        ): CacChatBinding? {
+            val before = bindingStore.get(chatId)
+            val updated = updateBindingIfWritable(chatId) { current -> current.refreshedFrom(state, nowMillis()) }
+            if (before?.status != CacSessionStatus.RUNNING &&
+                updated?.status == CacSessionStatus.RUNNING &&
+                !updated.pendingStop
+            ) {
+                // Provisioning just completed: deliver the contract now (ENC-1094).
+                contractWriter.write(updated.sessionId, null)
+            }
+            return updated
+        }
 
         override suspend fun recordBindingStatusIfWritable(
             chatId: String,

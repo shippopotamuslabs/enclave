@@ -58,7 +58,7 @@ class FakeCacSessionPort : CacSessionPort {
     var stopFailure: CacRemoteException? = null
     var executeFailure: CacRemoteException? = null
     var readFileFailure: CacRemoteException? = null
-    var writeFileFailure: CacRemoteException? = null
+    var writeFileFailure: Throwable? = null
     var editFileFailure: CacRemoteException? = null
     var listProcessesFailure: CacRemoteException? = null
     var readProcessLogFailure: CacRemoteException? = null

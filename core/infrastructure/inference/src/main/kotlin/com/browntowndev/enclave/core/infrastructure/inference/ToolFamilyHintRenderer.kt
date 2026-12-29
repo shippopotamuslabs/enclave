@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
+import com.browntowndev.enclave.domain.model.cac.LivingDocumentContract
 import com.browntowndev.enclave.domain.model.inference.ToolCatalogEntry
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolFamily
@@ -45,15 +46,15 @@ object ToolFamilyHintRenderer {
      * tool-search batteries so the two cannot drift.
      */
     val CODING_HINT_TEXT: String =
-        "You have coding tools in a cloud sandbox. " +
+        "You have coding tools. " +
             "If ${ToolDefinition.START_CODING_SESSION.name} is not callable, " +
             "call ${ToolDefinition.SEARCH_TOOLS.name} with the query " +
             "${ToolDiscoveryInstruction.CODING_DISCOVERY_QUERY}, then start it. " +
             "If the user names an environment or project, " +
             "call ${ToolDefinition.LIST_CODING_ENVIRONMENTS.name} first, " +
-            "confirm it is published and pass explicit values; " +
-            "slugs pass directly. " +
-            "For documents, use curated environments; deliverables go under outbox/. " +
+            "confirm it is published; pass explicit values. " +
+            "For documents, use curated environments; before HTML, read " +
+            "${LivingDocumentContract.CONTRACT_PATH} and include its rules in the task. " +
             "Starting takes several minutes: keep polling ${ToolDefinition.CODING_SESSION_STATUS.name} " +
             "until usable, failed, or stopped; report failures plainly."
 

@@ -30,7 +30,8 @@ class DocumentRoutingDescriptionTest {
 
         assertTrue(description.contains("python-documents-data"))
         assertTrue(description.contains("node-typescript"))
-        assertTrue(description.contains("outbox/"))
+        assertFalse(description.contains("outbox/"))
+        assertTrue(description.contains("read .enclave/living-contract.md"))
         assertTrue(description.contains("list_coding_environments first"))
     }
 }

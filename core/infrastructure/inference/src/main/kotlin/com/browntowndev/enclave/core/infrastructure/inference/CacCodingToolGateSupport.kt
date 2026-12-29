@@ -44,6 +44,10 @@ internal fun startResultJson(binding: CacChatBinding): String {
             put("environment", binding.environment)
             put("project", binding.project)
             put("workdir", binding.workdir)
+            put(
+                "living_contract_path",
+                com.browntowndev.enclave.domain.model.cac.LivingDocumentContract.CONTRACT_PATH,
+            )
         }
     return json.toString()
 }

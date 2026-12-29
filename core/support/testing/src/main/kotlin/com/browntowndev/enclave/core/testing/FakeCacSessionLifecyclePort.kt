@@ -33,6 +33,9 @@ class FakeCacSessionLifecyclePort(
 
     var createAndBindFailure: CacRemoteException? = null
 
+    var lastLivingDocumentContext: com.browntowndev.enclave.domain.model.cac.LivingDocumentEditContext? = null
+        private set
+
     var pendingStopOutcome: CacPendingStopOutcome = CacPendingStopOutcome.Cleared
 
     var nextSessionNumber = 1
@@ -47,8 +50,10 @@ class FakeCacSessionLifecyclePort(
         chatId: String,
         environment: String?,
         project: String?,
+        livingDocumentContext: com.browntowndev.enclave.domain.model.cac.LivingDocumentEditContext?,
     ): CacChatBinding {
         calls += "createAndBind:$chatId"
+        lastLivingDocumentContext = livingDocumentContext
         createAndBindFailure?.let { throw it }
         val binding =
             CacChatBinding(
