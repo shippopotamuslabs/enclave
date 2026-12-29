@@ -109,15 +109,19 @@ data class SearchLibraryParams(
     @ToolParam(
         description =
             "Words to search saved Library documents by, matching titles and document text. " +
-                "Vague references work: name the topic the way the user did.",
+                "Include the topic words the user used. A reference with no topic words may " +
+                "match nothing; then list documents or ask the user.",
     )
     val query: String,
-    @ToolParam(description = "Maximum ranked candidates to return.", required = false)
+    @ToolParam(description = "Maximum ranked candidates to return. Default 5, range 1-20.", required = false)
     val limit: Int = 5,
 ) : ToolParameters
 
 data class ListLibraryDocumentsParams(
-    @ToolParam(description = "Maximum documents to return, most recently updated first.", required = false)
+    @ToolParam(
+        description = "Maximum documents to return, most recently updated first. Default 10, range 1-50.",
+        required = false,
+    )
     val limit: Int = 10,
 ) : ToolParameters
 

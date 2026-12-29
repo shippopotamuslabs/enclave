@@ -48,7 +48,7 @@ internal class CacCodingToolGate(
     private val confirmationPort: OutboundToolConfirmationPort,
     private val loggingPort: LoggingPort,
     private val entitlementPort: EntitlementPort,
-    private val resolveLivingDocumentContext: suspend (ChatId) -> LivingDocumentEditContext? = { null },
+    private val livingDocumentEditContext: suspend (ChatId) -> LivingDocumentEditContext? = { null },
 ) {
     sealed interface Decision {
         data object PassThrough : Decision
@@ -77,6 +77,25 @@ internal class CacCodingToolGate(
         val binding = lifecycle.observeBinding(chatId.value).first()
         return interceptGatedTool(binding, call.name)
     }
+
+    /**
+     * Edit-context resolution is best-effort (ENC-1093): a Library read
+     * failure logs and falls back to a plain new-document session instead
+     * of aborting the turn. Cancellation always propagates.
+     */
+    private suspend fun resolveEditContext(chatId: ChatId): LivingDocumentEditContext? =
+        try {
+            livingDocumentEditContext(chatId)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            loggingPort.warning(
+                TAG,
+                "Living document context resolution failed for chat ${chatId.value}; starting a new-document session",
+                e,
+            )
+            null
+        }
 
     /** Chat ended: record completion (daemon-side) then stop, via the lifecycle service. */
     suspend fun onChatEnd(chatId: ChatId) {
@@ -108,7 +127,7 @@ internal class CacCodingToolGate(
             // ENC-1093: a chat with an attached Library document starts its
             // session as an edit session for that document; the lifecycle
             // write injects the contract plus state/schema context.
-            val created = lifecycle.createAndBind(chatId.value, environment, project, resolveLivingDocumentContext(chatId))
+            val created = lifecycle.createAndBind(chatId.value, environment, project, resolveEditContext(chatId))
             Decision.Handled(startResultJson(created))
         }
 

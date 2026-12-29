@@ -104,7 +104,7 @@ class InferenceFactoryImpl
         private val providedModelRoutingPort: ProvidedModelRoutingPort = NoopProvidedModelRoutingPort,
         private val observeAccountPresenceUseCase: ObserveAccountPresenceUseCase,
         private val turnSessionRegistry: TurnSessionRegistry = TurnSessionRegistry(),
-        private val buildLivingDocumentEditContextUseCase: BuildLivingDocumentEditContextUseCase? = null,
+        private val buildLivingDocumentEditContextUseCase: BuildLivingDocumentEditContextUseCase,
     ) : InferenceFactoryPort {
         // The cache creates and owns its maps and the mutex guarding them;
         // the factory holds only the cache instance.

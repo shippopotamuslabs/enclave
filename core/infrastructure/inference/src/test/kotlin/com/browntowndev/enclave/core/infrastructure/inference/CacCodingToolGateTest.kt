@@ -156,13 +156,31 @@ class CacCodingToolGateTest {
                     confirmation,
                     FakeLoggingPort(),
                     entitlement,
-                    resolveLivingDocumentContext = { context },
+                    livingDocumentEditContext = { context },
                 )
 
             val decision = contextGate.intercept(call("start_coding_session"), ChatId("chat-1"))
 
             assertTrue(decision is CacCodingToolGate.Decision.Handled)
             assertEquals(context, lifecycle.lastLivingDocumentContext)
+        }
+
+    @Test
+    fun `start with failing edit context resolver falls back to new document session`() =
+        runTest {
+            val failingGate =
+                CacCodingToolGate(
+                    lifecycle,
+                    confirmation,
+                    FakeLoggingPort(),
+                    entitlement,
+                    livingDocumentEditContext = { throw IllegalStateException("decrypt failed") },
+                )
+
+            val decision = failingGate.intercept(call("start_coding_session"), ChatId("chat-1"))
+
+            assertTrue(decision is CacCodingToolGate.Decision.Handled)
+            assertEquals(null, lifecycle.lastLivingDocumentContext)
         }
 
     @Test

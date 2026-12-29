@@ -8,6 +8,7 @@ import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.library.LibraryItem
 import com.browntowndev.enclave.domain.model.library.LibrarySegment
+import com.browntowndev.enclave.domain.util.Clock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import java.util.Locale
@@ -23,6 +24,7 @@ data class LibrarySearchCandidate(
  * Ranked search outcome. [ambiguous] is true when the top two candidates
  * score close together; the model-facing guidance then asks the model to
  * list the candidates for the user instead of attaching one silently.
+ * A zero-hit outcome carries browse-or-ask guidance instead of silence.
  */
 data class LibrarySearchOutcome(
     val query: String,
@@ -31,18 +33,27 @@ data class LibrarySearchOutcome(
 ) {
     val guidance: String?
         get() =
-            if (ambiguous) {
-                "Top candidates are close. List the candidate titles for the user and ask which " +
-                    "one to attach, or attach none yet."
-            } else {
-                null
+            when {
+                candidates.isEmpty() -> NO_MATCH_GUIDANCE
+                ambiguous -> AMBIGUOUS_GUIDANCE
+                else -> null
             }
+
+    private companion object {
+        const val AMBIGUOUS_GUIDANCE: String =
+            "Top candidates are close. List the candidate titles for the user and ask which " +
+                "one to attach, or attach none yet."
+        const val NO_MATCH_GUIDANCE: String =
+            "No saved documents matched. Call list_library_documents to browse, or ask the user."
+    }
 }
 
 /**
  * Searches saved Library documents by title and extracted text (ENC-1093).
- * Title hits outweigh text hits; recency breaks ties. Vague queries return
- * ranked candidates instead of one forced pick.
+ * Per query token, one title hit (3.0) outweighs the maximum text hits
+ * for that token (2.0: substring token matches capped at 2, weight 1.0);
+ * a full-query title substring adds a bonus. Recency breaks ties. Vague
+ * queries return ranked candidates instead of one forced pick.
  */
 class SearchLibraryItemsUseCase
     @Inject
@@ -55,17 +66,20 @@ class SearchLibraryItemsUseCase
         ): LibrarySearchOutcome {
             val boundedLimit = limit.coerceIn(MIN_LIMIT, MAX_LIMIT)
             val documents = itemPort.observeAllItems().first().filter { it.segment == LibrarySegment.DOCUMENTS }
-            val candidates =
+            val ranked =
                 documents
                     .mapNotNull { item -> scoreFor(item, query)?.let { score -> LibrarySearchCandidate(item, score) } }
                     .sortedWith(compareByDescending<LibrarySearchCandidate> { it.score }.thenByDescending { it.item.modifiedAt })
-                    .take(boundedLimit)
-            return LibrarySearchOutcome(query = query, candidates = candidates, ambiguous = isAmbiguous(candidates))
+            return LibrarySearchOutcome(
+                query = query,
+                candidates = ranked.take(boundedLimit),
+                ambiguous = isAmbiguous(ranked),
+            )
         }
 
-        private fun isAmbiguous(candidates: List<LibrarySearchCandidate>): Boolean {
-            val first = candidates.firstOrNull() ?: return false
-            val second = candidates.getOrNull(1) ?: return false
+        private fun isAmbiguous(ranked: List<LibrarySearchCandidate>): Boolean {
+            val first = ranked.firstOrNull() ?: return false
+            val second = ranked.getOrNull(1) ?: return false
             return second.score > 0.0 && second.score >= first.score * AMBIGUITY_RATIO
         }
 
@@ -73,19 +87,25 @@ class SearchLibraryItemsUseCase
             item: LibraryItem,
             query: String,
         ): Double? {
-            val tokens = tokenize(query)
+            val tokens = tokenize(query).distinct()
             if (tokens.isEmpty()) return null
             val titleLower = item.title.lowercase(Locale.ROOT)
             val titleScore = tokens.count { titleLower.contains(it) } * TITLE_TOKEN_WEIGHT
-            val fullQueryBonus =
-                if (query.trim().length >= FULL_QUERY_MIN_LENGTH && titleLower.contains(query.trim().lowercase(Locale.ROOT))) {
-                    FULL_QUERY_TITLE_BONUS
-                } else {
-                    0.0
-                }
             val textScore = textTokenHits(item.extractedText, tokens) * TEXT_TOKEN_WEIGHT
-            val total = titleScore + fullQueryBonus + textScore
+            val total = titleScore + fullQueryBonus(query, titleLower) + textScore
             return total.takeIf { it > 0.0 }
+        }
+
+        private fun fullQueryBonus(
+            query: String,
+            titleLower: String,
+        ): Double {
+            val trimmed = query.trim().lowercase(Locale.ROOT)
+            return if (trimmed.length >= FULL_QUERY_MIN_LENGTH && titleLower.contains(trimmed)) {
+                FULL_QUERY_TITLE_BONUS
+            } else {
+                0.0
+            }
         }
 
         private fun textTokenHits(
@@ -94,8 +114,9 @@ class SearchLibraryItemsUseCase
         ): Int {
             if (extractedText.isNullOrBlank()) return 0
             val textTokens = tokenize(extractedText)
-            val counts = textTokens.groupingBy { it }.eachCount()
-            return tokens.sumOf { token -> (counts[token] ?: 0).coerceAtMost(MAX_TEXT_HITS_PER_TOKEN) }
+            return tokens.sumOf { token ->
+                textTokens.count { it.contains(token) }.coerceAtMost(MAX_TEXT_HITS_PER_TOKEN)
+            }
         }
 
         private fun tokenize(text: String): List<String> =
@@ -112,9 +133,9 @@ class SearchLibraryItemsUseCase
             const val TEXT_TOKEN_WEIGHT: Double = 1.0
             const val FULL_QUERY_TITLE_BONUS: Double = 5.0
             const val FULL_QUERY_MIN_LENGTH: Int = 3
-            const val MAX_TEXT_HITS_PER_TOKEN: Int = 5
+            const val MAX_TEXT_HITS_PER_TOKEN: Int = 2
             const val AMBIGUITY_RATIO: Double = 0.8
-            val TOKEN_SPLIT: Regex = Regex("[^a-z0-9]+")
+            val TOKEN_SPLIT: Regex = Regex("[^\\p{L}\\p{N}]+")
         }
     }
 
@@ -149,41 +170,41 @@ data class AttachLibraryDocumentOutcome(
 
 /**
  * Attaches a Library document to the current chat (ENC-1093). Attachment
- * reuses the item's existing provenance link: the item's chat and message
- * become this chat's, so the chat read model renders its card under the
- * attaching message and the link survives across turns with no new table.
- * Text resolution prefers the stored excerpt, then live extraction of the
- * kept file, then stored document JSON; the result is bounded for context.
+ * is explicit, separate from provenance origin: a targeted port update
+ * sets the provenance chat/message (so the chat read model renders the
+ * card under the attaching message, or under no message when the caller
+ * supplies none) and stamps `lastOpenedAt` as the attach marker. The
+ * marker column is shared with viewer-open (`RecordLibraryItemOpenedUseCase`
+ * stamps it too), so a document the user opened counts attached in its
+ * provenance chat; an origin-ingested, never-opened item never counts.
+ * Text resolution prefers live extraction of the kept file over the
+ * stored preview excerpt, then stored document JSON; the result is
+ * bounded for context with a truncation marker when cut.
  */
 class AttachLibraryDocumentUseCase
     @Inject
     constructor(
         private val itemPort: LibraryItemPort,
         private val documentExtractor: CloudDocumentExtractorPort,
+        private val clock: Clock,
     ) {
         suspend operator fun invoke(
             itemId: String,
             chatId: ChatId?,
             messageId: MessageId?,
         ): AttachLibraryDocumentOutcome? {
+            val targetChatId = chatId ?: return null
             val item = itemPort.getItemById(itemId) ?: return null
-            val attached = if (chatId != null) attachToChat(item, chatId, messageId) else item
+            if (item.segment != LibrarySegment.DOCUMENTS) return null
+            itemPort.recordItemOpened(item.id, clock.currentTimeMillis(), targetChatId, messageId)
+            val attached = itemPort.getItemById(item.id) ?: item
             return AttachLibraryDocumentOutcome(item = attached, text = resolveText(attached))
-        }
-
-        private suspend fun attachToChat(
-            item: LibraryItem,
-            chatId: ChatId,
-            messageId: MessageId?,
-        ): LibraryItem {
-            val provenance = item.provenance.copy(chatId = chatId, messageId = messageId ?: item.provenance.messageId)
-            return itemPort.upsertItem(item.copy(provenance = provenance))
         }
 
         private suspend fun resolveText(item: LibraryItem): String {
             val stored = item.extractedText?.takeIf { it.isNotBlank() }
-            val text = stored ?: extractText(item) ?: item.documentJson.orEmpty()
-            return text.take(MAX_TEXT_CHARS)
+            val text = extractText(item) ?: stored ?: item.documentJson.orEmpty()
+            return if (text.length > MAX_TEXT_CHARS) text.take(MAX_TEXT_CHARS) + TRUNCATION_MARKER else text
         }
 
         private suspend fun extractText(item: LibraryItem): String? {
@@ -199,13 +220,17 @@ class AttachLibraryDocumentUseCase
 
         private companion object {
             const val MAX_TEXT_CHARS: Int = 8_000
+            const val TRUNCATION_MARKER: String = "\n[truncated]"
         }
     }
 
 /**
- * The document attached to a chat (ENC-1093): the most recently modified
- * Library document whose provenance chat is [chatId]. Generators consult
- * this to replace the attached item in place; null means no attachment.
+ * The document attached to a chat (ENC-1093): the most recently attached
+ * Library document for the chat. Attachment requires provenance chat
+ * match plus the `lastOpenedAt` marker stamped by attach (see
+ * [AttachLibraryDocumentUseCase]); origin-created items never opened or
+ * attached do not count. Generators consult this to replace the attached
+ * item in place; null means no attachment.
  */
 class GetAttachedLibraryDocumentUseCase
     @Inject
@@ -216,15 +241,19 @@ class GetAttachedLibraryDocumentUseCase
             itemPort
                 .observeAllItems()
                 .first()
-                .filter { it.segment == LibrarySegment.DOCUMENTS && it.provenance.chatId == chatId }
-                .maxByOrNull { it.modifiedAt }
+                .filter {
+                    it.segment == LibrarySegment.DOCUMENTS &&
+                        it.provenance.chatId == chatId &&
+                        it.lastOpenedAt != null
+                }.maxByOrNull { it.lastOpenedAt ?: Long.MIN_VALUE }
     }
 
 /**
  * Builds the living-document edit context for a chat's attached item
- * (ENC-1093): the item id, its last saved viewer state, and its declared
- * schema. Null when the chat has no attached document. The CAC gate passes
- * the result into the session bind so the session replaces that document.
+ * (ENC-1093): the item id and title, its last saved viewer state, and
+ * its declared schema. Null when the chat has no attached document. The
+ * CAC gate passes the result into the session bind so the session
+ * replaces that document.
  */
 class BuildLivingDocumentEditContextUseCase
     @Inject
@@ -232,12 +261,13 @@ class BuildLivingDocumentEditContextUseCase
         private val getAttachedLibraryDocument: GetAttachedLibraryDocumentUseCase,
         private val statePort: LibraryItemStatePort,
     ) {
-        suspend operator fun invoke(chatId: String): LivingDocumentEditContext? {
-            val item = getAttachedLibraryDocument(ChatId(chatId)) ?: return null
+        suspend operator fun invoke(chatId: ChatId): LivingDocumentEditContext? {
+            val item = getAttachedLibraryDocument(chatId) ?: return null
             return LivingDocumentEditContext(
                 replacesItemId = item.id,
                 currentStateJson = statePort.getState(item.id)?.stateJson,
                 schemaJson = item.stateSchemaJson,
+                title = item.title,
             )
         }
     }

@@ -173,5 +173,8 @@ object ToolVisuals {
             ToolDefinition.CODING_SESSION_STATUS.name to "Session status",
             ToolDefinition.SET_CODING_TODOS.name to "Coding todos",
             ToolDefinition.STOP_CODING_SESSION.name to "Coding session stop",
+            ToolDefinition.SEARCH_LIBRARY.name to "Library search",
+            ToolDefinition.LIST_LIBRARY_DOCUMENTS.name to "Saved documents",
+            ToolDefinition.ATTACH_LIBRARY_DOCUMENT.name to "Attached document",
         )
 }

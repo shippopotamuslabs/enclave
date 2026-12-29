@@ -56,10 +56,14 @@ data class LibraryIngestRequest(
 
 /**
  * Creates or replaces the kept Library item for [LibraryIngestRequest].
- * Re-ingest preserves derived and user state (preview, excerpt, pins,
- * remote URLs, living-document schema linkage). A blank docgen document
- * never writes: the existing row (if any) stays untouched, and null
- * returns when nothing was ever kept under that identity.
+ * Re-ingest preserves user state (pins, remote URLs, living-document
+ * schema linkage) and, on replace, the existing provenance kind and
+ * session while taking chat/message from the request (ENC-1093).
+ * Derived preview/excerpt carry over only when the content is unchanged;
+ * a content change clears them so they regenerate (ENC-1093). A blank
+ * docgen document never writes: the existing row (if any) stays
+ * untouched, and null returns when nothing was ever kept under that
+ * identity.
  */
 class IngestLibraryItemUseCase
     @Inject
@@ -89,8 +93,9 @@ class IngestLibraryItemUseCase
             request: LibraryIngestRequest,
             existing: LibraryItem?,
             now: Long,
-        ): LibraryItem =
-            LibraryItem(
+        ): LibraryItem {
+            val derivedStale = existing != null && contentChanged(request, existing)
+            return LibraryItem(
                 id = existing?.id ?: request.id ?: UUID.randomUUID().toString(),
                 title = request.title,
                 mimeType = request.mimeType,
@@ -103,10 +108,10 @@ class IngestLibraryItemUseCase
                 createdAt = prefer(existing?.createdAt, request.createdAt) ?: now,
                 modifiedAt = now,
                 lastOpenedAt = existing?.lastOpenedAt,
-                provenance = request.provenance,
+                provenance = mergedProvenance(request, existing),
                 syncState = syncStateFor(request, existing),
                 localUri = request.localUri.ifBlank { existing?.localUri.orEmpty() },
-                previewUri = existing?.previewUri,
+                previewUri = if (derivedStale) null else existing?.previewUri,
                 remoteUrl = existing?.remoteUrl,
                 remotePreviewUrl = existing?.remotePreviewUrl,
                 isInteractiveHtml =
@@ -118,11 +123,40 @@ class IngestLibraryItemUseCase
                 documentJson = prefer(request.documentJson, existing?.documentJson),
                 author = prefer(request.author, existing?.author),
                 targetFormat = prefer(request.targetFormat, existing?.targetFormat),
-                extractedText = existing?.extractedText,
+                extractedText = if (derivedStale) null else existing?.extractedText,
                 stateSchemaJson = existing?.stateSchemaJson,
                 schemaVersion = prefer(request.schemaVersion, existing?.schemaVersion),
                 schemaHash = prefer(request.schemaHash, existing?.schemaHash),
             )
+        }
+
+        /**
+         * Replace keeps the existing kind and session (a docgen replacement
+         * of a CAC living document stays CAC with its schema/state linkage);
+         * chat and message follow the request that produced the new version.
+         */
+        private fun mergedProvenance(
+            request: LibraryIngestRequest,
+            existing: LibraryItem?,
+        ): LibraryProvenance =
+            if (existing == null) {
+                request.provenance
+            } else {
+                existing.provenance.copy(
+                    chatId = request.provenance.chatId,
+                    messageId = request.provenance.messageId,
+                )
+            }
+
+        private fun contentChanged(
+            request: LibraryIngestRequest,
+            existing: LibraryItem,
+        ): Boolean {
+            val documentChanged = request.documentJson != null && request.documentJson != existing.documentJson
+            val uriChanged = request.localUri.isNotBlank() && request.localUri != existing.localUri
+            val hashChanged = request.contentHash != null && request.contentHash != existing.contentHash
+            return documentChanged || uriChanged || hashChanged
+        }
 
         private fun <T> prefer(
             primary: T?,
@@ -131,7 +165,9 @@ class IngestLibraryItemUseCase
 
         private suspend fun resolveExisting(request: LibraryIngestRequest): LibraryItem? {
             val byReplaces = request.replacesItemId?.let { libraryItemPort.getItemById(it) }
-            if (byReplaces != null) return byReplaces
+            // ENC-1093: only a document can be replaced in place; a missing,
+            // deleted, or media target falls through to id/session identity.
+            if (byReplaces != null && byReplaces.segment == LibrarySegment.DOCUMENTS) return byReplaces
             val byId = request.id?.let { libraryItemPort.getItemById(it) }
             if (byId != null) return byId
             val sessionId = request.provenance.sessionId

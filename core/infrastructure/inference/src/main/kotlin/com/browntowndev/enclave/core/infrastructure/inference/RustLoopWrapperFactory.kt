@@ -53,7 +53,7 @@ internal data class RustLoopWiring(
     val cacSessionLifecyclePort: CacSessionLifecyclePort,
     val entitlementPort: EntitlementPort,
     val turnSessionRegistry: TurnSessionRegistry,
-    val buildLivingDocumentEditContext: BuildLivingDocumentEditContextUseCase? = null,
+    val buildLivingDocumentEditContext: BuildLivingDocumentEditContextUseCase,
 )
 
 /**
@@ -102,7 +102,7 @@ internal class RustLoopWrapperFactory(
                     CacCodingGateWiring(
                         lifecycle = wiring.cacSessionLifecyclePort,
                         entitlementPort = wiring.entitlementPort,
-                        livingDocumentEditContext = { chatId -> wiring.buildLivingDocumentEditContext?.invoke(chatId.value) },
+                        livingDocumentEditContext = { chatId -> wiring.buildLivingDocumentEditContext.invoke(chatId) },
                     ),
                 turnSessionRegistry =
                     if (service is ProvidedProxyInferenceServiceBase) {

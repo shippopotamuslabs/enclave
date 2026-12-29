@@ -9,6 +9,8 @@ data class LivingDocumentEditContext(
     val replacesItemId: String,
     val currentStateJson: String? = null,
     val schemaJson: String? = null,
+    /** Title of the replaced document (ENC-1093), so guidance names what is edited. */
+    val title: String = "",
 )
 
 /**
@@ -79,6 +81,8 @@ object LivingDocumentContract {
         return buildString {
             append("\n## This session replaces a document\n")
             append("- replaces_item_id: $itemId\n")
+            val title = context?.title?.lineSequence()?.firstOrNull()?.trim().orEmpty()
+            if (title.isNotEmpty()) append("- Document title: $title\n")
             appendFencedJson("- Current saved state", context?.currentStateJson)
             appendFencedJson("- Existing schema", context?.schemaJson)
             append(

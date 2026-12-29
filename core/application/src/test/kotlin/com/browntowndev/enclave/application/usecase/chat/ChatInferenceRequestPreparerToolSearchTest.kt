@@ -95,6 +95,44 @@ class ChatInferenceRequestPreparerToolSearchTest {
         }
 
     @Test
+    fun `library tools enter catalog with hint on both document paths`() =
+        runTest {
+            listOf(false, true).forEach { cacConfigured ->
+                val request =
+                    preparer(searchEnabled = true, imageTarget = null, cacConfigured = cacConfigured, isLocalModel = false)(
+                        prompt = "Hello",
+                        chatId = ChatId("chat"),
+                        userMessageId = MessageId("user"),
+                        assistantMessageId = MessageId("assistant"),
+                        modelType = ModelType.DEFAULT,
+                    )
+
+                assertAll(
+                    {
+                        assertTrue(
+                            request.options.toolCatalog
+                                .map { it.name }
+                                .containsAll(ToolDefinition.LIBRARY_TOOL_NAME_SET),
+                            "catalog must contain library anchors (cacConfigured=$cacConfigured)",
+                        )
+                    },
+                    {
+                        // The fake composer never renders hints; familiesIn is
+                        // the exact gate the real composer renders from.
+                        val gated =
+                            com.browntowndev.enclave.domain.model.inference.ToolFamily
+                                .familiesIn(request.options.toolCatalog)
+                        assertEquals(
+                            ToolDefinition.LIBRARY_TOOL_NAME_SET,
+                            gated.firstOrNull { it.first == com.browntowndev.enclave.domain.model.inference.ToolFamily.LIBRARY }?.second,
+                            "library family must gate on with all anchors (cacConfigured=$cacConfigured)",
+                        )
+                    },
+                )
+            }
+        }
+
+    @Test
     fun `TSD-20 read_context_reference is preloaded for prompt-cache prefix stability`() =
         runTest {
             val request =
@@ -362,7 +400,7 @@ class ChatInferenceRequestPreparerToolSearchTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
 
             val catalogNames = request.options.toolCatalog.map { it.name }
@@ -388,7 +426,7 @@ class ChatInferenceRequestPreparerToolSearchTest {
                     chatId = ChatId("chat"),
                     userMessageId = MessageId("user"),
                     assistantMessageId = MessageId("assistant"),
-                    modelType = ModelType.FAST,
+                    modelType = ModelType.DEFAULT,
                 )
 
             val catalogNames = request.options.toolCatalog.map { it.name }

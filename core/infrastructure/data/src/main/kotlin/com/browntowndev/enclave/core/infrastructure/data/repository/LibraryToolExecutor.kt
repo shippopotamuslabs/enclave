@@ -11,6 +11,7 @@ import com.browntowndev.enclave.domain.model.inference.SearchLibraryParams
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
+import com.browntowndev.enclave.domain.model.inference.ToolParameters
 import com.browntowndev.enclave.domain.model.library.LibraryItem
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -21,8 +22,9 @@ import javax.inject.Singleton
 /**
  * Executor for the Library document tools (ENC-1093): search, list, and
  * attach saved documents. Argument decoding happens at this infrastructure
- * boundary; ranking, attachment, and text resolution live in the
- * application use cases.
+ * boundary through a safe cast, so malformed or preset-mismatched
+ * arguments return error JSON instead of throwing. Ranking, attachment,
+ * and text resolution live in the application use cases.
  */
 @Singleton
 open class LibraryToolExecutor
@@ -44,7 +46,7 @@ open class LibraryToolExecutor
         }
 
         private suspend fun executeSearch(request: ToolCallRequest): String {
-            val params = ToolArgumentsCodec.decode(request) as SearchLibraryParams
+            val params = decodeOrNull<SearchLibraryParams>(request) ?: return invalidArgumentsJson(request.toolName)
             val outcome = searchLibraryItems(query = params.query, limit = params.limit)
             return buildJsonObject {
                 put("query", outcome.query)
@@ -66,7 +68,7 @@ open class LibraryToolExecutor
         }
 
         private suspend fun executeList(request: ToolCallRequest): String {
-            val params = ToolArgumentsCodec.decode(request) as ListLibraryDocumentsParams
+            val params = decodeOrNull<ListLibraryDocumentsParams>(request) ?: return invalidArgumentsJson(request.toolName)
             val documents = listRecentLibraryDocuments(limit = params.limit)
             return buildJsonObject {
                 putJsonArray("documents") {
@@ -76,7 +78,8 @@ open class LibraryToolExecutor
         }
 
         private suspend fun executeAttach(request: ToolCallRequest): String {
-            val params = ToolArgumentsCodec.decode(request) as AttachLibraryDocumentParams
+            val params = decodeOrNull<AttachLibraryDocumentParams>(request) ?: return invalidArgumentsJson(request.toolName)
+            if (request.chatId == null) return noChatJson()
             val outcome =
                 attachLibraryDocument(
                     itemId = params.item_id,
@@ -99,6 +102,22 @@ open class LibraryToolExecutor
                 }.toString()
             }
         }
+
+        private inline fun <reified T : ToolParameters> decodeOrNull(request: ToolCallRequest): T? =
+            runCatching { ToolArgumentsCodec.decode(request) as? T }.getOrNull()
+
+        private fun invalidArgumentsJson(toolName: String): String =
+            buildJsonObject {
+                put("error", "invalid_arguments")
+                put("message", "Arguments for $toolName could not be decoded. Check the required fields.")
+            }.toString()
+
+        private fun noChatJson(): String =
+            buildJsonObject {
+                put("attached", false)
+                put("error", "no_chat")
+                put("message", "No chat is attached to this call, so the document was not attached.")
+            }.toString()
 
         private fun documentSummaryJson(item: LibraryItem) =
             buildJsonObject {

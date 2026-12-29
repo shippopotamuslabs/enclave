@@ -38,10 +38,25 @@ interface LibraryItemMutationDao {
         timestamp: Long = System.currentTimeMillis(),
     )
 
-    @Query("UPDATE library_items SET last_opened_at = :openedAt WHERE id = :itemId")
+    // Open stamp (ENC-1093): with :chatId set this is also the attach
+    // update (provenance chat/message + marker, updated_at bump); without
+    // it only the marker moves. Soft-deleted rows stay untouched.
+    @Query(
+        """
+        UPDATE library_items
+        SET last_opened_at = :openedAt,
+            chat_id = COALESCE(:chatId, chat_id),
+            message_id = CASE WHEN :chatId IS NULL THEN message_id ELSE :messageId END,
+            updated_at = CASE WHEN :chatId IS NULL THEN updated_at ELSE :timestamp END
+        WHERE id = :itemId AND deleted = 0
+        """,
+    )
     suspend fun updateLastOpenedAt(
         itemId: String,
         openedAt: Long,
+        chatId: ChatId? = null,
+        messageId: MessageId? = null,
+        timestamp: Long = System.currentTimeMillis(),
     )
 
     @Query(

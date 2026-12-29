@@ -34,7 +34,7 @@ class LibraryToolExecutorTest {
         LibraryToolExecutor(
             searchLibraryItems = SearchLibraryItemsUseCase(itemPort),
             listRecentLibraryDocuments = ListRecentLibraryDocumentsUseCase(itemPort),
-            attachLibraryDocument = AttachLibraryDocumentUseCase(itemPort, extractor),
+            attachLibraryDocument = AttachLibraryDocumentUseCase(itemPort, extractor, com.browntowndev.enclave.core.testing.TestClock(10_000L)),
         )
 
     @Test
@@ -158,18 +158,94 @@ class LibraryToolExecutorTest {
             assertEquals("not_found", json.getValue("error").jsonPrimitive.content)
         }
 
+    @Test
+    fun search_emptyArgsReturnInvalidArguments() =
+        runTest {
+            val result = executor.execute(request(toolName = ToolDefinition.SEARCH_LIBRARY.name, argumentsJson = "{}"))
+            val json = Json.parseToJsonElement(result.resultJson).jsonObject
+
+            assertEquals("invalid_arguments", json.getValue("error").jsonPrimitive.content)
+        }
+
+    @Test
+    fun search_wrongPresetTypeReturnsInvalidArguments() =
+        runTest {
+            val result =
+                executor.execute(
+                    request(
+                        toolName = ToolDefinition.SEARCH_LIBRARY.name,
+                        argumentsJson = """{"query":"budget"}""",
+                        parameters = com.browntowndev.enclave.domain.model.inference.WebSearchParams(query = "budget"),
+                    ),
+                )
+            val json = Json.parseToJsonElement(result.resultJson).jsonObject
+
+            assertEquals("invalid_arguments", json.getValue("error").jsonPrimitive.content)
+        }
+
+    @Test
+    fun search_zeroHitCarriesBrowseGuidance() =
+        runTest {
+            itemPort.seed(document(id = "budget-doc", title = "Household Budget Plan", modifiedAt = 100L))
+
+            val result =
+                executor.execute(request(toolName = ToolDefinition.SEARCH_LIBRARY.name, argumentsJson = """{"query":"zzznomatch"}"""))
+            val json = Json.parseToJsonElement(result.resultJson).jsonObject
+
+            assertEquals(0, json.getValue("candidates").jsonArray.size)
+            assertTrue(json.getValue("guidance").jsonPrimitive.content.contains("list_library_documents"))
+        }
+
+    @Test
+    fun attach_blankItemIdReportsNotFound() =
+        runTest {
+            val result =
+                executor.execute(
+                    request(
+                        toolName = ToolDefinition.ATTACH_LIBRARY_DOCUMENT.name,
+                        argumentsJson = """{"item_id":""}""",
+                    ),
+                )
+            val json = Json.parseToJsonElement(result.resultJson).jsonObject
+
+            assertEquals(false, json.getValue("attached").jsonPrimitive.boolean)
+            assertEquals("not_found", json.getValue("error").jsonPrimitive.content)
+        }
+
+    @Test
+    fun attach_nullChatReportsNoChat() =
+        runTest {
+            itemPort.seed(document(id = "budget-doc", title = "Household Budget Plan", modifiedAt = 100L))
+
+            val result =
+                executor.execute(
+                    request(
+                        toolName = ToolDefinition.ATTACH_LIBRARY_DOCUMENT.name,
+                        argumentsJson = """{"item_id":"budget-doc"}""",
+                        chatId = null,
+                    ),
+                )
+            val json = Json.parseToJsonElement(result.resultJson).jsonObject
+
+            assertEquals(false, json.getValue("attached").jsonPrimitive.boolean)
+            assertEquals("no_chat", json.getValue("error").jsonPrimitive.content)
+        }
+
     private fun request(
         toolName: String,
         argumentsJson: String,
         assistantMessageId: MessageId? = null,
+        chatId: ChatId? = ChatId("chat-1"),
+        parameters: com.browntowndev.enclave.domain.model.inference.ToolParameters? = null,
     ): ToolCallRequest =
         ToolCallRequest(
             toolName = toolName,
             argumentsJson = argumentsJson,
             provider = "test",
-            modelType = ModelType.FAST,
-            chatId = ChatId("chat-1"),
+            modelType = ModelType.DEFAULT,
+            chatId = chatId,
             assistantMessageId = assistantMessageId,
+            parameters = parameters,
         )
 
     private fun document(

@@ -151,8 +151,10 @@ class IngestLibraryItemUseCaseTest {
                 )
 
             assertEquals("Renamed", item?.title)
-            assertEquals("file:///previews/library_preview_v2_item-1.png", item?.previewUri)
-            assertEquals("stored excerpt", item?.extractedText)
+            // ENC-1093 S7: content changed, so derived preview/excerpt clear
+            // for regeneration instead of describing the old version.
+            assertNull(item?.previewUri)
+            assertNull(item?.extractedText)
             assertTrue(item?.pinnedInLibrary == true)
             assertEquals("https://example.invalid/item-1", item?.remoteUrl)
             assertEquals(3, item?.schemaVersion)
@@ -260,6 +262,105 @@ class IngestLibraryItemUseCaseTest {
 
             assertNull(cleared?.folderId)
             assertNull(kept?.folderId)
+        }
+
+    @Test
+    fun invoke_reingestSameContentPreservesPreviewAndExcerpt() =
+        runTest {
+            fakePort.upsertItem(
+                storedItem(id = "same-doc").copy(
+                    documentJson = "{\"v\":1}",
+                    previewUri = "file:///previews/same.png",
+                    extractedText = "same excerpt",
+                ),
+            )
+
+            val item =
+                useCase(
+                    LibraryIngestRequest(
+                        id = "same-doc",
+                        title = "Same",
+                        mimeType = "application/pdf",
+                        segment = LibrarySegment.DOCUMENTS,
+                        provenance = LibraryProvenance(sourceKind = LibrarySourceKind.DOCGEN),
+                        documentJson = "{\"v\":1}",
+                    ),
+                )
+
+            assertEquals("file:///previews/same.png", item?.previewUri)
+            assertEquals("same excerpt", item?.extractedText)
+        }
+
+    @Test
+    fun invoke_docgenReplaceOfCacDocKeepsKindAndSession() =
+        runTest {
+            fakePort.upsertItem(
+                storedItem(id = "living-doc").copy(
+                    provenance =
+                        LibraryProvenance(
+                            sourceKind = LibrarySourceKind.CAC,
+                            sessionId = "sess-orig",
+                        ),
+                    schemaVersion = 3,
+                ),
+            )
+
+            val item =
+                useCase(
+                    LibraryIngestRequest(
+                        id = "fresh-artifact",
+                        replacesItemId = "living-doc",
+                        title = "Living v2",
+                        mimeType = "text/html",
+                        segment = LibrarySegment.DOCUMENTS,
+                        provenance =
+                            LibraryProvenance(
+                                sourceKind = LibrarySourceKind.DOCGEN,
+                                chatId = com.browntowndev.enclave.domain.model.chat.ChatId("chat-9"),
+                                messageId = com.browntowndev.enclave.domain.model.chat.MessageId("msg-9"),
+                            ),
+                        documentJson = "<html>v2</html>",
+                    ),
+                )
+
+            assertEquals(LibrarySourceKind.CAC, item?.provenance?.sourceKind)
+            assertEquals("sess-orig", item?.provenance?.sessionId)
+            assertEquals(
+                com.browntowndev.enclave.domain.model.chat.ChatId("chat-9"),
+                item?.provenance?.chatId,
+            )
+            assertEquals(
+                com.browntowndev.enclave.domain.model.chat.MessageId("msg-9"),
+                item?.provenance?.messageId,
+            )
+            assertEquals(3, item?.schemaVersion)
+        }
+
+    @Test
+    fun invoke_replacesMediaTargetFallsThroughToFreshItem() =
+        runTest {
+            fakePort.upsertItem(
+                storedItem(id = "media-1").copy(
+                    segment = LibrarySegment.MEDIA,
+                    provenance = LibraryProvenance(sourceKind = LibrarySourceKind.STUDIO_MEDIA),
+                ),
+            )
+
+            val item =
+                useCase(
+                    LibraryIngestRequest(
+                        id = "fresh-doc",
+                        replacesItemId = "media-1",
+                        title = "New Doc",
+                        mimeType = "application/pdf",
+                        segment = LibrarySegment.DOCUMENTS,
+                        provenance = LibraryProvenance(sourceKind = LibrarySourceKind.DOCGEN),
+                        documentJson = "{\"v\":1}",
+                    ),
+                )
+
+            assertEquals("fresh-doc", item?.id)
+            assertEquals(2, fakePort.allItems().size)
         }
 
     @Test

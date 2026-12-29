@@ -1183,6 +1183,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                         com.browntowndev.enclave.application.usecase.library.AttachLibraryDocumentUseCase(
                             com.browntowndev.enclave.core.testing.FakeLibraryItemPort(),
                             com.browntowndev.enclave.core.testing.FakeCloudDocumentExtractor(),
+                            com.browntowndev.enclave.core.testing.TestClock(1L),
                         ),
                 ),
             eventBus = ToolExecutionEventBus(),

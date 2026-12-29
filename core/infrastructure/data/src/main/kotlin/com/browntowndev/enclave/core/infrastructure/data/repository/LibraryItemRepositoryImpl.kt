@@ -111,8 +111,16 @@ class LibraryItemRepositoryImpl
         override suspend fun recordItemOpened(
             itemId: String,
             openedAt: Long,
+            chatId: com.browntowndev.enclave.domain.model.chat.ChatId?,
+            messageId: com.browntowndev.enclave.domain.model.chat.MessageId?,
         ) {
-            libraryItemMutationDao.updateLastOpenedAt(itemId, openedAt)
+            libraryItemMutationDao.updateLastOpenedAt(
+                itemId = itemId,
+                openedAt = openedAt,
+                chatId = chatId,
+                messageId = messageId,
+                timestamp = clock.currentTimeMillis(),
+            )
         }
 
         override suspend fun deleteItems(itemIds: List<String>) {

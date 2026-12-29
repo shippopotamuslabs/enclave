@@ -145,6 +145,11 @@ internal fun eligibleTools(
         mediaTools.imageTool?.takeIf { it.name in ToolFamily.MEDIA.anchorToolNames }?.let { add(it) }
         mediaTools.videoTool?.takeIf { it.name in ToolFamily.MEDIA.anchorToolNames }?.let { add(it) }
         mediaTools.musicTool?.takeIf { it.name in ToolFamily.MEDIA.anchorToolNames }?.let { add(it) }
+        // Library documents (ENC-1093): always eligible on both document
+        // paths, since both replace an attached document in place.
+        ToolFamily.LIBRARY.anchorToolNames.forEach { libraryName ->
+            ToolDefinition.fromName(libraryName)?.let { add(it) }
+        }
     }
 
 /** Whether the turn carries untrusted context (pre-retrieved sources or file attachments). */

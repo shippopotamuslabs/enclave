@@ -50,10 +50,11 @@ internal object LibraryToolDefinitions {
             categories = listOf(ToolCategory.LIBRARY),
             description =
                 "Attach a saved Library document to this chat by item id, from search_library or " +
-                    "list_library_documents. The document card appears in the chat and its text " +
-                    "enters your context. Generating a replacement document in this chat updates " +
-                    "the attached document in place. The result returns the picked title so you " +
-                    "can name it for the user, e.g. 'Updating: <title>'.",
+                    "list_library_documents. Attach before generating a replacement: the document " +
+                    "card appears in the chat and a bounded excerpt of its text (which may be " +
+                    "empty) enters your context. Generating a replacement document in this chat " +
+                    "updates the attached document in place. The result returns the picked title " +
+                    "so you can name it for the user, e.g. 'Updating: <title>'.",
             parametersClass = AttachLibraryDocumentParams::class,
             displayName = "Attaching document...",
             catalogAliases =

@@ -30,6 +30,34 @@ class DocumentCreationRoutingTest {
         ).map { it.name }.toSet()
 
     @Test
+    fun `library tools are eligible on both document paths`() {
+        assertTrue(names(cacDocumentPathActive = true).containsAll(ToolDefinition.LIBRARY_TOOL_NAME_SET))
+        assertTrue(names(cacDocumentPathActive = false).containsAll(ToolDefinition.LIBRARY_TOOL_NAME_SET))
+    }
+
+    @Test
+    fun `every real tool is eligible under some configuration`() {
+        val union = mutableSetOf<String>()
+        listOf(true, false).forEach { cacActive ->
+            union += eligibleTools(
+                webSearchConfigured = true,
+                xSearchConfigured = true,
+                cacDocumentPathActive = cacActive,
+                imageHandling = ChatImageHandling.TOOL,
+                mediaTools =
+                    MediaToolSelection(
+                        imageTool = ToolDefinition.GENERATE_IMAGE,
+                        videoTool = ToolDefinition.GENERATE_VIDEO,
+                        musicTool = ToolDefinition.GENERATE_MUSIC,
+                    ),
+            ).map { it.name }
+        }
+
+        val excluded = ToolDefinition.ALL_TOOLS.map { it.name }.toSet() - union
+        assertTrue(excluded.isEmpty(), "tools unreachable in every configuration: $excluded")
+    }
+
+    @Test
     fun `cac path active gets coding tools and no artifact tools`() {
         val toolNames = names(cacDocumentPathActive = true)
 

@@ -35,7 +35,7 @@ internal typealias PersistAllMessageDataParams = PersistMessageDataRequest
 
 private const val TAG: String = "ChatRepositoryImplPersistDelegate"
 
-// ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+// ENC-943 (LongParameterList, 10 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
 internal class ChatRepositoryImplPersistDelegate(
     private val messageDao: MessageDao,
@@ -228,26 +228,30 @@ internal class ChatRepositoryImplPersistDelegate(
         // document replaces that item in place (same id, folder/pins/state
         // carry over); ingest owns the identity decision.
         val chatId = messageDao.getMessageChatIdById(messageId)
-        val replacesItemId = chatId?.let { getAttachedLibraryDocument(it)?.id }
+        var pendingReplacesId = chatId?.let { getAttachedLibraryDocument(it)?.id }
         artifacts.forEach { artifact ->
             try {
-                ingestLibraryItem(
-                    LibraryIngestRequest(
-                        id = artifact.artifactId,
-                        replacesItemId = replacesItemId,
-                        title = artifact.title,
-                        mimeType = LibraryMimeResolver.mimeTypeForArtifactFormat(artifact.targetFormat),
-                        segment = com.browntowndev.enclave.domain.model.library.LibrarySegment.DOCUMENTS,
-                        provenance =
-                            com.browntowndev.enclave.domain.model.library.LibraryProvenance(
-                                sourceKind = com.browntowndev.enclave.domain.model.library.LibrarySourceKind.DOCGEN,
-                                chatId = if (replacesItemId != null) chatId else null,
-                                messageId = messageId,
-                            ),
-                        documentJson = artifact.content,
-                        targetFormat = artifact.targetFormat,
-                    ),
-                )
+                val ingested =
+                    ingestLibraryItem(
+                        LibraryIngestRequest(
+                            id = artifact.artifactId,
+                            replacesItemId = pendingReplacesId,
+                            title = artifact.title,
+                            mimeType = LibraryMimeResolver.mimeTypeForArtifactFormat(artifact.targetFormat),
+                            segment = com.browntowndev.enclave.domain.model.library.LibrarySegment.DOCUMENTS,
+                            provenance =
+                                com.browntowndev.enclave.domain.model.library.LibraryProvenance(
+                                    sourceKind = com.browntowndev.enclave.domain.model.library.LibrarySourceKind.DOCGEN,
+                                    chatId = if (pendingReplacesId != null) chatId else null,
+                                    messageId = messageId,
+                                ),
+                            documentJson = artifact.content,
+                            targetFormat = artifact.targetFormat,
+                        ),
+                    )
+                // ENC-1093: only the first written artifact replaces the
+                // attached item; later artifacts mint their own items.
+                if (ingested != null && artifact.content.isNotBlank()) pendingReplacesId = null
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (failure: Throwable) {

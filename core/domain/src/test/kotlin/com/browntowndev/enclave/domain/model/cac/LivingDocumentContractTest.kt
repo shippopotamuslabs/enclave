@@ -75,6 +75,16 @@ class LivingDocumentContractTest {
     }
 
     @Test
+    fun sessionContextText_carriesDocumentTitle() {
+        val text =
+            LivingDocumentContract.sessionContextText(
+                LivingDocumentEditContext("item-9", null, null, title = "My Budget"),
+            )
+
+        assertTrue(text.orEmpty().contains("- Document title: My Budget"))
+    }
+
+    @Test
     fun fileContentFor_appendsContextAfterBaseContract() {
         val content =
             LivingDocumentContract.fileContentFor(

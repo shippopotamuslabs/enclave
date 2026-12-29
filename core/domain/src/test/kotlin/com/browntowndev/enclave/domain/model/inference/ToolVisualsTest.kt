@@ -64,6 +64,13 @@ class ToolVisualsTest {
     }
 
     @Test
+    fun `library tools use noun title overrides`() {
+        assertEquals("Library search", ToolVisuals.forToolName("search_library").title)
+        assertEquals("Saved documents", ToolVisuals.forToolName("list_library_documents").title)
+        assertEquals("Attached document", ToolVisuals.forToolName("attach_library_document").title)
+    }
+
+    @Test
     fun `titles strip ellipsis and use noun overrides`() {
         assertEquals("Web search", ToolVisuals.forToolName("web_search").title)
         assertEquals("Web page", ToolVisuals.forToolName("web_extract").title)
