@@ -209,6 +209,12 @@ private fun androidx.compose.foundation.lazy.LazyListScope.historyListContent(
                         onChatClick = onChatClick,
                         onShowOptions = onShowOptions,
                     ),
+                documentArgs =
+                    HistoryDocumentSectionArgs(
+                        documents = emptyList(),
+                        onDocumentClick = {},
+                        onUnpinDocument = {},
+                    ),
             )
         }
     }

@@ -95,7 +95,7 @@ private fun HistoryGlassScene(useHost: Boolean) {
     ) {
         EnclaveAppBarChrome {
             HistoryTopBar(
-                searchQuery = "vault",
+                searchQuery = "",
                 onSearchQueryChange = {},
                 onBackClick = {},
                 onSettingsClick = {},
@@ -110,7 +110,7 @@ private fun HistoryScreenHostedSample() {
         Box(modifier = Modifier.width(360.dp).height(640.dp)) {
             HistoryScreen(
                 uiState = HistoryPreviewData.loadedUiState,
-                searchQuery = "vault",
+                searchQuery = "",
                 onSearchQueryChange = {},
                 onBackClick = {},
                 onChatClick = {},

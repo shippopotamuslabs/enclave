@@ -207,6 +207,7 @@ internal fun PlainExcerptText(
 }
 
 /** Render state for [LibraryDocumentListRow] (ENC-1095, shared from ENC-1086). */
+@androidx.compose.runtime.Immutable
 data class LibraryDocumentListRowState(
     val title: String,
     val metaLine: String,

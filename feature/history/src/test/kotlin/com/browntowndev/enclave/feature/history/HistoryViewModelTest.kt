@@ -8,6 +8,7 @@ import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeMessagePort
+import com.browntowndev.enclave.core.testing.seed
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.chat.Chat
@@ -122,19 +123,16 @@ class HistoryViewModelTest {
 
     private fun createViewModel(): HistoryViewModel =
         HistoryViewModel(
-            deps =
-                HistoryViewModelDeps(
-                    getAllChatsUseCase = getAllChatsUseCase,
-                    searchChatsUseCase = searchChatsUseCase,
-                    deleteChatUseCase = deleteChatUseCase,
-                    renameChatUseCase = renameChatUseCase,
-                    togglePinChatUseCase = togglePinChatUseCase,
-                    observeAllLibraryItemsUseCase =
-                        com.browntowndev.enclave.application.usecase.library.ObserveAllLibraryItemsUseCase(fakeLibraryItemPort),
-                    setPinnedToHistoryUseCase =
-                        com.browntowndev.enclave.application.usecase.library.SetLibraryItemPinnedToHistoryUseCase(fakeLibraryItemPort),
-                    errorHandler = errorHandler,
-                ),
+            getAllChatsUseCase = getAllChatsUseCase,
+            searchChatsUseCase = searchChatsUseCase,
+            deleteChatUseCase = deleteChatUseCase,
+            renameChatUseCase = renameChatUseCase,
+            togglePinChatUseCase = togglePinChatUseCase,
+            observeLibraryItemsUseCase =
+                com.browntowndev.enclave.application.usecase.library.ObserveLibraryItemsUseCase(fakeLibraryItemPort),
+            setPinnedToHistoryUseCase =
+                com.browntowndev.enclave.application.usecase.library.SetLibraryItemPinnedToHistoryUseCase(fakeLibraryItemPort),
+            errorHandler = errorHandler,
         )
 
     @Test
@@ -853,8 +851,7 @@ class HistoryViewModelTest {
     @Test
     fun `ENC-1095 pinned documents surface in uiState beside pinned chats`() =
         runTest(testDispatcher) {
-            fakeLibraryItemPort.itemsState.value = 
-                listOf(
+            fakeLibraryItemPort.seed(
                     testDocument("doc-pinned", pinnedToHistory = true),
                     testDocument("doc-plain", pinnedToHistory = false),
                     testDocument(
@@ -875,7 +872,7 @@ class HistoryViewModelTest {
     @Test
     fun `ENC-1095 unpinDocument clears the flag through the use case`() =
         runTest(testDispatcher) {
-            fakeLibraryItemPort.itemsState.value = listOf(testDocument("doc-1", pinnedToHistory = true))
+            fakeLibraryItemPort.seed(testDocument("doc-1", pinnedToHistory = true))
             viewModel = createViewModel()
 
             viewModel.unpinDocument("doc-1")
@@ -883,6 +880,53 @@ class HistoryViewModelTest {
 
             val item = requireNotNull(fakeLibraryItemPort.getItemById("doc-1"))
             assertFalse(item.pinnedToHistory)
+        }
+
+    @Test
+    fun `ENC-1095 pinned documents hide while searching chats`() =
+        runTest(testDispatcher) {
+            fakeLibraryItemPort.seed(testDocument("doc-1", pinnedToHistory = true))
+            viewModel = createViewModel()
+            backgroundScope.launch(UnconfinedTestDispatcher()) { viewModel.uiState.collect() }
+            advanceUntilIdle()
+            assertEquals(listOf("doc-1"), viewModel.uiState.value.pinnedDocuments.map { it.id })
+
+            viewModel.onSearchQueryChange("doc")
+            advanceUntilIdle()
+
+            assertTrue(viewModel.uiState.value.pinnedDocuments.isEmpty())
+        }
+
+    @Test
+    fun `ENC-1095 pinned documents sort by modifiedAt descending`() =
+        runTest(testDispatcher) {
+            fakeLibraryItemPort.seed(
+                testDocument("doc-old", pinnedToHistory = true, modifiedAt = 1_000L),
+                testDocument("doc-new", pinnedToHistory = true, modifiedAt = 2_000L),
+            )
+            viewModel = createViewModel()
+            backgroundScope.launch(UnconfinedTestDispatcher()) { viewModel.uiState.collect() }
+            advanceUntilIdle()
+
+            assertEquals(
+                listOf("doc-new", "doc-old"),
+                viewModel.uiState.value.pinnedDocuments.map { it.id },
+            )
+        }
+
+    @Test
+    fun `ENC-1095 deleting a pinned document removes its history row`() =
+        runTest(testDispatcher) {
+            fakeLibraryItemPort.seed(testDocument("doc-1", pinnedToHistory = true))
+            viewModel = createViewModel()
+            backgroundScope.launch(UnconfinedTestDispatcher()) { viewModel.uiState.collect() }
+            advanceUntilIdle()
+            assertEquals(listOf("doc-1"), viewModel.uiState.value.pinnedDocuments.map { it.id })
+
+            fakeLibraryItemPort.deleteItems(listOf("doc-1"))
+            advanceUntilIdle()
+
+            assertTrue(viewModel.uiState.value.pinnedDocuments.isEmpty())
         }
 
 }

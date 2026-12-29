@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 
 class FakeLibraryItemPort : LibraryItemPort {
-    val itemsState = MutableStateFlow<List<LibraryItem>>(emptyList())
+    internal val itemsState = MutableStateFlow<List<LibraryItem>>(emptyList())
 
     var failure: Throwable? = null
 

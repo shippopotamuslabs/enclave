@@ -69,6 +69,7 @@ fun LibraryDocumentListRow(
                             Modifier.combinedClickable(
                                 onClickLabel = "Open ${state.title}",
                                 onClick = onClick,
+                                onLongClickLabel = "More actions for ${state.title}",
                                 onLongClick = onLongClick,
                             )
                         },
@@ -194,4 +195,43 @@ fun LibrarySelectedCheckBadge(modifier: Modifier = Modifier) {
             modifier = Modifier.size(14.dp),
         )
     }
+}
+
+/**
+ * The one LibraryItem-to-row derivation (ENC-1086/ENC-1095): meta line,
+ * badge, tile icon, excerpt, and the Fit/Crop scale rule live here so the
+ * Library list and History pinned rows cannot drift.
+ */
+fun com.browntowndev.enclave.domain.model.library.LibraryItem.toDocumentListRowState(nowMillis: Long): LibraryDocumentListRowState {
+    val badgeLabel = libraryPreviewBadgeLabelFor(mimeType)
+    val kind =
+        com.browntowndev.enclave.domain.model.library.LibraryPreviewPolicy.kindFor(
+            this,
+            hasSidecarPreview = false,
+        )
+    return LibraryDocumentListRowState(
+        title = title,
+        metaLine =
+            libraryMetaLine(
+                badgeLabel = badgeLabel,
+                sizeBytes = sizeBytes,
+                modifiedAtMillis = modifiedAt,
+                nowMillis = nowMillis,
+            ),
+        previewUri = previewUri,
+        badgeLabel = badgeLabel,
+        tileIcon = libraryPreviewTileIconFor(mimeType),
+        excerpt = extractedText,
+        contentScale =
+            if (kind == com.browntowndev.enclave.domain.model.library.LibraryPreviewKind.PDF_PAGE ||
+                kind == com.browntowndev.enclave.domain.model.library.LibraryPreviewKind.HTML_SNAPSHOT
+            ) {
+                androidx.compose.ui.layout.ContentScale.Fit
+            } else {
+                androidx.compose.ui.layout.ContentScale.Crop
+            },
+        textFamily = com.browntowndev.enclave.domain.model.library.LibraryPreviewPolicy.textFamilyForMimeType(mimeType),
+        showPinBadge = pinnedInLibrary,
+        isInteractiveHtml = isInteractiveHtml,
+    )
 }

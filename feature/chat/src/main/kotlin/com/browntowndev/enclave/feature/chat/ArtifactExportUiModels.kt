@@ -48,7 +48,7 @@ fun ArtifactCardUiModel.toSquarePreviewCardState(): LibrarySquarePreviewCardStat
         previewUri = previewUri,
         badgeLabel = badgeLabel,
         tileIcon = previewIcon,
-        excerpt = if (previewUri == null) excerpt else null,
+        excerpt = if (previewUri == null && !isDeleted) excerpt else null,
         contentScale = previewContentScale,
         textFamily = LibraryPreviewPolicy.textFamilyForMimeType(mimeType),
         isDeleted = isDeleted,
@@ -136,8 +136,9 @@ private fun artifactCardUiModel(fields: ArtifactCardFields): ArtifactCardUiModel
                     nowMillis = fields.nowMillis,
                 )
             },
-        libraryItemId = fields.libraryItemId,
-        previewUri = fields.previewUri,
+        // Deleted cards carry no link or preview asset (ENC-1095 defense in depth).
+        libraryItemId = if (fields.deleted) null else fields.libraryItemId,
+        previewUri = if (fields.deleted) null else fields.previewUri,
         mimeType = fields.mimeType,
         excerpt = fields.excerpt,
         previewIcon = libraryPreviewTileIconFor(fields.mimeType),

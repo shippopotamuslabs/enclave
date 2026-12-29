@@ -57,7 +57,7 @@ fun PreviewHistoryScreenDarkLoading() {
 fun PreviewHistoryScreenDarkSearch() {
     EnclaveTheme(darkTheme = true) {
         HistoryScreen(
-            uiState = HistoryPreviewData.loadedUiState,
+            uiState = HistoryPreviewData.loadedUiState.copy(pinnedDocuments = emptyList()),
             searchQuery = "vault",
             onSearchQueryChange = {},
             onBackClick = {},

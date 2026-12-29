@@ -6,7 +6,7 @@ import com.browntowndev.enclave.application.usecase.chat.GetAllChatsUseCase
 import com.browntowndev.enclave.application.usecase.chat.RenameChatUseCase
 import com.browntowndev.enclave.application.usecase.chat.SearchChatsUseCase
 import com.browntowndev.enclave.application.usecase.chat.TogglePinChatUseCase
-import com.browntowndev.enclave.application.usecase.library.ObserveAllLibraryItemsUseCase
+import com.browntowndev.enclave.application.usecase.library.ObserveLibraryItemsUseCase
 import com.browntowndev.enclave.application.usecase.library.SetLibraryItemPinnedToHistoryUseCase
 import com.browntowndev.enclave.domain.model.library.LibrarySegment
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
@@ -33,33 +33,21 @@ import javax.inject.Inject
  * ViewModel for the History screen.
  * Wires the UI to the repository via use cases.
  */
-/** Collaborators for [HistoryViewModel], bundled to keep its contract small. */
-data class HistoryViewModelDeps
-    @Inject
-    constructor(
-    val getAllChatsUseCase: GetAllChatsUseCase,
-    val searchChatsUseCase: SearchChatsUseCase,
-    val deleteChatUseCase: DeleteChatUseCase,
-    val renameChatUseCase: RenameChatUseCase,
-    val togglePinChatUseCase: TogglePinChatUseCase,
-    val observeAllLibraryItemsUseCase: ObserveAllLibraryItemsUseCase,
-    val setPinnedToHistoryUseCase: SetLibraryItemPinnedToHistoryUseCase,
-    val errorHandler: ViewModelErrorHandler,
-)
-
+// ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+@Suppress("LongParameterList")
 @HiltViewModel
 class HistoryViewModel
     @Inject
     constructor(
-        private val deps: HistoryViewModelDeps,
+        private val getAllChatsUseCase: GetAllChatsUseCase,
+        private val searchChatsUseCase: SearchChatsUseCase,
+        private val deleteChatUseCase: DeleteChatUseCase,
+        private val renameChatUseCase: RenameChatUseCase,
+        private val togglePinChatUseCase: TogglePinChatUseCase,
+        private val observeLibraryItemsUseCase: ObserveLibraryItemsUseCase,
+        private val setPinnedToHistoryUseCase: SetLibraryItemPinnedToHistoryUseCase,
+        private val errorHandler: ViewModelErrorHandler,
     ) : ViewModel() {
-        private val getAllChatsUseCase = deps.getAllChatsUseCase
-        private val searchChatsUseCase = deps.searchChatsUseCase
-        private val deleteChatUseCase = deps.deleteChatUseCase
-        private val renameChatUseCase = deps.renameChatUseCase
-        private val togglePinChatUseCase = deps.togglePinChatUseCase
-        private val setPinnedToHistoryUseCase = deps.setPinnedToHistoryUseCase
-        private val errorHandler = deps.errorHandler
         private val _searchQuery = MutableStateFlow("")
 
         fun onSearchQueryChange(query: String) {
@@ -74,7 +62,7 @@ class HistoryViewModel
         // Pinned-to-History documents (ENC-1095): History is a consumer of
         // the LibraryItem flag; documents only show outside chat search.
         private val pinnedDocumentsFlow =
-            deps.observeAllLibraryItemsUseCase()
+            observeLibraryItemsUseCase(LibrarySegment.DOCUMENTS)
                 .map { items ->
                     val nowMillis = System.currentTimeMillis()
                     items

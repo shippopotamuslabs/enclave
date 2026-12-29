@@ -304,8 +304,14 @@ class FakeLibraryItemDao(
             },
         )
 
+    val chatIdsByMessageId = mutableMapOf<MessageId, ChatId>()
+
     override fun observeDocgenItemsByChatId(chatId: ChatId): Flow<List<LibraryItemEntity>> =
-        flowOf(entities.values.filter { !it.deleted && it.sourceKind == "DOCGEN" && it.chatId == chatId })
+        flowOf(
+            entities.values.filter {
+                it.sourceKind == "DOCGEN" && (it.chatId == chatId || chatIdsByMessageId[it.messageId] == chatId)
+            },
+        )
 
     override fun observeDocgenItemsByMessageId(messageId: MessageId): Flow<List<LibraryItemEntity>> =
         flowOf(entities.values.filter { !it.deleted && it.sourceKind == "DOCGEN" && it.messageId == messageId })

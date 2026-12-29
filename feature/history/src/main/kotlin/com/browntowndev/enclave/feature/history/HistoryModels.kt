@@ -11,6 +11,7 @@ data class HistoryChat(
 )
 
 /** A pinned-to-History document row (ENC-1095): shared list-row state. */
+@androidx.compose.runtime.Immutable
 data class HistoryDocumentUi(
     val id: String,
     val rowState: LibraryDocumentListRowState,

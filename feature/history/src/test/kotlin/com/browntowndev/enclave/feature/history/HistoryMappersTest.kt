@@ -87,3 +87,37 @@ class HistoryMappersTest {
             isSyncing = false,
         )
 }
+
+class HistoryDocumentMapperTest {
+    @org.junit.jupiter.api.Test
+    fun `toHistoryDocument derives meta badge icon and scale from the item`() {
+        val now = 1_700_000_000_000L
+        val item =
+            com.browntowndev.enclave.domain.model.library.LibraryItem(
+                id = "doc-1",
+                title = "Report.pdf",
+                mimeType = "application/pdf",
+                sizeBytes = 1_200_000L,
+                segment = com.browntowndev.enclave.domain.model.library.LibrarySegment.DOCUMENTS,
+                pinnedInLibrary = true,
+                pinnedToHistory = true,
+                createdAt = now - 3_600_000L,
+                modifiedAt = now - 3_600_000L,
+                provenance =
+                    com.browntowndev.enclave.domain.model.library.LibraryProvenance(
+                        sourceKind = com.browntowndev.enclave.domain.model.library.LibrarySourceKind.DOCGEN,
+                    ),
+            )
+
+        val document = item.toHistoryDocument(now)
+
+        org.junit.jupiter.api.Assertions.assertEquals("doc-1", document.id)
+        org.junit.jupiter.api.Assertions.assertTrue(document.rowState.metaLine.contains("PDF"), document.rowState.metaLine)
+        org.junit.jupiter.api.Assertions.assertEquals("PDF", document.rowState.badgeLabel)
+        org.junit.jupiter.api.Assertions.assertEquals(
+            androidx.compose.ui.layout.ContentScale.Fit,
+            document.rowState.contentScale,
+        )
+        org.junit.jupiter.api.Assertions.assertFalse(document.rowState.showPinBadge)
+    }
+}

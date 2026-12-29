@@ -73,7 +73,7 @@ private fun MessageEntity.maxDisplayUpdatedAt(
         sequenceOf(
             webSearchSources.asSequence().map { it.updatedAt },
             files.asSequence().map { it.updatedAt },
-            documents.asSequence().map { it.updatedAt },
+            documents.asSequence().filter { !it.deleted }.map { it.updatedAt },
         ).flatten()
     return childUpdatedAt.fold(messageUpdatedAt) { max, updatedAt -> maxOf(max, updatedAt) }
 }

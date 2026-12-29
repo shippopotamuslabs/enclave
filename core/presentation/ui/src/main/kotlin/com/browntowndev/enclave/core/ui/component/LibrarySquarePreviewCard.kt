@@ -114,7 +114,7 @@ private fun SquareCardTexts(state: LibrarySquarePreviewCardState) {
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        if (state.showInteractiveChip) {
+        if (state.showInteractiveChip && !state.isDeleted) {
             Spacer(modifier = Modifier.height(ShippopotamusSpacing.s8))
             Box(
                 modifier =

@@ -2,6 +2,7 @@ package com.browntowndev.enclave.feature.history
 
 import androidx.compose.ui.layout.ContentScale
 import com.browntowndev.enclave.core.ui.component.LibraryDocumentListRowState
+import com.browntowndev.enclave.core.ui.component.toDocumentListRowState
 import com.browntowndev.enclave.core.ui.component.libraryMetaLine
 import com.browntowndev.enclave.core.ui.component.libraryPreviewBadgeLabelFor
 import com.browntowndev.enclave.core.ui.component.libraryPreviewTileIconFor
@@ -55,33 +56,10 @@ private fun formatLastModified(date: Date): String {
  * Maps a pinned-to-History document to its list row (ENC-1095), deriving
  * meta/badge/scale exactly like the Library Documents segment (ENC-1086).
  */
-fun LibraryItem.toHistoryDocument(nowMillis: Long): HistoryDocumentUi {
-    val kind = LibraryPreviewPolicy.kindFor(this, hasSidecarPreview = false)
-    return HistoryDocumentUi(
+fun LibraryItem.toHistoryDocument(nowMillis: Long): HistoryDocumentUi =
+    HistoryDocumentUi(
         id = id,
-        rowState =
-            LibraryDocumentListRowState(
-                title = title,
-                metaLine =
-                    libraryMetaLine(
-                        badgeLabel = libraryPreviewBadgeLabelFor(mimeType),
-                        sizeBytes = sizeBytes,
-                        modifiedAtMillis = modifiedAt,
-                        nowMillis = nowMillis,
-                    ),
-                previewUri = previewUri,
-                badgeLabel = libraryPreviewBadgeLabelFor(mimeType),
-                tileIcon = libraryPreviewTileIconFor(mimeType),
-                excerpt = extractedText,
-                contentScale =
-                    if (kind == LibraryPreviewKind.PDF_PAGE || kind == LibraryPreviewKind.HTML_SNAPSHOT) {
-                        ContentScale.Fit
-                    } else {
-                        ContentScale.Crop
-                    },
-                textFamily = LibraryPreviewPolicy.textFamilyForMimeType(mimeType),
-                showPinBadge = pinnedInLibrary,
-                isInteractiveHtml = isInteractiveHtml,
-            ),
+        // No pin badge in History: the section itself is the pin signal, and
+        // the row badge means pinned-in-Library there (ENC-1095).
+        rowState = toDocumentListRowState(nowMillis).copy(showPinBadge = false),
     )
-}

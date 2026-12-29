@@ -70,9 +70,9 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.historySkeletonItems
 }
 
 internal data class HistoryDocumentSectionArgs(
-    val documents: List<HistoryDocumentUi> = emptyList(),
-    val onDocumentClick: (String) -> Unit = {},
-    val onUnpinDocument: (String) -> Unit = {},
+    val documents: List<HistoryDocumentUi>,
+    val onDocumentClick: (String) -> Unit,
+    val onUnpinDocument: (String) -> Unit,
 )
 
 internal data class HistoryChatSectionCallbacks(
@@ -85,7 +85,7 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.historyChatSection(
     header: String,
     chats: List<HistoryChat>,
     callbacks: HistoryChatSectionCallbacks,
-    documentArgs: HistoryDocumentSectionArgs = HistoryDocumentSectionArgs(),
+    documentArgs: HistoryDocumentSectionArgs,
 ) {
     item {
         EnclaveSectionHeader(
