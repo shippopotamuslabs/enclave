@@ -8,7 +8,9 @@ import java.util.IdentityHashMap
  */
 object TelemetryPiiScrubber {
     private const val MAX_EXCEPTION_MESSAGE_CHARS = 512
-    private const val MAX_CAUSE_DEPTH = 8
+    internal const val MAX_EXCEPTION_DEPTH = 8
+    internal const val MAX_SUPPRESSED_PER_THROWABLE = 10
+    internal const val MAX_TOTAL_THROWABLE_NODES = 32
 
     private val emailPattern =
         Regex("""[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}""")
@@ -57,8 +59,9 @@ object TelemetryPiiScrubber {
     }
 
     /**
-     * Returns a sanitized [Throwable] copy whose message and cause chain have PII/secrets redacted
-     * and oversized error bodies truncated, while preserving original class names and stack traces.
+     * Returns a sanitized [Throwable] copy whose message, cause chain, and suppressed exceptions
+     * have PII/secrets redacted and oversized error bodies truncated, while preserving original
+     * class names and stack traces.
      */
     fun sanitizeThrowable(throwable: Throwable): Throwable {
         val visited = Collections.newSetFromMap(IdentityHashMap<Throwable, Boolean>())
@@ -71,6 +74,27 @@ object TelemetryPiiScrubber {
         visited: MutableSet<Throwable>,
     ): Throwable {
         visited.add(throwable)
+        val renderedMessage = formatSanitizedMessage(throwable)
+        val sanitizedCause =
+            if (depth < MAX_EXCEPTION_DEPTH && visited.size < MAX_TOTAL_THROWABLE_NODES) {
+                throwable.cause
+                    ?.takeIf { it !in visited }
+                    ?.let { cause -> sanitizeThrowableInternal(cause, depth + 1, visited) }
+            } else {
+                null
+            }
+
+        val sanitized =
+            SanitizedTelemetryException(renderedMessage, sanitizedCause).apply {
+                stackTrace = throwable.stackTrace
+            }
+        if (depth < MAX_EXCEPTION_DEPTH) {
+            attachSanitizedSuppressed(throwable, sanitized, depth, visited)
+        }
+        return sanitized
+    }
+
+    private fun formatSanitizedMessage(throwable: Throwable): String {
         val rawMessage = throwable.message?.takeIf { it.isNotBlank() }
         val boundedScrubbed =
             rawMessage
@@ -82,21 +106,27 @@ object TelemetryPiiScrubber {
                         scrubbed.take(MAX_EXCEPTION_MESSAGE_CHARS) + "..."
                     }
                 }
-        val renderedMessage =
-            if (boundedScrubbed.isNullOrBlank()) {
-                throwable::class.java.name
-            } else {
-                "${throwable::class.java.name}: $boundedScrubbed"
-            }
-
-        val sanitizedCause =
-            throwable.cause
-                ?.takeIf { depth < MAX_CAUSE_DEPTH && it !in visited }
-                ?.let { cause -> sanitizeThrowableInternal(cause, depth + 1, visited) }
-
-        return SanitizedTelemetryException(renderedMessage, sanitizedCause).apply {
-            stackTrace = throwable.stackTrace
+        return if (boundedScrubbed.isNullOrBlank()) {
+            throwable::class.java.name
+        } else {
+            "${throwable::class.java.name}: $boundedScrubbed"
         }
+    }
+
+    private fun attachSanitizedSuppressed(
+        source: Throwable,
+        target: Throwable,
+        depth: Int,
+        visited: MutableSet<Throwable>,
+    ) {
+        source.suppressed
+            .asSequence()
+            .filter { it !in visited }
+            .take(MAX_SUPPRESSED_PER_THROWABLE)
+            .takeWhile { visited.size < MAX_TOTAL_THROWABLE_NODES }
+            .forEach { suppressed ->
+                target.addSuppressed(sanitizeThrowableInternal(suppressed, depth + 1, visited))
+            }
     }
 
     private class SanitizedTelemetryException(

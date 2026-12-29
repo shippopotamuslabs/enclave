@@ -18,6 +18,8 @@ import javax.inject.Singleton
  * exceptional class; the record itself lives in Crashlytics only (no
  * OTLP dual delivery, no bare counter — callers' operation-outcome
  * emission owns `enclave.operation.outcomes{enclave.failure.class=...}`).
+ * Calling [setExceptionalTrackingEnabled] with `false` disables Crashlytics
+ * collection and deletes unsent Crashlytics reports (ENC-1292).
  *
  * Behavior moved unchanged from the former `AndroidLoggingAdapter`
  * Crashlytics leg (ENC-672/ENC-840): gate first, then custom keys,
@@ -78,13 +80,34 @@ class TelemetryRouter
         }
 
         override fun setExceptionalTrackingEnabled(enabled: Boolean) {
+            val crashlytics =
+                runCatching { FirebaseCrashlytics.getInstance() }.getOrElse { error ->
+                    localLoggingPort.warning(
+                        TAG,
+                        "Failed to set Crashlytics collection enabled=$enabled: " +
+                            TelemetryPiiScrubber.scrub(error.message).orEmpty(),
+                    )
+                    return
+                }
             runCatching {
-                FirebaseCrashlytics.getInstance().setCrashlyticsCollectionEnabled(enabled)
+                crashlytics.setCrashlyticsCollectionEnabled(enabled)
             }.onFailure { error ->
                 localLoggingPort.warning(
                     TAG,
-                    "Failed to set Crashlytics collection enabled=$enabled: ${TelemetryPiiScrubber.scrub(error.message).orEmpty()}",
+                    "Failed to set Crashlytics collection enabled=$enabled: " +
+                        TelemetryPiiScrubber.scrub(error.message).orEmpty(),
                 )
+            }
+            if (!enabled) {
+                runCatching {
+                    crashlytics.deleteUnsentReports()
+                }.onFailure { error ->
+                    localLoggingPort.warning(
+                        TAG,
+                        "Failed to delete unsent Crashlytics reports: " +
+                            TelemetryPiiScrubber.scrub(error.message).orEmpty(),
+                    )
+                }
             }
         }
 

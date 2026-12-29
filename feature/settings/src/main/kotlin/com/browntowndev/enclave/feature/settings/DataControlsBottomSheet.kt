@@ -168,8 +168,10 @@ private fun DataControlsPrivacySection(
 ) {
     EnclaveSectionHeader(text = "Privacy")
     EnclaveToggleRow(
-        title = "Allow automatic tracking of errors",
-        subtitle = "Send error diagnostics to improve the app.",
+        title = "Allow automatic error and crash reporting",
+        subtitle =
+            "Send crash reports and error diagnostics to improve the app. " +
+                "Turning this off stops collection and deletes unsent crash reports.",
         icon = Icons.Default.BugReport,
         checked = dc.automaticErrorTrackingEnabled,
         onCheckedChange = actions.onAutomaticErrorTrackingChange,

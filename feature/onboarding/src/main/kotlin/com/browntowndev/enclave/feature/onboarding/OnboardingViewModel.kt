@@ -104,7 +104,7 @@ class OnboardingViewModel
             const val MEDIA_STEP = 3
             const val COMPLETION_STEP = 4
             const val AGE_GATE_CONTENT_DESCRIPTION = "I confirm I am 18 or older"
-            const val AUTOMATIC_ERROR_TRACKING_CONTENT_DESCRIPTION = "Allow automatic tracking of errors"
+            const val AUTOMATIC_ERROR_TRACKING_CONTENT_DESCRIPTION = "Allow automatic error and crash reporting"
         }
 
         private val _uiState = MutableStateFlow(OnboardingUiState())

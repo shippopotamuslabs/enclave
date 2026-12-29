@@ -13,6 +13,7 @@ import com.google.firebase.crashlytics.FirebaseCrashlytics
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
+import io.mockk.slot
 import io.mockk.unmockkAll
 import io.mockk.verify
 import org.junit.jupiter.api.AfterEach
@@ -57,6 +58,10 @@ class TelemetryRouterTest {
         }
         every { crashlytics.log(any<String>()) } answers { callOrder += "log" }
         every { crashlytics.recordException(any<Throwable>()) } answers { callOrder += "recordException" }
+        every { crashlytics.setCrashlyticsCollectionEnabled(any<Boolean>()) } answers {
+            callOrder += "setCrashlyticsCollectionEnabled:${firstArg<Boolean>()}"
+        }
+        every { crashlytics.deleteUnsentReports() } answers { callOrder += "deleteUnsentReports" }
         gate = FakeAutomaticErrorTrackingGate(enabled = true)
         loggingPort = FakeLoggingPort()
     }
@@ -210,14 +215,133 @@ class TelemetryRouterTest {
     }
 
     @Test
-    fun `setExceptionalTrackingEnabled toggles Crashlytics collection`() {
+    fun `recordExceptionalFailure scrubs canaries in message, cause, and suppressed exceptions`() {
+        val suppressedToken = "secretSuppressed999"
+        val causeApiKeyPrefix = "sk-ant-"
+        val causeApiKeySuffix = "causeSecret123456"
+        val causeApiKey = causeApiKeyPrefix + causeApiKeySuffix
+        val suppressed = IllegalStateException("suppressed user@example.com " + "Bearer " + suppressedToken)
+        val cause = IllegalArgumentException("cause " + "x-api-key=" + causeApiKey + " at /var/tmp/leak.txt")
+        val outer =
+            RuntimeException(
+                "outer card 4111-1111-1111-1111 at /home/user/secret.txt",
+                cause,
+            ).apply {
+                addSuppressed(suppressed)
+            }
+
+        val recordedSlot = slot<Throwable>()
+        every { crashlytics.recordException(capture(recordedSlot)) } answers { callOrder += "recordException" }
+
+        router().recordExceptionalFailure(
+            "TestTag",
+            "Outer failure for user@example.com",
+            outer,
+        )
+
+        assertTrue(recordedSlot.isCaptured, "Expected sanitized throwable to be recorded")
+        val sanitized = recordedSlot.captured
+        val sanitizedCause = sanitized.cause
+        val sanitizedSuppressed = sanitized.suppressed.singleOrNull()
+
+        assertTrue(
+            sanitized.message.orEmpty().startsWith("java.lang.RuntimeException:"),
+            "Expected outer class name prefix, got: ${sanitized.message}",
+        )
+        assertEquals(outer.stackTrace.toList(), sanitized.stackTrace.toList(), "Outer stack trace mismatch")
+        assertTrue(sanitizedCause != null, "Expected sanitized cause to be preserved")
+        assertTrue(
+            sanitizedCause!!.message.orEmpty().startsWith("java.lang.IllegalArgumentException:"),
+            "Expected cause class name prefix, got: ${sanitizedCause.message}",
+        )
+        assertEquals(cause.stackTrace.toList(), sanitizedCause.stackTrace.toList(), "Cause stack trace mismatch")
+        assertTrue(sanitizedSuppressed != null, "Expected sanitized suppressed exception to be preserved")
+        assertTrue(
+            sanitizedSuppressed!!.message.orEmpty().startsWith("java.lang.IllegalStateException:"),
+            "Expected suppressed class name prefix, got: ${sanitizedSuppressed.message}",
+        )
+        assertEquals(
+            suppressed.stackTrace.toList(),
+            sanitizedSuppressed.stackTrace.toList(),
+            "Suppressed stack trace mismatch",
+        )
+
+        val canaries =
+            listOf(
+                "user@example.com",
+                suppressedToken,
+                causeApiKey,
+                "/var/tmp/leak.txt",
+                "4111-1111-1111-1111",
+                "/home/user/secret.txt",
+            )
+        val messages =
+            listOf(
+                sanitized.message.orEmpty(),
+                sanitizedCause.message.orEmpty(),
+                sanitizedSuppressed.message.orEmpty(),
+            )
+        for (msg in messages) {
+            for (canary in canaries) {
+                assertFalse(msg.contains(canary), "Canary '$canary' leaked in: $msg")
+            }
+        }
+    }
+
+    @Test
+    fun `setExceptionalTrackingEnabled true enables Crashlytics collection without deleting unsent reports`() {
         router().setExceptionalTrackingEnabled(true)
+
+        verify(exactly = 1) { crashlytics.setCrashlyticsCollectionEnabled(true) }
+        verify(exactly = 0) { crashlytics.deleteUnsentReports() }
+        assertEquals(listOf("setCrashlyticsCollectionEnabled:true"), callOrder)
+    }
+
+    @Test
+    fun `setExceptionalTrackingEnabled false disables Crashlytics collection before deleting unsent reports`() {
         router().setExceptionalTrackingEnabled(false)
 
-        verify {
-            crashlytics.setCrashlyticsCollectionEnabled(true)
-            crashlytics.setCrashlyticsCollectionEnabled(false)
-        }
+        verify(exactly = 1) { crashlytics.setCrashlyticsCollectionEnabled(false) }
+        verify(exactly = 1) { crashlytics.deleteUnsentReports() }
+        assertEquals(
+            listOf("setCrashlyticsCollectionEnabled:false", "deleteUnsentReports"),
+            callOrder,
+        )
+    }
+
+    @Test
+    fun `setExceptionalTrackingEnabled false still deletes unsent reports when disabling collection throws`() {
+        every { crashlytics.setCrashlyticsCollectionEnabled(false) } throws RuntimeException("toggle failed")
+
+        router().setExceptionalTrackingEnabled(false)
+
+        verify(exactly = 1) { crashlytics.deleteUnsentReports() }
+        assertTrue(
+            loggingPort.warningCalls.any {
+                it.first == "TelemetryRouter" &&
+                    it.second.contains("Failed to set Crashlytics collection enabled=false") &&
+                    it.second.contains("toggle failed")
+            },
+            "warning calls: ${loggingPort.warningCalls}",
+        )
+    }
+
+    @Test
+    fun `setExceptionalTrackingEnabled false warns accurately when deleteUnsentReports throws`() {
+        every { crashlytics.deleteUnsentReports() } throws IllegalStateException("disk error")
+
+        router().setExceptionalTrackingEnabled(false)
+
+        verify(exactly = 1) { crashlytics.setCrashlyticsCollectionEnabled(false) }
+        verify(exactly = 1) { crashlytics.deleteUnsentReports() }
+        assertTrue(
+            loggingPort.warningCalls.any {
+                it.first == "TelemetryRouter" &&
+                    it.second.contains("Failed to delete unsent Crashlytics reports") &&
+                    it.second.contains("disk error")
+            },
+            "warning calls: ${loggingPort.warningCalls}",
+        )
     }
 
     @Test
