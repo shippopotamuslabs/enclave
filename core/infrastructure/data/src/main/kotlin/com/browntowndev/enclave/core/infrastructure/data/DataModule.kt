@@ -14,7 +14,6 @@ import com.browntowndev.enclave.application.port.download.DownloadSpeedTrackerPo
 import com.browntowndev.enclave.application.port.download.FileDownloaderPort
 import com.browntowndev.enclave.application.port.download.ModelUrlProviderPort
 import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
-import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.application.qualifier.ApplicationScope
 import com.browntowndev.enclave.application.qualifier.DownloadHttpClient
 import com.browntowndev.enclave.application.qualifier.PipelineDataStore
@@ -29,7 +28,6 @@ import com.browntowndev.enclave.core.infrastructure.data.inference.MiniLMEmbeddi
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabaseMigrations
 import com.browntowndev.enclave.core.infrastructure.data.local.SQLiteVecInstaller
-import com.browntowndev.enclave.core.infrastructure.data.repository.TelemetryEventRepositoryImpl
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveFieldCatalog
 import com.browntowndev.enclave.core.infrastructure.data.security.StaticSensitiveFieldCatalog
 import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
@@ -66,9 +64,9 @@ object DataModule {
     @Suppress("SpreadOperator")
     fun provideEnclaveDatabase(
         @ApplicationContext context: Context,
-        // Internal (logcat) port, not the telemetry adapter: TelemetryEventRepositoryImpl
-        // depends on this database's DAOs, and the telemetry LoggingPort adapter depends on
-        // that repository's use case — the unqualified port would close a Dagger cycle.
+        // Internal (logcat) port, not the telemetry adapter: TelemetryImpl
+        // depends on this database's DAOs, and the telemetry LoggingPort adapter
+        // depends on Telemetry — the unqualified port would close a Dagger cycle.
         @InternalTelemetryLogging loggingPort: LocalLoggingPort,
     ): EnclaveDatabase =
         Room
@@ -266,7 +264,4 @@ object DataModule {
             syncScope = externalScope,
             userIdProvider = userIdProvider,
         )
-
-    // Reflection-only helper for TEL-036; Hilt binding lives in AppBindingModule (TEL-055).
-    fun provideTelemetryEventPort(impl: TelemetryEventRepositoryImpl): TelemetryEventPort = impl
 }

@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.infrastructure.data.FakeTelemetryEventDao
 import com.browntowndev.enclave.core.infrastructure.data.local.TelemetryEventEntity
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.TelemetryDecodeResult
@@ -129,17 +128,15 @@ class OperationOutcomePersistenceTest {
     fun `repository buffers operation outcome when tracking enabled`() =
         runTest {
             val dao = FakeTelemetryEventDao()
-            val repository =
-                TelemetryEventRepositoryImpl(
-                    TelemetryImpl(
-                        dao,
-                        FakeLoggingPort(),
-                        FakeAutomaticErrorTrackingGate(enabled = true),
-                        FakeTelemetryCorrelationProvider(),
-                    ),
+            val telemetry =
+                TelemetryImpl(
+                    dao = dao,
+                    loggingPort = FakeLoggingPort(),
+                    errorTrackingGate = FakeAutomaticErrorTrackingGate(enabled = true),
+                    correlationProvider = FakeTelemetryCorrelationProvider(),
                 )
 
-            EmitOperationOutcomeUseCase(repository)(expectedFailureOutcome())
+            telemetry.emit(expectedFailureOutcome())
 
             assertEquals(1, dao.insertedEvents.size)
             val entity = dao.insertedEvents.single()
@@ -158,17 +155,15 @@ class OperationOutcomePersistenceTest {
     fun `repository drops operation outcome at persist when tracking opted out`() =
         runTest {
             val dao = FakeTelemetryEventDao()
-            val repository =
-                TelemetryEventRepositoryImpl(
-                    TelemetryImpl(
-                        dao,
-                        FakeLoggingPort(),
-                        FakeAutomaticErrorTrackingGate(enabled = false),
-                        FakeTelemetryCorrelationProvider(),
-                    ),
+            val telemetry =
+                TelemetryImpl(
+                    dao = dao,
+                    loggingPort = FakeLoggingPort(),
+                    errorTrackingGate = FakeAutomaticErrorTrackingGate(enabled = false),
+                    correlationProvider = FakeTelemetryCorrelationProvider(),
                 )
 
-            EmitOperationOutcomeUseCase(repository)(expectedFailureOutcome())
+            telemetry.emit(expectedFailureOutcome())
 
             assertTrue(dao.insertedEvents.isEmpty())
         }
@@ -177,21 +172,19 @@ class OperationOutcomePersistenceTest {
     fun `repository redacts secrets in operationName and correlationId before storage`() =
         runTest {
             val dao = FakeTelemetryEventDao()
-            val repository =
-                TelemetryEventRepositoryImpl(
-                    TelemetryImpl(
-                        dao,
-                        FakeLoggingPort(),
-                        FakeAutomaticErrorTrackingGate(enabled = true),
-                        FakeTelemetryCorrelationProvider(),
-                    ),
+            val telemetry =
+                TelemetryImpl(
+                    dao = dao,
+                    loggingPort = FakeLoggingPort(),
+                    errorTrackingGate = FakeAutomaticErrorTrackingGate(enabled = true),
+                    correlationProvider = FakeTelemetryCorrelationProvider(),
                 )
             val outcome =
                 expectedFailureOutcome().copy(
                     operationName = OperationName("token=glc_eyJvIjoiMTIzNDU2In0= user@example.com"),
                 )
 
-            EmitOperationOutcomeUseCase(repository)(outcome)
+            telemetry.emit(outcome)
 
             val persisted = dao.insertedEvents.single()
             assertFalse(persisted.payloadJson.contains("glc_eyJvIjoiMTIzNDU2In0="))
