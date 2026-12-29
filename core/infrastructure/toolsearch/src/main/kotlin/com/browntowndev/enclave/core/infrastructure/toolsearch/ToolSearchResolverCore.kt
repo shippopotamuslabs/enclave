@@ -74,10 +74,18 @@ class ToolSearchResolverCore
             )
         val matches = collectMatches(inputs)
         val partition = partitionActivated(matches, activeNames, catalogByName)
+        // ENC-1318: expand atomic families and transitive prerequisites BEFORE
+        // rendering the payload so surfaced tools (activated_tools + tools[])
+        // and callable tools (activatedToolNames) are identical by construction.
+        val expandedActivated =
+            ToolDefinition
+                .expandFamiliesAndPrerequisites(partition.first)
+                .filter { name -> name in catalogByName && name !in activeNames }
+        val expandedPartition = expandedActivated to partition.second
 
         return ToolSearchResult(
-            resultJson = successPayload(trimmedQuery, matches, partition, catalogByName, strategy),
-            activatedToolNames = partition.first,
+            resultJson = successPayload(trimmedQuery, matches, expandedPartition, catalogByName, strategy),
+            activatedToolNames = expandedActivated,
         )
     }
 

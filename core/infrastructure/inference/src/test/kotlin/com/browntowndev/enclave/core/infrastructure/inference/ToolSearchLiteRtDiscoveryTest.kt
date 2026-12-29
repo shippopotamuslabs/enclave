@@ -111,7 +111,14 @@ class ToolSearchLiteRtDiscoveryTest {
             assertEquals(0, executorCalls.get())
             assertTrue(result.contains("\"status\":\"ok\""))
             assertEquals(
-                listOf("tool_discovery_tool", "web_search", "web_extract", "append_blocks"),
+                listOf(
+                    "tool_discovery_tool",
+                    "web_search",
+                    "web_extract",
+                    "append_blocks",
+                    "start_artifact",
+                    "search_current_artifact",
+                ),
                 signatureCache.activeToolNames,
             )
         }

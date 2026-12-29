@@ -66,15 +66,17 @@ class SearchToolsHostCoordinator(
                 embeddingEngine = embeddingEngine,
                 strategy = input.strategy,
             )
-        // ENC-974: discovery of any coding tool activates the whole family (matched
-        // names first). Expansion is the coordinator's policy seam — the registry
-        // itself stays generic. Both host loops (RustLoop, LiteRT) reach discovery
-        // only through this coordinator, so this is the single application point.
+        // ENC-1318: ToolSearchResolverCore expands atomic families and transitive
+        // prerequisites before rendering the payload. Re-applying the idempotent
+        // expansion here guarantees that even scripted/fake resolvers return the
+        // exact same list to the registry, the caller, and Rust agent_core.
+        val expandedActivated =
+            ToolDefinition.expandFamiliesAndPrerequisites(resolution.activatedToolNames)
         input.activationRegistry.applySearchActivations(
-            activatedNames = ToolDefinition.expandCodingFamily(resolution.activatedToolNames),
+            activatedNames = expandedActivated,
             chatId = input.chatId,
         )
-        return resolution
+        return resolution.copy(activatedToolNames = expandedActivated)
     }
 
     companion object {
