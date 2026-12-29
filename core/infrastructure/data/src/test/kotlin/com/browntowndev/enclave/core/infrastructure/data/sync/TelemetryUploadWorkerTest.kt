@@ -1,7 +1,5 @@
 package com.browntowndev.enclave.core.infrastructure.data.sync
 
-import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
-
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.ListenableWorker
@@ -15,6 +13,7 @@ import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.browntowndev.enclave.domain.util.SystemClock
 import kotlinx.coroutines.CancellationException

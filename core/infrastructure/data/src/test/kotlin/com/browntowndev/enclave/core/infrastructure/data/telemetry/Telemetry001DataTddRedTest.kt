@@ -1,11 +1,5 @@
 package com.browntowndev.enclave.core.infrastructure.data.telemetry
 
-import com.browntowndev.enclave.application.telemetry.Telemetry
-
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
-import com.browntowndev.enclave.core.testing.FakeAuthManager
-import com.browntowndev.enclave.application.port.auth.UserProfile
-import com.browntowndev.enclave.application.port.auth.AuthState
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
@@ -14,8 +8,11 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.impl.utils.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
+import com.browntowndev.enclave.application.port.auth.AuthState
+import com.browntowndev.enclave.application.port.auth.UserProfile
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryUploadSchedulerPort
+import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.application.usecase.cac.CacCodingToolExecutor
 import com.browntowndev.enclave.application.usecase.chat.AnalyzeImageUseCase
 import com.browntowndev.enclave.application.usecase.inference.BuildXQueryUseCase
@@ -51,7 +48,6 @@ import com.browntowndev.enclave.core.infrastructure.data.repository.CompositeToo
 import com.browntowndev.enclave.core.infrastructure.data.repository.ExaSearchRepository
 import com.browntowndev.enclave.core.infrastructure.data.repository.ExtractToolExecutorImpl
 import com.browntowndev.enclave.core.infrastructure.data.repository.FakeLocalDataEncryptionService
-import com.browntowndev.enclave.core.infrastructure.data.repository.testSensitiveSelfHealer
 import com.browntowndev.enclave.core.infrastructure.data.repository.FakeProvidedSearchRepository
 import com.browntowndev.enclave.core.infrastructure.data.repository.GetMessageContextToolExecutor
 import com.browntowndev.enclave.core.infrastructure.data.repository.ImageInspectToolExecutor
@@ -67,13 +63,14 @@ import com.browntowndev.enclave.core.infrastructure.data.repository.ToolExecutio
 import com.browntowndev.enclave.core.infrastructure.data.repository.XSearchRepository
 import com.browntowndev.enclave.core.infrastructure.data.repository.XSearchToolExecutorImpl
 import com.browntowndev.enclave.core.infrastructure.data.repository.testApiKeyManager
+import com.browntowndev.enclave.core.infrastructure.data.repository.testSensitiveSelfHealer
 import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
 import com.browntowndev.enclave.core.infrastructure.data.sync.TelemetryUploadConfig
 import com.browntowndev.enclave.core.infrastructure.data.sync.TelemetryUploadScheduler
 import com.browntowndev.enclave.core.infrastructure.data.sync.TelemetryUploadWorker
 import com.browntowndev.enclave.core.infrastructure.data.testWorkerParameters
+import com.browntowndev.enclave.core.testing.FakeAuthManager
 import com.browntowndev.enclave.core.testing.FakeAutomaticErrorTrackingGate
-import com.browntowndev.enclave.core.testing.FakeQnnModelDirectoryPort
 import com.browntowndev.enclave.core.testing.FakeCacChatBindingStorePort
 import com.browntowndev.enclave.core.testing.FakeCacSessionLifecyclePort
 import com.browntowndev.enclave.core.testing.FakeCacSessionPort
@@ -93,11 +90,11 @@ import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeMemoriesPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakeMusicGenerationPort
+import com.browntowndev.enclave.core.testing.FakeQnnModelDirectoryPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
-import com.browntowndev.enclave.core.testing.FakeTelemetryCorrelationProvider
 import com.browntowndev.enclave.core.testing.FakeTelemetry
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.core.testing.FakeTelemetryCorrelationProvider
 import com.browntowndev.enclave.core.testing.FakeUtilityModelFile
 import com.browntowndev.enclave.core.testing.FakeVideoGenerationPort
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
@@ -117,6 +114,16 @@ import com.browntowndev.enclave.domain.model.telemetry.TelemetryToolName
 import com.browntowndev.enclave.domain.model.telemetry.ToolOutcome
 import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.SystemClock
+import java.io.IOException
+import java.math.BigDecimal
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.concurrent.Executor
+import java.util.concurrent.TimeUnit
+import javax.inject.Provider
+import kotlin.io.path.readText
+import kotlin.reflect.full.declaredFunctions
+import kotlin.reflect.full.memberFunctions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -133,16 +140,6 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertDoesNotThrow
 import org.junit.jupiter.api.extension.ExtendWith
 import org.robolectric.junit.jupiter.RobolectricExtension
-import java.io.IOException
-import java.math.BigDecimal
-import java.nio.file.Files
-import java.nio.file.Path
-import java.util.concurrent.Executor
-import java.util.concurrent.TimeUnit
-import javax.inject.Provider
-import kotlin.io.path.readText
-import kotlin.reflect.full.declaredFunctions
-import kotlin.reflect.full.memberFunctions
 
 /**
  * TELEMETRY-001 TDD Red — data layer scenarios TEL-009..TEL-012, TEL-013..TEL-036, TEL-045..TEL-048,

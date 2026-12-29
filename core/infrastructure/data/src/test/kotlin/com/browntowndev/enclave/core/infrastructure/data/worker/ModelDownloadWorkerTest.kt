@@ -1,7 +1,5 @@
 package com.browntowndev.enclave.core.infrastructure.data.worker
 
-import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
-
 import android.app.NotificationManager
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
@@ -29,6 +27,7 @@ import com.browntowndev.enclave.domain.model.download.ModelFileName
 import com.browntowndev.enclave.domain.model.error.FileDownloadException
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.browntowndev.enclave.domain.util.SystemClock
 import kotlinx.coroutines.CancellationException

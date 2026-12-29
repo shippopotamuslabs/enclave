@@ -93,10 +93,10 @@ import com.browntowndev.enclave.domain.util.SystemClock
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.functions.FirebaseFunctions
 import io.mockk.mockk
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import java.util.concurrent.atomic.AtomicBoolean
 
 /** No-op feed meta client: the feed is never initialized and no event ever arrives. */
 internal class FakeFirestoreSyncFeedMetaClient(

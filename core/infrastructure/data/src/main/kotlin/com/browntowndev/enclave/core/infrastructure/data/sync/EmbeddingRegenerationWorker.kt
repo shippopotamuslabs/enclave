@@ -6,8 +6,8 @@ import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
-import com.browntowndev.enclave.application.usecase.inference.RegenerateEmbeddingsUseCase
 import com.browntowndev.enclave.application.telemetry.Telemetry
+import com.browntowndev.enclave.application.usecase.inference.RegenerateEmbeddingsUseCase
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetryCoroutineWorker
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureContext
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureRecorder

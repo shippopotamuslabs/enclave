@@ -9,8 +9,8 @@ import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryEventId
 import com.browntowndev.enclave.domain.util.suspendRunCatching
-import kotlinx.coroutines.CancellationException
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 
 /**
  * App-owned WorkManager outcome classification used by [WorkerOperationTelemetry]

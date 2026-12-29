@@ -59,9 +59,7 @@ import org.junit.jupiter.api.Test
  *   `DataModule.bindTelemetryEventPort` (`:app`) declare it as a
  *   function return type;
  * - receiving it: the `TelemetryEventPort?.emitInferenceExecutionOutcome`
- *   extension (`InferenceOutcomeTelemetry`) and
- *   `TelemetryEventPort?.emitToolExecutionOutcome` extension
- *   (`ToolOutcomeTelemetry`) are extension receivers, and
+ *   extension (`InferenceOutcomeTelemetry`) is an extension receiver, and
  *   `emitProviderExecutionMetrics` takes it as a plain function
  *   parameter. None of these store the port in a class, interface,
  *   or top-level property. (Interfaces and top-level properties ARE
@@ -269,9 +267,10 @@ class TelemetryGateKonsistTest {
          * `:core:telemetry-gate` (classes, interfaces, objects, and
          * top-level properties) that declare a `TelemetryEventPort`
          * constructor-parameter/property dependency in `src/main`
-         * (5 at the ENC-1173 slice 3 census). Each entry names the
-         * port methods the holder reaches and why it must keep the
-         * port directly. None of them calls `emitOperationOutcome`.
+         * (3 remaining after ENC-1289a migrated the data tool executors to
+         * `Telemetry`). Each entry names the port methods the holder reaches
+         * and why it must keep the port directly. None of them calls
+         * `emitOperationOutcome`.
          */
         private val EXPECTED_HOLDERS: Set<String> =
             setOf(
@@ -287,12 +286,6 @@ class TelemetryGateKonsistTest {
                 // (emitInferenceOutcome + emitProviderMetric) for each
                 // Rust-loop inference execution.
                 "com.browntowndev.enclave.core.infrastructure.inference.RustLoopInferenceService",
-                // Calls the emitToolExecutionOutcome extension
-                // (emitToolOutcome) for composite tool executions.
-                "com.browntowndev.enclave.core.infrastructure.data.repository.CompositeToolExecutor",
-                // Calls the emitToolExecutionOutcome extension
-                // (emitToolOutcome) for web-search tool executions.
-                "com.browntowndev.enclave.core.infrastructure.data.repository.SearchToolExecutorImpl",
             )
     }
 }

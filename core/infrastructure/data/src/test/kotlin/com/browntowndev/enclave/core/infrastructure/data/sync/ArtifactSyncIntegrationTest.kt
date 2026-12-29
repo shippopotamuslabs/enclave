@@ -51,6 +51,9 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.storage.FirebaseStorage
 import io.mockk.every
 import io.mockk.mockk
+import java.io.File
+import java.util.Date
+import java.util.concurrent.Executor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -63,9 +66,6 @@ import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.robolectric.junit.jupiter.RobolectricExtension
-import java.io.File
-import java.util.Date
-import java.util.concurrent.Executor
 
 // ENC-460: framework-driver keeper — production sync wiring uses manual
 // withTransaction, which ignores the bundled driver. Robolectric stays

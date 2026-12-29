@@ -4,8 +4,8 @@ import android.content.Context
 import androidx.annotation.Keep
 import androidx.hilt.work.HiltWorker
 import androidx.work.WorkerParameters
-import com.browntowndev.enclave.application.usecase.download.DownloadModelFilesUseCase
 import com.browntowndev.enclave.application.telemetry.Telemetry
+import com.browntowndev.enclave.application.usecase.download.DownloadModelFilesUseCase
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetryCoroutineWorker
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureRecorder
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerRunResult

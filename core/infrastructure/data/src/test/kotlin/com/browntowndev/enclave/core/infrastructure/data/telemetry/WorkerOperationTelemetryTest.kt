@@ -1,13 +1,12 @@
 package com.browntowndev.enclave.core.infrastructure.data.telemetry
 
-import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
-
 import androidx.work.ListenableWorker
 import androidx.work.workDataOf
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals

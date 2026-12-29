@@ -27,10 +27,10 @@ internal suspend fun Telemetry?.emitToolExecutionOutcome(
     // ENC-315: surface emit failures once via the caller's logging port.
     loggingPort: LoggingPort? = null,
 ) {
-    val port = this ?: return
+    val telemetry = this ?: return
     val completedAtMs = System.currentTimeMillis()
     suspendRunCatching {
-        port.emit(
+        telemetry.emit(
             ToolOutcome(
                 eventId = TelemetryEventId(UUID.randomUUID().toString()),
                 timestampMs = completedAtMs,
