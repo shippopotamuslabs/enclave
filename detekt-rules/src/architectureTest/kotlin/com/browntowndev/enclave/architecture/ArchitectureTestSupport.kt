@@ -419,7 +419,7 @@ internal object ArchitectureTestSupport {
     }
 
     /** Index just past the `)` matching the `(` at [start]; nesting and literals honoured. */
-    private fun balancedParenEnd(text: String, start: Int): Int {
+    internal fun balancedParenEnd(text: String, start: Int): Int {
         var depth = 0
         var index = start
         while (index < text.length) {

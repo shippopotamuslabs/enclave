@@ -976,7 +976,8 @@ class ModifierLastKonsistTest {
                     "n=false,bodyStyle:TextStyle?=null,themeFactory:MarkdownThemeFactory?=null)",
                 "com.browntowndev.enclave.core.ui.component.sheet.JumpFreeModalBottomSheet(" +
                     "onDismissRequest:()->Unit=,modifier:Modifier=Modifier,sheetState:SheetStat" +
-                    "e=rememberModalBottomSheetState(),shape:Shape=BottomSheetDefaults.Expanded" +
+                    "e=rememberModalBottomSheetState(skipPartiallyExpanded=true),shape:Shape=" +
+                    "BottomSheetDefaults.Expanded" +
                     "Shape,containerColor:Color=BottomSheetDefaults.ContainerColor,contentColor" +
                     ":Color=contentColorFor(containerColor),tonalElevation:Dp=BottomSheetDefaul" +
                     "ts.Elevation,scrimColor:Color=BottomSheetDefaults.ScrimColor,dragHandle:((" +
