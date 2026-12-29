@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
-import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
+import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.application.usecase.cac.CacCodingToolExecutor
 import com.browntowndev.enclave.core.infrastructure.data.artifact.ArtifactToolExecutor
 import com.browntowndev.enclave.core.infrastructure.data.cac.toResultJson
@@ -13,12 +13,12 @@ import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionEvent
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.domain.model.inference.ToolParameters
-import kotlinx.coroutines.CancellationException
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 /**
  * Composite tool executor that dispatches tool execution requests
@@ -59,7 +59,7 @@ class CompositeToolExecutor
         private val mediaToolExecutor: MediaToolExecutor,
         private val cacCodingToolExecutor: CacCodingToolExecutor,
         private val eventBus: ToolExecutionEventBus,
-        private val telemetryEventPort: TelemetryEventPort,
+        private val telemetry: Telemetry,
         // ENC-315: used to surface tool-outcome emit failures exactly once.
         private val loggingPort: LoggingPort? = null,
     ) : ToolExecutorPort {
@@ -92,7 +92,7 @@ class CompositeToolExecutor
                 throw e
             } catch (e: Exception) {
                 if (shouldEmitCompositeToolTelemetry(request.toolName)) {
-                    telemetryEventPort.emitToolExecutionOutcome(
+                    telemetry.emitToolExecutionOutcome(
                         startedAtMs = startedAtMs,
                         toolName = request.toolName,
                         success = false,
@@ -139,7 +139,7 @@ class CompositeToolExecutor
             if (shouldEmitCompositeToolTelemetry(request.toolName)) {
                 if (toolResultIndicatesFailure(result.resultJson)) {
                     val softFailureCode = toolResultErrorMessage(result.resultJson)
-                    telemetryEventPort.emitToolExecutionOutcome(
+                    telemetry.emitToolExecutionOutcome(
                         startedAtMs = startedAtMs,
                         toolName = request.toolName,
                         success = false,
@@ -149,7 +149,7 @@ class CompositeToolExecutor
                         loggingPort = loggingPort,
                     )
                 } else {
-                    telemetryEventPort.emitToolExecutionOutcome(
+                    telemetry.emitToolExecutionOutcome(
                         startedAtMs = startedAtMs,
                         toolName = request.toolName,
                         success = true,

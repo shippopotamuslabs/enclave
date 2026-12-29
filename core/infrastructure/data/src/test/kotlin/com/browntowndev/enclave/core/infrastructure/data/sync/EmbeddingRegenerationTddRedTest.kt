@@ -11,7 +11,6 @@ import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.application.usecase.inference.RegenerateEmbeddingsUseCase
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.local.InMemoryEnclaveDatabaseExtension
 import com.browntowndev.enclave.core.infrastructure.data.local.InMemoryEnclaveDatabaseTest
@@ -25,7 +24,7 @@ import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMemoriesPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
 import com.browntowndev.enclave.domain.model.chat.Message
@@ -51,7 +50,7 @@ class EmbeddingRegenerationTddRedTest : InMemoryEnclaveDatabaseTest() {
     /** Scope driving worker-test coordinators; settled explicitly per test. */
     private val workerCoordinatorScope = TestScope()
     private val loggingPort = FakeLoggingPort()
-    private val telemetryEventPort = FakeTelemetryEventPort()
+    private val telemetry = FakeTelemetry()
 
     @BeforeEach
     fun setup() {
@@ -136,7 +135,7 @@ class EmbeddingRegenerationTddRedTest : InMemoryEnclaveDatabaseTest() {
             ),
             cryptoManager,
             loggingPort,
-            EmitOperationOutcomeUseCase(telemetryEventPort),
+            telemetry,
             SystemClock(),
         )
 

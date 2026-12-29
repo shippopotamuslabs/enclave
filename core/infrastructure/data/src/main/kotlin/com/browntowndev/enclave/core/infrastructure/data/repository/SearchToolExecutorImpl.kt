@@ -8,7 +8,7 @@ import com.browntowndev.enclave.application.port.repository.AllowedExtractUrlSto
 import com.browntowndev.enclave.application.port.repository.DenyAllowedExtractUrlStorePort
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.port.repository.SettingsPort
-import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
+import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.core.infrastructure.data.toolarguments.ToolArgumentsCodec
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
@@ -16,14 +16,14 @@ import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.domain.model.inference.WebSearchParams
 import com.browntowndev.enclave.domain.model.settings.SearchProvider
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
-import javax.inject.Inject
-import javax.inject.Singleton
 
 @Singleton
 open class SearchToolExecutorImpl
@@ -31,7 +31,7 @@ open class SearchToolExecutorImpl
     constructor(
         private val loggingPort: LoggingPort,
         private val settingsRepository: SettingsPort,
-        private val telemetryEventPort: TelemetryEventPort? = null,
+        private val telemetry: Telemetry? = null,
         private val allowedExtractUrlStore: AllowedExtractUrlStorePort = DenyAllowedExtractUrlStorePort,
         private val providedSearchRepository: ProvidedSearchRepository? = null,
         private val authManager: AuthManagerPort,
@@ -107,7 +107,7 @@ open class SearchToolExecutorImpl
                 proxyLogPrefix = "Provided search",
                 networkLogPrefix = "Search",
                 onFailure = { _, errorType ->
-                    telemetryEventPort?.emitToolExecutionOutcome(
+                    telemetry?.emitToolExecutionOutcome(
                         startedAtMs = startedAtMs,
                         toolName = request.toolName,
                         success = false,
@@ -138,7 +138,7 @@ open class SearchToolExecutorImpl
                     "resultChars=${resultJson.length}",
             )
 
-            telemetryEventPort?.emitToolExecutionOutcome(
+            telemetry?.emitToolExecutionOutcome(
                 startedAtMs = startedAtMs,
                 toolName = request.toolName,
                 success = true,

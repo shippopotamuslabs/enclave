@@ -6,8 +6,8 @@ import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
+import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.application.usecase.inference.RegenerateEmbeddingsUseCase
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetryCoroutineWorker
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureContext
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureRecorder
@@ -37,9 +37,9 @@ class EmbeddingRegenerationWorker
         private val regenerateEmbeddingsUseCase: RegenerateEmbeddingsUseCase,
         private val cryptoManager: CryptoManagerPort,
         private val loggingPort: LoggingPort,
-        private val emitOperationOutcomeUseCase: EmitOperationOutcomeUseCase,
+        private val telemetry: Telemetry,
         private val clock: Clock,
-    ) : TelemetryCoroutineWorker(context, params, emitOperationOutcomeUseCase, loggingPort, clock) {
+    ) : TelemetryCoroutineWorker(context, params, telemetry, loggingPort, clock) {
         override val telemetryOperationName: String = OPERATION_NAME
         override val telemetryTag: String = TAG
         override val telemetryRetryFallbackMessage: String = "embedding_retry"
