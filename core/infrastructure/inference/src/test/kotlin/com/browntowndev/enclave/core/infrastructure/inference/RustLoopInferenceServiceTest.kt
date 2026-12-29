@@ -2483,6 +2483,7 @@ class RustLoopInferenceServiceTest {
             compactionSummarizer = compactionSummarizer,
             deviceMemoryProbe = deviceMemoryProbe,
             cacCodingGateWiring = cacCodingGateWiring,
+            telemetry = com.browntowndev.enclave.core.testing.FakeTelemetry(),
         )
 
     private fun resolveCompactionSummaryModel(fastConfig: ActiveModelConfiguration?): ResolveCompactionSummaryModelUseCase {

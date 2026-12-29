@@ -42,6 +42,7 @@ dependencies {
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.kotlin.test.junit5)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(project(":core:support:testing"))
     testImplementation(testFixtures(project(":core:domain")))
     testImplementation(testFixtures(project(":core:application")))
     testImplementation(libs.turbine)

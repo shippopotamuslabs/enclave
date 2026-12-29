@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.agent
 
 import com.browntowndev.enclave.application.port.inference.AgentLoopEvent
 import com.browntowndev.enclave.application.port.inference.ToolStreamGatePort
+import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.inference.AgentLoopConfig
 import com.browntowndev.enclave.domain.model.inference.AgentLoopHostCallbacks
@@ -27,6 +28,7 @@ internal enum class LoopOutcome { CONTINUE, RETURN }
 internal class RustAgentActionLoop(
     private val loggingPort: LoggingPort,
     private val toolStreamGatePort: ToolStreamGatePort,
+    private val telemetry: Telemetry,
 ) {
     companion object {
         private const val TAG = "RustAgentEngineAdapter"
@@ -64,6 +66,7 @@ internal class RustAgentActionLoop(
                         host = state.host,
                         previouslySubmitted = state.submittedSteer,
                         loggingPort = loggingPort,
+                        telemetry = telemetry,
                     )
                 state.submittedSteer = pending
                 val action = state.engine.nextAction(state.session)
@@ -73,6 +76,7 @@ internal class RustAgentActionLoop(
                         action = action,
                         pending = pending,
                         loggingPort = loggingPort,
+                        telemetry = telemetry,
                     )
                 ) {
                     state.submittedSteer = null

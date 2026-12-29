@@ -20,7 +20,13 @@ import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeExtractedUrlTracker
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.TestClock
+import com.browntowndev.enclave.domain.model.telemetry.CorrelationId
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
 import com.browntowndev.enclave.domain.model.chat.Message
@@ -56,7 +62,8 @@ class RustLoopAgentLoopHostTest {
             val harness = harness()
             val steerId = harness.steerId
             val logging = FakeLoggingPort()
-            val host = host(logging = logging, feed = harness.feed)
+            val telemetry = FakeTelemetry()
+            val host = host(logging = logging, telemetry = telemetry, feed = harness.feed)
 
             host.onCloudSteerFolded("someone-else")
 
@@ -67,6 +74,11 @@ class RustLoopAgentLoopHostTest {
                 },
             )
             assertTrue(logging.warningCalls.none { it.second.contains(verbatim) })
+            assertCloudSteerOutcome(
+                telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
+                OperationErrorType.CLOUD_STEER_CONSUME_RETURNED_FALSE,
+                "someone-else",
+            )
             // Semantics unchanged: the pending steer is still pending.
             assertEquals(steerId, harness.feed.peek(key)?.id)
         }
@@ -76,11 +88,13 @@ class RustLoopAgentLoopHostTest {
         runTest {
             val harness = harness()
             val logging = FakeLoggingPort()
-            val host = host(logging = logging, feed = harness.feed)
+            val telemetry = FakeTelemetry()
+            val host = host(logging = logging, telemetry = telemetry, feed = harness.feed)
 
             host.onCloudSteerFolded(harness.steerId)
 
             assertTrue(logging.warningCalls.none { it.second.contains("cloud_steer") })
+            assertTrue(telemetry.emittedEvents.isEmpty())
             assertNull(harness.feed.peek(key))
         }
 
@@ -89,7 +103,8 @@ class RustLoopAgentLoopHostTest {
         runTest {
             val harness = harness()
             val logging = FakeLoggingPort()
-            val host = host(logging = logging, feed = harness.feed)
+            val telemetry = FakeTelemetry()
+            val host = host(logging = logging, telemetry = telemetry, feed = harness.feed)
 
             host.onCloudSteerFoldFailed("someone-else")
 
@@ -100,6 +115,11 @@ class RustLoopAgentLoopHostTest {
                 },
             )
             assertTrue(logging.warningCalls.none { it.second.contains(verbatim) })
+            assertCloudSteerOutcome(
+                telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
+                OperationErrorType.CLOUD_STEER_ROLLBACK_RETURNED_FALSE,
+                "someone-else",
+            )
             assertEquals(harness.steerId, harness.feed.peek(key)?.id)
         }
 
@@ -108,12 +128,14 @@ class RustLoopAgentLoopHostTest {
         runTest {
             val harness = harness()
             val logging = FakeLoggingPort()
-            val host = host(logging = logging, feed = harness.feed)
+            val telemetry = FakeTelemetry()
+            val host = host(logging = logging, telemetry = telemetry, feed = harness.feed)
 
             host.onCloudSteerFolded(harness.steerId)
             host.onCloudSteerFoldFailed(harness.steerId)
 
             assertTrue(logging.warningCalls.none { it.second.contains("cloud_steer") })
+            assertTrue(telemetry.emittedEvents.isEmpty())
             assertEquals(verbatim, harness.feed.peek(key)?.verbatim)
         }
 
@@ -122,9 +144,11 @@ class RustLoopAgentLoopHostTest {
         runTest {
             val harness = harness()
             val logging = FakeLoggingPort()
+            val telemetry = FakeTelemetry()
             val host =
                 host(
                     logging = logging,
+                    telemetry = telemetry,
                     feed = harness.feed,
                     options = GenerationOptions(reasoningBudget = 0),
                 )
@@ -136,6 +160,11 @@ class RustLoopAgentLoopHostTest {
                     it.second == "cloud_steer_fold_consume_missed steerId=${harness.steerId} reason=no_turn_key"
                 },
             )
+            assertCloudSteerOutcome(
+                telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
+                OperationErrorType.CLOUD_STEER_NO_TURN_KEY,
+                harness.steerId,
+            )
             assertEquals(verbatim, harness.feed.peek(key)?.verbatim)
         }
 
@@ -144,7 +173,8 @@ class RustLoopAgentLoopHostTest {
         runTest {
             val harness = harness()
             val logging = FakeLoggingPort()
-            val host = host(logging = logging, feed = null)
+            val telemetry = FakeTelemetry()
+            val host = host(logging = logging, telemetry = telemetry, feed = null)
 
             host.onCloudSteerFolded(harness.steerId)
 
@@ -153,6 +183,11 @@ class RustLoopAgentLoopHostTest {
                     it.second == "cloud_steer_fold_consume_missed steerId=${harness.steerId} reason=no_feed"
                 },
             )
+            assertCloudSteerOutcome(
+                telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
+                OperationErrorType.CLOUD_STEER_NO_FEED,
+                harness.steerId,
+            )
         }
 
     @Test
@@ -160,9 +195,11 @@ class RustLoopAgentLoopHostTest {
         runTest {
             val harness = harness()
             val logging = FakeLoggingPort()
+            val telemetry = FakeTelemetry()
             val host =
                 host(
                     logging = logging,
+                    telemetry = telemetry,
                     feed = harness.feed,
                     options = GenerationOptions(reasoningBudget = 0),
                 )
@@ -175,6 +212,11 @@ class RustLoopAgentLoopHostTest {
                 },
             )
             assertTrue(logging.warningCalls.none { it.second.contains(verbatim) })
+            assertCloudSteerOutcome(
+                telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
+                OperationErrorType.CLOUD_STEER_NO_TURN_KEY,
+                harness.steerId,
+            )
             // Semantics unchanged: the pending steer is still pending.
             assertEquals(verbatim, harness.feed.peek(key)?.verbatim)
         }
@@ -184,7 +226,8 @@ class RustLoopAgentLoopHostTest {
         runTest {
             val harness = harness()
             val logging = FakeLoggingPort()
-            val host = host(logging = logging, feed = null)
+            val telemetry = FakeTelemetry()
+            val host = host(logging = logging, telemetry = telemetry, feed = null)
 
             host.onCloudSteerFoldFailed(harness.steerId)
 
@@ -194,13 +237,50 @@ class RustLoopAgentLoopHostTest {
                 },
             )
             assertTrue(logging.warningCalls.none { it.second.contains(verbatim) })
+            assertCloudSteerOutcome(
+                telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
+                OperationErrorType.CLOUD_STEER_NO_FEED,
+                harness.steerId,
+            )
             // Semantics unchanged: the pending steer is still pending.
             assertEquals(verbatim, harness.feed.peek(key)?.verbatim)
         }
 
+    @Test
+    fun `telemetry emit failure on missed consume degrades cleanly and logs warning`() =
+        runTest {
+            val harness = harness()
+            val logging = FakeLoggingPort()
+            val telemetry = FakeTelemetry().apply { emitFailure = RuntimeException("outbox full") }
+            val host = host(logging = logging, telemetry = telemetry, feed = harness.feed)
+
+            host.onCloudSteerFolded("someone-else")
+
+            assertTrue(
+                logging.warningCalls.any {
+                    it.second.contains("Failed to emit cloud steer outcome (cloud_steer_consume_returned_false): RuntimeException")
+                },
+            )
+            assertEquals(harness.steerId, harness.feed.peek(key)?.id)
+        }
+
+    private fun assertCloudSteerOutcome(
+        outcome: OperationOutcome,
+        expectedErrorType: OperationErrorType,
+        expectedSteerId: String,
+    ) {
+        assertEquals(RustLoopAgentLoopHost.CLOUD_STEER_FEED_OPERATION, outcome.operationName.value)
+        assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
+        assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
+        assertEquals(expectedErrorType, outcome.errorType)
+        assertEquals(false, outcome.isTerminal)
+        assertEquals(CorrelationId(expectedSteerId), outcome.correlationId)
+    }
+
     private fun host(
         logging: FakeLoggingPort,
         feed: CloudTurnSteerFeed?,
+        telemetry: FakeTelemetry = FakeTelemetry(),
         options: GenerationOptions = GenerationOptions(
             reasoningBudget = 0,
             chatId = chatId,
@@ -224,6 +304,7 @@ class RustLoopAgentLoopHostTest {
             buildContextSidecars = { null },
             onProviderTranscript = {},
             sendEvent = {},
+            telemetry = telemetry,
             cloudTurnSteerFeed = feed,
         )
 

@@ -404,6 +404,7 @@ class ToolSearchWireDiscoveryTest {
             telemetryEventPort = null,
             outboundToolConfirmationPort = DenyOutboundToolConfirmationPort,
             cacCodingGateWiring = CacCodingGateWiring(),
+            telemetry = com.browntowndev.enclave.core.testing.FakeTelemetry(),
         )
 
     private fun discoveryCatalog(): List<ToolCatalogEntry> =

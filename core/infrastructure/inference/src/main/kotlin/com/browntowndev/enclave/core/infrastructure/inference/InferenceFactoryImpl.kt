@@ -38,6 +38,7 @@ import com.browntowndev.enclave.application.port.repository.NoopProvidedModelRou
 import com.browntowndev.enclave.application.port.repository.ProvidedModelRoutingPort
 import com.browntowndev.enclave.application.port.repository.NoopDeviceEnvironmentRepository
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
+import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
 import com.browntowndev.enclave.application.usecase.chat.TurnSessionRegistry
 import com.browntowndev.enclave.application.usecase.inference.InferenceLockManager
@@ -83,6 +84,7 @@ class InferenceFactoryImpl
         private val inferenceFactoryProvider: Provider<InferenceFactoryPort>? = null,
         private val telemetrySupport: InferenceTelemetrySupport,
         private val telemetryEventPort: TelemetryEventPort,
+        private val telemetry: Telemetry,
         private val emitOperationOutcomeUseCase: EmitOperationOutcomeUseCase,
         private val committedInferencePrompts: CommittedInferencePromptPort = NoopCommittedInferencePromptPort,
         private val committedInferenceTranscripts: CommittedInferenceTranscriptPort = NoopCommittedInferenceTranscriptPort,
@@ -119,6 +121,7 @@ class InferenceFactoryImpl
             RustLoopWrapperFactory(
                 loggingPort = loggingPort,
                 telemetryEventPort = telemetryEventPort,
+                telemetry = telemetry,
                 wiring =
                     RustLoopWiring(
                         agentLoopPort = agentLoopPort,

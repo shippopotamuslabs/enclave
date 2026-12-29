@@ -16,6 +16,7 @@ import com.browntowndev.enclave.application.port.inference.AgentManualCompactReq
 import com.browntowndev.enclave.application.port.inference.AgentManualCompactResult
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.inference.ToolStreamGatePort
+import com.browntowndev.enclave.application.telemetry.Telemetry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
@@ -35,8 +36,9 @@ class RustAgentEngineAdapter
     constructor(
         private val loggingPort: LoggingPort,
         private val toolStreamGatePort: ToolStreamGatePort,
+        private val telemetry: Telemetry,
     ) : AgentLoopPort {
-        private val actionLoop = RustAgentActionLoop(loggingPort, toolStreamGatePort)
+        private val actionLoop = RustAgentActionLoop(loggingPort, toolStreamGatePort, telemetry)
 
         companion object {
             private const val TAG = "RustAgentEngineAdapter"
