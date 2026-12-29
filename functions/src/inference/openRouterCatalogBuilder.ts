@@ -58,6 +58,13 @@ export interface OpenRouterModelEndpoint {
 
 export interface MergedCatalogModel extends DiscoveredModel {
     endpoints: OpenRouterModelEndpoint[];
+    /**
+     * ENC-1306: true when every endpoint requires data collection, so
+     * the model only serves under `data_collection: allow`. Computed
+     * here, in the catalog builder, on every build; absent on blobs
+     * built before ENC-1306 (read as false).
+     */
+    requiresDataCollection?: boolean;
 }
 
 export interface MergedCatalogBlob {
@@ -225,6 +232,29 @@ export function normalizeOpenRouterEndpoints(payload: unknown): OpenRouterModelE
         endpoints.push(endpoint);
     }
     return endpoints;
+}
+
+/**
+ * ENC-1306: an endpoint requires data collection when it cannot serve
+ * under `data_collection: deny`. OpenRouter's public endpoints payload
+ * carries no data-policy field, so the classifying live signal is the
+ * endpoint's own pricing: free endpoints (prompt and completion both
+ * exactly zero) are the ones published under the Free model training
+ * policy that 404s under deny (ENC-1305). Missing pricing on either
+ * side does not classify, so it never requires collection here.
+ */
+export function endpointRequiresDataCollection(endpoint: OpenRouterModelEndpoint): boolean {
+    return (
+        endpoint.pricing.promptUsdPerMillion === 0 &&
+        endpoint.pricing.completionUsdPerMillion === 0
+    );
+}
+
+/** True when a model has endpoints and none can serve under `data_collection: deny`. */
+export function modelRequiresDataCollection(
+    endpoints: readonly OpenRouterModelEndpoint[],
+): boolean {
+    return endpoints.length > 0 && endpoints.every(endpointRequiresDataCollection);
 }
 
 /** True when a model has endpoint data and every endpoint carries a known negative (down) status. */
@@ -436,7 +466,11 @@ export async function buildMergedOpenRouterCatalog(
             const model = baseModels[idx];
             const outcome = await fetchModelEndpointsWithRetry(model.id, deps, maxRetries, sleep);
             if (outcome.kind === 'ok') {
-                const entry: MergedCatalogModel = { ...model, endpoints: outcome.endpoints };
+                const entry: MergedCatalogModel = {
+                    ...model,
+                    endpoints: outcome.endpoints,
+                    requiresDataCollection: modelRequiresDataCollection(outcome.endpoints),
+                };
                 merged[idx] = entry;
                 succeeded += 1;
                 totalEndpoints += outcome.endpoints.length;
@@ -444,7 +478,7 @@ export async function buildMergedOpenRouterCatalog(
                     downModels += 1;
                 }
             } else if (outcome.kind === 'not_found') {
-                merged[idx] = { ...model, endpoints: [] };
+                merged[idx] = { ...model, endpoints: [], requiresDataCollection: false };
                 notFound += 1;
             } else {
                 if (failed === 0) {
