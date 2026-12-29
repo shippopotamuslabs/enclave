@@ -20,10 +20,14 @@
  *   `error` for request-level failures. Unknown events are ignored and
  *   provider error detail is never propagated or logged.
  *
- * The start request pins MP3 at 24 kHz so the audio contract the
- * client already consumes (binary MP3 chunks via the relay) is
- * unchanged, and pins `reference_id` to exactly the Sarah voice as a
- * one-element array — on every Provided request, regardless of any
+ * The start request pins PCM at 24 kHz: Fish MP3 supports only
+ * 32000/44100 Hz (live error), so this branch requests PCM instead.
+ * Fish PCM at 24000 is mono s16le, which matches the relay-to-client
+ * `pcm16_24k` contract the client already consumes (streaming forwards
+ * PCM directly; batch wraps it in a WAV header). Tradeoff: PCM carries
+ * more bandwidth than MP3 at the same duration. It also pins
+ * `reference_id` to exactly the Sarah voice as a one-element array —
+ * on every Provided request, regardless of any
  * voice value the session layer passes in. There is no HTTP one-shot
  * variant of this client: streaming over the WebSocket is the only
  * implementation.
@@ -42,7 +46,6 @@ export const FISH_TTS_WS_URL = "wss://api.fish.audio/v1/tts/live";
 export const FISH_TTS_MODEL = "s3-pro";
 export const FISH_DEFAULT_VOICE_REFERENCE_ID = "933563129e564b19a115bedd57b7406a";
 export const FISH_TTS_SAMPLE_RATE = 24_000;
-export const FISH_TTS_MP3_BITRATE_KBPS = 128;
 
 export type FishSessionEvents = TtsSessionEvents;
 
@@ -328,9 +331,8 @@ export function buildFishStartEvent(): Record<string, unknown> {
     event: "start",
     request: {
       text: "",
-      format: "mp3",
+      format: "pcm",
       sample_rate: FISH_TTS_SAMPLE_RATE,
-      mp3_bitrate: FISH_TTS_MP3_BITRATE_KBPS,
       reference_id: [FISH_DEFAULT_VOICE_REFERENCE_ID],
     },
   };
@@ -373,7 +375,7 @@ export const createFishSessionAt =
         settleError("provider-unavailable");
         return;
       }
-      events.onReady("mp3");
+      events.onReady("pcm16_24k");
     });
 
     socket.on("message", (data: WebSocket.RawData) => {

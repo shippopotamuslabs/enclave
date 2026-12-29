@@ -206,15 +206,15 @@ async function fakeFishUpstream(script: FishScript) {
       state.frames.push(frame);
       if (frame.event === "stop") {
         if (script === "happy") {
-          socket.send(encodeFishFrame({ event: "audio", audio: Buffer.from("mp3-chunk-1") }));
-          socket.send(encodeFishFrame({ event: "audio", audio: Buffer.from("mp3-chunk-2") }));
+          socket.send(encodeFishFrame({ event: "audio", audio: Buffer.from("pcm-chunk-1") }));
+          socket.send(encodeFishFrame({ event: "audio", audio: Buffer.from("pcm-chunk-2") }));
           socket.send(encodeFishFrame({ event: "finish", reason: "stop" }));
         } else if (script === "failBeforeAudio") {
           socket.send(encodeFishFrame({ event: "error", error: "SECRET-DETAIL" }));
         } else if (script === "stallBeforeAudio") {
           // Accept the text, send nothing back.
         } else {
-          socket.send(encodeFishFrame({ event: "audio", audio: Buffer.from("mp3-chunk-1") }));
+          socket.send(encodeFishFrame({ event: "audio", audio: Buffer.from("pcm-chunk-1") }));
         }
       }
     });
@@ -635,7 +635,7 @@ test("Provided STT mid-session failure after partial: settles aborted by duratio
 
 // ---- TTS tests ----------------------------------------------------------
 
-test("Provided TTS: Fish with Sarah reference, text+stop upstream, MP3 chunks + done, per-byte settle", async () => {
+test("Provided TTS: Fish with Sarah reference, text+stop upstream, PCM chunks + done, per-byte settle", async () => {
   const meta = await fakeMetaUpstream({ script: "happy" });
   const xai = await fakeXaiUpstream("happy");
   const relay = await startRelay({ metaUrl: meta.url, xaiUrl: xai.url });
@@ -645,14 +645,14 @@ test("Provided TTS: Fish with Sarah reference, text+stop upstream, MP3 chunks + 
     client.sendJson({ type: "start", kind: "tts", idToken: "good-token" });
     await until(() => client.frameOfType("ready") !== undefined, "ready frame");
     assert.equal(client.frameOfType("ready")?.kind, "tts");
-    assert.equal(client.frameOfType("ready")?.format, "mp3");
+    assert.equal(client.frameOfType("ready")?.format, "pcm16_24k");
     assert.equal(relay.fish.state.url, "/v1/tts/live");
     assert.equal(relay.fish.state.model, "s3-pro");
     assert.equal(relay.fish.state.authorization, "Bearer " + "provided-fish-key");
     assert.equal(xai.state.connections, 0);
     client.sendJson({ type: "text", text: "speak this aloud" });
     await client.closed;
-    assert.equal(Buffer.concat(client.binary).toString("utf8"), "mp3-chunk-1mp3-chunk-2");
+    assert.equal(Buffer.concat(client.binary).toString("utf8"), "pcm-chunk-1pcm-chunk-2");
     assert.deepEqual(client.frameOfType("done"), { type: "done" });
     assert.equal(client.closeCode, 1000);
     assert.deepEqual(relay.fish.state.frames, [
@@ -660,9 +660,8 @@ test("Provided TTS: Fish with Sarah reference, text+stop upstream, MP3 chunks + 
         event: "start",
         request: {
           text: "",
-          format: "mp3",
+          format: "pcm",
           sample_rate: 24_000,
-          mp3_bitrate: 128,
           reference_id: [FISH_DEFAULT_VOICE_REFERENCE_ID],
         },
       },
