@@ -73,12 +73,14 @@ import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.domain.model.settings.CacConfig
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.util.JTokkitTokenCounter
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.ProducerScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
@@ -714,6 +716,49 @@ class RustLoopInferenceServiceTest {
 
             val config = requireNotNull(port.capturedConfig)
             assertEquals(AgentLoopContextPolicyTier.HIGH_CONTEXT, config.capabilities.contextPolicyTier)
+        }
+
+    @Test
+    fun `retracted steer cancellation propagates out of sendPrompt without Finished or Error`() =
+        runTest {
+            // ENC-1258 production hop: inner completeSingleTurn throws after
+            // streaming a partial token; the host finally-only path and the
+            // driver rethrow leave the type intact into sendPrompt collection.
+            val inner =
+                RecordingRustCompatibleService(
+                    beforeReturn = { _, onTextToken ->
+                        onTextToken("Hi")
+                        throw SteerRetractedCancellationException()
+                    },
+                )
+            val port =
+                CapturingAgentLoopPort { host ->
+                    host.completeModelTurn(
+                        sessionMessages = emptyList(),
+                        systemPrompt = "system",
+                        activeToolNames = emptyList(),
+                        allowToolCall = false,
+                        onTextToken = { token -> send(AgentLoopEvent.TextToken(token)) },
+                    )
+                }
+            val service = createService(agentLoopPort = port, inner = inner, provider = "LLAMA")
+
+            val events = mutableListOf<InferenceEvent>()
+            var propagated: Throwable? = null
+            try {
+                service
+                    .sendPrompt(
+                        prompt = "hello",
+                        options = GenerationOptions(reasoningBudget = 0, contextWindow = 4096),
+                    ).collect { event -> events += event }
+            } catch (error: CancellationException) {
+                propagated = error
+            }
+            assertTrue(propagated is SteerRetractedCancellationException)
+            assertTrue(events.any { it is InferenceEvent.PartialResponse })
+            assertTrue(events.none { it is InferenceEvent.Finished })
+            assertTrue(events.none { it is InferenceEvent.Error })
+            assertEquals(1, inner.completeSingleTurnCallCount)
         }
 
     @Test

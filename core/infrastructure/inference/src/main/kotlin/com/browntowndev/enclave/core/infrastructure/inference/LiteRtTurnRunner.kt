@@ -78,6 +78,12 @@ internal class LiteRtTurnRunner(
                 state = state,
                 captureContext = captureContext,
             )
+        } catch (e: SteerRetractedCancellationException) {
+            // ENC-1258: no Finished cleanup send on this path (unlike the
+            // user-stop catch below): no session cancel pre-settles the turn,
+            // so Finished would settle it Finished before the driver cancel
+            // settle. Rethrow bare; TurnSession.execute settles Cancelled.
+            throw e
         } catch (e: CancellationException) {
             // Native cancelProcess() and coroutine cancellation both surface as
             // CancellationException on JVM. Emit Finished for UI cleanup; rethrow
@@ -140,24 +146,27 @@ internal class LiteRtTurnRunner(
             loggingPort.debug(TAG, "Sending prompt promptChars=${prompt.length} modelType=$targetModelType")
         }
         var stripImages = false
-        var steering = true
-        while (steering) {
+        while (true) {
             val epochAtHandoff =
                 collectUntilSteer(
                     session = session, conversation = conversation, prompt = nextPrompt,
                     turn = turn, stripImages = stripImages,
                 )
-            val resumed = if (epochAtHandoff == null) {
-                null
-            } else {
-                session.resume(turn = turn, originalPrompt = prompt, epochAtHandoff = epochAtHandoff)
+            if (epochAtHandoff == null) break
+            val resumed = session.resume(turn = turn, originalPrompt = prompt, epochAtHandoff = epochAtHandoff)
+            val envelope = resumed?.envelope
+            if (resumed == null || envelope == null) {
+                // ENC-1258: generation was cancelled for a peeked steer retracted
+                // before consume was assured (resume peek miss, or the ENC-1247
+                // consume miss after recreate). Cancel delivery like a user stop;
+                // exiting the loop would send Finished with the partial as the
+                // complete answer. The retracted row stays retracted: the CAS
+                // miss is final and nothing resurrects it.
+                throw SteerRetractedCancellationException()
             }
-            nextPrompt = resumed?.envelope ?: nextPrompt
-            conversation = resumed?.conversation ?: conversation
-            if (resumed != null) stripImages = true
-            // ENC-1247: a null envelope means the resume adopted the recreated
-            // conversation above and stopped; do not send on the one it replaced.
-            steering = resumed?.envelope != null
+            nextPrompt = envelope
+            conversation = resumed.conversation
+            stripImages = true
         }
         emitLiteRtTurnTelemetry(turn = turn, conversation = conversation, prompt = prompt)
         scope.send(InferenceEvent.Finished(targetModelType))
@@ -320,11 +329,11 @@ internal class LiteRtTurnRunner(
         val reasoningTokens = estimateTokenCount(turn.state.accumulatedThought)
         val telemetryContext = conversationManager.telemetryContext()
         // ENC-1250: a steer resume commits the preface (original prompt plus its
-        // closing assistant row) to the history cache via setHistory, on both the
-        // consume hit and the ENC-1247 miss. Derive prompt-in-history from that
-        // same cached history here, so the fact cannot drift from the history it
-        // describes. A retry after a committed preface no longer occurs
-        // (ENC-1244), so this fires on the steered and consume-miss paths.
+        // closing assistant row) to the history cache via setHistory on a consume
+        // hit. Derive prompt-in-history from that same cached history here, so
+        // the fact cannot drift from the history it describes. A retry after a
+        // committed preface no longer occurs (ENC-1244), and the ENC-1247
+        // consume miss cancels before this telemetry runs (ENC-1258).
         val promptInHistory =
             telemetryContext.history.zipWithNext().any { (prior, next) ->
                 prior.role == Role.USER && prior.content == prompt && next.role == Role.ASSISTANT
