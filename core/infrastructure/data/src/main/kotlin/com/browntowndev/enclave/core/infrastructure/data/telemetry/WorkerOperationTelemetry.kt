@@ -4,8 +4,10 @@ import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutco
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationName
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryEventId
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import kotlinx.coroutines.CancellationException
 import java.util.UUID
@@ -68,12 +70,15 @@ internal data class WorkerFailureContext(
  * `CancellationException` always propagates, emitting nothing.
  */
 internal object WorkerOperationTelemetry {
+    // ENC-1283 (LongParameterList, 6 params): recordMessage stays local to recordExceptionalFailure, never placed on OperationOutcome.
+    @Suppress("LongParameterList")
     suspend fun emit(
         emitOperationOutcomeUseCase: EmitOperationOutcomeUseCase,
         logger: LoggingPort,
         tag: String,
         outcome: OperationOutcome,
         terminalThrowable: Throwable? = null,
+        recordMessage: String? = null,
     ) {
         if (terminalThrowable != null) {
             // Live-device verification of otelProxy traffic (200 vs the
@@ -84,7 +89,7 @@ internal object WorkerOperationTelemetry {
             try {
                 logger.recordExceptionalFailure(
                     tag,
-                    outcome.errorMessage ?: outcome.operationName,
+                    recordMessage ?: outcome.operationName.value,
                     terminalThrowable,
                 )
             } catch (e: CancellationException) {
@@ -157,9 +162,9 @@ internal object WorkerOperationTelemetry {
                 WorkerResultKind.SUCCESS ->
                     if (pendingFailure == null) {
                         OperationOutcome(
-                            eventId = UUID.randomUUID().toString(),
+                            eventId = TelemetryEventId(UUID.randomUUID().toString()),
                             timestampMs = nowMs,
-                            operationName = operationName,
+                            operationName = OperationName(operationName),
                             outcome = OperationOutcomeKind.SUCCESS,
                             latencyMs = latencyMs,
                             retryAttempt = retryAttempt,
@@ -179,18 +184,7 @@ internal object WorkerOperationTelemetry {
                     val failure =
                         pendingFailure
                             ?: WorkerFailureContext(OperationErrorType.UNKNOWN, failureFallbackMessage)
-                    OperationOutcome(
-                        eventId = UUID.randomUUID().toString(),
-                        timestampMs = nowMs,
-                        operationName = operationName,
-                        outcome = OperationOutcomeKind.FAILURE,
-                        failureClass = FailureClassification.EXCEPTIONAL,
-                        errorType = failure.errorType,
-                        errorMessage = failure.boundedMessage,
-                        latencyMs = latencyMs,
-                        retryAttempt = retryAttempt,
-                        isTerminal = true,
-                    )
+                    exceptionalFailureOutcome(operationName, nowMs, latencyMs, retryAttempt, failure)
                 }
             }
         val terminalThrowable =
@@ -206,6 +200,32 @@ internal object WorkerOperationTelemetry {
             tag = tag,
             outcome = outcome,
             terminalThrowable = terminalThrowable,
+            recordMessage = if (resultKind == WorkerResultKind.FAILURE) pendingFailure?.boundedMessage ?: failureFallbackMessage else null,
+        )
+    }
+
+    private fun exceptionalFailureOutcome(
+        operationName: String,
+        nowMs: Long,
+        latencyMs: Long,
+        retryAttempt: Int,
+        failure: WorkerFailureContext,
+    ): OperationOutcome {
+        val exceptionalErrorType =
+            if (failure.errorType.failureClass == FailureClassification.EXCEPTIONAL) {
+                failure.errorType
+            } else {
+                OperationErrorType.UNEXPECTED_FAILURE
+            }
+        return OperationOutcome(
+            eventId = TelemetryEventId(UUID.randomUUID().toString()),
+            timestampMs = nowMs,
+            operationName = OperationName(operationName),
+            outcome = OperationOutcomeKind.FAILURE,
+            errorType = exceptionalErrorType,
+            latencyMs = latencyMs,
+            retryAttempt = retryAttempt,
+            isTerminal = true,
         )
     }
 
@@ -217,13 +237,11 @@ internal object WorkerOperationTelemetry {
         failure: WorkerFailureContext,
     ): OperationOutcome =
         OperationOutcome(
-            eventId = UUID.randomUUID().toString(),
+            eventId = TelemetryEventId(UUID.randomUUID().toString()),
             timestampMs = nowMs,
-            operationName = operationName,
+            operationName = OperationName(operationName),
             outcome = OperationOutcomeKind.FAILURE,
-            failureClass = FailureClassification.EXPECTED,
             errorType = failure.errorType,
-            errorMessage = failure.boundedMessage,
             latencyMs = latencyMs,
             retryAttempt = retryAttempt,
             isTerminal = false,

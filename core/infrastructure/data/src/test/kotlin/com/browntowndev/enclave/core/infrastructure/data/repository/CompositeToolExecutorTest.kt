@@ -238,10 +238,9 @@ class CompositeToolExecutorTest {
             val outcome = telemetryEventPort.emittedToolOutcomes.single()
             assertFalse(outcome.success)
             assertEquals(TelemetrySeverity.ERROR, outcome.severity)
-            assertEquals("timed out", outcome.errorMessage)
             assertEquals(OperationErrorType.NETWORK_TIMEOUT, outcome.errorType)
-            assertEquals("tavily", outcome.provider)
-            assertEquals(ModelType.DEFAULT.name, outcome.modelId)
+            assertEquals("tavily", outcome.provider?.value)
+            assertEquals(ModelType.DEFAULT.name, outcome.modelId?.value)
         }
 
     // ENC-1186: a soft failure emits WARNING with the code's bounded type.
@@ -268,7 +267,6 @@ class CompositeToolExecutorTest {
             val outcome = telemetryEventPort.emittedToolOutcomes.single()
             assertFalse(outcome.success)
             assertEquals(TelemetrySeverity.WARNING, outcome.severity)
-            assertEquals("cac_unauthorized", outcome.errorMessage)
             assertEquals(OperationErrorType.AUTH_UNAUTHENTICATED, outcome.errorType)
         }
 
@@ -672,9 +670,8 @@ class CompositeToolExecutorTest {
                 cacSessionPort.getState("session-1").todos.map { it.text },
             )
             val outcome = telemetryEventPort.emittedToolOutcomes.single()
-            assertEquals(ToolDefinition.SET_CODING_TODOS.name, outcome.toolName)
+            assertEquals(ToolDefinition.SET_CODING_TODOS.name, outcome.toolName.value)
             assertTrue(outcome.success)
-            assertNull(outcome.errorMessage)
         }
 
     @Test
@@ -720,11 +717,10 @@ class CompositeToolExecutorTest {
             assertTrue(result.resultJson.contains("cac_unauthorized"), result.resultJson)
             assertFalse(result.resultJson.contains("session-1"), result.resultJson)
             val outcome = telemetryEventPort.emittedToolOutcomes.single()
-            assertEquals(ToolDefinition.SET_CODING_TODOS.name, outcome.toolName)
+            assertEquals(ToolDefinition.SET_CODING_TODOS.name, outcome.toolName.value)
             assertFalse(outcome.success)
             assertEquals(TelemetrySeverity.WARNING, outcome.severity)
-            // Telemetry carries the failure code, never credential/session data.
-            assertEquals("cac_unauthorized", outcome.errorMessage)
+            assertEquals(OperationErrorType.AUTH_UNAUTHENTICATED, outcome.errorType)
         }
 
     @Test

@@ -93,11 +93,9 @@ class LiteRtSteerTest {
         assertEquals(listOf(envelope), harness.session.sessionSteerMessages().map { it.content })
         assertEquals(1, envelope.split(SteeringEnvelope.MARKER).size - 1)
         val outcome = harness.outcomes.single()
-        assertEquals(LITERT_STEER_PREFILL_OPERATION, outcome.operationName)
+        assertEquals(LITERT_STEER_PREFILL_OPERATION, outcome.operationName.value)
         assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
-        assertEquals(LITERT_STEER_FULL_PREFILL, outcome.errorMessage)
-        assertNull(outcome.failureClass)
-        assertFalse(outcome.errorMessage.orEmpty().contains(STEER_A))
+        assertNull(outcome.effectiveFailureClass)
     }
 
     @Test
@@ -123,9 +121,8 @@ class LiteRtSteerTest {
         assertEquals(2, listOf(envelopeA, envelopeB).sumOf { it.split(SteeringEnvelope.MARKER).size - 1 })
         assertNull(harness.session.pendingSteer())
         assertEquals(listOf("Hi", "Mid", "End"), harness.snapshot().assistantTexts())
-        assertEquals(listOf(LITERT_STEER_FULL_PREFILL, LITERT_STEER_FULL_PREFILL), harness.outcomes.map { it.errorMessage })
-        assertTrue(harness.outcomes.all { it.outcome == OperationOutcomeKind.SUCCESS && it.failureClass == null })
-        assertFalse(harness.outcomes.any { it.errorMessage.orEmpty().contains(STEER_A) || it.errorMessage.orEmpty().contains(STEER_B) })
+        assertEquals(listOf(LITERT_STEER_PREFILL_OPERATION, LITERT_STEER_PREFILL_OPERATION), harness.outcomes.map { it.operationName.value })
+        assertTrue(harness.outcomes.all { it.outcome == OperationOutcomeKind.SUCCESS && it.effectiveFailureClass == null })
     }
 
     @Test
@@ -196,7 +193,7 @@ class LiteRtSteerTest {
         // Review F2: production semantics — the owning endGenerationRequest in
         // the send finally latches cancellation; the next begin clears it.
         assertTrue(harness.manager.isCurrentGenerationCancelled())
-        assertEquals(LITERT_STEER_FULL_PREFILL, harness.outcomes.single().errorMessage)
+        assertEquals(LITERT_STEER_PREFILL_OPERATION, harness.outcomes.single().operationName.value)
     }
 
     @Test
@@ -311,8 +308,8 @@ class LiteRtSteerTest {
         val telemetry = events.filterIsInstance<InferenceEvent.TelemetryCaptured>().single().telemetry
         assertEquals(44, telemetry.inputTokens)
         val outcome = harness.outcomes.single()
-        assertEquals(LITERT_STEER_FULL_PREFILL, outcome.errorMessage)
-        assertFalse(outcome.errorMessage.orEmpty().contains(STEER_A))
+        assertEquals(LITERT_STEER_PREFILL_OPERATION, outcome.operationName.value)
+        assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
     }
 
     @Test
@@ -364,8 +361,8 @@ class LiteRtSteerTest {
         assertTrue((snapshot.turnPhase as TurnPhase.Terminal).outcome is TurnOutcome.Failed)
         assertEquals(listOf("Hi<", "Go"), snapshot.assistantTexts())
         val outcome = harness.outcomes.single()
-        assertEquals(LITERT_STEER_FULL_PREFILL, outcome.errorMessage)
-        assertFalse(outcome.errorMessage.orEmpty().contains(STEER_A))
+        assertEquals(LITERT_STEER_PREFILL_OPERATION, outcome.operationName.value)
+        assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
     }
 
     @Test

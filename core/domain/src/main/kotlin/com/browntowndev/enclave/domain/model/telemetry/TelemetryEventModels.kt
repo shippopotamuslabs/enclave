@@ -8,44 +8,75 @@ import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 
+/**
+ * Closed root contract for all operational telemetry events (ENC-1283).
+ * Subtypes carry only strictly typed fields (no raw `String`, `CharSequence`,
+ * `Throwable`, or `Any` properties).
+ */
+sealed interface TelemetryEvent {
+    val eventId: TelemetryEventId
+    val timestampMs: Long
+    val severity: TelemetrySeverity
+}
+
 data class InferenceOutcome(
-    val eventId: String,
-    val timestampMs: Long,
-    val provider: String,
-    val modelId: String,
+    override val eventId: TelemetryEventId,
+    override val timestampMs: Long,
+    val provider: TelemetryProviderName,
+    val modelId: TelemetryModelId,
     val latencyMs: Long,
     val tokenCount: Int?,
     val costUsd: BigDecimal?,
     val success: Boolean,
-    val errorMessage: String?,
-    val severity: TelemetrySeverity,
-    val failureClass: FailureClassification? = null,
+    override val severity: TelemetrySeverity,
     val errorType: OperationErrorType? = null,
-)
+) : TelemetryEvent {
+    /**
+     * Derived classification: null on success; on failure owned by [errorType],
+     * defaulting a missing reason to [FailureClassification.EXCEPTIONAL] (fail-closed).
+     */
+    val effectiveFailureClass: FailureClassification?
+        get() =
+            if (!success) {
+                errorType?.failureClass ?: FailureClassification.EXCEPTIONAL
+            } else {
+                null
+            }
+}
 
 data class ToolOutcome(
-    val eventId: String,
-    val timestampMs: Long,
-    val toolName: String,
+    override val eventId: TelemetryEventId,
+    override val timestampMs: Long,
+    val toolName: TelemetryToolName,
     val latencyMs: Long,
     val success: Boolean,
-    val errorMessage: String?,
-    val severity: TelemetrySeverity,
-    val provider: String? = null,
-    val modelId: String? = null,
-    val failureClass: FailureClassification? = null,
+    override val severity: TelemetrySeverity,
+    val provider: TelemetryProviderName? = null,
+    val modelId: TelemetryModelId? = null,
     val errorType: OperationErrorType? = null,
-)
+) : TelemetryEvent {
+    /**
+     * Derived classification: null on success; on failure owned by [errorType],
+     * defaulting a missing reason to [FailureClassification.EXCEPTIONAL] (fail-closed).
+     */
+    val effectiveFailureClass: FailureClassification?
+        get() =
+            if (!success) {
+                errorType?.failureClass ?: FailureClassification.EXCEPTIONAL
+            } else {
+                null
+            }
+}
 
 data class ProviderMetric(
-    val eventId: String,
-    val timestampMs: Long,
-    val provider: String,
-    val metricName: String,
+    override val eventId: TelemetryEventId,
+    override val timestampMs: Long,
+    val provider: TelemetryProviderName,
+    val metricName: TelemetryMetricName,
     val metricValue: Double,
-    val severity: TelemetrySeverity,
-    val baseUrl: String? = null,
-)
+    override val severity: TelemetrySeverity,
+    val baseUrl: TelemetryBaseUrl? = null,
+) : TelemetryEvent
 
 enum class OperationOutcomeKind(
     val code: String,
@@ -61,27 +92,30 @@ enum class OperationOutcomeKind(
 }
 
 /**
- * Bounded low-cardinality error taxonomy for [OperationOutcome] (OTel
- * semantic-convention style `error.type` codes). Unknown wire codes decode
- * as [UNKNOWN] so the taxonomy stays bounded as it grows.
+ * Bounded low-cardinality error taxonomy for telemetry outcomes (OTel
+ * semantic-convention style `error.type` codes). Each entry owns its
+ * [failureClass] by construction (ENC-1283); unknown wire codes decode
+ * as [UNKNOWN], which fails closed to [FailureClassification.EXCEPTIONAL].
  */
 enum class OperationErrorType(
     val code: String,
+    val failureClass: FailureClassification,
 ) {
-    NETWORK_TIMEOUT("network_timeout"),
-    NETWORK_OFFLINE("network_offline"),
-    HTTP_4XX("http_4xx"),
-    HTTP_5XX("http_5xx"),
-    RATE_LIMITED("rate_limited"),
-    SHA256_MISMATCH("sha256_mismatch"),
-    INSUFFICIENT_STORAGE("insufficient_storage"),
-    AUTH_UNAUTHENTICATED("auth_unauthenticated"),
-    AUTH_NOT_ENTITLED("auth_not_entitled"),
-    VALIDATION_FAILED("validation_failed"),
-    RESOURCE_NOT_FOUND("resource_not_found"),
-    CANCELED_BY_POLICY("canceled_by_policy"),
-    BYOK_VAULT_PROVIDER_UNSUPPORTED("byok_vault_provider_unsupported"),
-    UNKNOWN("unknown"),
+    NETWORK_TIMEOUT("network_timeout", FailureClassification.EXPECTED),
+    NETWORK_OFFLINE("network_offline", FailureClassification.EXPECTED),
+    HTTP_4XX("http_4xx", FailureClassification.EXPECTED),
+    HTTP_5XX("http_5xx", FailureClassification.EXPECTED),
+    RATE_LIMITED("rate_limited", FailureClassification.EXPECTED),
+    SHA256_MISMATCH("sha256_mismatch", FailureClassification.EXPECTED),
+    INSUFFICIENT_STORAGE("insufficient_storage", FailureClassification.EXPECTED),
+    AUTH_UNAUTHENTICATED("auth_unauthenticated", FailureClassification.EXPECTED),
+    AUTH_NOT_ENTITLED("auth_not_entitled", FailureClassification.EXPECTED),
+    VALIDATION_FAILED("validation_failed", FailureClassification.EXPECTED),
+    RESOURCE_NOT_FOUND("resource_not_found", FailureClassification.EXPECTED),
+    CANCELED_BY_POLICY("canceled_by_policy", FailureClassification.EXPECTED),
+    BYOK_VAULT_PROVIDER_UNSUPPORTED("byok_vault_provider_unsupported", FailureClassification.EXPECTED),
+    UNEXPECTED_FAILURE("unexpected_failure", FailureClassification.EXCEPTIONAL),
+    UNKNOWN("unknown", FailureClassification.EXCEPTIONAL),
     ;
 
     companion object {
@@ -100,7 +134,6 @@ enum class OperationErrorType(
                 httpStatus in HttpStatusCodes.SERVER_ERROR_MIN..HttpStatusCodes.SERVER_ERROR_MAX -> HTTP_5XX
                 else -> UNKNOWN
             }
-
     }
 }
 
@@ -140,49 +173,47 @@ fun typedSignalOperationErrorType(cause: Throwable?): OperationErrorType? {
  * sync, session start, ...), emitted at the outer boundary exactly once —
  * successes included, so failure rates have denominators (ENC-840).
  *
- * [failureClass] and [errorType] are null on success. [errorMessage]
- * carries bounded failure detail on failure and may carry bounded
- * success detail (e.g. a migration marker) on success. [operationName] is a bounded
- * dot-separated identifier (e.g. `model.download`); it must never carry
- * user input, URLs or paths. [errorMessage] is scrubbed before persistence
- * and again at emit; it is log-only and never reaches metric attributes.
+ * [errorType] is null on success and owns failure classification by
+ * construction (ENC-1283). Free-form error messages are intentionally absent
+ * from the domain telemetry contract so exception text cannot leak onto
+ * persisted or exported telemetry.
+ * [operationName] is a bounded dot-separated identifier (e.g. `model.download`);
+ * it must never carry user input, URLs or paths.
  * [correlationId] is a short support reference (see `CorrelationIdGenerator`)
  * stamped on the log record when present.
  */
 data class OperationOutcome(
-    val eventId: String,
-    val timestampMs: Long,
-    val operationName: String,
+    override val eventId: TelemetryEventId,
+    override val timestampMs: Long,
+    val operationName: OperationName,
     val outcome: OperationOutcomeKind,
-    val failureClass: FailureClassification? = null,
     val errorType: OperationErrorType? = null,
-    val errorMessage: String? = null,
     val latencyMs: Long? = null,
     val retryAttempt: Int? = null,
     val isTerminal: Boolean? = null,
-    val correlationId: String? = null,
+    val correlationId: CorrelationId? = null,
     // Correlation values captured at persist time (ENC-840); null on rows
     // written before capture existed, where the emitter falls back to the
     // live provider context. Log-only: never metric attributes.
-    val sessionId: String? = null,
-    val installIdHash: String? = null,
-    val appVersion: String? = null,
-) {
+    val sessionId: TelemetrySessionId? = null,
+    val installIdHash: TelemetryInstallIdHash? = null,
+    val appVersion: TelemetryAppVersion? = null,
+) : TelemetryEvent {
     /**
-     * The failure's classification: null on success; on failure the declared
-     * [failureClass], defaulting a missing classification to [EXCEPTIONAL]
+     * The failure's classification: null on success; on failure derived from
+     * [errorType], defaulting a missing reason to [FailureClassification.EXCEPTIONAL]
      * so a caller bug surfaces as an alert-eligible error, never a pass.
      */
     val effectiveFailureClass: FailureClassification?
         get() =
             if (outcome == OperationOutcomeKind.FAILURE) {
-                failureClass ?: FailureClassification.EXCEPTIONAL
+                errorType?.failureClass ?: FailureClassification.EXCEPTIONAL
             } else {
                 null
             }
 
     /** Derived log severity (ratified ENC-839): INFO success / WARN expected / ERROR exceptional. */
-    val severity: TelemetrySeverity
+    override val severity: TelemetrySeverity
         get() =
             when {
                 outcome == OperationOutcomeKind.SUCCESS -> TelemetrySeverity.INFO

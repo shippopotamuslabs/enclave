@@ -206,9 +206,9 @@ class SyncWorkerTest {
 
             assertEquals(ListenableWorker.Result.success(), result)
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals("cloud.sync", outcome.operationName)
+            assertEquals("cloud.sync", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
-            assertEquals(null, outcome.failureClass)
+            assertEquals(null, outcome.effectiveFailureClass)
             assertEquals(null, outcome.errorType)
             assertTrue(loggingPort.exceptionalCalls.isEmpty())
         }
@@ -222,9 +222,9 @@ class SyncWorkerTest {
 
             assertEquals(ListenableWorker.Result.retry(), result)
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals("cloud.sync", outcome.operationName)
+            assertEquals("cloud.sync", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
-            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.UNKNOWN, outcome.errorType)
             assertEquals(false, outcome.isTerminal)
             assertTrue(loggingPort.exceptionalCalls.isEmpty())
@@ -245,10 +245,10 @@ class SyncWorkerTest {
 
             assertEquals(ListenableWorker.Result.failure(), result)
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals("cloud.sync", outcome.operationName)
+            assertEquals("cloud.sync", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
-            assertEquals(FailureClassification.EXCEPTIONAL, outcome.failureClass)
-            assertEquals(OperationErrorType.AUTH_NOT_ENTITLED, outcome.errorType)
+            assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
+            assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
             assertEquals(true, outcome.isTerminal)
             assertEquals(1, loggingPort.exceptionalCalls.size)
             assertEquals("SyncWorker", loggingPort.exceptionalCalls.single().tag)
@@ -263,10 +263,9 @@ class SyncWorkerTest {
 
             assertEquals(ListenableWorker.Result.failure(), result)
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals("cloud.sync", outcome.operationName)
-            assertEquals(FailureClassification.EXCEPTIONAL, outcome.failureClass)
-            assertEquals(OperationErrorType.AUTH_UNAUTHENTICATED, outcome.errorType)
-            assertEquals("origin_uid_mismatch", outcome.errorMessage)
+            assertEquals("cloud.sync", outcome.operationName.value)
+            assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
+            assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
             assertEquals(1, loggingPort.exceptionalCalls.size)
             assertEquals(0, cloudSyncPort.count("syncPending"))
         }

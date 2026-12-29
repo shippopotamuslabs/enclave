@@ -14,6 +14,7 @@ import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryEvent
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 import com.browntowndev.enclave.domain.model.telemetry.ToolOutcome
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
@@ -162,14 +163,10 @@ internal class OtelTelemetryEmitterHelpersDelegate {
             else -> "exceptional"
         }
 
-    /**
-     * Inference/tool failures are expected outcome values (ENC-843): a
-     * missing classification defaults to expected, never exceptional.
-     */
     fun outcomeFailureClassCode(failureClass: FailureClassification?): String =
         when (failureClass) {
-            FailureClassification.EXCEPTIONAL -> "exceptional"
-            else -> "expected"
+            FailureClassification.EXPECTED -> "expected"
+            else -> "exceptional"
         }
 
     fun recordedSeverity(entity: TelemetryEventEntity): TelemetrySeverity =
@@ -249,7 +246,7 @@ internal class OtelTelemetryEmitterEmitDelegate(
 
     fun emitDecoded(
         entity: TelemetryEventEntity,
-        event: Any,
+        event: TelemetryEvent,
         logger: Logger,
         instruments: BatchInstruments,
     ) {
@@ -264,32 +261,28 @@ internal class OtelTelemetryEmitterEmitDelegate(
                     counter = instruments.operationCounter,
                 )
             is ProviderMetric -> recordProviderMetric(event, instruments.histogram)
-            else -> emitFallback(entity, logger, IllegalArgumentException("Unsupported telemetry event"))
         }
     }
 
     /**
      * The outcome tail shared by the inference and tool log records
-     * (ENC-942): latency, success, the scrubbed error message, and — on
-     * failure only — the failure classification and bounded error type.
+     * (ENC-942): latency, success, and — on failure only — the derived
+     * failure classification and bounded error type. Free-form error
+     * messages are no longer emitted (ENC-1283).
      * Kept in this file so no other file needs the Otel SDK types.
      */
     private fun AttributesBuilder.putOutcomeTail(
         latencyMs: Long,
         success: Boolean,
-        errorMessage: String?,
-        failureClass: FailureClassification?,
+        effectiveFailureClass: FailureClassification?,
         errorType: OperationErrorType?,
     ) {
         put(AttributeKey.longKey("latency.ms"), latencyMs)
         put(AttributeKey.booleanKey("success"), success)
-        errorMessage?.let {
-            put(AttributeKey.stringKey("error.message"), helpersDelegate.scrub(it))
-        }
         if (!success) {
             put(
                 AttributeKey.stringKey("enclave.failure.class"),
-                helpersDelegate.outcomeFailureClassCode(failureClass),
+                helpersDelegate.outcomeFailureClassCode(effectiveFailureClass),
             )
             put(
                 AttributeKey.stringKey("error.type"),
@@ -305,15 +298,14 @@ internal class OtelTelemetryEmitterEmitDelegate(
     ) {
         val attributes =
             helpersDelegate.baseAttributes(entity, correlationProvider.correlationContext()).apply {
-                put(AttributeKey.stringKey("provider"), helpersDelegate.scrub(outcome.provider))
-                put(AttributeKey.stringKey("model.id"), helpersDelegate.scrub(outcome.modelId))
+                put(AttributeKey.stringKey("provider"), helpersDelegate.scrub(outcome.provider.value))
+                put(AttributeKey.stringKey("model.id"), helpersDelegate.scrub(outcome.modelId.value))
                 outcome.tokenCount?.let { put(AttributeKey.longKey("token.count"), it.toLong()) }
                 outcome.costUsd?.let { put(AttributeKey.doubleKey("cost.usd"), it.toDouble()) }
                 putOutcomeTail(
                     latencyMs = outcome.latencyMs,
                     success = outcome.success,
-                    errorMessage = outcome.errorMessage,
-                    failureClass = outcome.failureClass,
+                    effectiveFailureClass = outcome.effectiveFailureClass,
                     errorType = outcome.errorType,
                 )
             }
@@ -327,14 +319,13 @@ internal class OtelTelemetryEmitterEmitDelegate(
     ) {
         val attributes =
             helpersDelegate.baseAttributes(entity, correlationProvider.correlationContext()).apply {
-                put(AttributeKey.stringKey("tool.name"), helpersDelegate.scrub(outcome.toolName))
-                outcome.provider?.let { put(AttributeKey.stringKey("provider"), helpersDelegate.scrub(it)) }
-                outcome.modelId?.let { put(AttributeKey.stringKey("model.id"), helpersDelegate.scrub(it)) }
+                put(AttributeKey.stringKey("tool.name"), helpersDelegate.scrub(outcome.toolName.value))
+                outcome.provider?.let { put(AttributeKey.stringKey("provider"), helpersDelegate.scrub(it.value)) }
+                outcome.modelId?.let { put(AttributeKey.stringKey("model.id"), helpersDelegate.scrub(it.value)) }
                 putOutcomeTail(
                     latencyMs = outcome.latencyMs,
                     success = outcome.success,
-                    errorMessage = outcome.errorMessage,
-                    failureClass = outcome.failureClass,
+                    effectiveFailureClass = outcome.effectiveFailureClass,
                     errorType = outcome.errorType,
                 )
             }
@@ -343,10 +334,10 @@ internal class OtelTelemetryEmitterEmitDelegate(
 
     /**
      * Dual-signal emission (ENC-840): a structured log record for support
-     * drill-down (scrubbed error detail, correlation attributes) plus one
+     * drill-down (correlation attributes) plus one
      * low-cardinality counter observation for failure-rate alerting. The
      * counter carries ONLY operation.name / operation.outcome and, on
-     * failure, enclave.failure.class / error.type — never error.message,
+     * failure, enclave.failure.class / error.type — never
      * session, correlation or install values. Both signals fire for
      * successes and failures so rates have denominators.
      */
@@ -358,29 +349,26 @@ internal class OtelTelemetryEmitterEmitDelegate(
     ) {
         val isFailure = outcome.outcome == OperationOutcomeKind.FAILURE
         val failureCode = if (isFailure) helpersDelegate.failureClassCode(outcome) else null
-        val logOperationName = helpersDelegate.scrub(outcome.operationName)
+        val logOperationName = helpersDelegate.scrub(outcome.operationName.value)
         // ENC-840: prefer correlation captured at persist time; rows written
         // before capture existed fall back to the live provider context.
         val live = correlationProvider.correlationContext()
         val correlation =
             TelemetryCorrelationContext(
-                sessionId = outcome.sessionId?.takeIf { it.isNotBlank() } ?: live.sessionId,
-                installIdHash = outcome.installIdHash?.takeIf { it.isNotBlank() } ?: live.installIdHash,
-                appVersion = outcome.appVersion?.takeIf { it.isNotBlank() } ?: live.appVersion,
+                sessionId = outcome.sessionId?.value?.takeIf { it.isNotBlank() } ?: live.sessionId,
+                installIdHash = outcome.installIdHash?.value?.takeIf { it.isNotBlank() } ?: live.installIdHash,
+                appVersion = outcome.appVersion?.value?.takeIf { it.isNotBlank() } ?: live.appVersion,
             )
         val attributes =
             helpersDelegate.baseAttributes(entity, correlation).apply {
                 putOperationDimensions(outcome, isFailure, failureCode, logOperationName)
-                outcome.errorMessage?.let {
-                    put(AttributeKey.stringKey("error.message"), helpersDelegate.scrub(it))
-                }
                 outcome.latencyMs?.let { put(AttributeKey.longKey("latency.ms"), it) }
                 outcome.retryAttempt?.let {
                     put(AttributeKey.longKey("retry.attempt"), it.toLong())
                 }
                 outcome.isTerminal?.let { put(AttributeKey.booleanKey("is.terminal"), it) }
                 outcome.correlationId?.let {
-                    put(AttributeKey.stringKey(TelemetryCorrelationAttributes.CORRELATION_ID), helpersDelegate.scrub(it))
+                    put(AttributeKey.stringKey(TelemetryCorrelationAttributes.CORRELATION_ID), helpersDelegate.scrub(it.value))
                 }
             }
         helpersDelegate.emitLog(entity, outcome.severity, logger, attributes.build())
@@ -408,10 +396,10 @@ internal class OtelTelemetryEmitterEmitDelegate(
         val attributes =
             Attributes
                 .builder()
-                .put(AttributeKey.stringKey("provider"), helpersDelegate.scrub(metric.provider))
-                .put(AttributeKey.stringKey("metric.name"), helpersDelegate.scrub(metric.metricName))
+                .put(AttributeKey.stringKey("provider"), helpersDelegate.scrub(metric.provider.value))
+                .put(AttributeKey.stringKey("metric.name"), helpersDelegate.scrub(metric.metricName.value))
                 .apply {
-                    metric.baseUrl?.let { put(AttributeKey.stringKey("base.url"), helpersDelegate.scrub(it)) }
+                    metric.baseUrl?.let { put(AttributeKey.stringKey("base.url"), helpersDelegate.scrub(it.value)) }
                 }.build()
         histogram.record(metric.metricValue, attributes)
     }

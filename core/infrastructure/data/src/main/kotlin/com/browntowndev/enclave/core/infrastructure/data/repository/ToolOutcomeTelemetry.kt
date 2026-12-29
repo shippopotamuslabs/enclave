@@ -4,19 +4,22 @@ import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryEventId
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryModelId
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryProviderName
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryToolName
 import com.browntowndev.enclave.domain.model.telemetry.ToolOutcome
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import java.util.UUID
 
-// ENC-943 (LongParameterList, 9 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+// ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
 internal suspend fun TelemetryEventPort?.emitToolExecutionOutcome(
     startedAtMs: Long,
     toolName: String,
     success: Boolean,
-    errorMessage: String? = null,
     provider: String? = null,
     modelId: String? = null,
     // ENC-312: expected tool failures (returned success:false values, network
@@ -33,15 +36,14 @@ internal suspend fun TelemetryEventPort?.emitToolExecutionOutcome(
     suspendRunCatching {
         port.emitToolOutcome(
             ToolOutcome(
-                eventId = UUID.randomUUID().toString(),
+                eventId = TelemetryEventId(UUID.randomUUID().toString()),
                 timestampMs = completedAtMs,
-                toolName = telemetryToolName(toolName),
+                toolName = TelemetryToolName(telemetryToolName(toolName)),
                 latencyMs = (completedAtMs - startedAtMs).coerceAtLeast(0),
                 success = success,
-                errorMessage = errorMessage,
                 severity = severity,
-                provider = provider,
-                modelId = modelId,
+                provider = provider?.let(::TelemetryProviderName),
+                modelId = modelId?.let(::TelemetryModelId),
                 errorType = errorType,
             ),
         )

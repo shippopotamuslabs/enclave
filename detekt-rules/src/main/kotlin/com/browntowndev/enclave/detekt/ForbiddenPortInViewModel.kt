@@ -132,7 +132,7 @@ class ForbiddenPortInViewModel(config: Config) : Rule(config) {
     companion object {
         private const val PORT_SUFFIX = "Port"
 
-        val EXEMPT_PORTS: Set<String> = setOf("LoggingPort", "LocalLoggingPort", "ModelDownloadOrchestratorPort", "ExceptionalFailurePort")
+        val EXEMPT_PORTS: Set<String> = TelemetryPolicyAllowlists.FORBIDDEN_PORT_EXEMPT_PORTS
 
         // ENC-781 census: sanctioned app-shell files exempted by file (never
         // by type, so the *Port names stay forbidden everywhere else):

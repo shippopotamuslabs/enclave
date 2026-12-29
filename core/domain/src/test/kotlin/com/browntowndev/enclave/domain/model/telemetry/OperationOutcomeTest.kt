@@ -8,14 +8,14 @@ import org.junit.jupiter.api.Test
 class OperationOutcomeTest {
     private fun outcome(
         kind: OperationOutcomeKind,
-        failureClass: FailureClassification? = null,
+        errorType: OperationErrorType? = null,
     ): OperationOutcome =
         OperationOutcome(
-            eventId = "evt-1",
+            eventId = TelemetryEventId("evt-1"),
             timestampMs = 1L,
-            operationName = "model.download",
+            operationName = OperationName("model.download"),
             outcome = kind,
-            failureClass = failureClass,
+            errorType = errorType,
         )
 
     @Test
@@ -27,27 +27,124 @@ class OperationOutcomeTest {
     }
 
     @Test
-    fun `expected failure derives WARNING severity`() {
-        val outcome = outcome(OperationOutcomeKind.FAILURE, FailureClassification.EXPECTED)
+    fun `expected error type derives WARNING severity and EXPECTED failure class`() {
+        val outcome = outcome(OperationOutcomeKind.FAILURE, OperationErrorType.NETWORK_TIMEOUT)
 
         assertEquals(TelemetrySeverity.WARNING, outcome.severity)
         assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
     }
 
     @Test
-    fun `exceptional failure derives ERROR severity`() {
-        val outcome = outcome(OperationOutcomeKind.FAILURE, FailureClassification.EXCEPTIONAL)
+    fun `exceptional error type derives ERROR severity and EXCEPTIONAL failure class`() {
+        val outcome = outcome(OperationOutcomeKind.FAILURE, OperationErrorType.UNEXPECTED_FAILURE)
 
         assertEquals(TelemetrySeverity.ERROR, outcome.severity)
         assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
     }
 
     @Test
-    fun `failure without classification defaults to exceptional`() {
-        val outcome = outcome(OperationOutcomeKind.FAILURE, failureClass = null)
+    fun `UNKNOWN and missing error type fail closed to EXCEPTIONAL`() {
+        val missing = outcome(OperationOutcomeKind.FAILURE, errorType = null)
+        assertEquals(TelemetrySeverity.ERROR, missing.severity)
+        assertEquals(FailureClassification.EXCEPTIONAL, missing.effectiveFailureClass)
 
-        assertEquals(TelemetrySeverity.ERROR, outcome.severity)
-        assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
+        val unknown = outcome(OperationOutcomeKind.FAILURE, errorType = OperationErrorType.UNKNOWN)
+        assertEquals(TelemetrySeverity.ERROR, unknown.severity)
+        assertEquals(FailureClassification.EXCEPTIONAL, unknown.effectiveFailureClass)
+    }
+
+    @Test
+    fun `every OperationErrorType owns its expected or exceptional classification`() {
+        val expectedTypes =
+            setOf(
+                OperationErrorType.NETWORK_TIMEOUT,
+                OperationErrorType.NETWORK_OFFLINE,
+                OperationErrorType.HTTP_4XX,
+                OperationErrorType.HTTP_5XX,
+                OperationErrorType.RATE_LIMITED,
+                OperationErrorType.SHA256_MISMATCH,
+                OperationErrorType.INSUFFICIENT_STORAGE,
+                OperationErrorType.AUTH_UNAUTHENTICATED,
+                OperationErrorType.AUTH_NOT_ENTITLED,
+                OperationErrorType.VALIDATION_FAILED,
+                OperationErrorType.RESOURCE_NOT_FOUND,
+                OperationErrorType.CANCELED_BY_POLICY,
+                OperationErrorType.BYOK_VAULT_PROVIDER_UNSUPPORTED,
+            )
+        val exceptionalTypes =
+            setOf(
+                OperationErrorType.UNEXPECTED_FAILURE,
+                OperationErrorType.UNKNOWN,
+            )
+        assertEquals(OperationErrorType.entries.toSet(), expectedTypes + exceptionalTypes)
+        expectedTypes.forEach { assertEquals(FailureClassification.EXPECTED, it.failureClass, it.name) }
+        exceptionalTypes.forEach { assertEquals(FailureClassification.EXCEPTIONAL, it.failureClass, it.name) }
+    }
+
+    @Test
+    fun `inference and tool outcomes derive effectiveFailureClass from errorType`() {
+        val infOk =
+            InferenceOutcome(
+                eventId = TelemetryEventId("evt-inf-ok"),
+                timestampMs = 1L,
+                provider = TelemetryProviderName("OpenAI"),
+                modelId = TelemetryModelId("gpt"),
+                latencyMs = 10L,
+                tokenCount = null,
+                costUsd = null,
+                success = true,
+                severity = TelemetrySeverity.INFO,
+            )
+        assertNull(infOk.effectiveFailureClass)
+
+        val infExpected = infOk.copy(success = false, errorType = OperationErrorType.RATE_LIMITED)
+        assertEquals(FailureClassification.EXPECTED, infExpected.effectiveFailureClass)
+
+        val infMissing = infOk.copy(success = false, errorType = null)
+        assertEquals(FailureClassification.EXCEPTIONAL, infMissing.effectiveFailureClass)
+
+        val toolOk =
+            ToolOutcome(
+                eventId = TelemetryEventId("evt-tool-ok"),
+                timestampMs = 1L,
+                toolName = TelemetryToolName("search"),
+                latencyMs = 5L,
+                success = true,
+                severity = TelemetrySeverity.INFO,
+            )
+        assertNull(toolOk.effectiveFailureClass)
+
+        val toolExpected = toolOk.copy(success = false, errorType = OperationErrorType.NETWORK_OFFLINE)
+        assertEquals(FailureClassification.EXPECTED, toolExpected.effectiveFailureClass)
+
+        val toolMissing = toolOk.copy(success = false, errorType = null)
+        assertEquals(FailureClassification.EXCEPTIONAL, toolMissing.effectiveFailureClass)
+    }
+
+    @Test
+    fun `trace span contracts expose typed attributes and wire names`() {
+        assertEquals("agent.turn", SpanKind.AGENT_TURN.wireName)
+        assertEquals("proxy.request", SpanKind.PROXY_REQUEST.wireName)
+        assertEquals("outbox.flush", SpanKind.OUTBOX_FLUSH.wireName)
+
+        val span =
+            TraceSpan(
+                kind = SpanKind.AGENT_TURN,
+                attributes =
+                    listOf(
+                        SpanAttribute.Operation(OperationName("agent.turn")),
+                        SpanAttribute.Provider(TelemetryProviderName("OpenAI")),
+                        SpanAttribute.Model(TelemetryModelId("gpt")),
+                        SpanAttribute.Outcome(OperationOutcomeKind.SUCCESS),
+                        SpanAttribute.ErrorType(OperationErrorType.RATE_LIMITED),
+                        SpanAttribute.LatencyMs(42L),
+                        SpanAttribute.RetryAttempt(1),
+                        SpanAttribute.TokenCount(128),
+                        SpanAttribute.IsTerminal(true),
+                    ),
+            )
+        assertEquals(SpanKind.AGENT_TURN, span.kind)
+        assertEquals(9, span.attributes.size)
     }
 
     @Test

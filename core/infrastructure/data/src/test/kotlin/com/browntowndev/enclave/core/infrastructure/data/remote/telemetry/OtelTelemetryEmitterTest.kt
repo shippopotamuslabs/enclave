@@ -5,13 +5,20 @@ import com.browntowndev.enclave.core.infrastructure.data.local.TelemetryEventEnt
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.toEntity
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryCorrelationProvider
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.CorrelationId
 import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationName
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryBaseUrl
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryEventId
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryMetricName
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryModelId
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryProviderName
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryToolName
 import com.browntowndev.enclave.domain.model.telemetry.ToolOutcome
 import io.opentelemetry.api.common.AttributeKey
 import io.opentelemetry.api.common.Attributes
@@ -201,20 +208,20 @@ class OtelTelemetryEmitterTest {
             .toSet()
 
     @Test
-    fun `inference outcome becomes structured log record at its own severity`() =
+    fun `inference outcome becomes structured log record without error message`() =
         runTest {
             val outcome =
                 InferenceOutcome(
-                    eventId = "evt-inf-1",
+                    eventId = TelemetryEventId("evt-inf-1"),
                     timestampMs = 1_716_854_400_000L,
-                    provider = "OpenAI",
-                    modelId = "gpt-test",
+                    provider = TelemetryProviderName("OpenAI"),
+                    modelId = TelemetryModelId("gpt-test"),
                     latencyMs = 120L,
                     tokenCount = 42,
                     costUsd = BigDecimal("0.01"),
                     success = false,
-                    errorMessage = "rate limited",
                     severity = TelemetrySeverity.WARNING,
+                    errorType = OperationErrorType.RATE_LIMITED,
                 )
 
             val result = emitter().emitBatch(listOf(outcome.toEntity()))
@@ -223,25 +230,17 @@ class OtelTelemetryEmitterTest {
             assertEquals(1, capturedLogs.size)
             val log = capturedLogs.single()
             assertEquals(Instant.ofEpochMilli(1_716_854_400_000L), log.timestamp)
-            // Expected failures keep their outcome severity; not escalated to ERROR.
             assertEquals(Severity.WARN, log.severity)
             assertEquals("INFERENCE_OUTCOME", log.body)
             assertEquals("evt-inf-1", stringAttr(log.attributes, "enclave.event.id"))
             assertEquals("OpenAI", stringAttr(log.attributes, "provider"))
             assertEquals("gpt-test", stringAttr(log.attributes, "model.id"))
-            assertEquals(
-                120L,
-                log.attributes.asMap()[AttributeKey.longKey("latency.ms")],
-            )
-            assertEquals(
-                42L,
-                log.attributes.asMap()[AttributeKey.longKey("token.count")],
-            )
-            assertEquals(
-                false,
-                log.attributes.asMap()[AttributeKey.booleanKey("success")],
-            )
-            assertEquals("rate limited", stringAttr(log.attributes, "error.message"))
+            assertEquals(120L, log.attributes.asMap()[AttributeKey.longKey("latency.ms")])
+            assertEquals(42L, log.attributes.asMap()[AttributeKey.longKey("token.count")])
+            assertEquals(false, log.attributes.asMap()[AttributeKey.booleanKey("success")])
+            assertEquals("expected", stringAttr(log.attributes, "enclave.failure.class"))
+            assertEquals("rate_limited", stringAttr(log.attributes, "error.type"))
+            assertFalse(attributeKeys(log.attributes).contains("error.message"))
             assertTrue(capturedMetrics.isEmpty())
         }
 
@@ -250,14 +249,13 @@ class OtelTelemetryEmitterTest {
         runTest {
             val tool =
                 ToolOutcome(
-                    eventId = "evt-tool-1",
+                    eventId = TelemetryEventId("evt-tool-1"),
                     timestampMs = 10L,
-                    toolName = "web_search",
+                    toolName = TelemetryToolName("web_search"),
                     latencyMs = 55L,
                     success = true,
-                    errorMessage = null,
                     severity = TelemetrySeverity.INFO,
-                    provider = "Tavily",
+                    provider = TelemetryProviderName("Tavily"),
                     modelId = null,
                 )
 
@@ -269,16 +267,10 @@ class OtelTelemetryEmitterTest {
             assertEquals(Severity.INFO, toolLog.severity)
             assertEquals("web_search", stringAttr(toolLog.attributes, "tool.name"))
             assertEquals("Tavily", stringAttr(toolLog.attributes, "provider"))
-            assertEquals(
-                true,
-                toolLog.attributes.asMap()[AttributeKey.booleanKey("success")],
-            )
+            assertEquals(true, toolLog.attributes.asMap()[AttributeKey.booleanKey("success")])
+            assertFalse(attributeKeys(toolLog.attributes).contains("error.message"))
         }
 
-    // ENC-281: rows persisted under the legacy kind before the OTLP
-    // exception path was deleted are consumed and dropped — the batch
-    // still succeeds (so the upload adapter deletes them) and sibling
-    // events are still emitted.
     @Test
     fun `legacy exception-record row is skipped and the batch still succeeds`() =
         runTest {
@@ -293,14 +285,13 @@ class OtelTelemetryEmitterTest {
                 )
             val tool =
                 ToolOutcome(
-                    eventId = "evt-tool-2",
+                    eventId = TelemetryEventId("evt-tool-2"),
                     timestampMs = 30L,
-                    toolName = "web_search",
+                    toolName = TelemetryToolName("web_search"),
                     latencyMs = 55L,
                     success = true,
-                    errorMessage = null,
                     severity = TelemetrySeverity.INFO,
-                    provider = "Tavily",
+                    provider = TelemetryProviderName("Tavily"),
                     modelId = null,
                 )
 
@@ -320,13 +311,13 @@ class OtelTelemetryEmitterTest {
         runTest {
             val metric =
                 ProviderMetric(
-                    eventId = "evt-metric-1",
+                    eventId = TelemetryEventId("evt-metric-1"),
                     timestampMs = 30L,
-                    provider = "Anthropic",
-                    metricName = "cache_read_ratio",
+                    provider = TelemetryProviderName("Anthropic"),
+                    metricName = TelemetryMetricName("cache_read_ratio"),
                     metricValue = 0.75,
                     severity = TelemetrySeverity.INFO,
-                    baseUrl = "https://api.anthropic.com",
+                    baseUrl = TelemetryBaseUrl("https://api.anthropic.com"),
                 )
 
             val result = emitter().emitBatch(listOf(metric.toEntity()))
@@ -343,8 +334,6 @@ class OtelTelemetryEmitterTest {
     @Test
     fun `secrets in payload fields are scrubbed on the emit path`() =
         runTest {
-            // Bypass the mapper-level redactor: a raw entity whose payloadJson
-            // still contains a token and an email must not leak either.
             val entity =
                 TelemetryEventEntity(
                     id = "evt-secret-1",
@@ -359,13 +348,10 @@ class OtelTelemetryEmitterTest {
 
             assertTrue(result.isSuccess)
             val log = capturedLogs.single()
-            val allValues =
-                log.attributes
-                    .asMap()
-                    .values
-                    .joinToString(" ")
+            val allValues = log.attributes.asMap().values.joinToString(" ")
             assertFalse(allValues.contains("glc_eyJvIjoiMTIzNDU2In0="))
             assertFalse(allValues.contains("user@example.com"))
+            assertFalse(attributeKeys(log.attributes).contains("error.message"))
         }
 
     @Test
@@ -385,7 +371,6 @@ class OtelTelemetryEmitterTest {
             assertTrue(result.isSuccess)
             val log = capturedLogs.single()
             assertEquals("SOMETHING_ELSE", log.body)
-            // Fallback preserves the entity's recorded severity.
             assertEquals(Severity.INFO, log.severity)
             assertEquals("evt-unknown-1", stringAttr(log.attributes, "enclave.event.id"))
             assertTrue(stringAttr(log.attributes, "enclave.emit.error") != null)
@@ -409,15 +394,14 @@ class OtelTelemetryEmitterTest {
                 )
             val outcome =
                 InferenceOutcome(
-                    eventId = "evt-token-1",
+                    eventId = TelemetryEventId("evt-token-1"),
                     timestampMs = 60L,
-                    provider = "OpenAI",
-                    modelId = "gpt-test",
+                    provider = TelemetryProviderName("OpenAI"),
+                    modelId = TelemetryModelId("gpt-test"),
                     latencyMs = 1L,
                     tokenCount = null,
                     costUsd = null,
                     success = true,
-                    errorMessage = null,
                     severity = TelemetrySeverity.INFO,
                 )
 
@@ -433,12 +417,12 @@ class OtelTelemetryEmitterTest {
         runTest {
             val outcome =
                 OperationOutcome(
-                    eventId = "evt-op-success",
+                    eventId = TelemetryEventId("evt-op-success"),
                     timestampMs = 70L,
-                    operationName = "model.download",
+                    operationName = OperationName("model.download"),
                     outcome = OperationOutcomeKind.SUCCESS,
                     latencyMs = 250L,
-                    correlationId = "AB3D-EFGH",
+                    correlationId = CorrelationId("AB3D-EFGH"),
                 )
 
             val result = emitter().emitBatch(listOf(outcome.toEntity()))
@@ -452,10 +436,7 @@ class OtelTelemetryEmitterTest {
             assertEquals("success", stringAttr(log.attributes, "operation.outcome"))
             assertEquals(250L, log.attributes.asMap()[AttributeKey.longKey("latency.ms")])
             assertEquals("session-test-1", stringAttr(log.attributes, "session.id"))
-            assertEquals(
-                "install-hash-test-1",
-                stringAttr(log.attributes, "enclave.install.id_hash"),
-            )
+            assertEquals("install-hash-test-1", stringAttr(log.attributes, "enclave.install.id_hash"))
             assertEquals("1.2.3-test", stringAttr(log.attributes, "app.version"))
             assertEquals("AB3D-EFGH", stringAttr(log.attributes, "correlation.id"))
             val logKeys = attributeKeys(log.attributes)
@@ -465,52 +446,13 @@ class OtelTelemetryEmitterTest {
 
             val counter = capturedCounters.single()
             assertEquals(1L, counter.value)
-            assertEquals(
-                setOf("operation.name", "operation.outcome"),
-                attributeKeys(counter.attributes),
-            )
+            assertEquals(setOf("operation.name", "operation.outcome"), attributeKeys(counter.attributes))
             assertEquals("model.download", stringAttr(counter.attributes, "operation.name"))
             assertEquals("success", stringAttr(counter.attributes, "operation.outcome"))
-            val counterValues =
-                counter.attributes
-                    .asMap()
-                    .values
-                    .joinToString(" ")
+            val counterValues = counter.attributes.asMap().values.joinToString(" ")
             assertFalse(counterValues.contains("session-test-1"))
             assertFalse(counterValues.contains("install-hash-test-1"))
             assertFalse(counterValues.contains("AB3D-EFGH"))
-        }
-
-    @Test
-    fun `operation success with detail emits error message on the log but not the counter`() =
-        runTest {
-            val outcome =
-                OperationOutcome(
-                    eventId = "evt-op-success-detail",
-                    timestampMs = 75L,
-                    operationName = "settings.provider.vault_save",
-                    outcome = OperationOutcomeKind.SUCCESS,
-                    errorMessage = "migration=legacy_device_credential",
-                )
-
-            val result = emitter().emitBatch(listOf(outcome.toEntity()))
-
-            assertTrue(result.isSuccess)
-            val log = capturedLogs.single()
-            assertEquals(Severity.INFO, log.severity)
-            assertEquals(
-                "migration=legacy_device_credential",
-                stringAttr(log.attributes, "error.message"),
-            )
-            assertFalse(attributeKeys(log.attributes).contains("enclave.failure.class"))
-            assertFalse(attributeKeys(log.attributes).contains("error.type"))
-
-            val counter = capturedCounters.single()
-            assertEquals(
-                setOf("operation.name", "operation.outcome"),
-                attributeKeys(counter.attributes),
-            )
-            assertFalse(attributeKeys(counter.attributes).contains("error.message"))
         }
 
     @Test
@@ -518,17 +460,15 @@ class OtelTelemetryEmitterTest {
         runTest {
             val outcome =
                 OperationOutcome(
-                    eventId = "evt-op-expected",
+                    eventId = TelemetryEventId("evt-op-expected"),
                     timestampMs = 80L,
-                    operationName = "model.download",
+                    operationName = OperationName("model.download"),
                     outcome = OperationOutcomeKind.FAILURE,
-                    failureClass = FailureClassification.EXPECTED,
                     errorType = OperationErrorType.NETWORK_TIMEOUT,
-                    errorMessage = "timed out after 30s",
                     latencyMs = 900L,
                     retryAttempt = 2,
                     isTerminal = false,
-                    correlationId = "AB3D-EFGH",
+                    correlationId = CorrelationId("AB3D-EFGH"),
                 )
 
             val result = emitter().emitBatch(listOf(outcome.toEntity()))
@@ -539,37 +479,20 @@ class OtelTelemetryEmitterTest {
             assertEquals("failure", stringAttr(log.attributes, "operation.outcome"))
             assertEquals("expected", stringAttr(log.attributes, "enclave.failure.class"))
             assertEquals("network_timeout", stringAttr(log.attributes, "error.type"))
-            assertEquals("timed out after 30s", stringAttr(log.attributes, "error.message"))
+            assertFalse(attributeKeys(log.attributes).contains("error.message"))
             assertEquals(900L, log.attributes.asMap()[AttributeKey.longKey("latency.ms")])
             assertEquals(2L, log.attributes.asMap()[AttributeKey.longKey("retry.attempt")])
-            assertEquals(
-                false,
-                log.attributes.asMap()[AttributeKey.booleanKey("is.terminal")],
-            )
+            assertEquals(false, log.attributes.asMap()[AttributeKey.booleanKey("is.terminal")])
             assertEquals("AB3D-EFGH", stringAttr(log.attributes, "correlation.id"))
 
             val counter = capturedCounters.single()
             assertEquals(1L, counter.value)
             assertEquals(
-                setOf(
-                    "operation.name",
-                    "operation.outcome",
-                    "enclave.failure.class",
-                    "error.type",
-                ),
+                setOf("operation.name", "operation.outcome", "enclave.failure.class", "error.type"),
                 attributeKeys(counter.attributes),
             )
             assertEquals("expected", stringAttr(counter.attributes, "enclave.failure.class"))
             assertEquals("network_timeout", stringAttr(counter.attributes, "error.type"))
-            val counterValues =
-                counter.attributes
-                    .asMap()
-                    .values
-                    .joinToString(" ")
-            assertFalse(counterValues.contains("timed out after 30s"))
-            assertFalse(counterValues.contains("session-test-1"))
-            assertFalse(counterValues.contains("install-hash-test-1"))
-            assertFalse(counterValues.contains("AB3D-EFGH"))
         }
 
     @Test
@@ -577,13 +500,11 @@ class OtelTelemetryEmitterTest {
         runTest {
             val outcome =
                 OperationOutcome(
-                    eventId = "evt-op-exceptional",
+                    eventId = TelemetryEventId("evt-op-exceptional"),
                     timestampMs = 90L,
-                    operationName = "cloud.sync",
+                    operationName = OperationName("cloud.sync"),
                     outcome = OperationOutcomeKind.FAILURE,
-                    failureClass = FailureClassification.EXCEPTIONAL,
-                    errorType = OperationErrorType.SHA256_MISMATCH,
-                    errorMessage = "store corrupt",
+                    errorType = OperationErrorType.UNEXPECTED_FAILURE,
                     isTerminal = true,
                 )
 
@@ -593,28 +514,22 @@ class OtelTelemetryEmitterTest {
             val log = capturedLogs.single()
             assertEquals(Severity.ERROR, log.severity)
             assertEquals("exceptional", stringAttr(log.attributes, "enclave.failure.class"))
-            assertEquals("sha256_mismatch", stringAttr(log.attributes, "error.type"))
+            assertEquals("unexpected_failure", stringAttr(log.attributes, "error.type"))
             assertEquals(true, log.attributes.asMap()[AttributeKey.booleanKey("is.terminal")])
             assertFalse(attributeKeys(log.attributes).contains("correlation.id"))
+            assertFalse(attributeKeys(log.attributes).contains("error.message"))
 
             val counter = capturedCounters.single()
             assertEquals("exceptional", stringAttr(counter.attributes, "enclave.failure.class"))
             assertEquals(
-                setOf(
-                    "operation.name",
-                    "operation.outcome",
-                    "enclave.failure.class",
-                    "error.type",
-                ),
+                setOf("operation.name", "operation.outcome", "enclave.failure.class", "error.type"),
                 attributeKeys(counter.attributes),
             )
         }
 
     @Test
-    fun `operation error message is scrubbed on the emit path`() =
+    fun `legacy operation error message is ignored and scrubbed on the emit path`() =
         runTest {
-            // Bypass the mapper-level redactor: raw payload still containing
-            // a token and an email must not leak on either signal.
             val entity =
                 TelemetryEventEntity(
                     id = "evt-op-secret-1",
@@ -629,73 +544,31 @@ class OtelTelemetryEmitterTest {
 
             assertTrue(result.isSuccess)
             val log = capturedLogs.single()
-            val logValues =
-                log.attributes
-                    .asMap()
-                    .values
-                    .joinToString(" ")
+            val logValues = log.attributes.asMap().values.joinToString(" ")
             assertFalse(logValues.contains("glc_eyJvIjoiMTIzNDU2In0="))
             assertFalse(logValues.contains("user@example.com"))
+            assertFalse(attributeKeys(log.attributes).contains("error.message"))
             val counter = capturedCounters.single()
-            val counterValues =
-                counter.attributes
-                    .asMap()
-                    .values
-                    .joinToString(" ")
+            val counterValues = counter.attributes.asMap().values.joinToString(" ")
             assertFalse(counterValues.contains("glc_eyJvIjoiMTIzNDU2In0="))
             assertFalse(counterValues.contains("user@example.com"))
             assertFalse(counterValues.contains("AB3D-EFGH"))
         }
 
     @Test
-    fun `inference failure without failure fields stamps expected and unknown defaults`() =
+    fun `inference failure without errorType fails closed to exceptional and unknown`() =
         runTest {
             val outcome =
                 InferenceOutcome(
-                    eventId = "evt-inf-defaults",
+                    eventId = TelemetryEventId("evt-inf-defaults"),
                     timestampMs = 110L,
-                    provider = "OpenAI",
-                    modelId = "gpt-test",
+                    provider = TelemetryProviderName("OpenAI"),
+                    modelId = TelemetryModelId("gpt-test"),
                     latencyMs = 10L,
                     tokenCount = null,
                     costUsd = null,
                     success = false,
-                    errorMessage = "boom",
-                    severity = TelemetrySeverity.WARNING,
-                )
-
-            val result = emitter().emitBatch(listOf(outcome.toEntity()))
-
-            assertTrue(result.isSuccess)
-            val log = capturedLogs.single()
-            assertEquals("expected", stringAttr(log.attributes, "enclave.failure.class"))
-            assertEquals("unknown", stringAttr(log.attributes, "error.type"))
-            assertEquals("session-test-1", stringAttr(log.attributes, "session.id"))
-            assertEquals(
-                "install-hash-test-1",
-                stringAttr(log.attributes, "enclave.install.id_hash"),
-            )
-            assertEquals("1.2.3-test", stringAttr(log.attributes, "app.version"))
-            assertFalse(attributeKeys(log.attributes).contains("correlation.id"))
-        }
-
-    @Test
-    fun `inference failure stamps its declared failure fields`() =
-        runTest {
-            val outcome =
-                InferenceOutcome(
-                    eventId = "evt-inf-fields",
-                    timestampMs = 120L,
-                    provider = "OpenAI",
-                    modelId = "gpt-test",
-                    latencyMs = 10L,
-                    tokenCount = null,
-                    costUsd = null,
-                    success = false,
-                    errorMessage = "boom",
                     severity = TelemetrySeverity.ERROR,
-                    failureClass = FailureClassification.EXCEPTIONAL,
-                    errorType = OperationErrorType.NETWORK_TIMEOUT,
                 )
 
             val result = emitter().emitBatch(listOf(outcome.toEntity()))
@@ -703,137 +576,63 @@ class OtelTelemetryEmitterTest {
             assertTrue(result.isSuccess)
             val log = capturedLogs.single()
             assertEquals("exceptional", stringAttr(log.attributes, "enclave.failure.class"))
-            assertEquals("network_timeout", stringAttr(log.attributes, "error.type"))
+            assertEquals("unknown", stringAttr(log.attributes, "error.type"))
             assertEquals("session-test-1", stringAttr(log.attributes, "session.id"))
+            assertEquals("install-hash-test-1", stringAttr(log.attributes, "enclave.install.id_hash"))
+            assertEquals("1.2.3-test", stringAttr(log.attributes, "app.version"))
+            assertFalse(attributeKeys(log.attributes).contains("correlation.id"))
+            assertFalse(attributeKeys(log.attributes).contains("error.message"))
         }
 
     @Test
-    fun `inference and tool successes omit failure attributes but carry correlation`() =
+    fun `inference failure derives failure class from errorType`() =
+        runTest {
+            val outcome =
+                InferenceOutcome(
+                    eventId = TelemetryEventId("evt-inf-fields"),
+                    timestampMs = 120L,
+                    provider = TelemetryProviderName("OpenAI"),
+                    modelId = TelemetryModelId("gpt-test"),
+                    latencyMs = 10L,
+                    tokenCount = null,
+                    costUsd = null,
+                    success = false,
+                    severity = TelemetrySeverity.WARNING,
+                    errorType = OperationErrorType.NETWORK_TIMEOUT,
+                )
+
+            val result = emitter().emitBatch(listOf(outcome.toEntity()))
+
+            assertTrue(result.isSuccess)
+            val log = capturedLogs.single()
+            assertEquals("expected", stringAttr(log.attributes, "enclave.failure.class"))
+            assertEquals("network_timeout", stringAttr(log.attributes, "error.type"))
+            assertEquals("session-test-1", stringAttr(log.attributes, "session.id"))
+            assertFalse(attributeKeys(log.attributes).contains("error.message"))
+        }
+
+    @Test
+    fun `inference and tool successes omit failure attributes and error message`() =
         runTest {
             val inference =
                 InferenceOutcome(
-                    eventId = "evt-inf-ok",
+                    eventId = TelemetryEventId("evt-inf-ok"),
                     timestampMs = 130L,
-                    provider = "OpenAI",
-                    modelId = "gpt-test",
+                    provider = TelemetryProviderName("OpenAI"),
+                    modelId = TelemetryModelId("gpt-test"),
                     latencyMs = 10L,
                     tokenCount = 1,
                     costUsd = null,
                     success = true,
-                    errorMessage = null,
                     severity = TelemetrySeverity.INFO,
                 )
             val tool =
                 ToolOutcome(
-                    eventId = "evt-tool-ok",
+                    eventId = TelemetryEventId("evt-tool-ok"),
                     timestampMs = 140L,
-                    toolName = "web_search",
+                    toolName = TelemetryToolName("web_search"),
                     latencyMs = 5L,
                     success = true,
-                    errorMessage = null,
-                    severity = TelemetrySeverity.INFO,
-                )
-
-            val result = emitter().emitBatch(listOf(inference.toEntity(), tool.toEntity()))
-
-            assertTrue(result.isSuccess)
-            assertEquals(2, capturedLogs.size)
-            capturedLogs.forEach { log ->
-                val keys = attributeKeys(log.attributes)
-                assertFalse(keys.contains("enclave.failure.class"))
-                assertFalse(keys.contains("error.type"))
-                assertEquals("session-test-1", stringAttr(log.attributes, "session.id"))
-                assertEquals(
-                    "install-hash-test-1",
-                    stringAttr(log.attributes, "enclave.install.id_hash"),
-                )
-                assertEquals("1.2.3-test", stringAttr(log.attributes, "app.version"))
-            }
-        }
-
-    @Test
-    fun `tool failure stamps expected and unknown defaults with correlation`() =
-        runTest {
-            val tool =
-                ToolOutcome(
-                    eventId = "evt-tool-defaults",
-                    timestampMs = 150L,
-                    toolName = "web_search",
-                    latencyMs = 5L,
-                    success = false,
-                    errorMessage = "down",
-                    severity = TelemetrySeverity.WARNING,
-                )
-
-            val result = emitter().emitBatch(listOf(tool.toEntity()))
-
-            assertTrue(result.isSuccess)
-            val log = capturedLogs.single()
-            assertEquals("expected", stringAttr(log.attributes, "enclave.failure.class"))
-            assertEquals("unknown", stringAttr(log.attributes, "error.type"))
-            assertEquals("session-test-1", stringAttr(log.attributes, "session.id"))
-            assertEquals("1.2.3-test", stringAttr(log.attributes, "app.version"))
-        }
-
-    // ENC-942 dedupe characterization: the failure tail shared by the
-    // inference and tool outcome emitters (failure class + error type,
-    // present only on failure) must not drift between the two signals.
-    @Test
-    fun `inference failure carries failure class and error type like tool failures`() =
-        runTest {
-            val outcome =
-                InferenceOutcome(
-                    eventId = "evt-inf-failure-tail",
-                    timestampMs = 160L,
-                    provider = "OpenAI",
-                    modelId = "gpt-test",
-                    latencyMs = 90L,
-                    tokenCount = null,
-                    costUsd = null,
-                    success = false,
-                    errorMessage = "timed out",
-                    severity = TelemetrySeverity.ERROR,
-                    failureClass = FailureClassification.EXCEPTIONAL,
-                    errorType = OperationErrorType.NETWORK_TIMEOUT,
-                )
-
-            val result = emitter().emitBatch(listOf(outcome.toEntity()))
-
-            assertTrue(result.isSuccess)
-            val log = capturedLogs.single()
-            assertEquals(
-                false,
-                log.attributes.asMap()[AttributeKey.booleanKey("success")],
-            )
-            assertEquals("timed out", stringAttr(log.attributes, "error.message"))
-            assertEquals("exceptional", stringAttr(log.attributes, "enclave.failure.class"))
-            assertEquals("network_timeout", stringAttr(log.attributes, "error.type"))
-        }
-
-    @Test
-    fun `inference and tool successes carry no failure keys`() =
-        runTest {
-            val inference =
-                InferenceOutcome(
-                    eventId = "evt-inf-success-tail",
-                    timestampMs = 170L,
-                    provider = "OpenAI",
-                    modelId = "gpt-test",
-                    latencyMs = 10L,
-                    tokenCount = 3,
-                    costUsd = null,
-                    success = true,
-                    errorMessage = null,
-                    severity = TelemetrySeverity.INFO,
-                )
-            val tool =
-                ToolOutcome(
-                    eventId = "evt-tool-success-tail",
-                    timestampMs = 180L,
-                    toolName = "web_search",
-                    latencyMs = 5L,
-                    success = true,
-                    errorMessage = null,
                     severity = TelemetrySeverity.INFO,
                 )
 
@@ -846,7 +645,34 @@ class OtelTelemetryEmitterTest {
                 assertFalse(keys.contains("enclave.failure.class"))
                 assertFalse(keys.contains("error.type"))
                 assertFalse(keys.contains("error.message"))
+                assertEquals("session-test-1", stringAttr(log.attributes, "session.id"))
+                assertEquals("install-hash-test-1", stringAttr(log.attributes, "enclave.install.id_hash"))
+                assertEquals("1.2.3-test", stringAttr(log.attributes, "app.version"))
             }
+        }
+
+    @Test
+    fun `tool failure without errorType fails closed to exceptional and unknown`() =
+        runTest {
+            val tool =
+                ToolOutcome(
+                    eventId = TelemetryEventId("evt-tool-defaults"),
+                    timestampMs = 150L,
+                    toolName = TelemetryToolName("web_search"),
+                    latencyMs = 5L,
+                    success = false,
+                    severity = TelemetrySeverity.ERROR,
+                )
+
+            val result = emitter().emitBatch(listOf(tool.toEntity()))
+
+            assertTrue(result.isSuccess)
+            val log = capturedLogs.single()
+            assertEquals("exceptional", stringAttr(log.attributes, "enclave.failure.class"))
+            assertEquals("unknown", stringAttr(log.attributes, "error.type"))
+            assertEquals("session-test-1", stringAttr(log.attributes, "session.id"))
+            assertEquals("1.2.3-test", stringAttr(log.attributes, "app.version"))
+            assertFalse(attributeKeys(log.attributes).contains("error.message"))
         }
 
     @Test

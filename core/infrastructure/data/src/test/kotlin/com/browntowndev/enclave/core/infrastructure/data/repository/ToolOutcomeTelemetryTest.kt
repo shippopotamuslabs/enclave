@@ -27,7 +27,6 @@ class ToolOutcomeTelemetryTest {
                 startedAtMs = 0L,
                 toolName = "web_search",
                 success = false,
-                errorMessage = "network error",
                 loggingPort = loggingPort,
             )
 
@@ -51,13 +50,12 @@ class ToolOutcomeTelemetryTest {
                 startedAtMs = 0L,
                 toolName = "web_search",
                 success = false,
-                errorMessage = "offline",
                 errorType = OperationErrorType.NETWORK_OFFLINE,
             )
 
             val outcome = telemetryPort.emittedToolOutcomes.single()
             assertEquals(OperationErrorType.NETWORK_OFFLINE, outcome.errorType)
-            assertEquals(null, outcome.failureClass)
+            assertEquals(com.browntowndev.enclave.domain.model.telemetry.FailureClassification.EXPECTED, outcome.effectiveFailureClass)
         }
 
     @Test

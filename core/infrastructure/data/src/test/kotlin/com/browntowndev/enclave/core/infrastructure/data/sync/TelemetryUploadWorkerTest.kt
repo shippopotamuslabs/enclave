@@ -85,9 +85,9 @@ class TelemetryUploadWorkerTest {
 
             assertEquals(ListenableWorker.Result.success(), result)
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals(TelemetryUploadWorker.OPERATION_NAME, outcome.operationName)
+            assertEquals(TelemetryUploadWorker.OPERATION_NAME, outcome.operationName.value)
             assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
-            assertNull(outcome.failureClass)
+            assertNull(outcome.effectiveFailureClass)
             assertNull(outcome.errorType)
         }
 
@@ -115,10 +115,9 @@ class TelemetryUploadWorkerTest {
 
             assertEquals(ListenableWorker.Result.retry(), result)
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals(TelemetryUploadWorker.OPERATION_NAME, outcome.operationName)
+            assertEquals(TelemetryUploadWorker.OPERATION_NAME, outcome.operationName.value)
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
-            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
-            assertEquals("telemetry_upload_failed", outcome.errorMessage)
+            assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
         }
 
     @Test

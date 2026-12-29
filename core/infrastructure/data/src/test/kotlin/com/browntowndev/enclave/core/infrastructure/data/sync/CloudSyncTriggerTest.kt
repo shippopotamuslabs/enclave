@@ -228,11 +228,10 @@ class CloudSyncTriggerTest {
         trigger.trigger()
 
         val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-        assertEquals(OPERATION_SYNC_ENQUEUE, outcome.operationName)
+        assertEquals(OPERATION_SYNC_ENQUEUE, outcome.operationName.value)
         assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
-        assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+        assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
         assertEquals(OperationErrorType.AUTH_NOT_ENTITLED, outcome.errorType)
-        assertEquals("subscription_required;work=all", outcome.errorMessage)
     }
 
     @Test
@@ -245,18 +244,8 @@ class CloudSyncTriggerTest {
 
         val outcomes = telemetryEventPort.emittedOperationOutcomes
         assertEquals(5, outcomes.size)
-        assertTrue(outcomes.all { it.operationName == OPERATION_SYNC_ENQUEUE })
+        assertTrue(outcomes.all { it.operationName.value == OPERATION_SYNC_ENQUEUE })
         assertTrue(outcomes.all { it.errorType == OperationErrorType.AUTH_UNAUTHENTICATED })
-        assertEquals(
-            setOf(
-                "no_signed_in_user;work=enclave_sync",
-                "no_signed_in_user;work=enclave_media_sync",
-                "no_signed_in_user;work=enclave_media_download",
-                "no_signed_in_user;work=enclave_file_sync",
-                "no_signed_in_user;work=cloud_purge_CHATS",
-            ),
-            outcomes.map { it.errorMessage }.toSet(),
-        )
     }
 
     @Test

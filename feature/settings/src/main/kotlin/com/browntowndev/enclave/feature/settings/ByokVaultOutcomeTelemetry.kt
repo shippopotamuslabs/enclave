@@ -3,7 +3,6 @@ package com.browntowndev.enclave.feature.settings
 import com.browntowndev.enclave.core.ui.error.OperationOutcomeEmitter
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import java.util.Locale
 
@@ -102,16 +101,13 @@ internal class ByokVaultOutcomeEmitter(
     private suspend fun emitVaultFailure(
         operationName: String,
         errorType: OperationErrorType,
-        errorMessage: String,
         warningPrefix: String = "Failed to emit vault operation outcome $operationName",
     ) {
         operationOutcomeEmitter.emitFailure(
             tag = BYOK_VAULT_LOG_TAG,
             warningPrefix = warningPrefix,
             operationName = operationName,
-            failureClass = FailureClassification.EXPECTED,
             errorType = errorType,
-            errorMessage = errorMessage,
         )
     }
 
@@ -119,15 +115,10 @@ internal class ByokVaultOutcomeEmitter(
         emitVaultFailure(
             operationName = VAULT_SAVE_BLOCKED_OPERATION,
             errorType = blocked.errorType,
-            errorMessage =
-                vaultSaveBlockedErrorMessage(
-                    reasonCode = blocked.reasonCode,
-                    provider = blocked.provider,
-                    rowShapeCode = blocked.rowShape,
-                ),
         )
     }
 
+    @Suppress("UNUSED_PARAMETER")
     suspend fun emitSaveFailure(
         reasonCode: VaultFailureReason,
         error: Throwable,
@@ -138,7 +129,6 @@ internal class ByokVaultOutcomeEmitter(
         emitVaultFailure(
             operationName = VAULT_SAVE_OPERATION,
             errorType = errorType,
-            errorMessage = vaultFailureErrorMessage(reasonCode, provider, errorType, step),
         )
     }
 
@@ -148,10 +138,10 @@ internal class ByokVaultOutcomeEmitter(
             tag = BYOK_VAULT_LOG_TAG,
             warningPrefix = "Failed to emit vault operation outcome $VAULT_SAVE_OPERATION",
             operationName = VAULT_SAVE_OPERATION,
-            detailMessage = "migration=$LEGACY_DEVICE_CREDENTIAL_CODE",
         )
     }
 
+    @Suppress("UNUSED_PARAMETER")
     suspend fun emitDeleteFailure(
         error: Throwable,
         provider: ApiProvider?,
@@ -160,12 +150,6 @@ internal class ByokVaultOutcomeEmitter(
         emitVaultFailure(
             operationName = VAULT_DELETE_OPERATION,
             errorType = errorType,
-            errorMessage =
-                vaultFailureErrorMessage(
-                    VaultFailureReason.DELETE_FAILED,
-                    provider,
-                    errorType,
-                ),
         )
     }
 
@@ -183,7 +167,6 @@ internal class ByokVaultOutcomeEmitter(
         emitVaultFailure(
             operationName = operationName,
             errorType = errorType,
-            errorMessage = vaultFailureErrorMessage(VaultFailureReason.CONNECTION_TEST_FAILED, null, errorType),
             warningPrefix = "Failed to emit operation outcome $operationName",
         )
     }

@@ -218,9 +218,9 @@ class ModelDownloadWorkerTest {
 
                 assertTrue(result is ListenableWorker.Result.Success)
                 val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-                assertEquals("model.download", outcome.operationName)
+                assertEquals("model.download", outcome.operationName.value)
                 assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
-                assertEquals(null, outcome.failureClass)
+                assertEquals(null, outcome.effectiveFailureClass)
                 assertEquals(null, outcome.errorType)
                 assertEquals(0, outcome.retryAttempt)
                 assertTrue(logger.exceptionalCalls.isEmpty())
@@ -235,11 +235,10 @@ class ModelDownloadWorkerTest {
 
                 assertTrue(result is ListenableWorker.Result.Retry)
                 val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-                assertEquals("model.download", outcome.operationName)
+                assertEquals("model.download", outcome.operationName.value)
                 assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
-                assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+                assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
                 assertEquals(OperationErrorType.HTTP_5XX, outcome.errorType)
-                assertEquals("http_5xx after 1 attempts", outcome.errorMessage)
                 assertEquals(false, outcome.isTerminal)
                 assertTrue(logger.exceptionalCalls.isEmpty())
             }
@@ -253,11 +252,10 @@ class ModelDownloadWorkerTest {
 
                 assertTrue(result is ListenableWorker.Result.Failure)
                 val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-                assertEquals("model.download", outcome.operationName)
+                assertEquals("model.download", outcome.operationName.value)
                 assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
-                assertEquals(FailureClassification.EXCEPTIONAL, outcome.failureClass)
-                assertEquals(OperationErrorType.SHA256_MISMATCH, outcome.errorType)
-                assertEquals("sha256_mismatch after 1 attempts", outcome.errorMessage)
+                assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
+                assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
                 assertEquals(true, outcome.isTerminal)
                 assertEquals(1, logger.exceptionalCalls.size)
                 assertEquals("ModelDownloadWorker", logger.exceptionalCalls.single().tag)
@@ -283,9 +281,8 @@ class ModelDownloadWorkerTest {
 
                 assertTrue(result is ListenableWorker.Result.Failure)
                 val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-                assertEquals(FailureClassification.EXCEPTIONAL, outcome.failureClass)
-                assertEquals(OperationErrorType.SHA256_MISMATCH, outcome.errorType)
-                assertEquals("sha256_mismatch after 1 attempts", outcome.errorMessage)
+                assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
+                assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
                 assertEquals(1, logger.exceptionalCalls.size)
                 assertEquals("sha256_mismatch after 1 attempts", logger.exceptionalCalls.single().message)
             }

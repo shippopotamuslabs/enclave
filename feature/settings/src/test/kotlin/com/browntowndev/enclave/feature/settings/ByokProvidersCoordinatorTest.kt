@@ -282,11 +282,10 @@ class ByokProvidersCoordinatorTest {
             advanceUntilIdle()
 
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals("settings.providers.api.connection.test", outcome.operationName)
+            assertEquals("settings.providers.api.connection.test", outcome.operationName.value)
             assertEquals(com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind.FAILURE, outcome.outcome)
-            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.AUTH_UNAUTHENTICATED, outcome.errorType)
-            assertEquals("reason=connection_test_failed;error=auth_unauthenticated", outcome.errorMessage)
             // No-double-emit pairing: the throw path above records via the
             // handler; the Result path records only here.
             assertTrue(errorHandler.handledRequests.isEmpty())
@@ -439,12 +438,12 @@ class ByokProvidersCoordinatorTest {
             val outcomes = telemetryEventPort.emittedOperationOutcomes
             assertEquals(1, outcomes.size)
             val outcome = outcomes.single()
-            assertEquals("settings.provider.openrouter.endpoints", outcome.operationName)
+            assertEquals("settings.provider.openrouter.endpoints", outcome.operationName.value)
             assertEquals(
                 com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind.SUCCESS,
                 outcome.outcome,
             )
-            assertEquals(null, outcome.failureClass)
+            assertEquals(null, outcome.effectiveFailureClass)
             assertEquals(null, outcome.errorType)
         }
 
@@ -559,10 +558,9 @@ class ByokProvidersCoordinatorTest {
             appScope.advanceUntilIdle()
 
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals("settings.providers.api.models.fetch", outcome.operationName)
-            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals("settings.providers.api.models.fetch", outcome.operationName.value)
+            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.HTTP_5XX, outcome.errorType)
-            assertEquals("model_discovery_failed;provider=openai", outcome.errorMessage)
             assertFalse(apiState.value.isDiscoveringApiModels)
         }
 
@@ -604,10 +602,9 @@ class ByokProvidersCoordinatorTest {
             appScope.advanceUntilIdle()
 
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals("settings.providers.api.models.fetch", outcome.operationName)
-            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals("settings.providers.api.models.fetch", outcome.operationName.value)
+            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.AUTH_UNAUTHENTICATED, outcome.errorType)
-            assertEquals("model_discovery_failed;provider=openai", outcome.errorMessage)
             assertFalse(apiState.value.isDiscoveringApiModels)
         }
 
@@ -654,9 +651,8 @@ class ByokProvidersCoordinatorTest {
         runTest {
             val (outcome, apiState) = fetchWithFailure(IllegalArgumentException("blank credential"))
 
-            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.VALIDATION_FAILED, outcome.errorType)
-            assertEquals("model_discovery_failed;provider=openai", outcome.errorMessage)
             assertFalse(apiState.value.isDiscoveringApiModels)
         }
 
@@ -665,9 +661,8 @@ class ByokProvidersCoordinatorTest {
         runTest {
             val (outcome, apiState) = fetchWithFailure(ProvidedInferenceException.StreamEndedUnexpectedly())
 
-            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.NETWORK_OFFLINE, outcome.errorType)
-            assertEquals("model_discovery_failed;provider=openai", outcome.errorMessage)
             assertFalse(apiState.value.isDiscoveringApiModels)
         }
 
@@ -677,9 +672,8 @@ class ByokProvidersCoordinatorTest {
             val (outcome, apiState) =
                 fetchWithFailure(ApiModelCatalogException(ApiModelCatalogErrorCode.NOT_ENTITLED, "x"))
 
-            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.AUTH_NOT_ENTITLED, outcome.errorType)
-            assertEquals("model_discovery_failed;provider=openai", outcome.errorMessage)
             assertFalse(apiState.value.isDiscoveringApiModels)
         }
 

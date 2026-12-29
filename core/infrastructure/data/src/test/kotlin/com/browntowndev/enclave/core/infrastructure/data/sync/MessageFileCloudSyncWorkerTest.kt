@@ -138,7 +138,7 @@ class MessageFileCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
             // Assert
             assertEquals(ListenableWorker.Result.success(), result)
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals("messagefile.cloud.sync", outcome.operationName)
+            assertEquals("messagefile.cloud.sync", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
             assertTrue(loggingPort.exceptionalCalls.isEmpty())
             // It was marked uploaded with the recovered URL and the staging URL cleared
@@ -163,9 +163,9 @@ class MessageFileCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
             // Assert: terminal failure, no retry churn.
             assertEquals(ListenableWorker.Result.failure(), result)
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals("messagefile.cloud.sync", outcome.operationName)
-            assertEquals(FailureClassification.EXCEPTIONAL, outcome.failureClass)
-            assertEquals(OperationErrorType.AUTH_NOT_ENTITLED, outcome.errorType)
+            assertEquals("messagefile.cloud.sync", outcome.operationName.value)
+            assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
+            assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
             assertEquals(true, outcome.isTerminal)
             assertEquals(1, loggingPort.exceptionalCalls.size)
         }
@@ -185,8 +185,8 @@ class MessageFileCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
             // Assert: transient errors keep the retry behavior.
             assertEquals(ListenableWorker.Result.retry(), result)
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals("messagefile.cloud.sync", outcome.operationName)
-            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals("messagefile.cloud.sync", outcome.operationName.value)
+            assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
             assertEquals(false, outcome.isTerminal)
             assertTrue(loggingPort.exceptionalCalls.isEmpty())
         }

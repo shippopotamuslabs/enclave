@@ -16,8 +16,10 @@ import com.browntowndev.enclave.domain.model.chat.SteeringEnvelope
 import com.browntowndev.enclave.domain.model.inference.CloudSteerSubmit
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.model.telemetry.OperationName
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryEventId
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.ProducerScope
@@ -190,11 +192,10 @@ internal class LiteRtSteerSession(
     private suspend fun emitFullPrefill() {
         emitOperationOutcome?.invoke(
             OperationOutcome(
-                eventId = UUID.randomUUID().toString(),
+                eventId = TelemetryEventId(UUID.randomUUID().toString()),
                 timestampMs = System.currentTimeMillis(),
-                operationName = LITERT_STEER_PREFILL_OPERATION,
+                operationName = OperationName(LITERT_STEER_PREFILL_OPERATION),
                 outcome = OperationOutcomeKind.SUCCESS,
-                errorMessage = LITERT_STEER_FULL_PREFILL,
                 isTerminal = false,
             ),
         )

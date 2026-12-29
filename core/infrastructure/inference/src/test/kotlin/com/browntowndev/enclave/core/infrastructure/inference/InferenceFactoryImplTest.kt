@@ -713,10 +713,10 @@ class InferenceFactoryImplTest {
                 loggingPort.errorCalls.any { it.message.contains("Assignment mismatch: device API key cannot drive cloud chat") },
             )
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals("inference.assignment_resolve", outcome.operationName)
+            assertEquals("inference.assignment_resolve", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
-            assertEquals(FailureClassification.EXCEPTIONAL, outcome.failureClass)
-            assertEquals(OperationErrorType.BYOK_VAULT_PROVIDER_UNSUPPORTED, outcome.errorType)
+            assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
+            assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
         }
 
     @Test
@@ -737,8 +737,9 @@ class InferenceFactoryImplTest {
             assertTrue(thrown is InferenceModelNotConfiguredException, "expected InferenceModelNotConfiguredException but was $thrown")
             assertEquals("Assigned API model configuration for DEFAULT could not be found.", thrown?.message)
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals("inference.assignment_resolve", outcome.operationName)
-            assertEquals(OperationErrorType.RESOURCE_NOT_FOUND, outcome.errorType)
+            assertEquals("inference.assignment_resolve", outcome.operationName.value)
+            assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
+            assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
         }
 
     @Test
@@ -821,10 +822,10 @@ class InferenceFactoryImplTest {
                 "Expected explicit vault-required message for VISION, got: ${thrown?.message}",
             )
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals("inference.assignment_resolve", outcome.operationName)
+            assertEquals("inference.assignment_resolve", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
-            assertEquals(FailureClassification.EXCEPTIONAL, outcome.failureClass)
-            assertEquals(OperationErrorType.BYOK_VAULT_PROVIDER_UNSUPPORTED, outcome.errorType)
+            assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
+            assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
         }
 
     @Test

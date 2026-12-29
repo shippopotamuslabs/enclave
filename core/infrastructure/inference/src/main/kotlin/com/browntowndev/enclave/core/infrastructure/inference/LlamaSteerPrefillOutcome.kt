@@ -2,10 +2,11 @@ package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationName
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryEventId
 import java.util.UUID
 
 internal const val LLAMA_STEER_PREFILL_OPERATION: String = "llama.steer.prefill"
@@ -51,20 +52,15 @@ internal fun llamaSteerPrefillWhy(
     return decision.failureWhy ?: "kv continuation check failed"
 }
 
-internal suspend fun emitLlamaSteerPrefillFallback(
-    emit: EmitOperationOutcomeUseCase?,
-    why: String,
-) {
+internal suspend fun emitLlamaSteerPrefillFallback(emit: EmitOperationOutcomeUseCase?) {
     if (emit == null) return
     emit(
         OperationOutcome(
-            eventId = UUID.randomUUID().toString(),
+            eventId = TelemetryEventId(UUID.randomUUID().toString()),
             timestampMs = System.currentTimeMillis(),
-            operationName = LLAMA_STEER_PREFILL_OPERATION,
+            operationName = OperationName(LLAMA_STEER_PREFILL_OPERATION),
             outcome = OperationOutcomeKind.FAILURE,
-            failureClass = FailureClassification.EXPECTED,
             errorType = OperationErrorType.VALIDATION_FAILED,
-            errorMessage = why,
             isTerminal = false,
         ),
     )

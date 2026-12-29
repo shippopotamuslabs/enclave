@@ -119,18 +119,11 @@ class InFeatureOptionalPackCoordinatorTest {
 
             assertEquals(1, telemetryPort.emittedOperationOutcomes.size)
             val outcome = telemetryPort.emittedOperationOutcomes.single()
-            assertEquals("chat.optional_pack.repair_prompt", outcome.operationName)
+            assertEquals("chat.optional_pack.repair_prompt", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
-            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.SHA256_MISMATCH, outcome.errorType)
             assertEquals(4_242L, outcome.timestampMs)
-            assertEquals(
-                "pack_hash_download_failed pack=asset:gemma-4.litertlm " +
-                    "slots=DEFAULT,MAIN missing=gemma-4.litertlm " +
-                    "hash_failed=gemma-4.litertlm partial=mmproj-gemma-4.litertlm " +
-                    "| SHA-256 verification failed",
-                outcome.errorMessage,
-            )
             assertEquals(InFeaturePackOfferKindUi.REPAIR_PACK, coordinator.prompt.value?.kind)
         }
 
@@ -156,12 +149,8 @@ class InFeatureOptionalPackCoordinatorTest {
 
             assertEquals(1, telemetryPort.emittedOperationOutcomes.size)
             val outcome = telemetryPort.emittedOperationOutcomes.single()
-            assertEquals("studio.optional_pack.repair_prompt", outcome.operationName)
+            assertEquals("studio.optional_pack.repair_prompt", outcome.operationName.value)
             assertEquals(OperationErrorType.RESOURCE_NOT_FOUND, outcome.errorType)
-            assertEquals(
-                "pack_files_missing_or_invalid pack=sdxl slots=IMAGE_GENERATION missing=sdxl-diffusion.bin",
-                outcome.errorMessage,
-            )
         }
 
     @Test
@@ -237,10 +226,9 @@ class InFeatureOptionalPackCoordinatorTest {
             appScope.advanceUntilIdle()
 
             val outcome = telemetryPort.emittedOperationOutcomes.single()
-            assertEquals("chat.optional_pack.repair", outcome.operationName)
-            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals("chat.optional_pack.repair", outcome.operationName.value)
+            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.SHA256_MISMATCH, outcome.errorType)
-            assertEquals("pack_action_failed;pack=asset:gemma-4.litertlm;action=repair", outcome.errorMessage)
         }
 
     @Test
@@ -263,7 +251,6 @@ class InFeatureOptionalPackCoordinatorTest {
 
             val outcome = telemetryPort.emittedOperationOutcomes.single()
             assertEquals(OperationErrorType.HTTP_5XX, outcome.errorType)
-            assertEquals("pack_action_failed;pack=asset:gemma-4.litertlm;action=repair", outcome.errorMessage)
         }
 
     @Test
@@ -286,7 +273,6 @@ class InFeatureOptionalPackCoordinatorTest {
 
             val outcome = telemetryPort.emittedOperationOutcomes.single()
             assertEquals(OperationErrorType.SHA256_MISMATCH, outcome.errorType)
-            assertEquals("pack_action_failed;pack=asset:gemma-4.litertlm;action=repair", outcome.errorMessage)
         }
 
     @Test
@@ -309,7 +295,6 @@ class InFeatureOptionalPackCoordinatorTest {
 
             val outcome = telemetryPort.emittedOperationOutcomes.single()
             assertEquals(OperationErrorType.RESOURCE_NOT_FOUND, outcome.errorType)
-            assertEquals("pack_action_failed;pack=asset:gemma-4.litertlm;action=download", outcome.errorMessage)
         }
 
     @Test
@@ -332,10 +317,9 @@ class InFeatureOptionalPackCoordinatorTest {
             appScope.advanceUntilIdle()
 
             val outcome = telemetryPort.emittedOperationOutcomes.single()
-            assertEquals("chat.optional_pack.unassign", outcome.operationName)
-            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals("chat.optional_pack.unassign", outcome.operationName.value)
+            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.RESOURCE_NOT_FOUND, outcome.errorType)
-            assertEquals("pack_action_failed;pack=asset:gemma-4.litertlm;action=unassign", outcome.errorMessage)
         }
 
     @Test

@@ -11,6 +11,11 @@ import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationC
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProviderPort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryUploadSchedulerPort
+import com.browntowndev.enclave.application.telemetry.Telemetry
+import com.browntowndev.enclave.core.crashboundary.CrashBoundary
+import com.browntowndev.enclave.core.crashboundary.UnexpectedFailure
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryEvent
+import com.browntowndev.enclave.domain.model.telemetry.TraceSpan
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -152,5 +157,34 @@ class FakeTelemetryUploadSchedulerPort : TelemetryUploadSchedulerPort {
 
     override fun triggerImmediateUpload() {
         triggerImmediateUploadCallCount++
+    }
+}
+
+/** Recording [Telemetry] facade fake (ENC-1283). */
+class FakeTelemetry : Telemetry {
+    val emittedEvents = mutableListOf<TelemetryEvent>()
+    val tracedSpans = mutableListOf<TraceSpan>()
+    var emitFailure: Throwable? = null
+
+    override suspend fun emit(event: TelemetryEvent) {
+        emitFailure?.let { throw it }
+        emittedEvents += event
+    }
+
+    override suspend fun <T> trace(
+        span: TraceSpan,
+        block: suspend () -> T,
+    ): T {
+        tracedSpans += span
+        return block()
+    }
+}
+
+/** Recording [CrashBoundary] fake (ENC-1283). */
+class FakeCrashBoundary : CrashBoundary {
+    val recordedFailures = mutableListOf<UnexpectedFailure>()
+
+    override fun recordUnexpected(failure: UnexpectedFailure) {
+        recordedFailures += failure
     }
 }

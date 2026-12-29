@@ -139,10 +139,9 @@ class FirestoreListenerCoordinatorDrainTest {
             fixture.deliver(listOf(coordinatorSyncEvent(1L).copy(collectionPath = "messages")))
 
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals(OPERATION_SYNC_LISTENER, outcome.operationName)
-            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(OPERATION_SYNC_LISTENER, outcome.operationName.value)
+            assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.UNKNOWN, outcome.errorType)
-            assertEquals("sync_events_apply_failed;collection=messages", outcome.errorMessage)
         }
 
     @Test
@@ -155,10 +154,9 @@ class FirestoreListenerCoordinatorDrainTest {
             fixture.deliver(listOf(coordinatorSyncEvent(1L).copy(collectionPath = "bogus_collection")))
 
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals(OPERATION_SYNC_LISTENER, outcome.operationName)
-            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(OPERATION_SYNC_LISTENER, outcome.operationName.value)
+            assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.UNKNOWN, outcome.errorType)
-            assertEquals("sync_events_apply_failed;collection=unknown", outcome.errorMessage)
         }
 
     @Test

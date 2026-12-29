@@ -686,10 +686,9 @@ class FirestoreBackedSyncEventQueryGatewayListenerTest {
         )
 
         val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-        assertEquals(OPERATION_SYNC_LISTENER, outcome.operationName)
-        assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+        assertEquals(OPERATION_SYNC_LISTENER, outcome.operationName.value)
+        assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
         assertEquals(OperationErrorType.AUTH_NOT_ENTITLED, outcome.errorType)
-        assertEquals("sync_events_listener_error;collection=sync_events", outcome.errorMessage)
     }
 
     @Test

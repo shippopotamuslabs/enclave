@@ -381,23 +381,7 @@ internal class LlamaSteerResumeRunner(
                 systemPrompt = systemPrompt,
             )
         if (!followUp.continuation) {
-            val stored = kvHolder.snapshot()
-            emitLlamaSteerPrefillFallback(
-                emitOperationOutcome,
-                llamaSteerPrefillWhy(
-                    facts =
-                        LlamaSteerPrefillFacts(
-                            stoppedWithoutPrefix = missedPrefix,
-                            continuationValid = stored.continuationValid,
-                            revision = plan.revision,
-                            storedRevision = stored.revision,
-                            systemPrompt = systemPrompt,
-                            storedSystemPrompt = stored.systemPrompt,
-                        ),
-                    sessionMessages = followUpMessages,
-                    storedTranscript = stored.rawTranscript,
-                ),
-            )
+            emitLlamaSteerPrefillFallback(emitOperationOutcome)
         }
         host.recordHistory(followUp.domainHistory)
         return followUp

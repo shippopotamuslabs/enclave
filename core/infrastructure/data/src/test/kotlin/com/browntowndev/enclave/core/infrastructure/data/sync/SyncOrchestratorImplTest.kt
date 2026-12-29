@@ -85,11 +85,10 @@ class SyncOrchestratorImplTest {
             assertEquals(1, loggingPort.warningCalls.size)
             assertTrue(loggingPort.warningCalls.single().second.contains("signed-out or blank user ID"))
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals(OPERATION_SYNC_ENQUEUE, outcome.operationName)
+            assertEquals(OPERATION_SYNC_ENQUEUE, outcome.operationName.value)
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
-            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.AUTH_UNAUTHENTICATED, outcome.errorType)
-            assertEquals("no_signed_in_user", outcome.errorMessage)
         }
 
     @Test
@@ -115,9 +114,8 @@ class SyncOrchestratorImplTest {
 
             assertTrue(result.isFailure)
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals(OPERATION_SYNC_ENQUEUE, outcome.operationName)
+            assertEquals(OPERATION_SYNC_ENQUEUE, outcome.operationName.value)
             assertEquals(OperationErrorType.AUTH_UNAUTHENTICATED, outcome.errorType)
-            assertEquals("no_signed_in_user", outcome.errorMessage)
         }
 
     @Test
@@ -131,10 +129,9 @@ class SyncOrchestratorImplTest {
             assertEquals("boom", result.exceptionOrNull()?.message)
             val outcomes = telemetryEventPort.emittedOperationOutcomes
             assertEquals(1, outcomes.size)
-            assertEquals(SyncOrchestratorImpl.OPERATION_INITIAL_RESULT, outcomes.single().operationName)
+            assertEquals(SyncOrchestratorImpl.OPERATION_INITIAL_RESULT, outcomes.single().operationName.value)
             assertEquals(OperationErrorType.UNKNOWN, outcomes.single().errorType)
-            assertEquals("initial_sync_work_failed", outcomes.single().errorMessage)
-            assertEquals(FailureClassification.EXPECTED, outcomes.single().failureClass)
+            assertEquals(FailureClassification.EXCEPTIONAL, outcomes.single().effectiveFailureClass)
         }
 
     @Test

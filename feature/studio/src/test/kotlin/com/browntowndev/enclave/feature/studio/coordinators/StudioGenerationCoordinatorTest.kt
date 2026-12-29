@@ -370,11 +370,10 @@ class StudioGenerationCoordinatorTest {
             advanceUntilIdle()
 
             val outcome = telemetryPort.emittedOperationOutcomes.single()
-            assertEquals("studio.generation.runtime", outcome.operationName)
+            assertEquals("studio.generation.runtime", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
-            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.HTTP_5XX, outcome.errorType)
-            assertEquals("studio_generation_failed", outcome.errorMessage)
             assertTrue(errorHandler.handledRequests.isEmpty())
             assertEquals("timeout", coordinator.error.value)
 
@@ -402,11 +401,10 @@ class StudioGenerationCoordinatorTest {
             advanceUntilIdle()
 
             val outcome = telemetryPort.emittedOperationOutcomes.single()
-            assertEquals("studio.generation.runtime", outcome.operationName)
+            assertEquals("studio.generation.runtime", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
-            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.VALIDATION_FAILED, outcome.errorType)
-            assertEquals("studio_generation_moderation_blocked", outcome.errorMessage)
             assertTrue(errorHandler.handledRequests.isEmpty())
             assertNull(coordinator.error.value)
 
@@ -431,8 +429,8 @@ class StudioGenerationCoordinatorTest {
 
             assertEquals(1, telemetryPort.emittedOperationOutcomes.size)
             assertEquals(
-                listOf("studio_generation_failed"),
-                telemetryPort.emittedOperationOutcomes.map { it.errorMessage },
+                listOf(OperationErrorType.HTTP_5XX),
+                telemetryPort.emittedOperationOutcomes.map { it.errorType },
             )
             assertTrue(errorHandler.handledRequests.isEmpty())
 
@@ -471,8 +469,8 @@ class StudioGenerationCoordinatorTest {
 
             assertEquals(2, telemetryPort.emittedOperationOutcomes.size)
             assertEquals(
-                listOf("studio_generation_failed", "studio_generation_failed"),
-                telemetryPort.emittedOperationOutcomes.map { it.errorMessage },
+                listOf(OperationErrorType.HTTP_5XX, OperationErrorType.HTTP_5XX),
+                telemetryPort.emittedOperationOutcomes.map { it.errorType },
             )
             assertTrue(errorHandler.handledRequests.isEmpty())
 
@@ -502,11 +500,10 @@ class StudioGenerationCoordinatorTest {
             )
             assertTrue(dispatcher.startedCalls.isEmpty())
             val outcome = telemetryPort.emittedOperationOutcomes.single()
-            assertEquals("studio.generation.detail_video", outcome.operationName)
+            assertEquals("studio.generation.detail_video", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
-            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.RESOURCE_NOT_FOUND, outcome.errorType)
-            assertEquals("studio_detail_video_missing_i2v_model", outcome.errorMessage)
             assertTrue(errorHandler.handledRequests.isEmpty())
         }
 

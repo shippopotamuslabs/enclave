@@ -273,10 +273,9 @@ class SearchToolExecutorImplTest {
             val outcome = telemetryPort.emittedToolOutcomes.single()
             assertEquals(false, outcome.success)
             assertEquals(TelemetrySeverity.WARNING, outcome.severity)
-            assertEquals("Connection timed out", outcome.errorMessage)
             assertEquals(OperationErrorType.NETWORK_OFFLINE, outcome.errorType)
-            assertEquals("OPENAI", outcome.provider)
-            assertEquals(ModelType.DEFAULT.name, outcome.modelId)
+            assertEquals("OPENAI", outcome.provider?.value)
+            assertEquals(ModelType.DEFAULT.name, outcome.modelId?.value)
         }
 
     @Test
@@ -319,7 +318,7 @@ class SearchToolExecutorImplTest {
             val outcome = telemetryPort.emittedToolOutcomes.single()
             assertEquals(false, outcome.success)
             assertEquals(OperationErrorType.RATE_LIMITED, outcome.errorType)
-            assertEquals("OPENAI", outcome.provider)
+            assertEquals("OPENAI", outcome.provider?.value)
         }
 
     // ENC-1186: the success emit stays unchanged (no error type, no context).

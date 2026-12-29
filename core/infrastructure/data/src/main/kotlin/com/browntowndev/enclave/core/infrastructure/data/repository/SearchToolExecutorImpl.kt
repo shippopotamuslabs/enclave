@@ -107,13 +107,12 @@ open class SearchToolExecutorImpl
                 loggingPort = loggingPort,
                 proxyLogPrefix = "Provided search",
                 networkLogPrefix = "Search",
-                onFailure = { errorMessage, errorType ->
+                onFailure = { _, errorType ->
                     telemetryEventPort?.emitToolExecutionOutcome(
                         startedAtMs = startedAtMs,
                         toolName = request.toolName,
                         success = false,
                         severity = TelemetrySeverity.WARNING,
-                        errorMessage = errorMessage,
                         provider = request.provider,
                         modelId = request.modelId ?: request.modelType.name,
                         errorType = errorType,

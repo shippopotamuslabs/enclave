@@ -65,7 +65,7 @@ class ViewModelErrorHandlerImpl
                     }
                 }
             }
-            emitOutcome(request, devMessage, correlationId)
+            emitOutcome(request, correlationId)
 
             // 2. Debounce and emit user-facing message. Recording above is
             // never debounced; only the UI event is. Exceptional failures
@@ -95,7 +95,6 @@ class ViewModelErrorHandlerImpl
 
         private fun emitOutcome(
             request: ViewModelErrorRequest,
-            devMessage: String?,
             correlationId: String,
         ) {
             val handledAtMs = clock.currentTimeMillis()
@@ -105,9 +104,7 @@ class ViewModelErrorHandlerImpl
                         tag = TAG,
                         warningPrefix = "Failed to emit operation outcome telemetry",
                         operationName = request.operationName,
-                        failureClass = request.classification,
                         errorType = request.errorType ?: OperationErrorType.UNKNOWN,
-                        errorMessage = devMessage,
                         correlationId = correlationId,
                         timestampMs = handledAtMs,
                     )

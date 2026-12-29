@@ -103,7 +103,7 @@ class CacIdleSessionWorkerTest {
 
             assertEquals(ListenableWorker.Result.success(), result)
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals("cac.session.idle.check", outcome.operationName)
+            assertEquals("cac.session.idle.check", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
             assertTrue(loggingPort.exceptionalCalls.isEmpty())
             assertTrue(lifecyclePort.calls.contains("stop:chat-1"))
@@ -121,7 +121,7 @@ class CacIdleSessionWorkerTest {
             // Unreachable evaluations are no-ops inside the use case, so the
             // worker-boundary outcome stays SUCCESS ("checked").
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals("cac.session.idle.check", outcome.operationName)
+            assertEquals("cac.session.idle.check", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
             assertTrue(loggingPort.exceptionalCalls.isEmpty())
             assertTrue(lifecyclePort.calls.none { it.startsWith("stop:") })
@@ -137,8 +137,8 @@ class CacIdleSessionWorkerTest {
 
             assertEquals(ListenableWorker.Result.retry(), result)
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals("cac.session.idle.check", outcome.operationName)
-            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals("cac.session.idle.check", outcome.operationName.value)
+            assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
             assertEquals(false, outcome.isTerminal)
             assertTrue(loggingPort.exceptionalCalls.isEmpty())
         }

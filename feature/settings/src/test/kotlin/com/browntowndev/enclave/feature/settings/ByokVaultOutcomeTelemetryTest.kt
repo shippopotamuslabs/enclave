@@ -130,11 +130,10 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
             assertEquals(listOf("api-local-3"), keyProvider.deleteApiKeyCalls)
             assertNull(keyProvider.getApiKey("api-local-3"))
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals("settings.provider.vault_save", outcome.operationName)
+            assertEquals("settings.provider.vault_save", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
             assertNull(outcome.errorType)
-            assertNull(outcome.failureClass)
-            assertEquals("migration=legacy_device_credential", outcome.errorMessage)
+            assertNull(outcome.effectiveFailureClass)
         }
 
     @Test
@@ -902,9 +901,6 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
                 "settings.provider.vault_save",
                 OperationErrorType.UNKNOWN,
                 "reason=vault_save_failed;provider=openai;error=unknown",
-            )
-            assertTrue(
-                telemetryEventPort.emittedOperationOutcomes.none { it.errorMessage.orEmpty().contains("vault_enroll_failed") },
             )
         }
 }
