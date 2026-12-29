@@ -9,13 +9,13 @@ import * as path from 'path';
 // the Kotlin sync surface and the Functions sync lists is asserted by
 // syncCollectionCoverage.test.ts, which fails loudly naming any drifted
 // collection until it is exercised by the sweep. Sources that must agree:
-//   1. firestore.rules isAllowlistedEntityCollection (23 names) — derived.
-//   2. Kotlin FirestoreSyncDependencyGraph GRAPH keys (23 names).
-//   3. Kotlin FirestoreSyncCollectionOrder.reconciliationOrder (22 names;
+//   1. firestore.rules isAllowlistedEntityCollection (24 names) — derived.
+//   2. Kotlin FirestoreSyncDependencyGraph GRAPH keys (24 names).
+//   3. Kotlin FirestoreSyncCollectionOrder.reconciliationOrder (23 names;
 //      search_tool_settings is synced via SearchToolSettingsSyncHandler and
 //      the dependency graph but is not in the reconciliation/backfill order).
-//   4. syncEventFeed.ts BACKFILL_COLLECTION_ORDER (22) and
-//      SYNC_FEED_ALLOWLIST (22), same search_tool_settings exception.
+//   4. syncEventFeed.ts BACKFILL_COLLECTION_ORDER (23) and
+//      SYNC_FEED_ALLOWLIST (23), same search_tool_settings exception.
 export const REPO_ROOT = path.resolve(__dirname, '..', '..');
 
 export function parseRulesAllowlist(rulesSource: string): string[] {
