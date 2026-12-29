@@ -17,7 +17,6 @@ import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeExtractedUrlTracker
 import com.browntowndev.enclave.core.testing.FakeInferenceFactory
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakePipelineStatePort
 import com.browntowndev.enclave.core.testing.FakePipelineStateSerializer
@@ -71,7 +70,6 @@ import org.robolectric.junit.jupiter.RobolectricExtension
 class InferenceServiceTest {
     private lateinit var service: InferenceService
 
-    private val logger = FakeLoggingPort()
     private val inferenceFactory = FakeInferenceFactory()
     private val activeModelProvider = FakeActiveModelProvider()
     private val inferenceEventBus = InferenceEventBus()
@@ -120,7 +118,6 @@ class InferenceServiceTest {
         // Replace serviceScope with test dispatcher so pipeline runs synchronously under test control
         service.serviceScope = CoroutineScope(testDispatcher + SupervisorJob())
 
-        service.logger = logger
         service.executeCouncilPipelineUseCase =
             ExecuteCouncilPipelineUseCase(
                 inferenceFactory,

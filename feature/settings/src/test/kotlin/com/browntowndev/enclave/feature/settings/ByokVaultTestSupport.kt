@@ -72,7 +72,6 @@ internal interface ByokVaultTestSupport {
                     ?: SettingsDeletionHelper(deletionUseCases, ReassignmentOptionUiMapper(), FakeViewModelErrorHandler()),
             apiModelAssetUiMapper = ApiModelAssetUiMapper(),
             errorHandler = FakeViewModelErrorHandler(),
-            loggingPort = FakeLoggingPort(),
             operationOutcomeEmitter = OperationOutcomeEmitter(telemetry = telemetry, clock = SystemClock(), loggingPort = FakeLoggingPort()),
             clock = SystemClock(),
             enrollByokVaultCredentialUseCase = EnrollByokVaultCredentialUseCaseImpl(vaultPort, repository, keyProvider),
@@ -87,7 +86,6 @@ internal interface ByokVaultTestSupport {
         ByokVaultProvidersCoordinator(
             apiProviderUseCases = apiProviderUseCases,
             apiModelAssetUiMapper = ApiModelAssetUiMapper(),
-            loggingPort = FakeLoggingPort(),
             enrollByokVaultCredentialUseCase = FakeEnrollByokVaultCredentialUseCase(),
             deleteByokVaultCredentialUseCase = deleteUseCase,
             outcomeEmitter =

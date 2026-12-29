@@ -16,7 +16,7 @@ import com.browntowndev.enclave.application.usecase.chat.TurnSessionRegistry
 import com.browntowndev.enclave.application.usecase.inference.CouncilPipelineStepSupport
 import com.browntowndev.enclave.application.usecase.inference.InferenceEventBus
 import com.browntowndev.enclave.application.usecase.inference.RestorePipelineStateUseCase
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -70,9 +70,6 @@ class InferenceService : Service() {
 
     private val notificationManager: android.app.NotificationManager
         get() = getSystemService(android.app.NotificationManager::class.java)
-
-    @Inject
-    lateinit var logger: LoggingPort
 
     @Inject
     lateinit var executeCouncilPipelineUseCase: ExecuteCouncilPipelineUseCase
@@ -133,7 +130,7 @@ class InferenceService : Service() {
         val stateJson = intent.getStringExtra(EXTRA_STATE_JSON)
 
         if (chatId == null || userMessage == null) {
-            logger.warning(TAG, "Missing required extras: chatId or userMessage")
+            DebugLog.w(TAG, "Missing required extras: chatId or userMessage")
             stopSelf(serviceStartId)
             return
         }
@@ -143,11 +140,11 @@ class InferenceService : Service() {
                 stateJson?.let { restorePipelineStateUseCase(it) }
                     ?: PipelineState.createInitial(chatId, userMessage, nowMs = System.currentTimeMillis())
             } catch (e: Exception) {
-                logger.error(TAG, "Failed to parse state: ${e.message}")
+                DebugLog.e(TAG, "Failed to parse state: ${e.message}")
                 PipelineState.createInitial(chatId, userMessage, nowMs = System.currentTimeMillis())
             }
 
-        val seatOverrides = decodeSeatOverrides(intent, logger)
+        val seatOverrides = decodeSeatOverrides(intent)
         launchPipelineJob(
             chatId = chatId,
             serviceStartId = serviceStartId,
@@ -160,7 +157,7 @@ class InferenceService : Service() {
     }
 
     private fun handleStopCommand(serviceStartId: Int) {
-        logger.info(TAG, "Stop command received")
+        DebugLog.i(TAG, "Stop command received")
         currentJob?.cancel()
         if (currentJob?.isActive != true) {
             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -176,7 +173,7 @@ class InferenceService : Service() {
         val stateJson = intent.getStringExtra(EXTRA_STATE_JSON)
 
         if (chatId == null || stateJson == null) {
-            logger.warning(TAG, "Missing required extras: chatId or stateJson for resume")
+            DebugLog.w(TAG, "Missing required extras: chatId or stateJson for resume")
             stopSelf(serviceStartId)
             return
         }
@@ -185,7 +182,7 @@ class InferenceService : Service() {
             try {
                 restorePipelineStateUseCase(stateJson)
             } catch (e: Exception) {
-                logger.error(TAG, "Failed to parse saved state: ${e.message}")
+                DebugLog.e(TAG, "Failed to parse saved state: ${e.message}")
                 stopSelf(serviceStartId)
                 return
             }
@@ -268,14 +265,14 @@ class InferenceService : Service() {
     private fun handlePipelineCancellation(chatId: String) {
         // The execute settle already persisted the Cancelled terminal;
         // nothing remains to flush for this chat.
-        logger.info(TAG, "Pipeline cancelled for chat: $chatId")
+        DebugLog.i(TAG, "Pipeline cancelled for chat: $chatId")
     }
 
     private suspend fun handlePipelineFailure(
         chatId: String,
         e: Exception,
     ) {
-        logger.error(TAG, "Pipeline error for chat $chatId: ${e.message}", e)
+        DebugLog.e(TAG, "Pipeline error for chat $chatId: ${e.message}", e)
         // The execute settle already persisted the Failed terminal for
         // every active message; the bus copy only feeds pipeline UI.
         val failedState =
@@ -339,7 +336,7 @@ class InferenceService : Service() {
         try {
             powerManager.getThermalHeadroom(THERMAL_HEADROOM_FORECAST_SECONDS)
         } catch (e: Exception) {
-            logger.error(TAG, "getThermalHeadroom failed; assuming safe headroom", e)
+            DebugLog.e(TAG, "getThermalHeadroom failed; assuming safe headroom", e)
             THERMAL_HEADROOM_SAFE_DEFAULT
         }
 

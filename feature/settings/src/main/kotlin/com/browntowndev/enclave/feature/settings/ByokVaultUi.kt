@@ -2,7 +2,7 @@ package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.application.usecase.byok.DeleteByokVaultCredentialUseCase
 import com.browntowndev.enclave.application.usecase.byok.EnrollVaultCredentialByServerIdUseCase
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
 import com.browntowndev.enclave.domain.model.config.supportsByokVaultProxyChat
@@ -208,14 +208,12 @@ internal fun byokVaultErrorMessage(
  */
 internal suspend fun deleteVaultCredentialBestEffort(
     deleteByokVaultCredentialUseCase: DeleteByokVaultCredentialUseCase,
-    loggingPort: LoggingPort,
     tag: String,
     vaultCredentialId: String?,
     isStillReferenced: suspend (String) -> Boolean,
 ): Boolean =
     deleteVaultCredentialBestEffortCapturing(
         deleteByokVaultCredentialUseCase = deleteByokVaultCredentialUseCase,
-        loggingPort = loggingPort,
         tag = tag,
         vaultCredentialId = vaultCredentialId,
         isStillReferenced = isStillReferenced,
@@ -229,7 +227,6 @@ internal suspend fun deleteVaultCredentialBestEffort(
  */
 internal suspend fun deleteVaultCredentialBestEffortCapturing(
     deleteByokVaultCredentialUseCase: DeleteByokVaultCredentialUseCase,
-    loggingPort: LoggingPort,
     tag: String,
     vaultCredentialId: String?,
     isStillReferenced: suspend (String) -> Boolean,
@@ -244,7 +241,7 @@ internal suspend fun deleteVaultCredentialBestEffortCapturing(
     } catch (e: Exception) {
         // The local marker/row is already replaced or gone; an orphaned
         // server credential is harmless and a later cleanup can remove it.
-        loggingPort.error(tag, "Failed to best-effort delete replaced vault credential", e)
+        DebugLog.e(tag, "Failed to best-effort delete replaced vault credential", e)
         e
     }
 }
@@ -252,7 +249,6 @@ internal suspend fun deleteVaultCredentialBestEffortCapturing(
 internal data class EnrollByServerIdAndStoreMarkerArgs(
     val enrollVaultCredentialByServerIdUseCase: EnrollVaultCredentialByServerIdUseCase,
     val deleteByokVaultCredentialUseCase: DeleteByokVaultCredentialUseCase,
-    val loggingPort: LoggingPort,
     val tag: String,
     val serverProviderId: String,
     val label: String,
@@ -283,7 +279,6 @@ internal suspend fun enrollByServerIdAndStoreMarker(enrollByServerIdAndStoreMark
     ) {
         deleteVaultCredentialBestEffort(
             deleteByokVaultCredentialUseCase = enrollByServerIdAndStoreMarkerArgs.deleteByokVaultCredentialUseCase,
-            loggingPort = enrollByServerIdAndStoreMarkerArgs.loggingPort,
             tag = enrollByServerIdAndStoreMarkerArgs.tag,
             vaultCredentialId = enrollByServerIdAndStoreMarkerArgs.previousVaultCredentialId,
             isStillReferenced = enrollByServerIdAndStoreMarkerArgs.isStillReferenced,

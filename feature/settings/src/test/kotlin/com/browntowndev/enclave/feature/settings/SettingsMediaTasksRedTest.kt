@@ -532,9 +532,6 @@ class SettingsMediaTasksRedTest {
                     com.browntowndev.enclave.core.testing
                         .FakeByokVaultPort(),
                 ),
-            loggingPort =
-                com.browntowndev.enclave.core.testing
-                    .FakeLoggingPort(),
         )
     }
 

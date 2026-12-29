@@ -36,9 +36,6 @@ class SettingsSearchDelegateTest {
                 com.browntowndev.enclave.application.usecase.byok.DeleteByokVaultCredentialUseCaseImpl(
                     vaultPort,
                 ),
-            loggingPort =
-                com.browntowndev.enclave.core.testing
-                    .FakeLoggingPort(),
         )
 
     @BeforeEach

@@ -5,7 +5,6 @@ import com.browntowndev.enclave.application.usecase.download.ObserveDownloadWork
 import com.browntowndev.enclave.application.usecase.download.ObserveOptionalPackDecisionsUseCase
 import com.browntowndev.enclave.application.usecase.download.ParseDownloadProgressUseCase
 import com.browntowndev.enclave.application.usecase.download.SetOptionalPackDecisionUseCase
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort
 import com.browntowndev.enclave.core.testing.download.FakeDownloadWorkObserverPort
 import com.browntowndev.enclave.core.testing.download.FakeModelDownloadOrchestrator
@@ -78,7 +77,6 @@ class DownloadViewModelTestFixture {
                     observeOptionalPackDecisions = ObserveOptionalPackDecisionsUseCase(decisionPort),
                     setOptionalPackDecision = SetOptionalPackDecisionUseCase(decisionPort),
                     errorHandler = errorHandler,
-                    loggingPort = FakeLoggingPort(),
                 ),
             modelsResult = modelsResult,
             initialErrorMessage = initialErrorMessage,

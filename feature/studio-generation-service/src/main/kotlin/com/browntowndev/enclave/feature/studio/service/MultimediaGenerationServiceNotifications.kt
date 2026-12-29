@@ -3,7 +3,7 @@ package com.browntowndev.enclave.feature.studio.service
 import android.app.PendingIntent
 import android.content.Context
 import android.app.Service
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import android.content.Intent
 import android.net.Uri
 import com.browntowndev.enclave.domain.model.config.MediaCapability
@@ -24,13 +24,12 @@ internal fun readMediaSettings(
 
 internal fun readGenerationIdOrStop(
     service: Service,
-    logger: LoggingPort,
     intent: Intent,
     startId: Int,
 ): String? {
     val generationId = intent.getStringExtra(MultimediaGenerationService.EXTRA_GENERATION_ID)
     if (generationId == null) {
-        logger.error(MultimediaGenerationService.TAG, "No generation id provided, stopping")
+        DebugLog.e(MultimediaGenerationService.TAG, "No generation id provided, stopping")
         service.stopForeground(Service.STOP_FOREGROUND_REMOVE)
         service.stopSelf(startId)
     }

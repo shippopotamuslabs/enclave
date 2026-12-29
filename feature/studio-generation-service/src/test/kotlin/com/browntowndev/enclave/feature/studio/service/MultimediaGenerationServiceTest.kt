@@ -8,7 +8,6 @@ import com.browntowndev.enclave.application.usecase.studio.ClearOwnedStudioGener
 import com.browntowndev.enclave.application.usecase.studio.ReportStudioGenerationErrorUseCase
 import com.browntowndev.enclave.application.usecase.studio.ReportStudioGenerationProgressUseCase
 import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCancelPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.core.ui.R
 import com.browntowndev.enclave.domain.model.config.MediaCapability
@@ -36,8 +35,6 @@ class MultimediaGenerationServiceTest {
     private val generateMediaUseCase = FakeGenerateMediaUseCase()
     private val studioRepository = FakeStudioPort()
     private val localImageGenerationCancelPort = FakeLocalImageGenerationCancelPort()
-    private val logger = FakeLoggingPort()
-
     private lateinit var service: MultimediaGenerationService
 
     @BeforeEach
@@ -50,7 +47,6 @@ class MultimediaGenerationServiceTest {
         inject("reportStudioGenerationErrorUseCase", ReportStudioGenerationErrorUseCase(studioRepository))
         inject("clearOwnedStudioGenerationUseCase", ClearOwnedStudioGenerationUseCase(studioRepository))
         inject("cancelLocalImageGenerationUseCase", CancelLocalImageGenerationUseCase(localImageGenerationCancelPort))
-        inject("logger", logger)
     }
 
     @Test

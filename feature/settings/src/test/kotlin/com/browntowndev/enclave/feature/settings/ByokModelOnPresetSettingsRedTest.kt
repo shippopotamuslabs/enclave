@@ -50,9 +50,6 @@ class ByokModelOnPresetSettingsRedTest {
                 deletionHelper = deletionHelper,
                 apiModelAssetUiMapper = ApiModelAssetUiMapper(),
                 errorHandler = errorHandler,
-                loggingPort =
-                    com.browntowndev.enclave.core.testing
-                        .FakeLoggingPort(),
                 operationOutcomeEmitter = OperationOutcomeEmitter(telemetry = FakeTelemetry(), clock = SystemClock(), loggingPort = FakeLoggingPort()),
                 clock =
                     com.browntowndev.enclave.domain.util

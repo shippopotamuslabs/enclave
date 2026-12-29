@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.download
 
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import kotlinx.coroutines.launch
 
 /**
@@ -20,17 +21,17 @@ fun DownloadViewModel.dismissSkipOptionalPackSheet() = coordinator.dismissSkipSh
 fun DownloadViewModel.confirmSkipOptionalPack() = coordinator.confirmSkip()
 
 fun DownloadViewModel.pauseDownloads() {
-    loggingPort.info(DownloadViewModel.TAG, "User action: pause downloads")
+    DebugLog.i(DownloadViewModel.TAG, "User action: pause downloads")
     downloadsStarted = false
     modelDownloadOrchestrator.pauseDownloads()
 }
 
 fun DownloadViewModel.resumeDownloads() {
-    loggingPort.info(DownloadViewModel.TAG, "User action: resume downloads")
+    DebugLog.i(DownloadViewModel.TAG, "User action: resume downloads")
     vmScope.launch { modelDownloadOrchestrator.resumeDownloads() }
 }
 
 fun DownloadViewModel.cancelDownloads() {
-    loggingPort.info(DownloadViewModel.TAG, "User action: cancel downloads")
+    DebugLog.i(DownloadViewModel.TAG, "User action: cancel downloads")
     vmScope.launch { modelDownloadOrchestrator.cancelDownloads() }
 }

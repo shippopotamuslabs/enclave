@@ -55,9 +55,6 @@ class ByokProvidersCoordinatorTest {
     private val deletionHelper =
         SettingsDeletionHelper(deletionUseCases, ReassignmentOptionUiMapper(), FakeViewModelErrorHandler())
     private val errorHandler = FakeViewModelErrorHandler()
-    private val loggingPort =
-        com.browntowndev.enclave.core.testing
-            .FakeLoggingPort()
     private val telemetry =
         com.browntowndev.enclave.core.testing
             .FakeTelemetry()
@@ -72,7 +69,6 @@ class ByokProvidersCoordinatorTest {
                 deletionHelper = deletionHelper,
                 apiModelAssetUiMapper = ApiModelAssetUiMapper(),
                 errorHandler = errorHandler,
-                loggingPort = loggingPort,
                 operationOutcomeEmitter = OperationOutcomeEmitter(telemetry = telemetry, clock = SystemClock(), loggingPort = FakeLoggingPort()),
                 clock =
                     com.browntowndev.enclave.domain.util
@@ -541,7 +537,6 @@ class ByokProvidersCoordinatorTest {
                             operationOutcomeEmitter = OperationOutcomeEmitter(telemetry = telemetry, clock = SystemClock(), loggingPort = FakeLoggingPort()),
                             applicationScope = appScope,
                         ),
-                    loggingPort = loggingPort,
                     operationOutcomeEmitter =
                         OperationOutcomeEmitter(telemetry = telemetry, clock = SystemClock(), loggingPort = FakeLoggingPort()),
                     clock = SystemClock(),
@@ -586,7 +581,6 @@ class ByokProvidersCoordinatorTest {
                             operationOutcomeEmitter = OperationOutcomeEmitter(telemetry = telemetry, clock = SystemClock(), loggingPort = FakeLoggingPort()),
                             applicationScope = appScope,
                         ),
-                    loggingPort = loggingPort,
                     operationOutcomeEmitter =
                         OperationOutcomeEmitter(telemetry = telemetry, clock = SystemClock(), loggingPort = FakeLoggingPort()),
                     clock = SystemClock(),
@@ -630,7 +624,6 @@ class ByokProvidersCoordinatorTest {
                         operationOutcomeEmitter = OperationOutcomeEmitter(telemetry = telemetry, clock = SystemClock(), loggingPort = FakeLoggingPort()),
                         applicationScope = appScope,
                     ),
-                loggingPort = loggingPort,
                 operationOutcomeEmitter =
                     OperationOutcomeEmitter(telemetry = telemetry, clock = SystemClock(), loggingPort = FakeLoggingPort()),
                 clock = SystemClock(),

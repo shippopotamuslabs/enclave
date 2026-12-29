@@ -4,7 +4,6 @@ import com.browntowndev.enclave.application.usecase.byok.DeleteByokVaultCredenti
 import com.browntowndev.enclave.application.usecase.byok.EnrollVaultCredentialByServerIdUseCase
 import com.browntowndev.enclave.application.usecase.settings.SettingsPreferencesUseCases
 import com.browntowndev.enclave.application.usecase.sync.CloudSyncControlUseCase
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.config.ByokSearchVaultProvider
 import kotlinx.coroutines.CoroutineScope
@@ -22,7 +21,6 @@ internal class SettingsSearchDelegate
         internal val errorHandler: ViewModelErrorHandler,
         private val enrollVaultCredentialByServerIdUseCase: EnrollVaultCredentialByServerIdUseCase,
         private val deleteByokVaultCredentialUseCase: DeleteByokVaultCredentialUseCase,
-        private val loggingPort: LoggingPort,
     ) {
         // ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
         @Suppress("LongParameterList")
@@ -85,7 +83,6 @@ internal class SettingsSearchDelegate
                         EnrollByServerIdAndStoreMarkerArgs(
                             enrollVaultCredentialByServerIdUseCase = enrollVaultCredentialByServerIdUseCase,
                             deleteByokVaultCredentialUseCase = deleteByokVaultCredentialUseCase,
-                            loggingPort = loggingPort,
                             tag = TAG,
                             serverProviderId = ByokSearchVaultProvider.TAVILY.serverId,
                             label = "Tavily search",
@@ -102,7 +99,6 @@ internal class SettingsSearchDelegate
                         EnrollByServerIdAndStoreMarkerArgs(
                             enrollVaultCredentialByServerIdUseCase = enrollVaultCredentialByServerIdUseCase,
                             deleteByokVaultCredentialUseCase = deleteByokVaultCredentialUseCase,
-                            loggingPort = loggingPort,
                             tag = TAG,
                             serverProviderId = ByokSearchVaultProvider.EXA.serverId,
                             label = "Exa search",
@@ -177,7 +173,6 @@ internal class SettingsSearchDelegate
                             EnrollByServerIdAndStoreMarkerArgs(
                                 enrollVaultCredentialByServerIdUseCase = enrollVaultCredentialByServerIdUseCase,
                                 deleteByokVaultCredentialUseCase = deleteByokVaultCredentialUseCase,
-                                loggingPort = loggingPort,
                                 tag = TAG,
                                 serverProviderId = ByokSearchVaultProvider.X.serverId,
                                 label = "X search",
@@ -209,7 +204,6 @@ internal class SettingsSearchDelegate
         internal suspend fun deleteSearchVaultCredentialBestEffort(vaultCredentialId: String?) {
             deleteVaultCredentialBestEffort(
                 deleteByokVaultCredentialUseCase = deleteByokVaultCredentialUseCase,
-                loggingPort = loggingPort,
                 tag = TAG,
                 vaultCredentialId = vaultCredentialId,
                 isStillReferenced = ::searchVaultCredentialStillReferenced,

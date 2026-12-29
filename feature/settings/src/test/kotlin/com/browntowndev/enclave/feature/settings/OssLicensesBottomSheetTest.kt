@@ -604,8 +604,6 @@ private fun buildMinimalViewModel(): SettingsViewModel {
                     com.browntowndev.enclave.core.testing
                         .FakeByokVaultPort(),
                 ),
-                com.browntowndev.enclave.core.testing
-                    .FakeLoggingPort(),
             ),
         assignmentsDelegate = SettingsAssignmentsDelegate(settingsUseCases.assignments, errorHandler),
         deletionHelper = deletionHelper,

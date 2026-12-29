@@ -6,7 +6,7 @@ import com.browntowndev.enclave.application.usecase.byok.VaultEnrollPersistenceE
 import com.browntowndev.enclave.application.usecase.byok.VaultLegacyKeyClearException
 import com.browntowndev.enclave.application.usecase.settings.ApiPresetDraft
 import com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
@@ -95,7 +95,6 @@ internal fun resolveVaultDeleteProvider(
 internal class ByokVaultProvidersCoordinator(
     private val apiProviderUseCases: SettingsApiProviderUseCases,
     private val apiModelAssetUiMapper: ApiModelAssetUiMapper,
-    private val loggingPort: LoggingPort,
     private val enrollByokVaultCredentialUseCase: EnrollByokVaultCredentialUseCase,
     private val deleteByokVaultCredentialUseCase: DeleteByokVaultCredentialUseCase,
     private val outcomeEmitter: ByokVaultOutcomeEmitter,
@@ -123,7 +122,7 @@ internal class ByokVaultProvidersCoordinator(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            loggingPort.error(TAG, "Failed to delete BYOK vault credential", e)
+            DebugLog.e(TAG, "Failed to delete BYOK vault credential", e)
             onShowSnackbar(byokVaultErrorMessage(e, ByokVaultOperation.DELETE))
             // The provider (resolved at click time, before the local
             // row was deleted) is the only source: the start snapshot
@@ -290,7 +289,7 @@ internal class ByokVaultProvidersCoordinator(
         error: Throwable,
         args: SaveVaultedCredentialsNowArgs,
     ) {
-        loggingPort.error(TAG, "Failed to store BYOK credential in vault", error)
+        DebugLog.e(TAG, "Failed to store BYOK credential in vault", error)
         args.apiState.update { it.copy(vaultSaveError = byokVaultErrorMessage(error, ByokVaultOperation.STORE)) }
         outcomeEmitter.emitSaveFailure(error)
     }
@@ -344,7 +343,6 @@ internal class ByokVaultProvidersCoordinator(
         if (previousVaultId == null || previousVaultId == enrolledId) return null
         return deleteVaultCredentialBestEffortCapturing(
             deleteByokVaultCredentialUseCase = deleteByokVaultCredentialUseCase,
-            loggingPort = loggingPort,
             tag = TAG,
             vaultCredentialId = previousVaultId,
             isStillReferenced = { id ->

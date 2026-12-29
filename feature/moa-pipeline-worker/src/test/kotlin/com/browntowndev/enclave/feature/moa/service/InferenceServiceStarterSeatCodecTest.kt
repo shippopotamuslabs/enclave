@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.feature.moa.service
 
 import android.content.Intent
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.withRecordingDebugLog
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
@@ -73,10 +73,10 @@ class InferenceServiceStarterSeatCodecTest {
     }
 
     @Test
-    fun droppedSeatIsLoggedAndValidSeatsStillDecode() {
-        val logger = FakeLoggingPort()
-        val intent =
-            starter.createStartIntent(
+    fun droppedSeatIsLoggedAndValidSeatsStillDecode() =
+        withRecordingDebugLog { logging ->
+            val intent =
+                starter.createStartIntent(
                 chatId = "chat-1",
                 userMessage = "hello",
                 seatOverrides =
@@ -85,22 +85,22 @@ class InferenceServiceStarterSeatCodecTest {
                             ChatModelOverride.Api(ApiModelConfigurationId("api-9"), "Api Nine"),
                     ),
             )
-        intent.putExtra(seatExtraKey(ModelType.MAIN), "orphan-config")
+            intent.putExtra(seatExtraKey(ModelType.MAIN), "orphan-config")
 
-        val decoded = decodeSeatOverrides(intent, logger)
+            val decoded = decodeSeatOverrides(intent)
 
-        assertEquals(
-            mapOf(
-                ModelType.FINAL_SYNTHESIS to
-                    ChatModelOverride.Api(ApiModelConfigurationId("api-9"), "Api Nine"),
-            ),
-            decoded,
-        )
-        assertTrue(
-            logger.warningCalls.any { (_, message) -> "Dropping seat override" in message },
-            "expected a drop warning, got ${logger.warningCalls}",
-        )
-    }
+            assertEquals(
+                mapOf(
+                    ModelType.FINAL_SYNTHESIS to
+                        ChatModelOverride.Api(ApiModelConfigurationId("api-9"), "Api Nine"),
+                ),
+                decoded,
+            )
+            assertTrue(
+                logging.warningCalls.any { (_, message) -> "Dropping seat override" in message },
+                "expected a drop warning, got ${logging.warningCalls}",
+            )
+        }
 
     @Test
     fun nonSeatKeysDoNotRoundTrip() {

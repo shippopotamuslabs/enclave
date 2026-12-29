@@ -6,7 +6,7 @@ import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.ProvidedModelConfigurationId
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -173,10 +173,7 @@ internal fun seatNameExtraKey(slot: ModelType): String =
  * seat override (logged) instead of misrouting it to the API factory. Only the exact encoder
  * kinds `local`, `api`, and `provided` decode.
  */
-internal fun decodeSeatOverrides(
-    intent: Intent,
-    logger: LoggingPort? = null,
-): Map<ModelType, ChatModelOverride> {
+internal fun decodeSeatOverrides(intent: Intent): Map<ModelType, ChatModelOverride> {
     val slots =
         listOf(
             ModelType.DRAFT_ONE,
@@ -206,7 +203,7 @@ internal fun decodeSeatOverrides(
                         name,
                     )
                 else -> {
-                    logger?.warning(
+                    DebugLog.w(
                         "InferenceServiceStarter",
                         "Dropping seat override for $slot: missing or unknown kind '$kind'",
                     )
