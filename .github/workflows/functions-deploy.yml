@@ -8,16 +8,22 @@ name: Deploy Functions
 # workflow file. Any other push never starts this workflow, so a
 # non-functions merge cannot deploy anything.
 #
-# Scope: when every changed file under functions/src/ is a non-test .ts
-# file that index.ts re-exports directly, deploy only the exports of the
-# changed files (--only functions:<name>,...). Anything else (shared
-# helper files, test files, index.ts itself, package.json/lockfile,
-# tsconfig, firebase.json, this workflow, workflow_dispatch, or a diff
-# that cannot be computed) deploys every function endpoint discovered in
-# the built lib/index.js. The explicit full list matters: a deployed
-# function missing from source (today: ensureInferenceKey) makes
-# `--only functions` abort in non-interactive mode, and stays untouched
-# here. Deleting such orphans stays a manual decision.
+# Scope: .github/scripts/functions_deploy_scope.js (tests beside it).
+# Scoped deploy only when every relevant changed file is a non-test
+# .ts file that functions/src/index.ts re-exports directly, every
+# changed export is a real discovered endpoint, and the list expands
+# to every endpoint whose file transitively imports a changed file.
+# Anything else (shared helpers, test files, index.ts itself,
+# package.json/lockfile, tsconfig, firebase.json, this workflow, the
+# scope script, workflow_dispatch, or an uncomputable diff) deploys
+# every endpoint discovered in the built lib/index.js as an explicit
+# --only list. The explicit list matters: a deployed function missing
+# from source (today: ensureInferenceKey) makes `--only functions`
+# abort in non-interactive mode, and stays untouched here. Deleting
+# such orphans stays a manual decision. The diff starts at the last
+# successful deploy run's SHA (fallback: the event before SHA;
+# fallback: full), so a failed or superseded run's changes redeploy
+# on the next run instead of being silently skipped.
 #
 # Auth: Workload Identity Federation only (google-github-actions/auth)
 # with the dedicated enclave-gh-actions-deploy service account. No
@@ -26,10 +32,12 @@ name: Deploy Functions
 # Env file: functions/.env.enclave-497101 is gitignored and stays that
 # way. This workflow reconstructs it at deploy time from GitHub Actions
 # variables (non-secret config) and secrets (the two CAC assertion kid
-# identifiers, treated as secrets). The step fails fast naming any
-# missing entry (names only) and never prints a value. The names mirror
-# functions/.env.example. True API secrets are defineSecret bindings in
-# Secret Manager; they never enter the env file or CI.
+# identifiers, treated as secrets). Names come from
+# functions/.env.example keys; the env block below maps each name to
+# its variable or secret. The step fails fast naming any missing entry
+# (names only) and never prints a value. True API secrets are
+# defineSecret bindings in Secret Manager; they never enter the env
+# file or CI.
 
 "on":
   push:
@@ -47,6 +55,7 @@ concurrency:
 permissions:
   contents: read
   id-token: write
+  actions: read
 
 jobs:
   deploy:
@@ -82,117 +91,55 @@ jobs:
           ENV_CAC_ASSERTION_KID_PREVIOUS: ${{ secrets.CAC_ASSERTION_KID_PREVIOUS }}
         run: |
           missing=""
-          check() {
-            name="$1"; value="$2"
-            case "$value" in
-              *$'\n'*|*$'\r'*) missing="$missing $name" ;;
-              "") missing="$missing $name" ;;
+          tmp_env="$(mktemp)"
+          while IFS= read -r line; do
+            case "$line" in
+              ''|\#*) continue ;;
             esac
-          }
-          check OTEL_EXPORTER_OTLP_ENDPOINT "$ENV_OTEL_EXPORTER_OTLP_ENDPOINT"
-          check OTEL_EXPORTER_OTLP_INSTANCE_ID "$ENV_OTEL_EXPORTER_OTLP_INSTANCE_ID"
-          check CAC_DAEMON_MCP_URL "$ENV_CAC_DAEMON_MCP_URL"
-          check ACCOUNT_DELETION_REVOCATION_URL "$ENV_ACCOUNT_DELETION_REVOCATION_URL"
-          check BYOK_KMS_KEYRING "$ENV_BYOK_KMS_KEYRING"
-          check BYOK_KMS_KEY "$ENV_BYOK_KMS_KEY"
-          check USAGE_LEDGER_CALLER_EMAIL "$ENV_USAGE_LEDGER_CALLER_EMAIL"
-          check USAGE_LEDGER_API_AUDIENCE "$ENV_USAGE_LEDGER_API_AUDIENCE"
-          check CAC_ASSERTION_KID "$ENV_CAC_ASSERTION_KID"
-          check CAC_ASSERTION_KID_PREVIOUS "$ENV_CAC_ASSERTION_KID_PREVIOUS"
+            name="${line%%=*}"
+            var="ENV_$name"
+            value="${!var:-}"
+            case "$value" in
+              *$'\n'*|*$'\r'*|"") missing="$missing $name" ;;
+              *) printf '%s=%s\n' "$name" "$value" >> "$tmp_env" ;;
+            esac
+          done < functions/.env.example
           if [ -n "$missing" ]; then
             echo "::error::Missing required GitHub Actions configuration for functions/.env.enclave-497101:$missing. Set the GitHub Actions variables/secrets with these names (see functions/.env.example). Nothing was written."
+            rm -f "$tmp_env"
             exit 1
           fi
           umask 077
-          {
-            printf 'OTEL_EXPORTER_OTLP_ENDPOINT=%s\n' "$ENV_OTEL_EXPORTER_OTLP_ENDPOINT"
-            printf 'OTEL_EXPORTER_OTLP_INSTANCE_ID=%s\n' "$ENV_OTEL_EXPORTER_OTLP_INSTANCE_ID"
-            printf 'CAC_DAEMON_MCP_URL=%s\n' "$ENV_CAC_DAEMON_MCP_URL"
-            printf 'ACCOUNT_DELETION_REVOCATION_URL=%s\n' "$ENV_ACCOUNT_DELETION_REVOCATION_URL"
-            printf 'BYOK_KMS_KEYRING=%s\n' "$ENV_BYOK_KMS_KEYRING"
-            printf 'BYOK_KMS_KEY=%s\n' "$ENV_BYOK_KMS_KEY"
-            printf 'USAGE_LEDGER_CALLER_EMAIL=%s\n' "$ENV_USAGE_LEDGER_CALLER_EMAIL"
-            printf 'USAGE_LEDGER_API_AUDIENCE=%s\n' "$ENV_USAGE_LEDGER_API_AUDIENCE"
-            printf 'CAC_ASSERTION_KID=%s\n' "$ENV_CAC_ASSERTION_KID"
-            printf 'CAC_ASSERTION_KID_PREVIOUS=%s\n' "$ENV_CAC_ASSERTION_KID_PREVIOUS"
-          } > functions/.env.enclave-497101
-          echo "Reconstructed functions/.env.enclave-497101 (10 entries; values not printed)."
+          cat "$tmp_env" > functions/.env.enclave-497101
+          rm -f "$tmp_env"
+          count=$(wc -l < functions/.env.enclave-497101)
+          echo "Reconstructed functions/.env.enclave-497101 ($count entries; values not printed)."
       - name: Install functions dependencies
         working-directory: functions
         run: npm ci
       - name: Build functions
         working-directory: functions
         run: npm run build
+      - name: Find previous successful deploy SHA
+        id: prev
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(gh api "repos/${{ github.repository }}/actions/workflows/functions-deploy.yml/runs?status=success&branch=main&per_page=1" --jq '.workflow_runs[0].head_sha // empty' 2>/dev/null || true)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          if [ -n "$sha" ]; then
+            echo "Previous successful deploy SHA: $sha"
+          else
+            echo "No previous successful deploy run found; scope step will fall back safely."
+          fi
       - name: Compute deploy scope
         id: scope
         env:
           EVENT_NAME: ${{ github.event_name }}
           BEFORE_SHA: ${{ github.event.before }}
           AFTER_SHA: ${{ github.sha }}
-        run: |
-          node <<'EOF'
-          const fs = require('fs');
-          const { execFileSync } = require('child_process');
-          const setOut = (k, v) => fs.appendFileSync(process.env.GITHUB_OUTPUT, `${k}=${v}\n`);
-          function discoveredEndpoints() {
-            const mod = require(process.cwd() + '/functions/lib/index.js');
-            return Object.keys(mod).filter((k) => mod[k] && mod[k].__endpoint).sort();
-          }
-          let mode = 'full';
-          let reason = 'workflow_dispatch or push range unavailable; deploying full codebase';
-          let onlyNames = null;
-          if (process.env.EVENT_NAME === 'push' && process.env.BEFORE_SHA && !/^0+$/.test(process.env.BEFORE_SHA)) {
-            let changed = null;
-            try {
-              changed = execFileSync('git', ['diff', '--name-only', process.env.BEFORE_SHA, process.env.AFTER_SHA], { encoding: 'utf8' }).split('\n').filter(Boolean);
-            } catch (e) {
-              reason = 'git diff failed; deploying full codebase';
-            }
-            if (changed) {
-              const indexSrc = fs.readFileSync('functions/src/index.ts', 'utf8');
-              const byFile = new Map();
-              const re = /export\s*\{([^}]*)\}\s*from\s*['"]([^'"]+)['"]/g;
-              let m;
-              while ((m = re.exec(indexSrc))) {
-                const src = 'functions/src/' + m[2].replace(/^\.\//, '') + '.ts';
-                for (let part of m[1].split(',')) {
-                  part = part.trim();
-                  if (!part) continue;
-                  const name = part.includes(' as ') ? part.split(' as ').pop().trim() : part;
-                  if (!byFile.has(src)) byFile.set(src, []);
-                  byFile.get(src).push(name);
-                }
-              }
-              const relevant = changed.filter((p) => p === 'firebase.json' || p === '.github/workflows/functions-deploy.yml' || p.startsWith('functions/'));
-              const scoped = new Set();
-              let ok = relevant.length > 0;
-              for (const p of relevant) {
-                if (p === 'firebase.json' || p === '.github/workflows/functions-deploy.yml' || p === 'functions/src/index.ts' || !p.startsWith('functions/src/') || p.endsWith('.test.ts') || !byFile.has(p)) { ok = false; break; }
-                byFile.get(p).forEach((n) => scoped.add(n));
-              }
-              if (ok && scoped.size > 0) {
-                mode = 'scoped';
-                onlyNames = [...scoped].sort();
-                reason = 'every changed functions file maps directly to exports in functions/src/index.ts';
-              } else {
-                reason = 'scope not safely derivable from the diff; deploying full codebase';
-              }
-            }
-          }
-          if (!onlyNames) {
-            onlyNames = discoveredEndpoints();
-            if (onlyNames.length === 0) {
-              console.error('::error::No function endpoints discovered in built functions/lib/index.js; refusing to deploy an empty scope.');
-              process.exit(1);
-            }
-          }
-          const only = 'functions:' + onlyNames.join(',functions:');
-          setOut('only', only);
-          setOut('mode', mode);
-          setOut('count', String(onlyNames.length));
-          console.log(`Deploy mode=${mode}; functions=${onlyNames.length}; reason=${reason}`);
-          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `| Deploy scope | ${mode} |\n| Functions | ${onlyNames.length} |\n| Reason | ${reason} |\n`);
-          EOF
+          PREV_SUCCESS_SHA: ${{ steps.prev.outputs.sha }}
+        run: node .github/scripts/functions_deploy_scope.js
       - name: Deploy functions
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ steps.auth.outputs.credentials_file_path }}
