@@ -8,6 +8,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -42,58 +43,67 @@ private val HTML_DOCTYPE_PREFIX: Regex =
     )
 
 /**
- * Snapshots self-contained HTML in a headless WebView. Runs on the main
- * dispatcher (WebView requirement); returns null on load timeout. The
- * settle wait is best-effort: a page that never quiets still captures.
- * Transparent backgrounds composite onto [backgroundArgb] (the theme
- * surface colour supplied by the caller, ENC-1280).
+ * Snapshots self-contained HTML in a headless WebView. WebView capture
+ * runs on the main dispatcher (WebView requirement); PNG encoding runs
+ * off the main thread. Returns null on load timeout. The settle wait is
+ * best-effort: a page that never quiets still captures. Transparent
+ * backgrounds composite onto [backgroundArgb] (the theme surface colour
+ * supplied by the caller, ENC-1280).
  */
 internal suspend fun htmlSnapshotPreviewPng(
     context: Context,
     html: String,
     backgroundArgb: Int,
-): ByteArray? =
-    withContext(Dispatchers.Main) {
-        val webView = WebView(context)
-        try {
-            webView.settings.javaScriptEnabled = true
-            webView.settings.allowFileAccess = false
-            webView.settings.allowContentAccess = false
-            webView.settings.domStorageEnabled = false
-            val finished = CompletableDeferred<Unit>()
-            webView.webViewClient =
-                object : WebViewClient() {
-                    override fun onPageFinished(
-                        view: WebView?,
-                        url: String?,
-                    ) {
-                        finished.complete(Unit)
-                    }
+): ByteArray? {
+    val bitmap =
+        withContext(Dispatchers.Main) {
+            val webView = WebView(context)
+            try {
+                webView.settings.javaScriptEnabled = true
+                webView.settings.allowFileAccess = false
+                webView.settings.allowContentAccess = false
+                webView.settings.domStorageEnabled = false
+                val finished = CompletableDeferred<Unit>()
+                webView.webViewClient =
+                    object : WebViewClient() {
+                        override fun onPageFinished(
+                            view: WebView?,
+                            url: String?,
+                        ) {
+                            finished.complete(Unit)
+                        }
 
-                    override fun shouldOverrideUrlLoading(
-                        view: WebView?,
-                        request: WebResourceRequest?,
-                    ): Boolean = true
+                        override fun shouldOverrideUrlLoading(
+                            view: WebView?,
+                            request: WebResourceRequest?,
+                        ): Boolean = true
 
-                    override fun shouldInterceptRequest(
-                        view: WebView?,
-                        request: WebResourceRequest?,
-                    ): WebResourceResponse? {
-                        val scheme = request?.url?.scheme
-                        if (scheme == "data" || scheme == "blob") return null
-                        return WebResourceResponse("text/plain", "UTF-8", ByteArray(0).inputStream())
+                        override fun shouldInterceptRequest(
+                            view: WebView?,
+                            request: WebResourceRequest?,
+                        ): WebResourceResponse? {
+                            val scheme = request?.url?.scheme
+                            if (scheme == "data" || scheme == "blob") return null
+                            return WebResourceResponse("text/plain", "UTF-8", ByteArray(0).inputStream())
+                        }
                     }
-                }
-            val edgePx = squarePreviewEdgePx(context.resources.displayMetrics.density)
-            webView.loadDataWithBaseURL(null, withDefaultCacBridge(html), "text/html", "UTF-8", null)
-            withTimeoutOrNull(HTML_LOAD_TIMEOUT_MS) { finished.await() } ?: return@withContext null
-            layoutForCapture(webView, edgePx)
-            withTimeoutOrNull(HTML_SETTLE_TIMEOUT_MS) { awaitPageSettled(webView) }
-            snapshotWebView(webView, edgePx, backgroundArgb)
-        } finally {
-            webView.destroy()
-        }
+                val edgePx = squarePreviewEdgePx(context.resources.displayMetrics.density)
+                webView.loadDataWithBaseURL(null, withDefaultCacBridge(html), "text/html", "UTF-8", null)
+                withTimeoutOrNull(HTML_LOAD_TIMEOUT_MS) { finished.await() } ?: return@withContext null
+                layoutForCapture(webView, edgePx)
+                withTimeoutOrNull(HTML_SETTLE_TIMEOUT_MS) { awaitPageSettled(webView) }
+                captureWebViewBitmap(webView, edgePx, backgroundArgb)
+            } finally {
+                webView.destroy()
+            }
+        } ?: return null
+    return try {
+        withContext(Dispatchers.Default) { bitmapToPng(bitmap) }
+    } catch (e: CancellationException) {
+        bitmap.recycle()
+        throw e
     }
+}
 
 /** Measures and lays out the WebView at capture size so settle polls read capture geometry. */
 private fun layoutForCapture(
@@ -150,17 +160,26 @@ internal fun withDefaultCacBridge(html: String): String {
     return html.substring(0, match.value.length) + HTML_DEFAULT_BRIDGE_SHIM + html.substring(match.value.length)
 }
 
-private fun snapshotWebView(
+/**
+ * Draws the WebView into a new bitmap on the calling (main) thread.
+ * Ownership passes to the caller; on failure the bitmap recycles here.
+ */
+private fun captureWebViewBitmap(
     webView: WebView,
     edgePx: Int,
     backgroundArgb: Int,
-): ByteArray? {
+): Bitmap {
     webView.layout(0, 0, edgePx, edgePx)
     val bitmap = Bitmap.createBitmap(edgePx, edgePx, Bitmap.Config.ARGB_8888)
-    val canvas = Canvas(bitmap)
-    // Theme surface composite (ENC-1280): transparent page backgrounds sit
-    // on the surface colour instead of checkerboard or black.
-    canvas.drawColor(backgroundArgb)
-    webView.draw(canvas)
-    return bitmapToPng(bitmap)
+    return try {
+        val canvas = Canvas(bitmap)
+        // Theme surface composite (ENC-1280): transparent page backgrounds sit
+        // on the surface colour instead of checkerboard or black.
+        canvas.drawColor(backgroundArgb)
+        webView.draw(canvas)
+        bitmap
+    } catch (t: Throwable) {
+        bitmap.recycle()
+        throw t
+    }
 }
