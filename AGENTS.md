@@ -96,7 +96,8 @@ Ticket first: create if missing (`type::feature|bug|chore|polish`), set
 sub-issue — never batch chunks into one change. Branch name comes from the
 ticket. PR descriptions carry `Fixes [ENC-X]` — the bracketed reference
 drives Plane's GitHub state automation (moves to In Review on open, Merged
-on merge — a merge is not a deploy); a plain `ENC-X` mention links without
+on merge; functions merges auto-deploy per `contracts/WORKFLOW.md`
+§4 — a merge is still not a release); a plain `ENC-X` mention links without
 moving state. `Deployed/Released` are manual and
 parent-only; the one ENC-1147 exception lives in
 `contracts/WORKFLOW.md` §4. Landing mechanics and the
