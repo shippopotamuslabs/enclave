@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.feature.studio
 
+import com.browntowndev.enclave.application.port.auth.AuthState
+import com.browntowndev.enclave.application.port.auth.UserProfile
 import com.browntowndev.enclave.application.usecase.auth.ObserveAccountPresenceUseCase
 import com.browntowndev.enclave.application.usecase.download.InFeatureOptionalPackUseCases
 import com.browntowndev.enclave.application.usecase.media.GetImageGenerationCapabilitiesUseCase
@@ -21,8 +23,6 @@ import com.browntowndev.enclave.application.usecase.studio.RemoveEphemeralMediaU
 import com.browntowndev.enclave.application.usecase.studio.SetSelectedStudioMediaTypeUseCase
 import com.browntowndev.enclave.application.usecase.studio.ShareStudioMediaUseCase
 import com.browntowndev.enclave.application.usecase.studio.StudioGenerationSession
-import com.browntowndev.enclave.application.port.auth.AuthState
-import com.browntowndev.enclave.application.port.auth.UserProfile
 import com.browntowndev.enclave.core.testing.FakeAuthManager
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
@@ -31,13 +31,13 @@ import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeShareMediaPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.FakeTtsPlaybackController
 import com.browntowndev.enclave.core.testing.FakeUiSelectionRepository
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.download.FakeInFeatureOptionalPackUseCases
-import com.browntowndev.enclave.core.testing.fakeOperationOutcomeEmitter
 import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackCoordinator
+import com.browntowndev.enclave.core.ui.error.OperationOutcomeEmitter
 import com.browntowndev.enclave.domain.model.media.ProviderCapabilities
 import com.browntowndev.enclave.domain.util.SystemClock
 import com.browntowndev.enclave.feature.studio.coordinators.StudioAlbumSelectionCoordinator
@@ -94,7 +94,7 @@ object MultimodalViewModelTestSupport {
             StudioGenerationCoordinator(
                 StudioGenerationSession(studioRepository, dispatcher),
                 errorHandler,
-                fakeOperationOutcomeEmitter(telemetryPort = FakeTelemetryEventPort(), clock = SystemClock(), loggingPort = loggingPort),
+                OperationOutcomeEmitter(telemetry = FakeTelemetry(), clock = SystemClock(), loggingPort = loggingPort),
             ),
         albumSelectionCoordinator: StudioAlbumSelectionCoordinator =
             StudioAlbumSelectionCoordinator(
@@ -145,7 +145,7 @@ object MultimodalViewModelTestSupport {
                 optionalPackUseCases = optionalPackUseCases,
                 errorHandler = errorHandler,
                 operationOutcomeEmitter =
-                    fakeOperationOutcomeEmitter(telemetryPort = FakeTelemetryEventPort(), clock = SystemClock(), loggingPort = loggingPort),
+                    OperationOutcomeEmitter(telemetry = FakeTelemetry(), clock = SystemClock(), loggingPort = loggingPort),
             ),
     ): MultimodalViewModel =
         MultimodalViewModel(

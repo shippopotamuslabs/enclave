@@ -6,11 +6,11 @@ import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
 import com.browntowndev.enclave.core.testing.FakeApiModelPort
 import com.browntowndev.enclave.core.testing.FakeByokVaultPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
-import com.browntowndev.enclave.core.testing.fakeOperationOutcomeEmitter
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
+import com.browntowndev.enclave.core.ui.error.OperationOutcomeEmitter
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelAsset
@@ -62,7 +62,7 @@ internal interface ByokVaultTestSupport {
         repository: FakeApiModelPort,
         deletionUseCases: FakeSettingsDeletionUseCases = FakeSettingsDeletionUseCases(),
         deletionHelper: SettingsDeletionHelper? = null,
-        telemetryEventPort: FakeTelemetryEventPort = FakeTelemetryEventPort(),
+        telemetry: FakeTelemetry = FakeTelemetry(),
         keyProvider: FakeApiKeyProvider = FakeApiKeyProvider(),
     ): ByokProvidersCoordinator =
         ByokProvidersCoordinator(
@@ -73,7 +73,7 @@ internal interface ByokVaultTestSupport {
             apiModelAssetUiMapper = ApiModelAssetUiMapper(),
             errorHandler = FakeViewModelErrorHandler(),
             loggingPort = FakeLoggingPort(),
-            operationOutcomeEmitter = fakeOperationOutcomeEmitter(telemetryPort = telemetryEventPort, clock = SystemClock()),
+            operationOutcomeEmitter = OperationOutcomeEmitter(telemetry = telemetry, clock = SystemClock(), loggingPort = FakeLoggingPort()),
             clock = SystemClock(),
             enrollByokVaultCredentialUseCase = EnrollByokVaultCredentialUseCaseImpl(vaultPort, repository, keyProvider),
             deleteByokVaultCredentialUseCase = DeleteByokVaultCredentialUseCaseImpl(vaultPort),
@@ -82,7 +82,7 @@ internal interface ByokVaultTestSupport {
     fun vaultCoordinator(
         apiProviderUseCases: FakeSettingsApiProviderUseCases,
         deleteUseCase: FakeDeleteByokVaultCredentialUseCase,
-        telemetryEventPort: FakeTelemetryEventPort,
+        telemetry: FakeTelemetry,
     ): ByokVaultProvidersCoordinator =
         ByokVaultProvidersCoordinator(
             apiProviderUseCases = apiProviderUseCases,
@@ -92,7 +92,7 @@ internal interface ByokVaultTestSupport {
             deleteByokVaultCredentialUseCase = deleteUseCase,
             outcomeEmitter =
                 ByokVaultOutcomeEmitter(
-                    operationOutcomeEmitter = fakeOperationOutcomeEmitter(telemetryPort = telemetryEventPort, clock = SystemClock()),
+                    operationOutcomeEmitter = OperationOutcomeEmitter(telemetry = telemetry, clock = SystemClock(), loggingPort = FakeLoggingPort()),
                 ),
         )
 

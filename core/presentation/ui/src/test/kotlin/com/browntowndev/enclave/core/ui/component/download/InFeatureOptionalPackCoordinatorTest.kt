@@ -2,23 +2,24 @@ package com.browntowndev.enclave.core.ui.component.download
 
 import com.browntowndev.enclave.application.usecase.download.InFeatureOptionalPackUseCases
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.TestClock
 import com.browntowndev.enclave.core.testing.download.FakeInFeatureOptionalPackUseCases
-import com.browntowndev.enclave.core.testing.fakeOperationOutcomeEmitter
+import com.browntowndev.enclave.core.ui.error.OperationOutcomeEmitter
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandlerImpl
 import com.browntowndev.enclave.domain.model.download.DownloadFileSpec
 import com.browntowndev.enclave.domain.model.download.FeaturePackScope
 import com.browntowndev.enclave.domain.model.download.InFeatureOptionalPackPrompt
 import com.browntowndev.enclave.domain.model.download.InFeaturePackOfferKind
 import com.browntowndev.enclave.domain.model.download.PackRepairEvidence
 import com.browntowndev.enclave.domain.model.download.PackRepairReason
-import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandlerImpl
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -34,7 +35,7 @@ import org.junit.jupiter.api.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class InFeatureOptionalPackCoordinatorTest {
-    private val telemetryPort = FakeTelemetryEventPort()
+    private val telemetryPort = FakeTelemetry()
     private val loggingPort = FakeLoggingPort()
     private val clock = TestClock(4_242L)
 
@@ -83,7 +84,7 @@ class InFeatureOptionalPackCoordinatorTest {
         InFeatureOptionalPackCoordinator(
             optionalPackUseCases = useCases,
             errorHandler = handler,
-            operationOutcomeEmitter = fakeOperationOutcomeEmitter(telemetryPort = telemetryPort, clock = clock, loggingPort = loggingPort),
+            operationOutcomeEmitter = OperationOutcomeEmitter(telemetry = telemetryPort, clock = clock, loggingPort = loggingPort),
         )
 
     private fun realHandler(appScope: TestScope): ViewModelErrorHandlerImpl =
@@ -91,7 +92,7 @@ class InFeatureOptionalPackCoordinatorTest {
             loggingPort,
             com.browntowndev.enclave.core.testing.FakeCrashBoundary(),
             clock,
-            fakeOperationOutcomeEmitter(telemetryPort = telemetryPort, clock = clock, loggingPort = loggingPort),
+            OperationOutcomeEmitter(telemetry = telemetryPort, clock = clock, loggingPort = loggingPort),
             appScope,
         )
 
@@ -118,8 +119,8 @@ class InFeatureOptionalPackCoordinatorTest {
             fake.promptFlow.value = repairPrompt()
             runCurrent()
 
-            assertEquals(1, telemetryPort.emittedOperationOutcomes.size)
-            val outcome = telemetryPort.emittedOperationOutcomes.single()
+            assertEquals(1, telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().size)
+            val outcome = telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("chat.optional_pack.repair_prompt", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
@@ -148,8 +149,8 @@ class InFeatureOptionalPackCoordinatorTest {
             )
             runCurrent()
 
-            assertEquals(1, telemetryPort.emittedOperationOutcomes.size)
-            val outcome = telemetryPort.emittedOperationOutcomes.single()
+            assertEquals(1, telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().size)
+            val outcome = telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("studio.optional_pack.repair_prompt", outcome.operationName.value)
             assertEquals(OperationErrorType.RESOURCE_NOT_FOUND, outcome.errorType)
         }
@@ -167,7 +168,7 @@ class InFeatureOptionalPackCoordinatorTest {
                 )
             runCurrent()
 
-            assertTrue(telemetryPort.emittedOperationOutcomes.isEmpty())
+            assertTrue(telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().isEmpty())
         }
 
     @Test
@@ -180,7 +181,7 @@ class InFeatureOptionalPackCoordinatorTest {
             shared.emit(prompt.copy())
             runCurrent()
 
-            assertEquals(1, telemetryPort.emittedOperationOutcomes.size)
+            assertEquals(1, telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().size)
         }
 
     @Test
@@ -203,8 +204,8 @@ class InFeatureOptionalPackCoordinatorTest {
             )
             runCurrent()
 
-            assertEquals(1, telemetryPort.emittedOperationOutcomes.size)
-            assertEquals(OperationErrorType.SHA256_MISMATCH, telemetryPort.emittedOperationOutcomes.single().errorType)
+            assertEquals(1, telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().size)
+            assertEquals(OperationErrorType.SHA256_MISMATCH, telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().single().errorType)
             assertTrue(coordinator.prompt.value?.isDownloadInProgress == true)
         }
 
@@ -220,13 +221,13 @@ class InFeatureOptionalPackCoordinatorTest {
             fake.promptFlow.value = repairPrompt()
             runCurrent()
             fake.repairFailure = IllegalStateException("boom")
-            telemetryPort.emittedOperationOutcomes.clear()
+            telemetryPort.emittedEvents.clear()
 
             coordinator.onRepair(this)
             advanceUntilIdle()
             appScope.advanceUntilIdle()
 
-            val outcome = telemetryPort.emittedOperationOutcomes.single()
+            val outcome = telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("chat.optional_pack.repair", outcome.operationName.value)
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.SHA256_MISMATCH, outcome.errorType)
@@ -244,13 +245,13 @@ class InFeatureOptionalPackCoordinatorTest {
             fake.promptFlow.value = repairPrompt()
             runCurrent()
             fake.repairFailure = ProvidedInferenceException.Upstream(500, "x")
-            telemetryPort.emittedOperationOutcomes.clear()
+            telemetryPort.emittedEvents.clear()
 
             coordinator.onRepair(this)
             advanceUntilIdle()
             appScope.advanceUntilIdle()
 
-            val outcome = telemetryPort.emittedOperationOutcomes.single()
+            val outcome = telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals(OperationErrorType.HTTP_5XX, outcome.errorType)
         }
 
@@ -266,13 +267,13 @@ class InFeatureOptionalPackCoordinatorTest {
             fake.promptFlow.value = repairPrompt()
             runCurrent()
             fake.repairFailure = ProvidedInferenceException.StreamEndedUnexpectedly()
-            telemetryPort.emittedOperationOutcomes.clear()
+            telemetryPort.emittedEvents.clear()
 
             coordinator.onRepair(this)
             advanceUntilIdle()
             appScope.advanceUntilIdle()
 
-            val outcome = telemetryPort.emittedOperationOutcomes.single()
+            val outcome = telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals(OperationErrorType.SHA256_MISMATCH, outcome.errorType)
         }
 
@@ -288,13 +289,13 @@ class InFeatureOptionalPackCoordinatorTest {
             fake.promptFlow.value = repairPrompt()
             runCurrent()
             fake.startDownloadFailure = IllegalStateException("boom")
-            telemetryPort.emittedOperationOutcomes.clear()
+            telemetryPort.emittedEvents.clear()
 
             coordinator.onDownload(this)
             advanceUntilIdle()
             appScope.advanceUntilIdle()
 
-            val outcome = telemetryPort.emittedOperationOutcomes.single()
+            val outcome = telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals(OperationErrorType.RESOURCE_NOT_FOUND, outcome.errorType)
         }
 
@@ -311,13 +312,13 @@ class InFeatureOptionalPackCoordinatorTest {
                 repairPrompt(reason = PackRepairReason.FILES_MISSING_OR_INVALID, errorMessage = null)
             runCurrent()
             fake.unassignFailure = IllegalStateException("boom")
-            telemetryPort.emittedOperationOutcomes.clear()
+            telemetryPort.emittedEvents.clear()
 
             coordinator.onUnassign(this)
             advanceUntilIdle()
             appScope.advanceUntilIdle()
 
-            val outcome = telemetryPort.emittedOperationOutcomes.single()
+            val outcome = telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("chat.optional_pack.unassign", outcome.operationName.value)
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.RESOURCE_NOT_FOUND, outcome.errorType)
@@ -335,13 +336,13 @@ class InFeatureOptionalPackCoordinatorTest {
             fake.promptFlow.value = repairPrompt()
             runCurrent()
             fake.repairFailure = CancellationException("cancelled")
-            telemetryPort.emittedOperationOutcomes.clear()
+            telemetryPort.emittedEvents.clear()
 
             coordinator.onRepair(this)
             advanceUntilIdle()
             appScope.advanceUntilIdle()
 
-            assertTrue(telemetryPort.emittedOperationOutcomes.isEmpty())
+            assertTrue(telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().isEmpty())
         }
 
     @Test
@@ -353,7 +354,7 @@ class InFeatureOptionalPackCoordinatorTest {
             shared.emit(repairPrompt())
             runCurrent()
 
-            assertTrue(telemetryPort.emittedOperationOutcomes.isEmpty())
+            assertTrue(telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().isEmpty())
             assertTrue(loggingPort.warningCalls.isEmpty())
         }
 
@@ -366,7 +367,7 @@ class InFeatureOptionalPackCoordinatorTest {
             shared.emit(repairPrompt())
             runCurrent()
 
-            assertTrue(telemetryPort.emittedOperationOutcomes.isEmpty())
+            assertTrue(telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().isEmpty())
             assertEquals(InFeaturePackOfferKindUi.REPAIR_PACK, coordinator.prompt.value?.kind)
             assertEquals(1, loggingPort.warningCalls.size)
             assertEquals("InFeatureOptionalPackCoordinator", loggingPort.warningCalls.single().first)
@@ -375,7 +376,7 @@ class InFeatureOptionalPackCoordinatorTest {
             shared.emit(repairPrompt())
             runCurrent()
 
-            assertTrue(telemetryPort.emittedOperationOutcomes.isEmpty())
+            assertTrue(telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().isEmpty())
             assertEquals(1, loggingPort.warningCalls.size)
         }
 }

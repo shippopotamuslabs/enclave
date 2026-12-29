@@ -4,8 +4,8 @@ import com.browntowndev.enclave.application.port.inference.ConversationManagerPo
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.application.port.inference.LlmInferencePort
 import com.browntowndev.enclave.application.port.inference.ToolExecutionEventPort
+import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.CompletedNativeToolTurnsProvider
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTelemetrySupport
 import com.browntowndev.enclave.core.logging.LoggingPort
@@ -32,7 +32,7 @@ class LiteRtInferenceServiceImpl
         private val telemetrySupport: InferenceTelemetrySupport? = null,
     ) : LlmInferencePort {
         private var steerFeed: CloudTurnSteerFeed? = null
-        private var emitSteerOutcome: EmitOperationOutcomeUseCase? = null
+        private var steerTelemetry: Telemetry? = null
         private val toolEventForwarder =
             LiteRtToolEventForwarder(toolExecutionEventPort = toolExecutionEventPort, loggingPort = loggingPort)
         private val turnRunner: LiteRtTurnRunner
@@ -44,15 +44,15 @@ class LiteRtInferenceServiceImpl
                     loggingPort = loggingPort,
                     telemetrySupport = telemetrySupport,
                     steerFeed = steerFeed,
-                    emitOperationOutcome = emitSteerOutcome,
+                    telemetry = steerTelemetry,
                 )
 
         internal fun bindSteer(
             feed: CloudTurnSteerFeed,
-            emitOperationOutcome: EmitOperationOutcomeUseCase,
+            telemetry: Telemetry,
         ) {
             steerFeed = feed
-            emitSteerOutcome = emitOperationOutcome
+            steerTelemetry = telemetry
         }
 
         override fun sendPrompt(

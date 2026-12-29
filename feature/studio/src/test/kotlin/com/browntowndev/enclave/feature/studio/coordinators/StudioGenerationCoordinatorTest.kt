@@ -4,23 +4,26 @@ import app.cash.turbine.test
 import com.browntowndev.enclave.application.port.repository.ActiveStudioGeneration
 import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
 import com.browntowndev.enclave.application.usecase.studio.StudioGenerationSession
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
-import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
-import com.browntowndev.enclave.core.testing.fakeOperationOutcomeEmitter
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
-import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
-import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
-import com.browntowndev.enclave.domain.util.SystemClock
+import com.browntowndev.enclave.core.testing.FakeTelemetry
+import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
+import com.browntowndev.enclave.core.ui.error.OperationOutcomeEmitter
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.media.ImageGenerationProgress
 import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
 import com.browntowndev.enclave.domain.model.media.StudioModelOverride
 import com.browntowndev.enclave.domain.model.media.VideoGenerationSettings
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
+import com.browntowndev.enclave.domain.util.SystemClock
 import com.browntowndev.enclave.feature.studio.ModerationEvent
 import com.browntowndev.enclave.feature.studio.VideoGenerationState
 import com.browntowndev.enclave.feature.studio.test.FakeStudioGenerationDispatcher
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -33,12 +36,11 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import kotlin.coroutines.coroutineContext
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class StudioGenerationCoordinatorTest {
     private val studioRepository = FakeStudioPort()
-    private val telemetryPort = FakeTelemetryEventPort()
+    private val telemetryPort = FakeTelemetry()
     private val errorHandler = FakeViewModelErrorHandler()
     private val dispatcher = FakeStudioGenerationDispatcher()
     private val ephemeralMediaFlow get() = studioRepository.ephemeralState
@@ -54,7 +56,7 @@ class StudioGenerationCoordinatorTest {
             StudioGenerationCoordinator(
                 StudioGenerationSession(studioRepository, dispatcher),
                 errorHandler,
-                fakeOperationOutcomeEmitter(telemetryPort = telemetryPort, clock = SystemClock()),
+                OperationOutcomeEmitter(telemetry = telemetryPort, clock = SystemClock(), loggingPort = FakeLoggingPort()),
             )
     }
 
@@ -204,7 +206,7 @@ class StudioGenerationCoordinatorTest {
                 StudioGenerationCoordinator(
                     StudioGenerationSession(studioRepository, fakeContinualDispatcher),
                     FakeViewModelErrorHandler(),
-                    fakeOperationOutcomeEmitter(telemetryPort = FakeTelemetryEventPort(), clock = SystemClock()),
+                    OperationOutcomeEmitter(telemetry = FakeTelemetry(), clock = SystemClock(), loggingPort = FakeLoggingPort()),
                 )
             continualCoordinator.startObservers(this)
 
@@ -369,7 +371,7 @@ class StudioGenerationCoordinatorTest {
             generationErrorFlow.value = "fal image generation failed: timeout"
             advanceUntilIdle()
 
-            val outcome = telemetryPort.emittedOperationOutcomes.single()
+            val outcome = telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("studio.generation.runtime", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
@@ -400,7 +402,7 @@ class StudioGenerationCoordinatorTest {
                 "(fal queue result failed: 422 Output video has sensitive content.)"
             advanceUntilIdle()
 
-            val outcome = telemetryPort.emittedOperationOutcomes.single()
+            val outcome = telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("studio.generation.runtime", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
@@ -418,7 +420,7 @@ class StudioGenerationCoordinatorTest {
 
             generationErrorFlow.value = "fal image generation failed: timeout"
             advanceUntilIdle()
-            assertEquals(1, telemetryPort.emittedOperationOutcomes.size)
+            assertEquals(1, telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().size)
 
             generationErrorFlow.value = null
             advanceUntilIdle()
@@ -427,10 +429,10 @@ class StudioGenerationCoordinatorTest {
             generationErrorFlow.value = "fal image generation failed: queue exploded"
             advanceUntilIdle()
 
-            assertEquals(1, telemetryPort.emittedOperationOutcomes.size)
+            assertEquals(1, telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().size)
             assertEquals(
                 listOf(OperationErrorType.HTTP_5XX),
-                telemetryPort.emittedOperationOutcomes.map { it.errorType },
+                telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().map { it.errorType },
             )
             assertTrue(errorHandler.handledRequests.isEmpty())
 
@@ -451,7 +453,7 @@ class StudioGenerationCoordinatorTest {
 
             generationErrorFlow.value = "fal image generation failed: timeout"
             advanceUntilIdle()
-            assertEquals(1, telemetryPort.emittedOperationOutcomes.size)
+            assertEquals(1, telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().size)
 
             activeGenerationFlow.value = null
             generationErrorFlow.value = null
@@ -467,10 +469,10 @@ class StudioGenerationCoordinatorTest {
             generationErrorFlow.value = "fal image generation failed: timeout"
             advanceUntilIdle()
 
-            assertEquals(2, telemetryPort.emittedOperationOutcomes.size)
+            assertEquals(2, telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().size)
             assertEquals(
                 listOf(OperationErrorType.HTTP_5XX, OperationErrorType.HTTP_5XX),
-                telemetryPort.emittedOperationOutcomes.map { it.errorType },
+                telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().map { it.errorType },
             )
             assertTrue(errorHandler.handledRequests.isEmpty())
 
@@ -499,7 +501,7 @@ class StudioGenerationCoordinatorTest {
                 coordinator.videoGenerationState.value,
             )
             assertTrue(dispatcher.startedCalls.isEmpty())
-            val outcome = telemetryPort.emittedOperationOutcomes.single()
+            val outcome = telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("studio.generation.detail_video", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
@@ -522,7 +524,7 @@ class StudioGenerationCoordinatorTest {
             coordinator.startDetailVideoGeneration(sourceAsset)
 
             assertEquals(VideoGenerationState.Loading("source-1"), coordinator.videoGenerationState.value)
-            assertTrue(telemetryPort.emittedOperationOutcomes.isEmpty())
+            assertTrue(telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().isEmpty())
             assertTrue(errorHandler.handledRequests.isEmpty())
         }
 }

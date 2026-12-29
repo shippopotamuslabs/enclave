@@ -1,10 +1,9 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
 import com.browntowndev.enclave.application.usecase.chat.UpdateArtifactExportPreferenceUseCase
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.ui.error.OperationOutcomeEmitter
 import com.browntowndev.enclave.domain.model.artifact.ArtifactExportOutcome
@@ -12,13 +11,14 @@ import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.browntowndev.enclave.domain.util.SystemClock
-import com.browntowndev.enclave.feature.chat.FakeChatUseCases
-import com.browntowndev.enclave.feature.chat.FakeExportArtifactDocumentsUseCase
 import com.browntowndev.enclave.feature.chat.ArtifactCardUiModel
 import com.browntowndev.enclave.feature.chat.ArtifactExportSheetState
 import com.browntowndev.enclave.feature.chat.ArtifactExportWizardStep
+import com.browntowndev.enclave.feature.chat.FakeChatUseCases
+import com.browntowndev.enclave.feature.chat.FakeExportArtifactDocumentsUseCase
 import com.browntowndev.enclave.feature.chat.WizardExportDestination
 import com.browntowndev.enclave.feature.chat.WizardExportFormat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -38,7 +38,7 @@ import org.junit.jupiter.api.extension.ExtendWith
 @ExtendWith(MainDispatcherRule::class)
 class ArtifactExportCoordinatorTest {
     private val loggingPort = FakeLoggingPort()
-    private val telemetryEventPort = FakeTelemetryEventPort()
+    private val telemetry = FakeTelemetry()
     private val exportUseCase = FakeExportArtifactDocumentsUseCase()
     private val coordinator =
         ArtifactExportCoordinator(
@@ -49,7 +49,7 @@ class ArtifactExportCoordinatorTest {
             loggingPort = loggingPort,
             operationOutcomeEmitter =
                 OperationOutcomeEmitter(
-                    EmitOperationOutcomeUseCase(telemetryEventPort),
+                    telemetry,
                     SystemClock(),
                     loggingPort,
                 ),
@@ -87,7 +87,7 @@ class ArtifactExportCoordinatorTest {
             )
             advanceUntilIdle()
 
-            val outcomes = telemetryEventPort.emittedOperationOutcomes
+            val outcomes = telemetry.emittedEvents.filterIsInstance<OperationOutcome>()
             assertEquals(1, outcomes.size)
             val outcome = outcomes.single()
             assertEquals("chat.export.artifacts", outcome.operationName.value)
@@ -111,7 +111,7 @@ class ArtifactExportCoordinatorTest {
             )
             advanceUntilIdle()
 
-            val outcomes = telemetryEventPort.emittedOperationOutcomes
+            val outcomes = telemetry.emittedEvents.filterIsInstance<OperationOutcome>()
             assertEquals(1, outcomes.size)
             val outcome = outcomes.single()
             assertEquals("chat.export.artifacts", outcome.operationName.value)
@@ -126,7 +126,7 @@ class ArtifactExportCoordinatorTest {
     @Test
     fun `telemetry emit failure warns locally and export still completes`() =
         runTest {
-            telemetryEventPort.emitFailure = IllegalStateException("db exploded")
+            telemetry.emitFailure = IllegalStateException("db exploded")
             exportUseCase.result =
                 Result.success(ArtifactExportOutcome.Downloaded(listOf("Report.pdf")))
             showExportSheet()
@@ -138,7 +138,7 @@ class ArtifactExportCoordinatorTest {
             )
             advanceUntilIdle()
 
-            assertTrue(telemetryEventPort.emittedOperationOutcomes.isEmpty())
+            assertTrue(telemetry.emittedEvents.filterIsInstance<OperationOutcome>().isEmpty())
             assertEquals(1, loggingPort.warningCalls.size)
             assertTrue(coordinator.artifactExportSheet.value is ArtifactExportSheetState.Hidden)
         }
@@ -155,7 +155,7 @@ class ArtifactExportCoordinatorTest {
             )
             advanceUntilIdle()
 
-            val outcomes = telemetryEventPort.emittedOperationOutcomes
+            val outcomes = telemetry.emittedEvents.filterIsInstance<OperationOutcome>()
             assertEquals(1, outcomes.size)
             val outcome = outcomes.single()
             assertEquals("chat.export.artifacts", outcome.operationName.value)
@@ -180,7 +180,7 @@ class ArtifactExportCoordinatorTest {
             )
             advanceUntilIdle()
 
-            val outcomes = telemetryEventPort.emittedOperationOutcomes
+            val outcomes = telemetry.emittedEvents.filterIsInstance<OperationOutcome>()
             assertEquals(1, outcomes.size)
             val outcome = outcomes.single()
             assertEquals("chat.export.artifacts", outcome.operationName.value)

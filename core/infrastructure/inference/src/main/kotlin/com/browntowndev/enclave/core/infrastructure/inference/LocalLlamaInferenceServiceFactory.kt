@@ -8,9 +8,9 @@ import com.browntowndev.enclave.application.port.inference.ToolExecutionEventPor
 import com.browntowndev.enclave.application.port.inference.ToolStreamGatePort
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
+import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
 import com.browntowndev.enclave.application.usecase.chat.TurnSessionRegistry
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.CompletedNativeToolTurnsProvider
 import com.browntowndev.enclave.core.infrastructure.inference.llama.LlamaChatSessionManager
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTelemetrySupport
@@ -42,7 +42,7 @@ internal class LocalLlamaInferenceServiceFactory(
     private val modelIntegrityVerifier: ModelFileIntegrityVerifierPort,
     private val turnSessionRegistry: TurnSessionRegistry,
     private val rustLoopWrapperFactory: RustLoopWrapperFactory,
-    private val emitOperationOutcome: EmitOperationOutcomeUseCase,
+    private val telemetry: Telemetry,
 ) {
     fun createLocalService(
         extension: String,
@@ -65,7 +65,7 @@ internal class LocalLlamaInferenceServiceFactory(
                             telemetrySupport = telemetrySupport,
                             modelIntegrityVerifier = modelIntegrityVerifier,
                             turnSteerFeed = CloudTurnSteerFeed(turnSessionRegistry),
-                            emitOperationOutcome = emitOperationOutcome,
+                            telemetry = telemetry,
                         ),
                     provider = "LLAMA",
                     modelType = modelType,
@@ -86,7 +86,7 @@ internal class LocalLlamaInferenceServiceFactory(
                 ).also { service ->
                     service.bindSteer(
                         feed = CloudTurnSteerFeed(turnSessionRegistry),
-                        emitOperationOutcome = emitOperationOutcome,
+                        telemetry = telemetry,
                     )
                 }
             }

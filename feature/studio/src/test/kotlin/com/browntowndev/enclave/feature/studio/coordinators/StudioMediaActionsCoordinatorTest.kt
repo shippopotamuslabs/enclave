@@ -7,14 +7,16 @@ import com.browntowndev.enclave.application.usecase.studio.GetStudioMediaByIdUse
 import com.browntowndev.enclave.application.usecase.studio.RemoveEphemeralMediaUseCase
 import com.browntowndev.enclave.application.usecase.studio.ShareStudioMediaUseCase
 import com.browntowndev.enclave.application.usecase.studio.StudioGenerationSession
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
-import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeShareMediaPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
-import com.browntowndev.enclave.core.testing.fakeOperationOutcomeEmitter
+import com.browntowndev.enclave.core.testing.FakeTelemetry
+import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
+import com.browntowndev.enclave.core.ui.error.OperationOutcomeEmitter
 import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.util.SystemClock
 import com.browntowndev.enclave.feature.studio.VideoGenerationState
 import com.browntowndev.enclave.feature.studio.test.FakeStudioGenerationDispatcher
@@ -39,12 +41,12 @@ class StudioMediaActionsCoordinatorTest {
     private val shareMediaPort = FakeShareMediaPort()
     private val studioRepository = FakeStudioPort()
     private val dispatcher = FakeStudioGenerationDispatcher()
-    private val telemetryPort = FakeTelemetryEventPort()
+    private val telemetryPort = FakeTelemetry()
     private val generationCoordinator =
         StudioGenerationCoordinator(
             StudioGenerationSession(studioRepository, dispatcher),
             FakeViewModelErrorHandler(),
-            fakeOperationOutcomeEmitter(telemetryPort = telemetryPort, clock = SystemClock()),
+            OperationOutcomeEmitter(telemetry = telemetryPort, clock = SystemClock(), loggingPort = FakeLoggingPort()),
         )
     private val sessionMediaFlow = MutableStateFlow<List<com.browntowndev.enclave.feature.studio.StudioMediaUi>>(emptyList())
     private lateinit var promptCoordinator: StudioPromptCoordinator
@@ -157,7 +159,7 @@ class StudioMediaActionsCoordinatorTest {
                 generationCoordinator.videoGenerationState.value,
             )
             assertTrue(dispatcher.startedCalls.isEmpty())
-            val outcome = telemetryPort.emittedOperationOutcomes.single()
+            val outcome = telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("studio.generation.detail_video", outcome.operationName.value)
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.RESOURCE_NOT_FOUND, outcome.errorType)

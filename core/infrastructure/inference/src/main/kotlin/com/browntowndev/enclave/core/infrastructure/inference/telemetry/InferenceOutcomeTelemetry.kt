@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.inference.telemetry
 
+import com.browntowndev.enclave.application.telemetry.Telemetry
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
@@ -10,8 +12,6 @@ import com.browntowndev.enclave.domain.model.telemetry.TelemetryModelId
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryProviderKey
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryProviderName
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
-import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import java.math.BigDecimal
@@ -19,7 +19,7 @@ import java.util.UUID
 
 // ENC-943 (LongParameterList, 12 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
-internal suspend fun TelemetryEventPort?.emitInferenceExecutionOutcome(
+internal suspend fun Telemetry?.emitInferenceExecutionOutcome(
     startedAtMs: Long,
     provider: String,
     modelId: String,
@@ -52,7 +52,7 @@ internal suspend fun TelemetryEventPort?.emitInferenceExecutionOutcome(
             if (total > 0) cached.toDouble() / total.toDouble() else 0.0
         }
     suspendRunCatching {
-        port.emitInferenceOutcome(
+        port.emit(
             InferenceOutcome(
                 eventId = TelemetryEventId(UUID.randomUUID().toString()),
                 timestampMs = completedAtMs,
@@ -66,7 +66,7 @@ internal suspend fun TelemetryEventPort?.emitInferenceExecutionOutcome(
             ),
         )
         emitProviderExecutionMetrics(
-            port = port,
+            telemetry = port,
             provider = provider,
             values =
                 ProviderMetricValues(
@@ -94,7 +94,7 @@ private data class ProviderMetricValues(
 )
 
 private suspend fun emitProviderExecutionMetrics(
-    port: TelemetryEventPort,
+    telemetry: Telemetry,
     provider: String,
     values: ProviderMetricValues,
     completedAtMs: Long,
@@ -103,7 +103,7 @@ private suspend fun emitProviderExecutionMetrics(
     val latencyMs = values.latencyMs
     val tokenCount = values.tokenCount
     val cacheHitRate = values.cacheHitRate
-    port.emitProviderMetric(
+    telemetry.emit(
         ProviderMetric(
             eventId = TelemetryEventId(UUID.randomUUID().toString()),
             timestampMs = completedAtMs,
@@ -114,7 +114,7 @@ private suspend fun emitProviderExecutionMetrics(
         ),
     )
     tokenCount?.let { tokens ->
-        port.emitProviderMetric(
+        telemetry.emit(
             ProviderMetric(
                 eventId = TelemetryEventId(UUID.randomUUID().toString()),
                 timestampMs = completedAtMs,
@@ -130,7 +130,7 @@ private suspend fun emitProviderExecutionMetrics(
             } else {
                 0.0
             }
-        port.emitProviderMetric(
+        telemetry.emit(
             ProviderMetric(
                 eventId = TelemetryEventId(UUID.randomUUID().toString()),
                 timestampMs = completedAtMs,
@@ -142,7 +142,7 @@ private suspend fun emitProviderExecutionMetrics(
         )
     }
     cacheHitRate?.let { rate ->
-        port.emitProviderMetric(
+        telemetry.emit(
             ProviderMetric(
                 eventId = TelemetryEventId(UUID.randomUUID().toString()),
                 timestampMs = completedAtMs,
