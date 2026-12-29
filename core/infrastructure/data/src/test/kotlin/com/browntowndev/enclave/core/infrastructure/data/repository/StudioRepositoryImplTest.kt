@@ -93,7 +93,14 @@ class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
                 activeGenerationPersistence = activeGenerationPersistence,
                 mediaStore = unlockedStore(),
                 context = context,
-                generateLibraryPreview = com.browntowndev.enclave.application.usecase.library.GenerateLibraryPreviewUseCase(previewPort),
+                ingestLibraryItem =
+                    database.testIngestLibraryItemUseCase(
+                        previewPort = previewPort,
+                        syncTrigger = syncTrigger,
+                        healer = healer,
+                        itemDao = libraryItemDao,
+                        mutationDao = libraryItemMutationDao,
+                    ),
             libraryItemStateDao = database.libraryItemStateDao(),
             )
     }
@@ -276,6 +283,10 @@ class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
             val asset = repository.saveMedia("preview bytes".toByteArray(), "prompt", "IMAGE", albumId = null)
 
             assertTrue(previewPort.requests.map { request -> request.item.id }.contains(asset.id))
+
+            val stored = libraryItemDao.insertCalls.single { call -> call.id == asset.id }
+            assertEquals("MEDIA", stored.segment)
+            assertEquals("STUDIO_MEDIA", stored.sourceKind)
         }
 
     fun `saveMedia with bytes saves directly to files dir`() =
@@ -469,7 +480,14 @@ class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
             activeGenerationPersistence = activeGenerationPersistence,
             mediaStore = lockedStore(),
             context = context,
-            generateLibraryPreview = com.browntowndev.enclave.application.usecase.library.GenerateLibraryPreviewUseCase(previewPort),
+            ingestLibraryItem =
+                    database.testIngestLibraryItemUseCase(
+                        previewPort = previewPort,
+                        syncTrigger = syncTrigger,
+                        healer = healer,
+                        itemDao = libraryItemDao,
+                        mutationDao = libraryItemMutationDao,
+                    ),
             libraryItemStateDao = database.libraryItemStateDao(),
         )
 

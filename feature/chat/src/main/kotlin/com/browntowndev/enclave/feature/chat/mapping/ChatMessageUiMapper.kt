@@ -20,7 +20,11 @@ import javax.inject.Inject
 
 class ChatMessageUiMapper
     @Inject
-    constructor() {
+    constructor(
+        private val clock: com.browntowndev.enclave.domain.util.Clock,
+    ) {
+        /** Test convenience: production injection always supplies the bound Clock. */
+        constructor() : this(com.browntowndev.enclave.domain.util.SystemClock())
         /** UI-only sentinel until [Message.chatId] is assigned after first persist. */
         private val optimisticPendingChatId = ChatId("optimistic-pending")
 
@@ -81,7 +85,7 @@ class ChatMessageUiMapper
                             webSearchSources = message.webSearchSources.toUiList(),
                             artifacts =
                                 if (message.messageState.isTerminal) {
-                                    message.content.artifacts.map { it.toArtifactCardUiModel() }
+                                    message.content.artifacts.map { it.toArtifactCardUiModel(clock.currentTimeMillis()) }
                                 } else {
                                     emptyList()
                                 },

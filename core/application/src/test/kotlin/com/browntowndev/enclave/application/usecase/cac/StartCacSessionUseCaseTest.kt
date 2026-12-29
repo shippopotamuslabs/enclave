@@ -21,9 +21,12 @@ class StartCacSessionUseCaseTest {
                     FakeEntitlementPort(EntitlementState.Entitled()),
                 )
 
-            useCase("chat-1", "stratum", "enclave")
+            val context =
+                com.browntowndev.enclave.domain.model.cac.LivingDocumentEditContext("item-1", "{}", null)
+            useCase("chat-1", "stratum", "enclave", livingDocumentContext = context)
 
             assertTrue(lifecycle.calls.contains("createAndBind:chat-1"))
+            assertEquals(context, lifecycle.lastLivingDocumentContext)
         }
 
     @Test

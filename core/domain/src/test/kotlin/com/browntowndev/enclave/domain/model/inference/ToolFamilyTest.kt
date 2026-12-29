@@ -14,9 +14,9 @@ import org.junit.jupiter.api.Test
  */
 class ToolFamilyTest {
     @Test
-    fun `pins exactly the four families in order with their anchors`() {
+    fun `pins exactly the five families in order with their anchors`() {
         assertEquals(
-            listOf(ToolFamily.CODING, ToolFamily.MEMORY, ToolFamily.X_COMPANION, ToolFamily.MEDIA),
+            listOf(ToolFamily.CODING, ToolFamily.MEMORY, ToolFamily.X_COMPANION, ToolFamily.MEDIA, ToolFamily.LIBRARY),
             ToolFamily.entries.toList(),
         )
         assertEquals(
@@ -33,6 +33,11 @@ class ToolFamilyTest {
                     ToolDefinition.GENERATE_IMAGE.name,
                     ToolDefinition.GENERATE_VIDEO.name,
                     ToolDefinition.GENERATE_MUSIC.name,
+                ),
+                listOf(
+                    ToolDefinition.SEARCH_LIBRARY.name,
+                    ToolDefinition.LIST_LIBRARY_DOCUMENTS.name,
+                    ToolDefinition.ATTACH_LIBRARY_DOCUMENT.name,
                 ),
             ),
             ToolFamily.entries.map { it.anchorToolNames },
@@ -70,6 +75,14 @@ class ToolFamilyTest {
                 "generate music",
             ),
             ToolFamily.MEDIA.activationTerms,
+        )
+        assertEquals(
+            listOf(
+                "search for a saved document",
+                "list my recent documents",
+                "attach a library document to this chat",
+            ),
+            ToolFamily.LIBRARY.activationTerms,
         )
     }
 
@@ -116,7 +129,7 @@ class ToolFamilyTest {
     }
 
     @Test
-    fun `full catalog gates all four families in enum order`() {
+    fun `full catalog gates all five families in enum order`() {
         val fullCatalog =
             ToolFamily.entries.flatMap { family ->
                 family.anchorToolNames.map { catalogEntry(it) }

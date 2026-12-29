@@ -109,6 +109,9 @@ class ChatInferenceRequestPreparerTest {
                             "start_artifact",
                             "append_blocks",
                             "search_current_artifact",
+                            "search_library",
+                            "list_library_documents",
+                            "attach_library_document",
                         ),
                         request.options.toolCatalog.map { it.name },
                     )

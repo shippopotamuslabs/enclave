@@ -303,8 +303,15 @@ class FakeLibraryItemDao(
             },
         )
 
+    val chatIdsByMessageId = mutableMapOf<MessageId, ChatId>()
+
     override fun observeDocgenItemsByChatId(chatId: ChatId): Flow<List<LibraryItemEntity>> =
-        flowOf(entities.values.filter { !it.deleted && it.sourceKind == "DOCGEN" && it.chatId == chatId })
+        flowOf(
+            entities.values.filter {
+                (it.sourceKind == "DOCGEN" || it.sourceKind == "CAC") && !it.deleted &&
+                    (it.chatId == chatId || chatIdsByMessageId[it.messageId] == chatId)
+            },
+        )
 
     override fun observeDocgenItemsByMessageId(messageId: MessageId): Flow<List<LibraryItemEntity>> =
         flowOf(entities.values.filter { !it.deleted && it.sourceKind == "DOCGEN" && it.messageId == messageId })
@@ -390,6 +397,9 @@ class FakeLibraryItemMutationDao(
     override suspend fun updateLastOpenedAt(
         itemId: String,
         openedAt: Long,
+        chatId: ChatId?,
+        messageId: MessageId?,
+        timestamp: Long,
     ) {
         callLog += "updateLastOpenedAt"
         updateLastOpenedAtCalls += itemId to openedAt

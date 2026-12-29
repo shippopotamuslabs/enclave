@@ -126,6 +126,7 @@ private fun LibraryGlassScene(
         LibraryScreen(
             uiState =
                 LibraryUiState(
+                    documents = LibraryDocumentsUiState(isLoading = isLoading),
                     selectedSegment = selectedSegment,
                     albums =
                         if (isLoading) {

@@ -8,6 +8,7 @@ import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeMessagePort
+import com.browntowndev.enclave.core.testing.seed
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.chat.Chat
@@ -43,6 +44,7 @@ class HistoryViewModelTest {
 
     // ENC-28: real use cases over :core:support:testing fakes; recorded invocations live on the fakes.
     private lateinit var fakeChatRepository: FakeChatPort
+    private lateinit var fakeLibraryItemPort: com.browntowndev.enclave.core.testing.FakeLibraryItemPort
     private lateinit var fakeMessageRepository: FakeMessagePort
     private lateinit var fakeEmbeddingEngine: FakeEmbeddingEngine
     private lateinit var getAllChatsUseCase: GetAllChatsUseCase
@@ -108,6 +110,7 @@ class HistoryViewModelTest {
     @BeforeEach
     fun setup() {
         fakeChatRepository = FakeChatPort()
+        fakeLibraryItemPort = com.browntowndev.enclave.core.testing.FakeLibraryItemPort()
         fakeMessageRepository = FakeMessagePort()
         fakeEmbeddingEngine = FakeEmbeddingEngine()
         getAllChatsUseCase = GetAllChatsUseCase(fakeChatRepository)
@@ -120,12 +123,19 @@ class HistoryViewModelTest {
 
     private fun createViewModel(): HistoryViewModel =
         HistoryViewModel(
-            getAllChatsUseCase = getAllChatsUseCase,
-            searchChatsUseCase = searchChatsUseCase,
-            deleteChatUseCase = deleteChatUseCase,
-            renameChatUseCase = renameChatUseCase,
-            togglePinChatUseCase = togglePinChatUseCase,
-            errorHandler = errorHandler,
+            deps =
+                HistoryViewModelDeps(
+                    getAllChatsUseCase = getAllChatsUseCase,
+                    searchChatsUseCase = searchChatsUseCase,
+                    deleteChatUseCase = deleteChatUseCase,
+                    renameChatUseCase = renameChatUseCase,
+                    togglePinChatUseCase = togglePinChatUseCase,
+                    observeLibraryItemsUseCase =
+                        com.browntowndev.enclave.application.usecase.library.ObserveLibraryItemsUseCase(fakeLibraryItemPort),
+                    setPinnedToHistoryUseCase =
+                        com.browntowndev.enclave.application.usecase.library.SetLibraryItemPinnedToHistoryUseCase(fakeLibraryItemPort),
+                    errorHandler = errorHandler,
+                ),
         )
 
     @Test
@@ -820,4 +830,106 @@ class HistoryViewModelTest {
                     .isEmpty(),
             )
         }
+    private fun testDocument(
+        id: String,
+        pinnedToHistory: Boolean,
+        segment: com.browntowndev.enclave.domain.model.library.LibrarySegment =
+            com.browntowndev.enclave.domain.model.library.LibrarySegment.DOCUMENTS,
+        modifiedAt: Long = 1_700_000_000_000L,
+    ): com.browntowndev.enclave.domain.model.library.LibraryItem =
+        com.browntowndev.enclave.domain.model.library.LibraryItem(
+            id = id,
+            title = "Doc $id",
+            mimeType = "application/pdf",
+            segment = segment,
+            pinnedToHistory = pinnedToHistory,
+            createdAt = modifiedAt,
+            modifiedAt = modifiedAt,
+            provenance =
+                com.browntowndev.enclave.domain.model.library.LibraryProvenance(
+                    sourceKind = com.browntowndev.enclave.domain.model.library.LibrarySourceKind.DOCGEN,
+                ),
+        )
+
+    @Test
+    fun `ENC-1095 pinned documents surface in uiState beside pinned chats`() =
+        runTest(testDispatcher) {
+            fakeLibraryItemPort.seed(
+                    testDocument("doc-pinned", pinnedToHistory = true),
+                    testDocument("doc-plain", pinnedToHistory = false),
+                    testDocument(
+                        "media-pinned",
+                        pinnedToHistory = true,
+                        segment = com.browntowndev.enclave.domain.model.library.LibrarySegment.MEDIA,
+                    ),
+                )
+            viewModel = createViewModel()
+            backgroundScope.launch(UnconfinedTestDispatcher()) { viewModel.uiState.collect() }
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertEquals(listOf("doc-pinned"), state.pinnedDocuments.map { it.id })
+            assertEquals("Doc doc-pinned", state.pinnedDocuments.single().rowState.title)
+        }
+
+    @Test
+    fun `ENC-1095 unpinDocument clears the flag through the use case`() =
+        runTest(testDispatcher) {
+            fakeLibraryItemPort.seed(testDocument("doc-1", pinnedToHistory = true))
+            viewModel = createViewModel()
+
+            viewModel.unpinDocument("doc-1")
+            advanceUntilIdle()
+
+            val item = requireNotNull(fakeLibraryItemPort.getItemById("doc-1"))
+            assertFalse(item.pinnedToHistory)
+        }
+
+    @Test
+    fun `ENC-1095 pinned documents hide while searching chats`() =
+        runTest(testDispatcher) {
+            fakeLibraryItemPort.seed(testDocument("doc-1", pinnedToHistory = true))
+            viewModel = createViewModel()
+            backgroundScope.launch(UnconfinedTestDispatcher()) { viewModel.uiState.collect() }
+            advanceUntilIdle()
+            assertEquals(listOf("doc-1"), viewModel.uiState.value.pinnedDocuments.map { it.id })
+
+            viewModel.onSearchQueryChange("doc")
+            advanceUntilIdle()
+
+            assertTrue(viewModel.uiState.value.pinnedDocuments.isEmpty())
+        }
+
+    @Test
+    fun `ENC-1095 pinned documents sort by modifiedAt descending`() =
+        runTest(testDispatcher) {
+            fakeLibraryItemPort.seed(
+                testDocument("doc-old", pinnedToHistory = true, modifiedAt = 1_000L),
+                testDocument("doc-new", pinnedToHistory = true, modifiedAt = 2_000L),
+            )
+            viewModel = createViewModel()
+            backgroundScope.launch(UnconfinedTestDispatcher()) { viewModel.uiState.collect() }
+            advanceUntilIdle()
+
+            assertEquals(
+                listOf("doc-new", "doc-old"),
+                viewModel.uiState.value.pinnedDocuments.map { it.id },
+            )
+        }
+
+    @Test
+    fun `ENC-1095 deleting a pinned document removes its history row`() =
+        runTest(testDispatcher) {
+            fakeLibraryItemPort.seed(testDocument("doc-1", pinnedToHistory = true))
+            viewModel = createViewModel()
+            backgroundScope.launch(UnconfinedTestDispatcher()) { viewModel.uiState.collect() }
+            advanceUntilIdle()
+            assertEquals(listOf("doc-1"), viewModel.uiState.value.pinnedDocuments.map { it.id })
+
+            fakeLibraryItemPort.deleteItems(listOf("doc-1"))
+            advanceUntilIdle()
+
+            assertTrue(viewModel.uiState.value.pinnedDocuments.isEmpty())
+        }
+
 }

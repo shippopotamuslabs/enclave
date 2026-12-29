@@ -56,12 +56,30 @@ class GenerateLibraryPreviewUseCaseTest {
                     item(
                         id = "d3",
                         mimeType = "application/pdf",
+                        previewUri = "file:///previews/library_preview_v2_d3.png",
+                    ),
+                )
+
+            assertEquals(LibraryPreviewOutcome.Asset("file:///previews/library_preview_v2_d3.png"), outcome)
+            assertTrue(previewPort.requests.isEmpty())
+        }
+
+    @Test
+    fun invoke_staleStampPreviewRegenerates() =
+        runTest {
+            previewPort.outcome = LibraryPreviewOutcome.Asset("file:///previews/library_preview_v2_d3.png")
+
+            val outcome =
+                useCase(
+                    item(
+                        id = "d3",
+                        mimeType = "application/pdf",
                         previewUri = "file:///previews/library_preview_d3.png",
                     ),
                 )
 
-            assertEquals(LibraryPreviewOutcome.Asset("file:///previews/library_preview_d3.png"), outcome)
-            assertTrue(previewPort.requests.isEmpty())
+            assertEquals(LibraryPreviewOutcome.Asset("file:///previews/library_preview_v2_d3.png"), outcome)
+            assertEquals(1, previewPort.requests.size)
         }
 
     @Test
@@ -78,6 +96,25 @@ class GenerateLibraryPreviewUseCaseTest {
 
             assertEquals(LibraryPreviewOutcome.TextExcerpt("Already stored excerpt."), outcome)
             assertTrue(previewPort.requests.isEmpty())
+        }
+
+    @Test
+    fun invoke_legacyLongSingleLineExcerptRegenerates() =
+        runTest {
+            val legacy = "word ".repeat(40).trim()
+            previewPort.outcome = LibraryPreviewOutcome.TextExcerpt("fresh\nlines")
+            val outcome =
+                useCase(
+                    item(
+                        id = "d6",
+                        mimeType = "text/markdown",
+                        extractedText = legacy,
+                    ),
+                )
+
+            assertEquals(1, previewPort.requests.size)
+            assertTrue(useCase.needsPreviewBackfill(item(id = "d6", mimeType = "text/markdown", extractedText = legacy)))
+            assertEquals(LibraryPreviewOutcome.TextExcerpt("fresh\nlines"), outcome)
         }
 
     @Test

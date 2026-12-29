@@ -10,6 +10,8 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -181,3 +183,60 @@ internal data class VideoThumbnailCache(
     val frames: Map<String, Bitmap?> = emptyMap(),
     val isLoading: Boolean = true,
 )
+
+/** Segment-switch action (ENC-1086): clears media and documents selection on switch. */
+internal fun librarySegmentSelectAction(
+    state: LibraryScreenState,
+    currentSegment: LibrarySegmentUi,
+    documentsController: LibraryDocumentsController?,
+    onSelectSegment: (LibrarySegmentUi) -> Unit,
+): (LibrarySegmentUi) -> Unit = { target: LibrarySegmentUi ->
+    if (target != currentSegment) {
+        state.clearSelection()
+        documentsController?.clearSelection()
+        onSelectSegment(target)
+    }
+}
+
+/** Screen state holder plus derived album state and the stale-album reset (ENC-1086 extraction). */
+@Composable
+internal fun rememberLibraryScreenEffects(uiState: LibraryUiState): Pair<LibraryScreenState, LibraryDerived> {
+    val state = rememberLibraryScreenState()
+    val derived =
+        rememberLibraryDerived(
+            uiState,
+            state.selectedAlbumId,
+            state.selectedAlbumIds,
+            state.selectedMediaItemIds,
+        )
+    LaunchedEffect(uiState.isLoading, state.selectedAlbumId, derived.selectedAlbum) {
+        if (!uiState.isLoading && state.selectedAlbumId != null && derived.selectedAlbum == null) {
+            state.selectedAlbumId = null
+        }
+    }
+    return state to derived
+}
+
+@Composable
+internal fun rememberLibraryDerived(
+    uiState: LibraryUiState,
+    selectedAlbumId: String?,
+    selectedAlbumIds: Set<String>,
+    selectedMediaItemIds: Set<String>,
+): LibraryDerived {
+    val context = LocalContext.current
+    val selectedAlbum = rememberSelectedLibraryAlbum(albums = uiState.albums, selectedAlbumId = selectedAlbumId)
+    val videoItems = rememberLibraryVideoItems(albums = uiState.albums)
+    val videoThumbnailCache = rememberLibraryVideoThumbnailCache(videoItems = videoItems, context = context)
+    return LibraryDerived(
+        selectedAlbum = selectedAlbum,
+        frames = videoThumbnailCache.frames,
+        isPreparingLibrary = uiState.isLoading || videoThumbnailCache.isLoading,
+        topBarFlags =
+            libraryTopBarFlags(
+                selectedAlbumId = selectedAlbum?.id,
+                selectedAlbumIds = selectedAlbumIds,
+                selectedMediaItemIds = selectedMediaItemIds,
+            ),
+    )
+}

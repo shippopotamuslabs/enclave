@@ -1,0 +1,37 @@
+package com.browntowndev.enclave.domain.model.inference
+
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+
+class DocumentRoutingDescriptionTest {
+    @Test
+    fun startArtifact_isScopedAsOfflineFallback() {
+        val description = ToolDefinition.START_ARTIFACT.description
+
+        assertTrue(description.contains("offline fallback"))
+        assertFalse(
+            description.contains("Use when they ask to make or write a document, report, plan, PDF, or Word file"),
+        )
+    }
+
+    @Test
+    fun startArtifact_neverClaimsAllDocumentRequests() {
+        val description = ToolDefinition.START_ARTIFACT.description
+
+        assertTrue(
+            description.contains("only when no coding tools are available"),
+        )
+    }
+
+    @Test
+    fun startCodingSession_pointsAtCuratedDocumentEnvironments() {
+        val description = ToolDefinition.START_CODING_SESSION.description
+
+        assertTrue(description.contains("python-documents-data"))
+        assertTrue(description.contains("node-typescript"))
+        assertFalse(description.contains("outbox/"))
+        assertTrue(description.contains("read .enclave/living-contract.md"))
+        assertTrue(description.contains("list_coding_environments first"))
+    }
+}

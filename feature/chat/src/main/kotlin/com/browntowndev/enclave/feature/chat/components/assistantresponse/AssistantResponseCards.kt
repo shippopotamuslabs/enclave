@@ -1,10 +1,8 @@
 package com.browntowndev.enclave.feature.chat.components.assistantresponse
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,24 +11,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.browntowndev.enclave.core.ui.component.LibraryPreviewTile
+import com.browntowndev.enclave.core.ui.component.LibrarySquarePreviewCard
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveShadowColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
@@ -38,6 +31,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.feature.chat.ArtifactCardUiModel
+import com.browntowndev.enclave.feature.chat.toSquarePreviewCardState
 import com.browntowndev.enclave.feature.chat.IndicatorState
 import com.browntowndev.enclave.feature.chat.R
 
@@ -173,82 +167,11 @@ internal fun ArtifactCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier =
-            modifier
-                .width(280.dp)
-                .height(110.dp)
-                .enclaveSurface(
-                    backgroundColor = EnclaveThemeAccessor.colors.surfaceSunken.copy(alpha = 0.5f),
-                    borderColor = enclaveBorderColor(),
-                    shape = RoundedCornerShape(EnclaveThemeAccessor.shapes.largeCorner),
-                ).clickable(onClick = onClick)
-                .padding(ShippopotamusSpacing.s12),
-    ) {
-        ArtifactCardThumbnail(card = card)
-
-        Spacer(modifier = Modifier.width(ShippopotamusSpacing.s16))
-
-        ArtifactCardTexts(card = card)
-    }
-}
-
-@Composable
-private fun ArtifactCardThumbnail(card: ArtifactCardUiModel) {
-    // ENC-1089: one shared preview surface renders the ingest preview asset,
-    // the stored excerpt, or the type tile. The card never renders its own.
-    LibraryPreviewTile(
-        previewUri = card.previewUri,
-        badgeLabel = card.badgeLabel,
-        tileIcon = card.previewIcon,
-        excerpt = card.excerpt,
-        contentDescription = card.title,
-        modifier =
-            Modifier
-                .size(width = 56.dp, height = 76.dp)
-                .clip(EnclaveThemeAccessor.shapes.thumbnailCorner),
+    // ENC-1277: the shared square preview card is the whole tap target;
+    // the old 56x76dp tile row and its CTA text row are deleted.
+    LibrarySquarePreviewCard(
+        state = card.toSquarePreviewCardState(),
+        onClick = onClick,
+        modifier = modifier,
     )
-}
-
-@Composable
-private fun androidx.compose.foundation.layout.RowScope.ArtifactCardTexts(card: ArtifactCardUiModel) {
-    Column(
-        modifier = Modifier.weight(1f),
-    ) {
-        Text(
-            text = card.title,
-            style =
-                EnclaveThemeAccessor.spec.typography.titleMedium.copy(
-                    fontWeight = FontWeight.Bold,
-                ),
-            color = EnclaveThemeAccessor.colors.textPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(
-            text = card.subtitle,
-            style = EnclaveThemeAccessor.spec.typography.bodySmall,
-            color = EnclaveThemeAccessor.colors.textMuted,
-            maxLines = 1,
-        )
-        Spacer(modifier = Modifier.weight(1f))
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = card.ctaLabel,
-                style = EnclaveThemeAccessor.spec.typography.labelMedium,
-                color = EnclaveThemeAccessor.colors.accent,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Icon(
-                imageVector = Icons.Default.ChevronRight,
-                contentDescription = null,
-                tint = EnclaveThemeAccessor.colors.accent,
-                modifier = Modifier.size(16.dp),
-            )
-        }
-    }
 }

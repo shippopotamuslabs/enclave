@@ -144,8 +144,9 @@ internal object CoreToolDefinitions {
             categories = listOf(ToolCategory.ARTIFACT),
             description =
                 "Start creating a downloadable document for the user (exported as PDF or Word .docx). " +
-                    "Use when they ask to make or write a document, report, plan, PDF, or Word file — " +
-                    "not for casual chat replies. Returns artifact_id for append_blocks. " +
+                    "This is the offline fallback document path: use it for a simple PDF or Word document " +
+                    "only when no coding tools are available in this conversation — not for casual chat replies. " +
+                    "Returns artifact_id for append_blocks. " +
                     "Call once per document before any append_blocks. " +
                     "Required: top-level `title` (string). Optional: `author`. " +
                     "Do not put the title only inside nested metadata; " +
@@ -160,7 +161,7 @@ internal object CoreToolDefinitions {
             name = "append_blocks",
             categories = listOf(ToolCategory.ARTIFACT),
             description =
-                "Add content to the in-progress PDF/Word document started with start_artifact. " +
+                "Add content to the in-progress fallback PDF/Word document started with start_artifact. " +
                     "ONLY include NEW blocks in each call. Do NOT resend previously appended blocks. " +
                     "Use artifactId from start_artifact. " +
                     "Include the final blocks AND set isComplete:true in the same call — " +
@@ -197,7 +198,7 @@ internal object CoreToolDefinitions {
             name = "search_current_artifact",
             categories = listOf(ToolCategory.ARTIFACT),
             description =
-                "Search within the PDF/Word document currently being written for names, " +
+                "Search within the fallback PDF/Word document currently being written for names, " +
                     "figures, or sections that may have been compressed out of context. " +
                     "Requires artifactId from start_artifact.",
             parametersClass = SearchArtifactParams::class,

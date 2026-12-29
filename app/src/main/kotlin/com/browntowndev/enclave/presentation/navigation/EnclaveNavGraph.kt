@@ -79,16 +79,7 @@ private fun chatNavActions(
             navController.navigate(Routes.studioWithRehydration(ids, uris, types, prompts))
         },
         onShowSnackbar = onShowSnackbar,
-        onNavigateToLibraryItem = { itemId ->
-            // Land the LIBRARY destination first so the detail ViewModel is
-            // scoped to it and in-flight move/delete work survives pop (ENC-1089).
-            val libraryOnStack =
-                navController.currentBackStack.value.any { entry -> entry.destination.route == Routes.LIBRARY }
-            if (!libraryOnStack) {
-                navController.navigate(Routes.LIBRARY) { launchSingleTop = true }
-            }
-            navController.navigate(Routes.libraryDetail(albumId = null, assetId = itemId))
-        },
+        onNavigateToLibraryItem = { itemId -> navigateToLibraryItem(navController, itemId) },
         onNavigateToImportedChat = { chatId ->
             navController.navigate(
                 Routes.CHAT_WITH_ID.replace("{${ChatNavArgs.CHAT_ID}}", chatId.value),
@@ -133,7 +124,21 @@ private fun historyNavActions(navController: NavHostController): HistoryNavActio
         onNavigateToStudio = { navController.navigate(Routes.STUDIO) },
         onNavigateToLibrary = { navController.navigate(Routes.LIBRARY) },
         onNavigateToSettings = { navController.navigate(Routes.SETTINGS_GRAPH) },
+        onNavigateToDocumentItem = { itemId -> navigateToLibraryItem(navController, itemId) },
     )
+
+/** Lands LIBRARY first, then the detail, so detail work survives pop (ENC-1089/ENC-1095). */
+private fun navigateToLibraryItem(
+    navController: NavHostController,
+    itemId: String,
+) {
+    val libraryOnStack =
+        navController.currentBackStack.value.any { entry -> entry.destination.route == Routes.LIBRARY }
+    if (!libraryOnStack) {
+        navController.navigate(Routes.LIBRARY) { launchSingleTop = true }
+    }
+    navController.navigate(Routes.libraryDetail(albumId = null, assetId = itemId))
+}
 
 private fun studioNavActions(
     navController: NavHostController,

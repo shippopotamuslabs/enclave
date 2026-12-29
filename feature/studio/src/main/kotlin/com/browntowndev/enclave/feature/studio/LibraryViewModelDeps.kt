@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.studio
 
+import com.browntowndev.enclave.application.usecase.library.GenerateLibraryPreviewUseCase
 import com.browntowndev.enclave.application.usecase.library.GetLibraryItemByIdUseCase
 import com.browntowndev.enclave.application.usecase.studio.CreateStudioAlbumUseCase
 import com.browntowndev.enclave.application.usecase.studio.DeleteStudioAlbumUseCase
@@ -41,6 +42,7 @@ class LibraryMediaDeps
         val deleteStudioMedia: DeleteStudioMediaUseCase,
         val deleteStudioAlbum: DeleteStudioAlbumUseCase,
         val moveStudioMediaToAlbum: MoveStudioMediaToAlbumUseCase,
+        val generateLibraryPreview: GenerateLibraryPreviewUseCase,
     )
 
 /** Runs [block] in the ViewModel scope, routing failures to the studio error handler. */
@@ -61,6 +63,30 @@ internal fun ViewModel.launchHandled(
                 userMessage = "",
                 cause = e,
                 devMessage = devMessage,
+            )
+        }
+    }
+}
+
+/** Runs [block] in this scope, routing failures to the studio error handler. */
+internal fun kotlinx.coroutines.CoroutineScope.launchHandled(
+    errorHandler: ViewModelErrorHandler,
+    operationName: String,
+    userMessage: String,
+    devSubject: String,
+    block: suspend () -> Unit,
+) {
+    launch {
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            errorHandler.handleStudioFailure(
+                operationName = operationName,
+                userMessage = userMessage,
+                cause = e,
+                devMessage = "$operationName failed for $devSubject",
             )
         }
     }

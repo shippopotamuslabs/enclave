@@ -102,6 +102,7 @@ dependencies {
     // Robolectric Compose tests can register it under JUnit 5.
     testFixturesImplementation(libs.androidx.compose.ui.test.junit4)
     testFixturesImplementation(libs.junit.jupiter)
+    testFixturesImplementation(libs.coil.compose)
 }
 
 tasks.withType<Test> {

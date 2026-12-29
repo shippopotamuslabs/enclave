@@ -2,6 +2,7 @@ package com.browntowndev.enclave.application.usecase.cac
 
 import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
 import com.browntowndev.enclave.application.port.repository.EntitlementPort
+import com.browntowndev.enclave.domain.model.cac.LivingDocumentEditContext
 import com.browntowndev.enclave.domain.model.cac.CacAccess
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
@@ -26,10 +27,11 @@ class StartCacSessionUseCase
             chatId: String,
             environment: String?,
             project: String?,
+            livingDocumentContext: LivingDocumentEditContext? = null,
         ): CacChatBinding {
             if (entitlementPort.entitlementState.value.toCacAccess() != CacAccess.Live) {
                 throw CacRemoteException.NotConfigured
             }
-            return lifecyclePort.createAndBind(chatId, environment, project)
+            return lifecyclePort.createAndBind(chatId, environment, project, livingDocumentContext)
         }
     }

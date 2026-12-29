@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
+import com.browntowndev.enclave.domain.model.cac.LivingDocumentContract
 import com.browntowndev.enclave.domain.model.inference.ToolCatalogEntry
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolFamily
@@ -33,6 +34,7 @@ object ToolFamilyHintRenderer {
             ToolFamily.MEMORY to "Conversation memory tools",
             ToolFamily.X_COMPANION to "X companion tools",
             ToolFamily.MEDIA to "Media generation tools",
+            ToolFamily.LIBRARY to "Library document tools",
         )
 
     /** The semantic title of [family]'s hint block. */
@@ -45,16 +47,17 @@ object ToolFamilyHintRenderer {
      * tool-search batteries so the two cannot drift.
      */
     val CODING_HINT_TEXT: String =
-        "You have coding tools in a cloud sandbox. " +
+        "You have coding tools. " +
             "If ${ToolDefinition.START_CODING_SESSION.name} is not callable, " +
             "call ${ToolDefinition.SEARCH_TOOLS.name} with the query " +
             "${ToolDiscoveryInstruction.CODING_DISCOVERY_QUERY}, then start it. " +
-            "If the user names or asks about an environment or project, " +
+            "If the user names an environment or project, " +
             "call ${ToolDefinition.LIST_CODING_ENVIRONMENTS.name} first, " +
-            "confirm the environment is published, and pass explicit values, not defaults; " +
-            "project slugs pass directly. " +
+            "confirm it is published; pass explicit values. " +
+            "For documents, use curated environments; before HTML, read " +
+            "${LivingDocumentContract.CONTRACT_PATH} and include its rules in the task. " +
             "Starting takes several minutes: keep polling ${ToolDefinition.CODING_SESSION_STATUS.name} " +
-            "until usable, failed, or stopped; on failure report its error, never claim limited tools."
+            "until usable, failed, or stopped; report failures plainly."
 
     /** Built from [ToolFamily.MEMORY] activation terms so prose and battery queries cannot drift. */
     val MEMORY_HINT_TEXT: String =
@@ -62,6 +65,13 @@ object ToolFamilyHintRenderer {
             "If the user asks you to remember something or refers to a past conversation or a personal fact " +
             "not in your current context, search your tools for ${joinWithCommaOr(ToolFamily.MEMORY.activationTerms)} " +
             "instead of guessing or saying you do not remember."
+
+    /** Built from [ToolFamily.LIBRARY] activation terms so prose and battery queries cannot drift. */
+    val LIBRARY_HINT_TEXT: String =
+        "You can open the user's saved Library documents in this chat. " +
+            "If the user refers to a document saved earlier or asks you to update one, " +
+            "search your tools for ${joinWithCommaOr(ToolFamily.LIBRARY.activationTerms)} " +
+            "instead of guessing which document they mean."
 
     /** Built from [ToolFamily.X_COMPANION] activation terms so prose and battery queries cannot drift. */
     val X_HINT_TEXT: String =
@@ -96,6 +106,7 @@ object ToolFamilyHintRenderer {
             ToolFamily.MEMORY -> MEMORY_HINT_TEXT
             ToolFamily.X_COMPANION -> X_HINT_TEXT
             ToolFamily.MEDIA -> mediaHintText(presentAnchors)
+            ToolFamily.LIBRARY -> LIBRARY_HINT_TEXT
         }
 
     private fun mediaHintText(presentAnchorNames: Set<String>): String {

@@ -1,16 +1,25 @@
 package com.browntowndev.enclave.application.services.cac
 
+import com.browntowndev.enclave.application.port.cac.CacArtifactIngestSchedulerPort
 import com.browntowndev.enclave.application.port.cac.CacChatBindingStorePort
 import com.browntowndev.enclave.application.port.cac.CacEffectiveEndpointPort
 import com.browntowndev.enclave.application.port.cac.CacPendingStopSchedulerPort
 import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
 import com.browntowndev.enclave.application.port.cac.CacSessionPort
+import com.browntowndev.enclave.application.port.repository.MessagePort
+import com.browntowndev.enclave.application.usecase.cac.IngestCacSessionArtifactsUseCase
+import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.chat.MessageId
+import com.browntowndev.enclave.domain.model.chat.Role
+import kotlinx.coroutines.CancellationException
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacPendingStopOutcome
 import com.browntowndev.enclave.domain.model.cac.CacReattachOutcome
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacSessionState
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
+import com.browntowndev.enclave.domain.model.cac.LivingDocumentContract
+import com.browntowndev.enclave.domain.model.cac.LivingDocumentEditContext
 import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.SystemClock
 import kotlinx.coroutines.delay
@@ -43,6 +52,15 @@ import javax.inject.Singleton
  * ([refreshBindingFromDaemonState]), the single write-back owner
  * (ENC-973).
  */
+/** Artifact-pull collaborators for session termination (ENC-1091). */
+data class CacSessionArtifactPull
+    @Inject
+    constructor(
+        val scheduler: CacArtifactIngestSchedulerPort,
+        val ingestArtifacts: IngestCacSessionArtifactsUseCase,
+        val messagePort: MessagePort,
+    )
+
 @Singleton
 @Suppress("TooManyFunctions")
 class CacSessionLifecycleService
@@ -52,8 +70,10 @@ class CacSessionLifecycleService
         private val bindingStore: CacChatBindingStorePort,
         private val effectiveEndpointPort: CacEffectiveEndpointPort,
         private val pendingStopScheduler: CacPendingStopSchedulerPort,
+        private val artifactPull: CacSessionArtifactPull,
         private val clock: Clock,
     ) : CacSessionLifecyclePort {
+        private val contractWriter = LivingContractWriter(cacSessionPort)
         private var pollIntervalMs: Long = DEFAULT_POLL_INTERVAL_MS
         private var pollTimeoutMs: Long = DEFAULT_POLL_TIMEOUT_MS
         private var nowMillis: () -> Long = { clock.currentTimeMillis() }
@@ -66,10 +86,18 @@ class CacSessionLifecycleService
             bindingStore: CacChatBindingStorePort,
             effectiveEndpointPort: CacEffectiveEndpointPort,
             pendingStopScheduler: CacPendingStopSchedulerPort,
+            artifactPull: CacSessionArtifactPull,
             pollIntervalMs: Long,
             pollTimeoutMs: Long,
             nowMillis: () -> Long,
-        ) : this(cacSessionPort, bindingStore, effectiveEndpointPort, pendingStopScheduler, SystemClock()) {
+        ) : this(
+            cacSessionPort,
+            bindingStore,
+            effectiveEndpointPort,
+            pendingStopScheduler,
+            artifactPull,
+            SystemClock(),
+        ) {
             this.pollIntervalMs = pollIntervalMs
             this.pollTimeoutMs = pollTimeoutMs
             this.nowMillis = nowMillis
@@ -79,6 +107,7 @@ class CacSessionLifecycleService
             chatId: String,
             environment: String?,
             project: String?,
+            livingDocumentContext: LivingDocumentEditContext?,
         ): CacChatBinding {
             val daemonUrl = currentEndpointUrlOrThrow()
             val created = cacSessionPort.createSession(environment, project)
@@ -96,8 +125,13 @@ class CacSessionLifecycleService
                     workdir = created.workdir,
                 )
             bindingStore.upsert(binding)
-            return pollProvisioning(binding)
+            val ready = pollProvisioning(binding)
+            if (ready.status == CacSessionStatus.RUNNING && !ready.pendingStop) {
+                contractWriter.write(ready.sessionId, livingDocumentContext)
+            }
+            return ready
         }
+
 
         override suspend fun reattach(chatId: String): CacReattachOutcome {
             val binding = bindingStore.get(chatId) ?: return CacReattachOutcome.NoBinding
@@ -114,6 +148,12 @@ class CacSessionLifecycleService
             }
             val refreshed = binding.refreshedFrom(state, nowMillis())
             bindingStore.upsert(refreshed)
+            if (refreshed.status.isTerminal) {
+                pullSessionArtifacts(refreshed, chatId)
+            } else if (refreshed.status == CacSessionStatus.RUNNING && !refreshed.pendingStop) {
+                // Heal a contract write missed at bind time (ENC-1094).
+                contractWriter.write(refreshed.sessionId, null)
+            }
             return outcomeFor(refreshed, state)
         }
 
@@ -170,8 +210,18 @@ class CacSessionLifecycleService
         override suspend fun refreshBindingFromDaemonState(
             chatId: String,
             state: CacSessionState,
-        ): CacChatBinding? =
-            updateBindingIfWritable(chatId) { current -> current.refreshedFrom(state, nowMillis()) }
+        ): CacChatBinding? {
+            val before = bindingStore.get(chatId)
+            val updated = updateBindingIfWritable(chatId) { current -> current.refreshedFrom(state, nowMillis()) }
+            if (before?.status != CacSessionStatus.RUNNING &&
+                updated?.status == CacSessionStatus.RUNNING &&
+                !updated.pendingStop
+            ) {
+                // Provisioning just completed: deliver the contract now (ENC-1094).
+                contractWriter.write(updated.sessionId, null)
+            }
+            return updated
+        }
 
         override suspend fun recordBindingStatusIfWritable(
             chatId: String,
@@ -207,6 +257,7 @@ class CacSessionLifecycleService
             }
             return try {
                 cacSessionPort.stop(binding.sessionId)
+                pullSessionArtifacts(binding, chatId)
                 bindingStore.delete(chatId)
                 CacPendingStopOutcome.Cleared
             } catch (error: CacRemoteException) {
@@ -228,7 +279,37 @@ class CacSessionLifecycleService
             val binding = bindingStore.get(chatId) ?: return
             if (!recordTerminalOutcome(binding, terminalStatus, recordOutcome)) return
             stopAndRecord(binding.copy(status = terminalStatus, updatedAtEpochMs = nowMillis()))
+            pullSessionArtifacts(binding, chatId)
         }
+
+        /**
+         * In-turn artifact pull (ENC-1091): the origin message (the current
+         * assistant turn) is resolved once here and carried into the
+         * backstop work input, so a late retry anchors to the producing
+         * message. The pull runs inline; failures fall through to the
+         * enqueued WorkManager backstop, which retries after unlock or
+         * reconnect.
+         */
+        private suspend fun pullSessionArtifacts(
+            binding: CacChatBinding,
+            chatId: String,
+        ) {
+            val originMessageId = resolveOriginMessageId(chatId)
+            artifactPull.scheduler.enqueue(binding.sessionId, chatId, originMessageId?.value)
+            try {
+                artifactPull.ingestArtifacts(binding.sessionId, chatId, originMessageId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // Backstop work retries the pull; the turn must not fail on it.
+            }
+        }
+
+        private suspend fun resolveOriginMessageId(chatId: String): MessageId? =
+            artifactPull.messagePort
+                .getMessagesForChat(ChatId(chatId))
+                .lastOrNull { it.role == Role.ASSISTANT }
+                ?.id
 
         /**
          * Records done/failed on the daemon and upserts the binding status.

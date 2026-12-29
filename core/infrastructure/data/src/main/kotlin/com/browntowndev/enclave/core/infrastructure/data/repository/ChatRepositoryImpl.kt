@@ -23,6 +23,8 @@ import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersi
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveRoomReadRepair
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveRoomReadRepairApplier
 import com.browntowndev.enclave.core.infrastructure.data.sync.CloudSyncTrigger
+import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.logging.NoOpLoggingPort
 import com.browntowndev.enclave.domain.model.artifact.MimeType
 import com.browntowndev.enclave.domain.model.chat.Chat
 import com.browntowndev.enclave.domain.model.chat.ChatId
@@ -45,7 +47,7 @@ import javax.inject.Singleton
 @Singleton
 @Suppress("TooManyFunctions")
 class ChatRepositoryImpl
-    // ENC-943 (LongParameterList, 16 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-943 (LongParameterList, 17 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
     @Suppress("LongParameterList")
     @Inject
     constructor(
@@ -63,7 +65,9 @@ class ChatRepositoryImpl
         private val healer: SensitivePersistenceSelfHealer,
         private val readRepairApplier: SensitiveRoomReadRepairApplier,
         private val activeChatTurnSnapshotPort: ActiveChatTurnSnapshotPort,
-        private val generateLibraryPreview: com.browntowndev.enclave.application.usecase.library.GenerateLibraryPreviewUseCase,
+        private val loggingPort: LoggingPort = NoOpLoggingPort,
+        private val ingestLibraryItem: com.browntowndev.enclave.application.usecase.library.IngestLibraryItemUseCase,
+        private val getAttachedLibraryDocument: com.browntowndev.enclave.application.usecase.library.GetAttachedLibraryDocumentUseCase,
     ) : ChatPort {
         private val readDelegate =
             ChatRepositoryImplReadDelegate(
@@ -82,12 +86,13 @@ class ChatRepositoryImpl
                 messageDao = messageDao,
                 messageTranscriptSegmentDao = messageTranscriptSegmentDao,
                 webSearchSourceDao = webSearchSourceDao,
-                libraryItemDao = libraryItemDao,
                 transactionProvider = transactionProvider,
                 messageInferenceTelemetryDao = messageInferenceTelemetryDao,
                 healer = healer,
                 triggerSync = { triggerSync() },
-                generateLibraryPreview = generateLibraryPreview,
+                ingestLibraryItem = ingestLibraryItem,
+                getAttachedLibraryDocument = getAttachedLibraryDocument,
+                loggingPort = loggingPort,
             )
 
         private fun triggerSync() = syncTrigger.trigger()
@@ -336,7 +341,4 @@ class ChatRepositoryImpl
             triggerSync()
         }
 
-        internal companion object {
-            const val PRESERVED_BLANK_ARTIFACT_REINSERT_MAX_CHARS = 50
-        }
     }

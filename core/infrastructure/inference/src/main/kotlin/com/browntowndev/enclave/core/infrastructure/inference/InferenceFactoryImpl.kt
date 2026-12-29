@@ -39,6 +39,7 @@ import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.application.usecase.auth.ObserveAccountPresenceUseCase
 import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
 import com.browntowndev.enclave.application.usecase.chat.TurnSessionRegistry
+import com.browntowndev.enclave.application.usecase.library.BuildLivingDocumentEditContextUseCase
 import com.browntowndev.enclave.application.usecase.inference.InferenceLockManager
 import com.browntowndev.enclave.core.infrastructure.inference.llama.LlamaChatSessionManager
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTelemetrySupport
@@ -59,7 +60,7 @@ import kotlinx.coroutines.withContext
  * Resolves the correct inference service (Llama, LiteRT) dynamically
  * based on the active model's file extension at inference time.
  */
-// ENC-943 (LongParameterList, 35 params): Hilt DI constructor: each parameter is a distinct port/use case; grouping rejected: a holder would hide the injected graph from its provision site.
+// ENC-943 (LongParameterList, 36 params): Hilt DI constructor: each parameter is a distinct port/use case; grouping rejected: a holder would hide the injected graph from its provision site.
 @Suppress("LongParameterList")
 class InferenceFactoryImpl
     @Inject
@@ -101,6 +102,7 @@ class InferenceFactoryImpl
         private val providedModelRoutingPort: ProvidedModelRoutingPort = NoopProvidedModelRoutingPort,
         private val observeAccountPresenceUseCase: ObserveAccountPresenceUseCase,
         private val turnSessionRegistry: TurnSessionRegistry = TurnSessionRegistry(),
+        private val buildLivingDocumentEditContextUseCase: BuildLivingDocumentEditContextUseCase,
     ) : InferenceFactoryPort {
         // The cache creates and owns its maps and the mutex guarding them;
         // the factory holds only the cache instance.
@@ -136,6 +138,7 @@ class InferenceFactoryImpl
                         cacSessionLifecyclePort = cacSessionLifecyclePort,
                         entitlementPort = entitlementPort,
                         turnSessionRegistry = turnSessionRegistry,
+                        buildLivingDocumentEditContext = buildLivingDocumentEditContextUseCase,
                     ),
             )
 

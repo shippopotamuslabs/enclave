@@ -6,7 +6,7 @@ import com.browntowndev.enclave.application.port.repository.StudioAlbumAsset
 import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
 import com.browntowndev.enclave.application.port.repository.StudioPort
 import com.browntowndev.enclave.application.port.repository.TransactionProviderPort
-import com.browntowndev.enclave.application.usecase.library.GenerateLibraryPreviewUseCase
+import com.browntowndev.enclave.application.usecase.library.IngestLibraryItemUseCase
 import com.browntowndev.enclave.core.infrastructure.data.local.CleanupDao
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryFolderDao
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryFolderEntity
@@ -56,7 +56,7 @@ class StudioRepositoryImpl
         private val activeGenerationPersistence: ActiveStudioGenerationPersistence,
         private val mediaStore: EncryptedMediaFileStore,
         @param:ApplicationContext private val context: Context,
-        private val generateLibraryPreview: GenerateLibraryPreviewUseCase,
+        private val ingestLibraryItem: IngestLibraryItemUseCase,
         private val libraryItemStateDao: LibraryItemStateDao,
     ) : StudioPort {
         // ENC-780: sanctioned per the rule's contract record - singleton repository owns its scope for its lifetime.
@@ -77,15 +77,13 @@ class StudioRepositoryImpl
             )
         private val mediaWriteDelegate =
             StudioRepositoryImplMediaWriteDelegate(
-                libraryItemDao = libraryItemDao,
                 libraryItemMutationDao = libraryItemMutationDao,
-                healer = healer,
                 mediaStore = mediaStore,
                 context = context,
                 getMediaById = { id -> getMediaById(id) },
                 localPath = { localUri -> localPath(localUri) },
                 triggerSync = { triggerSync() },
-                generateLibraryPreview = generateLibraryPreview,
+                ingestLibraryItem = ingestLibraryItem,
                 libraryItemStateDao = libraryItemStateDao,
             )
         private val ephemeralDelegate = StudioRepositoryImplEphemeralDelegate()

@@ -16,8 +16,9 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
@@ -37,11 +38,26 @@ class CacSessionLifecycleServiceTest {
         seedEndpointUrl(NORMALIZED_DAEMON_URL)
     }
 
+    private val artifactScheduler = com.browntowndev.enclave.core.testing.FakeCacArtifactIngestSchedulerPort()
+    private val messagePort = com.browntowndev.enclave.core.testing.FakeMessagePort()
+
     private fun newService(
         pollIntervalMs: Long = 10L,
         pollTimeoutMs: Long = 50L,
     ): CacSessionLifecycleService =
-        CacSessionLifecycleService(sessionPort, store, endpointPort, scheduler, pollIntervalMs, pollTimeoutMs) { TEST_NOW }
+        CacSessionLifecycleService(
+            sessionPort,
+            store,
+            endpointPort,
+            scheduler,
+            com.browntowndev.enclave.application.services.cac.CacSessionArtifactPull(
+                scheduler = artifactScheduler,
+                ingestArtifacts = testIngestArtifactsUseCase(messagePort),
+                messagePort = messagePort,
+            ),
+            pollIntervalMs,
+            pollTimeoutMs,
+        ) { TEST_NOW }
 
     /** Points the effective-endpoint fake at [url] (already in pinned, normalized form). */
     private fun seedEndpointUrl(url: String?) {
@@ -224,7 +240,7 @@ class CacSessionLifecycleServiceTest {
         }
 
     @Test
-    fun `completeAndStop records complete before stop`() =
+    fun `completeAndStop records complete before stop and enqueues artifact ingest`() =
         runTest {
             seedBinding()
             seedDaemonState()
@@ -232,6 +248,7 @@ class CacSessionLifecycleServiceTest {
             newService().completeAndStop("chat-1", summary = "done")
 
             assertEquals(listOf("complete:session-1", "stop:session-1"), sessionPort.calls)
+            assertEquals(listOf(Triple("session-1", "chat-1", null)), artifactScheduler.enqueued)
             assertEquals(CacSessionStatus.STOPPED, store.stored("chat-1")!!.status)
         }
 
@@ -553,4 +570,96 @@ class CacSessionLifecycleServiceTest {
         const val NORMALIZED_DAEMON_URL = "https://daemon.example.com/mcp"
         const val GATEWAY_URL = "https://us-central1-test-project.cloudfunctions.net/cacGateway"
     }
+    @Test
+    fun `createAndBind writes the living document contract into the session`() =
+        runTest {
+            val binding = newService().createAndBind("chat-1", environment = null, project = null)
+
+            val written =
+                sessionPort.readFile(
+                    binding.sessionId,
+                    com.browntowndev.enclave.domain.model.cac.LivingDocumentContract.CONTRACT_PATH,
+                )
+            assertTrue(written.contains("window.CACBridge.getState()"))
+            assertTrue(written.contains("outbox/outbox-manifest.json"))
+        }
+
+    @Test
+    fun `createAndBind appends living document session context when provided`() =
+        runTest {
+            val context =
+                com.browntowndev.enclave.domain.model.cac.LivingDocumentEditContext(
+                    replacesItemId = "item-9",
+                    currentStateJson = "{\"done\":true}",
+                    schemaJson = null,
+                )
+            val binding =
+                newService().createAndBind(
+                    "chat-1",
+                    environment = null,
+                    project = null,
+                    livingDocumentContext = context,
+                )
+
+            val written =
+                sessionPort.readFile(
+                    binding.sessionId,
+                    com.browntowndev.enclave.domain.model.cac.LivingDocumentContract.CONTRACT_PATH,
+                )
+            assertTrue(written.contains("replaces_item_id: item-9"))
+            assertTrue(written.contains("{\"done\":true}"))
+        }
+
+    @Test
+    fun `createAndBind still binds when the contract write fails`() =
+        runTest {
+            sessionPort.writeFileFailure = com.browntowndev.enclave.domain.model.cac.CacRemoteException.TransportIo()
+
+            val binding = newService().createAndBind("chat-1", environment = null, project = null)
+
+            assertEquals(binding.sessionId, store.stored("chat-1")!!.sessionId)
+        }
+
+    @Test
+    fun `contract write cancellation propagates`() =
+        runTest {
+            sessionPort.writeFileFailure = kotlinx.coroutines.CancellationException("cancelled")
+
+            assertThrows(kotlinx.coroutines.CancellationException::class.java) {
+                kotlinx.coroutines.runBlocking {
+                    newService().createAndBind("chat-1", environment = null, project = null)
+                }
+            }
+        }
+
+    @Test
+    fun `contract write is skipped while still provisioning after poll timeout`() =
+        runTest {
+            sessionPort.createStatus = CacSessionStatus.PROVISIONING
+            sessionPort.provisioningGetStateResponses = 100
+
+            val binding =
+                newService(pollTimeoutMs = 1L).createAndBind("chat-1", environment = null, project = null)
+
+            assertEquals(CacSessionStatus.PROVISIONING, binding.status)
+            assertTrue(sessionPort.toolCalls.none { it.startsWith("writeFile:") })
+        }
+
 }
+
+/** Real ingest use case over empty fakes: inline pull is a no-op list call in lifecycle tests. */
+internal fun testIngestArtifactsUseCase(messagePort: com.browntowndev.enclave.application.port.repository.MessagePort =
+    com.browntowndev.enclave.core.testing.FakeMessagePort(),
+): com.browntowndev.enclave.application.usecase.cac.IngestCacSessionArtifactsUseCase =
+    com.browntowndev.enclave.application.usecase.cac.IngestCacSessionArtifactsUseCase(
+        com.browntowndev.enclave.core.testing.FakeCacArtifactPort(),
+        com.browntowndev.enclave.application.usecase.library.IngestLibraryItemUseCase(
+            com.browntowndev.enclave.core.testing.FakeLibraryItemPort(),
+            com.browntowndev.enclave.core.testing.TestClock(0L),
+            com.browntowndev.enclave.core.testing.FakeLivingPublishGatePort(),
+            com.browntowndev.enclave.core.testing.FakeLibraryItemStatePort(),
+        ),
+        com.browntowndev.enclave.core.testing.FakeLibraryFileStorePort(),
+        com.browntowndev.enclave.core.testing.FakeLibraryItemTitlePort(),
+        messagePort,
+    )

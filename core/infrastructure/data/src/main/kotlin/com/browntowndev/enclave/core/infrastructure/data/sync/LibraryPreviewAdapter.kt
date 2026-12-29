@@ -70,7 +70,7 @@ class LibraryPreviewAdapter
 
         private suspend fun produce(request: LibraryPreviewRequest): LibraryPreviewOutcome {
             val item = request.item
-            val kind = LibraryPreviewPolicy.kindFor(item.mimeType, hasSidecarPreview = request.sidecarPreviewBytes != null)
+            val kind = LibraryPreviewPolicy.kindFor(item, hasSidecarPreview = request.sidecarPreviewBytes != null)
             val pngBytes = renderKindPreview(request, kind) ?: return excerptOutcome(item, kind)
             cloudSyncPort.materializeDownloadedPreview(item.id, pngBytes)
             return LibraryPreviewOutcome.Asset(previewUriFor(item.id))
@@ -82,6 +82,12 @@ class LibraryPreviewAdapter
         ): ByteArray? {
             val item = request.item
             val documentJson = item.documentJson
+            // Docgen Office twin (ENC-1278): page 1 of the PDF rendition of
+            // `documentJson` is the preview source, never the Office bytes.
+            // A null or failed rendition stays a type tile for these items.
+            if (request.sidecarPreviewBytes == null && LibraryPreviewPolicy.needsDocumentJsonPdfPreview(item)) {
+                return documentJsonPreviewPng(documentJson)
+            }
             if (item.localUri.isBlank() && !documentJson.isNullOrBlank()) {
                 return renderers.documentJson(documentJson)
             }
@@ -102,13 +108,31 @@ class LibraryPreviewAdapter
             }
         }
 
+        private suspend fun documentJsonPreviewPng(documentJson: String?): ByteArray? {
+            if (documentJson.isNullOrBlank()) return null
+            return try {
+                renderers.documentJson(documentJson)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Rendition failure degrades to the type tile; the message
+                // may embed document content, so it is not logged.
+                null
+            }
+        }
+
         private suspend fun excerptOutcome(
             item: LibraryItem,
             kind: LibraryPreviewKind,
         ): LibraryPreviewOutcome {
             if (kind != LibraryPreviewKind.TEXT_EXCERPT) return LibraryPreviewOutcome.TypeTile
             val bytes = readLocalBytes(item.localUri) ?: return LibraryPreviewOutcome.TypeTile
-            val excerpt = LibraryPreviewPolicy.excerptFromText(bytes.toString(Charsets.UTF_8)) ?: return LibraryPreviewOutcome.TypeTile
+            val excerpt = LibraryPreviewPolicy.previewLinesFromText(
+                        bytes.toString(Charsets.UTF_8),
+                        markdown =
+                            LibraryPreviewPolicy.textFamilyForMimeType(item.mimeType) ==
+                                com.browntowndev.enclave.domain.model.library.LibraryTextFamily.MARKDOWN,
+                    ) ?: return LibraryPreviewOutcome.TypeTile
             storeExcerpt(item.id, excerpt)
             return LibraryPreviewOutcome.TextExcerpt(excerpt)
         }

@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.domain.model.inference
 
+import com.browntowndev.enclave.domain.model.cac.LivingDocumentContract
+
 internal object CodingToolDefinitions {
     val START_CODING_SESSION =
         ToolDefinition(
@@ -10,7 +12,11 @@ internal object CodingToolDefinitions {
                     "the Enclave cloud coding environment. Use this first when the task needs to test something, " +
                     "run commands, or edit files in a remote workspace or repository project. " +
                     "The session is managed by the host for this chat; never supply a session id. " +
-                    "Optional environment and project select the sandbox; omit them to use the user's configured defaults.",
+                    "Optional environment and project select the sandbox; omit them to use the user's configured defaults. " +
+                    "For deliverable files (PDF, Word, Excel, slides, data, HTML), call list_coding_environments first " +
+                    "and confirm a curated environment is published, such as python-documents-data (Python) or " +
+                    "node-typescript. Before authoring HTML, read ${LivingDocumentContract.CONTRACT_PATH} in the " +
+                    "session workspace and include its rules in the session task.",
             parametersClass = StartCodingSessionParams::class,
             displayName = "Starting coding session...",
             catalogAliases =

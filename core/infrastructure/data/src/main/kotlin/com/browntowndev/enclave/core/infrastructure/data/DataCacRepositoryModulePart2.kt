@@ -15,6 +15,7 @@ import com.browntowndev.enclave.core.infrastructure.data.cac.CacEnvironmentManag
 import com.browntowndev.enclave.core.infrastructure.data.cac.CacGitHubConnectionPortImpl
 import com.browntowndev.enclave.core.infrastructure.data.cac.CacGitHubPrPortImpl
 import com.browntowndev.enclave.core.infrastructure.data.cac.CacMcpClient
+import com.browntowndev.enclave.core.infrastructure.data.cac.CacArtifactPortImpl
 import com.browntowndev.enclave.core.infrastructure.data.cac.CacWorkingDiffPortImpl
 import com.browntowndev.enclave.core.infrastructure.data.cac.WorkManagerCacIdleSessionScheduler
 import com.browntowndev.enclave.core.infrastructure.data.cac.WorkManagerCacPendingStopScheduler
@@ -47,6 +48,13 @@ abstract class DataCacRepositoryModulePart2 {
             @CacHttpClient okHttpClient: OkHttpClient,
             endpointResolver: CacEndpointResolver,
         ): CacWorkingDiffPortImpl = CacWorkingDiffPortImpl(okHttpClient, endpointResolver)
+
+        @Provides
+        @Singleton
+        fun provideCacArtifactPortImpl(
+            @CacHttpClient okHttpClient: OkHttpClient,
+            endpointResolver: CacEndpointResolver,
+        ): CacArtifactPortImpl = CacArtifactPortImpl(okHttpClient, endpointResolver)
 
         @Provides
         @Singleton

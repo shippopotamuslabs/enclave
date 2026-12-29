@@ -21,6 +21,7 @@ import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
 import com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator
 import com.browntowndev.enclave.application.usecase.chat.TurnSessionRegistry
+import com.browntowndev.enclave.application.usecase.library.BuildLivingDocumentEditContextUseCase
 import com.browntowndev.enclave.application.usecase.inference.ResolveCompactionSummaryModelUseCase
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -52,6 +53,7 @@ internal data class RustLoopWiring(
     val cacSessionLifecyclePort: CacSessionLifecyclePort,
     val entitlementPort: EntitlementPort,
     val turnSessionRegistry: TurnSessionRegistry,
+    val buildLivingDocumentEditContext: BuildLivingDocumentEditContextUseCase,
 )
 
 /**
@@ -99,6 +101,7 @@ internal class RustLoopWrapperFactory(
                     CacCodingGateWiring(
                         lifecycle = wiring.cacSessionLifecyclePort,
                         entitlementPort = wiring.entitlementPort,
+                        livingDocumentEditContext = { chatId -> wiring.buildLivingDocumentEditContext.invoke(chatId) },
                     ),
                 telemetry = telemetry,
                 turnSessionRegistry =

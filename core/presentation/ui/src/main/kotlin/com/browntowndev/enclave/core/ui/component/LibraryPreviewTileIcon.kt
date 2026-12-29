@@ -18,7 +18,7 @@ fun libraryPreviewTileIconFor(mimeType: String): LibraryPreviewTileIcon =
     when {
         mimeType.lowercase(java.util.Locale.ROOT).startsWith("audio/") -> LibraryPreviewTileIcon.AUDIO
         else ->
-            when (LibraryPreviewPolicy.kindFor(mimeType, hasSidecarPreview = false)) {
+            when (LibraryPreviewPolicy.kindForMimeType(mimeType)) {
                 LibraryPreviewKind.IMAGE_THUMBNAIL -> LibraryPreviewTileIcon.IMAGE
                 LibraryPreviewKind.VIDEO_FRAME -> LibraryPreviewTileIcon.VIDEO
                 LibraryPreviewKind.HTML_SNAPSHOT -> LibraryPreviewTileIcon.WEB

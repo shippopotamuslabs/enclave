@@ -51,6 +51,7 @@ import com.browntowndev.enclave.core.infrastructure.data.repository.FakeLocalDat
 import com.browntowndev.enclave.core.infrastructure.data.repository.FakeProvidedSearchRepository
 import com.browntowndev.enclave.core.infrastructure.data.repository.GetMessageContextToolExecutor
 import com.browntowndev.enclave.core.infrastructure.data.repository.ImageInspectToolExecutor
+import com.browntowndev.enclave.core.infrastructure.data.repository.LibraryToolExecutor
 import com.browntowndev.enclave.core.infrastructure.data.repository.ManageMemoriesToolExecutor
 import com.browntowndev.enclave.core.infrastructure.data.repository.MediaToolExecutor
 import com.browntowndev.enclave.core.infrastructure.data.repository.ProvidedSearchRepository
@@ -1130,6 +1131,23 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                     settingsPort = deps.settingsRepository,
                     lifecyclePort = FakeCacSessionLifecyclePort(),
                     entitlementPort = FakeEntitlementPort(),
+                ),
+            libraryToolExecutor =
+                LibraryToolExecutor(
+                    searchLibraryItems =
+                        com.browntowndev.enclave.application.usecase.library.SearchLibraryItemsUseCase(
+                            com.browntowndev.enclave.core.testing.FakeLibraryItemPort(),
+                        ),
+                    listRecentLibraryDocuments =
+                        com.browntowndev.enclave.application.usecase.library.ListRecentLibraryDocumentsUseCase(
+                            com.browntowndev.enclave.core.testing.FakeLibraryItemPort(),
+                        ),
+                    attachLibraryDocument =
+                        com.browntowndev.enclave.application.usecase.library.AttachLibraryDocumentUseCase(
+                            com.browntowndev.enclave.core.testing.FakeLibraryItemPort(),
+                            com.browntowndev.enclave.core.testing.FakeCloudDocumentExtractor(),
+                            com.browntowndev.enclave.core.testing.TestClock(1L),
+                        ),
                 ),
             eventBus = ToolExecutionEventBus(),
             telemetry = telemetry,

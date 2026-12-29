@@ -13,8 +13,11 @@ import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
@@ -36,8 +39,8 @@ class ChatRepositoryImplArtifactPersistTest {
             repository =
                 database.chatRepositoryImpl(
                     RecordingCloudSyncTrigger(),
-                    generateLibraryPreview =
-                        com.browntowndev.enclave.application.usecase.library.GenerateLibraryPreviewUseCase(previewPort),
+                    ingestLibraryItem =
+                        database.testIngestLibraryItemUseCase(previewPort = previewPort),
                 )
 
             // Parent chat + message rows required by the documents table's foreign key.
@@ -80,6 +83,12 @@ class ChatRepositoryImplArtifactPersistTest {
             )
 
             assertEquals(listOf("doc-preview"), previewPort.requests.map { request -> request.item.id })
+
+            val stored = libraryItemDao.getItemById("doc-preview")
+            assertNotNull(stored)
+            assertEquals("DOCUMENTS", stored?.segment)
+            assertEquals("DOCGEN", stored?.sourceKind)
+            assertEquals(MessageId("msg-artifact-1"), stored?.messageId)
         }
 
     @Test
@@ -169,6 +178,113 @@ class ChatRepositoryImplArtifactPersistTest {
             // The stored document is byte-for-byte unchanged: no insert overwrote it.
             assertEquals(seeded, libraryItemDao.getItemById("doc-md-3"))
         }
+
+    @Test
+    fun `persist in chat with attached document replaces it in place`() =
+        runTest {
+            libraryItemDao.insertItem(
+                existingDocument("doc-attached", "v1").copy(
+                    chatId = ChatId("chat-artifact"),
+                    folderId = "folder-1",
+                    pinnedInLibrary = true,
+                    lastOpenedAt = 5L,
+                ),
+            )
+
+            repository.persistAllMessageData(
+                messageId = MessageId("msg-artifact-1"),
+                modelType = ModelType.DEFAULT,
+                thinkingStartTime = 0L,
+                thinkingEndTime = 0L,
+                thinkingDuration = null,
+                thinkingRaw = null,
+                content = "assistant",
+                messageState = MessageState.COMPLETE,
+                pipelineStep = null,
+                webSearchSources = emptyList(),
+                artifacts = listOf(ArtifactGenerationRequest(artifactId = "doc-v2", title = "Report v2", content = "{\"v\":2}")),
+                generatedMediaUris = emptyList(),
+                generatedMediaAssetIds = emptyList(),
+                generatedMediaTypes = emptyList(),
+                generatedMediaPrompts = emptyList(),
+                transcriptSegments = emptyList(),
+            )
+
+            val stored = libraryItemDao.getItemById("doc-attached")
+            assertNotNull(stored)
+            assertEquals("folder-1", stored?.folderId)
+            assertEquals(true, stored?.pinnedInLibrary)
+            assertEquals(MessageId("msg-artifact-1"), stored?.messageId)
+            assertNull(libraryItemDao.getItemById("doc-v2"))
+        }
+
+    @Test
+    fun `persist two artifacts replaces attached item only once`() =
+        runTest {
+            libraryItemDao.insertItem(
+                existingDocument("doc-attached", "v1").copy(
+                    chatId = ChatId("chat-artifact"),
+                    folderId = "folder-1",
+                    lastOpenedAt = 5L,
+                ),
+            )
+
+            repository.persistAllMessageData(
+                messageId = MessageId("msg-artifact-1"),
+                modelType = ModelType.DEFAULT,
+                thinkingStartTime = 0L,
+                thinkingEndTime = 0L,
+                thinkingDuration = null,
+                thinkingRaw = null,
+                content = "assistant",
+                messageState = MessageState.COMPLETE,
+                pipelineStep = null,
+                webSearchSources = emptyList(),
+                artifacts =
+                    listOf(
+                        ArtifactGenerationRequest(artifactId = "doc-v2", title = "Report v2", content = "{\"v\":2}"),
+                        ArtifactGenerationRequest(artifactId = "doc-v3", title = "Report v3", content = "{\"v\":3}"),
+                    ),
+                generatedMediaUris = emptyList(),
+                generatedMediaAssetIds = emptyList(),
+                generatedMediaTypes = emptyList(),
+                generatedMediaPrompts = emptyList(),
+                transcriptSegments = emptyList(),
+            )
+
+            val replaced = libraryItemDao.getItemById("doc-attached")
+            assertNotNull(replaced)
+            assertTrue(replaced?.documentJson.orEmpty().contains("\"v\":2"), "first artifact replaces attached item")
+            assertEquals("folder-1", replaced?.folderId)
+            assertNull(libraryItemDao.getItemById("doc-v2"))
+            assertNotNull(libraryItemDao.getItemById("doc-v3"))
+        }
+
+    @Test
+    fun `chat documents query excludes soft deleted cac item`() =
+        runTest {
+            libraryItemDao.insertItem(
+                cacDocument("cac-live").copy(chatId = ChatId("chat-artifact")),
+            )
+            libraryItemDao.insertItem(
+                cacDocument("cac-deleted").copy(chatId = ChatId("chat-artifact"), deleted = true),
+            )
+
+            val ids = libraryItemDao.observeDocgenItemsByChatId(ChatId("chat-artifact")).first().map { it.id }
+
+            assertTrue(ids.contains("cac-live"))
+            assertTrue(!ids.contains("cac-deleted"))
+        }
+
+    private fun cacDocument(id: String): LibraryItemEntity =
+        LibraryItemEntity(
+            id = id,
+            title = "CAC Doc",
+            mimeType = "text/html",
+            segment = "DOCUMENTS",
+            sourceKind = "CAC",
+            pendingSync = 0,
+        )
 
     private fun existingDocument(
         id: String,

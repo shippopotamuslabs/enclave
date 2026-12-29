@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.toolarguments
 import com.browntowndev.enclave.domain.model.inference.AppendBlocksParams
+import com.browntowndev.enclave.domain.model.inference.AttachLibraryDocumentParams
 import com.browntowndev.enclave.domain.model.inference.AttachedImageInspectParams
 import com.browntowndev.enclave.domain.model.inference.CodingSessionStatusParams
 import com.browntowndev.enclave.domain.model.inference.EditFileParams
@@ -11,6 +12,7 @@ import com.browntowndev.enclave.domain.model.inference.GetMessageContextParams
 import com.browntowndev.enclave.domain.model.inference.KillProcessParams
 import com.browntowndev.enclave.domain.model.inference.ListCodingEnvironmentsParams
 import com.browntowndev.enclave.domain.model.inference.ListConversationsParams
+import com.browntowndev.enclave.domain.model.inference.ListLibraryDocumentsParams
 import com.browntowndev.enclave.domain.model.inference.ListProcessesParams
 import com.browntowndev.enclave.domain.model.inference.ManageMemoriesParams
 import com.browntowndev.enclave.domain.model.inference.ProfileAnalysisTools
@@ -25,6 +27,7 @@ import com.browntowndev.enclave.domain.model.inference.SearchArtifactParams
 import com.browntowndev.enclave.domain.model.inference.SearchChatHistoryParams
 import com.browntowndev.enclave.domain.model.inference.SearchChatParams
 import com.browntowndev.enclave.domain.model.inference.SearchConversationsParams
+import com.browntowndev.enclave.domain.model.inference.SearchLibraryParams
 import com.browntowndev.enclave.domain.model.inference.SearchToolsParams
 import com.browntowndev.enclave.domain.model.inference.SetCodingTodosParams
 import com.browntowndev.enclave.domain.model.inference.StartArtifactParams
@@ -137,6 +140,17 @@ internal class ToolArgumentsCodecDelegate(
                 json.encodeToString(XGetThreadParamsDto.fromDomain(params))
             is XTrendingParams ->
                 json.encodeToString(XTrendingParamsDto.fromDomain(params))
+            else -> encodeLibraryParams(params)
+        }
+
+    fun encodeLibraryParams(params: ToolParameters): String =
+        when (params) {
+            is SearchLibraryParams ->
+                json.encodeToString(SearchLibraryParamsDto.fromDomain(params))
+            is ListLibraryDocumentsParams ->
+                json.encodeToString(ListLibraryDocumentsParamsDto.fromDomain(params))
+            is AttachLibraryDocumentParams ->
+                json.encodeToString(AttachLibraryDocumentParamsDto.fromDomain(params))
             else -> encodeMediaParams(params)
         }
 

@@ -32,6 +32,9 @@ internal class ChatInferenceToolPlanBuilder(
         val toolingEnabled = true // Memory tools are always available
         val rawIntentActivatedNames = rawIntentActivatedNames(turnResolution.intentDecision)
 
+        // Pinning reads only prior turns: this turn's intent must not pin
+        // the route it is itself subject to (ENC-1092).
+        val priorActivatedNames = monotonicToolActivation.activatedNames(chatId)
         monotonicToolActivation.recordActivation(chatId, rawIntentActivatedNames)
         val sessionActivatedNames = monotonicToolActivation.activatedNames(chatId)
 
@@ -39,11 +42,19 @@ internal class ChatInferenceToolPlanBuilder(
             eligibleTools(
                 webSearchConfigured = searchConfig.webSearchConfigured,
                 xSearchConfigured = searchConfig.xSearchConfigured,
-                cacConfigured = searchConfig.cacConfigured,
+                cacDocumentPathActive =
+                    resolveCacDocumentPathActive(
+                        cacReachable = searchConfig.cacReachable,
+                        isLocalModel = searchConfig.config?.isLocal == true,
+                        sessionActivatedNames = priorActivatedNames,
+                    ),
                 imageHandling = turnResolution.imageHandling,
-                imageTool = turnResolution.imageTool,
-                videoTool = turnResolution.videoTool,
-                musicTool = turnResolution.musicTool,
+                mediaTools =
+                    MediaToolSelection(
+                        imageTool = turnResolution.imageTool,
+                        videoTool = turnResolution.videoTool,
+                        musicTool = turnResolution.musicTool,
+                    ),
             )
 
         val toolCatalog =
@@ -210,3 +221,27 @@ internal class ChatInferenceToolPlanBuilder(
             )
         }
 }
+
+/**
+ * ENC-1092 switch evaluation with per-chat pinning: once either document
+ * family has been intent-activated in this chat, the route stays pinned
+ * for the rest of the chat so a document never silently swaps backends
+ * mid-creation. A fresh chat evaluates CAC reachability and model locality
+ * anew.
+ */
+internal fun resolveCacDocumentPathActive(
+    cacReachable: Boolean,
+    isLocalModel: Boolean,
+    sessionActivatedNames: Set<String>,
+): Boolean {
+    if (sessionActivatedNames.any { it in ToolDefinition.CODING_TOOL_NAME_SET }) return true
+    if (sessionActivatedNames.any { it in ARTIFACT_TOOL_NAMES }) return false
+    return cacReachable && !isLocalModel
+}
+
+private val ARTIFACT_TOOL_NAMES: Set<String> =
+    setOf(
+        ToolDefinition.START_ARTIFACT.name,
+        ToolDefinition.APPEND_BLOCKS.name,
+        ToolDefinition.SEARCH_CURRENT_ARTIFACT.name,
+    )

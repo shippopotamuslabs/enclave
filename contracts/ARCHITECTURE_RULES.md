@@ -108,7 +108,25 @@ detekt allowlist entry names this exception. Third sanctioned exception
 transcript sheet renders, beside `ToolResultSummarizer` whose shapes it
 reads, and encoding it in infrastructure would split one pure parse across
 layers; owner: Sean) — the matching detekt allowlist entry names this
-exception.
+exception. Fourth sanctioned exception
+(rule: wire-format ownership above; scope: `LivingDocumentContract` in
+`:core:domain` only; reason: the living-document contract text is the one
+host-owned guidance surface, and the infrastructure pointer surfaces plus
+the application lifecycle write all reference its typed path and text so
+they cannot drift — rendering it in infrastructure would split the path,
+text, and edit-context shape across layers; owner: Sean) — the matching
+shape is cross-checked against `CacOutboxManifestParser` by a data-layer
+test. Fifth sanctioned exception
+(rule: wire-format ownership above; scope: `CacStateSchema`,
+`CacSavedStateMigrator`, and `LivingPublishGatePolicy` in `:core:domain`
+only (`LivingHtmlStaticChecks.kt` beside them holds the gate failure
+types only and makes no JSON calls); reason: the declared
+living-document schema, saved-state migration, and publish-gate
+validation are host-owned domain policy that the application gate
+port, the CAC ingest path, and the data WebView adapter all consume;
+moving the JSON decode/encode into infrastructure would split
+extraction from validation across layers; owner: Sean) — the matching
+detekt allowlist entries name this exception (ENC-1096).
 
 Forbidden imports follow the graph: domain imports nothing outward;
 application imports no infrastructure/presentation/feature/app or framework

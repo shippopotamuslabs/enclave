@@ -28,4 +28,19 @@ interface CacEffectiveEndpointPort {
      * for configuration problems.
      */
     suspend fun effectiveEndpointUrlOrNull(): String?
+
+    /**
+     * Whether the CAC daemon gateway is reachable right now (ENC-1092
+     * document routing). The default keeps the pre-probe meaning —
+     * reachable iff an endpoint resolves; the production implementation
+     * probes the gateway and caches briefly.
+     */
+    suspend fun isEndpointReachable(): Boolean = effectiveEndpointUrlOrNull() != null
+}
+
+/** Endpoint port that never resolves; the document-routing fallback default (ENC-1092). */
+object NoopCacEffectiveEndpointPort : CacEffectiveEndpointPort {
+    override suspend fun effectiveEndpointUrl(): String = throw CacRemoteException.NotConfigured
+
+    override suspend fun effectiveEndpointUrlOrNull(): String? = null
 }

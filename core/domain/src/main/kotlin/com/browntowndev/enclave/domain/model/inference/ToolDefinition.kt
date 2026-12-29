@@ -197,6 +197,9 @@ data class ToolDefinition(
         val SET_CODING_TODOS = CodingToolDefinitions.SET_CODING_TODOS
         val STOP_CODING_SESSION = CodingToolDefinitions.STOP_CODING_SESSION
         val GENERATE_ARTIFACT = CoreToolDefinitions.GENERATE_ARTIFACT
+        val SEARCH_LIBRARY = LibraryToolDefinitions.SEARCH_LIBRARY
+        val LIST_LIBRARY_DOCUMENTS = LibraryToolDefinitions.LIST_LIBRARY_DOCUMENTS
+        val ATTACH_LIBRARY_DOCUMENT = LibraryToolDefinitions.ATTACH_LIBRARY_DOCUMENT
 
         /**
          * Every [ToolDefinition] declared in this companion, in declaration order,
@@ -251,6 +254,8 @@ data class ToolDefinition(
         val MEMORY_TOOL_NAME_SET: Set<String> = ALL_TOOLS.toolNamesInCategory(ToolCategory.MEMORY)
 
         val MEDIA_TOOL_NAME_SET: Set<String> = ALL_TOOLS.toolNamesInCategory(ToolCategory.MEDIA)
+
+        val LIBRARY_TOOL_NAME_SET: Set<String> = ALL_TOOLS.toolNamesInCategory(ToolCategory.LIBRARY)
 
         /**
          * The gate-handled coding pair: start/stop are handled by the inference

@@ -3,6 +3,7 @@ package com.browntowndev.enclave.application.usecase.chat
 import com.browntowndev.enclave.domain.util.SystemClock
 
 import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.core.testing.FakeCacEffectiveEndpointPort
 import com.browntowndev.enclave.core.testing.FakePromptComposer
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
@@ -91,6 +92,44 @@ class ChatInferenceRequestPreparerToolSearchTest {
                     )
                 },
             )
+        }
+
+    @Test
+    fun `library tools enter catalog with hint on both document paths`() =
+        runTest {
+            listOf(false, true).forEach { cacConfigured ->
+                val request =
+                    preparer(searchEnabled = true, imageTarget = null, cacConfigured = cacConfigured, isLocalModel = false)(
+                        prompt = "Hello",
+                        chatId = ChatId("chat"),
+                        userMessageId = MessageId("user"),
+                        assistantMessageId = MessageId("assistant"),
+                        modelType = ModelType.DEFAULT,
+                    )
+
+                assertAll(
+                    {
+                        assertTrue(
+                            request.options.toolCatalog
+                                .map { it.name }
+                                .containsAll(ToolDefinition.LIBRARY_TOOL_NAME_SET),
+                            "catalog must contain library anchors (cacConfigured=$cacConfigured)",
+                        )
+                    },
+                    {
+                        // The fake composer never renders hints; familiesIn is
+                        // the exact gate the real composer renders from.
+                        val gated =
+                            com.browntowndev.enclave.domain.model.inference.ToolFamily
+                                .familiesIn(request.options.toolCatalog)
+                        assertEquals(
+                            ToolDefinition.LIBRARY_TOOL_NAME_SET,
+                            gated.firstOrNull { it.first == com.browntowndev.enclave.domain.model.inference.ToolFamily.LIBRARY }?.second,
+                            "library family must gate on with all anchors (cacConfigured=$cacConfigured)",
+                        )
+                    },
+                )
+            }
         }
 
     @Test
@@ -315,7 +354,8 @@ class ChatInferenceRequestPreparerToolSearchTest {
     @Test
     fun `CAC-02 configured cac puts coding family in catalog on demand but not preloaded`() =
         runTest {
-            val preparer = preparer(searchEnabled = true, imageTarget = null, cacConfigured = true)
+            val preparer =
+                preparer(searchEnabled = true, imageTarget = null, cacConfigured = true, isLocalModel = false)
 
             val request =
                 preparer(
@@ -342,13 +382,66 @@ class ChatInferenceRequestPreparerToolSearchTest {
             )
         }
 
+    @Test
+    fun `ENC-1092 entitled with null endpoint falls back to artifact tools`() =
+        runTest {
+            val preparer =
+                preparer(
+                    searchEnabled = true,
+                    imageTarget = null,
+                    cacConfigured = true,
+                    isLocalModel = false,
+                    noEndpoint = true,
+                )
+
+            val request =
+                preparer(
+                    prompt = "Hello",
+                    chatId = ChatId("chat"),
+                    userMessageId = MessageId("user"),
+                    assistantMessageId = MessageId("assistant"),
+                    modelType = ModelType.DEFAULT,
+                )
+
+            val catalogNames = request.options.toolCatalog.map { it.name }
+            assertTrue("start_artifact" in catalogNames, "fallback catalog carries start_artifact: $catalogNames")
+            assertTrue(codingToolNames.none { it in catalogNames }, "unreachable CAC excludes coding family: $catalogNames")
+        }
+
+    @Test
+    fun `ENC-1092 entitled with unreachable endpoint falls back to artifact tools`() =
+        runTest {
+            val preparer =
+                preparer(
+                    searchEnabled = true,
+                    imageTarget = null,
+                    cacConfigured = true,
+                    isLocalModel = false,
+                    endpointUnreachable = true,
+                )
+
+            val request =
+                preparer(
+                    prompt = "Hello",
+                    chatId = ChatId("chat"),
+                    userMessageId = MessageId("user"),
+                    assistantMessageId = MessageId("assistant"),
+                    modelType = ModelType.DEFAULT,
+                )
+
+            val catalogNames = request.options.toolCatalog.map { it.name }
+            assertTrue("start_artifact" in catalogNames, "fallback catalog carries start_artifact: $catalogNames")
+            assertTrue(codingToolNames.none { it in catalogNames }, "unreachable CAC excludes coding family: $catalogNames")
+        }
+
     // ENC-396 cap evaluation (Sean decision): the family gets no exemption
     // from the 15-tool session cap. Whatever does not fit drops in order and
     // stays re-discoverable from the catalog, exactly like every other tool.
     @Test
     fun `CAC-03 coding family activates within the session cap alongside preloads`() =
         runTest {
-            val preparer = preparer(searchEnabled = true, imageTarget = null, cacConfigured = true)
+            val preparer =
+                preparer(searchEnabled = true, imageTarget = null, cacConfigured = true, isLocalModel = false)
 
             val request =
                 preparer(
@@ -412,6 +505,7 @@ class ChatInferenceRequestPreparerToolSearchTest {
             "write_file",
             "edit_file",
             "list_processes",
+            "list_coding_environments",
             "read_process_log",
             "kill_process",
             "coding_session_status",
@@ -423,6 +517,10 @@ class ChatInferenceRequestPreparerToolSearchTest {
         searchEnabled: Boolean,
         imageTarget: ResolvedImageTarget?,
         cacConfigured: Boolean = false,
+        isLocalModel: Boolean = true,
+        endpointUrl: String? = null,
+        noEndpoint: Boolean = false,
+        endpointUnreachable: Boolean = false,
         visionConfig: ActiveModelConfiguration? = null,
         monotonicToolActivation: FakeMonotonicToolActivationPort = FakeMonotonicToolActivationPort(),
     ): ChatInferenceRequestPreparer {
@@ -430,7 +528,7 @@ class ChatInferenceRequestPreparerToolSearchTest {
             ActiveModelConfiguration(
                 modelId = "test-model",
                 id = LocalModelConfigurationId("fast-text"),
-                isLocal = true,
+                isLocal = isLocalModel,
                 name = "Fast",
                 systemPrompt = "Be concise.",
                 reasoningEffort = null,
@@ -491,6 +589,16 @@ class ChatInferenceRequestPreparerToolSearchTest {
                                 ),
                             cacPasswordPresent = cacConfigured,
                         ),
+                ),
+            cacEffectiveEndpointPort =
+                FakeCacEffectiveEndpointPort(
+                    endpointUrl =
+                        if (noEndpoint) {
+                            null
+                        } else {
+                            endpointUrl ?: if (cacConfigured) "https://daemon.example.com/mcp" else null
+                        },
+                    reachableOverride = if (endpointUnreachable) false else null,
                 ),
             entitlementPort =
                 FakeEntitlementPort(

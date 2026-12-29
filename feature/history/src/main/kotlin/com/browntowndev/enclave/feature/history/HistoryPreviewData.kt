@@ -1,5 +1,9 @@
 package com.browntowndev.enclave.feature.history
 
+import androidx.compose.ui.layout.ContentScale
+import com.browntowndev.enclave.core.ui.component.LibraryDocumentListRowState
+import com.browntowndev.enclave.core.ui.component.LibraryPreviewTileIcon
+
 object HistoryPreviewData {
     val loadedUiState: HistoryUiState =
         HistoryUiState(
@@ -16,6 +20,25 @@ object HistoryPreviewData {
                         name = "Vault migration notes",
                         lastMessageDateTime = "Yesterday",
                         isPinned = true,
+                    ),
+                ),
+            pinnedDocuments =
+                listOf(
+                    HistoryDocumentUi(
+                        id = "preview-doc-1",
+                        rowState =
+                            LibraryDocumentListRowState(
+                                title = "Quarterly report.pdf",
+                                metaLine = "PDF · 1.2 MB · Today",
+                                previewUri = null,
+                                badgeLabel = "PDF",
+                                tileIcon = LibraryPreviewTileIcon.DOCUMENT,
+                                excerpt = null,
+                                contentScale = ContentScale.Fit,
+                                textFamily = com.browntowndev.enclave.domain.model.library.LibraryTextFamily.OTHER,
+                                showPinBadge = false,
+                                isInteractiveHtml = false,
+                            ),
                     ),
                 ),
             otherChats =

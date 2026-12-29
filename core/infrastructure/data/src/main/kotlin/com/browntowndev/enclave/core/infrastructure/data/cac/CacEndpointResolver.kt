@@ -4,8 +4,14 @@ import com.browntowndev.enclave.application.port.cac.CacEffectiveEndpointPort
 import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.FirebaseIdTokenProvider
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.util.suspendRunCatching
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.IOException
 import java.net.URI
 import java.net.URISyntaxException
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -31,7 +37,14 @@ class CacEndpointResolver
         private val idTokenProvider: FirebaseIdTokenProvider,
         private val gatewayUrlProvider: CacGatewayUrlProvider,
         private val daemonOverrideProvider: CacDaemonOverrideProvider,
+        private val okHttpClient: OkHttpClient = OkHttpClient(),
     ) : CacEffectiveEndpointPort {
+
+        @Volatile
+        private var cachedReachable: Boolean? = null
+
+        @Volatile
+        private var cachedAtNanos: Long = 0L
         /**
          * Resolves the session port's endpoint, or throws
          * [CacRemoteException.NotConfigured]. A debug override wins when
@@ -101,7 +114,42 @@ class CacEndpointResolver
             return gatewayUrlProvider.gatewayUrl()
         }
 
+        /**
+         * Reachability probe for the ENC-1092 document-routing switch:
+         * any HTTP response from the gateway counts as reachable (auth
+         * failures included — the gateway is up); transport failure
+         * counts as unreachable. Cached briefly so turn preparation
+         * does not probe per message.
+         */
+        override suspend fun isEndpointReachable(): Boolean {
+            val endpoint = effectiveEndpointUrlOrNull() ?: return false
+            val now = System.nanoTime()
+            cachedReachable?.let { cached ->
+                if (now - cachedAtNanos < REACHABLE_CACHE_NANOS) return cached
+            }
+            val reachable = probeEndpoint(endpoint)
+            cachedReachable = reachable
+            cachedAtNanos = now
+            return reachable
+        }
+
+        private suspend fun probeEndpoint(endpoint: String): Boolean {
+            val base = endpoint.trimEnd('/').removeSuffix("/mcp")
+            val client = okHttpClient.newBuilder().callTimeout(2, TimeUnit.SECONDS).build()
+            val request = Request.Builder().url("$base/api/environments").get().build()
+            return withContext(Dispatchers.IO) {
+                try {
+                    client.newCall(request).execute().use { true }
+                } catch (_: IOException) {
+                    false
+                } catch (_: IllegalArgumentException) {
+                    false
+                }
+            }
+        }
+
         private companion object {
             const val MAX_PORT = 65535
+            const val REACHABLE_CACHE_NANOS: Long = 30_000_000_000L
         }
     }

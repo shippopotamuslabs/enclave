@@ -6,6 +6,9 @@ import com.browntowndev.enclave.application.usecase.chat.GetAllChatsUseCase
 import com.browntowndev.enclave.application.usecase.chat.RenameChatUseCase
 import com.browntowndev.enclave.application.usecase.chat.SearchChatsUseCase
 import com.browntowndev.enclave.application.usecase.chat.TogglePinChatUseCase
+import com.browntowndev.enclave.application.usecase.library.ObserveLibraryItemsUseCase
+import com.browntowndev.enclave.application.usecase.library.SetLibraryItemPinnedToHistoryUseCase
+import com.browntowndev.enclave.domain.model.library.LibrarySegment
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.chat.Chat
 import com.browntowndev.enclave.domain.model.chat.ChatId
@@ -34,13 +37,16 @@ import javax.inject.Inject
 class HistoryViewModel
     @Inject
     constructor(
-        private val getAllChatsUseCase: GetAllChatsUseCase,
-        private val searchChatsUseCase: SearchChatsUseCase,
-        private val deleteChatUseCase: DeleteChatUseCase,
-        private val renameChatUseCase: RenameChatUseCase,
-        private val togglePinChatUseCase: TogglePinChatUseCase,
-        private val errorHandler: ViewModelErrorHandler,
+        private val deps: HistoryViewModelDeps,
     ) : ViewModel() {
+
+        private val getAllChatsUseCase = deps.getAllChatsUseCase
+        private val searchChatsUseCase = deps.searchChatsUseCase
+        private val deleteChatUseCase = deps.deleteChatUseCase
+        private val renameChatUseCase = deps.renameChatUseCase
+        private val togglePinChatUseCase = deps.togglePinChatUseCase
+        private val setPinnedToHistoryUseCase = deps.setPinnedToHistoryUseCase
+        private val errorHandler = deps.errorHandler
         private val _searchQuery = MutableStateFlow("")
 
         fun onSearchQueryChange(query: String) {
@@ -51,6 +57,18 @@ class HistoryViewModel
             val pinned: List<HistoryChat>,
             val other: List<HistoryChat>,
         )
+
+        // Pinned-to-History documents (ENC-1095): History is a consumer of
+        // the LibraryItem flag; documents only show outside chat search.
+        private val pinnedDocumentsFlow =
+            deps.observeLibraryItemsUseCase(LibrarySegment.DOCUMENTS)
+                .map { items ->
+                    val nowMillis = System.currentTimeMillis()
+                    items
+                        .filter { it.pinnedToHistory && it.segment == LibrarySegment.DOCUMENTS }
+                        .sortedByDescending { it.modifiedAt }
+                        .map { it.toHistoryDocument(nowMillis) }
+                }.catch { emit(emptyList()) }
 
         @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
         val uiState: StateFlow<HistoryUiState> =
@@ -65,9 +83,11 @@ class HistoryViewModel
                             searchChatsUseCase(query).catch { emit(emptyList()) }
                         }
                     }.map { chats -> categorizeChats(chats) },
-            ) { query, categorized ->
+                pinnedDocumentsFlow,
+            ) { query, categorized, pinnedDocuments ->
                 HistoryUiState(
                     pinnedChats = categorized.pinned,
+                    pinnedDocuments = if (query.isBlank()) pinnedDocuments else emptyList(),
                     otherChats = categorized.other,
                     isLoading = false,
                     searchQuery = query,
@@ -117,6 +137,16 @@ class HistoryViewModel
         fun pinChat(id: ChatId) = togglePin(id)
 
         fun unpinChat(id: ChatId) = togglePin(id)
+
+        fun unpinDocument(itemId: String) {
+            runHistoryAction(
+                operationName = "library.history.unpin",
+                userMessage = "Failed to unpin document",
+                devMessage = "Failed to unpin document",
+            ) {
+                setPinnedToHistoryUseCase(itemId, false)
+            }
+        }
 
         private fun togglePin(id: ChatId) {
             runHistoryAction(

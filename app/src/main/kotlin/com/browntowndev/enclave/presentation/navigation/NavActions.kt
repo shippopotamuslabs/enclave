@@ -27,6 +27,7 @@ data class HistoryNavActions(
     val onNavigateToStudio: () -> Unit,
     val onNavigateToLibrary: () -> Unit,
     val onNavigateToSettings: () -> Unit,
+    val onNavigateToDocumentItem: (String) -> Unit,
 )
 
 data class StudioNavActions(

@@ -100,6 +100,7 @@ class LibrarySyncHandlersRegressionTest {
                     documentJson = encryption.encryptString("""{"blocks":[]}""", AadContext("LibraryItemEntity", "documentJson", docId).toBytes()),
                     author = encryption.encryptString("Alice", AadContext("LibraryItemEntity", "author", docId).toBytes()),
                     createdAt = 100L,
+                    modifiedAt = 400L,
                     updatedAt = 500L,
                     pendingSync = 0,
                 )
@@ -119,6 +120,7 @@ class LibrarySyncHandlersRegressionTest {
                     documentJson = encryption.encryptString("""{"blocks":[]}""", AadContext("LibraryItemEntity", "documentJson", docId).toBytes()),
                     author = encryption.encryptString("Alice", AadContext("LibraryItemEntity", "author", docId).toBytes()),
                     createdAt = 100L,
+                    modifiedAt = 400L,
                     updatedAt = 500L,
                     pendingSync = 0,
                 )
