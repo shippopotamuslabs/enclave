@@ -6,7 +6,6 @@ import com.browntowndev.enclave.core.infrastructure.inference.ConversationManage
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMonotonicToolActivationPort
 import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
@@ -39,7 +38,6 @@ class EngineModuleTest {
                     externalFilesDirectory = ExternalFilesDirectoryPort { null },
                     localModelRepository = FakeLocalModelPort(),
                     activeModelProvider = FakeActiveModelProvider(),
-                    loggingPort = FakeLoggingPort(),
                     toolExecutor = FakeToolExecutor(),
                     embeddingEnginePort = FakeEmbeddingEngine(),
                     toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),

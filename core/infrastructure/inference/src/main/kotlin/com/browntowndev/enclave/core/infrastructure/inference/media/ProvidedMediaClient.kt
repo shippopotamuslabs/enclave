@@ -5,7 +5,7 @@ import com.browntowndev.enclave.application.port.inference.ProvidedInferenceToke
 import com.browntowndev.enclave.application.port.repository.EntitlementPort
 import com.browntowndev.enclave.core.infrastructure.inference.ProvidedHttpErrorKind
 import com.browntowndev.enclave.core.infrastructure.inference.ProvidedHttpSupport
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.entitlement.ENTITLEMENT_REQUIRED_ERROR_CODE
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementDenial
 import com.browntowndev.enclave.domain.model.entitlement.UNAUTHENTICATED_ERROR_CODE
@@ -42,7 +42,6 @@ open class ProvidedMediaClient
     constructor(
         private val tokenPort: ProvidedInferenceTokenPort,
         private val endpointsPort: ProvidedEndpointsPort,
-        private val loggingPort: LoggingPort,
         private val okHttpClient: OkHttpClient,
         private val entitlementPort: EntitlementPort,
     ) {
@@ -88,7 +87,7 @@ open class ProvidedMediaClient
             } catch (e: CancellationException) {
                 throw e
             } catch (e: IOException) {
-                loggingPort.warning(TAG, "Provided media request failed function=$functionName error=${e.message}")
+                DebugLog.w(TAG, "Provided media request failed function=$functionName error=${e.message}")
                 throw IllegalStateException("Media generation request failed: ${e.message}", e)
             }
 

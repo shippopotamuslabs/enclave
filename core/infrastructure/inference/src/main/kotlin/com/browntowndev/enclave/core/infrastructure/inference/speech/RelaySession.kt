@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference.speech
 
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.inference.StreamingSttEvent
 import com.browntowndev.enclave.domain.model.inference.StreamingSttFailure
 import okhttp3.WebSocket
@@ -21,7 +21,6 @@ import java.util.concurrent.atomic.AtomicBoolean
 // ENC-943 (TooManyFunctions, 12 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
 @Suppress("TooManyFunctions")
 internal class RelaySession(
-    private val loggingPort: LoggingPort,
     private val emit: (StreamingSttEvent) -> Unit,
     private val closeFlow: () -> Unit,
 ) {
@@ -78,7 +77,7 @@ internal class RelaySession(
     fun onErrorFrame(failure: StreamingSttFailure) = fail(failure)
 
     fun onFailure(t: Throwable) {
-        loggingPort.warning(TAG, "Relay STT socket failure: ${t.message}")
+        DebugLog.w(TAG, "Relay STT socket failure: ${t.message}")
         fail(StreamingSttFailure.NETWORK_ERROR)
     }
 
@@ -118,7 +117,7 @@ internal class RelaySession(
 
     fun fail(failure: StreamingSttFailure) {
         if (settled.compareAndSet(false, true)) {
-            loggingPort.warning(TAG, "Relay STT session failed failure=$failure")
+            DebugLog.w(TAG, "Relay STT session failed failure=$failure")
             emit(StreamingSttEvent.Failed(failure))
             closeFlow()
         }
@@ -130,19 +129,19 @@ internal class RelaySession(
             try {
                 synchronized(lock) { socket }?.send(RelaySttProtocol.CANCEL_FRAME)
             } catch (e: Exception) {
-                loggingPort.warning(TAG, "Relay STT cancel send failed: ${e.message}")
+                DebugLog.w(TAG, "Relay STT cancel send failed: ${e.message}")
             }
         }
         val toClose = synchronized(lock) { socket }
         try {
             toClose?.close(CLOSE_NORMAL, "client closed")
         } catch (e: Exception) {
-            loggingPort.warning(TAG, "Relay STT socket close failed: ${e.message}")
+            DebugLog.w(TAG, "Relay STT socket close failed: ${e.message}")
         }
         try {
             toClose?.cancel()
         } catch (e: Exception) {
-            loggingPort.warning(TAG, "Relay STT socket cancel failed: ${e.message}")
+            DebugLog.w(TAG, "Relay STT socket cancel failed: ${e.message}")
         }
     }
 

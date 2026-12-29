@@ -23,7 +23,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * between decode steps, and terminates the worker process on timeout-forced cancellation so
  * hung native work cannot starve subsequent requests.
  *
- * Intentionally avoids Hilt injection, DataStore, Room, and `android.util.Log`.
+ * Intentionally avoids Hilt injection, DataStore, Room, and direct `android.util.Log`
+ * (local logging goes through `DebugLog`).
  */
 class UtilityOnnxProcessService internal constructor(
     private val executeBlock: (UtilityOnnxGenerationRequest, () -> Boolean) -> UtilityOnnxExecutionOutcome,

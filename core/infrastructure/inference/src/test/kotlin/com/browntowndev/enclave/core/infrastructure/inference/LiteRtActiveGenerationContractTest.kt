@@ -4,7 +4,6 @@ import com.browntowndev.enclave.application.port.download.ExternalFilesDirectory
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.core.testing.FakeToolSearchResolverPort
@@ -27,7 +26,6 @@ import org.junit.jupiter.api.Test
 class LiteRtActiveGenerationContractTest {
     private val localModelRepository = FakeLocalModelPort()
     private val activeModelProvider = FakeActiveModelProvider()
-    private val loggingPort = FakeLoggingPort()
     private val toolExecutor = FakeToolExecutor()
 
     private fun manager(policy: AgentPolicyPort = NoopAgentPolicyPort): ConversationManagerImpl =
@@ -39,7 +37,6 @@ class LiteRtActiveGenerationContractTest {
             imageToPngBytes = { error("No image expected") },
             localModelRepository = localModelRepository,
             activeModelProvider = activeModelProvider,
-            loggingPort = loggingPort,
             toolExecutor = toolExecutor,
             embeddingEnginePort = FakeEmbeddingEngine(),
             toolSearchResolverPort = FakeToolSearchResolverPort(),

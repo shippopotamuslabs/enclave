@@ -43,7 +43,7 @@ class TitleGenHarnessActivity : ComponentActivity() {
         val exitCode =
             runBlocking(Dispatchers.IO) {
                 TitleGenHarnessSeed.ensureRegistry(utilityModelRepository)
-                TitleGenHarnessSeed.ensureAssets(applicationContext, loggingPort)
+                TitleGenHarnessSeed.ensureAssets(applicationContext)
                 loggingPort.info(TitleGenHarnessDiagnostics.LOG_TAG, "Registry seeded; staged assets copied if needed")
                 val report =
                     TitleGenHarnessDiagnostics.run(
@@ -51,7 +51,6 @@ class TitleGenHarnessActivity : ComponentActivity() {
                         utilityModelFilePort = utilityModelFilePort,
                         userPrompt = prompt,
                         portGenerateTitle = { userPrompt -> titleGenerator.generateTitle(userPrompt) },
-                        loggingPort = loggingPort,
                     )
                 report.toLogString().lines().forEach { line ->
                     loggingPort.info(TitleGenHarnessDiagnostics.LOG_TAG, line)

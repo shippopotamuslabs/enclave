@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference.llama
 
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.inference.GenerationEvent
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.LlamaModelConfig
@@ -53,7 +53,6 @@ open class JniLlamaEngine
     @Inject
     constructor(
         private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-        private val loggingPort: LoggingPort,
     ) : LlamaEnginePort {
         companion object {
             private const val TAG = "JniLlamaEngine"
@@ -83,9 +82,9 @@ open class JniLlamaEngine
             if (libraryLoadLogged.compareAndSet(false, true)) {
                 val failure = libraryLoadFailure
                 if (failure != null) {
-                    loggingPort.error(TAG, "Failed to load llama-jni library: $LIBRARY_LLAMA_JNI", failure)
+                    DebugLog.e(TAG, "Failed to load llama-jni library: $LIBRARY_LLAMA_JNI", failure)
                 } else {
-                    loggingPort.info(TAG, "Loaded llama-jni library: $LIBRARY_LLAMA_JNI")
+                    DebugLog.i(TAG, "Loaded llama-jni library: $LIBRARY_LLAMA_JNI")
                 }
             }
         }
@@ -102,7 +101,6 @@ open class JniLlamaEngine
                 compressContext = { seqId, factor -> nativeCompressContext(seqId, factor) },
                 getState = { nativeGetState() },
                 setState = { nativeSetState(it) },
-                loggingPort = loggingPort,
             )
 
         // `generating` ownership (ENC-648): set true only by the CAS at generation
@@ -148,7 +146,7 @@ open class JniLlamaEngine
             try {
                 stopNativeCompletion()
             } catch (t: Throwable) {
-                loggingPort.warning(TAG, "Failed to signal native stop ($reason): ${t.message}")
+                DebugLog.w(TAG, "Failed to signal native stop ($reason): ${t.message}")
             }
         }
 
@@ -158,7 +156,7 @@ open class JniLlamaEngine
             var waitedMs = 0L
             while (generating.get()) {
                 if (waitedMs >= GENERATION_IDLE_TIMEOUT_MS) {
-                    loggingPort.warning(
+                    DebugLog.w(
                         TAG,
                         "Timed out waiting for generation idle ($reason) after ${waitedMs}ms; " +
                             "native task may still be unwinding and will clear generating when it ends",
@@ -172,15 +170,15 @@ open class JniLlamaEngine
 
         override suspend fun initialize(config: LlamaModelConfig) =
             withContext(ioDispatcher) {
-                loggingPort.info(TAG, "Initializing llama model: ${config.modelPath}")
+                DebugLog.i(TAG, "Initializing llama model: ${config.modelPath}")
                 @Suppress("MaxLineLength")
-                loggingPort.info(
+                DebugLog.i(
                     TAG,
                     "  contextWindow=${config.sampling.contextWindow}, maxTokens=${config.sampling.maxTokens}, batchSize=${config.sampling.batchSize}",
                 )
 
                 if (modelLifecycle.loaded.get()) {
-                    loggingPort.info(TAG, "Unloading previous model")
+                    DebugLog.i(TAG, "Unloading previous model")
                     awaitGenerationIdle("initialize")
                     unloadInternal()
                 }
@@ -197,7 +195,7 @@ open class JniLlamaEngine
                     }
                 val ok: Boolean = future.get()
                 val loadTime = System.currentTimeMillis() - startTime
-                loggingPort.info(TAG, "Model loaded in ${loadTime}ms, success=$ok")
+                DebugLog.i(TAG, "Model loaded in ${loadTime}ms, success=$ok")
                 check(ok) { "Failed to load GGUF model: ${config.modelPath}" }
 
                 modelLifecycle.currentConfig = config
@@ -245,7 +243,7 @@ open class JniLlamaEngine
 
         override fun generate(): Flow<GenerationEvent> =
             callbackFlow {
-                loggingPort.info(TAG, "Starting generation...")
+                DebugLog.i(TAG, "Starting generation...")
                 check(modelLifecycle.loaded.get()) { "Engine not initialized" }
                 check(generating.compareAndSet(false, true)) { "Generation already in progress" }
 
@@ -253,14 +251,14 @@ open class JniLlamaEngine
                 val params = LlamaGenerationOptionsMapper.resolveFromSampling(cfg.sampling)
                 val (roles, contents) =
                     LlamaGenerationSession.buildNativeMessages(historySnapshot())
-                loggingPort.info(
+                DebugLog.i(
                     TAG,
                     @Suppress("MaxLineLength")
                     "Generation config: temp=${params.temperature}, topK=${params.topK}, topP=${params.topP}, maxTokens=${params.maxTokens}",
                 )
-                loggingPort.info(TAG, "Starting completion with reasoning_budget=${params.reasoningBudget}")
-                loggingPort.info(TAG, "Penalties: freq=${params.penaltyFreq}, present=${params.penaltyPresent}")
-                loggingPort.info(TAG, "Generation timeout: ${params.timeoutSeconds} seconds")
+                DebugLog.i(TAG, "Starting completion with reasoning_budget=${params.reasoningBudget}")
+                DebugLog.i(TAG, "Penalties: freq=${params.penaltyFreq}, present=${params.penaltyPresent}")
+                DebugLog.i(TAG, "Generation timeout: ${params.timeoutSeconds} seconds")
 
                 val callback = createEngineTokenCallback()
 
@@ -292,7 +290,7 @@ open class JniLlamaEngine
             prevMessageCount: Int,
         ): Flow<GenerationEvent> =
             callbackFlow {
-                loggingPort.info(TAG, "Starting generation with options: reasoningBudget=${options.reasoningBudget}")
+                DebugLog.i(TAG, "Starting generation with options: reasoningBudget=${options.reasoningBudget}")
                 check(modelLifecycle.loaded.get()) { "Engine not initialized" }
                 check(generating.compareAndSet(false, true)) { "Generation already in progress" }
 
@@ -306,7 +304,7 @@ open class JniLlamaEngine
                     )
 
                 @Suppress("MaxLineLength")
-                loggingPort.info(
+                DebugLog.i(
                     TAG,
                     "Generation with options: reasoningBudget=${params.reasoningBudget}, penaltyFreq=${params.penaltyFreq}, penaltyPresent=${params.penaltyPresent}, timeout=${params.timeoutSeconds}, temp=${params.temperature}",
                 )
@@ -337,11 +335,10 @@ open class JniLlamaEngine
 
         private fun ProducerScope<GenerationEvent>.createEngineTokenCallback(): NativeTokenCallback =
             LlamaGenerationSession.createTokenCallback(
-                loggingPort = loggingPort,
                 emit = { event ->
                     trySend(event).also { result ->
                         if (result.isFailure) {
-                            loggingPort.warning(TAG, "Dropped generation event (${event::class.simpleName}): $result")
+                            DebugLog.w(TAG, "Dropped generation event (${event::class.simpleName}): $result")
                         }
                     }
                 },
@@ -390,23 +387,23 @@ open class JniLlamaEngine
                 future.get(params.timeoutSeconds, TimeUnit.SECONDS)
             } catch (e: TimeoutException) {
                 signalStopSafely("generate timeout/error")
-                loggingPort.warning(
+                DebugLog.w(
                     TAG,
                     "Generation timed out; native task may still be unwinding and " +
                         "will clear generating in its finally block when it ends",
                 )
-                loggingPort.error(TAG, "Error during generation", e)
+                DebugLog.e(TAG, "Error during generation", e)
                 trySend(GenerationEvent.Error(e))
                 close(e)
             } catch (e: RejectedExecutionException) {
                 signalStopSafely("generate timeout/error")
                 generating.set(false)
-                loggingPort.error(TAG, "Error during generation", e)
+                DebugLog.e(TAG, "Error during generation", e)
                 trySend(GenerationEvent.Error(e))
                 close(e)
             } catch (e: Exception) {
                 signalStopSafely("generate timeout/error")
-                loggingPort.error(TAG, "Error during generation", e)
+                DebugLog.e(TAG, "Error during generation", e)
                 trySend(GenerationEvent.Error(e))
                 close(e)
             }

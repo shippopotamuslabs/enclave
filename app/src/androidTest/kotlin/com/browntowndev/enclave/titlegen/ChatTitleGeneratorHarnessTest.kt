@@ -83,7 +83,6 @@ class ChatTitleGeneratorHarnessTest {
                 utilityModelFilePort = utilityModelFilePort,
                 userPrompt = prompt,
                 portGenerateTitle = { userPrompt -> titleGenerator.generateTitle(userPrompt) },
-                loggingPort = loggingPort,
             )
         report.toLogString().lines().forEach { line ->
             loggingPort.info(TitleGenHarnessDiagnostics.LOG_TAG, line)

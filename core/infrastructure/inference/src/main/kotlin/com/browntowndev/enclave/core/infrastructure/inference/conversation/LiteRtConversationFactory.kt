@@ -2,7 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.inference.conversation
 
 import com.browntowndev.enclave.application.port.download.ExternalFilesDirectoryPort
 import com.browntowndev.enclave.application.port.inference.ConversationManagerPort
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.ExperimentalApi
@@ -24,7 +24,6 @@ internal typealias LiteRtEngineCreator = (
 internal class LiteRtConversationFactory(
     private val externalFilesDirectory: ExternalFilesDirectoryPort,
     private val cache: ConversationSignatureCache,
-    private val loggingPort: LoggingPort,
     private val memoryDiagnostics: MemoryDiagnostics,
     private val engineCreator: LiteRtEngineCreator,
 ) {
@@ -53,7 +52,7 @@ internal class LiteRtConversationFactory(
             val speculativeDecodingEnabled = supportsSpeculativeDecoding(modelPath)
             ExperimentalFlags.enableSpeculativeDecoding = speculativeDecodingEnabled
             ExperimentalFlags.enableBenchmark = true
-            loggingPort.debug(
+            DebugLog.d(
                 TAG,
                 "Initializing LiteRT text engine with GPU backend, contextWindow=$contextWindow " +
                     "speculativeDecodingEnabled=$speculativeDecodingEnabled benchmarkEnabled=true " +
@@ -74,7 +73,7 @@ internal class LiteRtConversationFactory(
             cache.engine = candidate
             cache.activeBackendIsNpu = false
 
-            loggingPort.debug(
+            DebugLog.d(
                 TAG,
                 "LiteRT text engine initialized successfully with GPU backend " +
                     "(isNpu=${cache.activeBackendIsNpu}, speculativeDecodingEnabled=$speculativeDecodingEnabled) " +
@@ -85,7 +84,7 @@ internal class LiteRtConversationFactory(
         } catch (e: JavaCancellationException) {
             abortEngineInitialization(candidate, e)
         } catch (t: Throwable) {
-            loggingPort.warning(
+            DebugLog.w(
                 TAG,
                 "LiteRT GPU backend failed during initialize() memoryAfterFailure=${memoryDiagnostics.snapshot()}",
                 t,
@@ -102,7 +101,7 @@ internal class LiteRtConversationFactory(
         candidate: Engine?,
         cause: Throwable,
     ): Nothing {
-        loggingPort.info(TAG, "LiteRT GPU engine initialization cancelled by user")
+        DebugLog.i(TAG, "LiteRT GPU engine initialization cancelled by user")
         closeCandidate(candidate, "cancellation cleanup")
         throw cause
     }
@@ -114,7 +113,7 @@ internal class LiteRtConversationFactory(
         try {
             candidate?.close()
         } catch (t: Throwable) {
-            loggingPort.warning(TAG, "Failed to close engine during $reason", t)
+            DebugLog.w(TAG, "Failed to close engine during $reason", t)
         }
     }
 
@@ -124,7 +123,7 @@ internal class LiteRtConversationFactory(
                 (info as? LlmCapability)?.hasSpeculativeDecodingSupport() ?: false
             }
         } catch (t: Throwable) {
-            loggingPort.debug(
+            DebugLog.d(
                 TAG,
                 "Unable to read LiteRT speculative decoding capabilities for $modelPath\n${t.stackTraceToString()}",
             )
@@ -132,22 +131,22 @@ internal class LiteRtConversationFactory(
         }
 
     fun closeConversation() {
-        loggingPort.debug(TAG, "Closing LiteRT conversation memoryBeforeClose=${memoryDiagnostics.snapshot()}")
+        DebugLog.d(TAG, "Closing LiteRT conversation memoryBeforeClose=${memoryDiagnostics.snapshot()}")
         cache.conversation?.close()
         cache.conversation = null
         cache.conversationPort = null
         cache.currentSignature = null
         cache.clearTransientToolResults()
-        loggingPort.debug(TAG, "Closed LiteRT conversation memoryAfterClose=${memoryDiagnostics.snapshot()}")
+        DebugLog.d(TAG, "Closed LiteRT conversation memoryAfterClose=${memoryDiagnostics.snapshot()}")
     }
 
     fun closeEngine() {
-        loggingPort.debug(TAG, "Closing LiteRT engine memoryBeforeClose=${memoryDiagnostics.snapshot()}")
+        DebugLog.d(TAG, "Closing LiteRT engine memoryBeforeClose=${memoryDiagnostics.snapshot()}")
         closeConversation()
         cache.engine?.close()
         cache.engine = null
         cache.resetAfterEngineClose()
-        loggingPort.debug(TAG, "Closed LiteRT engine memoryAfterClose=${memoryDiagnostics.snapshot()}")
+        DebugLog.d(TAG, "Closed LiteRT engine memoryAfterClose=${memoryDiagnostics.snapshot()}")
     }
 
     private fun cacheDirFor(modelPath: String): String? =

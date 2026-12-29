@@ -7,7 +7,7 @@ import com.browntowndev.enclave.application.port.inference.ProvidedInferenceToke
 import com.browntowndev.enclave.application.port.repository.LiveProvidedCatalogPort
 import com.browntowndev.enclave.core.infrastructure.inference.ProvidedHttpErrorKind
 import com.browntowndev.enclave.core.infrastructure.inference.ProvidedHttpSupport
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.config.OpenRouterModelEndpoint
 import com.browntowndev.enclave.domain.model.config.ProvidedCatalogFailureReason
 import com.browntowndev.enclave.domain.model.config.ProvidedCatalogLoadState
@@ -51,7 +51,6 @@ class LiveProvidedCatalogRepositoryImpl
     constructor(
         private val tokenPort: ProvidedInferenceTokenPort,
         private val endpointsPort: ProvidedEndpointsPort,
-        private val loggingPort: LoggingPort,
         private val okHttpClient: OkHttpClient,
     ) : LiveProvidedCatalogPort {
         private val stateFlow = MutableStateFlow<ProvidedCatalogLoadState>(ProvidedCatalogLoadState.Loading)
@@ -157,7 +156,7 @@ class LiveProvidedCatalogRepositoryImpl
                 throw error
             } catch (error: Throwable) {
                 try {
-                    loggingPort.warning(TAG, "live catalog fetch failed (${error::class.simpleName})")
+                    DebugLog.w(TAG, "live catalog fetch failed (${error::class.simpleName})")
                 } catch (logCancel: CancellationException) {
                     throw logCancel
                 } catch (_: Throwable) {

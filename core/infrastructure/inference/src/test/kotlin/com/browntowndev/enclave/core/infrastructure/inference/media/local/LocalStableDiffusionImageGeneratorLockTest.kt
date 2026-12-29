@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.core.infrastructure.inference.media.local
 
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeQnnModelDirectoryPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 
@@ -51,7 +50,6 @@ class LocalStableDiffusionImageGeneratorLockTest {
                     nativeRuntime = runtime,
                     inferenceLockManager = lockManager,
                     studioRepository = FakeStudioPort(),
-                    loggingPort = FakeLoggingPort(),
                     telemetry = FakeTelemetry(),
                     qnnModelDirectoryPort = FakeQnnModelDirectoryPort(),
                     dispatcher = Dispatchers.Unconfined,

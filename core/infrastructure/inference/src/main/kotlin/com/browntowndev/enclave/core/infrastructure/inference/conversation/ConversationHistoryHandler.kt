@@ -3,7 +3,7 @@ package com.browntowndev.enclave.core.infrastructure.inference.conversation
 import com.browntowndev.enclave.application.port.inference.ConversationManagerPort
 import com.browntowndev.enclave.core.infrastructure.inference.liteRtImageUserMessage
 import com.browntowndev.enclave.core.infrastructure.inference.wire.toMetadataJsonObject
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.chat.ChatMessage as DomainChatMessage
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -111,7 +111,6 @@ internal object ConversationHistoryHandler {
     fun applyHistoryUpdate(
         cache: ConversationSignatureCache,
         messages: List<ChatMessage>,
-        loggingPort: LoggingPort,
         closeConversation: () -> Unit,
     ) {
         val isContinuation =
@@ -124,7 +123,7 @@ internal object ConversationHistoryHandler {
 
         when {
             resetsNativeContextToEmpty -> {
-                loggingPort.debug(
+                DebugLog.d(
                     TAG,
                     "Empty rehydrated history requires native conversation reset. " +
                         "(oldSize=${cache.history.size}, newSize=${messages.size})",
@@ -132,14 +131,14 @@ internal object ConversationHistoryHandler {
                 closeConversation()
             }
             !isContinuation && cache.conversation != null -> {
-                loggingPort.debug(
+                DebugLog.d(
                     TAG,
                     "History discontinuity detected. Recreating conversation. (oldSize=${cache.history.size}, newSize=${messages.size})",
                 )
                 closeConversation()
             }
             isContinuation -> {
-                loggingPort.debug(
+                DebugLog.d(
                     TAG,
                     "History is a continuation. Reusing conversation. (oldSize=${cache.history.size}, newSize=${messages.size})",
                 )

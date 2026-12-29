@@ -4,7 +4,7 @@ import ai.onnxruntime.OrtEnvironment
 import android.content.Context
 import com.browntowndev.enclave.application.port.repository.UtilityModelFilePort
 import com.browntowndev.enclave.core.infrastructure.inference.shortSha256Hex
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.ModelConfig
 import com.browntowndev.enclave.domain.util.ChatTitleSanitizer
@@ -102,7 +102,6 @@ object TitleGenHarnessDiagnostics {
         utilityModelFilePort: UtilityModelFilePort,
         userPrompt: String,
         portGenerateTitle: suspend (String) -> String?,
-        loggingPort: LoggingPort,
     ): Report {
         // encoder = graph file (model_q4.onnx), decoder = external weights file (model_q4.onnx_data)
         val encoderPath = utilityModelFilePort.resolveUtilityModelPath(UtilityType.TITLE_GENERATOR_ENCODER)
@@ -137,12 +136,11 @@ object TitleGenHarnessDiagnostics {
                 userPrompt = userPrompt,
                 assets = resolvedAssets,
                 portGenerateTitle = portGenerateTitle,
-                loggingPort = loggingPort,
             )
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            loggingPort.warning(LOG_TAG, "Harness run failed", e)
+            DebugLog.w(LOG_TAG, "Harness run failed", e)
             exceptionReport(
                 userPrompt = userPrompt,
                 assets = resolvedAssets,
@@ -202,7 +200,6 @@ object TitleGenHarnessDiagnostics {
         userPrompt: String,
         assets: HarnessAssetPaths,
         portGenerateTitle: suspend (String) -> String?,
-        loggingPort: LoggingPort,
     ): Report {
         val config =
             TitleGenAssetConfig.parse(
@@ -236,7 +233,6 @@ object TitleGenHarnessDiagnostics {
                             config = config,
                         ),
                     userMessage = userPrompt.take(config.maxInputChars),
-                    loggingPort = loggingPort,
                 )
             val sanitized = ChatTitleSanitizer.sanitize(generation.rawDecode)
             val portTitle = portGenerateTitle(userPrompt)

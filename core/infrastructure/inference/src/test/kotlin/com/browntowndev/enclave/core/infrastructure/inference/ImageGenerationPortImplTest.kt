@@ -5,9 +5,9 @@ import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.application.port.media.LOCAL_IMAGE_GENERATION_UNSUPPORTED_MESSAGE
 import com.browntowndev.enclave.core.infrastructure.inference.media.ImageGenerationPortImpl
 import com.browntowndev.enclave.core.infrastructure.inference.media.local.LocalStableDiffusionGenerationResult
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
+import com.browntowndev.enclave.core.testing.withRecordingDebugLog
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.download.DownloadedModelPath
 import com.browntowndev.enclave.domain.model.config.MediaCapability
@@ -45,7 +45,6 @@ class ImageGenerationPortImplTest {
     private lateinit var localStableDiffusionImageGenerator: FakeLocalStableDiffusionImageGenerator
     private val falAdapter = FakeFalImageGenerationAdapter()
     private val apiModelCatalog = RecordingApiModelCatalogPort()
-    private val loggingPort = FakeLoggingPort()
     private lateinit var port: ImageGenerationPortImpl
 
     @BeforeEach
@@ -65,7 +64,6 @@ class ImageGenerationPortImplTest {
             localStableDiffusionImageGenerator = localStableDiffusionImageGenerator,
             falAdapter = falAdapter,
             apiModelCatalog = apiModelCatalog,
-            loggingPort = loggingPort,
         )
 
     @Test
@@ -155,29 +153,31 @@ class ImageGenerationPortImplTest {
     @Test
     fun generateImage_falProviderWithReference_forwardsSchemaReferenceImageField() =
         runTest {
-            val falProvider =
-                provider(ApiProvider.FAL, modelName = "vendor/custom")
-                    .copy(tasks = setOf(MediaTask.EDIT_IMAGE))
-            mediaProviderRepository.emitProviders(listOf(falProvider))
-            val descriptor = ReferenceImageField(name = "image", nestedUrlObject = true)
-            apiModelCatalog.models["vendor/custom" to null] =
-                DiscoveredApiModel(
-                    id = "vendor/custom",
-                    inputSchema = ModelGenerationInputSchema(referenceImageField = descriptor),
-                )
-            falAdapter.result = Result.success(listOf("fal".toByteArray()))
+            withRecordingDebugLog { logging ->
+                val falProvider =
+                    provider(ApiProvider.FAL, modelName = "vendor/custom")
+                        .copy(tasks = setOf(MediaTask.EDIT_IMAGE))
+                mediaProviderRepository.emitProviders(listOf(falProvider))
+                val descriptor = ReferenceImageField(name = "image", nestedUrlObject = true)
+                apiModelCatalog.models["vendor/custom" to null] =
+                    DiscoveredApiModel(
+                        id = "vendor/custom",
+                        inputSchema = ModelGenerationInputSchema(referenceImageField = descriptor),
+                    )
+                falAdapter.result = Result.success(listOf("fal".toByteArray()))
 
-            val settings = ImageGenerationSettings(referenceImageUri = "cache://reference.png")
+                val settings = ImageGenerationSettings(referenceImageUri = "cache://reference.png")
 
-            val result = port.generateImage("draw", remoteTarget(), settings)
+                val result = port.generateImage("draw", remoteTarget(), settings)
 
-            assertTrue(result.isSuccess)
-            val call = falAdapter.calls.single()
-            assertEquals("vendor/custom", call.modelId)
-            assertEquals(descriptor, call.referenceImageField)
-            assertTrue(call.referenceImage?.contentEquals("png".toByteArray()) == true)
-            assertEquals(true, call.supportsEdit)
-            assertTrue(loggingPort.warningCalls.isEmpty())
+                assertTrue(result.isSuccess)
+                val call = falAdapter.calls.single()
+                assertEquals("vendor/custom", call.modelId)
+                assertEquals(descriptor, call.referenceImageField)
+                assertTrue(call.referenceImage?.contentEquals("png".toByteArray()) == true)
+                assertEquals(true, call.supportsEdit)
+                assertTrue(logging.warningCalls.isEmpty())
+            }
         }
 
     @Test
@@ -213,59 +213,63 @@ class ImageGenerationPortImplTest {
     @Test
     fun generateImage_falUnavailableDescriptor_logsVisibleDegradationWarning() =
         runTest {
-            // ENC-950 fix round 2 (item 1): normal descriptor absence is
-            // visible degradation, not silent — one warning naming the
-            // model and the flat default, then generation proceeds.
-            val falProvider =
-                provider(ApiProvider.FAL, modelName = "vendor/custom", credentialAlias = "vaulted:cred-secret")
-                    .copy(tasks = setOf(MediaTask.EDIT_IMAGE))
-            mediaProviderRepository.emitProviders(listOf(falProvider))
-            falAdapter.result = Result.success(listOf("fal".toByteArray()))
+            withRecordingDebugLog { logging ->
+                // ENC-950 fix round 2 (item 1): normal descriptor absence is
+                // visible degradation, not silent — one warning naming the
+                // model and the flat default, then generation proceeds.
+                val falProvider =
+                    provider(ApiProvider.FAL, modelName = "vendor/custom", credentialAlias = "vaulted:cred-secret")
+                        .copy(tasks = setOf(MediaTask.EDIT_IMAGE))
+                mediaProviderRepository.emitProviders(listOf(falProvider))
+                falAdapter.result = Result.success(listOf("fal".toByteArray()))
 
-            val settings = ImageGenerationSettings(referenceImageUri = "cache://reference.png")
+                val settings = ImageGenerationSettings(referenceImageUri = "cache://reference.png")
 
-            val result = port.generateImage("draw", remoteTarget(), settings)
+                val result = port.generateImage("draw", remoteTarget(), settings)
 
-            assertTrue(result.isSuccess)
-            val call = falAdapter.calls.single()
-            assertEquals("vendor/custom", call.modelId)
-            assertEquals(null, call.referenceImageField)
-            val warning = loggingPort.warningCalls.single()
-            assertTrue(warning.second.contains("descriptor unavailable"))
-            assertTrue(warning.second.contains("vendor/custom"))
-            assertTrue(warning.second.contains("flat image_url default"))
-            assertTrue(!warning.second.contains("vaulted:cred-secret"))
-            assertTrue(!warning.second.contains("cred-secret"))
-            assertEquals("vaulted:cred-secret", apiModelCatalog.fetchModelCalls.single().credential)
+                assertTrue(result.isSuccess)
+                val call = falAdapter.calls.single()
+                assertEquals("vendor/custom", call.modelId)
+                assertEquals(null, call.referenceImageField)
+                val warning = logging.warningCalls.single()
+                assertTrue(warning.second.contains("descriptor unavailable"))
+                assertTrue(warning.second.contains("vendor/custom"))
+                assertTrue(warning.second.contains("flat image_url default"))
+                assertTrue(!warning.second.contains("vaulted:cred-secret"))
+                assertTrue(!warning.second.contains("cred-secret"))
+                assertEquals("vaulted:cred-secret", apiModelCatalog.fetchModelCalls.single().credential)
+            }
         }
 
     @Test
     fun generateImage_falSchemaLookupFailure_logsWarningAndForwardsNullDescriptor() =
         runTest {
-            // ENC-950 fix round: a failed schema lookup must not be
-            // swallowed silently — it logs model/provider/error-message
-            // (never credential identifiers) and generation proceeds with the
-            // adapter's flat default (null descriptor).
-            val falProvider =
-                provider(ApiProvider.FAL, modelName = "vendor/custom")
-                    .copy(tasks = setOf(MediaTask.EDIT_IMAGE))
-            mediaProviderRepository.emitProviders(listOf(falProvider))
-            apiModelCatalog.failure = IllegalStateException("boom")
-            falAdapter.result = Result.success(listOf("fal".toByteArray()))
+            withRecordingDebugLog { logging ->
+                // ENC-950 fix round: a failed schema lookup must not be
+                // swallowed silently — it logs model/provider/error-message
+                // (never credential identifiers) and generation proceeds with the
+                // adapter's flat default (null descriptor).
+                val falProvider =
+                    provider(ApiProvider.FAL, modelName = "vendor/custom")
+                        .copy(tasks = setOf(MediaTask.EDIT_IMAGE))
+                mediaProviderRepository.emitProviders(listOf(falProvider))
+                apiModelCatalog.failure = IllegalStateException("boom")
+                falAdapter.result = Result.success(listOf("fal".toByteArray()))
 
-            val settings = ImageGenerationSettings(referenceImageUri = "cache://reference.png")
+                val settings = ImageGenerationSettings(referenceImageUri = "cache://reference.png")
 
-            val result = port.generateImage("draw", remoteTarget(), settings)
+                val result = port.generateImage("draw", remoteTarget(), settings)
 
-            assertTrue(result.isSuccess)
-            val call = falAdapter.calls.single()
-            assertEquals("vendor/custom", call.modelId)
-            assertEquals(null, call.referenceImageField)
-            val warning = loggingPort.warningCalls.single()
-            assertTrue(warning.second.contains("vendor/custom"))
-            assertTrue(warning.second.contains("boom"))
-            assertEquals("", apiModelCatalog.fetchModelCalls.single().credential)
-            assertTrue(!warning.second.contains("alias"))
+                assertTrue(result.isSuccess)
+                val call = falAdapter.calls.single()
+                assertEquals("vendor/custom", call.modelId)
+                assertEquals(null, call.referenceImageField)
+                val warning = logging.warningCalls.single()
+                assertTrue(warning.second.contains("vendor/custom"))
+                assertTrue(warning.second.contains("boom"))
+                assertEquals("", apiModelCatalog.fetchModelCalls.single().credential)
+                assertTrue(!warning.second.contains("alias"))
+            }
         }
 
     @Test

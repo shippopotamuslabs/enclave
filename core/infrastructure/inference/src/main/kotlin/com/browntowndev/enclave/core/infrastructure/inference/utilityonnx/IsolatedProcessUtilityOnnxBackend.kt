@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.inference.utilityonnx
 
 import android.content.Context
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -16,15 +16,12 @@ import javax.inject.Singleton
 @Singleton
 class IsolatedProcessUtilityOnnxBackend
     internal constructor(
-        private val loggingPort: LoggingPort,
         private val processClient: UtilityOnnxProcessClient,
     ) : UtilityOnnxExecutionBackend {
         @Inject
         constructor(
             @ApplicationContext context: Context,
-            loggingPort: LoggingPort,
         ) : this(
-            loggingPort = loggingPort,
             processClient = AndroidUtilityOnnxProcessClient(context),
         )
 
@@ -38,13 +35,13 @@ class IsolatedProcessUtilityOnnxBackend
             return when (val result = processClient.execute(request)) {
                 is UtilityOnnxRemoteResult.Completed -> {
                     if (result.warning != null) {
-                        loggingPort.warning(TAG, result.warning)
+                        DebugLog.w(TAG, result.warning)
                     }
                     result.text
                 }
                 is UtilityOnnxRemoteResult.ProcessDied -> {
                     sessionDisabledByCrash = true
-                    loggingPort.warning(
+                    DebugLog.w(
                         TAG,
                         "Isolated utility ONNX worker crashed; disabling utility ONNX for this session: ${result.reason}",
                     )
@@ -52,13 +49,13 @@ class IsolatedProcessUtilityOnnxBackend
                 }
                 is UtilityOnnxRemoteResult.TransportFailed -> {
                     if (result.cause != null) {
-                        loggingPort.warning(
+                        DebugLog.w(
                             TAG,
                             "Isolated utility ONNX IPC failed: ${result.reason}",
                             result.cause,
                         )
                     } else {
-                        loggingPort.warning(TAG, "Isolated utility ONNX IPC failed: ${result.reason}")
+                        DebugLog.w(TAG, "Isolated utility ONNX IPC failed: ${result.reason}")
                     }
                     null
                 }

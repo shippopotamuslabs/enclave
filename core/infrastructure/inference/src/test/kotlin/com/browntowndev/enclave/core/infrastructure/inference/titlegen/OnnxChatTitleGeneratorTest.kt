@@ -8,7 +8,7 @@ import com.browntowndev.enclave.core.infrastructure.inference.utilityonnx.Utilit
 import com.browntowndev.enclave.core.infrastructure.inference.utilityonnx.UtilityOnnxGenerationRequest
 import com.browntowndev.enclave.core.infrastructure.inference.utilityonnx.UtilityOnnxLoadCoordinator
 import com.browntowndev.enclave.core.infrastructure.inference.utilityonnx.computeUtilityOnnxTimeoutMs
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.withRecordingDebugLog
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.DownloadedModelPath
 import kotlinx.coroutines.CancellationException
@@ -27,7 +27,6 @@ class OnnxChatTitleGeneratorTest {
     @BeforeEach
     fun setup() {
         utilityModelFilePort = FakeUtilityModelFilePort()
-        val loggingPort = FakeLoggingPort()
         titleGenerator =
             OnnxChatTitleGenerator(
                 assets =
@@ -37,8 +36,7 @@ class OnnxChatTitleGeneratorTest {
                     ),
                 utilityModelFilePort = utilityModelFilePort,
                 loadCoordinator = UtilityOnnxLoadCoordinator(),
-                backend = InProcessUtilityOnnxBackend(loggingPort, "OnnxChatTitleGen"),
-                loggingPort = loggingPort,
+                backend = InProcessUtilityOnnxBackend("OnnxChatTitleGen"),
             )
     }
 
@@ -85,23 +83,28 @@ class OnnxChatTitleGeneratorTest {
     @Test
     fun returnsNullAndLogsWarningOnLinkageFailure() =
         runTest {
-            val loggingPort = FakeLoggingPort()
-            val generator =
-                generatorWith(
-                    assets =
-                        UtilityModelAssets {
-                            throw UnsatisfiedLinkError("libonnxruntime4j_jni.so missing")
-                        },
-                    loggingPort = loggingPort,
+            withRecordingDebugLog { logging ->
+                val generator =
+                    generatorWith(
+                        assets =
+                            UtilityModelAssets {
+                                throw UnsatisfiedLinkError("libonnxruntime4j_jni.so missing")
+                            },
+                    )
+
+                val result = generator.generateTitle("Generate title please")
+
+                assertNull(result)
+                // DebugLog sanitizes throwables into a copy whose message carries
+                // the original class name, so assert on the message, not the type.
+                assertTrue(
+                    logging.warningWithThrowableCalls.any {
+                        it.tag == "OnnxChatTitleGen" &&
+                            it.throwable.message?.contains("UnsatisfiedLinkError") == true
+                    },
+                    "expected a warning recorded for the linkage failure",
                 )
-
-            val result = generator.generateTitle("Generate title please")
-
-            assertNull(result)
-            assertTrue(
-                loggingPort.warningWithThrowableCalls.any { it.throwable is UnsatisfiedLinkError },
-                "expected a warning recorded for the linkage failure",
-            )
+            }
         }
 
     @Test
@@ -175,8 +178,7 @@ class OnnxChatTitleGeneratorTest {
 
     private fun generatorWith(
         assets: UtilityModelAssets,
-        loggingPort: FakeLoggingPort = FakeLoggingPort(),
-        backend: UtilityOnnxExecutionBackend = InProcessUtilityOnnxBackend(loggingPort, "OnnxChatTitleGen"),
+        backend: UtilityOnnxExecutionBackend = InProcessUtilityOnnxBackend("OnnxChatTitleGen"),
     ): OnnxChatTitleGenerator =
         OnnxChatTitleGenerator(
             assets = assets,
@@ -188,6 +190,5 @@ class OnnxChatTitleGeneratorTest {
                 },
             loadCoordinator = UtilityOnnxLoadCoordinator(),
             backend = backend,
-            loggingPort = loggingPort,
         )
 }

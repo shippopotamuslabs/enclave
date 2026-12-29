@@ -2,7 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.inference.utilityonnx
 
 import com.browntowndev.enclave.application.port.repository.UtilityModelFilePort
 import com.browntowndev.enclave.core.infrastructure.inference.titlegen.TitleGenAssetConfig
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -14,7 +14,6 @@ internal class Lfm2UtilityOnnxRunner(
     private val utilityModelFilePort: UtilityModelFilePort,
     private val loadCoordinator: UtilityOnnxLoadCoordinator,
     private val backend: UtilityOnnxExecutionBackend,
-    private val loggingPort: LoggingPort,
     private val logTag: String,
 ) {
     private val cacheMutex = Mutex()
@@ -59,7 +58,7 @@ internal class Lfm2UtilityOnnxRunner(
         }
 
     private fun degrade(e: Throwable): String? {
-        loggingPort.warning(logTag, "Utility ONNX generation failed", e)
+        DebugLog.w(logTag, "Utility ONNX generation failed", e)
         return null
     }
 

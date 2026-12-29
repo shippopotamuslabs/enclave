@@ -12,7 +12,6 @@ import com.browntowndev.enclave.domain.model.inference.ToolCatalogEntry
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolDisclosureMode
 import com.browntowndev.enclave.application.port.inference.Bm25OnlyEmbeddingEnginePort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeToolSearchResolverPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator
@@ -37,7 +36,6 @@ import org.junit.jupiter.api.Test
 import java.util.concurrent.atomic.AtomicInteger
 
 class ToolSearchLiteRtDiscoveryTest {
-    private val loggingPort = FakeLoggingPort()
     private val executorCalls = AtomicInteger(0)
     private lateinit var signatureCache: ConversationSignatureCache
     private lateinit var toolLoop: LiteRtToolCallLoop
@@ -70,7 +68,6 @@ class ToolSearchLiteRtDiscoveryTest {
             LiteRtToolCallLoop(
                 cache = signatureCache,
                 toolExecutor = countingExecutor,
-                loggingPort = loggingPort,
                 agentPolicyPort = NoopAgentPolicyPort,
                 cancellationGate = cancellationGate,
                 nativeToolTurnRecorder = NativeToolTurnRecorder(),

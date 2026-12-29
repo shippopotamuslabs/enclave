@@ -1,8 +1,9 @@
 package com.browntowndev.enclave.core.infrastructure.inference.repository
 
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
+import com.browntowndev.enclave.core.support.debuglog.DebugLogSink
+import com.browntowndev.enclave.core.support.debuglog.DebugLogTestApi
 import com.browntowndev.enclave.core.testing.FakeProvidedEndpointsPort
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.testing.FakeProvidedInferenceTokenPort
 import com.browntowndev.enclave.domain.model.config.ProvidedRosterModel
 import kotlinx.coroutines.CancellationException
@@ -53,7 +54,6 @@ class LiveProvidedCatalogRepositoryImplTest {
         script: Script = Script(),
         token: String? = "test-id-token",
         liveCatalogUrl: String? = "https://example.test/providedLiveCatalog",
-        loggingPort: LoggingPort = FakeLoggingPort(),
     ): LiveProvidedCatalogRepositoryImpl {
         val endpoints = FakeProvidedEndpointsPort()
         endpoints.liveCatalogUrl = liveCatalogUrl
@@ -83,7 +83,6 @@ class LiveProvidedCatalogRepositoryImplTest {
         return LiveProvidedCatalogRepositoryImpl(
             tokenPort = FakeProvidedInferenceTokenPort(token),
             endpointsPort = endpoints,
-            loggingPort = loggingPort,
             okHttpClient = OkHttpClient.Builder().addInterceptor(interceptor).build(),
         ).apply {
             // Tests script many refreshes per instance; cooldown has
@@ -285,7 +284,6 @@ class LiveProvidedCatalogRepositoryImplTest {
                 LiveProvidedCatalogRepositoryImpl(
                     tokenPort = FakeProvidedInferenceTokenPort(token),
                     endpointsPort = endpoints,
-                    loggingPort = FakeLoggingPort(),
                     okHttpClient = OkHttpClient.Builder().addInterceptor(interceptor).build(),
                 ).apply { minRefreshIntervalMillis = 0 }
 
@@ -651,46 +649,47 @@ class LiveProvidedCatalogRepositoryImplTest {
             assertEquals(listOf("acme/post-clear"), ids(repo))
         }
 
+    @OptIn(DebugLogTestApi::class)
     @Test
     fun `logging failure during failure handling still completes refresh`() =
         runTest {
             val script = Script()
-            val throwingLogging =
-                object : LoggingPort {
-                    override fun debug(
+            val repo = repoWith(script)
+            val throwingSink =
+                object : DebugLogSink {
+                    override fun d(
                         tag: String,
                         message: String,
                     ) = Unit
 
-                    override fun info(
+                    override fun i(
                         tag: String,
                         message: String,
                     ) = Unit
 
-                    override fun warning(
+                    override fun w(
                         tag: String,
                         message: String,
+                        throwable: Throwable?,
                     ): Unit = throw IllegalStateException("logging broke")
 
-                    override fun warning(
-                        tag: String,
-                        message: String,
-                        throwable: Throwable,
-                    ): Unit = throw IllegalStateException("logging broke")
-
-                    override fun error(
+                    override fun e(
                         tag: String,
                         message: String,
                         throwable: Throwable?,
                     ) = Unit
                 }
-            val repo = repoWith(script, loggingPort = throwingLogging)
-            repo.refresh()
-            assertEquals(listOf("openai/gpt-5"), ids(repo))
+            val previousSink = DebugLog.setSinkForTesting(throwingSink)
+            try {
+                repo.refresh()
+                assertEquals(listOf("openai/gpt-5"), ids(repo))
 
-            script.failure = IOException("transport down")
-            repo.refresh()
+                script.failure = IOException("transport down")
+                repo.refresh()
 
-            assertEquals(listOf("openai/gpt-5"), ids(repo))
+                assertEquals(listOf("openai/gpt-5"), ids(repo))
+            } finally {
+                DebugLog.setSinkForTesting(previousSink)
+            }
         }
 }

@@ -35,7 +35,6 @@ import com.browntowndev.enclave.core.infrastructure.inference.utilityonnx.Androi
 import com.browntowndev.enclave.core.infrastructure.inference.utilityonnx.IsolatedProcessUtilityOnnxBackend
 import com.browntowndev.enclave.core.infrastructure.inference.utilityonnx.UtilityModelAssets
 import com.browntowndev.enclave.core.infrastructure.inference.utilityonnx.UtilityOnnxExecutionBackend
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.media.MediaFileReadResult
 import dagger.Binds
 import dagger.Module
@@ -101,7 +100,6 @@ abstract class EngineModule {
             @ApplicationContext context: Context,
             localModelRepository: LocalModelPort,
             activeModelProvider: ActiveModelProviderPort,
-            loggingPort: LoggingPort,
             toolExecutor: ToolExecutorPort,
             embeddingEnginePort: EmbeddingEnginePort,
             monotonicToolActivation: MonotonicToolActivationPort,
@@ -117,7 +115,6 @@ abstract class EngineModule {
                 externalFilesDirectory = externalFilesDirectory,
                 localModelRepository = localModelRepository,
                 activeModelProvider = activeModelProvider,
-                loggingPort = loggingPort,
                 toolExecutor = toolExecutor,
                 embeddingEnginePort = embeddingEnginePort,
                 toolArgumentsCodecPort = toolArgumentsCodecPort,

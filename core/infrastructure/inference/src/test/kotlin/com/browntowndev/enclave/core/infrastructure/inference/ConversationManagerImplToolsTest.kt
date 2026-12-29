@@ -3,10 +3,10 @@ package com.browntowndev.enclave.core.infrastructure.inference
 import com.browntowndev.enclave.application.port.download.ExternalFilesDirectoryPort
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.core.testing.FakeToolSearchResolverPort
+import com.browntowndev.enclave.core.testing.withRecordingDebugLog
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.inference.ExtractDepth
@@ -41,7 +41,6 @@ import org.junit.jupiter.api.Test
 class ConversationManagerImplToolsTest {
     private val localModelRepository = FakeLocalModelPort()
     private val activeModelProvider = FakeActiveModelProvider()
-    private val loggingPort = FakeLoggingPort()
     private val toolExecutor = FakeToolExecutor()
     private val toolArgumentsCodecPort = FakeToolArgumentsCodecPort()
 
@@ -62,7 +61,6 @@ class ConversationManagerImplToolsTest {
                 imageToPngBytes = { error("No image expected") },
                 localModelRepository = localModelRepository,
                 activeModelProvider = activeModelProvider,
-                loggingPort = loggingPort,
                 toolExecutor = toolExecutor,
                 embeddingEnginePort = Bm25OnlyEmbeddingEnginePort,
                 toolSearchResolverPort = FakeToolSearchResolverPort(),
@@ -80,7 +78,6 @@ class ConversationManagerImplToolsTest {
             LiteRtToolCallLoop(
                 cache = signatureCache,
                 toolExecutor = toolExecutor,
-                loggingPort = loggingPort,
                 agentPolicyPort = NoopAgentPolicyPort,
                 cancellationGate = cancellationGate,
                 nativeToolTurnRecorder = nativeToolTurnRecorder,
@@ -242,21 +239,23 @@ class ConversationManagerImplToolsTest {
     @Test
     fun `executeToolSafely handles tool execution failure and returns error JSON`() =
         runTest {
-            toolExecutor.failure = RuntimeException("Network error")
+            withRecordingDebugLog { logging ->
+                toolExecutor.failure = RuntimeException("Network error")
 
-            val request =
-                com.browntowndev.enclave.domain.model.inference.ToolCallRequest(
-                    toolName = "web_search",
-                    argumentsJson = "{\"query\":\"test\"}",
-                    provider = "LITERT",
-                    modelType = ModelType.DEFAULT,
-                )
+                val request =
+                    com.browntowndev.enclave.domain.model.inference.ToolCallRequest(
+                        toolName = "web_search",
+                        argumentsJson = "{\"query\":\"test\"}",
+                        provider = "LITERT",
+                        modelType = ModelType.DEFAULT,
+                    )
 
-            val result = manager.executeToolSafelyForTest(request)
+                val result = manager.executeToolSafelyForTest(request)
 
-            assertTrue(result.contains("tool_execution_failed"))
-            assertTrue(result.contains("Network error"))
-            assertTrue(loggingPort.errorCalls.isNotEmpty())
+                assertTrue(result.contains("tool_execution_failed"))
+                assertTrue(result.contains("Network error"))
+                assertTrue(logging.errorCalls.isNotEmpty())
+            }
         }
 
     @Test

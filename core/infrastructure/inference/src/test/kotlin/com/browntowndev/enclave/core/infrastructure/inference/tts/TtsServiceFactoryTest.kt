@@ -4,7 +4,6 @@ import com.browntowndev.enclave.core.infrastructure.inference.tts.relay.RelaySoc
 import com.browntowndev.enclave.core.infrastructure.inference.tts.relay.RelayTtsClient
 import com.browntowndev.enclave.core.infrastructure.inference.tts.relay.RelayTtsService
 import com.browntowndev.enclave.core.infrastructure.inference.tts.relay.StubRelaySocket
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeProvidedInferenceTokenPort
 import com.browntowndev.enclave.domain.model.config.TtsCredential
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
@@ -17,7 +16,6 @@ class TtsServiceFactoryTest {
     private val relayTtsClient =
         RelayTtsClient(
             tokenPort = FakeProvidedInferenceTokenPort(),
-            logger = FakeLoggingPort(),
             socketFactory =
                 RelaySocketFactory { _, listener ->
                     StubRelaySocket().also { it.listener = listener }
@@ -26,7 +24,6 @@ class TtsServiceFactoryTest {
 
     private val factory =
         TtsServiceFactory(
-            logger = FakeLoggingPort(),
             relayTtsClient = relayTtsClient,
         )
 

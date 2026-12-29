@@ -2,7 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.inference.tts.relay
 
 import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
 import com.browntowndev.enclave.core.infrastructure.inference.tts.XAiTtsWebSocket
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.error.InferenceException
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
 import com.browntowndev.enclave.domain.model.error.SpeechRelayException
@@ -92,18 +92,15 @@ class RelayTtsClient
     constructor(
         private val tokenPort: ProvidedInferenceTokenPort,
         httpClient: OkHttpClient,
-        private val logger: LoggingPort,
     ) {
         private var socketFactory: RelaySocketFactory = OkHttpRelaySocketFactory(httpClient)
 
         constructor(
             tokenPort: ProvidedInferenceTokenPort,
-            logger: LoggingPort,
             socketFactory: RelaySocketFactory,
         ) : this(
             tokenPort = tokenPort,
             httpClient = OkHttpClient(),
-            logger = logger,
         ) {
             this.socketFactory = socketFactory
         }
@@ -241,10 +238,10 @@ class RelayTtsClient
                     webSocket.close(RelayTtsProtocol.NORMAL_CLOSE_CODE, "done")
                 }
                 is RelayServerFrame.Error -> {
-                    logger.warning(TAG, "Relay TTS error reason=${frame.reason}")
+                    DebugLog.w(TAG, "Relay TTS error reason=${frame.reason}")
                     state.fail(webSocket, RelayTtsProtocol.mapErrorReason(frame.reason))
                 }
-                RelayServerFrame.Unknown -> logger.debug(TAG, "Ignoring unknown relay frame")
+                RelayServerFrame.Unknown -> DebugLog.d(TAG, "Ignoring unknown relay frame")
                 RelayServerFrame.Malformed -> state.fail(webSocket, SpeechRelayException.ProtocolFailure("malformed_frame"))
             }
         }

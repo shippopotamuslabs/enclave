@@ -3,7 +3,6 @@ package com.browntowndev.enclave.core.infrastructure.inference.speech
 import app.cash.turbine.test
 import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
 import com.browntowndev.enclave.core.infrastructure.inference.RecordingWebSocket
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.inference.StreamingSttEvent
 import com.browntowndev.enclave.domain.model.inference.StreamingSttFailure
 import kotlinx.coroutines.CoroutineDispatcher
@@ -70,7 +69,6 @@ class RelaySttClientImplTest {
         RelaySttClientImpl(
             tokenPort = ProvidedInferenceTokenPort { token },
             credentialResolver = credentialResolver,
-            loggingPort = FakeLoggingPort(),
             okHttpClient = OkHttpClient(),
             endpointUrl = "ws://127.0.0.1:9/v1/speech/realtime",
             socketFactory = factory,

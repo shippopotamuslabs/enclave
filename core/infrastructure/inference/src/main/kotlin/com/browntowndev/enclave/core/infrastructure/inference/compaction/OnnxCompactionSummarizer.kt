@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference.compaction
 
 import com.browntowndev.enclave.application.port.inference.CompactionSummarizerPort
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.repository.UtilityModelFilePort
 import com.browntowndev.enclave.core.infrastructure.inference.utilityonnx.Lfm2UtilityOnnxRunner
 import com.browntowndev.enclave.core.infrastructure.inference.utilityonnx.UtilityModelAssets
@@ -18,7 +17,6 @@ class OnnxCompactionSummarizer
         utilityModelFilePort: UtilityModelFilePort,
         loadCoordinator: UtilityOnnxLoadCoordinator,
         backend: UtilityOnnxExecutionBackend,
-        loggingPort: LoggingPort,
     ) : CompactionSummarizerPort {
         private val runner =
             Lfm2UtilityOnnxRunner(
@@ -26,7 +24,6 @@ class OnnxCompactionSummarizer
                 utilityModelFilePort = utilityModelFilePort,
                 loadCoordinator = loadCoordinator,
                 backend = backend,
-                loggingPort = loggingPort,
                 logTag = TAG,
             )
 

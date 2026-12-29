@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference.titlegen
 
-import com.browntowndev.enclave.core.logging.LocalLoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 
 // ENC-943 (LongParameterList, 11 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
@@ -9,7 +9,6 @@ internal class DecoderContext(
     val session: ai.onnxruntime.OrtSession,
     val config: TitleGenAssetConfig,
     val inputInfo: Map<String, ai.onnxruntime.NodeInfo>,
-    val loggingPort: LocalLoggingPort,
     val numLogitsToKeepTensor: ai.onnxruntime.OnnxTensor,
     val initialConvCaches: Map<String, ai.onnxruntime.OnnxTensor>,
     val initialKvCaches: Map<String, ai.onnxruntime.OnnxTensor>,
@@ -25,13 +24,14 @@ internal class DecodingState(
     val generatedIds = ArrayList<Int>()
     var outputShape: String? = null
     var previousResult: ai.onnxruntime.OrtSession.Result? = null
+    var stepFailed: Boolean = false
 }
 
 internal fun runGreedyDecoding(
     context: DecoderContext,
     promptIds: LongArray,
     isCancelled: () -> Boolean,
-): Pair<List<Int>, String?> {
+): Triple<List<Int>, String?, Boolean> {
     val state =
         DecodingState(
             context = context,
@@ -61,7 +61,7 @@ internal fun runGreedyDecoding(
         context.initialKvCaches.values.forEach(ai.onnxruntime.OnnxTensor::close)
         context.numLogitsToKeepTensor.close()
     }
-    return state.generatedIds to state.outputShape
+    return Triple(state.generatedIds, state.outputShape, state.stepFailed)
 }
 
 internal fun advanceDecoding(
@@ -76,7 +76,8 @@ internal fun advanceDecoding(
     val logitsValue: Any? = stepResult.get("logits")?.orElse(null)?.value ?: stepResult[0].value
     val logits: FloatArray? = lastStepLogits(logitsValue)
     if (logits == null) {
-        state.context.loggingPort.warning(
+        state.stepFailed = true
+        DebugLog.w(
             GENERATION_TAG,
             "Decoder output not [1, seq, vocab] float logits: ${describeLogitsShape(logitsValue)}",
         )
@@ -84,7 +85,7 @@ internal fun advanceDecoding(
     }
     state.outputShape = "[1, 1, ${logits.size}]"
     if (step == 0) {
-        state.context.loggingPort.debug(GENERATION_TAG, "First-step logits: ${describeLogitsHealth(logits)}")
+        DebugLog.d(GENERATION_TAG, "First-step logits: ${describeLogitsHealth(logits)}")
     }
     val nextToken = argmax(logits)
     if (nextToken == state.context.config.eosTokenId) return false
@@ -135,7 +136,8 @@ internal fun runDecoderStep(
     return try {
         state.context.session.run(stepInputs)
     } catch (e: Exception) {
-        state.context.loggingPort.warning(GENERATION_TAG, "Decoder step failed (step=$step)", e)
+        state.stepFailed = true
+        DebugLog.w(GENERATION_TAG, "Decoder step failed (step=$step)", e)
         null
     } finally {
         inputIdsTensor.close()
