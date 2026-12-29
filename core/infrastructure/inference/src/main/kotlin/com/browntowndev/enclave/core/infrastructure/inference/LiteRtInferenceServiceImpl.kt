@@ -8,7 +8,6 @@ import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.CompletedNativeToolTurnsProvider
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTelemetrySupport
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatMessage as DomainChatMessage
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -28,20 +27,18 @@ class LiteRtInferenceServiceImpl
         private val processThinkingTokens: ProcessThinkingTokensUseCase,
         private val toolExecutionEventPort: ToolExecutionEventPort,
         private val modelType: ModelType,
-        private val loggingPort: LoggingPort,
         private val telemetrySupport: InferenceTelemetrySupport? = null,
     ) : LlmInferencePort {
         private var steerFeed: CloudTurnSteerFeed? = null
         private var steerTelemetry: Telemetry? = null
         private val toolEventForwarder =
-            LiteRtToolEventForwarder(toolExecutionEventPort = toolExecutionEventPort, loggingPort = loggingPort)
+            LiteRtToolEventForwarder(toolExecutionEventPort = toolExecutionEventPort)
         private val turnRunner: LiteRtTurnRunner
             get() =
                 LiteRtTurnRunner(
                     conversationManager = conversationManager,
                     nativeToolTurnsProvider = nativeToolTurnsProvider,
                     processThinkingTokens = processThinkingTokens,
-                    loggingPort = loggingPort,
                     telemetrySupport = telemetrySupport,
                     steerFeed = steerFeed,
                     telemetry = steerTelemetry,

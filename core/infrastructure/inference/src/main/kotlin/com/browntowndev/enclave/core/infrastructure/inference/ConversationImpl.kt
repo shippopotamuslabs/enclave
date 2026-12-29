@@ -3,7 +3,7 @@ package com.browntowndev.enclave.core.infrastructure.inference
 import com.browntowndev.enclave.application.port.inference.ConversationBenchmarkSnapshot
 import com.browntowndev.enclave.application.port.inference.ConversationResponse
 import com.browntowndev.enclave.application.port.inference.OnDeviceConversationPort
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.google.ai.edge.litertlm.Content
 import com.google.ai.edge.litertlm.Contents
@@ -26,7 +26,6 @@ import kotlinx.coroutines.sync.withLock
  */
 class ConversationImpl(
     private val conversation: Conversation,
-    private val loggingPort: LoggingPort,
     private val imageToPngBytes: suspend (String) -> ByteArray,
 ) : OnDeviceConversationPort {
     companion object {
@@ -36,7 +35,7 @@ class ConversationImpl(
     private val mutex = Mutex()
 
     override fun cancelProcess() {
-        loggingPort.debug(TAG, "Cancelling LiteRT conversation process")
+        DebugLog.d(TAG, "Cancelling LiteRT conversation process")
         conversation.cancelProcess()
     }
 
@@ -53,7 +52,7 @@ class ConversationImpl(
                 lastDecodeTokensPerSecond = info.lastDecodeTokensPerSecond,
             )
         } catch (e: Exception) {
-            loggingPort.warning(TAG, "LiteRT benchmark info unavailable; falling back to estimated telemetry", e)
+            DebugLog.w(TAG, "LiteRT benchmark info unavailable; falling back to estimated telemetry", e)
             null
         }
 
@@ -75,7 +74,7 @@ class ConversationImpl(
                         null
                     }
 
-                loggingPort.debug(
+                DebugLog.d(
                     TAG,
                     "sendMessageAsync reasoningBudget=${options?.reasoningBudget ?: 0}, " +
                         "enable_thinking_present=${extraContext != null}",
@@ -100,7 +99,7 @@ class ConversationImpl(
     ): Message {
         var imageUris = options?.imageUris.orEmpty()
         if (imageUris.size > 1) {
-            loggingPort.warning(TAG, "LiteRT supports only 1 image per request. Ignoring extra images.")
+            DebugLog.w(TAG, "LiteRT supports only 1 image per request. Ignoring extra images.")
             imageUris = listOf(imageUris.first())
         }
         if (imageUris.isEmpty()) {

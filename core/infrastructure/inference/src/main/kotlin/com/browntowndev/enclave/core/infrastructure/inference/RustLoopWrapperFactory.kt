@@ -23,7 +23,6 @@ import com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordina
 import com.browntowndev.enclave.application.usecase.chat.TurnSessionRegistry
 import com.browntowndev.enclave.application.usecase.library.BuildLivingDocumentEditContextUseCase
 import com.browntowndev.enclave.application.usecase.inference.ResolveCompactionSummaryModelUseCase
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.util.JTokkitTokenCounter
 import javax.inject.Provider
@@ -63,7 +62,6 @@ internal data class RustLoopWiring(
  * the wrap so neither path's builder has to.
  */
 internal class RustLoopWrapperFactory(
-    private val loggingPort: LoggingPort,
     private val telemetry: Telemetry,
     private val wiring: RustLoopWiring,
 ) {
@@ -77,7 +75,6 @@ internal class RustLoopWrapperFactory(
                 inner = service,
                 agentLoopPort = wiring.agentLoopPort,
                 toolExecutor = wiring.toolExecutorPort,
-                loggingPort = loggingPort,
                 provider = provider,
                 modelType = modelType,
                 inferenceFactoryProvider = wiring.inferenceFactoryProvider,

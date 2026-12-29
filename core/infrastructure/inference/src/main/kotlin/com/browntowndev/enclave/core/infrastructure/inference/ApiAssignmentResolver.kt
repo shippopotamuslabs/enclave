@@ -2,7 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.browntowndev.enclave.application.port.repository.ApiModelPort
 import com.browntowndev.enclave.application.telemetry.Telemetry
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
@@ -41,7 +41,6 @@ internal sealed interface ApiAssignmentResolution {
 
 internal class ApiAssignmentResolver(
     private val apiModelRepository: ApiModelPort,
-    private val loggingPort: LoggingPort,
     private val telemetry: Telemetry,
 ) {
     companion object {
@@ -149,14 +148,14 @@ internal class ApiAssignmentResolver(
         isTerminalFailure: Boolean,
     ) {
         if (!isTerminalFailure) {
-            loggingPort.warning(
+            DebugLog.w(
                 TAG,
                 "${mismatch.logMessage}; falling back to assigned local configuration",
             )
             return
         }
 
-        loggingPort.error(TAG, mismatch.logMessage)
+        DebugLog.e(TAG, mismatch.logMessage)
         try {
             telemetry.emit(
                 OperationOutcome(

@@ -16,7 +16,6 @@ import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.repository.NoopDeviceEnvironmentRepository
 import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
 import com.browntowndev.enclave.application.usecase.inference.ResolveCompactionSummaryModelUseCase
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.FakeToolSearchResolverPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
@@ -46,7 +45,6 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class RustLoopInferenceServiceTaintGuardTest {
-    private val logger = FakeLoggingPort()
 
     @Test
     fun `tainted turn with untrusted tool and private vault read blocks outbound tool when declined`() =
@@ -183,7 +181,6 @@ class RustLoopInferenceServiceTaintGuardTest {
                         return ToolExecutionResult(request.toolName, """{"ok":true}""")
                     }
                 },
-            loggingPort = logger,
             provider = "OPENAI",
             modelType = ModelType.DEFAULT,
             inferenceFactoryProvider = Provider { DummyInferenceFactory },

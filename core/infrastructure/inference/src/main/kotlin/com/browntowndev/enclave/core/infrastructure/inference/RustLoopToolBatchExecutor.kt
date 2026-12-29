@@ -2,7 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
 import com.browntowndev.enclave.application.usecase.inference.AgentTurnTaintTracker
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.inference.AgentToolCall
 import com.browntowndev.enclave.domain.model.inference.AgentToolResult
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
@@ -20,7 +20,6 @@ private const val OUTBOUND_TOOL_BLOCKED_JSON =
 
 internal class RustLoopToolBatchExecutor(
     private val dispatch: RustLoopToolDispatch,
-    private val loggingPort: LoggingPort,
     private val outboundToolConfirmationPort: OutboundToolConfirmationPort,
 ) {
 internal suspend fun executeUnguardedToolBatch(
@@ -98,7 +97,7 @@ internal suspend fun executeOutboundTool(
     if (approved) {
         return dispatch.executeOneTool(call, options)
     }
-    loggingPort.warning(TAG, "Blocked tainted outbound tool call tool=${call.name}")
+    DebugLog.w(TAG, "Blocked tainted outbound tool call tool=${call.name}")
     return blockedOutboundToolResult(call, durationMs = (System.nanoTime() - startedNanos) / NANOS_PER_MS)
 }
 

@@ -29,7 +29,6 @@ import com.browntowndev.enclave.application.port.repository.ApiModelCatalogPort
 import com.browntowndev.enclave.application.port.repository.ApiModelCatalogResult
 import com.browntowndev.enclave.core.infrastructure.inference.ProvidedHttpErrorKind
 import com.browntowndev.enclave.core.infrastructure.inference.ProvidedHttpSupport
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
 import com.browntowndev.enclave.domain.model.config.byokVaultProviderId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
@@ -52,7 +51,6 @@ class ApiModelCatalogRepositoryImpl
     constructor(
         private val tokenPort: ProvidedInferenceTokenPort,
         private val endpointsPort: ProvidedEndpointsPort,
-        private val loggingPort: LoggingPort,
         private val okHttpClient: OkHttpClient,
     ) : ApiModelCatalogPort {
         override suspend fun fetchModels(
@@ -203,7 +201,7 @@ class ApiModelCatalogRepositoryImpl
                     .build()
             val (statusCode, text) = executeTextOrThrow(request)
             if (statusCode !in SUCCESS_RANGE) {
-                val info = ProvidedHttpSupport.parseErrorInfo(statusCode, text, loggingPort, TAG)
+                val info = ProvidedHttpSupport.parseErrorInfo(statusCode, text, TAG)
                 val displayCode = info.code.ifBlank { "http_$statusCode" }
                 throw ApiModelCatalogException(
                     errorCode = classifyUpstreamError(serverCode = info.code, httpStatus = statusCode),

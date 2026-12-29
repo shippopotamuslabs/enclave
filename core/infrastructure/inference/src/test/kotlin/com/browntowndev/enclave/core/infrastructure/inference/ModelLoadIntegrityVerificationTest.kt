@@ -79,10 +79,9 @@ class ModelLoadIntegrityVerificationTest {
                 LlamaInferenceServiceImpl(
                     sessionManager = sessionManager,
                     processThinkingTokens = ProcessThinkingTokensUseCase(),
-                    loggingPort = FakeLoggingPort(),
                     localModelRepository = localModelRepository,
                     activeModelProvider = activeModelProvider,
-                    files = AndroidLlamaInferenceFiles(contextWithExternalDir(externalDir), com.browntowndev.enclave.core.testing.FakeCryptoManagerPort(), FakeLoggingPort()),
+                    files = AndroidLlamaInferenceFiles(contextWithExternalDir(externalDir), com.browntowndev.enclave.core.testing.FakeCryptoManagerPort()),
                     modelType = ModelType.DEFAULT,
                     toolEnvelopeParserPort = FakeToolEnvelopeParserPort(),
                     toolStreamGatePort = FakeToolStreamGatePort(),
@@ -140,10 +139,9 @@ class ModelLoadIntegrityVerificationTest {
                 LlamaInferenceServiceImpl(
                     sessionManager = sessionManager,
                     processThinkingTokens = ProcessThinkingTokensUseCase(),
-                    loggingPort = FakeLoggingPort(),
                     localModelRepository = localModelRepository,
                     activeModelProvider = activeModelProvider,
-                    files = AndroidLlamaInferenceFiles(contextWithExternalDir(externalDir), com.browntowndev.enclave.core.testing.FakeCryptoManagerPort(), FakeLoggingPort()),
+                    files = AndroidLlamaInferenceFiles(contextWithExternalDir(externalDir), com.browntowndev.enclave.core.testing.FakeCryptoManagerPort()),
                     modelType = ModelType.VISION,
                     toolEnvelopeParserPort = FakeToolEnvelopeParserPort(),
                     toolStreamGatePort = FakeToolStreamGatePort(),

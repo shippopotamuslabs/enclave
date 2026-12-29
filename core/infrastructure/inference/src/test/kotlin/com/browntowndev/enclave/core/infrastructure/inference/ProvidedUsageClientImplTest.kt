@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeProvidedInferenceTokenPort
 import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
 import com.browntowndev.enclave.core.testing.FakeProvidedEndpointsPort
@@ -45,7 +44,6 @@ class ProvidedUsageClientImplTest {
         return ProvidedUsageClientImpl(
             tokenPort = tokenPortOverride ?: FakeProvidedInferenceTokenPort(token),
             endpointPort = FakeProvidedEndpointsPort(usageUrl = endpointUrl),
-            loggingPort = FakeLoggingPort(),
             okHttpClient = OkHttpClient.Builder().addInterceptor(interceptor).build(),
         )
     }

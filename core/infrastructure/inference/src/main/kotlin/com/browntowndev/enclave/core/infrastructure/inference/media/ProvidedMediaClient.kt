@@ -93,14 +93,14 @@ open class ProvidedMediaClient
             }
 
         private fun parseResult(text: String): JsonObject =
-            ProvidedHttpSupport.parseObject(text, loggingPort, TAG)
+            ProvidedHttpSupport.parseObject(text, TAG)
                 ?: throw IllegalStateException("Malformed media generation response.")
 
         private fun httpFailure(
             statusCode: Int,
             body: String,
         ): IllegalStateException {
-            val info = ProvidedHttpSupport.parseErrorInfo(statusCode, body, loggingPort, TAG)
+            val info = ProvidedHttpSupport.parseErrorInfo(statusCode, body, TAG)
             val code =
                 info.code.takeIf { it.isNotBlank() }
                     ?: when (info.kind) {

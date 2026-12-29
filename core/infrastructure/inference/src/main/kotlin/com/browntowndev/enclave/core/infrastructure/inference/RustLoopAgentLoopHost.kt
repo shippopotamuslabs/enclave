@@ -9,7 +9,7 @@ import com.browntowndev.enclave.application.telemetry.emitCloudSteerSuccessSafel
 import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
 import com.browntowndev.enclave.application.usecase.chat.ToolSessionActivationRegistry
 import com.browntowndev.enclave.application.usecase.inference.AgentTurnTaintTracker
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.inference.AgentLoopHostCallbacks
 import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
@@ -49,7 +49,6 @@ internal class RustLoopAgentLoopHost(
     private val rollingSummarizer: RollingSummarizer,
     private val transcriptBuilder: RustLoopTranscriptBuilder,
     private val modelType: ModelType,
-    private val loggingPort: LoggingPort,
     private val toolActivationRegistry: ToolSessionActivationRegistry,
     private val harnessOutputBuffer: HarnessOutputSanitizer.StreamBuffer,
     private val modelTurnInProgress: AtomicBoolean,
@@ -167,7 +166,7 @@ internal class RustLoopAgentLoopHost(
             // ENC-1259 / ENC-1282: the host pending steer was not this id (already
             // consumed, retracted, or no live session). The steer stays
             // wherever the session left it; only the id is logged.
-            loggingPort.warning(
+            DebugLog.w(
                 TAG,
                 "cloud_steer_fold_consume_missed steerId=$steerId reason=consume_returned_false",
             )
@@ -182,7 +181,7 @@ internal class RustLoopAgentLoopHost(
         } else {
             // ENC-1259 / ENC-1282: this steer was not fold-consumed host-side, so no
             // pending steer was restored for the retry/settle-degrade path.
-            loggingPort.warning(
+            DebugLog.w(
                 TAG,
                 "cloud_steer_fold_rollback_missed steerId=$steerId reason=rollback_returned_false",
             )
@@ -199,7 +198,7 @@ internal class RustLoopAgentLoopHost(
     ): Pair<ActiveChatTurnKey, CloudTurnSteerFeed>? {
         val key = options.toActiveChatTurnKey()
         if (key == null) {
-            loggingPort.warning(
+            DebugLog.w(
                 TAG,
                 "$missedEvent steerId=$steerId reason=no_turn_key",
             )
@@ -208,7 +207,7 @@ internal class RustLoopAgentLoopHost(
         }
         val feed = cloudTurnSteerFeed
         if (feed == null) {
-            loggingPort.warning(
+            DebugLog.w(
                 TAG,
                 "$missedEvent steerId=$steerId reason=no_feed",
             )
@@ -223,7 +222,7 @@ internal class RustLoopAgentLoopHost(
             errorType = errorType,
             timestampMs = System.currentTimeMillis(),
             onFailure = { emitFailure ->
-                loggingPort.warning(
+                DebugLog.w(
                     TAG,
                     "Failed to emit cloud steer outcome (${errorType.code}): ${emitFailure::class.simpleName}",
                 )
@@ -235,7 +234,7 @@ internal class RustLoopAgentLoopHost(
         telemetry.emitCloudSteerSuccessSafely(
             timestampMs = System.currentTimeMillis(),
             onFailure = { emitFailure ->
-                loggingPort.warning(
+                DebugLog.w(
                     TAG,
                     "Failed to emit cloud steer success outcome: ${emitFailure::class.simpleName}",
                 )
@@ -287,7 +286,7 @@ internal class RustLoopAgentLoopHost(
 
     private fun logCacheHintsIfPresent(cacheHints: List<String>) {
         if (cacheHints.isEmpty()) return
-        loggingPort.debug(
+        DebugLog.d(
             tag = "PROMPT_CACHE",
             message = cacheHints.joinToString(),
         )

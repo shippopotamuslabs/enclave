@@ -2,7 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.browntowndev.enclave.application.port.inference.ProvidedEndpointsPort
 import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.config.byokVaultProviderId
 import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
@@ -46,9 +46,8 @@ internal class ByokProxyInferenceServiceImpl(
     private val modelType: ModelType,
     tokenPort: ProvidedInferenceTokenPort,
     endpointPort: ProvidedEndpointsPort,
-    loggingPort: LoggingPort,
     okHttpClient: OkHttpClient = OkHttpClient(),
-) : ProvidedProxyInferenceServiceBase(tokenPort, endpointPort, loggingPort, okHttpClient) {
+) : ProvidedProxyInferenceServiceBase(tokenPort, endpointPort, okHttpClient) {
     override val logTag: String get() = TAG
 
     override val unsupportedSendPromptName: String get() = "ByokProxyInferenceServiceImpl"
@@ -87,15 +86,15 @@ internal class ByokProxyInferenceServiceImpl(
         }
 
     override suspend fun mapHttpError(response: Response): ProvidedInferenceException {
-        val info = ProvidedHttpSupport.readErrorInfo(response, loggingPort, TAG)
-        loggingPort.warning(TAG, "BYOK proxy HTTP ${response.code} code=${info.code}")
+        val info = ProvidedHttpSupport.readErrorInfo(response, TAG)
+        DebugLog.w(TAG, "BYOK proxy HTTP ${response.code} code=${info.code}")
         return mapProxyErrorByCode(
             status = response.code,
             code = info.code,
             fallbackCode = "byok_upstream_error",
             includeProvidedOnlyCodes = false,
             retryAfterMs = info.retryAfterMs,
-        ).also { if (info.message.isNotBlank()) loggingPort.debug(TAG, "BYOK proxy error: ${info.message}") }
+        ).also { if (info.message.isNotBlank()) DebugLog.d(TAG, "BYOK proxy error: ${info.message}") }
     }
 
     private companion object {

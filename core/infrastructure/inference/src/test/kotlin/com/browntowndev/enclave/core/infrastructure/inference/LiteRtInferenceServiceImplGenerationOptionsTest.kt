@@ -2,7 +2,6 @@ package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.browntowndev.enclave.application.port.inference.ConversationResponse
 import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.coroutines.flow.flowOf
@@ -41,7 +40,6 @@ class LiteRtInferenceServiceImplGenerationOptionsTest {
                     processThinkingTokens = processThinkingTokens,
                     toolExecutionEventPort = FakeToolExecutionEventPort(),
                     modelType = ModelType.DEFAULT,
-                    loggingPort = FakeLoggingPort(),
                 )
             val options = GenerationOptions(reasoningBudget = 2048)
             // Actually collect the flow to exercise the implementation
@@ -66,7 +64,6 @@ class LiteRtInferenceServiceImplGenerationOptionsTest {
                     processThinkingTokens = processThinkingTokens,
                     toolExecutionEventPort = FakeToolExecutionEventPort(),
                     modelType = ModelType.VISION,
-                    loggingPort = FakeLoggingPort(),
                 )
             service.sendPrompt("describe", options, closeConversation = false).toList()
 

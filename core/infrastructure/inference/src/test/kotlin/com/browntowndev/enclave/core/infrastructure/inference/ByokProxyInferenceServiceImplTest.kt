@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeProvidedEndpointsPort
 import com.browntowndev.enclave.core.testing.FakeProvidedInferenceTokenPort
 import com.browntowndev.enclave.domain.model.chat.Role
@@ -60,7 +59,6 @@ class ByokProxyInferenceServiceImplTest {
             modelType = ModelType.MAIN,
             tokenPort = FakeProvidedInferenceTokenPort(token),
             endpointPort = FakeProvidedEndpointsPort(),
-            loggingPort = FakeLoggingPort(),
             okHttpClient = OkHttpClient.Builder().addInterceptor(interceptor).build(),
         )
     }

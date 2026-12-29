@@ -1,13 +1,12 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 
 class ProvidedSseParserCharacterizationTest {
-    private val parser = ProvidedSseParser(FakeLoggingPort())
+    private val parser = ProvidedSseParser()
 
     @Test
     @Tag("characterization")

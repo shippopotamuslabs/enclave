@@ -4,7 +4,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.browntowndev.enclave.application.port.inference.ConversationResponse
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.google.ai.edge.litertlm.BenchmarkInfo
 import com.google.ai.edge.litertlm.Content
@@ -34,7 +33,6 @@ class ConversationImplTest {
         conversationImpl =
             ConversationImpl(
                 conversation = mockLiteRtConversation,
-                loggingPort = FakeLoggingPort(),
                 imageToPngBytes = { error("No image expected") },
             )
     }

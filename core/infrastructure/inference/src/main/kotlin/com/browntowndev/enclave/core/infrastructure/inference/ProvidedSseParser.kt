@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
 import com.browntowndev.enclave.domain.model.inference.AgentModelTurnResult
 import com.browntowndev.enclave.domain.model.inference.AgentRawToolCall
@@ -27,9 +27,7 @@ import kotlinx.serialization.json.contentOrNull
  * upstream-controlled chunks into an [AgentModelTurnResult]. Malformed
  * elements are skipped, never thrown — a bad chunk must not crash the turn.
  */
-internal class ProvidedSseParser(
-    private val loggingPort: LoggingPort,
-) {
+internal class ProvidedSseParser {
     internal class TrackedToolCall(
         var id: String? = null,
         var name: String? = null,
@@ -164,14 +162,14 @@ internal class ProvidedSseParser(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            loggingPort.debug(TAG, "Skipping malformed SSE chunk: ${e.message}")
+            DebugLog.d(TAG, "Skipping malformed SSE chunk: ${e.message}")
             null
         }
 
     private fun applyToolCallDelta(
         element: JsonElement,
         state: SseState,
-    ) {
+) {
         val obj = element as? JsonObject ?: return
         val incomingId = (obj["id"] as? JsonPrimitive)?.contentOrNull
         val fn = obj["function"] as? JsonObject

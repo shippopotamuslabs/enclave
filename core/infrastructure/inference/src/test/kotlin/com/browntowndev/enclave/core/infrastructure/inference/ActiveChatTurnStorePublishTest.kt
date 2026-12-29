@@ -11,7 +11,6 @@ import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotSame
@@ -28,7 +27,7 @@ class ActiveChatTurnStorePublishTest {
     @Test
     fun `publish update for B replaces whole snapshot and drops A`() =
         runTest {
-            val store = ActiveChatTurnStore(FakeLoggingPort())
+            val store = ActiveChatTurnStore()
             val messageA = snapshot(id = MessageId("A"), content = "A")
             val messageB = snapshot(id = MessageId("B"), content = "B")
 
@@ -43,7 +42,7 @@ class ActiveChatTurnStorePublishTest {
     @Test
     fun `publish replaces terminal snapshot with the incoming whole value`() =
         runTest {
-            val store = ActiveChatTurnStore(FakeLoggingPort())
+            val store = ActiveChatTurnStore()
             val existing =
                 snapshot(
                     id = MessageId("A"),
@@ -73,7 +72,7 @@ class ActiveChatTurnStorePublishTest {
     @Test
     fun `publish never regresses a terminal message while siblings stay live`() =
         runTest {
-            val store = ActiveChatTurnStore(FakeLoggingPort())
+            val store = ActiveChatTurnStore()
             val terminalA =
                 snapshot(
                     id = MessageId("A"),
@@ -105,7 +104,7 @@ class ActiveChatTurnStorePublishTest {
     @Test
     fun `publish never drops a terminal message absent from incoming`() =
         runTest {
-            val store = ActiveChatTurnStore(FakeLoggingPort())
+            val store = ActiveChatTurnStore()
             val terminalA =
                 snapshot(
                     id = MessageId("A"),
@@ -134,7 +133,7 @@ class ActiveChatTurnStorePublishTest {
     @Test
     fun `live publish with new transcript replaces prior snapshot`() =
         runTest {
-            val store = ActiveChatTurnStore(FakeLoggingPort())
+            val store = ActiveChatTurnStore()
             val prior =
                 snapshot(
                     id = MessageId("A"),
@@ -166,7 +165,7 @@ class ActiveChatTurnStorePublishTest {
     @Test
     fun `publish with text change replaces artifact and media lists`() =
         runTest {
-            val store = ActiveChatTurnStore(FakeLoggingPort())
+            val store = ActiveChatTurnStore()
             val existing =
                 snapshot(
                     id = MessageId("A"),

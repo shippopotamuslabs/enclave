@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.chat.AccumulatedMessages
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageSnapshot
@@ -27,9 +28,7 @@ import javax.inject.Singleton
 @Singleton
 class ActiveChatTurnStore
     @Inject
-    constructor(
-        private val loggingPort: com.browntowndev.enclave.core.logging.LoggingPort,
-    ) : ActiveChatTurnSnapshotPort {
+    constructor() : ActiveChatTurnSnapshotPort {
         private val entries = ConcurrentHashMap<ActiveChatTurnKey, Entry>()
         // Last terminal snapshot per retired key, replayed to collectors
         // that subscribed before retire-on-sight detached the entry, so a
@@ -276,7 +275,7 @@ class ActiveChatTurnStore
             key: ActiveChatTurnKey,
             assistantMessageId: com.browntowndev.enclave.domain.model.chat.MessageId?,
         ) {
-            loggingPort.warning(
+            DebugLog.w(
                 "ActiveChatTurnStore",
                 "dropped $op for terminal key chat=${key.chatId.value} " +
                     "assistant=${key.assistantMessageId.value} target=${assistantMessageId?.value}",

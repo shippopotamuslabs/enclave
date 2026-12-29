@@ -15,6 +15,7 @@ import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.core.testing.FakeToolSearchResolverPort
+import com.browntowndev.enclave.core.testing.withRecordingDebugLog
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelConfiguration
@@ -155,47 +156,50 @@ class TeardownLoggingTest {
     @Test
     fun `inference reset teardown failure is logged`() =
         runTest {
-            // Given: Inference service with fake manager
-            val fakeManager = FakeConversationManager()
-            val service =
-                LiteRtInferenceServiceImpl(
-                    conversationManager = fakeManager,
-                    nativeToolTurnsProvider = fakeManager,
-                    processThinkingTokens = ProcessThinkingTokensUseCase(),
-                    toolExecutionEventPort = FakeToolExecutionEventPort(),
-                    modelType = ModelType.DEFAULT,
-                    loggingPort = loggingPort,
+            withRecordingDebugLog { logging ->
+                // Given: Inference service with fake manager
+                val fakeManager = FakeConversationManager()
+                val service =
+                    LiteRtInferenceServiceImpl(
+                        conversationManager = fakeManager,
+                        nativeToolTurnsProvider = fakeManager,
+                        processThinkingTokens = ProcessThinkingTokensUseCase(),
+                        toolExecutionEventPort = FakeToolExecutionEventPort(),
+                        modelType = ModelType.DEFAULT,
+                    )
+
+                // And: Inference fails, requiring reset
+                fakeManager.getConversationFailure = RuntimeException("Inference failed")
+
+                // And: reset teardown fails
+                val teardownError = RuntimeException("Reset teardown failed")
+                fakeManager.closeEngineFailure = teardownError
+
+                // When: inference is attempted
+                service
+                    .sendPrompt(
+                        prompt = "test",
+                        options = GenerationOptions(reasoningBudget = 0, modelType = ModelType.DEFAULT),
+                        closeConversation = false,
+                    ).test {
+                        // Flow will eventually emit an error event and then finish
+                        // Note: Loading might not be emitted if getConversation throws before it calls the callback
+                        val event = awaitItem()
+                        assertTrue(event is InferenceEvent.Error)
+                        awaitComplete()
+                    }
+
+                // Then: A warning records the reset teardown failure. DebugLog
+                // sanitizes throwables, so assert on the scrubbed message
+                // instead of instance identity.
+                assertTrue(
+                    logging.warningWithThrowableCalls.any {
+                        it.tag == "LiteRtInferenceService" &&
+                            it.message == "Failed to close engine during inference reset" &&
+                            it.throwable.message?.contains(teardownError.message.orEmpty()) == true
+                    },
                 )
-
-            // And: Inference fails, requiring reset
-            fakeManager.getConversationFailure = RuntimeException("Inference failed")
-
-            // And: reset teardown fails
-            val teardownError = RuntimeException("Reset teardown failed")
-            fakeManager.closeEngineFailure = teardownError
-
-            // When: inference is attempted
-            service
-                .sendPrompt(
-                    prompt = "test",
-                    options = GenerationOptions(reasoningBudget = 0, modelType = ModelType.DEFAULT),
-                    closeConversation = false,
-                ).test {
-                    // Flow will eventually emit an error event and then finish
-                    // Note: Loading might not be emitted if getConversation throws before it calls the callback
-                    val event = awaitItem()
-                    assertTrue(event is InferenceEvent.Error)
-                    awaitComplete()
-                }
-
-            // Then: A warning records the reset teardown failure
-            assertTrue(
-                warnLogLogged(
-                    tag = "LiteRtInferenceService",
-                    message = "Failed to close engine during inference reset",
-                    throwable = teardownError,
-                ),
-            )
+            }
         }
 
     private fun warnLogLogged(

@@ -2,7 +2,6 @@ package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
@@ -32,7 +31,6 @@ import org.junit.jupiter.api.Test
 
 class LlamaInferenceServiceImplTelemetryTest {
     private val sessionManager = FakeLlamaChatSessionManager()
-    private val loggingPort = FakeLoggingPort()
     private val localModelRepository = FakeLocalModelPort()
     private val activeModelProvider = FakeActiveModelProvider()
     private lateinit var telemetrySupport: InferenceTelemetrySupport
@@ -112,7 +110,6 @@ class LlamaInferenceServiceImplTelemetryTest {
                 LlamaInferenceServiceImpl(
                     sessionManager = sessionManager,
                     processThinkingTokens = ProcessThinkingTokensUseCase(),
-                    loggingPort = loggingPort,
                     localModelRepository = localModelRepository,
                     activeModelProvider = activeModelProvider,
                     files = FakeLlamaInferenceFiles(),
