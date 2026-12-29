@@ -8,7 +8,7 @@ package com.browntowndev.enclave.application.port.cloud
 interface CloudStoragePort {
     suspend fun downloadBytes(
         path: String,
-        maxBytes: Long,
+        maxBytes: Long = MAX_DOWNLOAD_BYTES,
     ): ByteArray
 
     suspend fun uploadBytes(
@@ -25,4 +25,9 @@ interface CloudStoragePort {
     suspend fun delete(path: String)
 
     fun bucketName(): String?
+
+    companion object {
+        /** Default transport ceiling for one downloaded object (256 MiB). */
+        const val MAX_DOWNLOAD_BYTES: Long = 256L * 1024 * 1024
+    }
 }

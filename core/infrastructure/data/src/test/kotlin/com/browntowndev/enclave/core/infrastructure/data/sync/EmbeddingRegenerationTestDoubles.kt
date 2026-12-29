@@ -103,6 +103,11 @@ class FakeLibraryItemDao : LibraryItemDao {
         items[item.id] = item
     }
 
+    override suspend fun getAllActiveIdsBySegment(segment: String): List<String> =
+        items.values
+            .filter { it.segment == segment && !it.deleted }
+            .map { it.id }
+
     override suspend fun getAllActiveIdsBySegmentAndSource(
         segment: String,
         sourceKind: String,

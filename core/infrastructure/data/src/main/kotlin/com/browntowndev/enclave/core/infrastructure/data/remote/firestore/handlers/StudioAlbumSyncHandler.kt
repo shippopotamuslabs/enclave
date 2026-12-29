@@ -10,6 +10,7 @@ import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.reencr
 import com.browntowndev.enclave.core.infrastructure.data.security.LibraryLegacyAadRegistry
 import com.browntowndev.enclave.core.infrastructure.data.security.RoomFieldBinding
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
+import com.browntowndev.enclave.domain.model.library.LibrarySegment
 import com.google.firebase.firestore.DocumentSnapshot
 
 internal class StudioAlbumSyncHandler(
@@ -26,9 +27,9 @@ internal class StudioAlbumSyncHandler(
 
     override val collectionPath = "studio_albums"
 
-    override suspend fun claimPending() = ctx.daos.libraryFolderDao.claimPendingBySegment("MEDIA")
+    override suspend fun claimPending() = ctx.daos.libraryFolderDao.claimPendingAll()
 
-    override suspend fun getClaimedForSync() = ctx.daos.libraryFolderDao.getClaimedForSyncBySegment("MEDIA")
+    override suspend fun getClaimedForSync() = ctx.daos.libraryFolderDao.getClaimedForSyncAll()
 
     override suspend fun markSynced(entities: List<LibraryFolderEntity>) =
         ctx.daos.libraryFolderDao.markSynced(entities.map { it.id })
@@ -44,6 +45,7 @@ internal class StudioAlbumSyncHandler(
                     collectionPath = collectionPath,
                     firestoreSnakeField = "name",
                 ),
+            "segment" to local.segment,
             "updated_at" to local.updatedAt,
             "deleted" to local.deleted,
         )
@@ -56,11 +58,12 @@ internal class StudioAlbumSyncHandler(
                 DecryptedFirestoreField.Failed -> return null
             }
         val updatedAt = doc.getLong("updated_at") ?: 0L
+        val segment = doc.getString("segment")?.takeIf { it.isNotBlank() } ?: LibrarySegment.MEDIA.name
         val plain =
             LibraryFolderEntity(
                 id = doc.id,
                 name = name,
-                segment = "MEDIA",
+                segment = segment,
                 createdAt = updatedAt,
                 updatedAt = updatedAt,
                 deleted = doc.getBoolean("deleted") ?: false,

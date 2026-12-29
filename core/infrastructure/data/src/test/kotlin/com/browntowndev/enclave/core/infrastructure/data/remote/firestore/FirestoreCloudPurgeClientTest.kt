@@ -120,4 +120,120 @@ class FirestoreCloudPurgeClientTest {
             // timestamp-less documents survive (ENC-632).
             assertEquals(listOf(oldRef), deletedRefs)
         }
+
+    @Test
+    fun `deleteAllMediaFromCloud preserves DOCUMENTS folders in studio_albums`() =
+        runTest {
+            val mediaAlbum = docWith(updatedAt = 100L, strings = mapOf("segment" to "MEDIA"))
+            val legacyAlbum = docWith(updatedAt = 100L, strings = emptyMap())
+            val docsFolder = docWith(updatedAt = 100L, strings = mapOf("segment" to "DOCUMENTS"))
+            val mediaItem = docWith(updatedAt = 100L, strings = emptyMap())
+            val (firestore, deletedRefs) =
+                firestoreWithCollections(
+                    mapOf(
+                        "users/alice/studio_gallery" to listOf(mediaItem.first),
+                        "users/alice/studio_albums" to listOf(mediaAlbum.first, legacyAlbum.first, docsFolder.first),
+                    ),
+                )
+            val dataSource =
+                createTestFirestoreDataSource(
+                    firestore = firestore,
+                    userIdProvider = { "alice" },
+                    externalScope = TestScope(UnconfinedTestDispatcher()),
+                )
+
+            val result = dataSource.deleteAllMediaFromCloud(cutoffMillis = 1_000L)
+
+            assertTrue(result.isSuccess)
+            assertEquals(listOf(mediaItem.second, mediaAlbum.second, legacyAlbum.second), deletedRefs)
+        }
+
+    @Test
+    fun `deleteAllArtifactsFromCloud preserves CAC documents`() =
+        runTest {
+            val docgen = docWith(updatedAt = 100L, strings = mapOf("source_kind" to "DOCGEN"))
+            val legacyDoc = docWith(updatedAt = 100L, strings = emptyMap())
+            val cacStandalone = docWith(updatedAt = 100L, strings = mapOf("source_kind" to "CAC"))
+            val cacWithChat = docWith(updatedAt = 100L, strings = mapOf("source_kind" to "CAC", "chat_id" to "chat-1"))
+            val (firestore, deletedRefs) =
+                firestoreWithCollections(
+                    mapOf(
+                        "users/alice/documents" to listOf(docgen.first, legacyDoc.first, cacStandalone.first, cacWithChat.first),
+                    ),
+                )
+            val dataSource =
+                createTestFirestoreDataSource(
+                    firestore = firestore,
+                    userIdProvider = { "alice" },
+                    externalScope = TestScope(UnconfinedTestDispatcher()),
+                )
+
+            val result = dataSource.deleteAllArtifactsFromCloud(cutoffMillis = 1_000L)
+
+            assertTrue(result.isSuccess)
+            assertEquals(listOf(docgen.second, legacyDoc.second), deletedRefs)
+        }
+
+    @Test
+    fun `deleteAllChatsFromCloud preserves standalone CAC documents without chat_id`() =
+        runTest {
+            val docgen = docWith(updatedAt = 100L, strings = mapOf("source_kind" to "DOCGEN"))
+            val legacyDoc = docWith(updatedAt = 100L, strings = emptyMap())
+            val cacStandalone = docWith(updatedAt = 100L, strings = mapOf("source_kind" to "CAC"))
+            val cacWithChat = docWith(updatedAt = 100L, strings = mapOf("source_kind" to "CAC", "chat_id" to "chat-1"))
+            val (firestore, deletedRefs) =
+                firestoreWithCollections(
+                    mapOf(
+                        "users/alice/documents" to listOf(docgen.first, legacyDoc.first, cacStandalone.first, cacWithChat.first),
+                    ),
+                )
+            val dataSource =
+                createTestFirestoreDataSource(
+                    firestore = firestore,
+                    userIdProvider = { "alice" },
+                    externalScope = TestScope(UnconfinedTestDispatcher()),
+                )
+
+            val result = dataSource.deleteAllChatsFromCloud(cutoffMillis = 1_000L)
+
+            assertTrue(result.isSuccess)
+            assertEquals(listOf(docgen.second, legacyDoc.second, cacWithChat.second), deletedRefs)
+        }
+
+    private fun docWith(
+        updatedAt: Long?,
+        strings: Map<String, String>,
+    ): Pair<DocumentSnapshot, com.google.firebase.firestore.DocumentReference> {
+        val ref = mockk<com.google.firebase.firestore.DocumentReference>(relaxed = true)
+        val doc = mockk<DocumentSnapshot>(relaxed = true)
+        every { doc.getLong("updated_at") } returns updatedAt
+        every { doc.getString(any()) } answers { strings[firstArg<String>()] }
+        every { doc.reference } returns ref
+        return doc to ref
+    }
+
+    private fun firestoreWithCollections(
+        docsByPath: Map<String, List<DocumentSnapshot>>,
+    ): Pair<FirebaseFirestore, MutableList<com.google.firebase.firestore.DocumentReference>> {
+        val deletedRefs = mutableListOf<com.google.firebase.firestore.DocumentReference>()
+        val batch = mockk<WriteBatch>(relaxed = true)
+        every { batch.delete(any()) } answers {
+            deletedRefs += firstArg<com.google.firebase.firestore.DocumentReference>()
+            batch
+        }
+        every { batch.commit() } returns Tasks.forResult<Void>(null)
+        val firestore = mockk<FirebaseFirestore>(relaxed = true)
+        every { firestore.batch() } returns batch
+        every { firestore.collection(any()) } answers {
+            val path = firstArg<String>()
+            val snapshot = mockk<QuerySnapshot>(relaxed = true)
+            every { snapshot.documents } returns docsByPath[path].orEmpty()
+            val query = mockk<Query>(relaxed = true)
+            every { query.get(Source.SERVER) } returns Tasks.forResult(snapshot)
+            mockk<CollectionReference>(relaxed = true).apply {
+                every { limit(any()) } returns query
+            }
+        }
+        return firestore to deletedRefs
+    }
 }

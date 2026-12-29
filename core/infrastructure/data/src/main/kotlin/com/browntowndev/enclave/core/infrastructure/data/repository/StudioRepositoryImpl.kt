@@ -12,13 +12,15 @@ import com.browntowndev.enclave.core.infrastructure.data.local.LibraryFolderEnti
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemDao
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemMutationDao
-import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemSyncDao
 import com.browntowndev.enclave.core.infrastructure.data.security.EncryptedMediaFileStore
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveRoomReadRepair
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveRoomReadRepairApplier
+import com.browntowndev.enclave.core.infrastructure.data.security.readEncryptedLocalUriBytes
 import com.browntowndev.enclave.core.infrastructure.data.sync.CloudSyncTrigger
+import com.browntowndev.enclave.core.infrastructure.data.sync.LibraryFileExtensionResolver
+import com.browntowndev.enclave.domain.model.library.LibraryMimeResolver
 import com.browntowndev.enclave.domain.model.media.ImageGenerationProgress
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -43,7 +45,6 @@ class StudioRepositoryImpl
     constructor(
         private val libraryItemDao: LibraryItemDao,
         private val libraryItemMutationDao: LibraryItemMutationDao,
-        private val libraryItemSyncDao: LibraryItemSyncDao,
         private val libraryFolderDao: LibraryFolderDao,
         private val transactionProvider: TransactionProviderPort,
         private val cleanupDao: CleanupDao,
@@ -232,7 +233,7 @@ class StudioRepositoryImpl
                     ephemeralDir.mkdirs()
                 }
 
-                val extension = StudioMediaExtensionResolver.extensionFor(mediaType)
+                val extension = LibraryFileExtensionResolver.extensionFor(LibraryMimeResolver.mimeTypeForMediaType(mediaType), mediaType)
                 val fileName = "ephemeral_${UUID.randomUUID()}.$extension"
                 val file = File(ephemeralDir, fileName)
                 mediaStore.writeEncryptedOrThrow(file, bytes)
@@ -286,35 +287,6 @@ class StudioRepositoryImpl
             return out
         }
 
-        override suspend fun getMediaPendingDownload(): List<StudioMediaAsset> {
-            val repairs = mutableListOf<SensitiveRoomReadRepair>()
-            val out =
-                libraryItemSyncDao
-                    .getBySyncStatus(syncStatus = "UPLOADED", segment = "MEDIA", sourceKind = "STUDIO_MEDIA")
-                    .map { it.toStudioMediaDomain(repairs) }
-                    .filter { asset -> !asset.remoteUrl.isNullOrBlank() && !localFileExists(asset.localUri) }
-            readRepairApplier.apply(repairs)
-            return out
-        }
-
-        override suspend fun materializeDownloadedMedia(
-            id: String,
-            bytes: ByteArray,
-        ) {
-            mediaWriteDelegate.materializeDownloadedMedia(id, bytes)
-        }
-
-        private fun localFileExists(localUri: String): Boolean {
-            if (localUri.startsWith("content://")) {
-                return runCatching {
-                    context.contentResolver.openInputStream(android.net.Uri.parse(localUri))?.use { true } ?: false
-                }.getOrDefault(false)
-            }
-            val path = localPath(localUri)
-            if (path.isBlank() || path.startsWith("http")) return false
-            return File(path).exists()
-        }
-
         private fun localPath(localUri: String): String = localUri.replace("file://", "")
 
         override suspend fun createAlbum(name: String): String = albumDelegate.createAlbum(name)
@@ -338,19 +310,7 @@ class StudioRepositoryImpl
         }
 
         override suspend fun readMediaBytes(localUri: String): ByteArray? =
-            withContext(Dispatchers.IO) {
-                if (localUri.startsWith("content://")) {
-                    return@withContext context.contentResolver.openInputStream(android.net.Uri.parse(localUri))?.use { it.readBytes() }
-                }
-
-                val path = localPath(localUri)
-                val file = File(path)
-                if (file.exists()) {
-                    mediaStore.readDecryptedOrNull(file)
-                } else {
-                    null
-                }
-            }
+            readEncryptedLocalUriBytes(context, mediaStore, localUri, throwOnUnreadable = false)
 
         private fun LibraryItemEntity.toStudioMediaDomain(readRepairs: MutableList<SensitiveRoomReadRepair>?): StudioMediaAsset {
             val e = SensitiveEntityFieldEncryptors.decrypt(this, healer, readRepairs)

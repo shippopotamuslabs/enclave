@@ -89,7 +89,7 @@ class StudioMediaSyncEventFeedTest {
         }
 
     @Test
-    fun `event feed studio media upsert updates mediaUri when remote url is available`() =
+    fun `event feed studio media upsert preserves local file uri while recording remote url`() =
         runTest {
             val mediaId = "media-1"
             val localPath = "file:///data/user/0/com.browntowndev.enclave/files/studio_123.jpg"
@@ -152,7 +152,76 @@ class StudioMediaSyncEventFeedTest {
             )
 
             assertEquals(1, captured.size)
-            assertEquals("PCENC:v1:aes-gcm:$remoteUrl", captured.first().localUri)
+            assertEquals(localPath, captured.first().localUri)
             assertEquals("PCENC:v1:aes-gcm:$remoteUrl", captured.first().remoteUrl)
+        }
+
+    @Test
+    fun `event feed studio media upsert invalidates local file uri when remote url is replaced`() =
+        runTest {
+            val mediaId = "media-1"
+            val localPath = "file:///data/user/0/com.browntowndev.enclave/files/studio_123.jpg"
+            val oldRemoteUrl = "https://firebasestorage.googleapis.com/v0/b/bucket/o/media-1-v1"
+            val newRemoteUrl = "https://firebasestorage.googleapis.com/v0/b/bucket/o/media-1-v2"
+            val libraryItemDao = RecordingEventFeedLibraryItemDao()
+            val existingLocal =
+                LibraryItemEntity(
+                    id = mediaId,
+                    title = "A sunset",
+                    mimeType = "image/jpeg",
+                    segment = "MEDIA",
+                    sourceKind = "STUDIO_MEDIA",
+                    localUri = localPath,
+                    prompt = "A sunset",
+                    mediaType = "IMAGE",
+                    remoteUrl = "PCENC:v1:aes-gcm:$oldRemoteUrl",
+                    pendingSync = 0,
+                    updatedAt = 1000L,
+                )
+            libraryItemDao.entities[mediaId] = existingLocal
+            val captured = captureStudioMediaUpserts(libraryItemDao)
+            val cryptoManager = FakeCryptoManagerPort()
+            val (applier, sourceDocuments) =
+                buildStudioMediaHydrationApplier(
+                    libraryItemDao = libraryItemDao,
+                    cryptoManager = cryptoManager,
+                )
+            sourceDocuments.put(
+                "users/alice/studio_gallery/$mediaId",
+                mapOf(
+                    "prompt" to Blob.fromBytes("A sunset".toByteArray()),
+                    "media_type" to "IMAGE",
+                    "created_at" to 1000L,
+                    "updated_at" to 2000L,
+                    "deleted" to false,
+                    "album_id" to null,
+                    "remote_url" to Blob.fromBytes(newRemoteUrl.toByteArray()),
+                    "remote_thumbnail_url" to null,
+                ),
+            )
+            applier.apply(
+                userId = "alice",
+                event =
+                    FirestoreSyncEvent(
+                        sequence = 1,
+                        schemaVersion = 1,
+                        operation = "upsert",
+                        collectionPath = "studio_gallery",
+                        entityType = "studio_gallery",
+                        entityId = mediaId,
+                        entityPath = "users/alice/studio_gallery/$mediaId",
+                        sourceExists = true,
+                        sourceUpdatedAt = 2000L,
+                        sourceDeleted = false,
+                        deviceId = "device-remote",
+                        clientMutationId = null,
+                        triggerEventId = "event-2",
+                        emittedAtMillis = 1700000002002,
+                    ),
+            )
+
+            assertEquals(1, captured.size)
+            assertEquals("PCENC:v1:aes-gcm:$newRemoteUrl", captured.first().localUri)
+            assertEquals("PCENC:v1:aes-gcm:$newRemoteUrl", captured.first().remoteUrl)
         }
 }

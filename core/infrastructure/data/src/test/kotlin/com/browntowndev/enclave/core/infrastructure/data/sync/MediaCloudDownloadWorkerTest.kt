@@ -8,12 +8,13 @@ import androidx.work.ListenableWorker
 import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.workDataOf
-import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
-import com.browntowndev.enclave.application.usecase.sync.DownloadStudioMediaFromCloudUseCase
+import com.browntowndev.enclave.application.port.sync.PendingLibraryBlobDownload
+import com.browntowndev.enclave.application.usecase.sync.DownloadLibraryBlobsFromCloudUseCase
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
+import com.browntowndev.enclave.core.testing.FakeLibraryBlobDownloadSyncPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
+import com.browntowndev.enclave.domain.model.library.LibrarySourceKind
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
@@ -40,7 +41,7 @@ import org.robolectric.junit.jupiter.RobolectricExtension
 @Tag("slow")
 class MediaCloudDownloadWorkerTest {
     private lateinit var context: Context
-    private val studioRepository = FakeStudioPort()
+    private val syncPort = FakeLibraryBlobDownloadSyncPort()
     private val storage = mockk<FirebaseStorage>(relaxed = true)
     private val loggingPort = FakeLoggingPort()
     private val telemetry = FakeTelemetry()
@@ -75,15 +76,16 @@ class MediaCloudDownloadWorkerTest {
             verify(exactly = 0) { storage.reference }
         }
 
-    private fun pendingAsset(id: String) =
-        StudioMediaAsset(
-            id = id,
-            localUri = "https://firebasestorage.googleapis.com/v0/b/bucket/o/users%2Fuser123%2Fmedia%2F$id?alt=media",
-            remoteUrl = "https://firebasestorage.googleapis.com/v0/b/bucket/o/users%2Fuser123%2Fmedia%2F$id?alt=media",
-            prompt = "test",
-            mediaType = "IMAGE",
-            createdAt = 1L,
-        )
+    private fun pendingItem(
+        id: String,
+        sourceKind: LibrarySourceKind = LibrarySourceKind.STUDIO_MEDIA,
+        needsPreview: Boolean = false,
+    ) = PendingLibraryBlobDownload(
+        id = id,
+        sourceKind = sourceKind,
+        needsPrimaryBlob = true,
+        needsPreviewBlob = needsPreview,
+    )
 
     @Test
     fun `doWork downloads decrypts and materializes pending media`() =
@@ -91,7 +93,7 @@ class MediaCloudDownloadWorkerTest {
             val mediaId = "media1"
             val encrypted = byteArrayOf(1, 2, 3)
             val decrypted = byteArrayOf(9, 8, 7)
-            studioRepository.pendingDownload = listOf(pendingAsset(mediaId))
+            syncPort.pendingDownloadsList = listOf(pendingItem(mediaId))
 
             val storageRef = mockk<StorageReference>(relaxed = true)
             every { storage.reference.child("users/user123/media/$mediaId") } returns storageRef
@@ -104,14 +106,38 @@ class MediaCloudDownloadWorkerTest {
             val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("media.cloud.download", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
-            assertArrayEquals(decrypted, studioRepository.mediaBytes[mediaId])
+            assertArrayEquals(decrypted, syncPort.materializedFiles[mediaId])
             assertEquals(1, cryptoManager.decryptBytesCalls.size)
+        }
+
+    @Test
+    fun `doWork downloads decrypts and materializes pending document and preview`() =
+        runBlocking {
+            val docId = "doc1"
+            val encryptedDoc = byteArrayOf(11, 12, 13)
+            val decryptedDoc = byteArrayOf(21, 22, 23)
+            syncPort.pendingDownloadsList =
+                listOf(pendingItem(docId, sourceKind = LibrarySourceKind.DOCGEN, needsPreview = true))
+
+            val docRef = mockk<StorageReference>(relaxed = true)
+            val previewRef = mockk<StorageReference>(relaxed = true)
+            every { storage.reference.child("users/user123/library/$docId") } returns docRef
+            every { storage.reference.child("users/user123/library/$docId/preview") } returns previewRef
+            every { docRef.getBytes(any()) } returns Tasks.forResult(encryptedDoc)
+            every { previewRef.getBytes(any()) } returns Tasks.forResult(encryptedDoc)
+            cryptoManager.decryptBytesResult = Result.success(decryptedDoc)
+
+            val result = worker.doWork()
+
+            assertEquals(ListenableWorker.Result.success(), result)
+            assertArrayEquals(decryptedDoc, syncPort.materializedFiles[docId])
+            assertArrayEquals(decryptedDoc, syncPort.materializedPreviews[docId])
         }
 
     @Test
     fun `doWork returns success without touching storage when nothing pending`() =
         runBlocking {
-            studioRepository.pendingDownload = emptyList()
+            syncPort.pendingDownloadsList = emptyList()
 
             val result = worker.doWork()
 
@@ -123,7 +149,7 @@ class MediaCloudDownloadWorkerTest {
     fun `doWork returns failure when download is not authorized`() =
         runBlocking {
             val mediaId = "media-denied"
-            studioRepository.pendingDownload = listOf(pendingAsset(mediaId))
+            syncPort.pendingDownloadsList = listOf(pendingItem(mediaId))
 
             val storageRef = mockk<StorageReference>(relaxed = true)
             every { storage.reference.child("users/user123/media/$mediaId") } returns storageRef
@@ -137,14 +163,14 @@ class MediaCloudDownloadWorkerTest {
             assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
             assertEquals(true, outcome.isTerminal)
-            assertTrue(studioRepository.mediaBytes.isEmpty())
+            assertTrue(syncPort.materializedFiles.isEmpty())
         }
 
     @Test
     fun `doWork retries when download fails transiently`() =
         runBlocking {
             val mediaId = "media-transient"
-            studioRepository.pendingDownload = listOf(pendingAsset(mediaId))
+            syncPort.pendingDownloadsList = listOf(pendingItem(mediaId))
 
             val storageRef = mockk<StorageReference>(relaxed = true)
             every { storage.reference.child("users/user123/media/$mediaId") } returns storageRef
@@ -157,7 +183,7 @@ class MediaCloudDownloadWorkerTest {
             assertEquals("media.cloud.download", outcome.operationName.value)
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(false, outcome.isTerminal)
-            assertTrue(studioRepository.mediaBytes.isEmpty())
+            assertTrue(syncPort.materializedFiles.isEmpty())
         }
 
     private fun storageNotAuthorized(): StorageException {
@@ -175,7 +201,7 @@ class MediaCloudDownloadWorkerTest {
             val result = worker.doWork()
 
             assertEquals(ListenableWorker.Result.retry(), result)
-            assertEquals(0, studioRepository.getMediaPendingDownloadCallCount)
+            assertEquals(0, syncPort.pendingDownloadsCallCount)
         }
 
     @Test
@@ -183,7 +209,7 @@ class MediaCloudDownloadWorkerTest {
         runBlocking {
             val mediaId = "media2"
             val encrypted = byteArrayOf(4, 5, 6)
-            studioRepository.pendingDownload = listOf(pendingAsset(mediaId))
+            syncPort.pendingDownloadsList = listOf(pendingItem(mediaId))
 
             val storageRef = mockk<StorageReference>(relaxed = true)
             every { storage.reference.child("users/user123/media/$mediaId") } returns storageRef
@@ -193,7 +219,7 @@ class MediaCloudDownloadWorkerTest {
             val result = worker.doWork()
 
             assertEquals(ListenableWorker.Result.retry(), result)
-            assertTrue(studioRepository.mediaBytes.isEmpty())
+            assertTrue(syncPort.materializedFiles.isEmpty())
         }
 
     private inner class MediaCloudDownloadWorkerFactory : androidx.work.WorkerFactory() {
@@ -205,8 +231,8 @@ class MediaCloudDownloadWorkerTest {
             MediaCloudDownloadWorker(
                 appContext,
                 workerParameters,
-                DownloadStudioMediaFromCloudUseCase(
-                    studioRepository,
+                DownloadLibraryBlobsFromCloudUseCase(
+                    syncPort,
                     FirebaseCloudStorageAdapter(storage, loggingPort),
                     cryptoManager,
                     userIdProvider,

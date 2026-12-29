@@ -4,7 +4,7 @@ import android.content.Context
 import androidx.hilt.work.HiltWorker
 import androidx.work.WorkerParameters
 import com.browntowndev.enclave.application.telemetry.Telemetry
-import com.browntowndev.enclave.application.usecase.sync.SyncStudioMediaToCloudUseCase
+import com.browntowndev.enclave.application.usecase.sync.SyncLibraryBlobsToCloudUseCase
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetryCoroutineWorker
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureRecorder
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerRunResult
@@ -15,9 +15,9 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 
 /**
- * Thin driving adapter (ENC-522): verifies origin UID, delegates to
- * [SyncStudioMediaToCloudUseCase], triggers metadata sync on clean
- * completion, and maps the outcome to WorkManager.
+ * Thin driving adapter: verifies origin UID, delegates to
+ * [SyncLibraryBlobsToCloudUseCase], triggers metadata sync when any
+ * item metadata changed, and maps the outcome to WorkManager.
  * Operation-outcome emission (ENC-842) follows the ENC-834 wrapper
  * pattern: exactly one outcome per invocation.
  */
@@ -29,7 +29,7 @@ class MediaCloudSyncWorker
     constructor(
         @Assisted context: Context,
         @Assisted params: WorkerParameters,
-        private val syncStudioMediaToCloudUseCase: SyncStudioMediaToCloudUseCase,
+        private val syncLibraryBlobsToCloudUseCase: SyncLibraryBlobsToCloudUseCase,
         private val loggingPort: LoggingPort,
         private val userIdProvider: () -> String?,
         private val syncTrigger: CloudSyncTrigger,
@@ -61,22 +61,23 @@ class MediaCloudSyncWorker
                 return WorkerRunResult.failure()
             }
 
-            return when (val outcome = syncStudioMediaToCloudUseCase(userId)) {
-                SyncStudioMediaToCloudUseCase.Outcome.Locked -> {
-                    loggingPort.debug(TAG, "Vault locked; deferring media sync")
+            return when (val outcome = syncLibraryBlobsToCloudUseCase(userId)) {
+                SyncLibraryBlobsToCloudUseCase.Outcome.Locked -> {
+                    loggingPort.debug(TAG, "Vault locked; deferring library sync")
                     recorder.recordFailure(OperationErrorType.AUTH_UNAUTHENTICATED, "vault_locked")
                     WorkerRunResult.retry()
                 }
-                SyncStudioMediaToCloudUseCase.Outcome.NoWork -> WorkerRunResult.success()
-                SyncStudioMediaToCloudUseCase.Outcome.Aborted -> {
-                    loggingPort.warning(TAG, "Aborting media sync: auth or vault state changed")
+                SyncLibraryBlobsToCloudUseCase.Outcome.NoWork -> WorkerRunResult.success()
+                SyncLibraryBlobsToCloudUseCase.Outcome.Aborted -> {
+                    loggingPort.warning(TAG, "Aborting library sync: auth or vault state changed")
                     recorder.recordFailure(OperationErrorType.AUTH_UNAUTHENTICATED, "session_aborted")
                     WorkerRunResult.failure()
                 }
-                is SyncStudioMediaToCloudUseCase.Outcome.Completed -> {
-                    if (outcome.failures.isEmpty()) {
+                is SyncLibraryBlobsToCloudUseCase.Outcome.Completed -> {
+                    if (outcome.anyMetadataUpdated || outcome.failures.isEmpty()) {
                         syncTrigger.triggerMetadata()
-                    } else {
+                    }
+                    if (outcome.failures.isNotEmpty()) {
                         outcome.failures.primaryFailureContext()?.let { recorder.recordFailure(it) }
                     }
                     outcome.failures.toWorkerResult()

@@ -15,7 +15,7 @@ class SensitiveFieldCatalogTest {
         assertTrue(fieldsByOwner.getValue("MessageEntity").containsAll(messageSensitiveFields))
         assertEquals(setOf("name"), fieldsByOwner.getValue("LibraryFolderEntity").toSet())
         assertTrue(fieldsByOwner.getValue("LibraryItemEntity").containsAll(libraryItemSensitiveFields))
-        assertTrue(fieldsByOwner.getValue("DocumentEntity").containsAll(setOf("json", "title", "author")))
+        assertTrue(fieldsByOwner.getValue("DocumentEntity").containsAll(setOf("json", "title", "author", "remoteUrl", "remotePreviewUrl", "extractedText")))
         assertEquals(setOf("title", "embeddingSeedText"), fieldsByOwner.getValue("ProfileCorpusConversationEntity").toSet())
         assertEquals(setOf("content"), fieldsByOwner.getValue("ProfileCorpusMessageEntity").toSet())
         assertEquals(setOf("content"), fieldsByOwner.getValue("ProfileFindingsEntity").toSet())
@@ -50,7 +50,7 @@ class SensitiveFieldCatalogTest {
 
     @Test
     fun firestoreFields_returnsOnlySensitiveRemoteFields() {
-        assertEquals(setOf("json", "title", "author"), catalog.firestoreFields("documents"))
+        assertEquals(setOf("json", "title", "author", "remote_url", "remote_preview_url", "extracted_text"), catalog.firestoreFields("documents"))
         assertTrue(catalog.firestoreFields("messages").contains("content"))
         assertTrue("generated_media_types_json" !in catalog.firestoreFields("messages"))
     }

@@ -8,6 +8,7 @@ import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemMutati
 import com.browntowndev.enclave.core.infrastructure.data.security.EncryptedMediaFileStore
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
+import com.browntowndev.enclave.core.infrastructure.data.sync.LibraryFileExtensionResolver
 import com.browntowndev.enclave.domain.model.library.LibraryMimeResolver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -84,7 +85,7 @@ internal class StudioRepositoryImplMediaWriteDelegate(
         createdAt: Long?,
     ): StudioMediaAsset =
         withContext(Dispatchers.IO) {
-            val extension = StudioMediaExtensionResolver.extensionFor(mediaType)
+            val extension = LibraryFileExtensionResolver.extensionFor(LibraryMimeResolver.mimeTypeForMediaType(mediaType), mediaType)
             val fileName = "studio_${UUID.randomUUID()}.$extension"
             val file = File(context.filesDir, fileName)
             mediaStore.writeEncryptedOrThrow(file, bytes)
@@ -129,21 +130,5 @@ internal class StudioRepositoryImplMediaWriteDelegate(
     suspend fun deleteMedia(id: String) {
         libraryItemMutationDao.softDeleteByIds(listOf(id))
         triggerSync()
-    }
-
-    suspend fun materializeDownloadedMedia(
-        id: String,
-        bytes: ByteArray,
-    ) {
-        val raw = libraryItemDao.getItemById(id) ?: return
-        val plain = SensitiveEntityFieldEncryptors.decrypt(raw, healer, null)
-        val extension = StudioMediaExtensionResolver.extensionFor(plain.mediaType ?: "IMAGE")
-        val file = File(context.filesDir, "studio_synced_$id.$extension")
-        withContext(Dispatchers.IO) {
-            mediaStore.writeEncryptedOrThrow(file, bytes)
-        }
-
-        val updated = plain.copy(localUri = "file://${file.absolutePath}")
-        libraryItemDao.insertItem(SensitiveEntityFieldEncryptors.encrypt(updated, healer))
     }
 }

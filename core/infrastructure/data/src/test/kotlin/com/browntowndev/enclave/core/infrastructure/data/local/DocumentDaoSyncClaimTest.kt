@@ -57,7 +57,7 @@ class DocumentDaoSyncClaimTest : InMemoryEnclaveDatabaseTest() {
         runTest {
             val documentId = insertPendingDocument()
 
-            libraryItemSyncDao.claimPendingBySegmentAndSource("DOCUMENTS", "DOCGEN")
+            libraryItemSyncDao.claimPendingBySegment("DOCUMENTS")
             libraryItemSyncDao.markSynced(listOf(documentId))
 
             assertEquals(0, libraryItemDao.getItemById(documentId)?.pendingSync)
@@ -69,7 +69,7 @@ class DocumentDaoSyncClaimTest : InMemoryEnclaveDatabaseTest() {
             val documentId = insertPendingDocument()
 
             // Claim for upload, then a newer edit lands while the upload is in flight.
-            libraryItemSyncDao.claimPendingBySegmentAndSource("DOCUMENTS", "DOCGEN")
+            libraryItemSyncDao.claimPendingBySegment("DOCUMENTS")
             libraryItemMutationDao.updateTargetFormat(documentId, MimeType.PDF, MimeType.PDF.value)
 
             // Acknowledging the older upload must not clear the newer edit.
@@ -81,10 +81,10 @@ class DocumentDaoSyncClaimTest : InMemoryEnclaveDatabaseTest() {
             assertEquals(MimeType.PDF, after?.targetFormat)
 
             // The next pass claims and uploads the newest version, then clears.
-            libraryItemSyncDao.claimPendingBySegmentAndSource("DOCUMENTS", "DOCGEN")
+            libraryItemSyncDao.claimPendingBySegment("DOCUMENTS")
             assertEquals(
                 listOf(documentId),
-                libraryItemSyncDao.getClaimedForSyncBySegmentAndSource("DOCUMENTS", "DOCGEN").map { it.id },
+                libraryItemSyncDao.getClaimedForSyncBySegment("DOCUMENTS").map { it.id },
             )
             libraryItemSyncDao.markSynced(listOf(documentId))
             assertEquals(0, libraryItemDao.getItemById(documentId)?.pendingSync)
@@ -95,17 +95,17 @@ class DocumentDaoSyncClaimTest : InMemoryEnclaveDatabaseTest() {
         runTest {
             val documentId = insertPendingDocument()
 
-            libraryItemSyncDao.claimPendingBySegmentAndSource("DOCUMENTS", "DOCGEN")
+            libraryItemSyncDao.claimPendingBySegment("DOCUMENTS")
             libraryItemMutationDao.softDeleteByIds(listOf(documentId))
 
             libraryItemSyncDao.markSynced(listOf(documentId))
 
             // Deleted row is filtered from getItemById; it must remain claimable
             // so the deletion is uploaded by a later pass.
-            libraryItemSyncDao.claimPendingBySegmentAndSource("DOCUMENTS", "DOCGEN")
+            libraryItemSyncDao.claimPendingBySegment("DOCUMENTS")
             assertEquals(
                 listOf(documentId),
-                libraryItemSyncDao.getClaimedForSyncBySegmentAndSource("DOCUMENTS", "DOCGEN").map { it.id },
+                libraryItemSyncDao.getClaimedForSyncBySegment("DOCUMENTS").map { it.id },
             )
         }
 }

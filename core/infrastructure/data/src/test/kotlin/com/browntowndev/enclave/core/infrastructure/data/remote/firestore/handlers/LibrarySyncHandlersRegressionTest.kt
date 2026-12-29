@@ -99,6 +99,7 @@ class LibrarySyncHandlersRegressionTest {
                     messageId = messageId,
                     documentJson = encryption.encryptString("""{"blocks":[]}""", AadContext("LibraryItemEntity", "documentJson", docId).toBytes()),
                     author = encryption.encryptString("Alice", AadContext("LibraryItemEntity", "author", docId).toBytes()),
+                    createdAt = 100L,
                     updatedAt = 500L,
                     pendingSync = 0,
                 )
@@ -117,6 +118,7 @@ class LibrarySyncHandlersRegressionTest {
                     localUri = encryption.encryptString("", AadContext("LibraryItemEntity", "localUri", docId).toBytes()),
                     documentJson = encryption.encryptString("""{"blocks":[]}""", AadContext("LibraryItemEntity", "documentJson", docId).toBytes()),
                     author = encryption.encryptString("Alice", AadContext("LibraryItemEntity", "author", docId).toBytes()),
+                    createdAt = 100L,
                     updatedAt = 500L,
                     pendingSync = 0,
                 )
@@ -131,7 +133,7 @@ class LibrarySyncHandlersRegressionTest {
             val outcomeNewer = handler.upsertLocal(newerIncoming, mockk(relaxed = true), overwrite = false)
             assertEquals(UpsertLocalOutcome.Applied, outcomeNewer)
             assertEquals(1, itemDao.insertCount)
-            val merged = itemDao.getItemById(docId)!!
+            val merged = requireNotNull(itemDao.getItemById(docId)) { "Expected merged document $docId" }
             assertEquals("folder-local", merged.folderId)
             assertTrue(merged.pinnedInLibrary)
             assertTrue(merged.pinnedToHistory)
@@ -220,7 +222,7 @@ class LibrarySyncHandlersRegressionTest {
             val newer = incoming.copy(updatedAt = 600L)
             assertEquals(UpsertLocalOutcome.Applied, handler.upsertLocal(newer, mockk(relaxed = true), overwrite = false))
             assertEquals(1, itemDao.insertCount)
-            val merged = itemDao.getItemById(mediaId)!!
+            val merged = requireNotNull(itemDao.getItemById(mediaId)) { "Expected merged media $mediaId" }
             assertEquals(existing.localUri, merged.localUri)
             assertEquals(existing.stagingRemoteUrl, merged.stagingRemoteUrl)
             assertEquals(existing.previewUri, merged.previewUri)
@@ -265,6 +267,234 @@ class LibrarySyncHandlersRegressionTest {
         }
     }
 
+    @Test
+    fun `studio album handler round trips DOCUMENTS folder segment`() =
+        runTest {
+            val encryption = RandomIvAadEncryption()
+            val folderDao = FakeLibraryFolderDao()
+            val ctx = testSyncContext(daos = testFirestoreSyncDaos(libraryFolderDao = folderDao), localEncryption = encryption)
+            val handler = StudioAlbumSyncHandler(ctx)
+            val encryptedName = encryption.encryptString("Reports", AadContext("LibraryFolderEntity", "name", "f-doc").toBytes())
+            val localFolder =
+                com.browntowndev.enclave.core.infrastructure.data.local.LibraryFolderEntity(
+                    id = "f-doc",
+                    name = encryptedName,
+                    segment = "DOCUMENTS",
+                    createdAt = 10L,
+                    updatedAt = 20L,
+                    pendingSync = 1,
+                )
+            val payload = handler.toFirestore(localFolder)
+            assertEquals("DOCUMENTS", payload["segment"])
+
+            val snap =
+                snapshotWith(
+                    collection = "studio_albums",
+                    id = "f-doc",
+                    strings = mapOf("name" to payload["name"] as String, "segment" to "DOCUMENTS"),
+                )
+            val decoded = requireNotNull(handler.fromFirestore(snap)) { "Expected decoded DOCUMENTS folder" }
+            assertEquals("DOCUMENTS", decoded.segment)
+        }
+
+    @Test
+    fun `document upsertLocal skips when folderId parent is missing`() =
+        runTest {
+            val encryption = RandomIvAadEncryption()
+            val store = FakeLibraryItemStore()
+            val itemDao = RecordingInsertLibraryItemDao(store)
+            val folderDao = FakeLibraryFolderDao()
+            val ctx =
+                testSyncContext(
+                    daos = testFirestoreSyncDaos(libraryItemDao = itemDao, libraryFolderDao = folderDao),
+                    localEncryption = encryption,
+                )
+            val handler = DocumentSyncHandler(ctx)
+            val docId = "doc-missing-folder"
+            val incoming =
+                LibraryItemEntity(
+                    id = docId,
+                    title = encryption.encryptString("Orphan", AadContext("LibraryItemEntity", "title", docId).toBytes()),
+                    mimeType = "application/pdf",
+                    segment = "DOCUMENTS",
+                    folderId = "missing-folder",
+                    sourceKind = "CAC",
+                    localUri = encryption.encryptString("", AadContext("LibraryItemEntity", "localUri", docId).toBytes()),
+                    updatedAt = 200L,
+                    pendingSync = 0,
+                )
+
+            val outcome = handler.upsertLocal(incoming, mockk(relaxed = true), overwrite = false)
+
+            assertTrue(outcome is UpsertLocalOutcome.Skipped)
+            assertEquals(0, itemDao.insertCount)
+        }
+
+    @Test
+    fun `document upsertLocal invalidates stale localUri and previewUri on remote content_hash or remote_url change`() =
+        runTest {
+            val encryption = RandomIvAadEncryption()
+            val store = FakeLibraryItemStore()
+            val itemDao = RecordingInsertLibraryItemDao(store)
+            val ctx =
+                testSyncContext(
+                    daos = testFirestoreSyncDaos(libraryItemDao = itemDao),
+                    localEncryption = encryption,
+                )
+            val handler = DocumentSyncHandler(ctx)
+            val docId = "doc-stale"
+            val existing =
+                LibraryItemEntity(
+                    id = docId,
+                    title = encryption.encryptString("Report", AadContext("LibraryItemEntity", "title", docId).toBytes()),
+                    mimeType = "application/pdf",
+                    segment = "DOCUMENTS",
+                    sourceKind = "CAC",
+                    contentHash = "hash-v1",
+                    localUri = encryption.encryptString("file:///old.pdf", AadContext("LibraryItemEntity", "localUri", docId).toBytes()),
+                    previewUri = encryption.encryptString("file:///old.png", AadContext("LibraryItemEntity", "previewUri", docId).toBytes()),
+                    remoteUrl = encryption.encryptString("https://r/v1", AadContext("LibraryItemEntity", "remoteUrl", docId).toBytes()),
+                    remotePreviewUrl =
+                        encryption.encryptString("https://r/prev-v1", AadContext("LibraryItemEntity", "remotePreviewUrl", docId).toBytes()),
+                    updatedAt = 100L,
+                    pendingSync = 0,
+                )
+            store.put(existing)
+
+            val hashChangedDoc =
+                snapshotWith(
+                    collection = "documents",
+                    id = docId,
+                    strings = mapOf("content_hash" to "hash-v2"),
+                )
+            val incomingHashChange =
+                existing.copy(
+                    contentHash = "hash-v2",
+                    updatedAt = 200L,
+                    localUri = encryption.encryptString("", AadContext("LibraryItemEntity", "localUri", docId).toBytes()),
+                    previewUri = null,
+                )
+            handler.upsertLocal(incomingHashChange, hashChangedDoc, overwrite = false)
+            val afterHash = requireNotNull(itemDao.getItemById(docId)) { "Expected item after hash change" }
+            assertEquals(
+                "",
+                encryption.decryptString(afterHash.localUri, AadContext("LibraryItemEntity", "localUri", docId).toBytes()),
+            )
+            assertNull(afterHash.previewUri)
+
+            // Also verify remote_url change alone (without content_hash) clears localUri while keeping previewUri.
+            val existing2 =
+                existing.copy(
+                    id = "doc-url",
+                    title = encryption.encryptString("Report", AadContext("LibraryItemEntity", "title", "doc-url").toBytes()),
+                    localUri = encryption.encryptString("file:///old2.pdf", AadContext("LibraryItemEntity", "localUri", "doc-url").toBytes()),
+                    previewUri = encryption.encryptString("file:///old2.png", AadContext("LibraryItemEntity", "previewUri", "doc-url").toBytes()),
+                    remoteUrl = encryption.encryptString("https://r/u1", AadContext("LibraryItemEntity", "remoteUrl", "doc-url").toBytes()),
+                    remotePreviewUrl =
+                        encryption.encryptString("https://r/p1", AadContext("LibraryItemEntity", "remotePreviewUrl", "doc-url").toBytes()),
+                )
+            store.put(existing2)
+            val incomingUrlChange =
+                existing2.copy(
+                    remoteUrl = encryption.encryptString("https://r/u2", AadContext("LibraryItemEntity", "remoteUrl", "doc-url").toBytes()),
+                    updatedAt = 200L,
+                )
+            handler.upsertLocal(incomingUrlChange, snapshotWith("documents", "doc-url", emptyMap()), overwrite = false)
+            val afterUrl = requireNotNull(itemDao.getItemById("doc-url")) { "Expected item after url change" }
+            assertEquals(
+                "",
+                encryption.decryptString(afterUrl.localUri, AadContext("LibraryItemEntity", "localUri", "doc-url").toBytes()),
+            )
+            assertEquals(existing2.previewUri, afterUrl.previewUri)
+        }
+
+    @Test
+    fun `document fromFirestore returns null when remote_url decryption fails`() {
+        val encryption = RandomIvAadEncryption()
+        val ctx = testSyncContext(localEncryption = encryption)
+        val handler = DocumentSyncHandler(ctx)
+        val badDoc =
+            snapshotWith(
+                collection = "documents",
+                id = "doc-bad-url",
+                strings =
+                    mapOf(
+                        "title" to encryption.encryptString("Doc", AadContext("LibraryItemEntity", "title", "doc-bad-url").toBytes()),
+                        "source_kind" to "CAC",
+                        "remote_url" to "RIV:corrupt",
+                    ),
+            )
+
+        assertNull(handler.fromFirestore(badDoc))
+    }
+
+    @Test
+    fun `studio media upsertLocal adopts remote pinned_in_library and size_bytes while keeping local file uri`() =
+        runTest {
+            val encryption = RandomIvAadEncryption()
+            val store = FakeLibraryItemStore()
+            val itemDao = RecordingInsertLibraryItemDao(store)
+            val folderDao = FakeLibraryFolderDao()
+            folderDao.upsertFolder("album-1", "Trips", "MEDIA", 1L, 1L, 0, false)
+            val ctx =
+                testSyncContext(
+                    daos = testFirestoreSyncDaos(libraryItemDao = itemDao, libraryFolderDao = folderDao),
+                    localEncryption = encryption,
+                )
+            val handler = StudioMediaSyncHandler(ctx)
+            val mediaId = "media-pin"
+            val existing =
+                LibraryItemEntity(
+                    id = mediaId,
+                    title = encryption.encryptString("Sunset", AadContext("LibraryItemEntity", "title", mediaId).toBytes()),
+                    mimeType = "image/png",
+                    segment = "MEDIA",
+                    folderId = "album-1",
+                    sourceKind = "STUDIO_MEDIA",
+                    syncStatus = "UPLOADED",
+                    localUri = encryption.encryptString("file:///local.png", AadContext("LibraryItemEntity", "localUri", mediaId).toBytes()),
+                    remoteUrl = encryption.encryptString("https://r/1", AadContext("LibraryItemEntity", "remoteUrl", mediaId).toBytes()),
+                    sizeBytes = 512L,
+                    pinnedInLibrary = false,
+                    pinnedToHistory = false,
+                    prompt = encryption.encryptString("Sunset", AadContext("LibraryItemEntity", "prompt", mediaId).toBytes()),
+                    mediaType = "IMAGE",
+                    createdAt = 100L,
+                    modifiedAt = 500L,
+                    updatedAt = 500L,
+                    pendingSync = 0,
+                )
+            store.put(existing)
+
+            val incoming =
+                existing.copy(
+                    localUri = encryption.encryptString("https://r/1", AadContext("LibraryItemEntity", "localUri", mediaId).toBytes()),
+                    sizeBytes = 1024L,
+                    pinnedInLibrary = true,
+                    pinnedToHistory = true,
+                    updatedAt = 600L,
+                )
+            val snap =
+                snapshotWith(
+                    collection = "studio_gallery",
+                    id = mediaId,
+                    strings = mapOf("size_bytes" to "1024", "pinned_in_library" to "true", "pinned_to_history" to "true"),
+                )
+            every { snap.contains("size_bytes") } returns true
+            every { snap.contains("pinned_in_library") } returns true
+            every { snap.contains("pinned_to_history") } returns true
+
+            handler.upsertLocal(incoming, snap, overwrite = false)
+            val merged = requireNotNull(itemDao.getItemById(mediaId)) { "Expected merged media $mediaId" }
+            assertEquals(1024L, merged.sizeBytes)
+            assertTrue(merged.pinnedInLibrary)
+            assertTrue(merged.pinnedToHistory)
+            assertEquals(
+                "file:///local.png",
+                encryption.decryptString(merged.localUri, AadContext("LibraryItemEntity", "localUri", mediaId).toBytes()),
+            )
+        }
+
     private fun snapshotWith(
         collection: String,
         id: String,
@@ -278,6 +508,7 @@ class LibrarySyncHandlersRegressionTest {
             every { this@mockk.id } returns id
             every { reference } returns docRef
             every { getString(any()) } answers { strings[firstArg<String>()] }
+            every { contains(any<String>()) } answers { strings.containsKey(firstArg<String>()) }
             every { getLong(any()) } returns 100L
             every { getBoolean(any()) } returns false
             every { getBlob(any()) } returns null
@@ -311,7 +542,8 @@ class LibrarySyncHandlersRegressionTest {
             aad: ByteArray,
         ): String {
             counter++
-            return "$PREFIX$counter|${aad.decodeToString()}|$plaintext"
+            val aadB64 = java.util.Base64.getEncoder().encodeToString(aad)
+            return "$PREFIX$counter:$aadB64:$plaintext"
         }
 
         override fun decryptString(
@@ -319,10 +551,10 @@ class LibrarySyncHandlersRegressionTest {
             aad: ByteArray,
         ): String {
             require(stored.startsWith(PREFIX)) { "Not encrypted" }
-            val parts = stored.removePrefix(PREFIX).split("|", limit = 3)
+            val parts = stored.removePrefix(PREFIX).split(":", limit = 3)
             require(parts.size == 3) { "Malformed envelope" }
-            val storedAad = parts[1]
-            require(storedAad == aad.decodeToString()) { "AAD mismatch" }
+            val storedAad = java.util.Base64.getDecoder().decode(parts[1])
+            require(storedAad.contentEquals(aad)) { "AAD mismatch" }
             return parts[2]
         }
 

@@ -3,9 +3,8 @@ package com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handl
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
 import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncContext
-import com.browntowndev.enclave.core.infrastructure.data.security.LibraryLegacyAadRegistry
-import com.browntowndev.enclave.core.infrastructure.data.security.RoomFieldBinding
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
+import com.google.firebase.firestore.DocumentSnapshot
 
 internal class StudioMediaSyncHandlerDelegate(
     private val ctx: FirestoreSyncContext,
@@ -29,40 +28,32 @@ internal class StudioMediaSyncHandlerDelegate(
     fun mergedMedia(
         entity: LibraryItemEntity,
         existing: LibraryItemEntity?,
-    ): LibraryItemEntity =
-        entity.copy(
-            localUri = resolveLocalUri(entity, existing),
-            stagingRemoteUrl = existing?.stagingRemoteUrl ?: entity.stagingRemoteUrl,
-            previewUri = existing?.previewUri ?: entity.previewUri,
-            sizeBytes = existing?.sizeBytes ?: entity.sizeBytes,
-            contentHash = existing?.contentHash ?: entity.contentHash,
-            pinnedInLibrary = existing?.pinnedInLibrary ?: entity.pinnedInLibrary,
-            pinnedToHistory = existing?.pinnedToHistory ?: entity.pinnedToHistory,
-            lastOpenedAt = existing?.lastOpenedAt ?: entity.lastOpenedAt,
+        doc: DocumentSnapshot,
+    ): LibraryItemEntity {
+        if (existing == null) return entity.copy(pendingSync = 0)
+        return entity.copy(
+            localUri = resolvePreservedLocalUri(ctx, entity, existing, doc),
+            stagingRemoteUrl = existing.stagingRemoteUrl ?: entity.stagingRemoteUrl,
+            previewUri = existing.previewUri ?: entity.previewUri,
+            sizeBytes = if (doc.contains("size_bytes")) entity.sizeBytes else existing.sizeBytes,
+            contentHash = if (doc.contains("content_hash")) entity.contentHash else existing.contentHash,
+            pinnedInLibrary = if (doc.contains("pinned_in_library")) entity.pinnedInLibrary else existing.pinnedInLibrary,
+            pinnedToHistory = if (doc.contains("pinned_to_history")) entity.pinnedToHistory else existing.pinnedToHistory,
+            lastOpenedAt = existing.lastOpenedAt ?: entity.lastOpenedAt,
             pendingSync = 0,
         )
-
-    private fun resolveLocalUri(
-        entity: LibraryItemEntity,
-        existing: LibraryItemEntity?,
-    ): String = if (decryptLocalUri(entity).isBlank()) existing?.localUri ?: entity.localUri else entity.localUri
+    }
 
     suspend fun applySameTimestamp(
         entity: LibraryItemEntity,
         existing: LibraryItemEntity,
+        doc: DocumentSnapshot,
     ) {
-        val merged = mergedMedia(entity, existing)
+        val merged = mergedMedia(entity, existing, doc)
         val mergedPlain = SensitiveEntityFieldEncryptors.decrypt(merged, ctx.sensitiveSelfHealer, null)
         val existingPlain = SensitiveEntityFieldEncryptors.decrypt(existing, ctx.sensitiveSelfHealer, null)
         if (mergedPlain != existingPlain.copy(pendingSync = 0)) {
             ctx.daos.libraryItemDao.insertItem(merged)
         }
     }
-
-    private fun decryptLocalUri(entity: LibraryItemEntity): String =
-        LibraryLegacyAadRegistry.decryptField(
-            healer = ctx.sensitiveSelfHealer,
-            binding = RoomFieldBinding(LibraryLegacyAadRegistry.ITEM_OWNER, "localUri", entity.id),
-            value = entity.localUri,
-        ) ?: ""
 }

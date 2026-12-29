@@ -9,6 +9,8 @@ import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.reencr
 import com.browntowndev.enclave.core.infrastructure.data.security.LibraryLegacyAadRegistry
 import com.browntowndev.enclave.core.infrastructure.data.security.RoomFieldBinding
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
+import com.browntowndev.enclave.domain.model.library.LibrarySegment
+import com.browntowndev.enclave.domain.model.library.LibrarySourceKind
 import com.google.firebase.firestore.DocumentSnapshot
 
 internal class DocumentSyncHandler(
@@ -23,11 +25,9 @@ internal class DocumentSyncHandler(
 
     override val collectionPath = "documents"
 
-    override suspend fun claimPending() =
-        ctx.daos.libraryItemSyncDao.claimPendingBySegmentAndSource("DOCUMENTS", "DOCGEN")
+    override suspend fun claimPending() = ctx.daos.libraryItemSyncDao.claimPendingBySegment(LibrarySegment.DOCUMENTS.name)
 
-    override suspend fun getClaimedForSync() =
-        ctx.daos.libraryItemSyncDao.getClaimedForSyncBySegmentAndSource("DOCUMENTS", "DOCGEN")
+    override suspend fun getClaimedForSync() = ctx.daos.libraryItemSyncDao.getClaimedForSyncBySegment(LibrarySegment.DOCUMENTS.name)
 
     override suspend fun markSynced(entities: List<LibraryItemEntity>) =
         ctx.daos.libraryItemSyncDao.markSynced(entities.map { it.id })
@@ -39,35 +39,33 @@ internal class DocumentSyncHandler(
         val resolvedChatId =
             local.chatId?.value
                 ?: messageId?.let { ctx.daos.messageDao.getMessageChatIdById(it)?.value }
-        return mapOf(
-            "message_id" to messageId?.value,
-            "chat_id" to resolvedChatId,
-            "json" to
-                (local.documentJson ?: "").reencryptForFirestore(
-                    ctx = ctx,
-                    binding = RoomFieldBinding(LibraryLegacyAadRegistry.ITEM_OWNER, "documentJson", local.id),
-                    collectionPath = collectionPath,
-                    firestoreSnakeField = "json",
-                ),
-            "title" to
-                local.title.reencryptForFirestore(
-                    ctx = ctx,
-                    binding = RoomFieldBinding(LibraryLegacyAadRegistry.ITEM_OWNER, "title", local.id),
-                    collectionPath = collectionPath,
-                    firestoreSnakeField = "title",
-                ),
-            "author" to
-                local.author?.reencryptForFirestore(
-                    ctx = ctx,
-                    binding = RoomFieldBinding(LibraryLegacyAadRegistry.ITEM_OWNER, "author", local.id),
-                    collectionPath = collectionPath,
-                    firestoreSnakeField = "author",
-                ),
-            "target_format" to local.targetFormat?.name,
-            "created_at" to local.createdAt,
-            "updated_at" to local.updatedAt,
-            "deleted" to local.deleted,
-        )
+        val jsonValue = if (local.sourceKind == LibrarySourceKind.DOCGEN.name) (local.documentJson ?: "") else local.documentJson
+        return buildMap {
+            put("message_id", messageId?.value)
+            put("chat_id", resolvedChatId)
+            put("json", jsonValue?.reencryptDocField(ctx, local.id, "documentJson", "json"))
+            put("title", local.title.reencryptDocField(ctx, local.id, "title", "title"))
+            put("author", local.author?.reencryptDocField(ctx, local.id, "author", "author"))
+            put("target_format", local.targetFormat?.name)
+            put("source_kind", local.sourceKind)
+            put("mime_type", local.mimeType)
+            put("size_bytes", local.sizeBytes)
+            put("content_hash", local.contentHash)
+            put("folder_id", local.folderId)
+            put("pinned_in_library", local.pinnedInLibrary)
+            put("pinned_to_history", local.pinnedToHistory)
+            put("session_id", local.sessionId)
+            put("remote_url", local.remoteUrl?.reencryptDocField(ctx, local.id, "remoteUrl", "remote_url"))
+            put("remote_preview_url", local.remotePreviewUrl?.reencryptDocField(ctx, local.id, "remotePreviewUrl", "remote_preview_url"))
+            put("is_interactive_html", local.isInteractiveHtml)
+            put("extracted_text", local.extractedText?.reencryptDocField(ctx, local.id, "extractedText", "extracted_text"))
+            put("state_schema_json", local.stateSchemaJson)
+            put("schema_version", local.schemaVersion)
+            put("schema_hash", local.schemaHash)
+            put("created_at", local.createdAt)
+            put("updated_at", local.updatedAt)
+            put("deleted", local.deleted)
+        }
     }
 
     override fun fromFirestore(doc: DocumentSnapshot): LibraryItemEntity? = DocumentFirestoreMapper.fromDocument(ctx, doc)
@@ -77,37 +75,17 @@ internal class DocumentSyncHandler(
         doc: DocumentSnapshot,
         overwrite: Boolean,
     ): UpsertLocalOutcome {
-        val messageId = entity.messageId
-        if (messageId != null) {
-            missingParentSkip(
-                parentExists = ctx.daos.messageDao.existsByIdIncludingDeleted(messageId),
-                entityKind = "Document",
-                entityId = entity.id,
-                parentKind = "Message",
-                parentId = messageId.value,
-            )?.let { return it }
-        }
+        missingDocumentParent(ctx, entity)?.let { return it }
         val existing = ctx.daos.libraryItemDao.getItemById(entity.id)
-        val merged = mergedDocument(entity, existing)
-        if (existing == null || entity.updatedAt > existing.updatedAt) {
-            ctx.daos.libraryItemDao.insertItem(merged)
-            if (existing == null || decryptDocumentJson(ctx, existing) != decryptDocumentJson(ctx, merged)) {
-                ctx.embeddingCoordinator.enqueueDocument(entity.id)
-            }
-        } else if (entity.updatedAt == existing.updatedAt) {
-            val mergedPlain = SensitiveEntityFieldEncryptors.decrypt(merged, ctx.sensitiveSelfHealer, null)
-            val existingPlain = SensitiveEntityFieldEncryptors.decrypt(existing, ctx.sensitiveSelfHealer, null)
-            if (mergedPlain != existingPlain.copy(pendingSync = 0)) {
-                ctx.daos.libraryItemDao.insertItem(merged)
-                if (existingPlain.documentJson != mergedPlain.documentJson) {
-                    ctx.embeddingCoordinator.enqueueDocument(entity.id)
-                }
-            }
-        } else {
-            ctx.loggingPort.debug(
-                FirestoreSyncContext.TAG,
-                "Document ${entity.id} local is newer or same age, skipping remote update",
-            )
+        val merged = mergedDocument(ctx, entity, existing, doc)
+        when {
+            existing == null || entity.updatedAt > existing.updatedAt -> applyNewerDocument(ctx, existing, merged)
+            entity.updatedAt == existing.updatedAt -> applyEqualTimestampDocument(ctx, existing, merged)
+            else ->
+                ctx.loggingPort.debug(
+                    FirestoreSyncContext.TAG,
+                    "Document ${entity.id} local is newer or same age, skipping remote update",
+                )
         }
         return UpsertLocalOutcome.Applied
     }
@@ -117,28 +95,105 @@ internal class DocumentSyncHandler(
     }
 }
 
+private suspend fun missingDocumentParent(
+    ctx: FirestoreSyncContext,
+    entity: LibraryItemEntity,
+): UpsertLocalOutcome.Skipped? {
+    entity.messageId?.let { messageId ->
+        missingParentSkip(
+            parentExists = ctx.daos.messageDao.existsByIdIncludingDeleted(messageId),
+            entityKind = "Document",
+            entityId = entity.id,
+            parentKind = "Message",
+            parentId = messageId.value,
+        )?.let { return it }
+    }
+    return entity.folderId?.let { folderId ->
+        missingParentSkip(
+            parentExists = ctx.daos.libraryFolderDao.existsByIdIncludingDeleted(folderId),
+            entityKind = "Document",
+            entityId = entity.id,
+            parentKind = "LibraryFolder",
+            parentId = folderId,
+        )
+    }
+}
+
+private suspend fun applyNewerDocument(
+    ctx: FirestoreSyncContext,
+    existing: LibraryItemEntity?,
+    merged: LibraryItemEntity,
+) {
+    ctx.daos.libraryItemDao.insertItem(merged)
+    val shouldEmbed =
+        merged.sourceKind == LibrarySourceKind.DOCGEN.name &&
+            (existing == null || decryptDocumentJson(ctx, existing) != decryptDocumentJson(ctx, merged))
+    if (shouldEmbed) {
+        ctx.embeddingCoordinator.enqueueDocument(merged.id)
+    }
+}
+
+private suspend fun applyEqualTimestampDocument(
+    ctx: FirestoreSyncContext,
+    existing: LibraryItemEntity,
+    merged: LibraryItemEntity,
+) {
+    val mergedPlain = SensitiveEntityFieldEncryptors.decrypt(merged, ctx.sensitiveSelfHealer, null)
+    val existingPlain = SensitiveEntityFieldEncryptors.decrypt(existing, ctx.sensitiveSelfHealer, null)
+    if (mergedPlain != existingPlain.copy(pendingSync = 0)) {
+        ctx.daos.libraryItemDao.insertItem(merged)
+        if (merged.sourceKind == LibrarySourceKind.DOCGEN.name && existingPlain.documentJson != mergedPlain.documentJson) {
+            ctx.embeddingCoordinator.enqueueDocument(merged.id)
+        }
+    }
+}
+
+private fun String.reencryptDocField(
+    ctx: FirestoreSyncContext,
+    entityId: String,
+    roomField: String,
+    firestoreSnakeField: String,
+): String =
+    reencryptForFirestore(
+        ctx = ctx,
+        binding = RoomFieldBinding(LibraryLegacyAadRegistry.ITEM_OWNER, roomField, entityId),
+        collectionPath = "documents",
+        firestoreSnakeField = firestoreSnakeField,
+    )
+
+private fun <T> DocumentSnapshot.pick(
+    field: String,
+    incoming: T,
+    existing: T,
+): T = if (contains(field)) incoming else existing
+
 private fun mergedDocument(
+    ctx: FirestoreSyncContext,
     entity: LibraryItemEntity,
     existing: LibraryItemEntity?,
+    doc: DocumentSnapshot,
 ): LibraryItemEntity {
     if (existing == null) return entity.copy(pendingSync = 0)
+    val (mergedLocalUri, mergedPreviewUri) = resolveMergedLocalUris(ctx, entity, existing, doc)
     return entity.copy(
-        folderId = existing.folderId,
-        pinnedInLibrary = existing.pinnedInLibrary,
-        pinnedToHistory = existing.pinnedToHistory,
+        folderId = doc.pick("folder_id", entity.folderId, existing.folderId),
+        pinnedInLibrary = doc.pick("pinned_in_library", entity.pinnedInLibrary, existing.pinnedInLibrary),
+        pinnedToHistory = doc.pick("pinned_to_history", entity.pinnedToHistory, existing.pinnedToHistory),
         lastOpenedAt = existing.lastOpenedAt,
-        sizeBytes = existing.sizeBytes,
-        contentHash = existing.contentHash,
-        previewUri = existing.previewUri,
-        localUri = existing.localUri,
-        remoteUrl = existing.remoteUrl,
-        remotePreviewUrl = existing.remotePreviewUrl,
+        sizeBytes = doc.pick("size_bytes", entity.sizeBytes, existing.sizeBytes),
+        contentHash = doc.pick("content_hash", entity.contentHash, existing.contentHash),
+        sessionId = doc.pick("session_id", entity.sessionId, existing.sessionId),
+        previewUri = mergedPreviewUri,
+        localUri = mergedLocalUri,
+        remoteUrl = entity.remoteUrl ?: existing.remoteUrl,
+        remotePreviewUrl = entity.remotePreviewUrl ?: existing.remotePreviewUrl,
         stagingRemoteUrl = existing.stagingRemoteUrl,
-        isInteractiveHtml = existing.isInteractiveHtml,
-        extractedText = existing.extractedText,
-        stateSchemaJson = existing.stateSchemaJson,
-        schemaVersion = existing.schemaVersion,
-        schemaHash = existing.schemaHash,
+        syncStatus = if (entity.remoteUrl != null) "UPLOADED" else existing.syncStatus,
+        isInteractiveHtml = doc.pick("is_interactive_html", entity.isInteractiveHtml, existing.isInteractiveHtml),
+        extractedText = doc.pick("extracted_text", entity.extractedText, existing.extractedText),
+        stateSchemaJson = doc.pick("state_schema_json", entity.stateSchemaJson, existing.stateSchemaJson),
+        schemaVersion = doc.pick("schema_version", entity.schemaVersion, existing.schemaVersion),
+        schemaHash = doc.pick("schema_hash", entity.schemaHash, existing.schemaHash),
         pendingSync = 0,
     )
 }

@@ -331,6 +331,11 @@ class FakeLibraryItemDao(
         entities[item.id] = item
     }
 
+    override suspend fun getAllActiveIdsBySegment(segment: String): List<String> =
+        entities.values
+            .filter { !it.deleted && it.segment == segment }
+            .map { it.id }
+
     override suspend fun getAllActiveIdsBySegmentAndSource(
         segment: String,
         sourceKind: String,
@@ -440,7 +445,7 @@ class FakeLibraryItemMutationDao(
 
 /** Recording in-memory [LibraryItemSyncDao] fake. */
 class FakeLibraryItemSyncDao : LibraryItemSyncDao {
-    /** Rows returned by [getClaimedForSyncBySegmentAndSource]. */
+    /** Rows returned by [getClaimedForSyncBySegment]. */
     var claimedForSyncEntities: List<LibraryItemEntity> = emptyList()
 
     /** Rows returned by [getBySyncStatus] for `PENDING_UPLOAD`. */
@@ -461,39 +466,27 @@ class FakeLibraryItemSyncDao : LibraryItemSyncDao {
     val markUploadedCalls = mutableListOf<Triple<String, String, Long>>()
     val markUploadFailedCalls = mutableListOf<Pair<String, Long>>()
 
-    override suspend fun claimPendingBySegmentAndSource(
-        segment: String,
-        sourceKind: String,
-    ) = Unit
+    override suspend fun claimPendingBySegment(segment: String) = Unit
 
-    override suspend fun getClaimedForSyncBySegmentAndSource(
-        segment: String,
-        sourceKind: String,
-    ): List<LibraryItemEntity> = claimedForSyncEntities.filter { it.segment == segment && it.sourceKind == sourceKind }
+    override suspend fun getClaimedForSyncBySegment(segment: String): List<LibraryItemEntity> =
+        claimedForSyncEntities.filter { it.segment == segment }
 
     override suspend fun markSynced(ids: List<String>) {
         markSyncedCalls += ids
     }
 
-    override suspend fun getBySyncStatus(
-        syncStatus: String,
-        segment: String,
-        sourceKind: String,
-    ): List<LibraryItemEntity> =
+    override suspend fun getAllBySyncStatus(syncStatus: String): List<LibraryItemEntity> =
         when (syncStatus) {
             "PENDING_UPLOAD" -> pendingUploadEntities
             "FAILED" -> failedUploadEntities
             "UPLOADED" -> uploadedEntities
             else -> emptyList()
-        }.filter { !it.deleted && it.segment == segment && it.sourceKind == sourceKind }
+        }.filter { !it.deleted }
 
-    override suspend fun getPendingDeletions(
-        segment: String,
-        sourceKind: String,
-    ): List<LibraryItemEntity> =
-        pendingDeletionEntities.filter {
-            it.deleted && it.segment == segment && it.sourceKind == sourceKind
-        }
+    override suspend fun getUploadedWithPreviewMissingRemote(): List<LibraryItemEntity> =
+        uploadedEntities.filter { !it.deleted && it.previewUri != null && it.remotePreviewUrl == null }
+
+    override suspend fun getAllPendingDeletions(): List<LibraryItemEntity> = pendingDeletionEntities.filter { it.deleted }
 
     override suspend fun markCloudDeleted(id: String) {
         markCloudDeletedCalls += id
@@ -510,9 +503,26 @@ class FakeLibraryItemSyncDao : LibraryItemSyncDao {
         id: String,
         remoteUrl: String,
         updatedAt: Long,
+        remotePreviewUrl: String?,
     ) {
         markUploadedCalls += Triple(id, remoteUrl, updatedAt)
     }
+
+    override suspend fun markPreviewUploaded(
+        id: String,
+        remotePreviewUrl: String,
+        updatedAt: Long,
+    ) = Unit
+
+    override suspend fun updateLocalUri(
+        id: String,
+        localUri: String,
+    ) = Unit
+
+    override suspend fun updatePreviewUri(
+        id: String,
+        previewUri: String,
+    ) = Unit
 
     override suspend fun markUploadFailed(
         id: String,
@@ -586,9 +596,9 @@ class FakeLibraryFolderDao(
         ids.forEach { entities.remove(it) }
     }
 
-    override suspend fun claimPendingBySegment(segment: String) = Unit
+    override suspend fun claimPendingAll() = Unit
 
-    override suspend fun getClaimedForSyncBySegment(segment: String): List<LibraryFolderEntity> = emptyList()
+    override suspend fun getClaimedForSyncAll(): List<LibraryFolderEntity> = emptyList()
 
     override suspend fun markSynced(ids: List<String>) = Unit
 }
