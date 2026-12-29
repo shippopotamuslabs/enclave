@@ -176,22 +176,22 @@ class CoreArchitectureKonsistTest {
     }
 
     @Test
-    fun `application-class modules contain no java io File outside parked domain probing`() {
+    fun `application-class module contains no java io File outside parked domain probing`() {
         val violations = forbiddenViolations(applicationScope, EXEMPT_APPLICATION_FILE_PATHS, ForbiddenKind.FILE)
         assertTrue(
             violations.isEmpty(),
-            "Application-class modules (${ArchitectureTestSupport.APPLICATION_CLASS_MODULE_LABEL}) " +
+            "Application-class module (${ArchitectureTestSupport.APPLICATION_CLASS_MODULE_LABEL}) " +
                 "must not use `java.io.File` outside the parked exemptions:\n" +
                 violations.joinToString("\n"),
         )
     }
 
     @Test
-    fun `application-class modules contain no javax crypto`() {
+    fun `application-class module contains no javax crypto`() {
         val violations = forbiddenViolations(applicationScope, EXEMPT_APPLICATION_CRYPTO_PATHS, ForbiddenKind.CRYPTO)
         assertTrue(
             violations.isEmpty(),
-            "Application-class modules (${ArchitectureTestSupport.APPLICATION_CLASS_MODULE_LABEL}) " +
+            "Application-class module (${ArchitectureTestSupport.APPLICATION_CLASS_MODULE_LABEL}) " +
                 "must not use `javax.crypto` outside the biometric cipher boundary:\n" +
                 violations.joinToString("\n"),
         )

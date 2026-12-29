@@ -73,10 +73,12 @@ Root `./gradlew verifyModuleGraph` (run in CI's detekt job) fails on legacy
   `:core:domain` only; no Android/storage/network types in APIs. It is
   likewise an Android library module (plugin applied in
   `core/application/build.gradle.kts`).
-  The former `:core:telemetry-gate` module (`TelemetryEventPort` /
-  `EmitOperationOutcomeUseCase` / `OperationOutcomePass`) was retired in
-  ENC-1289; sealed `TelemetryEvent` value-class contracts and
-  `TelemetryConsolidationKonsistTest` replace that structural gate.
+  The former `:core:telemetry-gate` caller/holder gate (`TelemetryEventPort` /
+  `EmitOperationOutcomeUseCase` / `OperationOutcomePass`) was intentionally
+  retired in ENC-1289 in favor of direct `Telemetry` facade injection; sealed
+  `TelemetryEvent` value-class contracts and `TelemetryConsolidationKonsistTest`
+  enforce event-schema purity, direct logging/SDK bans, and `CrashBoundary`
+  isolation (and `ForbiddenDomainLogging` blocks `Telemetry` in `:core:domain`).
 - `:core:infrastructure:*` — port implementations (class names may keep
   `*Repository`), persistence, network, WorkManager, entity↔domain mapping.
   No Compose UI (`logging` is cross-cutting infrastructure, not a layer).

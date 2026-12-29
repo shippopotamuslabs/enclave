@@ -108,7 +108,7 @@ instrument is built and the router emits no counter.
 (ENC-840) is the sanctioned bare counter for exceptional-rate alerting;
 callers' outcome emission owns it, never the router.
 
-## Telemetry router (ENC-281, transitioning in ENC-1286–1289)
+## Telemetry router (ENC-281; consolidated in ENC-1286–1289)
 
 `CrashBoundaryImpl` (`:app` `app/telemetry/`) is the sole Crashlytics SDK
 touchpoint for unexpected failures and consent toggling, and
