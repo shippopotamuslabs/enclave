@@ -51,6 +51,7 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.assignmentProvidedIt
             isMultimodal = asset.isMultimodal,
             badges = if (showChips) asset.providedPickerBadges() else emptyList(),
             showProvidersDownChip = asset.allProvidersDown,
+            showDataCollectionChip = asset.requiresDataCollection,
             isSelected = (selection as? AssignmentSelection.Provided)?.modelId == asset.modelId,
             onClick = { onSelectionChange(AssignmentSelection.Provided(asset.modelId)) },
         )

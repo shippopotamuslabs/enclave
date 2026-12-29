@@ -444,6 +444,8 @@ data class EnabledModelUi(
     val assignedSlotLabels: List<String> = emptyList(),
     /** True when every catalog endpoint is known down (ENC-1077, Provided rows only). */
     val allProvidersDown: Boolean = false,
+    /** True when every live endpoint requires data collection (ENC-1306, Provided rows only). */
+    val requiresDataCollection: Boolean = false,
 )
 
 /** Explicit catalog load state shown on Enabled Models (ENC-1081). */

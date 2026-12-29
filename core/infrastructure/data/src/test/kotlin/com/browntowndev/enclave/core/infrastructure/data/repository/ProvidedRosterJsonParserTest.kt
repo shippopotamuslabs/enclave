@@ -199,6 +199,33 @@ class ProvidedRosterJsonParserTest {
     }
 
     @Test
+    fun `requiresDataCollection true parses onto the roster model`() {
+        val raw =
+            """{"roster":[{"modelId":"acme/flagged","upstreamId":"acme/flagged","displayName":"Acme Flagged","enabled":true,"requiresDataCollection":true,"contextLength":400000,"maxOutputTokens":128000,"capabilities":{"vision":true,"reasoning":true,"tools":true},"pricing":{"promptUsdPerMillion":0.0,"completionUsdPerMillion":0.0}}],"defaultEnabledIds":[]}"""
+        val parsed = parseProvidedModelsJson(raw)
+
+        assertEquals(true, parsed?.roster?.first()?.requiresDataCollection)
+    }
+
+    @Test
+    fun `absent requiresDataCollection reads as false`() {
+        val parsed = parseProvidedModelsJson(payload())
+
+        assertEquals(false, parsed?.roster?.first()?.requiresDataCollection)
+    }
+
+    @Test
+    fun `non-boolean requiresDataCollection reads as false without malforming`() {
+        val stringFlag =
+            """{"roster":[{"modelId":"acme/string","upstreamId":"acme/string","displayName":"Acme String","enabled":true,"requiresDataCollection":"true","contextLength":400000,"maxOutputTokens":128000,"capabilities":{"vision":true,"reasoning":true,"tools":true},"pricing":{"promptUsdPerMillion":0.0,"completionUsdPerMillion":0.0}}],"defaultEnabledIds":[]}"""
+        val numericFlag =
+            """{"roster":[{"modelId":"acme/numeric","upstreamId":"acme/numeric","displayName":"Acme Numeric","enabled":true,"requiresDataCollection":1,"contextLength":400000,"maxOutputTokens":128000,"capabilities":{"vision":true,"reasoning":true,"tools":true},"pricing":{"promptUsdPerMillion":0.0,"completionUsdPerMillion":0.0}}],"defaultEnabledIds":[]}"""
+
+        assertEquals(false, parseProvidedModelsJson(stringFlag)?.roster?.first()?.requiresDataCollection)
+        assertEquals(false, parseProvidedModelsJson(numericFlag)?.roster?.first()?.requiresDataCollection)
+    }
+
+    @Test
     fun `parity - empty defaultEnabledIds with a valid roster stays valid`() {
         val parsed = parseProvidedModelsJson(payload(defaults = ""))
 
