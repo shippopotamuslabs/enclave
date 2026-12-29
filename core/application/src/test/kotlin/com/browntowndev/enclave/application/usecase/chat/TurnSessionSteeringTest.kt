@@ -370,19 +370,9 @@ class TurnSessionSteeringTest {
             assertSame(failure, thrown)
             val outcome = (session.phaseFor(assistantMessageId) as TurnPhase.Terminal).outcome as TurnOutcome.Failed
             assertEquals(TurnFailureKind.Classified(ChatInferenceFailureKind.UNKNOWN), outcome.failureKind)
-            assertTrue(session.sessionSteerMessages().isEmpty())
-            assertTrue(session.consumedSteers().isEmpty())
+            assertNotNull(outcome.correlationId)
+            assertDegradedOnce(session, port, messagePort, submitted, "queued over the ceiling", outcome)
             assertNull(session.pendingSteer())
-            val handoff = session.degradedHandoffs().single()
-            assertEquals(submitted.id, handoff.id)
-            assertEquals("queued over the ceiling", handoff.plainUserText)
-            assertFalse(handoff.plainUserText.contains(SteeringEnvelope.MARKER))
-            assertTrue(handoff.sendImmediately)
-            val saved = messagePort.messages().single()
-            assertEquals(handoff.userMessageId, saved.id)
-            assertEquals("queued over the ceiling", saved.content.text)
-            assertEquals(Role.USER, saved.role)
-            assertEquals(SteerPhase.DEGRADED_TO_NEXT_TURN, port.load(submitted.id)?.phase)
             assertEquals("partial answer", session.snapshot().content)
         }
 
