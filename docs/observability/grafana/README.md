@@ -32,6 +32,7 @@ flows. That is the consent/entitlement gate, not a dashboard defect.
 | `enclave-alert-rules.json` | Ruler groups+rules for Grafana alerting (PromQL only); spec of the live rules |
 | `enclave-tools-and-errors-dashboard.json` | Spec of the live Tools & Errors dashboard (uid `smq29j8`): Loki tool/inference rows + Crashlytics BigQuery exceptions row |
 | `enclave-inference-overview-dashboard.json` | Spec of the live Inference Overview dashboard (uid `smwq7b5`): inference volume, cost, latency |
+| `enclave-server-logs.json` | ENC-1329 partial spec for the live Enclave server logs dashboard (uid `smmv9t4`): ONLY the two new panel groups (cacGateway refusals, Fal catalog). **Not yet applied live** — see the ENC-1329 section below |
 | `README.md` | This runbook |
 
 Related, separate systems (do not conflate, per
@@ -327,6 +328,68 @@ open.*
 - **Export-absent alert routes to an issue**, investigating `otelProxy`
   auth/entitlement first (401 unauthenticated, 403 not entitled), not to a
   page.
+
+## ENC-1329 — Enclave server logs dashboard panels (uid `smmv9t4`)
+
+**Not yet applied live.** No Grafana token exists on the machine that
+built this spec. The builder searched env var names matching `GRAFANA`,
+`~/.config/grafana*`, shell rc files, repo docs, and sibling repos
+(`cloud-agent-compute`, `stratum`). An unauthenticated
+`GET https://shippopotamuslabs.grafana.net/api/dashboards/uid/smmv9t4`
+returned HTTP 401. So the three pre-existing panels on `smmv9t4`
+(inferenceProxy warnings, function errors, otelProxy warnings) could
+not be read back. `enclave-server-logs.json` holds only the two new
+panel groups. It holds no copy of the existing panels. Do not recreate
+the existing panels from guesswork.
+
+**Apply steps (needs a Grafana token or the UI):**
+
+1. Open the live Enclave server logs dashboard (uid `smmv9t4`).
+2. Copy the four `elements` from `enclave-server-logs.json` into it:
+   `panel-132901`/`panel-132902` (cacGateway) and
+   `panel-132903`/`panel-132904` (Fal catalog). Add the two layout rows
+   from the file, or drop the panels anywhere.
+3. Replace the `${DS_GOOGLE_CLOUD_LOGGING}` placeholder in every query
+   with the Google Cloud Logging datasource (`googlecloud-logging-datasource`)
+   that the existing server-logs panels already use.
+4. Save. Then re-run the validation below **inside Grafana** for the
+   same window. Confirm the over-time panels split series by
+   status/method and the tables sort newest first. Adjust only the
+   panel display settings if they do not.
+
+**Queries (project `enclave-497101`, plugin `googlecloud-logging-datasource`):**
+
+- cacGateway refusals (both panels):
+  `jsonPayload.message="cac gateway: call" AND jsonPayload.outcome="refused"`.
+  Group/time fields: `jsonPayload.status`, `jsonPayload.method`. Latest
+  table also shows `jsonPayload.reason` (ENC-1327; blank on pre-fix rows).
+- Fal catalog by status:
+  `logName="projects/enclave-497101/logs/run.googleapis.com%2Frequests" AND httpRequest.requestUrl:"providedFalModelCatalog"`.
+  Group field: `httpRequest.status`.
+- Fal latest errors: the by-status filter plus
+  `AND (httpRequest.status=429 OR httpRequest.status>=500)`.
+
+**Validation record (raw Cloud Logging counts, `gcloud logging read`,
+window 2026-12-29T11:44:00Z to 2026-12-30T11:55:00Z):**
+
+- cacGateway filter returns exactly **38** rows: status 401 ×37, 404 ×1.
+  By method: `GET /api/environments` ×12, `initialize` ×11,
+  `GET /api/account/github-installation` ×11, null ×4. `reason` is
+  absent on all 38 rows. That matches the pre-ENC-1327 log format.
+- Fal by-status filter returns **77** rows: 200 ×70, 429 ×7, 5xx ×0.
+  The 429 rows run 2026-12-30T11:39:58Z to 11:40:21Z. The errors
+  variant returns exactly those **7** rows.
+- A search for a distinct plain `falModelCatalog` endpoint
+  (`httpRequest.requestUrl:"/falModelCatalog"`) returns 0 rows. A
+  substring search returns the same 77 `providedFalModelCatalog` rows.
+  So the Fal panels target `providedFalModelCatalog` only.
+- App-log search `fal model catalog: upstream error` returns 0 rows.
+  The HTTP request log above is the source that reproduces the 429s.
+
+This record is the no-data guard for these panels: over the validation
+window the cacGateway panel must sum to 38 and the Fal panel must show
+7 × 429. An empty panel over that window means a broken binding or
+query, not a quiet server.
 
 ## Unverified
 
