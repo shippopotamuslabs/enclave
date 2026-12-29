@@ -52,6 +52,7 @@ class CacSessionStopWorkerTest {
             chatId: String,
             environment: String?,
             project: String?,
+            livingDocumentContext: String?,
         ): CacChatBinding = throw CacRemoteException.NotConfigured
 
         override suspend fun reattach(chatId: String): CacReattachOutcome = CacReattachOutcome.NoBinding

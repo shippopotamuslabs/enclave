@@ -26,10 +26,11 @@ class StartCacSessionUseCase
             chatId: String,
             environment: String?,
             project: String?,
+            livingDocumentContext: String? = null,
         ): CacChatBinding {
             if (entitlementPort.entitlementState.value.toCacAccess() != CacAccess.Live) {
                 throw CacRemoteException.NotConfigured
             }
-            return lifecyclePort.createAndBind(chatId, environment, project)
+            return lifecyclePort.createAndBind(chatId, environment, project, livingDocumentContext)
         }
     }

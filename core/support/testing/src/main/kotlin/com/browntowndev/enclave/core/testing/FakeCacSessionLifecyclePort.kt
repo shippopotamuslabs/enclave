@@ -47,6 +47,7 @@ class FakeCacSessionLifecyclePort(
         chatId: String,
         environment: String?,
         project: String?,
+        livingDocumentContext: String?,
     ): CacChatBinding {
         calls += "createAndBind:$chatId"
         createAndBindFailure?.let { throw it }

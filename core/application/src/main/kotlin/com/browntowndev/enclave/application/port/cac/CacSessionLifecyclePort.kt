@@ -32,6 +32,7 @@ interface CacSessionLifecyclePort {
         chatId: String,
         environment: String?,
         project: String?,
+        livingDocumentContext: String? = null,
     ): CacChatBinding
 
     suspend fun reattach(chatId: String): CacReattachOutcome
@@ -85,6 +86,7 @@ object NoopCacSessionLifecyclePort : CacSessionLifecyclePort {
         chatId: String,
         environment: String?,
         project: String?,
+        livingDocumentContext: String?,
     ): CacChatBinding = throw CacRemoteException.NotConfigured
 
     override suspend fun reattach(chatId: String): CacReattachOutcome = CacReattachOutcome.NoBinding

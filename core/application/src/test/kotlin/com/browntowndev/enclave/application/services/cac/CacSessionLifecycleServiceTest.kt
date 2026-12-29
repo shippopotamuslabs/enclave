@@ -569,6 +569,56 @@ class CacSessionLifecycleServiceTest {
         const val NORMALIZED_DAEMON_URL = "https://daemon.example.com/mcp"
         const val GATEWAY_URL = "https://us-central1-test-project.cloudfunctions.net/cacGateway"
     }
+    @Test
+    fun `createAndBind writes the living document contract into the session`() =
+        runTest {
+            val binding = newService().createAndBind("chat-1", environment = null, project = null)
+
+            val written =
+                sessionPort.readFile(
+                    binding.sessionId,
+                    com.browntowndev.enclave.domain.model.cac.LivingDocumentContract.CONTRACT_PATH,
+                )
+            assertTrue(written.contains("window.CACBridge.getState()"))
+            assertTrue(written.contains("outbox/outbox-manifest.json"))
+        }
+
+    @Test
+    fun `createAndBind appends living document session context when provided`() =
+        runTest {
+            val context =
+                com.browntowndev.enclave.domain.model.cac.LivingDocumentContract.sessionContextText(
+                    replacesItemId = "item-9",
+                    currentStateJson = "{\"done\":true}",
+                    schemaJson = null,
+                )
+            val binding =
+                newService().createAndBind(
+                    "chat-1",
+                    environment = null,
+                    project = null,
+                    livingDocumentContext = context,
+                )
+
+            val written =
+                sessionPort.readFile(
+                    binding.sessionId,
+                    com.browntowndev.enclave.domain.model.cac.LivingDocumentContract.CONTRACT_PATH,
+                )
+            assertTrue(written.contains("replaces_item_id: item-9"))
+            assertTrue(written.contains("{\"done\":true}"))
+        }
+
+    @Test
+    fun `createAndBind still binds when the contract write fails`() =
+        runTest {
+            sessionPort.writeFileFailure = com.browntowndev.enclave.domain.model.cac.CacRemoteException.TransportIo()
+
+            val binding = newService().createAndBind("chat-1", environment = null, project = null)
+
+            assertEquals(binding.sessionId, store.stored("chat-1")!!.sessionId)
+        }
+
 }
 
 /** Real ingest use case over empty fakes: inline pull is a no-op list call in lifecycle tests. */

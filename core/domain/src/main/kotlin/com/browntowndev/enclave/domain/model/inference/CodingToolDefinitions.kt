@@ -14,7 +14,8 @@ internal object CodingToolDefinitions {
                     "For deliverable files (PDF, Word, Excel, slides, data, HTML), call list_coding_environments first " +
                     "and confirm a curated environment is published, such as python-documents-data (Python) or " +
                     "node-typescript; write deliverables under outbox/ in the session workspace so they return to " +
-                    "the user's Library.",
+                    "the user's Library. Before authoring an HTML page, follow " +
+                    ".enclave/living-contract.md in the session workspace.",
             parametersClass = StartCodingSessionParams::class,
             displayName = "Starting coding session...",
             catalogAliases =

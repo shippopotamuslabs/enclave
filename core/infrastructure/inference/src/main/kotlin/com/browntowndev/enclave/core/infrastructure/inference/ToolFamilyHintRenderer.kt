@@ -53,7 +53,7 @@ object ToolFamilyHintRenderer {
             "call ${ToolDefinition.LIST_CODING_ENVIRONMENTS.name} first, " +
             "confirm it is published and pass explicit values; " +
             "slugs pass directly. " +
-            "For documents, use curated environments; deliverables go under outbox/. " +
+            "For documents, use curated environments; living HTML follows .enclave/living-contract.md. " +
             "Starting takes several minutes: keep polling ${ToolDefinition.CODING_SESSION_STATUS.name} " +
             "until usable, failed, or stopped; report failures plainly."
 
