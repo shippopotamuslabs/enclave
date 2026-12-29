@@ -149,4 +149,5 @@ class FormatUtilsTest {
         assertEquals("12.3 MB/s", formatDownloadSpeed(12.34))
         assertEquals("123.5 MB/s", formatDownloadSpeed(123.456))
     }
+
 }

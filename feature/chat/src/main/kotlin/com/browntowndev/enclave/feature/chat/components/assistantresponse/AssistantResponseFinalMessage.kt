@@ -1,13 +1,11 @@
 package com.browntowndev.enclave.feature.chat.components.assistantresponse
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -22,6 +20,7 @@ import com.browntowndev.enclave.feature.chat.IndicatorState
 import com.browntowndev.enclave.feature.chat.TranscriptSegmentUi
 import com.browntowndev.enclave.feature.chat.components.detailbottomsheet.ThinkingDetailsBottomSheet
 import com.browntowndev.enclave.feature.chat.components.toolcalls.ToolCallsBottomSheet
+import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.feature.chat.components.messagelist.liveThinkingTextForSheet
 
 @Suppress("LongParameterList")
@@ -127,21 +126,21 @@ private fun FinalMessageArtifactsSection(
     onArtifactCardClick: (String, ArtifactCardUiModel) -> Unit,
 ) {
     if (artifacts.isNotEmpty()) {
-        Spacer(modifier = Modifier.height(16.dp))
-        LazyRow(
-            modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        Spacer(modifier = Modifier.height(ShippopotamusSpacing.s16))
+        // ENC-1277: square cards span the message column directly under the
+        // assistant message that produced each file.
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = ShippopotamusSpacing.s8),
+            verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s12),
         ) {
-            items(
-                items = artifacts,
-                key = { card -> card.artifactId },
-                contentType = { "artifact_card" },
-            ) { card ->
-                ArtifactCard(
-                    card = card,
-                    onClick = { onArtifactCardClick(messageId, card) },
-                )
+            artifacts.forEach { card ->
+                androidx.compose.runtime.key(card.artifactId) {
+                    ArtifactCard(
+                        card = card,
+                        onClick = { onArtifactCardClick(messageId, card) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
         }
     }
