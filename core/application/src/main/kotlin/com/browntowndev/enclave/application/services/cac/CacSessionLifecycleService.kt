@@ -53,11 +53,13 @@ import javax.inject.Singleton
  * (ENC-973).
  */
 /** Artifact-pull collaborators for session termination (ENC-1091). */
-data class CacSessionArtifactPull(
-    val scheduler: CacArtifactIngestSchedulerPort,
-    val ingestArtifacts: IngestCacSessionArtifactsUseCase,
-    val messagePort: MessagePort,
-)
+data class CacSessionArtifactPull
+    @Inject
+    constructor(
+        val scheduler: CacArtifactIngestSchedulerPort,
+        val ingestArtifacts: IngestCacSessionArtifactsUseCase,
+        val messagePort: MessagePort,
+    )
 
 @Singleton
 @Suppress("TooManyFunctions")
