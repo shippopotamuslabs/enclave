@@ -13,6 +13,8 @@ import com.browntowndev.enclave.application.usecase.byok.EnrollByokVaultCredenti
 import com.browntowndev.enclave.application.usecase.byok.GetApiModelAssetsUseCase
 import com.browntowndev.enclave.application.usecase.byok.EnabledModelsGuard
 import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCase
+import com.browntowndev.enclave.application.usecase.byok.SaveByokCredentialOutcome
+import com.browntowndev.enclave.application.usecase.byok.SaveByokCredentialUseCase
 import com.browntowndev.enclave.application.usecase.download.ObserveFailedDownloadShasUseCase
 import com.browntowndev.enclave.application.usecase.download.ObserveOptionalPackDecisionsUseCase
 import com.browntowndev.enclave.application.usecase.inference.GetProvidedMonthlyUsageUseCase
@@ -134,6 +136,7 @@ import com.browntowndev.enclave.core.testing.FakeTtsProviderPort
 import com.browntowndev.enclave.core.testing.FakeUtilityModelPort
 import com.browntowndev.enclave.core.testing.FakeVaultMetadataPort
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelAsset
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
@@ -696,6 +699,35 @@ class FakeEnrollByokVaultCredentialUseCase(
         previousCredentialAlias: String?,
     ): ByokVaultCredential {
         calls += Args(provider, label, apiKey, existingCredentialsId, baseUrl, previousCredentialAlias)
+        failure?.let { throw it }
+        return result
+    }
+}
+
+/** Recording fake for the shared BYOK save (ENC-1345); returns canned enroll metadata. */
+class FakeSaveByokCredentialUseCase(
+    var result: SaveByokCredentialOutcome =
+        SaveByokCredentialOutcome.Enrolled(
+            metadata =
+                ByokVaultCredential(id = "cred-1", provider = ApiProvider.OPENAI, label = "Main", createdAtMs = 42L),
+            localCredentialsId = ApiCredentialsId("fake-creds"),
+        ),
+) : SaveByokCredentialUseCase {
+    data class Args(
+        val credentials: ApiCredentials,
+        val apiKey: String,
+        val isSignedIn: Boolean,
+    )
+
+    val calls = mutableListOf<Args>()
+    var failure: Throwable? = null
+
+    override suspend operator fun invoke(
+        credentials: ApiCredentials,
+        apiKey: String,
+        isSignedIn: Boolean,
+    ): SaveByokCredentialOutcome {
+        calls += Args(credentials, apiKey, isSignedIn)
         failure?.let { throw it }
         return result
     }

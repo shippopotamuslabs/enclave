@@ -1,7 +1,9 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.application.usecase.byok.BlockedSaveReason
 import com.browntowndev.enclave.application.usecase.byok.DeleteByokVaultCredentialUseCase
-import com.browntowndev.enclave.application.usecase.byok.EnrollByokVaultCredentialUseCase
+import com.browntowndev.enclave.application.usecase.byok.SaveByokCredentialUseCase
+import com.browntowndev.enclave.application.usecase.byok.salvageBlockedReason
 import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRequest
 import com.browntowndev.enclave.application.usecase.settings.ApiProviderDraft
 import com.browntowndev.enclave.application.usecase.settings.ModelDeletionTarget
@@ -64,7 +66,7 @@ internal class ByokProvidersCoordinator
         private val errorHandler: ViewModelErrorHandler,
         private val operationOutcomeEmitter: OperationOutcomeEmitter,
         private val clock: Clock,
-        private val enrollByokVaultCredentialUseCase: EnrollByokVaultCredentialUseCase,
+        private val saveByokCredentialUseCase: SaveByokCredentialUseCase,
         internal val deleteByokVaultCredentialUseCase: DeleteByokVaultCredentialUseCase,
     ) {
         // Composition root for the two sub-coordinators below: they are
@@ -86,7 +88,7 @@ internal class ByokProvidersCoordinator
             ByokVaultProvidersCoordinator(
                 apiProviderUseCases = apiProviderUseCases,
                 apiModelAssetUiMapper = apiModelAssetUiMapper,
-                enrollByokVaultCredentialUseCase = enrollByokVaultCredentialUseCase,
+                saveByokCredentialUseCase = saveByokCredentialUseCase,
                 deleteByokVaultCredentialUseCase = deleteByokVaultCredentialUseCase,
                 outcomeEmitter = vaultOutcomeEmitter,
             )

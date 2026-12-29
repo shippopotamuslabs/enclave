@@ -8,6 +8,8 @@ import com.browntowndev.enclave.application.usecase.byok.EnrollByokVaultCredenti
 import com.browntowndev.enclave.application.usecase.byok.EnrollByokVaultCredentialUseCaseImpl
 import com.browntowndev.enclave.application.usecase.byok.SaveApiModelConfigurationUseCase
 import com.browntowndev.enclave.application.usecase.byok.SaveApiModelConfigurationUseCaseImpl
+import com.browntowndev.enclave.application.usecase.byok.SaveByokCredentialUseCase
+import com.browntowndev.enclave.application.usecase.byok.SaveByokCredentialUseCaseImpl
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCaseImpl
 import dagger.Binds
@@ -22,6 +24,10 @@ abstract class ByokUseCasesModulePart2 {
     @Binds
     @Singleton
     abstract fun bindEnrollByokVaultCredentialUseCase(impl: EnrollByokVaultCredentialUseCaseImpl): EnrollByokVaultCredentialUseCase
+
+    @Binds
+    @Singleton
+    abstract fun bindSaveByokCredentialUseCase(impl: SaveByokCredentialUseCaseImpl): SaveByokCredentialUseCase
 
     @Binds
     @Singleton

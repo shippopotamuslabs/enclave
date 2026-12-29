@@ -1,21 +1,9 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.application.usecase.byok.BlockedSaveReason
 import com.browntowndev.enclave.core.ui.error.OperationOutcomeEmitter
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
-
-/** ENC-1168: the one shared code for a legacy on-device credential row, named by both taxonomies. */
-internal const val LEGACY_DEVICE_CREDENTIAL_CODE = "legacy_device_credential"
-
-/** Bounded blocked-save reason codes (ENC-1168): typed codes mirroring [OperationErrorType]. */
-internal enum class VaultBlockedReason(
-    val code: String,
-    val errorType: OperationErrorType,
-) {
-    AUTH_UNAUTHENTICATED("auth_unauthenticated", OperationErrorType.AUTH_UNAUTHENTICATED),
-    PROVIDER_UNSUPPORTED("byok_vault_provider_unsupported", OperationErrorType.BYOK_VAULT_PROVIDER_UNSUPPORTED),
-    DEVICE_KEY_RETIRED("device_key_retired", OperationErrorType.UNKNOWN),
-}
 
 /** ENC-1168: bounded vault failure reason codes, typed (round 5). */
 internal enum class VaultFailureReason(
@@ -34,15 +22,6 @@ internal enum class VaultMigrationStep(
     ENROLL("enroll"),
     REPOINT("repoint"),
     LEGACY_DELETE("legacy_delete"),
-}
-
-/** ENC-1168: bounded row-shape codes (separate from reason codes even where equal), typed (round 5). */
-internal enum class VaultRowShape(
-    val code: String,
-) {
-    VAULTED_CREDENTIAL("vaulted_credential"),
-    LEGACY_DEVICE_CREDENTIAL(LEGACY_DEVICE_CREDENTIAL_CODE),
-    NEW_CREDENTIAL("new_credential"),
 }
 
 /** ENC-1168: bounded operation names for vault-save telemetry. */

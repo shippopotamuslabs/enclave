@@ -29,7 +29,7 @@ internal fun createSettingsApiProvidersDelegate(
                 errorHandler = errorHandler,
                 operationOutcomeEmitter = OperationOutcomeEmitter(telemetry = FakeTelemetry(), clock = SystemClock()),
                 clock = SystemClock(),
-                enrollByokVaultCredentialUseCase = FakeEnrollByokVaultCredentialUseCase(),
+                saveByokCredentialUseCase = FakeSaveByokCredentialUseCase(),
                 deleteByokVaultCredentialUseCase = FakeDeleteByokVaultCredentialUseCase(),
             ),
         ttsCoordinator =
