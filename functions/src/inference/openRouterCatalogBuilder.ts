@@ -5,7 +5,7 @@ import {
     UPSTREAM_ERROR_MESSAGE,
     upstreamErrorMessage,
 } from './byokModelDiscovery';
-import { bearerAuthHeaders, isRecord, nonEmptyString, nonNegativeFiniteNumber } from './byokShared';
+import { bearerAuthHeaders, isRecord, nonNegativeFiniteNumber, trimmedNonEmptyString } from './byokShared';
 import { BYOK_PROVIDER_MATRIX } from './byokProviderMatrix';
 import {
     CATALOG_BUILD_FAILURE_BACKOFF_MS,
@@ -211,13 +211,13 @@ export function normalizeOpenRouterEndpoints(payload: unknown): OpenRouterModelE
         if (!isRecord(raw)) {
             continue;
         }
-        const providerName = nonEmptyString(raw.provider_name);
-        const tag = nonEmptyString(raw.tag) ?? providerName?.toLowerCase().replace(/\s+/g, '-');
+        const providerName = trimmedNonEmptyString(raw.provider_name);
+        const tag = trimmedNonEmptyString(raw.tag) ?? providerName?.toLowerCase().replace(/\s+/g, '-');
         if (!providerName || !tag) {
             continue;
         }
-        const name = nonEmptyString(raw.name) ?? providerName;
-        const quantization = nonEmptyString(raw.quantization);
+        const name = trimmedNonEmptyString(raw.name) ?? providerName;
+        const quantization = trimmedNonEmptyString(raw.quantization);
         const status = finiteOrUndefined(raw.status);
         const contextLength = positiveFiniteOrUndefined(raw.context_length);
         const maxCompletionTokens = positiveFiniteOrUndefined(raw.max_completion_tokens);
@@ -616,6 +616,18 @@ export function createOpenRouterCatalogService(deps: CatalogServiceDeps): OpenRo
         return { blob: readResult.blob, fromMemory: false };
     };
 
+    const serveResultFromBlob = (
+        blob: MergedCatalogBlob,
+        options: { rebuilt: boolean; fromMemory: boolean },
+    ): CatalogServeResult => ({
+        kind: 'ok',
+        models: [...blob.models],
+        builtAt: blob.builtAt,
+        rebuilt: options.rebuilt,
+        fromMemory: options.fromMemory,
+        trendingModelIds: [...(blob.trendingModelIds ?? [])],
+    });
+
     const serveExisting = async (meta: CatalogMeta | undefined): Promise<CatalogServeResult | undefined> => {
         if (!meta || meta.builtAt <= 0) {
             return undefined;
@@ -624,30 +636,21 @@ export function createOpenRouterCatalogService(deps: CatalogServiceDeps): OpenRo
         if (!loaded.blob) {
             return undefined;
         }
-        return {
-            kind: 'ok',
-            models: [...loaded.blob.models],
-            builtAt: loaded.blob.builtAt,
-            rebuilt: false,
-            fromMemory: loaded.fromMemory,
-            trendingModelIds: [...(loaded.blob.trendingModelIds ?? [])],
-        };
+        return serveResultFromBlob(loaded.blob, { rebuilt: false, fromMemory: loaded.fromMemory });
     };
 
-    const tryReadPreviousTrendingIds = async (priorMeta: CatalogMeta | undefined): Promise<string[] | undefined> => {
+    const tryReadPreviousTrendingIds = async (
+        priorMeta: CatalogMeta | undefined,
+    ): Promise<{ ids?: string[]; error?: unknown }> => {
         try {
             const meta = priorMeta ?? (await deps.metaStore.read());
             if (!meta || meta.builtAt <= 0 || !meta.blobPath) {
-                return undefined;
+                return {};
             }
-            if (memoryEntry && memoryEntry.builtAt === meta.builtAt) {
-                return memoryEntry.trendingModelIds;
-            }
-            const readResult = await deps.blobStore.read(meta.blobPath);
-            return readResult.kind === 'ok' ? readResult.blob.trendingModelIds : undefined;
-        } catch {
-            // Salvaging cached rankings is best-effort; never block a fresh catalog commit.
-            return undefined;
+            const loaded = await loadBlobForMeta(meta);
+            return { ids: loaded.blob?.trendingModelIds };
+        } catch (error) {
+            return { error };
         }
     };
 
@@ -661,10 +664,12 @@ export function createOpenRouterCatalogService(deps: CatalogServiceDeps): OpenRo
                 await deps.metaStore.releaseBuildLock(token, deps.nowMs());
                 return result;
             }
-            const previousTrendingIds =
-                result.blob.trendingModelIds === undefined
+            const salvage =
+                result.stats.trendingStatus === 'unavailable'
                     ? await tryReadPreviousTrendingIds(priorMeta)
-                    : undefined;
+                    : {};
+            const previousTrendingIds = salvage.ids;
+            const trendingCause = result.trendingCause ?? salvage.error;
             const blobToPersist: MergedCatalogBlob =
                 previousTrendingIds && previousTrendingIds.length > 0
                     ? { ...result.blob, trendingModelIds: [...previousTrendingIds] }
@@ -695,7 +700,7 @@ export function createOpenRouterCatalogService(deps: CatalogServiceDeps): OpenRo
                 stats: result.stats,
                 blobBytes,
                 blobPath: nextBlobPath,
-                ...(result.trendingCause !== undefined ? { trendingCause: result.trendingCause } : {}),
+                ...(trendingCause !== undefined ? { trendingCause } : {}),
             });
             return { ...result, blob: blobToPersist };
         } catch (error) {
@@ -786,14 +791,7 @@ export function createOpenRouterCatalogService(deps: CatalogServiceDeps): OpenRo
 
             const buildResult = await runLockedBuild(lock.token, meta);
             if (buildResult.kind === 'ok') {
-                return {
-                    kind: 'ok',
-                    models: [...buildResult.blob.models],
-                    builtAt: buildResult.blob.builtAt,
-                    rebuilt: true,
-                    fromMemory: false,
-                    trendingModelIds: [...(buildResult.blob.trendingModelIds ?? [])],
-                };
+                return serveResultFromBlob(buildResult.blob, { rebuilt: true, fromMemory: false });
             }
 
             const existing = await serveExisting(meta);

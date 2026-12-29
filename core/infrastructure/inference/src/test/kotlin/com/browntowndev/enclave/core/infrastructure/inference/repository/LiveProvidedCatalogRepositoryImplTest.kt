@@ -195,15 +195,16 @@ class LiveProvidedCatalogRepositoryImplTest {
             val script =
                 Script().apply {
                     body =
-                        """{"builtAt":1700000000000,"trendingModelIds":[" openai/gpt-5 ","",42,true,"openai/gpt-5","anthropic/claude-sonnet-4.5"],"models":[
-                        {"id":"openai/gpt-5"}
-                        ]}"""
+                        """{"builtAt":1700000000000,
+                        "trendingModelIds":[" openai/gpt-5 ","",42,true,"openai/gpt-5","anthropic/claude-sonnet-4.5"],
+                        "models":[{"id":"openai/gpt-5"}]}"""
                 }
             val repo = repoWith(script)
 
             repo.refresh()
 
-            val loaded = repo.state.value as com.browntowndev.enclave.domain.model.config.ProvidedCatalogLoadState.Loaded
+            val loaded =
+                repo.state.value as com.browntowndev.enclave.domain.model.config.ProvidedCatalogLoadState.Loaded
             assertEquals(listOf("openai/gpt-5", "anthropic/claude-sonnet-4.5"), loaded.trendingModelIds)
         }
 

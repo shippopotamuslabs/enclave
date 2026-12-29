@@ -1,5 +1,5 @@
 import { BYOK_PROVIDER_MATRIX } from './byokProviderMatrix';
-import { bearerAuthHeaders, isRecord, nonEmptyString } from './byokShared';
+import { bearerAuthHeaders, isRecord, trimmedNonEmptyString } from './byokShared';
 
 export const OPENROUTER_RANKINGS_DAILY_URL = `${BYOK_PROVIDER_MATRIX.openrouter.baseUrl}/datasets/rankings-daily`;
 export const OPENROUTER_TRENDING_WINDOW_DAYS = 7;
@@ -48,7 +48,7 @@ export function aggregateWeeklyTrendingModelIds(
     limit: number = OPENROUTER_TRENDING_LIMIT,
     windowDays: number = OPENROUTER_TRENDING_WINDOW_DAYS,
 ): string[] | undefined {
-    if (!isRecord(payload) || !Array.isArray(payload.data)) {
+    if (!isRecord(payload) || !Array.isArray(payload.data) || payload.data.length === 0) {
         return undefined;
     }
     if (limit <= 0 || windowDays <= 0) {
@@ -73,11 +73,14 @@ export function aggregateWeeklyTrendingModelIds(
         if (!isRecord(row)) continue;
         const dayMs = parseUtcDayMs(row.date);
         if (dayMs === undefined || dayMs < minDayMs || dayMs > anchorDayMs) continue;
-        const slug = nonEmptyString(row.model_permaslug);
+        const slug = trimmedNonEmptyString(row.model_permaslug);
         if (!slug || slug.toLowerCase() === 'other') continue;
         const rawTokens = row.total_tokens;
         if (typeof rawTokens !== 'string' || !NON_NEGATIVE_INT_REGEX.test(rawTokens)) continue;
         totals.set(slug, (totals.get(slug) ?? BigInt(0)) + BigInt(rawTokens));
+    }
+    if (totals.size === 0) {
+        return undefined;
     }
     return [...totals.entries()]
         .sort((a, b) => (b[1] > a[1] ? 1 : b[1] < a[1] ? -1 : a[0].localeCompare(b[0])))
@@ -93,8 +96,8 @@ export function buildCanonicalSlugToModelId(rows: readonly unknown[]): Map<strin
     const map = new Map<string, string>();
     for (const row of rows) {
         if (!isRecord(row)) continue;
-        const id = nonEmptyString(row.id);
-        const canonicalSlug = nonEmptyString(row.canonical_slug);
+        const id = trimmedNonEmptyString(row.id);
+        const canonicalSlug = trimmedNonEmptyString(row.canonical_slug);
         if (!id || !canonicalSlug) continue;
         const colonIdx = id.indexOf(':');
         if (colonIdx >= 0) {
@@ -163,6 +166,9 @@ export async function fetchWeeklyTrendingModelIds(params: {
         try {
             await upstream.body?.cancel();
         } catch (error) {
+            if (params.signal?.aborted) {
+                throw error;
+            }
             cancelCause = error;
         }
         return {
@@ -176,6 +182,9 @@ export async function fetchWeeklyTrendingModelIds(params: {
     try {
         payload = await upstream.json();
     } catch (error) {
+        if (params.signal?.aborted) {
+            throw error;
+        }
         return { kind: 'unavailable', reason: 'rankings_invalid_json', cause: error };
     }
     const modelIds = aggregateWeeklyTrendingModelIds(payload);

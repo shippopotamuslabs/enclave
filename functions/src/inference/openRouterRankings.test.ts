@@ -38,9 +38,38 @@ describe('openRouterRankings', () => {
         expect(ranked?.[9]).to.equal('ranked/m10');
     });
 
-    it('returns undefined when top-level payload shape is invalid', () => {
+    it('returns undefined when top-level payload shape is invalid or yields no valid rows', () => {
         expect(aggregateWeeklyTrendingModelIds({})).to.equal(undefined);
         expect(aggregateWeeklyTrendingModelIds(null)).to.equal(undefined);
+        expect(aggregateWeeklyTrendingModelIds({ data: [] })).to.equal(undefined);
+        expect(
+            aggregateWeeklyTrendingModelIds({
+                data: [{ date: '2026-12-30', model_permaslug: 'bad/tokens', total_tokens: '12.5' }],
+            }),
+        ).to.equal(undefined);
+    });
+
+    it('propagates caller AbortSignal cancellation during json parsing', async () => {
+        const controller = new AbortController();
+        const abortReason = new DOMException('cancelled during body read', 'AbortError');
+        let caught: unknown;
+        try {
+            await fetchWeeklyTrendingModelIds({
+                apiKey: 'or-key',
+                signal: controller.signal,
+                upstreamFetch: (async () =>
+                    ({
+                        status: 200,
+                        json: async () => {
+                            controller.abort(abortReason);
+                            throw abortReason;
+                        },
+                    }) as unknown as Response) as typeof fetch,
+            });
+        } catch (error) {
+            caught = error;
+        }
+        expect(caught).to.equal(abortReason);
     });
 
     it('prefers base canonical_slug match and keeps variant suffixes separate', () => {

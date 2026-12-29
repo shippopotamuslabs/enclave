@@ -1,7 +1,7 @@
 import { Bucket } from '@google-cloud/storage';
 import * as admin from 'firebase-admin';
 import { randomUUID } from 'node:crypto';
-import { isRecord, nonEmptyString } from './byokShared';
+import { isRecord, trimmedNonEmptyString } from './byokShared';
 import { readRemoteConfigDefaultValue } from './providedRoster';
 import type { MergedCatalogBlob, MergedCatalogModel } from './openRouterCatalogBuilder';
 
@@ -94,7 +94,7 @@ function parseTrendingModelIds(raw: unknown): string[] | undefined {
     const seen = new Set<string>();
     const result: string[] = [];
     for (const item of raw) {
-        const id = nonEmptyString(item);
+        const id = trimmedNonEmptyString(item);
         if (id && !seen.has(id)) {
             seen.add(id);
             result.push(id);
@@ -110,10 +110,10 @@ function parseMetaData(data: unknown): CatalogMeta | undefined {
     return {
         builtAt: finiteOrUndefined(data.builtAt) ?? 0,
         modelCount: finiteOrUndefined(data.modelCount) ?? 0,
-        blobPath: nonEmptyString(data.blobPath) ?? '',
+        blobPath: trimmedNonEmptyString(data.blobPath) ?? '',
         buildInProgress: data.buildInProgress === true,
         buildStartedAt: finiteOrUndefined(data.buildStartedAt) ?? null,
-        buildToken: nonEmptyString(data.buildToken) ?? null,
+        buildToken: trimmedNonEmptyString(data.buildToken) ?? null,
         lastFailedAt: finiteOrUndefined(data.lastFailedAt) ?? null,
     };
 }

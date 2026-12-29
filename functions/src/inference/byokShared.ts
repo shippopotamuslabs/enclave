@@ -34,12 +34,12 @@ export function nonNegativeFiniteNumber(value: unknown): number | undefined {
     return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined;
 }
 
-export function nonEmptyString(value: unknown): string | undefined {
+export function trimmedNonEmptyString(value: unknown): string | undefined {
     return typeof value === 'string' && value.trim().length > 0 ? value.trim() : undefined;
 }
 
 export function bearerAuthHeaders(apiKey: string | undefined): Record<string, string> | undefined {
-    const trimmed = nonEmptyString(apiKey);
+    const trimmed = trimmedNonEmptyString(apiKey);
     return trimmed ? { Authorization: `Bearer ${trimmed}` } : undefined;
 }
 
