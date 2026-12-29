@@ -26,7 +26,7 @@
       }
     ],
     "cursorSync": "Crosshair",
-    "description": "Operation-outcome failure ratios/rates, exceptional rate, volume, and Loki support lookup (correlation.id / session.id). ENC-844 import artifact; datasource UIDs are placeholders ${DS_PROMETHEUS} / ${DS_LOKI} to substitute at import. See docs/observability/grafana/README.md.",
+    "description": "Operation-outcome failure ratios/rates, exceptional rate, volume, and Loki support lookup (correlation.id / session.id). ENC-844 import artifact; datasource UIDs are placeholders ${DS_PROMETHEUS} / ${DS_LOKI} / ${DS_GOOGLE_CLOUD_LOGGING} to substitute at import. See docs/observability/grafana/README.md.",
     "editable": true,
     "elements": {
       "otel-rejections-stat": {
@@ -1479,6 +1479,26 @@
           "name": "DS_LOKI",
           "options": [],
           "pluginId": "loki",
+          "refresh": "onDashboardLoad",
+          "regex": "",
+          "skipUrlSync": false
+        }
+      },
+      {
+        "kind": "DatasourceVariable",
+        "spec": {
+          "allowCustomValue": true,
+          "current": {
+            "text": "",
+            "value": ""
+          },
+          "hide": "dontHide",
+          "includeAll": false,
+          "label": "Google Cloud Logging \u2014 PLACEHOLDER, pick at import",
+          "multi": false,
+          "name": "DS_GOOGLE_CLOUD_LOGGING",
+          "options": [],
+          "pluginId": "googlecloud-logging-datasource",
           "refresh": "onDashboardLoad",
           "regex": "",
           "skipUrlSync": false

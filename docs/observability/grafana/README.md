@@ -452,9 +452,11 @@ parse; the stat filter is byte-identical to the server-logs filter.
 the new layout row into live `smmv9t4`, replace
 `${DS_GOOGLE_CLOUD_LOGGING}`, add the apply-time transformations above,
 re-validate the 1058 total in Grafana. Operation Outcomes — import the
-updated spec (or copy `otel-rejections-stat`), replace the
-`${DS_GOOGLE_CLOUD_LOGGING}` placeholder with the live Google Cloud
-Logging datasource, and verify the stat two ways:
+updated spec (or copy `otel-rejections-stat`); the
+`${DS_GOOGLE_CLOUD_LOGGING}` variable is now declared in the dashboard
+variables, so pick the Google Cloud Logging datasource at import (the
+server-logs partial spec panels still use the placeholder convention
+from ENC-1329), and verify the stat two ways:
 (i) in a window containing known `otel_proxy_gate_rejected` rows (the
 reference window has 1058) the stat must show that count (>0, red),
 because it counts `timestamp`-field values = rows;
