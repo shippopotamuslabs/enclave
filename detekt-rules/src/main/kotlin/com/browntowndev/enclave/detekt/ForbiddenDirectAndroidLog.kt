@@ -80,6 +80,7 @@ class ForbiddenDirectAndroidLog(config: Config) : Rule(config) {
                 "/error/GlobalErrorHandler.kt",
                 "/localimagegen/LocalImageGenNative.kt",
                 "/localimagegen/QnnRuntimeBootstrap.kt",
+                "/debuglog/DebugLog.kt",
             )
     }
 }
