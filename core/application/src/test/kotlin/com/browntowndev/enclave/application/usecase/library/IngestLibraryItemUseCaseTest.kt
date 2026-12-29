@@ -26,12 +26,7 @@ class IngestLibraryItemUseCaseTest {
 
     @BeforeEach
     fun setUp() {
-        useCase =
-            IngestLibraryItemUseCase(
-                fakePort,
-                clock,
-                GenerateLibraryPreviewUseCase(com.browntowndev.enclave.core.testing.FakeLibraryPreviewPort()),
-            )
+        useCase = IngestLibraryItemUseCase(fakePort, clock)
     }
 
     @Test

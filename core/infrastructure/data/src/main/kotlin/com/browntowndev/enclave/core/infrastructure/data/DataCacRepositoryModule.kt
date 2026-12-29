@@ -1,8 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data
 
 import com.browntowndev.enclave.application.port.cac.CacArtifactIngestSchedulerPort
-import com.browntowndev.enclave.application.port.repository.LibraryFileStorePort
-import com.browntowndev.enclave.core.infrastructure.data.repository.LibraryFileStoreImpl
 import com.browntowndev.enclave.application.port.cac.CacArtifactPort
 import com.browntowndev.enclave.application.port.cac.CacEffectiveEndpointPort
 import com.browntowndev.enclave.application.port.cac.CacSessionPort
@@ -60,10 +58,6 @@ abstract class DataCacRepositoryModule {
     @Binds
     @Singleton
     abstract fun bindCacArtifactPort(impl: CacArtifactPortImpl): CacArtifactPort
-
-    @Binds
-    @Singleton
-    abstract fun bindLibraryFileStorePort(impl: LibraryFileStoreImpl): LibraryFileStorePort
 
     @Binds
     @Singleton

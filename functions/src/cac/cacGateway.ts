@@ -294,10 +294,11 @@ interface ManagementRoute {
     httpMethod: 'GET' | 'POST';
     pathTemplate: string;
     segments: ReadonlyArray<string>;
+    binary: boolean;
 }
 
-function mgmtRoute(httpMethod: 'GET' | 'POST', pathTemplate: string): ManagementRoute {
-    return { httpMethod, pathTemplate, segments: pathTemplate.split('/').slice(1) };
+function mgmtRoute(httpMethod: 'GET' | 'POST', pathTemplate: string, binary = false): ManagementRoute {
+    return { httpMethod, pathTemplate, segments: pathTemplate.split('/').slice(1), binary };
 }
 
 const MANAGEMENT_ROUTES: ReadonlyArray<ManagementRoute> = [
@@ -313,7 +314,7 @@ const MANAGEMENT_ROUTES: ReadonlyArray<ManagementRoute> = [
     mgmtRoute('POST', '/api/sessions/{seg}/pull-requests/{seg}/merge'),
     mgmtRoute('GET', '/api/sessions/{seg}/working-diff'),
     mgmtRoute('GET', '/api/sessions/{seg}/artifacts'),
-    mgmtRoute('GET', '/api/sessions/{seg}/artifacts/{seg}'),
+    mgmtRoute('GET', '/api/sessions/{seg}/artifacts/{seg}', true),
     mgmtRoute('POST', '/api/sessions/{seg}/artifacts/{seg}/ack'),
 ];
 
@@ -663,7 +664,7 @@ async function handleManagementRequest(request: ManagementRequest): Promise<void
     }
     // Artifact downloads are raw binary (ENC-1091): no forced JSON Accept,
     // and the daemon's disposition/length/nosniff headers pass through.
-    const isArtifactDownload = route.pathTemplate === '/api/sessions/{seg}/artifacts/{seg}';
+    const isArtifactDownload = route.binary;
     await forwardToDaemon({
         req,
         res,

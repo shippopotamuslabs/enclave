@@ -35,7 +35,11 @@ class GenerateLibraryPreviewUseCase
             sidecarPreviewBytes: ByteArray? = null,
         ): LibraryPreviewOutcome {
             val existingPreviewUri = item.previewUri
-            if (!existingPreviewUri.isNullOrBlank() && LibraryPreviewPolicy.hasCurrentPreviewAsset(item)) {
+            // A paired sidecar (ENC-1091) always re-renders: the twin is
+            // fresher than any stored asset from the previous file version.
+            if (sidecarPreviewBytes == null && !existingPreviewUri.isNullOrBlank() &&
+                LibraryPreviewPolicy.hasCurrentPreviewAsset(item)
+            ) {
                 return LibraryPreviewOutcome.Asset(existingPreviewUri)
             }
             val kind = LibraryPreviewPolicy.kindFor(item, hasSidecarPreview = sidecarPreviewBytes != null)

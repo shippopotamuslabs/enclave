@@ -69,7 +69,21 @@ class CacLifecycleStubDaemonTest {
                 store,
                 FakeCacEffectiveEndpointPort(endpointUrl = TEST_GATEWAY_URL),
                 FakeCacPendingStopSchedulerPort(),
-                com.browntowndev.enclave.core.testing.FakeCacArtifactIngestSchedulerPort(),
+                com.browntowndev.enclave.application.services.cac.CacSessionArtifactPull(
+                    scheduler = com.browntowndev.enclave.core.testing.FakeCacArtifactIngestSchedulerPort(),
+                    ingestArtifacts =
+                        com.browntowndev.enclave.application.usecase.cac.IngestCacSessionArtifactsUseCase(
+                    com.browntowndev.enclave.core.testing.FakeCacArtifactPort(),
+                    com.browntowndev.enclave.application.usecase.library.IngestLibraryItemUseCase(
+                        com.browntowndev.enclave.core.testing.FakeLibraryItemPort(),
+                        com.browntowndev.enclave.core.testing.TestClock(0L),
+                    ),
+                    com.browntowndev.enclave.core.testing.FakeLibraryFileStorePort(),
+                    com.browntowndev.enclave.core.testing.FakeLibraryItemTitlePort(),
+                    com.browntowndev.enclave.core.testing.FakeMessagePort(),
+                ),
+                    messagePort = com.browntowndev.enclave.core.testing.FakeMessagePort(),
+                ),
                 clock = SystemClock(),
             )
     }

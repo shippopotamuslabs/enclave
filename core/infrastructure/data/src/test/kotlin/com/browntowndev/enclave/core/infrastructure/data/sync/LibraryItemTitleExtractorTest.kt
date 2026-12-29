@@ -1,4 +1,4 @@
-package com.browntowndev.enclave.domain.model.library
+package com.browntowndev.enclave.core.infrastructure.data.sync
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -7,21 +7,32 @@ import java.io.ByteArrayOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
-class LibraryItemTitlePolicyTest {
+class LibraryItemTitleExtractorTest {
+    private val extractor = LibraryItemTitleExtractor()
+
     @Test
     fun titleFor_htmlUsesTitleElement() {
         val html = "<html><head><title>  Quarterly &amp; Results </title></head><body>x</body></html>"
 
-        val title = LibraryItemTitlePolicy.titleFor(html.toByteArray(), "text/html", "page.html")
+        val title = extractor.titleFor(html.toByteArray(), "text/html", "page.html")
 
         assertEquals("Quarterly & Results", title)
+    }
+
+    @Test
+    fun titleFor_ampersandEntityStaysLiteral() {
+        val html = "<title>Fish &amp;lt; Chips</title>"
+
+        val title = extractor.titleFor(html.toByteArray(), "text/html", "page.html")
+
+        assertEquals("Fish &lt; Chips", title)
     }
 
     @Test
     fun titleFor_pdfUsesLiteralTitle() {
         val pdf = "%PDF-1.7\n<< /Title (Annual Report 2026) /Pages 2 0 R >>"
 
-        val title = LibraryItemTitlePolicy.titleFor(pdf.toByteArray(), "application/pdf", "report.pdf")
+        val title = extractor.titleFor(pdf.toByteArray(), "application/pdf", "report.pdf")
 
         assertEquals("Annual Report 2026", title)
     }
@@ -31,7 +42,7 @@ class LibraryItemTitlePolicyTest {
         val zip = officeZip("<cp:coreProperties xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:title>Budget Plan</dc:title></cp:coreProperties>")
 
         val title =
-            LibraryItemTitlePolicy.titleFor(
+            extractor.titleFor(
                 zip,
                 "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                 "budget.docx",
@@ -42,8 +53,8 @@ class LibraryItemTitlePolicyTest {
 
     @Test
     fun titleFor_unknownKindReturnsNull() {
-        assertNull(LibraryItemTitlePolicy.titleFor("plain".toByteArray(), "application/octet-stream", "data.bin"))
-        assertNull(LibraryItemTitlePolicy.titleFor("<html></html>".toByteArray(), "text/html", "page.html"))
+        assertNull(extractor.titleFor("plain".toByteArray(), "application/octet-stream", "data.bin"))
+        assertNull(extractor.titleFor("<html></html>".toByteArray(), "text/html", "page.html"))
     }
 
     private fun officeZip(coreXml: String): ByteArray {

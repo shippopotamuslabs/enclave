@@ -51,9 +51,11 @@ class CacArtifactIngestWorker
                 return WorkerRunResult.failure()
             }
             val chatId = inputData.getString(KEY_CHAT_ID)
+            val originMessageId =
+                inputData.getString(KEY_MESSAGE_ID)?.let { com.browntowndev.enclave.domain.model.chat.MessageId(it) }
             val result =
                 try {
-                    ingestArtifacts(sessionId, chatId)
+                    ingestArtifacts(sessionId, chatId, originMessageId)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: CacRemoteException.SessionGone) {
@@ -81,5 +83,6 @@ class CacArtifactIngestWorker
             const val OPERATION_NAME: String = "cac.artifact.ingest"
             const val KEY_SESSION_ID: String = "cac_session_id"
             const val KEY_CHAT_ID: String = "cac_chat_id"
+            const val KEY_MESSAGE_ID: String = "cac_message_id"
         }
     }

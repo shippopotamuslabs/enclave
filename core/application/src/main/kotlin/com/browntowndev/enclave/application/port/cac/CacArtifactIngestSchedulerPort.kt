@@ -9,5 +9,6 @@ interface CacArtifactIngestSchedulerPort {
     fun enqueue(
         sessionId: String,
         chatId: String?,
+        originMessageId: String? = null,
     )
 }

@@ -60,7 +60,6 @@ class IngestLibraryItemUseCase
     constructor(
         private val libraryItemPort: LibraryItemPort,
         private val clock: Clock,
-        private val generatePreview: GenerateLibraryPreviewUseCase,
     ) {
         /**
          * [sidecarPreviewBytes] is an Office `*.preview.pdf` twin paired by
@@ -75,13 +74,9 @@ class IngestLibraryItemUseCase
             val existing = resolveExisting(request)
             if (isBlankDocgenDocument(request)) return existing
             val now = clock.currentTimeMillis()
-            val saved = libraryItemPort.upsertItem(mergedItem(request, existing, now))
-            if (sidecarPreviewBytes == null) return saved
-            // The port upsert previewed the stored row without sidecar bytes;
-            // this second call renders the paired Office twin (ENC-1091),
-            // short-circuiting whenever a current preview already exists.
-            generatePreview(saved, sidecarPreviewBytes)
-            return libraryItemPort.getItemById(saved.id) ?: saved
+            // One preview pass inside the port upsert: the sidecar twin
+            // (when paired) renders there and replaces any stale asset.
+            return libraryItemPort.upsertItem(mergedItem(request, existing, now), sidecarPreviewBytes)
         }
 
         private fun mergedItem(

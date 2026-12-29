@@ -55,7 +55,11 @@ class CacProvisioningContinuationTest {
                     store,
                     FakeCacEffectiveEndpointPort(endpointUrl = "https://daemon.example.com/mcp"),
                     FakeCacPendingStopSchedulerPort(),
-                    com.browntowndev.enclave.core.testing.FakeCacArtifactIngestSchedulerPort(),
+                    CacSessionArtifactPull(
+                        scheduler = com.browntowndev.enclave.core.testing.FakeCacArtifactIngestSchedulerPort(),
+                        ingestArtifacts = testIngestArtifactsUseCase(),
+                        messagePort = com.browntowndev.enclave.core.testing.FakeMessagePort(),
+                    ),
                     pollIntervalMs = 10L,
                     pollTimeoutMs = 50L,
                 ) { TEST_NOW }

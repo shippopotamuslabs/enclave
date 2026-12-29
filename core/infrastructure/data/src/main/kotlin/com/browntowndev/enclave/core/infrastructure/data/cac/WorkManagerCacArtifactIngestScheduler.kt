@@ -22,6 +22,7 @@ class WorkManagerCacArtifactIngestScheduler
         override fun enqueue(
             sessionId: String,
             chatId: String?,
+            originMessageId: String?,
         ) {
             val request =
                 OneTimeWorkRequestBuilder<CacArtifactIngestWorker>()
@@ -29,6 +30,7 @@ class WorkManagerCacArtifactIngestScheduler
                         workDataOf(
                             CacArtifactIngestWorker.KEY_SESSION_ID to sessionId,
                             CacArtifactIngestWorker.KEY_CHAT_ID to chatId,
+                            CacArtifactIngestWorker.KEY_MESSAGE_ID to originMessageId,
                         ),
                     ).build()
             workManager.enqueueUniqueWork(workName(sessionId), ExistingWorkPolicy.KEEP, request)

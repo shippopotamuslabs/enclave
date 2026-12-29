@@ -22,7 +22,15 @@ interface LibraryItemPort {
         contentHash: String,
     ): LibraryItem?
 
-    suspend fun upsertItem(item: LibraryItem): LibraryItem
+    /**
+     * Stores [item] and produces its preview once. [sidecarPreviewBytes]
+     * is an Office `*.preview.pdf` twin paired by the caller (ENC-1091);
+     * when present it renders the preview even over an existing asset.
+     */
+    suspend fun upsertItem(
+        item: LibraryItem,
+        sidecarPreviewBytes: ByteArray? = null,
+    ): LibraryItem
 
     suspend fun moveItemsToFolder(
         itemIds: List<String>,

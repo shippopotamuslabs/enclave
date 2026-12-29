@@ -212,10 +212,6 @@ class ForbiddenJsonEncodingInApplication(config: Config) : Rule(config) {
                 "/ToolResultSummarizer.kt",
                 // Structured detail parsing for captured tool-call cards, beside the summarizer (ENC-1197).
                 "/ToolCallDetailParser.kt",
-                // CAC outbox manifest (CAC-100) strict validation policy:
-                // pure domain rules over the daemon contract, reused by
-                // ingest (ENC-1091) and model tools (ENC-1093).
-                "/CacOutboxManifest.kt",
                 "/ToolJsonHelpers.kt",
             )
 

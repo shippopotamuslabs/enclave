@@ -3,6 +3,7 @@ package com.browntowndev.enclave.core.testing
 import com.browntowndev.enclave.application.port.cac.CacArtifactPort
 import com.browntowndev.enclave.domain.model.cac.CacArtifactDownload
 import com.browntowndev.enclave.domain.model.cac.CacArtifactInfo
+import com.browntowndev.enclave.domain.model.cac.CacOutboxManifest
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 
 /** In-memory [CacArtifactPort] fake (ENC-1091) with failure injection. */
@@ -12,9 +13,9 @@ class FakeCacArtifactPort : CacArtifactPort {
     val ackedArtifactIds = mutableListOf<String>()
     val ackResults = mutableMapOf<String, Boolean>()
 
+    val manifestsByArtifactId = mutableMapOf<String, CacOutboxManifest?>()
     var listFailure: Throwable? = null
     var downloadFailures = mutableMapOf<String, Throwable>()
-    var ackFailure: Throwable? = null
 
     fun seed(
         sessionId: String,
@@ -39,12 +40,18 @@ class FakeCacArtifactPort : CacArtifactPort {
             ?: throw CacRemoteException.SessionGone(sessionId)
     }
 
+    override suspend fun fetchOutboxManifest(
+        sessionId: String,
+        artifactId: String,
+    ): CacOutboxManifest? {
+        downloadFailures[artifactId]?.let { throw it }
+        return manifestsByArtifactId[artifactId]
+    }
+
     override suspend fun ackArtifact(
         sessionId: String,
         artifactId: String,
     ): Boolean {
-        ackFailure?.let { throw it }
         ackedArtifactIds += artifactId
         return ackResults[artifactId] ?: true
-    }
-}
+    }}
