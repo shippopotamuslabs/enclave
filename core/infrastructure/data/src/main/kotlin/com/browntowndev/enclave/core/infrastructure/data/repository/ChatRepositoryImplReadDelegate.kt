@@ -176,6 +176,7 @@ internal class ChatRepositoryImplReadDelegate(
                             sourcesByMessageId[msgWithFiles.message.id]
                                 ?.maxOfOrNull { source -> source.updatedAt } ?: decryptedMsg.updatedAt,
                             documentsByMessageId[msgWithFiles.message.id]
+                                ?.filter { document -> !document.deleted }
                                 ?.maxOfOrNull { document -> document.updatedAt } ?: decryptedMsg.updatedAt,
                             segmentRowsByMessageId[msgWithFiles.message.id]
                                 ?.maxOfOrNull { segment -> segment.updatedAt } ?: decryptedMsg.updatedAt,

@@ -4,6 +4,7 @@ import androidx.compose.ui.layout.ContentScale
 import com.browntowndev.enclave.core.ui.component.libraryMetaLine
 import com.browntowndev.enclave.core.ui.component.libraryPreviewBadgeLabelFor
 import com.browntowndev.enclave.core.ui.component.libraryPreviewTileIconFor
+import com.browntowndev.enclave.core.ui.component.toDocumentListRowState
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.library.LibraryFolder
 import com.browntowndev.enclave.domain.model.library.LibraryItem
@@ -227,31 +228,20 @@ class DocumentSelectionState(
     fun clear() = clearSelection()
 }
 
-/** Maps a stored document to its segment card row (ENC-1086). */
+/** Maps a stored document to its segment card row (ENC-1086) via the shared row mapper (ENC-1095). */
 internal fun LibraryItem.toDocumentUi(nowMillis: Long): LibraryDocumentUi {
-    val kind = LibraryPreviewPolicy.kindFor(this, hasSidecarPreview = false)
+    val row = toDocumentListRowState(nowMillis)
     return LibraryDocumentUi(
         id = id,
-        title = title,
-        metaLine =
-            libraryMetaLine(
-                badgeLabel = libraryPreviewBadgeLabelFor(mimeType),
-                sizeBytes = sizeBytes,
-                modifiedAtMillis = modifiedAt,
-                nowMillis = nowMillis,
-            ),
-        previewUri = previewUri,
-        badgeLabel = libraryPreviewBadgeLabelFor(mimeType),
-        tileIcon = libraryPreviewTileIconFor(mimeType),
-        excerpt = extractedText,
-        contentScale =
-            if (kind == LibraryPreviewKind.PDF_PAGE || kind == LibraryPreviewKind.HTML_SNAPSHOT) {
-                ContentScale.Fit
-            } else {
-                ContentScale.Crop
-            },
+        title = row.title,
+        metaLine = row.metaLine,
+        previewUri = row.previewUri,
+        badgeLabel = row.badgeLabel,
+        tileIcon = row.tileIcon,
+        excerpt = row.excerpt,
+        contentScale = row.contentScale,
         pinnedInLibrary = pinnedInLibrary,
-        isInteractiveHtml = isInteractiveHtml,
+        isInteractiveHtml = row.isInteractiveHtml,
         mimeType = mimeType,
         folderId = folderId,
     )

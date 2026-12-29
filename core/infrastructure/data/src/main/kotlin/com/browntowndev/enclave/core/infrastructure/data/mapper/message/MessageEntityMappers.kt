@@ -34,24 +34,7 @@ fun MessageEntity.toDomain(
                 pipelineStep = pipelineStep,
                 imageUris = imageUris,
                 webSearchSources = webSearchSources.map { it.toDomain() },
-                artifacts =
-                    documents.map {
-                        ArtifactGenerationRequest(
-                            artifactId = it.id,
-                            targetFormat = it.targetFormat,
-                            title = it.title,
-                            content = it.documentJson.orEmpty(),
-                            storedPreview =
-                                com.browntowndev.enclave.domain.model.artifact.StoredArtifactPreview(
-                                    mimeType = it.mimeType,
-                                    previewUri = it.previewUri,
-                                    extractedText = it.extractedText,
-                                    sizeBytes = it.sizeBytes,
-                                    modifiedAtMillis = it.modifiedAt,
-                                    fitPreview = it.previewFitsSquare(),
-                                ),
-                        )
-                    },
+                artifacts = documents.toArtifactRequests(),
                 fileAttachments = files.map { it.toDomain() },
                 generatedMediaUris = mediaUris,
                 generatedMediaAssetIds = mediaAssetIds,
@@ -90,7 +73,7 @@ private fun MessageEntity.maxDisplayUpdatedAt(
         sequenceOf(
             webSearchSources.asSequence().map { it.updatedAt },
             files.asSequence().map { it.updatedAt },
-            documents.asSequence().map { it.updatedAt },
+            documents.asSequence().filter { !it.deleted }.map { it.updatedAt },
         ).flatten()
     return childUpdatedAt.fold(messageUpdatedAt) { max, updatedAt -> maxOf(max, updatedAt) }
 }
@@ -165,3 +148,24 @@ private fun LibraryItemEntity.previewFitsSquare(): Boolean =
             }.getOrDefault(com.browntowndev.enclave.domain.model.library.LibrarySourceKind.CAC),
         hasDocumentJson = !documentJson.isNullOrBlank(),
     )
+
+/** Stored chat documents become artifact cards, deleted rows included (ENC-1095). */
+private fun List<LibraryItemEntity>.toArtifactRequests(): List<ArtifactGenerationRequest> =
+    map { entity ->
+        ArtifactGenerationRequest(
+            artifactId = entity.id,
+            targetFormat = entity.targetFormat,
+            title = entity.title,
+            content = entity.documentJson.orEmpty(),
+            storedPreview =
+                com.browntowndev.enclave.domain.model.artifact.StoredArtifactPreview(
+                    mimeType = entity.mimeType,
+                    previewUri = entity.previewUri,
+                    extractedText = entity.extractedText,
+                    sizeBytes = entity.sizeBytes,
+                    modifiedAtMillis = entity.modifiedAt,
+                    fitPreview = entity.previewFitsSquare(),
+                    deleted = entity.deleted,
+                ),
+        )
+    }

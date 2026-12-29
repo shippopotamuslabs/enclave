@@ -118,6 +118,8 @@ data class LibrarySquarePreviewCardState(
     val showInteractiveChip: Boolean = false,
     val textFamily: com.browntowndev.enclave.domain.model.library.LibraryTextFamily =
         com.browntowndev.enclave.domain.model.library.LibraryTextFamily.OTHER,
+    /** Deleted backing document: muted icon tile, no tap target (ENC-1095). */
+    val isDeleted: Boolean = false,
 )
 
 @Composable
@@ -203,3 +205,20 @@ internal fun PlainExcerptText(
         modifier = Modifier.fillMaxSize().padding(ShippopotamusSpacing.s8),
     )
 }
+
+/** Render state for [LibraryDocumentListRow] (ENC-1095, shared from ENC-1086). */
+@androidx.compose.runtime.Immutable
+data class LibraryDocumentListRowState(
+    val title: String,
+    val metaLine: String,
+    val previewUri: String?,
+    val badgeLabel: String,
+    val tileIcon: LibraryPreviewTileIcon,
+    val excerpt: String?,
+    val contentScale: androidx.compose.ui.layout.ContentScale,
+    val textFamily: com.browntowndev.enclave.domain.model.library.LibraryTextFamily,
+    val showPinBadge: Boolean,
+    val isInteractiveHtml: Boolean,
+    val selected: Boolean = false,
+)
+

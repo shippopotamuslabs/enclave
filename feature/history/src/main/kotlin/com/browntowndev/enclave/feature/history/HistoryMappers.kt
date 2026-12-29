@@ -1,6 +1,15 @@
 package com.browntowndev.enclave.feature.history
 
+import androidx.compose.ui.layout.ContentScale
+import com.browntowndev.enclave.core.ui.component.LibraryDocumentListRowState
+import com.browntowndev.enclave.core.ui.component.toDocumentListRowState
+import com.browntowndev.enclave.core.ui.component.libraryMetaLine
+import com.browntowndev.enclave.core.ui.component.libraryPreviewBadgeLabelFor
+import com.browntowndev.enclave.core.ui.component.libraryPreviewTileIconFor
 import com.browntowndev.enclave.domain.model.chat.Chat
+import com.browntowndev.enclave.domain.model.library.LibraryItem
+import com.browntowndev.enclave.domain.model.library.LibraryPreviewKind
+import com.browntowndev.enclave.domain.model.library.LibraryPreviewPolicy
 import com.browntowndev.enclave.domain.util.formatTimeOfDay
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -42,3 +51,15 @@ private fun formatLastModified(date: Date): String {
             }
     }
 }
+
+/**
+ * Maps a pinned-to-History document to its list row (ENC-1095), deriving
+ * meta/badge/scale exactly like the Library Documents segment (ENC-1086).
+ */
+fun LibraryItem.toHistoryDocument(nowMillis: Long): HistoryDocumentUi =
+    HistoryDocumentUi(
+        id = id,
+        // No pin badge in History: the section itself is the pin signal, and
+        // the row badge means pinned-in-Library there (ENC-1095).
+        rowState = toDocumentListRowState(nowMillis).copy(showPinBadge = false),
+    )

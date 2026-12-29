@@ -38,7 +38,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.browntowndev.enclave.core.ui.component.LibraryDocumentListRow
+import com.browntowndev.enclave.core.ui.component.LibraryDocumentListRowState
+import com.browntowndev.enclave.core.ui.component.LibraryPinBadge
 import com.browntowndev.enclave.core.ui.component.LibraryPreviewTile
+import com.browntowndev.enclave.core.ui.component.LibrarySelectedCheckBadge
 import com.browntowndev.enclave.core.ui.component.LibrarySquarePreviewCard
 import com.browntowndev.enclave.core.ui.component.LibrarySquarePreviewCardState
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
@@ -118,7 +122,7 @@ private fun DocumentItemMenu(
     }
 }
 
-/** Documents list row (ENC-1086): 88dp card, 64dp square thumb, title and meta. */
+/** Documents list row (ENC-1086): delegates to the shared list row (ENC-1095). */
 @Composable
 internal fun DocumentListRow(
     item: LibraryDocumentUi,
@@ -128,33 +132,13 @@ internal fun DocumentListRow(
 ) {
     var menuOpen by remember(item.id) { mutableStateOf(false) }
     val selected = item.id in state.selectedIds
-    Box {
-        Row(
-            modifier =
-            Modifier
-                .fillMaxWidth()
-                .height(88.dp)
-                .clip(EnclaveThemeAccessor.shapes.panel)
-                .background(EnclaveThemeAccessor.colors.surfaceRaised)
-                .border(
-                    width = if (selected) 2.dp else 1.dp,
-                    color =
-                        if (selected) EnclaveThemeAccessor.colors.accent else EnclaveThemeAccessor.colors.borderSubtle,
-                    shape = EnclaveThemeAccessor.shapes.panel,
-                )
-                .documentCardGestures(
-                    onClickLabel = "Open ${item.title}",
-                    onClick = {
-                        if (state.isSelectionMode) callbacks.onToggleSelected(item.id) else cardActions.onTap(item)
-                    },
-                    onLongClick = { if (!state.isSelectionMode) menuOpen = true },
-                ).padding(ShippopotamusSpacing.s12),
-        verticalAlignment = Alignment.CenterVertically,
+    LibraryDocumentListRow(
+        state = item.toListRowState(selected),
+        onClick = {
+            if (state.isSelectionMode) callbacks.onToggleSelected(item.id) else cardActions.onTap(item)
+        },
+        onLongClick = { if (!state.isSelectionMode) menuOpen = true },
     ) {
-        DocumentListThumb(item = item, selected = selected)
-        Spacer(modifier = Modifier.size(ShippopotamusSpacing.s12))
-            DocumentListTexts(item = item, modifier = Modifier.weight(1f))
-        }
         DocumentItemMenu(
             item = item,
             expanded = menuOpen,
@@ -164,6 +148,21 @@ internal fun DocumentListRow(
         )
     }
 }
+
+private fun LibraryDocumentUi.toListRowState(selected: Boolean): LibraryDocumentListRowState =
+    LibraryDocumentListRowState(
+        title = title,
+        metaLine = metaLine,
+        previewUri = previewUri,
+        badgeLabel = badgeLabel,
+        tileIcon = tileIcon,
+        excerpt = excerpt,
+        contentScale = contentScale,
+        textFamily = com.browntowndev.enclave.domain.model.library.LibraryPreviewPolicy.textFamilyForMimeType(mimeType),
+        showPinBadge = pinnedInLibrary,
+        isInteractiveHtml = isInteractiveHtml,
+        selected = selected,
+    )
 
 private fun LibraryDocumentUi.toSquareState(): LibrarySquarePreviewCardState =
     LibrarySquarePreviewCardState(
@@ -190,14 +189,14 @@ private fun androidx.compose.foundation.layout.BoxScope.GridCardBadges(
                     .matchParentSize()
                     .border(2.dp, EnclaveThemeAccessor.colors.accent, EnclaveThemeAccessor.shapes.panel),
         )
-        SelectedCheckBadge(
+        LibrarySelectedCheckBadge(
             modifier =
                 Modifier
                     .align(Alignment.TopEnd)
                     .offset(x = (-ShippopotamusSpacing.s8), y = ShippopotamusSpacing.s8),
         )
         if (item.pinnedInLibrary) {
-            PinBadge(
+            LibraryPinBadge(
                 modifier =
                     Modifier
                         .align(Alignment.TopStart)
@@ -205,139 +204,11 @@ private fun androidx.compose.foundation.layout.BoxScope.GridCardBadges(
             )
         }
     } else if (item.pinnedInLibrary) {
-        PinBadge(
+        LibraryPinBadge(
             modifier =
                 Modifier
                     .align(Alignment.TopEnd)
                     .offset(x = (-ShippopotamusSpacing.s8), y = ShippopotamusSpacing.s8),
         )
-    }
-}
-
-@Composable
-private fun SelectedCheckBadge(modifier: Modifier) {
-    Box(
-        modifier =
-            modifier
-                .size(20.dp)
-                .clip(CircleShape)
-                .background(EnclaveThemeAccessor.colors.accent),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = Icons.Default.Check,
-            contentDescription = null,
-            tint = EnclaveThemeAccessor.colors.onAccent,
-            modifier = Modifier.size(14.dp),
-        )
-    }
-}
-
-@Composable
-private fun PinBadge(modifier: Modifier) {
-    Box(
-        modifier =
-            modifier
-                .size(24.dp)
-                .clip(CircleShape)
-                .background(EnclaveThemeAccessor.colors.surfaceBase.copy(alpha = 0.85f)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = Icons.Default.PushPin,
-            contentDescription = null,
-            tint = EnclaveThemeAccessor.colors.accent,
-            modifier = Modifier.size(14.dp),
-        )
-    }
-}
-
-@Composable
-private fun DocumentListTexts(
-    item: LibraryDocumentUi,
-    modifier: Modifier,
-) {
-    Column(modifier = modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (item.pinnedInLibrary) {
-                PinBadge(modifier = Modifier)
-                Spacer(modifier = Modifier.size(ShippopotamusSpacing.s4))
-            }
-            Text(
-                text = item.title,
-                style = EnclaveThemeAccessor.spec.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                color = EnclaveThemeAccessor.colors.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-        }
-        Text(
-            text = item.metaLine,
-            style = EnclaveThemeAccessor.spec.typography.labelSmall,
-            color = EnclaveThemeAccessor.colors.textMuted,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (item.isInteractiveHtml) {
-            Spacer(modifier = Modifier.height(ShippopotamusSpacing.s4))
-            Box(
-                modifier =
-                    Modifier
-                        .clip(EnclaveThemeAccessor.shapes.pillShape)
-                        .background(EnclaveThemeAccessor.colors.accentMuted)
-                        .padding(horizontal = ShippopotamusSpacing.s12, vertical = ShippopotamusSpacing.s4),
-            ) {
-                Text(
-                    text = "Interactive",
-                    style = EnclaveThemeAccessor.spec.typography.labelSmall,
-                    color = EnclaveThemeAccessor.colors.accent,
-                )
-            }
-        }
-    }
-}
-
-
-/** Shared tap/long-press gesture surface for document cards (ENC-1086). */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-private fun Modifier.documentCardGestures(
-    onClickLabel: String,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
-): Modifier =
-    combinedClickable(
-        onClickLabel = onClickLabel,
-        onClick = onClick,
-        onLongClick = onLongClick,
-    )
-
-@Composable
-private fun DocumentListThumb(
-    item: LibraryDocumentUi,
-    selected: Boolean,
-) {
-    Box {
-        LibraryPreviewTile(
-            previewUri = item.previewUri,
-            badgeLabel = item.badgeLabel,
-            tileIcon = item.tileIcon,
-            excerpt = item.excerpt,
-            contentScale = item.contentScale,
-            compact = true,
-            textFamily = com.browntowndev.enclave.domain.model.library.LibraryPreviewPolicy.textFamilyForMimeType(item.mimeType),
-            modifier =
-                Modifier
-                    .size(64.dp)
-                    .clip(EnclaveThemeAccessor.shapes.thumbnailCorner),
-        )
-        if (selected) {
-            SelectedCheckBadge(
-                modifier =
-                    Modifier
-                        .align(Alignment.TopEnd)
-                        .offset(x = (-ShippopotamusSpacing.s4), y = ShippopotamusSpacing.s4),
-            )
-        }
     }
 }

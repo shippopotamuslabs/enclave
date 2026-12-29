@@ -131,4 +131,26 @@ class ArtifactCardUiModelTest {
         assertEquals(androidx.compose.ui.layout.ContentScale.Crop, card.previewContentScale)
         assertEquals("file:///data/preview_cac1.png", card.previewUri)
     }
+    @Test
+    fun `deleted stored preview renders deleted card without link`() {
+        val card =
+            ArtifactGenerationRequest(
+                artifactId = "a-del",
+                targetFormat = MimeType.PDF,
+                title = "Quarterly Plan",
+                content = "{}",
+                storedPreview =
+                    StoredArtifactPreview(
+                        mimeType = "application/pdf",
+                        previewUri = "file:///data/preview_a-del.png",
+                        deleted = true,
+                    ),
+            ).toArtifactCardUiModel(nowMillis = 1_700_000_000_000L)
+
+        assertTrue(card.isDeleted)
+        assertEquals("Deleted", card.metaLine)
+        assertNull(card.libraryItemId)
+        assertNull(card.previewUri)
+    }
+
 }

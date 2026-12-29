@@ -21,6 +21,8 @@ fun PreviewHistoryScreenDarkLoaded() {
             onRenameChat = { _, _ -> },
             onPinChat = {},
             onUnpinChat = {},
+        onDocumentClick = {},
+        onUnpinDocument = {},
             onSettingsClick = {},
         )
     }
@@ -43,6 +45,8 @@ fun PreviewHistoryScreenDarkLoading() {
             onRenameChat = { _, _ -> },
             onPinChat = {},
             onUnpinChat = {},
+        onDocumentClick = {},
+        onUnpinDocument = {},
             onSettingsClick = {},
         )
     }
@@ -53,7 +57,7 @@ fun PreviewHistoryScreenDarkLoading() {
 fun PreviewHistoryScreenDarkSearch() {
     EnclaveTheme(darkTheme = true) {
         HistoryScreen(
-            uiState = HistoryPreviewData.loadedUiState,
+            uiState = HistoryPreviewData.loadedUiState.copy(pinnedDocuments = emptyList()),
             searchQuery = "vault",
             onSearchQueryChange = {},
             onBackClick = {},
@@ -65,6 +69,8 @@ fun PreviewHistoryScreenDarkSearch() {
             onRenameChat = { _, _ -> },
             onPinChat = {},
             onUnpinChat = {},
+        onDocumentClick = {},
+        onUnpinDocument = {},
             onSettingsClick = {},
         )
     }

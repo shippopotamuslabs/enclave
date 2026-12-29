@@ -36,6 +36,8 @@ data class ArtifactCardUiModel(
     val previewIcon: LibraryPreviewTileIcon = LibraryPreviewTileIcon.DOCUMENT,
     /** Page previews letterbox whole; fills center-crop (ENC-1280 over ENC-1277). */
     val previewContentScale: ContentScale = ContentScale.Crop,
+    /** Backing document was deleted; the card renders a deleted state (ENC-1095). */
+    val isDeleted: Boolean = false,
 )
 
 /** Maps this chat card onto the shared square preview card (ENC-1277). */
@@ -46,9 +48,10 @@ fun ArtifactCardUiModel.toSquarePreviewCardState(): LibrarySquarePreviewCardStat
         previewUri = previewUri,
         badgeLabel = badgeLabel,
         tileIcon = previewIcon,
-        excerpt = if (previewUri == null) excerpt else null,
+        excerpt = if (previewUri == null && !isDeleted) excerpt else null,
         contentScale = previewContentScale,
         textFamily = LibraryPreviewPolicy.textFamilyForMimeType(mimeType),
+        isDeleted = isDeleted,
     )
 
 fun ArtifactGenerationRequest.toArtifactCardUiModel(nowMillis: Long): ArtifactCardUiModel {
@@ -65,6 +68,7 @@ fun ArtifactGenerationRequest.toArtifactCardUiModel(nowMillis: Long): ArtifactCa
             sizeBytes = stored?.sizeBytes ?: 0L,
             modifiedAtMillis = stored?.modifiedAtMillis ?: 0L,
             fitPreview = stored?.fitPreview ?: false,
+            deleted = stored?.deleted ?: false,
             nowMillis = nowMillis,
             // Only a row read back from a persisted LibraryItem deep-links; live
             // generation rows keep the export wizard flow.
@@ -92,6 +96,7 @@ fun LibraryItem.toArtifactCardUiModel(nowMillis: Long): ArtifactCardUiModel =
                 LibraryPreviewPolicy.kindFor(this, hasSidecarPreview = false).let { kind ->
                     kind == LibraryPreviewKind.PDF_PAGE || kind == LibraryPreviewKind.HTML_SNAPSHOT
                 },
+            deleted = false,
             nowMillis = nowMillis,
             libraryItemId = id,
         ),
@@ -107,6 +112,7 @@ private data class ArtifactCardFields(
     val sizeBytes: Long,
     val modifiedAtMillis: Long,
     val fitPreview: Boolean,
+    val deleted: Boolean,
     val nowMillis: Long,
     val libraryItemId: String?,
 )
@@ -120,14 +126,19 @@ private fun artifactCardUiModel(fields: ArtifactCardFields): ArtifactCardUiModel
         documentJson = fields.documentJson,
         badgeLabel = badgeLabel,
         metaLine =
-            libraryMetaLine(
-                badgeLabel = badgeLabel,
-                sizeBytes = fields.sizeBytes,
-                modifiedAtMillis = fields.modifiedAtMillis,
-                nowMillis = fields.nowMillis,
-            ),
-        libraryItemId = fields.libraryItemId,
-        previewUri = fields.previewUri,
+            if (fields.deleted) {
+                "Deleted"
+            } else {
+                libraryMetaLine(
+                    badgeLabel = badgeLabel,
+                    sizeBytes = fields.sizeBytes,
+                    modifiedAtMillis = fields.modifiedAtMillis,
+                    nowMillis = fields.nowMillis,
+                )
+            },
+        // Deleted cards carry no link or preview asset (ENC-1095 defense in depth).
+        libraryItemId = if (fields.deleted) null else fields.libraryItemId,
+        previewUri = if (fields.deleted) null else fields.previewUri,
         mimeType = fields.mimeType,
         excerpt = fields.excerpt,
         previewIcon = libraryPreviewTileIconFor(fields.mimeType),
@@ -137,6 +148,7 @@ private fun artifactCardUiModel(fields: ArtifactCardFields): ArtifactCardUiModel
             } else {
                 ContentScale.Crop
             },
+        isDeleted = fields.deleted,
     )
 }
 
