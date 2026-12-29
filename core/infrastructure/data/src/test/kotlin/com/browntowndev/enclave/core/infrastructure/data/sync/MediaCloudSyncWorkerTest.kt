@@ -132,7 +132,7 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
             // Assert
             assertEquals(ListenableWorker.Result.success(), result)
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals("media.cloud.sync", outcome.operationName)
+            assertEquals("media.cloud.sync", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
             assertTrue(loggingPort.exceptionalCalls.isEmpty())
             // We did NOT try to read the file or encrypt it (the recovered URL is used as-is)
@@ -181,9 +181,9 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
             // Assert: terminal failure, no retry churn.
             assertEquals(ListenableWorker.Result.failure(), result)
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals("media.cloud.sync", outcome.operationName)
-            assertEquals(FailureClassification.EXCEPTIONAL, outcome.failureClass)
-            assertEquals(OperationErrorType.AUTH_NOT_ENTITLED, outcome.errorType)
+            assertEquals("media.cloud.sync", outcome.operationName.value)
+            assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
+            assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
             assertEquals(true, outcome.isTerminal)
             assertEquals(1, loggingPort.exceptionalCalls.size)
         }
@@ -223,8 +223,8 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
             // Assert: transient errors keep the retry behavior.
             assertEquals(ListenableWorker.Result.retry(), result)
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals("media.cloud.sync", outcome.operationName)
-            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals("media.cloud.sync", outcome.operationName.value)
+            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(false, outcome.isTerminal)
             assertTrue(loggingPort.exceptionalCalls.isEmpty())
         }
@@ -285,10 +285,9 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
 
             assertEquals(ListenableWorker.Result.retry(), result)
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals("media.cloud.sync", outcome.operationName)
-            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals("media.cloud.sync", outcome.operationName.value)
+            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.AUTH_UNAUTHENTICATED, outcome.errorType)
-            assertEquals("vault_locked", outcome.errorMessage)
             assertTrue(loggingPort.exceptionalCalls.isEmpty())
             verify(exactly = 0) { storage.reference }
         }

@@ -108,7 +108,6 @@ internal class ByokVaultProvidersCoordinator(
      */
     suspend fun deleteVaultCredential(
         vaultCredentialId: String,
-        provider: ApiProvider?,
         onShowSnackbar: (String) -> Unit,
     ): Boolean {
         // One snapshot at the start (ENC-1168) for the still-referenced check.
@@ -131,7 +130,7 @@ internal class ByokVaultProvidersCoordinator(
             // cannot resolve further (stillReferenced already proved
             // the marker absent from it). The segment is omitted when
             // no provider resolved.
-            outcomeEmitter.emitDeleteFailure(e, provider)
+            outcomeEmitter.emitDeleteFailure(e)
             false
         }
     }
@@ -241,7 +240,7 @@ internal class ByokVaultProvidersCoordinator(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    handleSaveFailure(VaultFailureReason.SAVE_FAILED, e, args)
+                    handleSaveFailure(e, args)
                 }
             } finally {
                 args.apiState.clearSavingCredentials()
@@ -276,52 +275,25 @@ internal class ByokVaultProvidersCoordinator(
         } catch (e: CancellationException) {
             throw e
         } catch (e: VaultEnrollPersistenceException) {
-            handleSaveFailure(
-                VaultFailureReason.SAVE_FAILED,
-                e.persistenceCause,
-                args,
-                step = migrationStep(args, VaultMigrationStep.REPOINT),
-            )
+            handleSaveFailure(e.persistenceCause, args)
             null
         } catch (e: VaultLegacyKeyClearException) {
-            handleSaveFailure(
-                VaultFailureReason.SAVE_FAILED,
-                e.clearCause,
-                args,
-                step = migrationStep(args, VaultMigrationStep.LEGACY_DELETE),
-            )
+            handleSaveFailure(e.clearCause, args)
             null
         } catch (e: Exception) {
-            // ENC-1172: the legacy blocked routing is gone. The enroll
-            // guard now only refuses blank keys over device-key rows,
-            // which never reach enroll, so every failure here is a
-            // generic enroll failure.
-            handleSaveFailure(
-                VaultFailureReason.ENROLL_FAILED,
-                e,
-                args,
-                step = migrationStep(args, VaultMigrationStep.ENROLL),
-            )
+            handleSaveFailure(e, args)
             null
         }
 
     /** The one save-failure handling body (ENC-1168): log, sheet error, outcome. */
     private suspend fun handleSaveFailure(
-        reasonCode: VaultFailureReason,
         error: Throwable,
         args: SaveVaultedCredentialsNowArgs,
-        step: VaultMigrationStep? = null,
     ) {
         loggingPort.error(TAG, "Failed to store BYOK credential in vault", error)
         args.apiState.update { it.copy(vaultSaveError = byokVaultErrorMessage(error, ByokVaultOperation.STORE)) }
-        outcomeEmitter.emitSaveFailure(reasonCode, error, args.provider, step)
+        outcomeEmitter.emitSaveFailure(error)
     }
-
-    /** ENC-1172: the failure step segment applies to legacy-row migrations only. */
-    private fun migrationStep(
-        args: SaveVaultedCredentialsNowArgs,
-        step: VaultMigrationStep,
-    ): VaultMigrationStep? = if (args.rowShape == VaultRowShape.LEGACY_DEVICE_CREDENTIAL) step else null
 
     private suspend fun saveVaultedCredentialsNow(
         saveVaultedCredentialsNowArgs: SaveVaultedCredentialsNowArgs,
@@ -349,7 +321,7 @@ internal class ByokVaultProvidersCoordinator(
             )
         }
         if (oldVaultRemovalError != null) {
-            outcomeEmitter.emitDeleteFailure(oldVaultRemovalError, saveVaultedCredentialsNowArgs.provider)
+            outcomeEmitter.emitDeleteFailure(oldVaultRemovalError)
             saveVaultedCredentialsNowArgs.onShowSnackbar("Stored in your vault, but the old vault key couldn't be removed.")
         } else {
             // ENC-1165: confirmation before onSuccess navigates (shared

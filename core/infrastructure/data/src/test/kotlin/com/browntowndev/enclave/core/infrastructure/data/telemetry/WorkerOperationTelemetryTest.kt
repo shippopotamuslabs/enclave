@@ -95,7 +95,7 @@ class WorkerOperationTelemetryTest {
 
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
             assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
-            assertEquals(null, outcome.failureClass)
+            assertEquals(null, outcome.effectiveFailureClass)
             assertEquals(250L, outcome.latencyMs)
             assertTrue(loggingPort.exceptionalCalls.isEmpty())
         }
@@ -110,9 +110,8 @@ class WorkerOperationTelemetryTest {
 
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
-            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.AUTH_NOT_ENTITLED, outcome.errorType)
-            assertEquals("subscription_required", outcome.errorMessage)
             assertEquals(false, outcome.isTerminal)
             assertTrue(loggingPort.exceptionalCalls.isEmpty())
         }
@@ -127,21 +126,20 @@ class WorkerOperationTelemetryTest {
             )
 
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
-            assertEquals("network_timeout after 1 attempts", outcome.errorMessage)
+            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
+            assertEquals(OperationErrorType.NETWORK_TIMEOUT, outcome.errorType)
             assertTrue(loggingPort.exceptionalCalls.isEmpty())
         }
 
     @Test
-    fun `retry without a recorded failure uses retryFallbackMessage and emits EXPECTED failure`() =
+    fun `retry without a recorded failure uses UNKNOWN fail-closed and never records exceptional`() =
         runTest {
             emit(WorkerResultKind.RETRY)
 
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
-            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
-            assertEquals(OperationErrorType.UNKNOWN, outcome.errorType)
-            assertEquals("test_retry", outcome.errorMessage)
+            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
+            assertEquals(OperationErrorType.TRANSIENT_RETRY, outcome.errorType)
             assertEquals(false, outcome.isTerminal)
             assertTrue(loggingPort.exceptionalCalls.isEmpty())
         }
@@ -156,7 +154,8 @@ class WorkerOperationTelemetryTest {
             )
 
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals(FailureClassification.EXCEPTIONAL, outcome.failureClass)
+            assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
+            assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
             assertEquals(true, outcome.isTerminal)
             assertEquals(1, loggingPort.exceptionalCalls.size)
             assertEquals(cause, loggingPort.exceptionalCalls.single().third)
@@ -184,9 +183,8 @@ class WorkerOperationTelemetryTest {
 
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
-            assertEquals(FailureClassification.EXCEPTIONAL, outcome.failureClass)
+            assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.UNKNOWN, outcome.errorType)
-            assertEquals("test_failed", outcome.errorMessage)
             assertEquals(true, outcome.isTerminal)
             assertEquals(1, loggingPort.exceptionalCalls.size)
             val recorded = loggingPort.exceptionalCalls.single().third
@@ -226,7 +224,7 @@ class WorkerOperationTelemetryTest {
             )
 
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals(FailureClassification.EXCEPTIONAL, outcome.failureClass)
+            assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
         }
 
     @Test

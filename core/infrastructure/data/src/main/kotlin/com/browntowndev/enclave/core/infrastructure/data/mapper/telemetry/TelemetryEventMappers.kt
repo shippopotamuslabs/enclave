@@ -28,7 +28,7 @@ fun InferenceOutcome.toEntity(): TelemetryEventEntity =
 
 fun OperationOutcome.toEntity(): TelemetryEventEntity =
     TelemetryEventEntity(
-        id = eventId,
+        id = eventId.value,
         eventType = EVENT_OPERATION_OUTCOME,
         timestampMs = timestampMs,
         severity = severity.name,

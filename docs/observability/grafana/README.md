@@ -52,9 +52,10 @@ Emitted (ratified, verified in code):
   successes omit the failure attrs — no sentinels).
 - Log record (body and `enclave.event.type` = `OPERATION_OUTCOME`) with
   `operation.name`, `operation.outcome`, `enclave.failure.class`,
-  `error.type`, scrubbed `error.message` (log-only), `latency.ms`,
+  `error.type`, `latency.ms`,
   `retry.attempt`, `is.terminal`, `correlation.id` (when stamped), plus
   `session.id`, `enclave.install.id_hash`, `app.version`.
+  (`error.message` was removed from emitted attributes in ENC-1283.)
 
 Assumed Grafana Cloud (Mimir) names used in every query — **assumption, not
 established by the ENC-310 audit**:
@@ -273,7 +274,7 @@ open.*
    paste a real support Ref code into `correlation_id`: exactly the
    `OPERATION_OUTCOME` record(s) for that code return, with
    `operation.name`, `operation.outcome`, `enclave.failure.class`,
-   `error.type`, scrubbed `error.message`, `session.id`,
+   `error.type`, `session.id`,
    `enclave.install.id_hash`, `app.version` visible. If nothing returns,
    check the stream selector in Explore → Logs (adjust
    `{service_name=~".+"}` to the actual stream labels once observed) and,

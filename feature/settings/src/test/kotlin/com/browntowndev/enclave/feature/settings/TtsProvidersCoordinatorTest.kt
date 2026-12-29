@@ -255,10 +255,9 @@ class TtsProvidersCoordinatorTest {
             appScope.advanceUntilIdle()
 
             val outcome = telemetryPort.emittedOperationOutcomes.single()
-            assertEquals("settings.providers.tts.models.fetch", outcome.operationName)
-            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals("settings.providers.tts.models.fetch", outcome.operationName.value)
+            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.HTTP_5XX, outcome.errorType)
-            assertEquals("model_discovery_failed;provider=google", outcome.errorMessage)
             assertFalse(ttsState.value.isDiscoveringApiModels)
         }
 

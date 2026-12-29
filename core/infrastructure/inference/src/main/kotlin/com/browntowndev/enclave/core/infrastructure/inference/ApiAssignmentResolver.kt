@@ -10,10 +10,11 @@ import com.browntowndev.enclave.domain.model.config.byokVaultCredentialId
 import com.browntowndev.enclave.domain.model.config.isByokVaultProxyEligible
 import com.browntowndev.enclave.domain.model.config.isByokVaulted
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationName
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryEventId
 import kotlinx.coroutines.CancellationException
 import java.util.UUID
 
@@ -159,13 +160,11 @@ internal class ApiAssignmentResolver(
         try {
             emitOperationOutcomeUseCase(
                 OperationOutcome(
-                    eventId = UUID.randomUUID().toString(),
+                    eventId = TelemetryEventId(UUID.randomUUID().toString()),
                     timestampMs = System.currentTimeMillis(),
-                    operationName = OPERATION_NAME,
+                    operationName = OperationName(OPERATION_NAME),
                     outcome = OperationOutcomeKind.FAILURE,
-                    failureClass = FailureClassification.EXCEPTIONAL,
-                    errorType = mismatch.errorType,
-                    errorMessage = mismatch.logMessage,
+                    errorType = OperationErrorType.UNEXPECTED_FAILURE,
                     isTerminal = true,
                 ),
             )

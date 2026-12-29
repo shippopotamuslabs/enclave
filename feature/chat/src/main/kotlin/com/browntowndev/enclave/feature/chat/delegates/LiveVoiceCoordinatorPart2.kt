@@ -129,9 +129,7 @@ internal suspend fun LiveVoiceCoordinator.emitLiveVoiceFailureOutcome(
         tag = LiveVoiceCoordinator.TAG,
         warningPrefix = "Failed to emit live voice operation outcome",
         operationName = operationName,
-        failureClass = FailureClassification.EXPECTED,
         errorType = chatFailureErrorType(error),
-        errorMessage = devMessage,
     )
 }
 

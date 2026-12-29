@@ -607,13 +607,11 @@ class LlamaInferenceServiceImplTest {
             assertEquals(listOf(0, 2, 0), calls.map { it.prevMessageCount })
             assertConsumedOnce(steer)
             val outcome = steer.outcomes.single()
-            assertEquals(LLAMA_STEER_PREFILL_OPERATION, outcome.operationName)
+            assertEquals(LLAMA_STEER_PREFILL_OPERATION, outcome.operationName.value)
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
-            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.VALIDATION_FAILED, outcome.errorType)
             assertEquals(false, outcome.isTerminal)
-            assertEquals("stopped generation reused no kv prefix", outcome.errorMessage)
-            assertFalse(outcome.errorMessage.orEmpty().contains(STEER_VERBATIM))
         }
 
     @Test

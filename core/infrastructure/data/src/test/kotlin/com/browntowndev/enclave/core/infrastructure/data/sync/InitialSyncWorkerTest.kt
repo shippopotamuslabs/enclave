@@ -193,7 +193,7 @@ class InitialSyncWorkerTest {
 
             assertEquals(ListenableWorker.Result.success(), result)
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals("cloud.sync.initial", outcome.operationName)
+            assertEquals("cloud.sync.initial", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
             assertTrue(loggingPort.exceptionalCalls.isEmpty())
         }
@@ -217,11 +217,10 @@ class InitialSyncWorkerTest {
 
             assertEquals(ListenableWorker.Result.success(), result)
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals("cloud.sync.initial", outcome.operationName)
+            assertEquals("cloud.sync.initial", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
-            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.AUTH_NOT_ENTITLED, outcome.errorType)
-            assertEquals("subscription_required", outcome.errorMessage)
             assertEquals(false, outcome.isTerminal)
             assertTrue(loggingPort.exceptionalCalls.isEmpty())
         }
@@ -241,9 +240,9 @@ class InitialSyncWorkerTest {
 
             assertTrue(result is ListenableWorker.Result.Failure)
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals("cloud.sync.initial", outcome.operationName)
+            assertEquals("cloud.sync.initial", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
-            assertEquals(FailureClassification.EXCEPTIONAL, outcome.failureClass)
+            assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
             assertEquals(true, outcome.isTerminal)
             assertEquals(1, loggingPort.exceptionalCalls.size)
             assertEquals("InitialSyncWorker", loggingPort.exceptionalCalls.single().tag)

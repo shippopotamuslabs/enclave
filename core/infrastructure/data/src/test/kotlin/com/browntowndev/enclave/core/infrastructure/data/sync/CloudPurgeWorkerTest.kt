@@ -70,9 +70,9 @@ class CloudPurgeWorkerTest {
 
             assertEquals(ListenableWorker.Result.success(), result)
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals("cloud.purge", outcome.operationName)
+            assertEquals("cloud.purge", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
-            assertEquals(null, outcome.failureClass)
+            assertEquals(null, outcome.effectiveFailureClass)
             assertEquals(null, outcome.errorType)
             assertTrue(loggingPort.exceptionalCalls.isEmpty())
             assertEquals(1, cloudSyncPort.count("deleteAllChats"))
@@ -87,10 +87,10 @@ class CloudPurgeWorkerTest {
 
             assertEquals(ListenableWorker.Result.retry(), result)
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals("cloud.purge", outcome.operationName)
+            assertEquals("cloud.purge", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
-            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
-            assertEquals(OperationErrorType.UNKNOWN, outcome.errorType)
+            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
+            assertEquals(OperationErrorType.TRANSIENT_RETRY, outcome.errorType)
             assertEquals(false, outcome.isTerminal)
             assertTrue(loggingPort.exceptionalCalls.isEmpty())
         }
@@ -102,10 +102,9 @@ class CloudPurgeWorkerTest {
 
             assertEquals(ListenableWorker.Result.failure(), result)
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals("cloud.purge", outcome.operationName)
-            assertEquals(FailureClassification.EXCEPTIONAL, outcome.failureClass)
-            assertEquals(OperationErrorType.VALIDATION_FAILED, outcome.errorType)
-            assertEquals("unknown_purge_type", outcome.errorMessage)
+            assertEquals("cloud.purge", outcome.operationName.value)
+            assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
+            assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
             assertEquals(true, outcome.isTerminal)
             assertEquals(1, loggingPort.exceptionalCalls.size)
             assertEquals("CloudPurgeWorker", loggingPort.exceptionalCalls.single().tag)
@@ -118,10 +117,9 @@ class CloudPurgeWorkerTest {
 
             assertEquals(ListenableWorker.Result.failure(), result)
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals("cloud.purge", outcome.operationName)
-            assertEquals(FailureClassification.EXCEPTIONAL, outcome.failureClass)
-            assertEquals(OperationErrorType.VALIDATION_FAILED, outcome.errorType)
-            assertEquals("missing_cutoff", outcome.errorMessage)
+            assertEquals("cloud.purge", outcome.operationName.value)
+            assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
+            assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
             assertEquals(1, loggingPort.exceptionalCalls.size)
         }
 
@@ -134,10 +132,9 @@ class CloudPurgeWorkerTest {
 
             assertEquals(ListenableWorker.Result.failure(), result)
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
-            assertEquals("cloud.purge", outcome.operationName)
-            assertEquals(FailureClassification.EXCEPTIONAL, outcome.failureClass)
-            assertEquals(OperationErrorType.AUTH_UNAUTHENTICATED, outcome.errorType)
-            assertEquals("origin_uid_mismatch", outcome.errorMessage)
+            assertEquals("cloud.purge", outcome.operationName.value)
+            assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
+            assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
             assertEquals(1, loggingPort.exceptionalCalls.size)
             assertEquals(0, cloudSyncPort.count("deleteAllChats"))
         }

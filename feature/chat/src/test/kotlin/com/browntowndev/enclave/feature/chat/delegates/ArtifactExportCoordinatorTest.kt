@@ -90,9 +90,9 @@ class ArtifactExportCoordinatorTest {
             val outcomes = telemetryEventPort.emittedOperationOutcomes
             assertEquals(1, outcomes.size)
             val outcome = outcomes.single()
-            assertEquals("chat.export.artifacts", outcome.operationName)
+            assertEquals("chat.export.artifacts", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
-            assertEquals(null, outcome.failureClass)
+            assertEquals(null, outcome.effectiveFailureClass)
             assertEquals(null, outcome.errorType)
             assertTrue(coordinator.artifactExportSheet.value is ArtifactExportSheetState.Hidden)
             assertEquals(1, exportUseCase.calls.size)
@@ -114,11 +114,10 @@ class ArtifactExportCoordinatorTest {
             val outcomes = telemetryEventPort.emittedOperationOutcomes
             assertEquals(1, outcomes.size)
             val outcome = outcomes.single()
-            assertEquals("chat.export.artifacts", outcome.operationName)
+            assertEquals("chat.export.artifacts", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
-            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.UNKNOWN, outcome.errorType)
-            assertEquals("export_failed", outcome.errorMessage)
             val sheet = coordinator.artifactExportSheet.value as ArtifactExportSheetState.Visible
             assertEquals(ArtifactExportWizardStep.CHOOSE_FORMAT, sheet.step)
             assertTrue(sheet.errorMessage != null)
@@ -159,11 +158,10 @@ class ArtifactExportCoordinatorTest {
             val outcomes = telemetryEventPort.emittedOperationOutcomes
             assertEquals(1, outcomes.size)
             val outcome = outcomes.single()
-            assertEquals("chat.export.artifacts", outcome.operationName)
+            assertEquals("chat.export.artifacts", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
-            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.RESOURCE_NOT_FOUND, outcome.errorType)
-            assertEquals("document_not_ready", outcome.errorMessage)
             assertTrue(exportUseCase.calls.isEmpty())
             val sheet = coordinator.artifactExportSheet.value as ArtifactExportSheetState.Visible
             assertEquals("Chat is not ready. Try again in a moment.", sheet.errorMessage)
@@ -185,11 +183,10 @@ class ArtifactExportCoordinatorTest {
             val outcomes = telemetryEventPort.emittedOperationOutcomes
             assertEquals(1, outcomes.size)
             val outcome = outcomes.single()
-            assertEquals("chat.export.artifacts", outcome.operationName)
+            assertEquals("chat.export.artifacts", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
-            assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.VALIDATION_FAILED, outcome.errorType)
-            assertEquals("document_still_generating", outcome.errorMessage)
             assertTrue(exportUseCase.calls.isEmpty())
             val sheet = coordinator.artifactExportSheet.value as ArtifactExportSheetState.Visible
             assertEquals("Document is still generating. Try again in a moment.", sheet.errorMessage)

@@ -100,13 +100,11 @@ internal interface ByokVaultTestSupport {
         outcome: OperationOutcome,
         operationName: String,
         errorType: OperationErrorType,
-        errorMessage: String,
     ) {
-        assertEquals(operationName, outcome.operationName)
+        assertEquals(operationName, outcome.operationName.value)
         assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
-        assertEquals(FailureClassification.EXPECTED, outcome.failureClass)
+        assertEquals(errorType.failureClass, outcome.effectiveFailureClass)
         assertEquals(errorType, outcome.errorType)
-        assertEquals(errorMessage, outcome.errorMessage)
     }
 
     fun vaultDeleteRequest(

@@ -12,18 +12,35 @@ adopted controls as binding local rules. Enforce with
 | System | Contents | Destination |
 |---|---|---|
 | Turn telemetry (`message_inference_telemetry`) | Per-message provider/model/token/cost accounting for in-app usage views | Local Room, synced to Firestore. Not OTLP. |
-| Operational telemetry (`telemetry_events` outbox) | Outcome/metric events via `TelemetryEventPort`, outer layers only | OTLP logs/metrics → Grafana Cloud via `otelProxy` |
+| Operational telemetry (`telemetry_events` outbox) | Outcome/metric events via `TelemetryEventPort` (future unified `Telemetry` facade), outer layers only | OTLP logs/metrics → Grafana Cloud via `otelProxy` |
 
-Operational event kinds: `InferenceOutcome` and `ToolOutcome` (logs),
-`OperationOutcome` (dual-signal log + counter; see below), `ProviderMetric`
-(metrics histogram). There is no OTLP exception-record kind: the former
+Operational event kinds implement the closed `sealed interface TelemetryEvent`
+(ENC-1283): `InferenceOutcome` and `ToolOutcome` (logs), `OperationOutcome`
+(dual-signal log + counter; see below), and `ProviderMetric` (metrics
+histogram). Every identifier/wire-string property on a `TelemetryEvent` (and
+Phase-2 `SpanAttribute`) subtype uses a zero-cost `@JvmInline value class`
+wrapper — zero raw `String`, `CharSequence`, `Throwable`, or `Any` properties
+are permitted (enforced by `TelemetryConsolidationKonsistTest`). Free-form
+`errorMessage` and caller-supplied `failureClass` fields were deleted in
+ENC-1283; every `OperationErrorType` owns its `FailureClassification` by
+construction, and `UNKNOWN` / missing reasons fail closed to `EXCEPTIONAL`
+(`TRANSIENT_RETRY` is `EXPECTED` for transient worker retries;
+`UNEXPECTED_FAILURE` is `EXCEPTIONAL` for explicit terminal failures).
+`InferenceOutcome`, `ToolOutcome`, and `OperationOutcome` all derive both
+`effectiveFailureClass` and `severity` (`INFO` success / `WARNING` expected /
+`ERROR` exceptional) so contradictory states are unrepresentable.
+Legacy outbox rows carrying `"errorMessage"` or `"failureClass"` keys ignore
+those keys on decode and are re-encoded on emit so `enclave.event.payload` never
+leaks removed fields.
+There is no OTLP exception-record kind: the former
 `ExceptionRecord` type and its outbox/OTLP plumbing were deleted in
 ENC-281, and exceptional records live in Crashlytics via the router
 (see below). Rows persisted under the legacy kind before that deletion
 are consumed and dropped at upload (skipped with a local warning; the
 upload worker still deletes them) so they never wedge a batch.
 Every record carries event id/type attributes; traces are not
-emitted (tracing disabled in the SDK). Severity is never reclassified in
+emitted yet (Phase-2 `TraceSpan` contracts exist; tracing stays disabled in the
+SDK until a later slice). Severity is never reclassified in
 export: expected failures are outcome values, not crashes or alerts.
 
 ## Consent, entitlement, redaction
@@ -137,12 +154,11 @@ Dashboard + alert specs (ENC-844): `docs/observability/grafana/` (import runbook
 operations outside inference/tool calls (downloads, sync, session starts):
 a bounded dot-separated `operation.name` (never user input, URLs or paths),
 an outcome (`success`/`failure`, both emitted so rates have denominators),
-and on failure a `FailureClassification` plus a bounded `OperationErrorType`
-code (`error.type`). Log severity is derived, never caller-chosen: success
-`INFO`, expected failure `WARN`, exceptional failure `ERROR` — expected
-failures never page. The log record also carries scrubbed `error.message`
-(log-only; on success it may carry bounded success detail such as a
-migration marker, while the failure class/type stay failure-only),
+and on failure a bounded `OperationErrorType` code (`error.type`) that owns its
+`FailureClassification` by construction (ENC-1283). Log severity is derived,
+never caller-chosen: success `INFO`, expected failure `WARN`, exceptional
+failure `ERROR` — expected failures never page. Free-form `error.message` was
+removed in ENC-1283. The log record carries
 optional `latency.ms` / `retry.attempt` / `is.terminal`, and the
 correlation attributes below. Persistence reuses the existing outbox entity
 (new `OPERATION_OUTCOME` kind inside the existing payload column; no schema
@@ -152,9 +168,8 @@ Each outcome also increments the `enclave.operation.outcomes` counter
 (`OtelTelemetryEmitter.OPERATION_OUTCOMES_INSTRUMENT`) with a strict metric
 attribute allowlist: `operation.name`, `operation.outcome`, and on failure
 only `enclave.failure.class` and `error.type`. Successes omit the failure
-attributes rather than inventing sentinel values, and bounded success
-detail in `error.message` is log-only, never a counter dimension.
-`error.message`, session,
+attributes rather than inventing sentinel values.
+Session,
 correlation and install values, URLs and paths never appear on metric
 attributes (cardinality guard in `OtelTelemetryEmitterTest`).
 
