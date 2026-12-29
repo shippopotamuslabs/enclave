@@ -91,4 +91,21 @@ class CacOutboxManifestParserTest {
         assertNull(CacOutboxManifestParser.parse(manifest("""{"drops":["__proto__"]}""")))
         assertNull(CacOutboxManifestParser.parse(manifest("""{"defaults":{"__proto__":1}}""")))
     }
+    @Test
+    fun `living document contract example parses with the real parser`() {
+        val contract =
+            com.browntowndev.enclave.domain.model.cac.LivingDocumentContract.CONTRACT_TEXT
+        val exampleStart = contract.indexOf("{\"version\":1,\"items\":[{")
+        assert(exampleStart >= 0) { "contract manifest example missing" }
+        val exampleEnd = contract.indexOf("}]}\n", exampleStart)
+        assert(exampleEnd > exampleStart) { "contract manifest example unterminated" }
+        val example = contract.substring(exampleStart, exampleEnd + 3)
+
+        val parsed = CacOutboxManifestParser.parse(example)
+
+        assertNotNull(parsed)
+        assertEquals("<new file>", parsed?.items?.single()?.filename)
+        assertEquals("<existing LibraryItem id>", parsed?.items?.single()?.replacesItemId)
+    }
+
 }

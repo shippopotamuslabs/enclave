@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.application.port.cac
 
+import com.browntowndev.enclave.domain.model.cac.LivingDocumentEditContext
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacPendingStopOutcome
 import com.browntowndev.enclave.domain.model.cac.CacReattachOutcome
@@ -32,7 +33,7 @@ interface CacSessionLifecyclePort {
         chatId: String,
         environment: String?,
         project: String?,
-        livingDocumentContext: String? = null,
+        livingDocumentContext: LivingDocumentEditContext? = null,
     ): CacChatBinding
 
     suspend fun reattach(chatId: String): CacReattachOutcome
@@ -86,7 +87,7 @@ object NoopCacSessionLifecyclePort : CacSessionLifecyclePort {
         chatId: String,
         environment: String?,
         project: String?,
-        livingDocumentContext: String?,
+        livingDocumentContext: LivingDocumentEditContext?,
     ): CacChatBinding = throw CacRemoteException.NotConfigured
 
     override suspend fun reattach(chatId: String): CacReattachOutcome = CacReattachOutcome.NoBinding

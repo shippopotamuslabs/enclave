@@ -52,7 +52,7 @@ class CacSessionStopWorkerTest {
             chatId: String,
             environment: String?,
             project: String?,
-            livingDocumentContext: String?,
+            livingDocumentContext: com.browntowndev.enclave.domain.model.cac.LivingDocumentEditContext?,
         ): CacChatBinding = throw CacRemoteException.NotConfigured
 
         override suspend fun reattach(chatId: String): CacReattachOutcome = CacReattachOutcome.NoBinding

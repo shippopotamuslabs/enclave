@@ -208,4 +208,11 @@ class ToolFamilyHintRendererTest {
 
     private fun fullMediaCatalog(): List<ToolCatalogEntry> =
         ToolFamily.MEDIA.anchorToolNames.map { catalogEntry(it) }
+    @Test
+    fun `coding hint points at the living contract file`() {
+        assertTrue(
+            SearchToolPromptComposer.CODING_TOOLS_HINT_TEXT.contains("read .enclave/living-contract.md"),
+        )
+    }
+
 }

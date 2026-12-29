@@ -112,7 +112,15 @@ detekt allowlist entry names this exception. Third sanctioned exception
 transcript sheet renders, beside `ToolResultSummarizer` whose shapes it
 reads, and encoding it in infrastructure would split one pure parse across
 layers; owner: Sean) — the matching detekt allowlist entry names this
-exception.
+exception. Fourth sanctioned exception
+(rule: wire-format ownership above; scope: `LivingDocumentContract` in
+`:core:domain` only; reason: the living-document contract text is the one
+host-owned guidance surface, and the infrastructure pointer surfaces plus
+the application lifecycle write all reference its typed path and text so
+they cannot drift — rendering it in infrastructure would split the path,
+text, and edit-context shape across layers; owner: Sean) — the matching
+shape is cross-checked against `CacOutboxManifestParser` by a data-layer
+test.
 
 Forbidden imports follow the graph: domain imports nothing outward;
 application imports no infrastructure/presentation/feature/app or framework
