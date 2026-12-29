@@ -23,9 +23,11 @@ internal fun systemContentMessage(content: String): JsonObject =
 
 internal fun buildToolsArray(availableTools: List<ToolDefinition>): JsonArray =
     buildJsonArray {
-        availableTools.forEach { tool ->
-            add(buildToolObject(tool))
-        }
+        availableTools
+            .sortedBy { it.name }
+            .forEach { tool ->
+                add(buildToolObject(tool))
+            }
     }
 
 internal fun buildToolObject(tool: ToolDefinition): JsonObject =

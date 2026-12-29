@@ -40,6 +40,7 @@ import com.browntowndev.enclave.core.infrastructure.inference.conversation.resol
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
+import com.browntowndev.enclave.domain.model.inference.LiteRtNativeToolNames
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.google.ai.edge.litertlm.Backend
@@ -211,9 +212,19 @@ class ConversationManagerImpl
         }
 
         private fun invalidateLiteRtConversationForToolChange() {
-            // Keep the active conversation alive while tool_discovery_tool is executing; rebuild on the
-            // next getConversation when the signature no longer matches activeToolNames.
-            cache.currentSignature = null
+            // ENC-1318: LiteRT exposes all eligible LiteRtNativeToolNames.CALLABLE tools
+            // upfront from turn 1, so ordinary turns never add a new native @Tool provider.
+            // Only invalidate if a newly activated tool is actually a LiteRT-callable native
+            // tool absent from the current conversation signature.
+            val currentKey = cache.currentSignature?.activeToolNamesKey ?: return
+            val signedNames = currentKey.split(',').filter { it.isNotBlank() }.toSet()
+            val hasNewCallableNativeTool =
+                cache.activeToolNames.any { name ->
+                    LiteRtNativeToolNames.isCallable(name) && name !in signedNames
+                }
+            if (hasNewCallableNativeTool) {
+                cache.currentSignature = null
+            }
         }
 
         override suspend fun setHistory(messages: List<ChatMessage>) {

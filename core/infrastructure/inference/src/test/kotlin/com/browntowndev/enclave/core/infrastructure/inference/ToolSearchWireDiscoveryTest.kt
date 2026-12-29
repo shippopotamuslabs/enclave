@@ -159,7 +159,7 @@ class ToolSearchWireDiscoveryTest {
         }
 
     @Test
-    fun `TSD-27 activated tool persists on wire for subsequent model calls in session`() =
+    fun `TSD-27 mid-turn discovery keeps wire tools prefix stable within the prompt`() =
         runTest {
             val inner = RecordingWireToolsService()
             val nextTurnCompleted = CompletableDeferred<Unit>()
@@ -223,22 +223,9 @@ class ToolSearchWireDiscoveryTest {
             val firstWire = inner.toolsPerInvocation.first().map { it.name }
             val lastWire = inner.toolsPerInvocation.last().map { it.name }
             assertAll(
-                { assertFalse(firstWire.contains("append_blocks")) },
-                { assertTrue(lastWire.contains("append_blocks")) },
+                { assertEquals(firstWire, lastWire, "wire tools[] prefix must stay identical within the prompt") },
                 { assertTrue(lastWire.contains("web_search")) },
-                {
-                    assertFalse(
-                        lastWire.any { name ->
-                            name !in
-                                setOf(
-                                    "tool_discovery_tool",
-                                    "web_search",
-                                    "web_extract",
-                                    "append_blocks",
-                                )
-                        },
-                    )
-                },
+                { assertFalse(lastWire.contains("append_blocks")) },
             )
         }
 
