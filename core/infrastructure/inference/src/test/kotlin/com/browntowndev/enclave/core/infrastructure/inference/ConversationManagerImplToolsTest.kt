@@ -117,12 +117,21 @@ class ConversationManagerImplToolsTest {
 
             assertTrue(searchResult.contains("\"activated_tools\":[\"append_blocks\"]"))
             assertEquals(
-                listOf("tool_discovery_tool", "web_search", "web_extract", "append_blocks"),
+                listOf(
+                    "tool_discovery_tool",
+                    "web_search",
+                    "web_extract",
+                    "append_blocks",
+                    "start_artifact",
+                    "search_current_artifact",
+                ),
                 signatureCache.activeToolNames,
             )
             assertEquals(
                 listOf(
                     ToolDefinition.APPEND_BLOCKS.name,
+                    ToolDefinition.SEARCH_CURRENT_ARTIFACT.name,
+                    ToolDefinition.START_ARTIFACT.name,
                     "tool_discovery_tool",
                     "tavily_extract",
                     "tavily_web_search",
@@ -135,6 +144,8 @@ class ConversationManagerImplToolsTest {
                                 "tavily_web_search",
                                 "tavily_extract",
                                 ToolDefinition.APPEND_BLOCKS.name,
+                                ToolDefinition.START_ARTIFACT.name,
+                                ToolDefinition.SEARCH_CURRENT_ARTIFACT.name,
                             )
                     },
             )

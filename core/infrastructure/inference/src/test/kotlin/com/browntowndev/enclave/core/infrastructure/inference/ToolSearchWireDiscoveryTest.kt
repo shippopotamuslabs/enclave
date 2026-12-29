@@ -107,7 +107,12 @@ class ToolSearchWireDiscoveryTest {
             assertAll(
                 { assertEquals(0, executorCalls.get()) },
                 { assertEquals("ok", json["status"]?.jsonPrimitive?.content) },
-                { assertEquals(listOf("append_blocks"), result.activatedToolNames) },
+                {
+                    assertEquals(
+                        listOf("append_blocks", "start_artifact", "search_current_artifact"),
+                        result.activatedToolNames,
+                    )
+                },
             )
         }
 

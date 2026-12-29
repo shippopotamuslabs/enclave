@@ -39,7 +39,7 @@ class SearchToolsHostCoordinatorTest {
             assertEquals("ok", json["status"]?.jsonPrimitive?.content)
             assertTrue(result.activatedToolNames.contains("append_blocks"))
             assertEquals(
-                listOf("tool_discovery_tool", "append_blocks"),
+                listOf("tool_discovery_tool", "append_blocks", "start_artifact", "search_current_artifact"),
                 registry.orderedActiveNames(),
             )
         }
@@ -78,7 +78,7 @@ class SearchToolsHostCoordinatorTest {
             )
 
             assertEquals(
-                setOf("append_blocks"),
+                ToolDefinition.ARTIFACT_TOOL_NAME_SET,
                 monotonic.activatedNames(ChatId("chat-coordinator")),
             )
         }
@@ -236,19 +236,19 @@ class SearchToolsHostCoordinatorTest {
         }
 
     @Test
-    fun execute_non_coding_discovery_does_not_expand() =
+    fun execute_extension_discovery_does_not_expand() =
         runTest {
             val monotonic = FakeMonotonicToolActivationPort()
             val registry = ToolSessionActivationRegistry(monotonicToolActivation = monotonic)
             registry.seedTurn(listOf(ToolDefinition.SEARCH_TOOLS.name))
-            val coordinator = coordinatorActivating(listOf("append_blocks"))
+            val coordinator = coordinatorActivating(listOf("mcp_ext_tool"))
 
             executeDiscovery(coordinator, registry, ChatId("chat-plain"))
 
             assertEquals(
-                listOf(ToolDefinition.SEARCH_TOOLS.name, "append_blocks"),
+                listOf(ToolDefinition.SEARCH_TOOLS.name, "mcp_ext_tool"),
                 registry.orderedActiveNames(),
             )
-            assertEquals(setOf("append_blocks"), monotonic.activatedNames(ChatId("chat-plain")))
+            assertEquals(setOf("mcp_ext_tool"), monotonic.activatedNames(ChatId("chat-plain")))
         }
 }
