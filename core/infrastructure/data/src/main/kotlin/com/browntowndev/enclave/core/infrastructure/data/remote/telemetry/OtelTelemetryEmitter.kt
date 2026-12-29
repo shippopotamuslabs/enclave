@@ -89,10 +89,41 @@ class OtelTelemetryEmitter(
         }
     }
 
+    override suspend fun recordOutboxDropped(
+        count: Int,
+        reason: OutboxDropReason,
+    ): Result<Unit> {
+        if (count <= 0) {
+            return Result.success(Unit)
+        }
+        return try {
+            tokenCache.refresh()
+            val counter =
+                meterProvider()
+                    .counterBuilder(OUTBOX_DROPPED_INSTRUMENT)
+                    .setUnit("1")
+                    .setDescription("Enclave telemetry outbox records dropped")
+                    .build()
+            val attributes =
+                Attributes
+                    .builder()
+                    .put(AttributeKey.stringKey("drop.reason"), reason.code)
+                    .put(AttributeKey.stringKey("drop.source"), OutboxDropSource.CLIENT.code)
+                    .build()
+            counter.add(count.toLong(), attributes)
+            Result.success(Unit)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            delegate.failureResult(error)
+        }
+    }
+
     companion object {
         const val INSTRUMENTATION_SCOPE_NAME = "com.browntowndev.enclave.telemetry"
         const val PROVIDER_METRIC_INSTRUMENT = "enclave.provider.metric"
         const val OPERATION_OUTCOMES_INSTRUMENT = "enclave.operation.outcomes"
+        const val OUTBOX_DROPPED_INSTRUMENT = "enclave.telemetry.outbox.dropped"
 
         // Bounded dot-separated segments (e.g. `model.download`); anything
         // else (URLs, paths, user input) collapses to the fallback on the

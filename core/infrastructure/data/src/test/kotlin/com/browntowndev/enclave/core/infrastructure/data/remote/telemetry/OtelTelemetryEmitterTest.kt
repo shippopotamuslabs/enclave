@@ -48,6 +48,7 @@ class OtelTelemetryEmitterTest {
     )
 
     private data class CapturedCounter(
+        val instrumentName: String,
         val value: Long,
         val attributes: Attributes,
     )
@@ -144,30 +145,37 @@ class OtelTelemetryEmitterTest {
                     else -> builder
                 }
             }
-        val counter =
-            proxy(LongCounter::class.java) { method, args ->
-                if (method.name == "add") {
-                    capturedCounters.add(
-                        CapturedCounter(
-                            value = args?.get(0) as Long,
-                            attributes = args.getOrNull(1) as? Attributes ?: Attributes.empty(),
-                        ),
-                    )
-                }
-                null
-            }
-        lateinit var counterBuilder: LongCounterBuilder
-        counterBuilder =
-            proxy(LongCounterBuilder::class.java) { method, _ ->
-                when (method.name) {
-                    "build" -> counter
-                    else -> counterBuilder
-                }
-            }
-        return proxy(Meter::class.java) { method, _ ->
+        val counterBuilders = mutableMapOf<String, LongCounterBuilder>()
+        return proxy(Meter::class.java) { method, args ->
             when (method.name) {
                 "histogramBuilder" -> builder
-                "counterBuilder" -> counterBuilder
+                "counterBuilder" -> {
+                    val name = args?.get(0) as? String ?: ""
+                    counterBuilders.getOrPut(name) {
+                        val namedCounter =
+                            proxy(LongCounter::class.java) { cMethod, cArgs ->
+                                if (cMethod.name == "add") {
+                                    capturedCounters.add(
+                                        CapturedCounter(
+                                            instrumentName = name,
+                                            value = cArgs?.get(0) as Long,
+                                            attributes = cArgs.getOrNull(1) as? Attributes ?: Attributes.empty(),
+                                        ),
+                                    )
+                                }
+                                null
+                            }
+                        lateinit var namedBuilder: LongCounterBuilder
+                        namedBuilder =
+                            proxy(LongCounterBuilder::class.java) { bMethod, _ ->
+                                when (bMethod.name) {
+                                    "build" -> namedCounter
+                                    else -> namedBuilder
+                                }
+                            }
+                        namedBuilder
+                    }
+                }
                 else -> null
             }
         }
@@ -856,4 +864,32 @@ class OtelTelemetryEmitterTest {
             otlpProxyBaseUrl("enclave-497101"),
         )
     }
+
+    @Test
+    fun `recordOutboxDropped emits bounded-enum counter for stale horizon`() =
+        runTest {
+            val result = emitter().recordOutboxDropped(count = 4, reason = OutboxDropReason.STALE_PAST_LOKI_HORIZON)
+
+            assertTrue(result.isSuccess)
+            assertTrue(capturedLogs.isEmpty())
+            val counter = capturedCounters.single()
+            assertEquals(OtelTelemetryEmitter.OUTBOX_DROPPED_INSTRUMENT, counter.instrumentName)
+            assertEquals("enclave.telemetry.outbox.dropped", counter.instrumentName)
+            assertEquals(4L, counter.value)
+            assertEquals(
+                setOf("drop.reason", "drop.source"),
+                attributeKeys(counter.attributes),
+            )
+            assertEquals("stale_past_loki_horizon", stringAttr(counter.attributes, "drop.reason"))
+            assertEquals("client", stringAttr(counter.attributes, "drop.source"))
+        }
+
+    @Test
+    fun `recordOutboxDropped ignores non-positive counts`() =
+        runTest {
+            val result = emitter().recordOutboxDropped(count = 0, reason = OutboxDropReason.STALE_PAST_LOKI_HORIZON)
+
+            assertTrue(result.isSuccess)
+            assertTrue(capturedCounters.isEmpty())
+        }
 }

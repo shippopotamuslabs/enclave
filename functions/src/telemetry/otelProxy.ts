@@ -9,8 +9,23 @@ import {
     OTEL_PROXY_RATE_LIMIT,
 } from '../security/callableGuard';
 import { parseBearerToken, rawBodyFromRequest, runHttpProxyGate, verifyIdTokenRevocationChecked } from '../security/httpProxyGuard';
+import {
+    buildProxyDropCounterPayload,
+    filterStaleLogs,
+    OUTBOX_DROP_REASON_STALE_PAST_LOKI_HORIZON,
+    OUTBOX_DROP_SOURCE_PROXY,
+    OUTBOX_DROPPED_INSTRUMENT,
+    STALE_RECORD_MAX_AGE_MS,
+} from './staleOutboxFilter';
 
-export { parseBearerToken, rawBodyFromRequest };
+export {
+    OUTBOX_DROP_REASON_STALE_PAST_LOKI_HORIZON,
+    OUTBOX_DROP_SOURCE_PROXY,
+    OUTBOX_DROPPED_INSTRUMENT,
+    parseBearerToken,
+    rawBodyFromRequest,
+    STALE_RECORD_MAX_AGE_MS,
+};
 
 /**
  * ENC-482: authenticated OTLP/HTTP proxy.
@@ -275,9 +290,43 @@ export async function handleOtlpProxyRequest(
         return errorResponse(502, 'Telemetry upstream upload failed.');
     }
 
+    let forwardBody = request.body;
+    if (signal === 'logs') {
+        const filterResult = filterStaleLogs(request.body, contentType, deps.nowMs);
+        if (filterResult.droppedCount > 0) {
+            console.warn(
+                JSON.stringify({
+                    event: 'otel_proxy_stale_logs_dropped',
+                    droppedCount: filterResult.droppedCount,
+                    dropReason: OUTBOX_DROP_REASON_STALE_PAST_LOKI_HORIZON,
+                    forwardedCount: filterResult.keptCount,
+                }),
+            );
+            try {
+                const metricsUrl = resolveOtlpSignalEndpoint(deps.config.endpointBaseUrl, 'metrics');
+                const counterPayload = buildProxyDropCounterPayload(filterResult.droppedCount, deps.nowMs);
+                const counterResponse = await deps.forwarder.post(
+                    metricsUrl,
+                    authHeader,
+                    'application/json',
+                    counterPayload,
+                );
+                if (!counterResponse.ok) {
+                    logOtlpForwardFailure('metrics', 'drop_counter_error_status', counterResponse.status);
+                }
+            } catch {
+                logOtlpForwardFailure('metrics', 'drop_counter_request_failed');
+            }
+            if (filterResult.keptCount === 0) {
+                return { status: 200 };
+            }
+            forwardBody = filterResult.body;
+        }
+    }
+
     let upstream: OtlpRawForwardResponse;
     try {
-        upstream = await deps.forwarder.post(upstreamUrl, authHeader, contentType, request.body);
+        upstream = await deps.forwarder.post(upstreamUrl, authHeader, contentType, forwardBody);
     } catch {
         logOtlpForwardFailure(signal, 'upstream_request_failed');
         return errorResponse(502, 'Telemetry upstream upload failed.');

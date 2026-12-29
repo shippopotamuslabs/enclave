@@ -104,6 +104,7 @@ import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 import com.browntowndev.enclave.domain.model.telemetry.ToolOutcome
+import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.SystemClock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -141,6 +142,10 @@ import kotlin.reflect.full.memberFunctions
 class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var database: EnclaveDatabase
     private lateinit var telemetryEventDao: TelemetryEventDao
+    private val fixedTestClock =
+        object : Clock {
+            override fun currentTimeMillis(): Long = 1_000L
+        }
 
     @BeforeEach
     fun setup() {
@@ -551,7 +556,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                     context,
                     params,
                     UploadTelemetryUseCase(
-                        TelemetryUploadAdapter(dao, otlp, loggingPort),
+                        TelemetryUploadAdapter(dao, otlp, loggingPort, fixedTestClock),
                         FakeEntitlementPort(),
                         FakeAutomaticErrorTrackingGate(enabled = true),
                     ),
@@ -593,7 +598,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                     context,
                     params,
                     UploadTelemetryUseCase(
-                        TelemetryUploadAdapter(dao, otlp, loggingPort),
+                        TelemetryUploadAdapter(dao, otlp, loggingPort, fixedTestClock),
                         FakeEntitlementPort(),
                         FakeAutomaticErrorTrackingGate(enabled = true),
                     ),
@@ -626,7 +631,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                     context,
                     params,
                     UploadTelemetryUseCase(
-                        TelemetryUploadAdapter(dao, otlp, loggingPort),
+                        TelemetryUploadAdapter(dao, otlp, loggingPort, fixedTestClock),
                         FakeEntitlementPort(),
                         FakeAutomaticErrorTrackingGate(enabled = true),
                     ),
@@ -657,7 +662,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                     context,
                     params,
                     UploadTelemetryUseCase(
-                        TelemetryUploadAdapter(dao, otlp, loggingPort),
+                        TelemetryUploadAdapter(dao, otlp, loggingPort, fixedTestClock),
                         FakeEntitlementPort(),
                         FakeAutomaticErrorTrackingGate(enabled = true),
                     ),
@@ -1390,7 +1395,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                     context,
                     params,
                     UploadTelemetryUseCase(
-                        TelemetryUploadAdapter(dao, otlp, FakeLoggingPort()),
+                        TelemetryUploadAdapter(dao, otlp, FakeLoggingPort(), fixedTestClock),
                         FakeEntitlementPort(EntitlementState.NotEntitled),
                         FakeAutomaticErrorTrackingGate(enabled = true),
                     ),
@@ -1481,7 +1486,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                     context,
                     params,
                     UploadTelemetryUseCase(
-                        TelemetryUploadAdapter(dao, otlp, FakeLoggingPort()),
+                        TelemetryUploadAdapter(dao, otlp, FakeLoggingPort(), fixedTestClock),
                         FakeEntitlementPort(EntitlementState.Entitled()),
                         FakeAutomaticErrorTrackingGate(enabled = false),
                     ),

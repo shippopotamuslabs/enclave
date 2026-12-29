@@ -2989,6 +2989,7 @@ class FakeProfileAnalysisRunDao : ProfileAnalysisRunDao {
 class FakeTelemetryEventDao : TelemetryEventDao() {
     val insertedEvents = mutableListOf<TelemetryEventEntity>()
     val markUploadedCalls = mutableListOf<List<String>>()
+    val deleteByIdsCalls = mutableListOf<List<String>>()
     val evictOldestCalls = mutableListOf<Int>()
     var deleteUploadedCallCount = 0
     var countResult: Int? = null
@@ -3016,6 +3017,10 @@ class FakeTelemetryEventDao : TelemetryEventDao() {
 
     override suspend fun deleteUploaded() {
         deleteUploadedCallCount++
+    }
+
+    override suspend fun deleteByIds(ids: List<String>) {
+        deleteByIdsCalls += ids
     }
 }
 

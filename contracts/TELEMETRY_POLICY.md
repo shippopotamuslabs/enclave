@@ -43,6 +43,19 @@ export: expected failures are outcome values, not crashes or alerts.
   card numbers, and home/user paths.
 - **Retention:** outbox capped at 50,000 rows, oldest-first eviction; uploaded
   rows deleted by the worker; account deletion removes server rate-limit state.
+- **Stale outbox policy (ENC-1291):** records strictly older than
+  `nowMs - STALE_RECORD_MAX_AGE_MS` (7 days / 168h, matching Grafana Cloud
+  Loki's default `reject_old_samples_max_age`) are dropped at both the client
+  (`TelemetryUploadAdapter`) and the proxy (`otelProxy`, `/v1/logs` for JSON
+  and protobuf) rather than re-stamped with receive time, preserving accurate
+  incident timelines. Drops emit the monotonic counter
+  `enclave.telemetry.outbox.dropped` with strictly bounded enum attributes
+  `drop.reason="stale_past_loki_horizon"` and `drop.source="client"|"proxy"`.
+  Client stale rows are deleted from Room immediately so offline backlogs
+  cannot stall uploads or bloat storage. On the proxy, missing timestamps and
+  malformed protobuf payloads fail open unchanged; all-fresh payloads forward
+  byte-for-byte unchanged. Neither `otelProxy` nor `OtelTelemetryEmitter`
+  promotes reason codes or operation names into Loki stream labels.
 
 ## Exceptional-failure routing (ENC-672, decided; router in ENC-281)
 

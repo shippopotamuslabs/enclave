@@ -415,6 +415,8 @@ class FakeTelemetryEventDao : TelemetryEventDao() {
     override suspend fun getCount(): Int = insertedEvents.size
 
     override suspend fun deleteUploaded() = Unit
+
+    override suspend fun deleteByIds(ids: List<String>) = Unit
 }
 
 // ---------------------------------------------------------------------------
