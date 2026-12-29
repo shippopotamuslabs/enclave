@@ -28,6 +28,7 @@ import com.browntowndev.enclave.application.usecase.telemetry.UploadTelemetryUse
 import com.browntowndev.enclave.core.infrastructure.data.DataMessageDaoModule
 import com.browntowndev.enclave.core.infrastructure.data.DataModule
 import com.browntowndev.enclave.core.infrastructure.data.FakeTelemetryEventDao
+import com.browntowndev.enclave.core.infrastructure.data.TelemetryBindingModule
 import com.browntowndev.enclave.core.infrastructure.data.artifact.ArtifactToolExecutor
 import com.browntowndev.enclave.core.infrastructure.data.artifact.SearchArtifactToolExecutor
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
@@ -112,6 +113,7 @@ import com.browntowndev.enclave.domain.model.telemetry.TelemetryToolName
 import com.browntowndev.enclave.domain.model.telemetry.ToolOutcome
 import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.SystemClock
+import dagger.Binds
 import java.io.IOException
 import java.math.BigDecimal
 import java.nio.file.Files
@@ -120,7 +122,9 @@ import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
 import javax.inject.Provider
 import kotlin.io.path.readText
+import kotlin.reflect.KVisibility
 import kotlin.reflect.full.declaredFunctions
+import kotlin.reflect.full.findAnnotation
 import kotlin.reflect.full.memberFunctions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -431,8 +435,8 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
         val methods =
             TelemetryImpl::class
                 .declaredFunctions
+                .filter { it.visibility == KVisibility.PUBLIC }
                 .map { it.name }
-                .filter { it == "emit" || it == "trace" }
                 .toSet()
         assertEquals(setOf("emit", "trace"), methods)
     }
@@ -736,12 +740,14 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
     @Test
     fun `TEL-036 TelemetryBindingModule binds Telemetry to TelemetryImpl`() {
         val bindsMethod =
-            com.browntowndev.enclave.core.infrastructure.data.TelemetryBindingModule::class.memberFunctions.firstOrNull { function ->
-                function.returnType.classifier == Telemetry::class
+            TelemetryBindingModule::class.memberFunctions.firstOrNull { function ->
+                function.findAnnotation<Binds>() != null &&
+                    function.returnType.classifier == Telemetry::class &&
+                    function.parameters.any { it.type.classifier == TelemetryImpl::class }
             }
         assertTrue(
             bindsMethod != null,
-            "TelemetryBindingModule must bind Telemetry to TelemetryImpl",
+            "TelemetryBindingModule must @Binds TelemetryImpl to Telemetry",
         )
     }
 

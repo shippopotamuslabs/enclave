@@ -91,11 +91,9 @@ Root `./gradlew verifyModuleGraph` (run in CI's detekt job) fails on legacy
   No Compose UI (`logging` is cross-cutting infrastructure, not a layer).
 - `:core:presentation:ui`, `:feature:*` — Compose + presentation logic;
   ViewModels map domain → presentation models.
-- `:app` — shell, DI composition, navigation wiring, entrypoints. During the
-  ENC-1286 Slice 2–4 transition, `CrashBoundaryImpl` lives here as the
-  app-shell Crashlytics boundary mechanism (replacing `TelemetryRouter`,
-  scheduled for removal in ENC-1289) so `:core:infrastructure:data` never
-  references `CrashBoundary`.
+- `:app` — shell, DI composition, navigation wiring, entrypoints.
+  `CrashBoundaryImpl` lives here as the app-shell Crashlytics boundary
+  mechanism so `:core:infrastructure:data` never references `CrashBoundary`.
 
 Wire formats are owned by adapters: `:core:domain` and `:core:application`
 return plain typed values (sealed outcomes, models); JSON/DTO encoding

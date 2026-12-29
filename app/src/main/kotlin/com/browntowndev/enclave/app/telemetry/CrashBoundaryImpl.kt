@@ -51,48 +51,48 @@ class CrashBoundaryImpl
                 if (!errorTrackingGate.isAutomaticErrorTrackingEnabled()) {
                     return
                 }
-                try {
+                runCrashlytics(
+                    onFailure = { error ->
+                        localLoggingPort.warning(
+                            TAG,
+                            "Crashlytics not available. Error: $breadcrumb " +
+                                "(${TelemetryPiiScrubber.scrub(error.message).orEmpty()})",
+                            sanitizedThrowable,
+                        )
+                    },
+                ) {
                     val crashlytics = FirebaseCrashlytics.getInstance()
                     mirrorCorrelationKeys(crashlytics, failure.correlationId)
                     crashlytics.log(breadcrumb)
                     crashlytics.recordException(sanitizedThrowable)
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (error: Exception) {
-                    localLoggingPort.warning(
-                        TAG,
-                        "Crashlytics not available. Error: $breadcrumb " +
-                            "(${TelemetryPiiScrubber.scrub(error.message).orEmpty()})",
-                        sanitizedThrowable,
-                    )
                 }
             }
         }
 
         override fun setCrashCollectionEnabled(enabled: Boolean) {
             synchronized(crashlyticsLock) {
-                try {
-                    FirebaseCrashlytics.getInstance().setCrashlyticsCollectionEnabled(enabled)
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (error: Exception) {
-                    localLoggingPort.warning(
-                        TAG,
-                        "Failed to set Crashlytics collection enabled=$enabled: " +
-                            TelemetryPiiScrubber.scrub(error.message).orEmpty(),
-                    )
-                }
-                if (!enabled) {
-                    try {
-                        FirebaseCrashlytics.getInstance().deleteUnsentReports()
-                    } catch (error: CancellationException) {
-                        throw error
-                    } catch (error: Exception) {
+                runCrashlytics(
+                    onFailure = { error ->
                         localLoggingPort.warning(
                             TAG,
-                            "Failed to delete unsent Crashlytics reports: " +
+                            "Failed to set Crashlytics collection enabled=$enabled: " +
                                 TelemetryPiiScrubber.scrub(error.message).orEmpty(),
                         )
+                    },
+                ) {
+                    FirebaseCrashlytics.getInstance().setCrashlyticsCollectionEnabled(enabled)
+                }
+                if (!enabled) {
+                    runCrashlytics(
+                        onFailure = { error ->
+                            localLoggingPort.warning(
+                                TAG,
+                                "Failed to delete unsent Crashlytics reports: " +
+                                    TelemetryPiiScrubber.scrub(error.message).orEmpty(),
+                            )
+                        },
+                    ) {
+                        FirebaseCrashlytics.getInstance().deleteUnsentReports()
                     }
                 }
             }
@@ -105,23 +105,30 @@ class CrashBoundaryImpl
             // ENC-840: mirror OTel correlation attributes as Crashlytics custom
             // keys so both stores pivot into each other. A mirroring failure
             // degrades to missing keys only and never blocks crash recording.
-            try {
+            runCrashlytics(
+                onFailure = { error ->
+                    localLoggingPort.warning(
+                        TAG,
+                        "Failed to mirror correlation context: ${TelemetryPiiScrubber.scrub(error.message).orEmpty()}",
+                    )
+                },
+            ) {
                 val correlation = correlationProvider.correlationContext()
                 crashlytics.setCustomKey(TelemetryCorrelationAttributes.SESSION_ID, correlation.sessionId)
                 crashlytics.setCustomKey(TelemetryCorrelationAttributes.INSTALL_ID_HASH, correlation.installIdHash)
                 crashlytics.setCustomKey(TelemetryCorrelationAttributes.APP_VERSION, correlation.appVersion)
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                localLoggingPort.warning(
-                    TAG,
-                    "Failed to mirror correlation context: ${TelemetryPiiScrubber.scrub(error.message).orEmpty()}",
-                )
             }
             // Crashlytics custom keys persist globally until overwritten; update
             // or clear with "" independently of correlationProvider so a provider
             // failure never leaves a stale Ref attached to a later failure.
-            try {
+            runCrashlytics(
+                onFailure = { error ->
+                    localLoggingPort.warning(
+                        TAG,
+                        "Failed to mirror correlation id: ${TelemetryPiiScrubber.scrub(error.message).orEmpty()}",
+                    )
+                },
+            ) {
                 val refValue =
                     correlationId
                         ?.value
@@ -129,13 +136,21 @@ class CrashBoundaryImpl
                         ?.let { TelemetryPiiScrubber.scrub(it).orEmpty() }
                         .orEmpty()
                 crashlytics.setCustomKey(TelemetryCorrelationAttributes.CORRELATION_ID, refValue)
+            }
+        }
+
+        private inline fun runCrashlytics(
+            onFailure: (Throwable) -> Unit,
+            block: () -> Unit,
+        ) {
+            try {
+                block()
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                localLoggingPort.warning(
-                    TAG,
-                    "Failed to mirror correlation id: ${TelemetryPiiScrubber.scrub(error.message).orEmpty()}",
-                )
+                onFailure(error)
+            } catch (error: LinkageError) {
+                onFailure(error)
             }
         }
 
