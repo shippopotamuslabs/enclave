@@ -6,6 +6,7 @@ import com.browntowndev.enclave.application.usecase.chat.TurnContextDependencies
 import com.browntowndev.enclave.domain.util.SystemClock
 
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
+import com.browntowndev.enclave.core.testing.FakeCacEffectiveEndpointPort
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
@@ -460,6 +461,7 @@ class ChatInferenceRequestPreparerIntentGatingTest {
                         FakeEntitlementPort(
                             com.browntowndev.enclave.domain.model.entitlement.EntitlementState.Entitled(),
                         ),
+                    fastConfig = fastTextConfig().copy(isLocal = false),
                 )
                     .invoke(
                         prompt = "start a remote coding session in a sandbox",
@@ -509,6 +511,7 @@ class ChatInferenceRequestPreparerIntentGatingTest {
                         FakeEntitlementPort(
                             com.browntowndev.enclave.domain.model.entitlement.EntitlementState.Entitled(),
                         ),
+                    fastConfig = fastTextConfig().copy(isLocal = false),
                 )
                     .invoke(
                         prompt = "what is the weather today",
@@ -578,6 +581,10 @@ class ChatInferenceRequestPreparerIntentGatingTest {
             monotonicToolActivation = FakeMonotonicToolActivationPort(),
             settingsRepository = FakeSettingsPort(initial = settings),
             entitlementPort = entitlementPort,
+            cacEffectiveEndpointPort =
+                FakeCacEffectiveEndpointPort(
+                    endpointUrl = "https://daemon.example.com/mcp",
+                ),
             embeddingEnginePort = FakeEmbeddingEngine(),
             promptComposer = SearchToolPromptComposer(),
             searchIntentClassifier = classifier,

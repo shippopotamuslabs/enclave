@@ -198,3 +198,4 @@ class CacCodingToolDefinitionTest {
         assertEquals(once, ToolDefinition.expandCodingFamily(once))
     }
 }
+

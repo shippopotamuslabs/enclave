@@ -49,12 +49,13 @@ object ToolFamilyHintRenderer {
             "If ${ToolDefinition.START_CODING_SESSION.name} is not callable, " +
             "call ${ToolDefinition.SEARCH_TOOLS.name} with the query " +
             "${ToolDiscoveryInstruction.CODING_DISCOVERY_QUERY}, then start it. " +
-            "If the user names or asks about an environment or project, " +
+            "If the user names an environment or project, " +
             "call ${ToolDefinition.LIST_CODING_ENVIRONMENTS.name} first, " +
-            "confirm the environment is published, and pass explicit values, not defaults; " +
-            "project slugs pass directly. " +
+            "confirm it is published and pass explicit values; " +
+            "slugs pass directly. " +
+            "For documents, use curated environments; deliverables go under outbox/. " +
             "Starting takes several minutes: keep polling ${ToolDefinition.CODING_SESSION_STATUS.name} " +
-            "until usable, failed, or stopped; on failure report its error, never claim limited tools."
+            "until usable, failed, or stopped; report failures plainly."
 
     /** Built from [ToolFamily.MEMORY] activation terms so prose and battery queries cannot drift. */
     val MEMORY_HINT_TEXT: String =

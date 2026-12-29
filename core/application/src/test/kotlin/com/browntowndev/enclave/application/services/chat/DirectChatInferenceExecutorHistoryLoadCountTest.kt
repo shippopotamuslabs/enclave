@@ -12,6 +12,7 @@ import com.browntowndev.enclave.application.usecase.chat.DummyToolExecutor
 import com.browntowndev.enclave.application.usecase.chat.TurnContextContributors
 import com.browntowndev.enclave.application.usecase.chat.TurnContextDependencies
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
+import com.browntowndev.enclave.core.testing.FakeCacEffectiveEndpointPort
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
@@ -201,6 +202,7 @@ class DirectChatInferenceExecutorHistoryLoadCountTest {
                 monotonicToolActivation = FakeMonotonicToolActivationPort(),
                 settingsRepository = FakeSettingsPort(),
                 entitlementPort = FakeEntitlementPort(),
+                cacEffectiveEndpointPort = FakeCacEffectiveEndpointPort(),
                 embeddingEnginePort = FakeEmbeddingEngine(),
                 promptComposer = FakePromptComposer().apply { resultOverride = "" },
                 turnContextContributors =
