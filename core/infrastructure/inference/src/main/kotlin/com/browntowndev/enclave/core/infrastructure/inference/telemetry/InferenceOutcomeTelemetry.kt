@@ -19,7 +19,7 @@ import java.util.UUID
 
 // ENC-943 (LongParameterList, 12 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
-internal suspend fun Telemetry?.emitInferenceExecutionOutcome(
+internal suspend fun Telemetry.emitInferenceExecutionOutcome(
     startedAtMs: Long,
     provider: String,
     modelId: String,
@@ -36,7 +36,6 @@ internal suspend fun Telemetry?.emitInferenceExecutionOutcome(
     // logging port instead of being swallowed (canon section 10/E4).
     loggingPort: LoggingPort? = null,
 ) {
-    val port = this ?: return
     val completedAtMs = System.currentTimeMillis()
     val latencyMs = (completedAtMs - startedAtMs).coerceAtLeast(0)
     val cacheHitRate =
@@ -52,7 +51,7 @@ internal suspend fun Telemetry?.emitInferenceExecutionOutcome(
             if (total > 0) cached.toDouble() / total.toDouble() else 0.0
         }
     suspendRunCatching {
-        port.emit(
+        emit(
             InferenceOutcome(
                 eventId = TelemetryEventId(UUID.randomUUID().toString()),
                 timestampMs = completedAtMs,
@@ -66,7 +65,7 @@ internal suspend fun Telemetry?.emitInferenceExecutionOutcome(
             ),
         )
         emitProviderExecutionMetrics(
-            telemetry = port,
+            telemetry = this,
             provider = provider,
             values =
                 ProviderMetricValues(

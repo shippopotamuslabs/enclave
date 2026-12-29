@@ -263,12 +263,10 @@ class TelemetryGateKonsistTest {
         private const val GATE_MODULE_PREFIX = "core/telemetry-gate/src/main/"
 
         /**
-         * Exact-set ratchet of the holders outside
-         * `:core:telemetry-gate` (classes, interfaces, objects, and
-         * top-level properties) that declare a `TelemetryEventPort`
-         * constructor-parameter/property dependency in `src/main`
-         * (0 remaining after ENC-1289b migrated the inference holders to
-         * `Telemetry`; this test is retired in ENC-1289c).
+         * Exact-set ratchet of the holders outside `:core:telemetry-gate`
+         * (classes, interfaces, objects, and top-level properties) that
+         * declare a `TelemetryEventPort` constructor-parameter or property
+         * dependency in `src/main`.
          */
         private val EXPECTED_HOLDERS: Set<String> = emptySet()
     }

@@ -7,7 +7,6 @@ import com.browntowndev.enclave.core.testing.FakeCrashBoundary
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.TestClock
-import com.browntowndev.enclave.core.ui.error.OperationOutcomeEmitter
 import com.browntowndev.enclave.domain.model.telemetry.CorrelationId
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
@@ -48,7 +47,11 @@ class ViewModelErrorHandlerImplTest {
                 loggingPort,
                 crashBoundary,
                 testClock,
-                OperationOutcomeEmitter(telemetryPort, testClock, loggingPort),
+                OperationOutcomeEmitter(
+                    telemetry = telemetryPort,
+                    clock = testClock,
+                    loggingPort = loggingPort,
+                ),
                 applicationScope,
             )
     }
@@ -86,7 +89,7 @@ class ViewModelErrorHandlerImplTest {
                 loggingPort.warningWithThrowableCalls,
             )
             assertTrue(crashBoundary.recordedFailures.isEmpty())
-            telemetryPort.emittedEvents.let { assertTrue(it.all { e -> e is OperationOutcome }) }
+            telemetryPort.assertNoEventsExceptOperationOutcomes()
         }
 
     @Test
@@ -157,7 +160,7 @@ class ViewModelErrorHandlerImplTest {
             assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
             assertTrue(isCorrelationId(outcome.correlationId?.value), "correlation id: ${outcome.correlationId}")
-            telemetryPort.emittedEvents.let { assertTrue(it.all { e -> e is OperationOutcome }) }
+            telemetryPort.assertNoEventsExceptOperationOutcomes()
         }
 
     @Test
@@ -213,7 +216,11 @@ class ViewModelErrorHandlerImplTest {
                     recordingLog,
                     recordingBoundary,
                     testClock,
-                    OperationOutcomeEmitter(telemetryPort, testClock, recordingLog),
+                    OperationOutcomeEmitter(
+                        telemetry = telemetryPort,
+                        clock = testClock,
+                        loggingPort = recordingLog,
+                    ),
                     applicationScope,
                 )
             val cause = IllegalStateException("unknown invariant")

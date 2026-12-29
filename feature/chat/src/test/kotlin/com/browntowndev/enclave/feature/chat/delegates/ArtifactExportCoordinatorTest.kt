@@ -49,9 +49,9 @@ class ArtifactExportCoordinatorTest {
             loggingPort = loggingPort,
             operationOutcomeEmitter =
                 OperationOutcomeEmitter(
-                    telemetry,
-                    SystemClock(),
-                    loggingPort,
+                    telemetry = telemetry,
+                    clock = SystemClock(),
+                    loggingPort = loggingPort,
                 ),
             clock = SystemClock(),
         )

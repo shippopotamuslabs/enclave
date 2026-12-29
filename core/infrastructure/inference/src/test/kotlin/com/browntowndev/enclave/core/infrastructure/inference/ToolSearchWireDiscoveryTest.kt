@@ -404,7 +404,7 @@ class ToolSearchWireDiscoveryTest {
             committedInferencePrompts = NoopCommittedInferencePromptPort,
             outboundToolConfirmationPort = DenyOutboundToolConfirmationPort,
             cacCodingGateWiring = CacCodingGateWiring(),
-            telemetry = com.browntowndev.enclave.core.testing.FakeTelemetry(),
+            telemetry = FakeTelemetry(),
         )
 
     private fun discoveryCatalog(): List<ToolCatalogEntry> =
