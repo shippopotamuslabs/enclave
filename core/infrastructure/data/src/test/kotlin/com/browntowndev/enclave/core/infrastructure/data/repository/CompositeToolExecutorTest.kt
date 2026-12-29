@@ -276,7 +276,7 @@ class CompositeToolExecutorTest {
             manageMemoriesToolExecutor.script.nextResult =
                 ToolExecutionResult(
                     toolName = request.toolName,
-                    resultJson = """{"error":"cac_unauthorized","message":"sign in again"}""",
+                    resultJson = """{"error":"cac_unauthorized","message":"Remote coding rejected the app's session."}""",
                 )
 
             compositeToolExecutor.execute(request)

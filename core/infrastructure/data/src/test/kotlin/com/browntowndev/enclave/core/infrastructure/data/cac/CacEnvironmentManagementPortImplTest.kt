@@ -27,16 +27,17 @@ private const val TEST_SHA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 class CacEnvironmentManagementPortImplTest {
     private val server = StubCacServer()
     private val dataStore = InMemoryPreferencesDataStore()
+    private val resolver =
+        CacEndpointResolver(
+            idTokenProvider = FirebaseIdTokenProvider { "fb-id-token" },
+            gatewayUrlProvider = CacGatewayUrlProvider { TEST_DASHBOARD_BASE },
+            daemonOverrideProvider = CacDaemonOverrideProvider { null },
+        )
     private val port =
         CacEnvironmentManagementPortImpl(
             okHttpClient = server.okHttpClient,
-            endpointResolver =
-                CacEndpointResolver(
-                    idTokenProvider = FirebaseIdTokenProvider { "fb-id-token" },
-                    gatewayUrlProvider = CacGatewayUrlProvider { TEST_DASHBOARD_BASE },
-                    daemonOverrideProvider = CacDaemonOverrideProvider { null },
-                ),
-            mcpClient = CacMcpClient(server.okHttpClient),
+            endpointResolver = resolver,
+            mcpClient = CacMcpClient(server.okHttpClient, resolver),
             dataStore = dataStore,
         )
 

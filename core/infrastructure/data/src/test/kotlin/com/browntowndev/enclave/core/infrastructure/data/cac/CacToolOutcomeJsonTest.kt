@@ -141,7 +141,7 @@ class CacToolOutcomeJsonTest {
                 ?.jsonPrimitive
                 ?.contentOrNull
                 .orEmpty()
-                .contains("sign in again"),
+                .contains("rejected the app's session"),
         )
 
         val unreachable =

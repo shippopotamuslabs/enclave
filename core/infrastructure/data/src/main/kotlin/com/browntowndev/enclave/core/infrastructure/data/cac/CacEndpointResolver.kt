@@ -84,12 +84,26 @@ class CacEndpointResolver
                 (port == -1 || port in 1..MAX_PORT)
 
         /** Dashboard bearer (ENC-1024): fetch failure → TransportIo, signed-out → NotConfigured. */
-        internal suspend fun dashboardBearerToken(): String {
+        internal suspend fun dashboardBearerToken(forceRefresh: Boolean = false): String {
             val idToken =
-                suspendRunCatching { idTokenProvider.idToken() }
+                suspendRunCatching { if (forceRefresh) idTokenProvider.freshIdToken() else idTokenProvider.idToken() }
                     .getOrElse { failure -> throw CacRemoteException.TransportIo(failure) }
             if (idToken.isNullOrBlank()) throw CacRemoteException.NotConfigured
             return idToken
+        }
+
+        /**
+         * Gateway endpoint carrying a force-refreshed ID token, for the
+         * single 401 retry (ENC-1312). Null when no refresh can help: a
+         * debug daemon override is in play (its bearer is not an ID
+         * token), the fresh token is blank, or no gateway is configured.
+         */
+        internal suspend fun refreshedGatewayEndpoint(): CacEndpoint? {
+            if (daemonOverrideProvider.override() != null) return null
+            val freshToken = suspendRunCatching { idTokenProvider.freshIdToken() }.getOrNull()
+            val gatewayUrl = gatewayUrlProvider.gatewayUrl()
+            if (freshToken.isNullOrBlank() || gatewayUrl == null) return null
+            return CacEndpoint(mcpUrl = gatewayUrl, bearerToken = freshToken)
         }
 
         /** Gateway-mode endpoint: the ID token is the credential; see [resolveEndpoint]. */

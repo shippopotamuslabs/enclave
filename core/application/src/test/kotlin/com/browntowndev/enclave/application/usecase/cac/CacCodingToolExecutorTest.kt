@@ -357,7 +357,7 @@ class CacCodingToolExecutorTest {
             sessionPort.executeFailure = CacRemoteException.Unauthorized
             val result = executor.execute(request(ToolDefinition.RUN_COMMAND.name, RunCommandParams(command = "ls")))
             assertEquals("cac_unauthorized", result.failureCode())
-            assertTrue(result.failure().message.contains("sign in again"), result.toString())
+            assertTrue(result.failure().message.contains("rejected the app's session"), result.toString())
         }
 
     @Test
@@ -813,7 +813,7 @@ class CacCodingToolExecutorTest {
                     request(ToolDefinition.LIST_CODING_ENVIRONMENTS.name, ListCodingEnvironmentsParams()),
                 )
             assertEquals("cac_unauthorized", result.failureCode())
-            assertTrue(result.failure().message.contains("sign in again"), result.toString())
+            assertTrue(result.failure().message.contains("rejected the app's session"), result.toString())
         }
 
     @Test

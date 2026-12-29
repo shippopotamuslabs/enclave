@@ -122,6 +122,7 @@ class CacGitHubPrPortImplTest {
     fun daemonErrors_areNeverASuccessfulPullRequest() =
         runTest {
             server.enqueue(StubResponse(401, """{"error":"unauthorized: dashboard auth required"}"""))
+            server.enqueue(StubResponse(401, """{"error":"unauthorized: dashboard auth required"}"""))
             assertEquals(
                 GitHubPrResult.Failure(CacConnectionDiagnostic.UNAUTHORIZED, OperationErrorType.AUTH_UNAUTHENTICATED),
                 port.fetchSessionLinkedPullRequests(GitHubPrFixtures.SESSION_ID),

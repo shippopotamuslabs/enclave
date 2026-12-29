@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.cac
 
+import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.FirebaseIdTokenProvider
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.buildJsonObject
@@ -21,7 +22,39 @@ class CacMcpClientTest {
     @BeforeEach
     fun setup() {
         server = StubCacServer()
-        client = CacMcpClient(server.okHttpClient)
+        client = CacMcpClient(server.okHttpClient, noRefreshResolver())
+    }
+
+    /** Resolver whose fresh-token read always comes back empty: the client never retries. */
+    private fun noRefreshResolver() =
+        CacEndpointResolver(
+            FirebaseIdTokenProvider { null },
+            CacGatewayUrlProvider { null },
+            CacDaemonOverrideProvider { null },
+        )
+
+    /** Client whose resolver counts force-refreshes and hands out [freshToken] for the retry. */
+    private fun refreshingClient(freshToken: String): Pair<CacMcpClient, () -> Int> {
+        var freshCalls = 0
+        val provider =
+            object : FirebaseIdTokenProvider {
+                override suspend fun idToken(): String? = "stale-token"
+
+                override suspend fun freshIdToken(): String? {
+                    freshCalls++
+                    return freshToken
+                }
+            }
+        val refreshing =
+            CacMcpClient(
+                server.okHttpClient,
+                CacEndpointResolver(
+                    provider,
+                    CacGatewayUrlProvider { CAC_TEST_ENDPOINT.mcpUrl },
+                    CacDaemonOverrideProvider { null },
+                ),
+            )
+        return refreshing to { freshCalls }
     }
 
     @Test
@@ -90,6 +123,58 @@ class CacMcpClientTest {
 
             assertFalse(error.message.orEmpty().contains(CAC_TEST_PASSWORD))
             assertFalse(error.toString().contains(CAC_TEST_PASSWORD))
+        }
+
+    @Test
+    fun `401 force-refreshes the token and retries exactly once to success`() =
+        runTest {
+            val (refreshing, freshCalls) = refreshingClient(freshToken = "fresh-token")
+            server.enqueue(StubResponse(code = 401, body = "{\"error\":\"unauthorized\"}"))
+            server.enqueueHandshake(nextRequestId = 2)
+            server.enqueueToolText(requestId = 3, text = "{\"ok\":true}")
+            val staleEndpoint = CacEndpoint(mcpUrl = CAC_TEST_ENDPOINT.mcpUrl, bearerToken = "stale-token")
+
+            val text = refreshing.callTool(staleEndpoint, "session.list", buildJsonObject {})
+
+            assertEquals("{\"ok\":true}", text)
+            assertEquals(1, freshCalls())
+            val initializeRequests = server.requests.filter { it.body.contains("\"initialize\"") }
+            assertEquals(2, initializeRequests.size)
+            assertEquals("Bearer stale-token", initializeRequests[0].authorization)
+            assertEquals("Bearer fresh-token", initializeRequests[1].authorization)
+            assertEquals(1, server.requests.count { it.body.contains("tools/call") })
+        }
+
+    @Test
+    fun `401 twice surfaces Unauthorized after exactly one retry`() =
+        runTest {
+            val (refreshing, freshCalls) = refreshingClient(freshToken = "fresh-token")
+            server.enqueue(StubResponse(code = 401, body = "{\"error\":\"unauthorized\"}"))
+            server.enqueue(StubResponse(code = 401, body = "{\"error\":\"unauthorized\"}"))
+            val staleEndpoint = CacEndpoint(mcpUrl = CAC_TEST_ENDPOINT.mcpUrl, bearerToken = "stale-token")
+
+            assertThrows<CacRemoteException.Unauthorized> {
+                refreshing.callTool(staleEndpoint, "session.list", buildJsonObject {})
+            }
+
+            assertEquals(1, freshCalls())
+            assertEquals(2, server.requests.size)
+            assertEquals("Bearer fresh-token", server.requests[1].authorization)
+        }
+
+    @Test
+    fun `non-401 failure never refreshes and never retries`() =
+        runTest {
+            val (refreshing, freshCalls) = refreshingClient(freshToken = "fresh-token")
+            server.enqueue(StubResponse(code = 500, body = "{\"error\":\"boom\"}"))
+            val staleEndpoint = CacEndpoint(mcpUrl = CAC_TEST_ENDPOINT.mcpUrl, bearerToken = "stale-token")
+
+            assertThrows<CacRemoteException.TransportIo> {
+                refreshing.callTool(staleEndpoint, "session.list", buildJsonObject {})
+            }
+
+            assertEquals(0, freshCalls())
+            assertEquals(1, server.requests.size)
         }
 
     @Test

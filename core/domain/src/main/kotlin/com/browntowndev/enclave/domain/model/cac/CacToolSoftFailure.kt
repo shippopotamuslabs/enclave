@@ -36,7 +36,7 @@ enum class CacToolErrorCode(
     ),
     CAC_NOT_CONFIGURED(
         "cac_not_configured",
-        "Remote coding is unavailable. Tell the user to sign in with an entitled account.",
+        "Remote coding is unavailable. Tell the user to sign in to Enclave with an entitled account.",
     ),
     INVALID_ARGUMENT(
         "invalid_argument",
@@ -44,7 +44,8 @@ enum class CacToolErrorCode(
     ),
     CAC_UNAUTHORIZED(
         "cac_unauthorized",
-        "Remote coding rejected the sign-in. Tell the user to sign in again.",
+        "Remote coding rejected the app's session. Tell the user the app could not verify its " +
+            "session with remote coding.",
     ),
     CAC_UNREACHABLE(
         "cac_unreachable",

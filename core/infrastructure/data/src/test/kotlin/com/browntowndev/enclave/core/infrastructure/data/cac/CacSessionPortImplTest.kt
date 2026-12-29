@@ -28,18 +28,16 @@ class CacSessionPortImplTest {
         idTokenFailure = null
         gatewayUrl = null
         daemonOverride = null
-        port =
-            CacSessionPortImpl(
-                CacMcpClient(server.okHttpClient),
-                CacEndpointResolver(
-                    FirebaseIdTokenProvider {
-                        idTokenFailure?.let { failure -> throw failure }
-                        idToken
-                    },
-                    CacGatewayUrlProvider { gatewayUrl },
-                    CacDaemonOverrideProvider { daemonOverride },
-                ),
+        val resolver =
+            CacEndpointResolver(
+                FirebaseIdTokenProvider {
+                    idTokenFailure?.let { failure -> throw failure }
+                    idToken
+                },
+                CacGatewayUrlProvider { gatewayUrl },
+                CacDaemonOverrideProvider { daemonOverride },
             )
+        port = CacSessionPortImpl(CacMcpClient(server.okHttpClient, resolver), resolver)
     }
 
     @Test

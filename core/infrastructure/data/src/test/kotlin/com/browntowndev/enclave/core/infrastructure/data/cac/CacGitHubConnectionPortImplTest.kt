@@ -168,6 +168,7 @@ class CacGitHubConnectionPortImplTest {
     fun unauthorizedAndServerError_areFailuresNotDisconnected() =
         runTest {
             server.enqueue(StubResponse(401, """{"error":"unauthorized"}"""))
+            server.enqueue(StubResponse(401, """{"error":"unauthorized"}"""))
             assertEquals(
                 GitHubConnectionResult.Failure(CacConnectionDiagnostic.UNAUTHORIZED, OperationErrorType.AUTH_UNAUTHENTICATED),
                 port.getConnectionState(),
@@ -187,6 +188,56 @@ class CacGitHubConnectionPortImplTest {
                 GitHubConnectionResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO, OperationErrorType.HTTP_4XX),
                 port.getConnectionState(),
             )
+        }
+
+    @Test
+    fun unauthorized401_forceRefreshesTokenAndRetriesOnceToSuccess() =
+        runTest {
+            var freshCalls = 0
+            val provider =
+                object : FirebaseIdTokenProvider {
+                    override suspend fun idToken(): String? = "stale-token"
+
+                    override suspend fun freshIdToken(): String? {
+                        freshCalls++
+                        return "fresh-token"
+                    }
+                }
+            val refreshingPort = portWith(provider)
+            server.enqueue(StubResponse(401, """{"error":"unauthorized"}"""))
+            enqueueSummary()
+            assertEquals(
+                GitHubConnectionResult.Success(GitHubConnectionState.Connected("octocat", listOf("a/repo"))),
+                refreshingPort.getConnectionState(),
+            )
+            assertEquals(1, freshCalls)
+            assertEquals(2, server.requests.size)
+            assertEquals("Bearer " + "stale-token", server.requests[0].authorization)
+            assertEquals("Bearer " + "fresh-token", server.requests[1].authorization)
+        }
+
+    @Test
+    fun unauthorized401Twice_retriesExactlyOnceThenFails() =
+        runTest {
+            var freshCalls = 0
+            val provider =
+                object : FirebaseIdTokenProvider {
+                    override suspend fun idToken(): String? = "stale-token"
+
+                    override suspend fun freshIdToken(): String? {
+                        freshCalls++
+                        return "fresh-token"
+                    }
+                }
+            val refreshingPort = portWith(provider)
+            server.enqueue(StubResponse(401, """{"error":"unauthorized"}"""))
+            server.enqueue(StubResponse(401, """{"error":"unauthorized"}"""))
+            assertEquals(
+                GitHubConnectionResult.Failure(CacConnectionDiagnostic.UNAUTHORIZED, OperationErrorType.AUTH_UNAUTHENTICATED),
+                refreshingPort.getConnectionState(),
+            )
+            assertEquals(1, freshCalls)
+            assertEquals(2, server.requests.size)
         }
 
     @Test
@@ -223,6 +274,7 @@ class CacGitHubConnectionPortImplTest {
             assertEquals(GitHubConnectionResult.Success(Unit), port.disconnect())
             server.enqueue(StubResponse(404, """{"error":"no github app installation is registered"}"""))
             assertEquals(GitHubConnectionResult.Success(Unit), port.disconnect())
+            server.enqueue(StubResponse(401, """{"error":"unauthorized"}"""))
             server.enqueue(StubResponse(401, """{"error":"unauthorized"}"""))
             assertEquals(
                 GitHubConnectionResult.Failure(CacConnectionDiagnostic.UNAUTHORIZED, OperationErrorType.AUTH_UNAUTHENTICATED),

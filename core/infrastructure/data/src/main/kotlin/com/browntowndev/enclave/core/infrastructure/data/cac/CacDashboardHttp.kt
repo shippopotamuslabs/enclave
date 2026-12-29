@@ -65,8 +65,20 @@ internal class CacDashboardHttp(
         path: String,
         expectedCode: Int,
     ): CacDashboardBytesCall {
+        val first = postExpectingAttempt(path, expectedCode, forceRefresh = false)
+        if (first is CacDashboardBytesCall.Http && first.code == HTTP_UNAUTHORIZED) {
+            return postExpectingAttempt(path, expectedCode, forceRefresh = true)
+        }
+        return first
+    }
+
+    private suspend fun postExpectingAttempt(
+        path: String,
+        expectedCode: Int,
+        forceRefresh: Boolean,
+    ): CacDashboardBytesCall {
         val request =
-            when (val built = buildRequest("POST", path)) {
+            when (val built = buildRequest("POST", path, forceRefresh = forceRefresh)) {
                 is BuiltRequest.Ready -> built.request
                 is BuiltRequest.Failed -> return CacDashboardBytesCall.Failed(built.diagnostic)
             }
@@ -97,10 +109,11 @@ internal class CacDashboardHttp(
         method: String,
         path: String,
         jsonBody: String = "",
+        forceRefresh: Boolean = false,
     ): BuiltRequest {
         val token =
             try {
-                endpointResolver.dashboardBearerToken()
+                endpointResolver.dashboardBearerToken(forceRefresh)
             } catch (error: CacRemoteException) {
                 return BuiltRequest.Failed(error.toConnectionDiagnostic())
             }
@@ -127,8 +140,23 @@ internal class CacDashboardHttp(
         path: String,
         jsonBody: String = "",
     ): CacDashboardBytesCall {
+        // ENC-1312: a 401 retries exactly once with a force-refreshed ID
+        // token, so a stale cached token self-heals without user action.
+        val first = executeBytesAttempt(method, path, jsonBody, forceRefresh = false)
+        if (first is CacDashboardBytesCall.Http && first.code == HTTP_UNAUTHORIZED) {
+            return executeBytesAttempt(method, path, jsonBody, forceRefresh = true)
+        }
+        return first
+    }
+
+    private suspend fun executeBytesAttempt(
+        method: String,
+        path: String,
+        jsonBody: String,
+        forceRefresh: Boolean,
+    ): CacDashboardBytesCall {
         val request =
-            when (val built = buildRequest(method, path, jsonBody)) {
+            when (val built = buildRequest(method, path, jsonBody, forceRefresh)) {
                 is BuiltRequest.Ready -> built.request
                 is BuiltRequest.Failed -> return CacDashboardBytesCall.Failed(built.diagnostic)
             }
