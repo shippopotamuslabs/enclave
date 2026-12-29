@@ -58,6 +58,63 @@ internal class CacDashboardHttp(
         jsonBody: String,
     ): CacDashboardCall = execute("POST", path, jsonBody)
 
+    suspend fun getBytes(path: String): CacDashboardBytesCall {
+        val request = buildRequest("GET", path) ?: return bytesNotConfigured()
+        return when (val result = executeCacHttpBytes(okHttpClient.newCall(request))) {
+            is CacHttpBytesCallResult.Success -> CacDashboardBytesCall.Body(result.bytes, result.contentType)
+            is CacHttpBytesCallResult.HttpError ->
+                CacDashboardBytesCall.Http(result.code, result.body, OperationErrorType.fromHttpStatus(result.code))
+            is CacHttpBytesCallResult.Failure -> CacDashboardBytesCall.Failed(result.diagnostic)
+        }
+    }
+
+    /** POST ack (ENC-1091): Body only when the daemon answers the expected code (201). */
+    suspend fun postExpecting(
+        path: String,
+        expectedCode: Int,
+    ): CacDashboardBytesCall {
+        val request = buildRequest("POST", path) ?: return bytesNotConfigured()
+        return when (val result = executeCacHttpBytes(okHttpClient.newCall(request))) {
+            is CacHttpBytesCallResult.Success ->
+                if (result.code == expectedCode) {
+                    CacDashboardBytesCall.Body(result.bytes, result.contentType)
+                } else {
+                    CacDashboardBytesCall.Http(result.code, "", OperationErrorType.fromHttpStatus(result.code))
+                }
+            is CacHttpBytesCallResult.HttpError ->
+                CacDashboardBytesCall.Http(result.code, result.body, OperationErrorType.fromHttpStatus(result.code))
+            is CacHttpBytesCallResult.Failure -> CacDashboardBytesCall.Failed(result.diagnostic)
+        }
+    }
+
+    private fun bytesNotConfigured(): CacDashboardBytesCall.Failed =
+        CacDashboardBytesCall.Failed(CacConnectionDiagnostic.NOT_CONFIGURED)
+
+    private suspend fun buildRequest(
+        method: String,
+        path: String,
+        jsonBody: String = "",
+    ): Request? {
+        val token =
+            try {
+                endpointResolver.dashboardBearerToken()
+            } catch (_: CacRemoteException) {
+                return null
+            }
+        val base = endpointResolver.dashboardBaseUrl() ?: return null
+        val builder =
+            Request
+                .Builder()
+                .url(base.trimEnd('/') + path)
+                .header("Authorization", "Bearer $token")
+                .header("Accept", "application/json")
+        return if (method == "POST") {
+            builder.post(jsonBody.toRequestBody("application/json".toMediaType())).build()
+        } else {
+            builder.get().build()
+        }
+    }
+
     private suspend fun execute(
         method: String,
         path: String,
@@ -91,6 +148,24 @@ internal class CacDashboardHttp(
             is CacHttpCallResult.Failure -> CacDashboardCall.Failed(result.diagnostic)
         }
     }
+}
+
+/** Outcome of one binary dashboard call after token acquisition. */
+internal sealed interface CacDashboardBytesCall {
+    data class Body(
+        val bytes: ByteArray,
+        val contentType: String?,
+    ) : CacDashboardBytesCall
+
+    data class Http(
+        val code: Int,
+        val body: String,
+        val errorType: OperationErrorType,
+    ) : CacDashboardBytesCall
+
+    data class Failed(
+        val diagnostic: CacConnectionDiagnostic,
+    ) : CacDashboardBytesCall
 }
 
 /** Unwraps a dashboard call to its body, mapping HTTP and transport failures to exceptions. */

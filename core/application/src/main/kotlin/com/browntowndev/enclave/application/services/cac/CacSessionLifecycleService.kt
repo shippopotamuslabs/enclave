@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.application.services.cac
 
+import com.browntowndev.enclave.application.port.cac.CacArtifactIngestSchedulerPort
 import com.browntowndev.enclave.application.port.cac.CacChatBindingStorePort
 import com.browntowndev.enclave.application.port.cac.CacEffectiveEndpointPort
 import com.browntowndev.enclave.application.port.cac.CacPendingStopSchedulerPort
@@ -52,6 +53,7 @@ class CacSessionLifecycleService
         private val bindingStore: CacChatBindingStorePort,
         private val effectiveEndpointPort: CacEffectiveEndpointPort,
         private val pendingStopScheduler: CacPendingStopSchedulerPort,
+        private val artifactIngestScheduler: CacArtifactIngestSchedulerPort,
         private val clock: Clock,
     ) : CacSessionLifecyclePort {
         private var pollIntervalMs: Long = DEFAULT_POLL_INTERVAL_MS
@@ -66,10 +68,18 @@ class CacSessionLifecycleService
             bindingStore: CacChatBindingStorePort,
             effectiveEndpointPort: CacEffectiveEndpointPort,
             pendingStopScheduler: CacPendingStopSchedulerPort,
+            artifactIngestScheduler: CacArtifactIngestSchedulerPort,
             pollIntervalMs: Long,
             pollTimeoutMs: Long,
             nowMillis: () -> Long,
-        ) : this(cacSessionPort, bindingStore, effectiveEndpointPort, pendingStopScheduler, SystemClock()) {
+        ) : this(
+            cacSessionPort,
+            bindingStore,
+            effectiveEndpointPort,
+            pendingStopScheduler,
+            artifactIngestScheduler,
+            SystemClock(),
+        ) {
             this.pollIntervalMs = pollIntervalMs
             this.pollTimeoutMs = pollTimeoutMs
             this.nowMillis = nowMillis
@@ -228,6 +238,9 @@ class CacSessionLifecycleService
             val binding = bindingStore.get(chatId) ?: return
             if (!recordTerminalOutcome(binding, terminalStatus, recordOutcome)) return
             stopAndRecord(binding.copy(status = terminalStatus, updatedAtEpochMs = nowMillis()))
+            // Artifact transfer is part of session completion (ENC-1091):
+            // the daemon stays non-terminal until the app pulls and acks.
+            artifactIngestScheduler.enqueue(binding.sessionId, chatId)
         }
 
         /**

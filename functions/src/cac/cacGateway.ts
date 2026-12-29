@@ -312,6 +312,9 @@ const MANAGEMENT_ROUTES: ReadonlyArray<ManagementRoute> = [
     mgmtRoute('GET', '/api/sessions/{seg}/pull-requests/{seg}'),
     mgmtRoute('POST', '/api/sessions/{seg}/pull-requests/{seg}/merge'),
     mgmtRoute('GET', '/api/sessions/{seg}/working-diff'),
+    mgmtRoute('GET', '/api/sessions/{seg}/artifacts'),
+    mgmtRoute('GET', '/api/sessions/{seg}/artifacts/{seg}'),
+    mgmtRoute('POST', '/api/sessions/{seg}/artifacts/{seg}/ack'),
 ];
 
 function isPathSegment(segment: string): boolean {
@@ -407,8 +410,14 @@ function managementQueryString(req: HttpProxyRequestLike): string {
     return params.toString();
 }
 
-function managementDaemonRequestHeaders(daemonBearer: string, assertion: string, isPost: boolean): Record<string, string> {
-    const headers: Record<string, string> = { ...baseDaemonHeaders(daemonBearer, assertion), Accept: 'application/json' };
+function managementDaemonRequestHeaders(
+    daemonBearer: string,
+    assertion: string,
+    isPost: boolean,
+    accept: string | null = 'application/json',
+): Record<string, string> {
+    const headers: Record<string, string> = { ...baseDaemonHeaders(daemonBearer, assertion) };
+    if (accept !== null) headers.Accept = accept;
     if (isPost) headers['Content-Type'] = 'application/json';
     return headers;
 }
@@ -434,11 +443,18 @@ function mintAssertionFor(deps: CacGatewayDeps, uid: string): string {
     return mintTenantAssertion({ tenantUid: uid, keyring, nowMs: deps.nowMs(), jti: deps.newJti() });
 }
 
-function daemonResponseHeaders(upstream: Response): Record<string, string> {
+function daemonResponseHeaders(
+    upstream: Response,
+    passthrough: ReadonlyArray<string> = [],
+): Record<string, string> {
     const headers: Record<string, string> = {
         'content-type': upstream.headers.get('content-type') ?? 'application/json',
         'cache-control': 'no-store',
     };
+    for (const name of passthrough) {
+        const value = upstream.headers.get(name);
+        if (value !== null) headers[name] = value;
+    }
     // The session id the daemon assigned at initialize must reach the
     // client, or sessionful daemons reject every subsequent call.
     const sessionId = upstream.headers.get('mcp-session-id');
@@ -513,6 +529,7 @@ interface ForwardRequest {
     httpMethod: string;
     headers: Record<string, string>;
     swallow202: boolean;
+    passthroughHeaders?: ReadonlyArray<string>;
     controller: AbortController;
     state: ForwardState;
     isDisconnected: () => boolean;
@@ -567,7 +584,7 @@ async function forwardToDaemon(forward: ForwardRequest): Promise<void> {
         // Headers go out as soon as the daemon answers; the body then
         // streams, so SSE responses reach the client as events happen
         // instead of after the stream closes.
-        res.writeHead(upstream.status, daemonResponseHeaders(upstream));
+        res.writeHead(upstream.status, daemonResponseHeaders(upstream, forward.passthroughHeaders));
         const streamed = await streamUpstreamBody(upstream, res, forward.isDisconnected);
         res.end();
         forward.state.completed = true;
@@ -644,6 +661,9 @@ async function handleManagementRequest(request: ManagementRequest): Promise<void
         sendError(res, 502, 'upstream_error', 'CAC daemon error.');
         return;
     }
+    // Artifact downloads are raw binary (ENC-1091): no forced JSON Accept,
+    // and the daemon's disposition/length/nosniff headers pass through.
+    const isArtifactDownload = route.pathTemplate === '/api/sessions/{seg}/artifacts/{seg}';
     await forwardToDaemon({
         req,
         res,
@@ -653,8 +673,16 @@ async function handleManagementRequest(request: ManagementRequest): Promise<void
         body: isPost ? body : undefined,
         url: `${origin}${pathname}${query ? `?${query}` : ''}`,
         httpMethod: route.httpMethod,
-        headers: managementDaemonRequestHeaders(deps.daemon.bearer, assertion, isPost),
+        headers: managementDaemonRequestHeaders(
+            deps.daemon.bearer,
+            assertion,
+            isPost,
+            isArtifactDownload ? null : 'application/json',
+        ),
         swallow202: false,
+        passthroughHeaders: isArtifactDownload
+            ? ['content-disposition', 'content-length', 'x-content-type-options']
+            : undefined,
         controller: request.controller,
         state: request.state,
         isDisconnected: request.isDisconnected,

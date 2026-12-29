@@ -69,6 +69,7 @@ class CacLifecycleStubDaemonTest {
                 store,
                 FakeCacEffectiveEndpointPort(endpointUrl = TEST_GATEWAY_URL),
                 FakeCacPendingStopSchedulerPort(),
+                com.browntowndev.enclave.core.testing.FakeCacArtifactIngestSchedulerPort(),
                 clock = SystemClock(),
             )
     }

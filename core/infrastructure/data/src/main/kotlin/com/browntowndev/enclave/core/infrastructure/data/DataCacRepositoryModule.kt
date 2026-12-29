@@ -1,5 +1,9 @@
 package com.browntowndev.enclave.core.infrastructure.data
 
+import com.browntowndev.enclave.application.port.cac.CacArtifactIngestSchedulerPort
+import com.browntowndev.enclave.application.port.repository.LibraryFileStorePort
+import com.browntowndev.enclave.core.infrastructure.data.repository.LibraryFileStoreImpl
+import com.browntowndev.enclave.application.port.cac.CacArtifactPort
 import com.browntowndev.enclave.application.port.cac.CacEffectiveEndpointPort
 import com.browntowndev.enclave.application.port.cac.CacSessionPort
 import com.browntowndev.enclave.application.port.cac.CacWorkingDiffPort
@@ -11,6 +15,8 @@ import com.browntowndev.enclave.core.infrastructure.data.cac.CacGatewayUrlProvid
 import com.browntowndev.enclave.core.infrastructure.data.cac.CacGitHubConnectionPortImpl
 import com.browntowndev.enclave.core.infrastructure.data.cac.CacGitHubPrPortImpl
 import com.browntowndev.enclave.core.infrastructure.data.cac.CacSessionPortImpl
+import com.browntowndev.enclave.core.infrastructure.data.cac.CacArtifactPortImpl
+import com.browntowndev.enclave.core.infrastructure.data.cac.WorkManagerCacArtifactIngestScheduler
 import com.browntowndev.enclave.core.infrastructure.data.cac.CacWorkingDiffPortImpl
 import com.browntowndev.enclave.core.infrastructure.data.cac.FirebaseCacGatewayUrlProvider
 import com.browntowndev.enclave.core.infrastructure.data.security.CacCredentialPortImpl
@@ -50,6 +56,20 @@ abstract class DataCacRepositoryModule {
     @Binds
     @Singleton
     abstract fun bindCacWorkingDiffPort(impl: CacWorkingDiffPortImpl): CacWorkingDiffPort
+
+    @Binds
+    @Singleton
+    abstract fun bindCacArtifactPort(impl: CacArtifactPortImpl): CacArtifactPort
+
+    @Binds
+    @Singleton
+    abstract fun bindLibraryFileStorePort(impl: LibraryFileStoreImpl): LibraryFileStorePort
+
+    @Binds
+    @Singleton
+    abstract fun bindCacArtifactIngestSchedulerPort(
+        impl: WorkManagerCacArtifactIngestScheduler,
+    ): CacArtifactIngestSchedulerPort
 
     @Binds
     @Singleton

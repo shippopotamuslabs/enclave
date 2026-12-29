@@ -248,5 +248,9 @@ fun EnclaveDatabase.testIngestLibraryItemUseCase(
                     syncTrigger = syncTrigger,
                 ),
         )
-    return com.browntowndev.enclave.application.usecase.library.IngestLibraryItemUseCase(port, clock)
+    return com.browntowndev.enclave.application.usecase.library.IngestLibraryItemUseCase(
+        port,
+        clock,
+        com.browntowndev.enclave.application.usecase.library.GenerateLibraryPreviewUseCase(previewPort),
+    )
 }

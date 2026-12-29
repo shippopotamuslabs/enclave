@@ -37,11 +37,21 @@ class CacSessionLifecycleServiceTest {
         seedEndpointUrl(NORMALIZED_DAEMON_URL)
     }
 
+    private val artifactScheduler = com.browntowndev.enclave.core.testing.FakeCacArtifactIngestSchedulerPort()
+
     private fun newService(
         pollIntervalMs: Long = 10L,
         pollTimeoutMs: Long = 50L,
     ): CacSessionLifecycleService =
-        CacSessionLifecycleService(sessionPort, store, endpointPort, scheduler, pollIntervalMs, pollTimeoutMs) { TEST_NOW }
+        CacSessionLifecycleService(
+            sessionPort,
+            store,
+            endpointPort,
+            scheduler,
+            artifactScheduler,
+            pollIntervalMs,
+            pollTimeoutMs,
+        ) { TEST_NOW }
 
     /** Points the effective-endpoint fake at [url] (already in pinned, normalized form). */
     private fun seedEndpointUrl(url: String?) {
@@ -224,7 +234,7 @@ class CacSessionLifecycleServiceTest {
         }
 
     @Test
-    fun `completeAndStop records complete before stop`() =
+    fun `completeAndStop records complete before stop and enqueues artifact ingest`() =
         runTest {
             seedBinding()
             seedDaemonState()
@@ -232,6 +242,7 @@ class CacSessionLifecycleServiceTest {
             newService().completeAndStop("chat-1", summary = "done")
 
             assertEquals(listOf("complete:session-1", "stop:session-1"), sessionPort.calls)
+            assertEquals(listOf("session-1" to "chat-1"), artifactScheduler.enqueued)
             assertEquals(CacSessionStatus.STOPPED, store.stored("chat-1")!!.status)
         }
 

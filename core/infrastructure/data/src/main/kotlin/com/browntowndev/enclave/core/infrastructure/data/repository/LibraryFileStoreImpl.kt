@@ -1,0 +1,43 @@
+package com.browntowndev.enclave.core.infrastructure.data.repository
+
+import android.content.Context
+import com.browntowndev.enclave.application.port.repository.LibraryFileStorePort
+import com.browntowndev.enclave.core.infrastructure.data.security.EncryptedMediaFileStore
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.UUID
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * [LibraryFileStorePort] over [EncryptedMediaFileStore] (ENC-1091):
+ * CAC artifact bytes land vault-encrypted under filesDir with a
+ * collision-proof name (UUID prefix) and a sanitized basename suffix.
+ * A locked vault throws from the store; nothing is acked upstream.
+ */
+@Singleton
+class LibraryFileStoreImpl
+    @Inject
+    constructor(
+        @ApplicationContext private val context: Context,
+        private val mediaStore: EncryptedMediaFileStore,
+    ) : LibraryFileStorePort {
+        override suspend fun storeEncrypted(
+            bytes: ByteArray,
+            fileName: String,
+        ): String =
+            withContext(Dispatchers.IO) {
+                val safeName = sanitizeFileName(fileName)
+                val file = File(context.filesDir, "cac_${UUID.randomUUID()}_$safeName")
+                mediaStore.writeEncryptedOrThrow(file, bytes)
+                "file://${file.absolutePath}"
+            }
+
+        private fun sanitizeFileName(fileName: String): String {
+            val base = fileName.substringAfterLast('/').substringAfterLast('\\')
+            val cleaned = base.replace(Regex("[^A-Za-z0-9._-]"), "_").trimStart('.')
+            return cleaned.ifBlank { "artifact" }
+        }
+    }

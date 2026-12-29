@@ -43,6 +43,9 @@ data class LibraryIngestRequest(
      * album passes this flag instead of relying on null.
      */
     val clearFolder: Boolean = false,
+    /** Living-document schema linkage from the CAC outbox manifest (ENC-1091). */
+    val schemaVersion: Int? = null,
+    val schemaHash: String? = null,
 )
 
 /**
@@ -57,12 +60,28 @@ class IngestLibraryItemUseCase
     constructor(
         private val libraryItemPort: LibraryItemPort,
         private val clock: Clock,
+        private val generatePreview: GenerateLibraryPreviewUseCase,
     ) {
-        suspend operator fun invoke(request: LibraryIngestRequest): LibraryItem? {
+        /**
+         * [sidecarPreviewBytes] is an Office `*.preview.pdf` twin paired by
+         * the caller (ENC-1091): after the port upsert stores the item, the
+         * sidecar renders its page-1 preview when the plain upsert preview
+         * produced no asset.
+         */
+        suspend operator fun invoke(
+            request: LibraryIngestRequest,
+            sidecarPreviewBytes: ByteArray? = null,
+        ): LibraryItem? {
             val existing = resolveExisting(request)
             if (isBlankDocgenDocument(request)) return existing
             val now = clock.currentTimeMillis()
-            return libraryItemPort.upsertItem(mergedItem(request, existing, now))
+            val saved = libraryItemPort.upsertItem(mergedItem(request, existing, now))
+            if (sidecarPreviewBytes == null) return saved
+            // The port upsert previewed the stored row without sidecar bytes;
+            // this second call renders the paired Office twin (ENC-1091),
+            // short-circuiting whenever a current preview already exists.
+            generatePreview(saved, sidecarPreviewBytes)
+            return libraryItemPort.getItemById(saved.id) ?: saved
         }
 
         private fun mergedItem(
@@ -100,8 +119,8 @@ class IngestLibraryItemUseCase
                 targetFormat = prefer(request.targetFormat, existing?.targetFormat),
                 extractedText = existing?.extractedText,
                 stateSchemaJson = existing?.stateSchemaJson,
-                schemaVersion = existing?.schemaVersion,
-                schemaHash = existing?.schemaHash,
+                schemaVersion = prefer(request.schemaVersion, existing?.schemaVersion),
+                schemaHash = prefer(request.schemaHash, existing?.schemaHash),
             )
 
         private fun <T> prefer(

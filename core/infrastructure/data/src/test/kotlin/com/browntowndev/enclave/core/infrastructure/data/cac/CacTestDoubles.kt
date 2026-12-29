@@ -5,6 +5,7 @@ import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
@@ -27,6 +28,8 @@ internal data class StubResponse(
     val code: Int = 200,
     val body: String? = null,
     val delayMs: Long = 0,
+    val bodyBytes: ByteArray? = null,
+    val contentType: String? = null,
 )
 
 /**
@@ -66,7 +69,13 @@ internal class StubCacServer {
                     .protocol(Protocol.HTTP_1_1)
                     .code(spec.code)
                     .message("Stub")
-                    .body((spec.body ?: "").toResponseBody())
+                    .body(
+                        if (spec.bodyBytes != null) {
+                            spec.bodyBytes.toResponseBody(spec.contentType?.let { it.toMediaType() })
+                        } else {
+                            (spec.body ?: "").toResponseBody(spec.contentType?.let { it.toMediaType() })
+                        },
+                    )
                     .build()
             }.build()
 

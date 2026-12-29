@@ -75,6 +75,7 @@ object DataSyncProvidesModule {
     @Singleton
     fun provideLibraryPreviewPort(adapter: LibraryPreviewAdapter): LibraryPreviewPort = adapter
 
+
     @Provides
     @Singleton
     fun provideLibraryPreviewRenderers(
