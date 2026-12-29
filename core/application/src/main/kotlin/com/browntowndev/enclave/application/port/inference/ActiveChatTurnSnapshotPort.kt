@@ -3,12 +3,20 @@ package com.browntowndev.enclave.application.port.inference
 import com.browntowndev.enclave.domain.model.chat.AccumulatedMessages
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
+import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import kotlinx.coroutines.flow.Flow
 
 data class ActiveChatTurnKey(
     val chatId: ChatId,
     val assistantMessageId: MessageId,
 )
+
+/** Builds the turn key from these options, or null when either turn id is missing. */
+fun GenerationOptions.toActiveChatTurnKey(): ActiveChatTurnKey? {
+    val resolvedChatId = chatId ?: return null
+    val resolvedAssistantMessageId = assistantMessageId ?: return null
+    return ActiveChatTurnKey(resolvedChatId, resolvedAssistantMessageId)
+}
 
 interface ActiveChatTurnSnapshotPort {
     fun observe(key: ActiveChatTurnKey): Flow<AccumulatedMessages?>
