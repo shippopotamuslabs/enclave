@@ -371,6 +371,8 @@ data class ModelAssignmentsUiState(
     val providedAssets: List<com.browntowndev.enclave.core.ui.component.assignment.ProvidedModelAssetUi> = emptyList(),
     /** Gated preselection: non-null only when the current Provided id is visible in [providedAssets]. */
     val selectedProvidedModelId: String? = null,
+    /** Role-named save failure rendered inside the open sheet (ENC-1311). */
+    val dialogErrorMessage: String? = null,
 )
 
 /** Sort choices for the Enabled Models list (ENC-644). */

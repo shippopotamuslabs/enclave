@@ -14,6 +14,7 @@ import com.browntowndev.enclave.core.infrastructure.data.security.LocalDataEncry
 import com.browntowndev.enclave.core.infrastructure.data.sync.CloudSyncTrigger
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
+import com.browntowndev.enclave.domain.model.config.ProvidedTtsAsset
 import com.browntowndev.enclave.domain.model.inference.ModelSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.coroutines.flow.Flow
@@ -83,12 +84,26 @@ class DefaultModelRepositoryImpl
                             apiConfigId = target.configId,
                             pendingSync = 1,
                         )
+                    // ENC-1311: the synthetic Provided TTS id has no
+                    // tts_providers row, so storing it in the FK-bound
+                    // tts_provider_id column fails the upsert. Persist it
+                    // through the PROVIDED encoding (catalog id only, no
+                    // FK) and decode it back at the read boundary.
                     is DefaultModelTarget.Tts ->
-                        DefaultModelEntity(
-                            modelType = modelType,
-                            ttsProviderId = target.providerId,
-                            pendingSync = 1,
-                        )
+                        if (ProvidedTtsAsset.isProvidedTts(target.providerId)) {
+                            DefaultModelEntity(
+                                modelType = modelType,
+                                source = ModelSource.PROVIDED,
+                                providedModelId = ProvidedTtsAsset.ID.value,
+                                pendingSync = 1,
+                            )
+                        } else {
+                            DefaultModelEntity(
+                                modelType = modelType,
+                                ttsProviderId = target.providerId,
+                                pendingSync = 1,
+                            )
+                        }
                     is DefaultModelTarget.Media ->
                         DefaultModelEntity(
                             modelType = modelType,

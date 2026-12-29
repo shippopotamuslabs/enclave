@@ -9,6 +9,8 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onLast
@@ -533,5 +535,116 @@ class AssignmentSelectionBottomSheetTest {
         }
 
         composeExtension.onNodeWithText("Assign Model to Main").assertIsDisplayed()
+    }
+
+    private fun ttsAssets() =
+        listOf(
+            TtsProviderAssetUi(
+                id = "grok-tts-1",
+                displayName = "Grok TTS",
+                provider = ApiProviderUi.XAI,
+                voiceName = "eve",
+            ),
+            TtsProviderAssetUi(
+                id = "grok-tts-2",
+                displayName = "Grok TTS Fast",
+                provider = ApiProviderUi.XAI,
+                voiceName = "ara",
+            ),
+            TtsProviderAssetUi(
+                id = "provided-tts",
+                displayName = "Enclave Cloud",
+                provider = ApiProviderUi.PROVIDED,
+                voiceName = "",
+            ),
+        )
+
+    @Test
+    fun `ENC-1311 — tapping a preset-bearing provider row opens its preset list and selection happens on a preset`() {
+        var emitted: AssignmentSelection? = null
+        composeExtension.setContent {
+            AssignmentSelectionContent(
+                slotLabel = "Text-to-Speech",
+                localAssets = emptyList(),
+                apiAssets = emptyList(),
+                ttsAssets = ttsAssets(),
+                liveVoiceAssets = emptyList(),
+                mediaAssets = emptyList(),
+                initialTab = AssignmentSelectionTab.Tts,
+                onDismiss = {},
+                onSelect = { emitted = it },
+            )
+        }
+
+        // Provider rows advertise their preset counts; tapping one navigates
+        // instead of selecting, so Confirm stays disabled until a preset tap.
+        composeExtension.onNodeWithText("2 Preset(s) available").assertIsDisplayed()
+        composeExtension.onNodeWithText("1 Preset(s) available").assertIsDisplayed()
+        composeExtension.onNodeWithText("xAI").performClick()
+        composeExtension.onNodeWithText("Confirm").assertIsNotEnabled()
+
+        composeExtension.onNodeWithText("Presets").assertIsDisplayed()
+        composeExtension.onNodeWithText("Grok TTS").assertIsDisplayed()
+        composeExtension.onNodeWithText("Grok TTS Fast").assertIsDisplayed()
+
+        composeExtension.onNodeWithText("Grok TTS Fast").performClick()
+        composeExtension.onNodeWithText("Grok TTS Fast").assertIsSelected()
+        composeExtension.onNodeWithText("Confirm").assertIsEnabled().performClick()
+        org.junit.jupiter.api.Assertions.assertEquals(
+            AssignmentSelection.Tts("grok-tts-2"),
+            emitted,
+        )
+    }
+
+    @Test
+    fun `ENC-1311 — Enclave Cloud provider row opens its preset list and Confirm emits the synthetic TTS selection`() {
+        var emitted: AssignmentSelection? = null
+        composeExtension.setContent {
+            AssignmentSelectionContent(
+                slotLabel = "Text-to-Speech",
+                localAssets = emptyList(),
+                apiAssets = emptyList(),
+                ttsAssets = ttsAssets(),
+                liveVoiceAssets = emptyList(),
+                mediaAssets = emptyList(),
+                initialTab = AssignmentSelectionTab.Tts,
+                onDismiss = {},
+                onSelect = { emitted = it },
+            )
+        }
+
+        composeExtension.onNodeWithText("Enclave Cloud").performClick()
+        composeExtension.onNodeWithText("Presets").assertIsDisplayed()
+
+        // Header title, preset label, and preset subtitle all read
+        // "Enclave Cloud" for the synthetic asset; click the preset card
+        // (the clickable node carrying the text).
+        composeExtension.onAllNodes(hasText("Enclave Cloud") and hasClickAction()).onLast().performClick()
+        composeExtension.onNodeWithText("Confirm").assertIsEnabled().performClick()
+        org.junit.jupiter.api.Assertions.assertEquals(
+            AssignmentSelection.Tts("provided-tts"),
+            emitted,
+        )
+    }
+
+    @Test
+    fun `ENC-1311 — sheet failure message renders inside the sheet while the provider list is open`() {
+        composeExtension.setContent {
+            AssignmentSelectionContent(
+                slotLabel = "Text-to-Speech",
+                localAssets = emptyList(),
+                apiAssets = emptyList(),
+                ttsAssets = ttsAssets(),
+                liveVoiceAssets = emptyList(),
+                mediaAssets = emptyList(),
+                initialTab = AssignmentSelectionTab.Tts,
+                errorMessage = "Failed to update Text-to-Speech model",
+                onDismiss = {},
+                onSelect = {},
+            )
+        }
+
+        composeExtension.onNodeWithText("Failed to update Text-to-Speech model").assertIsDisplayed()
+        composeExtension.onNodeWithText("xAI").assertIsDisplayed()
     }
 }

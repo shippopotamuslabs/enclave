@@ -2,6 +2,7 @@ package com.browntowndev.enclave.feature.settings
 
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import com.browntowndev.enclave.application.port.auth.AuthState
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.usecase.modelconfig.ModelPackSettingsRow
@@ -77,6 +78,10 @@ class SettingsMediaTasksRedTest {
                 ),
         )
 
+        // ENC-1311: the picker lists providers; the filtered presets sit
+        // one level down. Open the fal.ai provider to check membership.
+        composeExtension.onNodeWithText("Fal Text Image").assertDoesNotExist()
+        composeExtension.onNodeWithText("fal.ai").performClick()
         composeExtension.onNodeWithText("Fal Text Image").assertDoesNotExist()
         composeExtension.onNodeWithText("Fal Edit").assertExists()
         composeExtension.onNodeWithText("Fal Both").assertExists()

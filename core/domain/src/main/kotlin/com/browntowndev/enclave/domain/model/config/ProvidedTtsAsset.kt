@@ -11,7 +11,9 @@ import com.browntowndev.enclave.domain.model.inference.ApiProvider
  * token. The asset therefore exists only as this constant — settings
  * offers it in the TTS assignment picker for signed-in users (mirroring
  * the Provided chat picker gating), assignment persists just its
- * [TtsProviderId] through the ordinary TTS target path, and
+ * [TtsProviderId] through the ordinary TTS target path (stored through
+ * the PROVIDED encoding, since the synthetic id has no provider row for
+ * the foreign key to reference; ENC-1311), and
  * `ResolveAssignedModelSelectionUseCase` resolves that id back to
  * [asset] without a repository lookup. Signed-out users never see the
  * entry; with no assignment, read-aloud behaves exactly as before.

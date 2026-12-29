@@ -11,7 +11,10 @@ import com.browntowndev.enclave.core.infrastructure.data.security.AadContext
 import com.browntowndev.enclave.core.infrastructure.data.security.LocalDataEncryptionService
 import com.browntowndev.enclave.core.infrastructure.data.sync.CloudSyncTrigger
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
+import com.browntowndev.enclave.domain.model.config.ProvidedTtsAsset
 import com.browntowndev.enclave.domain.model.config.firstNonBlankModelId
+import com.browntowndev.enclave.domain.model.inference.ModelSource
+import com.browntowndev.enclave.domain.model.inference.ModelType
 
 /**
  * One stored string plus the AAD coordinates needed to decrypt it.
@@ -67,7 +70,9 @@ internal class DefaultModelRepositoryImplDelegate(
             modelType = entity.modelType,
             localConfigId = entity.localConfigId,
             apiConfigId = entity.apiConfigId,
-            ttsProviderId = entity.ttsProviderId,
+            ttsProviderId =
+                entity.ttsProviderId
+                    ?: ProvidedTtsAsset.ID.takeIf { entity.isProvidedTtsAssignment() },
             mediaProviderId = entity.mediaProviderId,
             liveVoiceProviderId = entity.liveVoiceProviderId,
             displayName = details.displayName,
@@ -86,6 +91,11 @@ internal class DefaultModelRepositoryImplDelegate(
             entity.ttsProviderId != null -> resolveTtsAssignment(entity)
             entity.mediaProviderId != null -> resolveMediaAssignment(entity)
             entity.liveVoiceProviderId != null -> resolveLiveVoiceAssignment(entity)
+            entity.isProvidedTtsAssignment() ->
+                AssignmentDetails(
+                    displayName = ProvidedTtsAsset.DISPLAY_NAME,
+                    providerName = ProvidedTtsAsset.DISPLAY_NAME,
+                )
             else -> AssignmentDetails()
         }
 
@@ -219,3 +229,11 @@ internal class DefaultModelRepositoryImplDelegate(
             decryptField(stored, owner, field, entityId)
         }.getOrNull()
 }
+
+// ENC-1311: the Provided TTS assignment stored through the PROVIDED
+// encoding (see DefaultModelRepositoryImpl.setDefault) decodes back to
+// the synthetic provider id at the store boundary.
+internal fun DefaultModelEntity.isProvidedTtsAssignment(): Boolean =
+    modelType == ModelType.TTS &&
+        source == ModelSource.PROVIDED &&
+        providedModelId == ProvidedTtsAsset.ID.value

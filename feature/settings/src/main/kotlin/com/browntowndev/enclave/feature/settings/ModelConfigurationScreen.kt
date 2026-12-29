@@ -259,6 +259,7 @@ private fun AssignmentDialogSection(
         mediaAssets = mediaAssetsForSlot(assignmentSlot, uiState),
         providedAssets = uiState.assignments.providedAssets,
         selectedProvidedModelId = uiState.assignments.selectedProvidedModelId,
+        errorMessage = uiState.assignments.dialogErrorMessage,
         onDismiss = onDismiss,
         onSelect = { selection -> onSelectDefaultModel(assignmentSlot, selection) },
     )

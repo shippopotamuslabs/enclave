@@ -50,11 +50,11 @@ internal fun AssignmentTabLazyList(args: AssignmentAssetListContentArgs) {
             AssignmentSelectionTab.Provided ->
                 assignmentProvidedItems(args.lists, args.selection, args.onSelectionChange, args.pickerChromeState.showCapabilityChips)
             AssignmentSelectionTab.Tts ->
-                assignmentTtsItems(args.lists, args.selection, args.onSelectionChange)
+                assignmentTtsItems(args.lists, args.selection, args.onOpenTtsConfig)
             AssignmentSelectionTab.LiveVoice ->
-                assignmentLiveVoiceItems(args.lists, args.selection, args.onSelectionChange)
+                assignmentLiveVoiceItems(args.lists, args.selection, args.onOpenLiveVoiceConfig)
             AssignmentSelectionTab.Media ->
-                assignmentMediaItems(args.lists, args.selection, args.onSelectionChange)
+                assignmentMediaItems(args.lists, args.selection, args.onOpenMediaConfig)
             null -> {
                 item {
                     Text(

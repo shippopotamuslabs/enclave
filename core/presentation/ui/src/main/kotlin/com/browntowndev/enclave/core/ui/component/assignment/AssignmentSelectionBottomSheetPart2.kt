@@ -58,23 +58,27 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.assignmentProvidedIt
     }
 }
 
+// ENC-1311: preset-bearing provider tabs list providers, not assets. A
+// provider row advertises its preset count and opens the preset list on
+// tap; selection happens on a preset row there. One tap target, one
+// behavior, mirroring the Local/BYOK rows above.
 internal fun androidx.compose.foundation.lazy.LazyListScope.assignmentTtsItems(
     lists: AssignmentAssetLists,
     selection: AssignmentSelection?,
-    onSelectionChange: (AssignmentSelection?) -> Unit,
+    onOpenTtsConfig: (ApiProviderUi, List<TtsProviderAssetUi>) -> Unit,
 ) {
-    items(lists.ttsAssets, key = { "tts_${it.id}" }, contentType = { "assignment_tts_asset" }) { asset ->
+    val selectedId = (selection as? AssignmentSelection.Tts)?.id
+    items(
+        items = lists.ttsAssets.groupBy { it.provider }.entries.toList(),
+        key = { "tts_provider_${it.key.name}" },
+        contentType = { "assignment_tts_provider" },
+    ) { (provider, assets) ->
         EnclaveChevronCard(
-            title = asset.displayName,
-            subtitle =
-                if (asset.voiceName.isBlank()) {
-                    asset.provider.displayName
-                } else {
-                    "${asset.provider.displayName} • ${asset.voiceName}"
-                },
-            footer = "1 Preset(s) available",
-            isSelected = (selection as? AssignmentSelection.Tts)?.id == asset.id,
-            onClick = { onSelectionChange(AssignmentSelection.Tts(asset.id)) },
+            title = provider.displayName,
+            subtitle = assets.map { it.displayName }.distinct().joinToString(" • "),
+            footer = "${assets.size} Preset(s) available",
+            isSelected = selectedId != null && assets.any { it.id == selectedId },
+            onClick = { onOpenTtsConfig(provider, assets) },
         )
     }
 }
@@ -82,24 +86,20 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.assignmentTtsItems(
 internal fun androidx.compose.foundation.lazy.LazyListScope.assignmentLiveVoiceItems(
     lists: AssignmentAssetLists,
     selection: AssignmentSelection?,
-    onSelectionChange: (AssignmentSelection?) -> Unit,
+    onOpenLiveVoiceConfig: (ApiProviderUi, List<LiveVoiceProviderAssetUi>) -> Unit,
 ) {
+    val selectedId = (selection as? AssignmentSelection.LiveVoice)?.id
     items(
-        items = lists.liveVoiceAssets,
-        key = { "live_voice_${it.id}" },
-        contentType = { "assignment_live_voice_asset" },
-    ) { asset ->
+        items = lists.liveVoiceAssets.groupBy { it.provider }.entries.toList(),
+        key = { "live_voice_provider_${it.key.name}" },
+        contentType = { "assignment_live_voice_provider" },
+    ) { (provider, assets) ->
         EnclaveChevronCard(
-            title = asset.displayName,
-            subtitle =
-                if (asset.voiceName.isBlank()) {
-                    asset.provider.displayName
-                } else {
-                    "${asset.provider.displayName} • ${asset.voiceName}"
-                },
-            footer = "1 Preset(s) available",
-            isSelected = (selection as? AssignmentSelection.LiveVoice)?.id == asset.id,
-            onClick = { onSelectionChange(AssignmentSelection.LiveVoice(asset.id)) },
+            title = provider.displayName,
+            subtitle = assets.map { it.displayName }.distinct().joinToString(" • "),
+            footer = "${assets.size} Preset(s) available",
+            isSelected = selectedId != null && assets.any { it.id == selectedId },
+            onClick = { onOpenLiveVoiceConfig(provider, assets) },
         )
     }
 }
@@ -107,19 +107,20 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.assignmentLiveVoiceI
 internal fun androidx.compose.foundation.lazy.LazyListScope.assignmentMediaItems(
     lists: AssignmentAssetLists,
     selection: AssignmentSelection?,
-    onSelectionChange: (AssignmentSelection?) -> Unit,
+    onOpenMediaConfig: (ApiProviderUi, List<MediaProviderAssetUi>) -> Unit,
 ) {
+    val selectedId = (selection as? AssignmentSelection.Media)?.id
     items(
-        items = lists.mediaAssets,
-        key = { "media_${it.id}" },
-        contentType = { "assignment_media_asset" },
-    ) { asset ->
+        items = lists.mediaAssets.groupBy { it.provider }.entries.toList(),
+        key = { "media_provider_${it.key.name}" },
+        contentType = { "assignment_media_provider" },
+    ) { (provider, assets) ->
         EnclaveChevronCard(
-            title = asset.displayName,
-            subtitle = "${asset.provider.displayName} • ${asset.modelName}",
-            footer = "1 Preset(s) available",
-            isSelected = (selection as? AssignmentSelection.Media)?.id == asset.id,
-            onClick = { onSelectionChange(AssignmentSelection.Media(asset.id)) },
+            title = provider.displayName,
+            subtitle = assets.map { it.displayName }.distinct().joinToString(" • "),
+            footer = "${assets.size} Preset(s) available",
+            isSelected = selectedId != null && assets.any { it.id == selectedId },
+            onClick = { onOpenMediaConfig(provider, assets) },
         )
     }
 }
@@ -220,7 +221,7 @@ internal fun AssignmentSelectionFooterRow(
 }
 
 @Composable
-private fun ConfigSelectionCard(
+internal fun ConfigSelectionCard(
     label: String,
     subtitle: String? = null,
     isSelected: Boolean = false,

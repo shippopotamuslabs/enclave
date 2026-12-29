@@ -36,6 +36,7 @@ fun AssignmentSelectionBottomSheet(
     initialTab: AssignmentSelectionTab? = null,
     chrome: AssignmentPickerChrome? = null,
     headerTitle: String? = null,
+    errorMessage: String? = null,
     modifier: Modifier = Modifier,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -59,6 +60,7 @@ fun AssignmentSelectionBottomSheet(
             initialTab = initialTab,
             chrome = chrome,
             headerTitle = headerTitle,
+            errorMessage = errorMessage,
             onDismiss = onDismiss,
             onSelect = onSelect,
         )
@@ -82,7 +84,7 @@ enum class AssignmentSelectionTab(
     ;
 }
 
-private sealed interface AssignmentSelectionView {
+internal sealed interface AssignmentSelectionView {
     data object AssetList : AssignmentSelectionView
 
     data class LocalConfigList(
@@ -91,6 +93,23 @@ private sealed interface AssignmentSelectionView {
 
     data class ApiConfigList(
         val asset: ApiModelAssetUi,
+    ) : AssignmentSelectionView
+
+    // ENC-1311: provider rows for the preset-bearing provider tabs open a
+    // preset list (that provider's assets); selection happens on a preset.
+    data class TtsConfigList(
+        val provider: ApiProviderUi,
+        val assets: List<TtsProviderAssetUi>,
+    ) : AssignmentSelectionView
+
+    data class LiveVoiceConfigList(
+        val provider: ApiProviderUi,
+        val assets: List<LiveVoiceProviderAssetUi>,
+    ) : AssignmentSelectionView
+
+    data class MediaConfigList(
+        val provider: ApiProviderUi,
+        val assets: List<MediaProviderAssetUi>,
     ) : AssignmentSelectionView
 }
 
@@ -114,6 +133,7 @@ fun AssignmentSelectionContent(
     initialTab: AssignmentSelectionTab? = null,
     chrome: AssignmentPickerChrome? = null,
     headerTitle: String? = null,
+    errorMessage: String? = null,
     modifier: Modifier = Modifier,
 ) {
     val allLists =
@@ -166,8 +186,15 @@ fun AssignmentSelectionContent(
                     onSelectionChange = { selection = it },
                     onOpenLocalConfig = { viewState = AssignmentSelectionView.LocalConfigList(it) },
                     onOpenApiConfig = { viewState = AssignmentSelectionView.ApiConfigList(it) },
+                    onOpenTtsConfig = { p, a -> viewState = AssignmentSelectionView.TtsConfigList(p, a) },
+                    onOpenLiveVoiceConfig = { p, a -> viewState = AssignmentSelectionView.LiveVoiceConfigList(p, a) },
+                    onOpenMediaConfig = { p, a -> viewState = AssignmentSelectionView.MediaConfigList(p, a) },
                 ),
         )
+
+        // ENC-1311: a sheet-action failure renders inside the sheet, where
+        // the user can see it; the app snackbar sits under the sheet window.
+        AssignmentSelectionErrorMessage(errorMessage)
 
         AssignmentSelectionFooterRow(
             selection = selection,
@@ -249,11 +276,18 @@ private fun rememberAssignmentSelectionState(
         mutableStateOf(initialSelection?.takeIf { it.isPresentIn(lists) })
     }
 
+// ENC-1311 (LongParameterList, 7 params): one callback bundle for the
+// animated-content dispatch; splitting would thread open-config callbacks
+// through every dispatch layer instead.
+@Suppress("LongParameterList")
 private class AssignmentSelectionCallbacks(
     val onTabSelected: (AssignmentSelectionTab) -> Unit,
     val onSelectionChange: (AssignmentSelection?) -> Unit,
     val onOpenLocalConfig: (LocalModelAssetUi) -> Unit,
     val onOpenApiConfig: (ApiModelAssetUi) -> Unit,
+    val onOpenTtsConfig: (ApiProviderUi, List<TtsProviderAssetUi>) -> Unit,
+    val onOpenLiveVoiceConfig: (ApiProviderUi, List<LiveVoiceProviderAssetUi>) -> Unit,
+    val onOpenMediaConfig: (ApiProviderUi, List<MediaProviderAssetUi>) -> Unit,
 )
 
 private class AssignmentTabState(
@@ -293,25 +327,19 @@ private fun androidx.compose.foundation.layout.ColumnScope.AssignmentSelectionAn
                         onSelectionChange = callbacks.onSelectionChange,
                         onOpenLocalConfig = callbacks.onOpenLocalConfig,
                         onOpenApiConfig = callbacks.onOpenApiConfig,
+                        onOpenTtsConfig = callbacks.onOpenTtsConfig,
+                        onOpenLiveVoiceConfig = callbacks.onOpenLiveVoiceConfig,
+                        onOpenMediaConfig = callbacks.onOpenMediaConfig,
                     ),
                 )
             }
-            is AssignmentSelectionView.LocalConfigList -> {
-                AssignmentLocalConfigList(
-                    asset = state.asset,
+            else ->
+                AssignmentConfigListContent(
+                    state = state,
                     selection = selectionState.value,
                     onSelectionChange = callbacks.onSelectionChange,
                     showCapabilityChips = pickerChromeState.showCapabilityChips,
                 )
-            }
-            is AssignmentSelectionView.ApiConfigList -> {
-                AssignmentApiConfigList(
-                    asset = state.asset,
-                    selection = selectionState.value,
-                    onSelectionChange = callbacks.onSelectionChange,
-                    showCapabilityChips = pickerChromeState.showCapabilityChips,
-                )
-            }
         }
     }
 }
@@ -349,6 +377,30 @@ private fun AssignmentSelectionHeader(
                 onBackClick = { onViewStateChange(AssignmentSelectionView.AssetList) },
             )
         }
+        is AssignmentSelectionView.TtsConfigList -> {
+            EnclaveSheetHeader(
+                title = state.provider.displayName,
+                subtitle = "Presets",
+                onDismiss = onDismiss,
+                onBackClick = { onViewStateChange(AssignmentSelectionView.AssetList) },
+            )
+        }
+        is AssignmentSelectionView.LiveVoiceConfigList -> {
+            EnclaveSheetHeader(
+                title = state.provider.displayName,
+                subtitle = "Presets",
+                onDismiss = onDismiss,
+                onBackClick = { onViewStateChange(AssignmentSelectionView.AssetList) },
+            )
+        }
+        is AssignmentSelectionView.MediaConfigList -> {
+            EnclaveSheetHeader(
+                title = state.provider.displayName,
+                subtitle = "Presets",
+                onDismiss = onDismiss,
+                onBackClick = { onViewStateChange(AssignmentSelectionView.AssetList) },
+            )
+        }
     }
 }
 
@@ -362,6 +414,9 @@ internal data class AssignmentAssetListContentArgs(
     val onSelectionChange: (AssignmentSelection?) -> Unit,
     val onOpenLocalConfig: (LocalModelAssetUi) -> Unit,
     val onOpenApiConfig: (ApiModelAssetUi) -> Unit,
+    val onOpenTtsConfig: (ApiProviderUi, List<TtsProviderAssetUi>) -> Unit,
+    val onOpenLiveVoiceConfig: (ApiProviderUi, List<LiveVoiceProviderAssetUi>) -> Unit,
+    val onOpenMediaConfig: (ApiProviderUi, List<MediaProviderAssetUi>) -> Unit,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)

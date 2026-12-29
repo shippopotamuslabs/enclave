@@ -54,6 +54,39 @@ class SettingsDelegatesErrorContextTest {
             assertEquals("settings.model.default.set", request.operationName)
             assertEquals(FailureClassification.EXPECTED, request.classification)
             assertEquals(OperationErrorType.VALIDATION_FAILED, request.errorType)
-            assertEquals("Failed to set default model", request.devMessage)
+            assertEquals("Failed to set Synthesis model", request.devMessage)
+            assertEquals("Failed to update Synthesis model", request.userMessage)
+            // ENC-1311: the failure stays visible inside the still-open
+            // sheet, named for the role being edited.
+            assertEquals("Failed to update Synthesis model", assignmentState.value.errorMessage)
+            assertEquals(true, assignmentState.value.isOpen)
+            assertEquals(ModelType.MAIN, assignmentState.value.editingSlot)
+        }
+
+    @Test
+    fun `set default TTS failure names the Text-to-Speech role and keeps the sheet open (ENC-1311)`() =
+        runTest {
+            val assignments = FakeSettingsAssignmentUseCases()
+            assignments.setDefaultModel.outcomeToReturn = SetDefaultModelOutcome.InvalidAssignment("rejected")
+            val errorHandler = FakeViewModelErrorHandler()
+            val delegate = SettingsAssignmentsDelegate(assignments, errorHandler)
+            val assignmentState = MutableStateFlow(AssignmentDialogTransientState(isOpen = true, editingSlot = ModelType.TTS))
+
+            delegate.onSetDefaultModel(
+                scope = CoroutineScope(coroutineContext + SupervisorJob()),
+                assignmentState = assignmentState,
+                modelType = ModelType.TTS,
+                target = DefaultModelTarget.Tts(
+                    com.browntowndev.enclave.domain.model.config.TtsProviderId("provided-tts"),
+                ),
+            )
+            advanceUntilIdle()
+
+            val request = errorHandler.handledRequests.single()
+            assertEquals("Failed to update Text-to-Speech model", request.userMessage)
+            assertEquals("Failed to set Text-to-Speech model", request.devMessage)
+            assertEquals("Failed to update Text-to-Speech model", assignmentState.value.errorMessage)
+            assertEquals(true, assignmentState.value.isOpen)
+            assertEquals(ModelType.TTS, assignmentState.value.editingSlot)
         }
 }
