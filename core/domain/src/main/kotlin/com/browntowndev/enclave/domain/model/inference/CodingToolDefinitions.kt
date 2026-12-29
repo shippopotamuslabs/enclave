@@ -11,9 +11,10 @@ internal object CodingToolDefinitions {
                     "run commands, or edit files in a remote workspace or repository project. " +
                     "The session is managed by the host for this chat; never supply a session id. " +
                     "Optional environment and project select the sandbox; omit them to use the user's configured defaults. " +
-                    "For documents, use the curated document environments: python-documents-data (Python) for PDF, Word, " +
-                    "Excel, slides and data documents, and node-typescript for HTML pages; write deliverable files into " +
-                    "the session outbox folder so they return to the user's Library.",
+                    "For deliverable files (PDF, Word, Excel, slides, data, HTML), call list_coding_environments first " +
+                    "and confirm a curated environment is published, such as python-documents-data (Python) or " +
+                    "node-typescript; write deliverables under outbox/ in the session workspace so they return to " +
+                    "the user's Library.",
             parametersClass = StartCodingSessionParams::class,
             displayName = "Starting coding session...",
             catalogAliases =

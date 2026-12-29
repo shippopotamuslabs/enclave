@@ -15,11 +15,14 @@ import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 class FakeCacEffectiveEndpointPort(
     var endpointUrl: String? = null,
     var endpointError: CacRemoteException? = null,
+    var reachableOverride: Boolean? = null,
 ) : CacEffectiveEndpointPort {
     override suspend fun effectiveEndpointUrl(): String {
         endpointError?.let { throw it }
         return endpointUrl ?: throw CacRemoteException.NotConfigured
     }
+
+    override suspend fun isEndpointReachable(): Boolean = reachableOverride ?: (endpointUrl != null && endpointError == null)
 
     override suspend fun effectiveEndpointUrlOrNull(): String? =
         if (endpointError != null) null else endpointUrl

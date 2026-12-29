@@ -8,7 +8,8 @@ import org.junit.jupiter.api.Test
 /**
  * ENC-1092 availability switch: exactly one document path per turn.
  * CAC active → coding tools only. CAC inactive or local model → the
- * docgen artifact tools only.
+ * docgen artifact tools only. A route activated in a prior turn stays
+ * pinned for the chat (no silent mid-document swap).
  */
 class DocumentCreationRoutingTest {
     private val artifactNames =
@@ -17,67 +18,67 @@ class DocumentCreationRoutingTest {
             ToolDefinition.APPEND_BLOCKS.name,
             ToolDefinition.SEARCH_CURRENT_ARTIFACT.name,
         )
-    private val codingNames = ToolDefinition.CODING_TOOLS.map { it.name }.toSet()
+    private val codingNames = ToolDefinition.CODING_TOOL_NAME_SET
 
-    private fun names(
-        cacConfigured: Boolean,
-        isLocalModel: Boolean,
-    ): Set<String> =
+    private fun names(cacDocumentPathActive: Boolean): Set<String> =
         eligibleTools(
             webSearchConfigured = false,
             xSearchConfigured = false,
-            cacConfigured = cacConfigured,
-            isLocalModel = isLocalModel,
+            cacDocumentPathActive = cacDocumentPathActive,
             imageHandling = ChatImageHandling.NONE,
             mediaTools = MediaToolSelection(imageTool = null, videoTool = null, musicTool = null),
         ).map { it.name }.toSet()
 
     @Test
-    fun `cac configured non-local gets coding path and no artifact tools`() {
-        val toolNames = names(cacConfigured = true, isLocalModel = false)
+    fun `cac path active gets coding tools and no artifact tools`() {
+        val toolNames = names(cacDocumentPathActive = true)
 
         assertTrue(toolNames.containsAll(codingNames))
         assertFalse(toolNames.any { it in artifactNames })
     }
 
     @Test
-    fun `cac configured local model gets artifact path and no coding tools`() {
-        val toolNames = names(cacConfigured = true, isLocalModel = true)
+    fun `cac path inactive gets artifact tools and no coding tools`() {
+        val toolNames = names(cacDocumentPathActive = false)
 
         assertTrue(toolNames.containsAll(artifactNames))
         assertFalse(toolNames.any { it in codingNames })
     }
 
     @Test
-    fun `cac unconfigured gets artifact path and no coding tools`() {
-        val toolNames = names(cacConfigured = false, isLocalModel = false)
-
-        assertTrue(toolNames.containsAll(artifactNames))
-        assertFalse(toolNames.any { it in codingNames })
+    fun `fresh chat evaluates reachability and locality`() {
+        assertTrue(
+            resolveCacDocumentPathActive(cacReachable = true, isLocalModel = false, sessionActivatedNames = emptySet()),
+        )
+        assertFalse(
+            resolveCacDocumentPathActive(cacReachable = true, isLocalModel = true, sessionActivatedNames = emptySet()),
+        )
+        assertFalse(
+            resolveCacDocumentPathActive(cacReachable = false, isLocalModel = false, sessionActivatedNames = emptySet()),
+        )
     }
 
     @Test
-    fun `cac unconfigured local model gets artifact path only`() {
-        val toolNames = names(cacConfigured = false, isLocalModel = true)
-
-        assertTrue(toolNames.containsAll(artifactNames))
-        assertFalse(toolNames.any { it in codingNames })
-    }
-
-    @Test
-    fun `exactly one document path in every switch state`() {
-        val states =
-            listOf(
-                true to false,
-                true to true,
-                false to false,
-                false to true,
+    fun `prior coding activation pins cac path even when reachability drops`() {
+        val resolved =
+            resolveCacDocumentPathActive(
+                cacReachable = false,
+                isLocalModel = false,
+                sessionActivatedNames = setOf(ToolDefinition.START_CODING_SESSION.name),
             )
-        for ((cacConfigured, isLocalModel) in states) {
-            val toolNames = names(cacConfigured, isLocalModel)
-            val hasCoding = toolNames.any { it in codingNames }
-            val hasArtifact = toolNames.any { it in artifactNames }
-            assertTrue(hasCoding xor hasArtifact, "cac=$cacConfigured local=$isLocalModel")
-        }
+
+        assertTrue(resolved)
+    }
+
+    @Test
+    fun `prior artifact activation pins fallback even when cac comes back`() {
+        val resolved =
+            resolveCacDocumentPathActive(
+                cacReachable = true,
+                isLocalModel = false,
+                sessionActivatedNames = setOf(ToolDefinition.START_ARTIFACT.name),
+            )
+
+        assertFalse(resolved)
     }
 }

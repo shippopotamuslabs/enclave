@@ -273,8 +273,9 @@ internal object LiteRtNativeToolsets {
     ) : ToolSet {
         @com.google.ai.edge.litertlm.Tool(
             description =
-                "Start a downloadable PDF or Word (.docx) document. Returns artifact_id for append_blocks. " +
-                    "Use when the user asks to make a document, PDF, or Word file. Call once before append_blocks.",
+                "Start a downloadable PDF or Word (.docx) document on the offline fallback path. " +
+                    "Returns artifact_id for append_blocks. Use for a simple PDF or Word document when the user " +
+                    "asks to make one. Call once before append_blocks.",
         )
         fun start_artifact(
             @ToolParam(description = "The document title as a top-level string.") title: String,
@@ -304,7 +305,7 @@ internal object LiteRtNativeToolsets {
     ) : ToolSet {
         @com.google.ai.edge.litertlm.Tool(
             description =
-                "Add sections to the in-progress PDF/Word document. Emit 10-15 blocks per call. " +
+                "Add sections to the in-progress fallback PDF/Word document. Emit 10-15 blocks per call. " +
                     "Set is_complete=true on the final call to finish export.",
         )
         fun append_blocks(

@@ -4,6 +4,7 @@ import com.browntowndev.enclave.application.port.inference.SearchIntentClassifie
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
+import com.browntowndev.enclave.core.testing.FakeCacEffectiveEndpointPort
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
@@ -325,7 +326,7 @@ class ChatInferenceRequestPreparerTurnContextCharacterizationTest {
             monotonicToolActivation = FakeMonotonicToolActivationPort(),
             settingsRepository = settingsRepository,
             entitlementPort = FakeEntitlementPort(),
-            cacEffectiveEndpointPort = com.browntowndev.enclave.core.testing.FakeCacEffectiveEndpointPort(),
+            cacEffectiveEndpointPort = FakeCacEffectiveEndpointPort(),
             embeddingEnginePort = FakeEmbeddingEngine(),
             promptComposer = FakePromptComposer(),
             searchIntentClassifier = searchIntentClassifier,

@@ -12,6 +12,7 @@ import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitie
 import com.browntowndev.enclave.core.testing.fakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.fakeMessageRepository
 import com.browntowndev.enclave.core.testing.fakeSettingsRepository
+import com.browntowndev.enclave.core.testing.FakeCacEffectiveEndpointPort
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
@@ -141,7 +142,7 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
             turnContextDependencies = turnContextDependencies,
             settingsRepository = fakeSettingsRepository(settings),
             cacEffectiveEndpointPort =
-                com.browntowndev.enclave.core.testing.FakeCacEffectiveEndpointPort(
+                FakeCacEffectiveEndpointPort(
                     endpointUrl = if (settings.cacPasswordPresent) "https://daemon.example.com/mcp" else null,
                 ),
             entitlementPort =

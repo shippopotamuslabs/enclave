@@ -3,6 +3,7 @@ package com.browntowndev.enclave.application.usecase.chat
 import com.browntowndev.enclave.domain.util.SystemClock
 
 import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.core.testing.FakeCacEffectiveEndpointPort
 import com.browntowndev.enclave.core.testing.FakePromptComposer
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
@@ -343,6 +344,58 @@ class ChatInferenceRequestPreparerToolSearchTest {
             )
         }
 
+    @Test
+    fun `ENC-1092 entitled with null endpoint falls back to artifact tools`() =
+        runTest {
+            val preparer =
+                preparer(
+                    searchEnabled = true,
+                    imageTarget = null,
+                    cacConfigured = true,
+                    isLocalModel = false,
+                    noEndpoint = true,
+                )
+
+            val request =
+                preparer(
+                    prompt = "Hello",
+                    chatId = ChatId("chat"),
+                    userMessageId = MessageId("user"),
+                    assistantMessageId = MessageId("assistant"),
+                    modelType = ModelType.FAST,
+                )
+
+            val catalogNames = request.options.toolCatalog.map { it.name }
+            assertTrue("start_artifact" in catalogNames, "fallback catalog carries start_artifact: $catalogNames")
+            assertTrue(codingToolNames.none { it in catalogNames }, "unreachable CAC excludes coding family: $catalogNames")
+        }
+
+    @Test
+    fun `ENC-1092 entitled with unreachable endpoint falls back to artifact tools`() =
+        runTest {
+            val preparer =
+                preparer(
+                    searchEnabled = true,
+                    imageTarget = null,
+                    cacConfigured = true,
+                    isLocalModel = false,
+                    endpointUnreachable = true,
+                )
+
+            val request =
+                preparer(
+                    prompt = "Hello",
+                    chatId = ChatId("chat"),
+                    userMessageId = MessageId("user"),
+                    assistantMessageId = MessageId("assistant"),
+                    modelType = ModelType.FAST,
+                )
+
+            val catalogNames = request.options.toolCatalog.map { it.name }
+            assertTrue("start_artifact" in catalogNames, "fallback catalog carries start_artifact: $catalogNames")
+            assertTrue(codingToolNames.none { it in catalogNames }, "unreachable CAC excludes coding family: $catalogNames")
+        }
+
     // ENC-396 cap evaluation (Sean decision): the family gets no exemption
     // from the 15-tool session cap. Whatever does not fit drops in order and
     // stays re-discoverable from the catalog, exactly like every other tool.
@@ -414,6 +467,7 @@ class ChatInferenceRequestPreparerToolSearchTest {
             "write_file",
             "edit_file",
             "list_processes",
+            "list_coding_environments",
             "read_process_log",
             "kill_process",
             "coding_session_status",
@@ -426,6 +480,9 @@ class ChatInferenceRequestPreparerToolSearchTest {
         imageTarget: ResolvedImageTarget?,
         cacConfigured: Boolean = false,
         isLocalModel: Boolean = true,
+        endpointUrl: String? = null,
+        noEndpoint: Boolean = false,
+        endpointUnreachable: Boolean = false,
         visionConfig: ActiveModelConfiguration? = null,
         monotonicToolActivation: FakeMonotonicToolActivationPort = FakeMonotonicToolActivationPort(),
     ): ChatInferenceRequestPreparer {
@@ -496,8 +553,14 @@ class ChatInferenceRequestPreparerToolSearchTest {
                         ),
                 ),
             cacEffectiveEndpointPort =
-                com.browntowndev.enclave.core.testing.FakeCacEffectiveEndpointPort(
-                    endpointUrl = if (cacConfigured) "https://daemon.example.com/mcp" else null,
+                FakeCacEffectiveEndpointPort(
+                    endpointUrl =
+                        if (noEndpoint) {
+                            null
+                        } else {
+                            endpointUrl ?: if (cacConfigured) "https://daemon.example.com/mcp" else null
+                        },
+                    reachableOverride = if (endpointUnreachable) false else null,
                 ),
             entitlementPort =
                 FakeEntitlementPort(

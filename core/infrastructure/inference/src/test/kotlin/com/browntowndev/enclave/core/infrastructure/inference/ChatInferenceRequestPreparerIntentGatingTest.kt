@@ -6,6 +6,7 @@ import com.browntowndev.enclave.application.usecase.chat.TurnContextDependencies
 import com.browntowndev.enclave.domain.util.SystemClock
 
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
+import com.browntowndev.enclave.core.testing.FakeCacEffectiveEndpointPort
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
@@ -581,7 +582,7 @@ class ChatInferenceRequestPreparerIntentGatingTest {
             settingsRepository = FakeSettingsPort(initial = settings),
             entitlementPort = entitlementPort,
             cacEffectiveEndpointPort =
-                com.browntowndev.enclave.core.testing.FakeCacEffectiveEndpointPort(
+                FakeCacEffectiveEndpointPort(
                     endpointUrl = "https://daemon.example.com/mcp",
                 ),
             embeddingEnginePort = FakeEmbeddingEngine(),

@@ -198,7 +198,7 @@ internal object CoreToolDefinitions {
             name = "search_current_artifact",
             categories = listOf(ToolCategory.ARTIFACT),
             description =
-                "Search within the PDF/Word document currently being written for names, " +
+                "Search within the fallback PDF/Word document currently being written for names, " +
                     "figures, or sections that may have been compressed out of context. " +
                     "Requires artifactId from start_artifact.",
             parametersClass = SearchArtifactParams::class,

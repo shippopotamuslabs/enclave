@@ -3,6 +3,7 @@ package com.browntowndev.enclave.application.usecase.chat
 import com.browntowndev.enclave.domain.util.SystemClock
 
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
+import com.browntowndev.enclave.core.testing.FakeCacEffectiveEndpointPort
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
@@ -120,7 +121,7 @@ class ChatInferenceRequestPreparerXSearchPreRetrievalTest {
             monotonicToolActivation = FakeMonotonicToolActivationPort(),
             settingsRepository = settingsRepository,
             entitlementPort = FakeEntitlementPort(),
-            cacEffectiveEndpointPort = com.browntowndev.enclave.core.testing.FakeCacEffectiveEndpointPort(),
+            cacEffectiveEndpointPort = FakeCacEffectiveEndpointPort(),
             embeddingEnginePort = embeddingEnginePort,
             promptComposer = promptComposer,
             searchIntentClassifier = searchIntentClassifier,

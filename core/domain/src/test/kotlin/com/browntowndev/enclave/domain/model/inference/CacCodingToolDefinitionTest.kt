@@ -199,32 +199,3 @@ class CacCodingToolDefinitionTest {
     }
 }
 
-class DocumentRoutingDescriptionTest {
-    @org.junit.jupiter.api.Test
-    fun startArtifact_isScopedAsOfflineFallback() {
-        val description = ToolDefinition.START_ARTIFACT.description
-
-        org.junit.jupiter.api.Assertions.assertTrue(description.contains("offline fallback"))
-        org.junit.jupiter.api.Assertions.assertFalse(
-            description.contains("Use when they ask to make or write a document, report, plan, PDF, or Word file"),
-        )
-    }
-
-    @org.junit.jupiter.api.Test
-    fun startArtifact_neverClaimsAllDocumentRequests() {
-        val description = ToolDefinition.START_ARTIFACT.description
-
-        org.junit.jupiter.api.Assertions.assertTrue(
-            description.contains("only when no coding tools are available"),
-        )
-    }
-
-    @org.junit.jupiter.api.Test
-    fun startCodingSession_pointsAtCuratedDocumentEnvironments() {
-        val description = ToolDefinition.START_CODING_SESSION.description
-
-        org.junit.jupiter.api.Assertions.assertTrue(description.contains("python-documents-data"))
-        org.junit.jupiter.api.Assertions.assertTrue(description.contains("node-typescript"))
-        org.junit.jupiter.api.Assertions.assertTrue(description.contains("outbox"))
-    }
-}

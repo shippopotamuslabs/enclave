@@ -123,3 +123,64 @@ class CacEndpointResolverTest {
         const val TEST_GATEWAY_URL = "https://us-central1-test-project.cloudfunctions.net/cacGateway"
     }
 }
+
+private const val TEST_GATEWAY_URL_REACHABILITY: String =
+    "https://us-central1-test-project.cloudfunctions.net/cacGateway"
+
+@DisplayName("CacEndpointResolver reachability probe")
+class CacEndpointResolverReachabilityTest {
+    private var gatewayUrl: String? = null
+    private var interceptor: okhttp3.Interceptor = okhttp3.Interceptor { chain ->
+        okhttp3.Response.Builder()
+            .request(chain.request())
+            .protocol(okhttp3.Protocol.HTTP_1_1)
+            .code(200)
+            .message("OK")
+            .build()
+    }
+    private lateinit var resolver: CacEndpointResolver
+
+    @org.junit.jupiter.api.BeforeEach
+    fun setup() {
+        gatewayUrl = null
+        val client = okhttp3.OkHttpClient.Builder().addInterceptor(interceptor).build()
+        resolver =
+            CacEndpointResolver(
+                FirebaseIdTokenProvider { null },
+                CacGatewayUrlProvider { gatewayUrl },
+                CacDaemonOverrideProvider { null },
+                client,
+            )
+    }
+
+    @org.junit.jupiter.api.Test
+    fun `any http response counts as reachable`() =
+        kotlinx.coroutines.test.runTest {
+            gatewayUrl = TEST_GATEWAY_URL_REACHABILITY
+
+            org.junit.jupiter.api.Assertions.assertTrue(resolver.isEndpointReachable())
+        }
+
+    @org.junit.jupiter.api.Test
+    fun `transport failure counts as unreachable`() =
+        kotlinx.coroutines.test.runTest {
+            gatewayUrl = TEST_GATEWAY_URL_REACHABILITY
+            interceptor = okhttp3.Interceptor { throw java.io.IOException("down") }
+            val client = okhttp3.OkHttpClient.Builder().addInterceptor(interceptor).build()
+            resolver =
+                CacEndpointResolver(
+                    FirebaseIdTokenProvider { null },
+                    CacGatewayUrlProvider { gatewayUrl },
+                    CacDaemonOverrideProvider { null },
+                    client,
+                )
+
+            org.junit.jupiter.api.Assertions.assertFalse(resolver.isEndpointReachable())
+        }
+
+    @org.junit.jupiter.api.Test
+    fun `no endpoint is unreachable without probing`() =
+        kotlinx.coroutines.test.runTest {
+            org.junit.jupiter.api.Assertions.assertFalse(resolver.isEndpointReachable())
+        }
+}

@@ -97,31 +97,15 @@ internal data class MediaToolSelection(
 )
 
 /** Tools eligible for this turn given the configured skills, CAC access, and media tools. */
-// ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-@Suppress("LongParameterList")
-internal fun eligibleTools(
-    webSearchConfigured: Boolean,
-    xSearchConfigured: Boolean,
-    cacConfigured: Boolean,
-    isLocalModel: Boolean,
-    imageHandling: ChatImageHandling,
-    mediaTools: MediaToolSelection,
-): List<ToolDefinition> =
-    eligibleToolsForDocumentRoute(
-        webSearchConfigured = webSearchConfigured,
-        xSearchConfigured = xSearchConfigured,
-        cacDocumentPathActive = cacConfigured && !isLocalModel,
-        imageHandling = imageHandling,
-        mediaTools = mediaTools,
-    )
-
 /**
+ * Tools eligible for this turn given the configured skills and media tools.
+ *
  * Document creation routing (ENC-1092): exactly one document path per turn.
- * CAC active (configured+reachable, non-local model) → coding tools only,
- * the docgen artifact tools stay out. Otherwise → the docgen artifact
- * tools are the document path and coding tools stay out.
+ * [cacDocumentPathActive] (CAC configured+reachable, non-local model) →
+ * coding tools only, the docgen artifact tools stay out. Otherwise → the
+ * docgen artifact tools are the document path and coding tools stay out.
  */
-internal fun eligibleToolsForDocumentRoute(
+internal fun eligibleTools(
     webSearchConfigured: Boolean,
     xSearchConfigured: Boolean,
     cacDocumentPathActive: Boolean,

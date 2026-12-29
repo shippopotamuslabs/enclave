@@ -22,7 +22,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 
-// ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+// ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
 internal class ChatInferenceSearchResolver(
     private val turnContextDependencies: TurnContextDependencies,
@@ -61,11 +61,11 @@ internal class ChatInferenceSearchResolver(
             settings.isXSearchSkillConfigured || (settings.xSearchEnabled && providedAssignment)
         val cacAccess = entitlementPort.entitlementState.value.toCacAccess()
         // ENC-1092 availability switch input: "configured and reachable" is
-        // an entitled user with a resolvable daemon endpoint at turn start.
-        // The local-model half of the switch is applied when tools are
-        // assembled (eligibleTools), where the active config is known.
-        val cacConfigured =
-            cacAccess == CacAccess.Live && cacEffectiveEndpointPort.effectiveEndpointUrlOrNull() != null
+        // an entitled user whose daemon gateway answers a probe at turn
+        // start. The local-model half of the switch is applied when tools
+        // are assembled (eligibleTools), where the active config is known.
+        val cacReachable =
+            cacAccess == CacAccess.Live && cacEffectiveEndpointPort.isEndpointReachable()
         // Turn-local history snapshot (ENC-641): the executor loads the conversation
         // once and shares it with URL registration, image resolution, and
         // rehydration. Standalone callers load here only when web-search URL
@@ -95,13 +95,13 @@ internal class ChatInferenceSearchResolver(
             webSearchConfigured = webSearchConfigured,
             xSearchConfigured = xSearchConfigured,
             cacAccess = cacAccess,
-            cacConfigured = cacConfigured,
+            cacReachable = cacReachable,
             userMessage = userMessage,
             reasoningBudget = reasoningBudget,
         )
     }
 
-    // ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+    // ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
     @Suppress("LongParameterList")
     internal suspend fun resolveTurnContributions(
         prompt: String,
