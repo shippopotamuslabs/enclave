@@ -22,6 +22,7 @@ import com.browntowndev.enclave.domain.model.chat.WebSearchSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.PipelineStep
 import com.browntowndev.enclave.domain.model.library.LibraryMimeResolver
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry
 import java.util.UUID
 
@@ -30,6 +31,8 @@ import java.util.UUID
  * one field-for-field type, so no second DTO-to-DTO reconstruction exists.
  */
 internal typealias PersistAllMessageDataParams = PersistMessageDataRequest
+
+private const val TAG: String = "ChatRepositoryImplPersistDelegate"
 
 // ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
@@ -42,6 +45,7 @@ internal class ChatRepositoryImplPersistDelegate(
     private val healer: SensitivePersistenceSelfHealer,
     private val triggerSync: () -> Unit,
     private val ingestLibraryItem: IngestLibraryItemUseCase,
+    private val loggingPort: LoggingPort,
 ) {
     // ENC-943 (LongParameterList, 14 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
     @Suppress("LongParameterList")
@@ -237,8 +241,14 @@ internal class ChatRepositoryImplPersistDelegate(
                 )
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
-            } catch (_: Throwable) {
-                // Kept-file ingest is best-effort beside the committed message.
+            } catch (failure: Throwable) {
+                // The message already committed: record the lost kept file at
+                // this boundary instead of failing the saved turn (ENC-1090).
+                loggingPort.error(
+                    TAG,
+                    "Kept-document ingest failed for artifact ${artifact.artifactId}; message stays saved without its Library row",
+                    failure,
+                )
             }
         }
     }

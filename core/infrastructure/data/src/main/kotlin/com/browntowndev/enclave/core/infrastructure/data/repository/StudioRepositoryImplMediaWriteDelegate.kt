@@ -56,15 +56,11 @@ internal class StudioRepositoryImplMediaWriteDelegate(
         val ingested =
             requireNotNull(
                 ingestLibraryItem(
-                    LibraryIngestRequest(
-                        title = prompt,
-                        mimeType = LibraryMimeResolver.mimeTypeForMediaType(mediaType),
-                        segment = LibrarySegment.MEDIA,
-                        provenance = LibraryProvenance(sourceKind = LibrarySourceKind.STUDIO_MEDIA),
-                        localUri = finalUri,
-                        folderId = albumId.toPersistentAlbumId(),
+                    studioIngestRequest(
                         prompt = prompt,
                         mediaType = mediaType,
+                        localUri = finalUri,
+                        albumId = albumId,
                         createdAt = createdAt,
                     ),
                 ),
@@ -93,19 +89,41 @@ internal class StudioRepositoryImplMediaWriteDelegate(
 
     suspend fun updateMedia(asset: StudioMediaAsset) {
         ingestLibraryItem(
-            LibraryIngestRequest(
-                id = asset.id,
-                title = asset.prompt,
-                mimeType = LibraryMimeResolver.mimeTypeForMediaType(asset.mediaType),
-                segment = LibrarySegment.MEDIA,
-                provenance = LibraryProvenance(sourceKind = LibrarySourceKind.STUDIO_MEDIA),
-                localUri = asset.localUri,
-                folderId = asset.albumId.toPersistentAlbumId(),
+            studioIngestRequest(
                 prompt = asset.prompt,
                 mediaType = asset.mediaType,
+                localUri = asset.localUri,
+                albumId = asset.albumId,
                 createdAt = asset.createdAt,
+                id = asset.id,
                 preserveExistingSyncState = true,
             ),
+        )
+    }
+
+    private fun studioIngestRequest(
+        prompt: String,
+        mediaType: String,
+        localUri: String,
+        albumId: String?,
+        createdAt: Long?,
+        id: String? = null,
+        preserveExistingSyncState: Boolean = false,
+    ): LibraryIngestRequest {
+        val folderId = albumId.toPersistentAlbumId()
+        return LibraryIngestRequest(
+            id = id,
+            title = prompt,
+            mimeType = LibraryMimeResolver.mimeTypeForMediaType(mediaType),
+            segment = LibrarySegment.MEDIA,
+            provenance = LibraryProvenance(sourceKind = LibrarySourceKind.STUDIO_MEDIA),
+            localUri = localUri,
+            folderId = folderId,
+            prompt = prompt,
+            mediaType = mediaType,
+            createdAt = createdAt,
+            preserveExistingSyncState = preserveExistingSyncState,
+            clearFolder = folderId == null && id != null,
         )
     }
 

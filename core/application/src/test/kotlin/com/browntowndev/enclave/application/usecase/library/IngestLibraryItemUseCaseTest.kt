@@ -205,6 +205,63 @@ class IngestLibraryItemUseCaseTest {
             assertEquals(LibrarySyncState.UPLOADED, item?.syncState)
         }
 
+    @Test
+    fun invoke_sessionDedupeKeepsExistingIdWhenRequestCarriesFreshId() =
+        runTest {
+            fakePort.upsertItem(
+                storedItem(id = "cac-kept").copy(
+                    provenance = LibraryProvenance(sourceKind = LibrarySourceKind.CAC, sessionId = "s-7"),
+                    contentHash = "hash-7",
+                ),
+            )
+
+            val item =
+                useCase(
+                    LibraryIngestRequest(
+                        id = "fresh-id",
+                        title = "Report.pdf",
+                        mimeType = "application/pdf",
+                        segment = LibrarySegment.DOCUMENTS,
+                        provenance = LibraryProvenance(sourceKind = LibrarySourceKind.CAC, sessionId = "s-7"),
+                        contentHash = "hash-7",
+                    ),
+                )
+
+            assertEquals("cac-kept", item?.id)
+            assertEquals(1, fakePort.allItems().size)
+        }
+
+    @Test
+    fun invoke_clearFolderClearsStoredFolderOnMetadataEdit() =
+        runTest {
+            fakePort.upsertItem(storedItem(id = "item-3").copy(folderId = "album-1"))
+
+            val cleared =
+                useCase(
+                    LibraryIngestRequest(
+                        id = "item-3",
+                        title = "Moved out",
+                        mimeType = "image/png",
+                        segment = LibrarySegment.MEDIA,
+                        provenance = LibraryProvenance(sourceKind = LibrarySourceKind.STUDIO_MEDIA),
+                        clearFolder = true,
+                    ),
+                )
+            val kept =
+                useCase(
+                    LibraryIngestRequest(
+                        id = "item-3",
+                        title = "No flag",
+                        mimeType = "image/png",
+                        segment = LibrarySegment.MEDIA,
+                        provenance = LibraryProvenance(sourceKind = LibrarySourceKind.STUDIO_MEDIA),
+                    ),
+                )
+
+            assertNull(cleared?.folderId)
+            assertNull(kept?.folderId)
+        }
+
     private fun storedItem(id: String): LibraryItem =
         LibraryItem(
             id = id,

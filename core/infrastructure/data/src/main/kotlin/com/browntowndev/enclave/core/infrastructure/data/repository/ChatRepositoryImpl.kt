@@ -91,6 +91,7 @@ class ChatRepositoryImpl
                 healer = healer,
                 triggerSync = { triggerSync() },
                 ingestLibraryItem = ingestLibraryItem,
+                loggingPort = loggingPort,
             )
 
         private fun triggerSync() = syncTrigger.trigger()

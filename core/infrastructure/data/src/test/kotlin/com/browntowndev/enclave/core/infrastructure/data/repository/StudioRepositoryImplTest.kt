@@ -284,6 +284,10 @@ class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
             val asset = repository.saveMedia("preview bytes".toByteArray(), "prompt", "IMAGE", albumId = null)
 
             assertTrue(previewPort.requests.map { request -> request.item.id }.contains(asset.id))
+
+            val stored = libraryItemDao.insertCalls.single { call -> call.id == asset.id }
+            assertEquals("MEDIA", stored.segment)
+            assertEquals("STUDIO_MEDIA", stored.sourceKind)
         }
 
     fun `saveMedia with bytes saves directly to files dir`() =

@@ -15,6 +15,7 @@ import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
@@ -80,6 +81,12 @@ class ChatRepositoryImplArtifactPersistTest {
             )
 
             assertEquals(listOf("doc-preview"), previewPort.requests.map { request -> request.item.id })
+
+            val stored = libraryItemDao.getItemById("doc-preview")
+            assertNotNull(stored)
+            assertEquals("DOCUMENTS", stored?.segment)
+            assertEquals("DOCGEN", stored?.sourceKind)
+            assertEquals(MessageId("msg-artifact-1"), stored?.messageId)
         }
 
     @Test

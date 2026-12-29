@@ -1,6 +1,8 @@
 package com.browntowndev.enclave.application.usecase.library
 
 import com.browntowndev.enclave.application.port.repository.LibraryItemPort
+import com.browntowndev.enclave.domain.model.library.LibraryDocumentFormat
+import com.browntowndev.enclave.domain.model.library.LibraryMimeResolver
 import com.browntowndev.enclave.domain.model.library.LibraryItem
 import com.browntowndev.enclave.domain.model.library.LibraryProvenance
 import com.browntowndev.enclave.domain.model.library.LibrarySegment
@@ -35,6 +37,12 @@ data class LibraryIngestRequest(
     val createdAt: Long? = null,
     /** Metadata edits (Studio update) keep the stored sync state. */
     val preserveExistingSyncState: Boolean = false,
+    /**
+     * Explicit folder clear for metadata edits: a null [folderId] otherwise
+     * means "keep the stored folder", so moving an item back to the default
+     * album passes this flag instead of relying on null.
+     */
+    val clearFolder: Boolean = false,
 )
 
 /**
@@ -63,13 +71,13 @@ class IngestLibraryItemUseCase
             now: Long,
         ): LibraryItem =
             LibraryItem(
-                id = prefer(request.id, existing?.id) ?: UUID.randomUUID().toString(),
+                id = existing?.id ?: request.id ?: UUID.randomUUID().toString(),
                 title = request.title,
                 mimeType = request.mimeType,
                 sizeBytes = request.sizeBytes.takeIf { it > 0L } ?: existing?.sizeBytes ?: 0L,
                 contentHash = prefer(request.contentHash, existing?.contentHash),
                 segment = request.segment,
-                folderId = prefer(request.folderId, existing?.folderId),
+                folderId = if (request.clearFolder) null else prefer(request.folderId, existing?.folderId),
                 pinnedInLibrary = existing?.pinnedInLibrary ?: false,
                 pinnedToHistory = existing?.pinnedToHistory ?: false,
                 createdAt = prefer(existing?.createdAt, request.createdAt) ?: now,
@@ -81,7 +89,10 @@ class IngestLibraryItemUseCase
                 previewUri = existing?.previewUri,
                 remoteUrl = existing?.remoteUrl,
                 remotePreviewUrl = existing?.remotePreviewUrl,
-                isInteractiveHtml = existing?.isInteractiveHtml ?: false,
+                isInteractiveHtml =
+                    existing?.isInteractiveHtml == true &&
+                        LibraryMimeResolver.documentFormatFor(request.mimeType, isInteractiveHtml = false) ==
+                            LibraryDocumentFormat.HTML,
                 prompt = prefer(request.prompt, existing?.prompt),
                 mediaType = prefer(request.mediaType, existing?.mediaType),
                 documentJson = prefer(request.documentJson, existing?.documentJson),
