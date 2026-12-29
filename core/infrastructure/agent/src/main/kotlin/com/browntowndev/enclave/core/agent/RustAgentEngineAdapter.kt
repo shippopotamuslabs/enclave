@@ -14,9 +14,9 @@ import com.browntowndev.enclave.application.port.inference.AgentLoopEvent
 import com.browntowndev.enclave.application.port.inference.AgentLoopPort
 import com.browntowndev.enclave.application.port.inference.AgentManualCompactRequest
 import com.browntowndev.enclave.application.port.inference.AgentManualCompactResult
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.inference.ToolStreamGatePort
 import com.browntowndev.enclave.application.telemetry.Telemetry
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
@@ -34,13 +34,11 @@ import javax.inject.Singleton
 class RustAgentEngineAdapter
     @Inject
     constructor(
-        private val loggingPort: LoggingPort,
         private val toolStreamGatePort: ToolStreamGatePort,
         private val telemetry: Telemetry,
     ) : AgentLoopPort {
         private val actionLoop =
             RustAgentActionLoop(
-                loggingPort = loggingPort,
                 toolStreamGatePort = toolStreamGatePort,
                 telemetry = telemetry,
             )
@@ -119,7 +117,7 @@ class RustAgentEngineAdapter
             host: AgentLoopHostCallbacks,
         ) {
             if (activeSession != null) {
-                loggingPort.warning(
+                DebugLog.w(
                     TAG,
                     "execute() superseding a live agent session; manual compact and " +
                         "context reads now target the new session",
@@ -211,7 +209,7 @@ class RustAgentEngineAdapter
             session: FfiSession,
         ): List<AgentLoopEvent> =
             engine.drainEvents(session).mapNotNull { event ->
-                AgentEventMapper.log(event, loggingPort)
+                AgentEventMapper.log(event)
                 AgentEventMapper.toDomain(event)
             }
 

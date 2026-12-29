@@ -10,7 +10,7 @@ import kotlin.test.assertTrue
  * TOOL-PARSE-001 LI-03: real UniFFI round-trip through [RustToolEnvelopeParser].
  */
 class RustToolEnvelopeParserContractTest {
-    private val parser = RustToolEnvelopeParser(io.mockk.mockk(relaxed = true))
+    private val parser = RustToolEnvelopeParser()
 
     @Test
     fun li03RealAdapterRoundTripsAllEnvelopeShapes() {

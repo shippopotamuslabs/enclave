@@ -10,7 +10,7 @@ import kotlin.test.assertTrue
 class RustToolEnvelopeParserTest {
     @Test
     fun coerceProviderArgumentsMap_convertsMapToJsonWithGeneratedSemantics() {
-        val parser = RustToolEnvelopeParser(io.mockk.mockk(relaxed = true))
+        val parser = RustToolEnvelopeParser()
         val captured = mutableListOf<List<Any?>>()
         parser.coerceProviderArgumentsDelegate = { toolName, argsJson, semantics, specs ->
             captured.add(listOf(toolName, argsJson, semantics, specs))
@@ -47,7 +47,7 @@ class RustToolEnvelopeParserTest {
 
     @Test
     fun coerceProviderArgumentsMap_emptyMapConvertsToEmptyJsonObject() {
-        val parser = RustToolEnvelopeParser(io.mockk.mockk(relaxed = true))
+        val parser = RustToolEnvelopeParser()
         val capturedArgsJson = mutableListOf<String>()
         parser.coerceProviderArgumentsDelegate = { toolName, argsJson, _, _ ->
             capturedArgsJson.add(argsJson)
@@ -63,7 +63,7 @@ class RustToolEnvelopeParserTest {
     @Test
     fun parse_whenDetectFails_wrapsUnavailableError() {
         val cause = LinkageError("missing JNI symbol")
-        val parser = RustToolEnvelopeParser(io.mockk.mockk(relaxed = true))
+        val parser = RustToolEnvelopeParser()
         parser.detectToolCallFormatDelegate = { _ -> throw cause }
         parser.parseToolCallsDelegate = { _, _, _, _ -> throw cause }
 
@@ -78,7 +78,7 @@ class RustToolEnvelopeParserTest {
 
     @Test
     fun parse_usesDetectedFormatInOneCrossing() {
-        val parser = RustToolEnvelopeParser(io.mockk.mockk(relaxed = true))
+        val parser = RustToolEnvelopeParser()
         val detected = mutableListOf<String>()
         val parsed = mutableListOf<FfiToolCallFormat>()
         parser.detectToolCallFormatDelegate = { raw ->
@@ -98,7 +98,7 @@ class RustToolEnvelopeParserTest {
 
     @Test
     fun parse_plainTextFallsBackToXmlToolCall() {
-        val parser = RustToolEnvelopeParser(io.mockk.mockk(relaxed = true))
+        val parser = RustToolEnvelopeParser()
         val parsed = mutableListOf<FfiToolCallFormat>()
         parser.detectToolCallFormatDelegate = { _ -> null }
         parser.parseToolCallsDelegate = { _, format, _, _ ->
@@ -113,7 +113,7 @@ class RustToolEnvelopeParserTest {
 
     @Test
     fun hasLocalToolContract_usesDetectedFormatOnce() {
-        val parser = RustToolEnvelopeParser(io.mockk.mockk(relaxed = true))
+        val parser = RustToolEnvelopeParser()
         val formats = mutableListOf<FfiToolCallFormat>()
         parser.detectToolCallFormatDelegate = { _ -> FfiToolCallFormat.CALL_BRACE }
         parser.hasLocalToolContractDelegate = { _, format, _, _ ->
@@ -127,7 +127,7 @@ class RustToolEnvelopeParserTest {
 
     @Test
     fun hasLocalToolContract_plainTextDoesNotProbeFormats() {
-        val parser = RustToolEnvelopeParser(io.mockk.mockk(relaxed = true))
+        val parser = RustToolEnvelopeParser()
         var probes = 0
         parser.detectToolCallFormatDelegate = { _ -> null }
         parser.hasLocalToolContractDelegate = { _, _, _, _ ->

@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.agent
 
 import com.browntowndev.enclave.application.port.inference.ToolEnvelopeParserPort
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.inference.ToolEnvelopeBatch
 import com.browntowndev.enclave.domain.model.inference.ToolEnvelopeFailure
 import com.browntowndev.enclave.domain.model.inference.ToolEnvelopeFailureReason
@@ -54,9 +54,7 @@ private fun rustDetectToolCallFormat(raw: String): FfiToolCallFormat? = detectTo
 @Singleton
 class RustToolEnvelopeParser
     @Inject
-    constructor(
-        private val loggingPort: LoggingPort,
-    ) : ToolEnvelopeParserPort {
+    constructor() : ToolEnvelopeParserPort {
         internal var parseToolCallsDelegate: (
             String,
             FfiToolCallFormat,
@@ -90,14 +88,13 @@ class RustToolEnvelopeParser
                 .onSuccess { batch ->
                     if (batch.failures.isNotEmpty()) {
                         batch.failures.forEach { failure ->
-                            loggingPort.warning(
+                            DebugLog.w(
                                 "RustToolEnvelopeParser",
                                 "Tool call envelope parsing failure: reason=${failure.reason} original=${failure.original}",
                             )
                         }
                     }
                 }.getOrElse { error ->
-                    loggingPort.error("RustToolEnvelopeParser", "Failed to parse tool calls. raw=$raw", error)
                     throw IllegalStateException("Rust tool parser unavailable", error)
                 }
 
@@ -114,11 +111,6 @@ class RustToolEnvelopeParser
                     ToolCatalogFfiMapper.specsFor(toolNames),
                 ).toDomain()
             }.getOrElse { error ->
-                loggingPort.error(
-                    "RustToolEnvelopeParser",
-                    "Failed to coerce provider arguments toolName=$toolName argsJson=$argsJson",
-                    error,
-                )
                 throw IllegalStateException("Rust tool parser unavailable", error)
             }
 

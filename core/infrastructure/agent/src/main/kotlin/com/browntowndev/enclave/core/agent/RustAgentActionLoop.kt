@@ -3,7 +3,7 @@ package com.browntowndev.enclave.core.agent
 import com.browntowndev.enclave.application.port.inference.AgentLoopEvent
 import com.browntowndev.enclave.application.port.inference.ToolStreamGatePort
 import com.browntowndev.enclave.application.telemetry.Telemetry
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.inference.AgentLoopConfig
 import com.browntowndev.enclave.domain.model.inference.AgentLoopHostCallbacks
 import com.browntowndev.enclave.domain.model.inference.CloudSteerSubmit
@@ -26,7 +26,6 @@ internal enum class LoopOutcome { CONTINUE, RETURN }
  * and summary handlers lives here so the adapter stays bounded.
  */
 internal class RustAgentActionLoop(
-    private val loggingPort: LoggingPort,
     private val toolStreamGatePort: ToolStreamGatePort,
     private val telemetry: Telemetry,
 ) {
@@ -56,7 +55,7 @@ internal class RustAgentActionLoop(
                 session = session,
                 host = host,
                 config = config,
-                steer = CloudSteerLoopState(loggingPort = loggingPort, telemetry = telemetry),
+                steer = CloudSteerLoopState(telemetry = telemetry),
             )
         try {
             while (true) {
@@ -87,7 +86,6 @@ internal class RustAgentActionLoop(
             // CancellationException while this failure escapes to the uncaught
             // handler, so production callers cannot reliably catch it. Close with
             // the cause instead so the collector deterministically receives it.
-            loggingPort.error(TAG, "agent action loop failed: ${e.message ?: e.toString()}", e)
             channel.close(e)
         }
     }
@@ -97,7 +95,7 @@ internal class RustAgentActionLoop(
         session: FfiSession,
     ) {
         for (ev in engine.drainEvents(session)) {
-            AgentEventMapper.log(ev, loggingPort)
+            AgentEventMapper.log(ev)
             AgentEventMapper.toDomain(ev)?.let { send(it) }
         }
     }
@@ -141,7 +139,7 @@ internal class RustAgentActionLoop(
     ): LoopOutcome {
         try {
             action.request.retryAfterMs?.takeIf { it > 0uL }?.let { backoffMs ->
-                loggingPort.info(
+                DebugLog.i(
                     TAG,
                     "model api retry backoff ${backoffMs}ms " +
                         "(attempt ${action.request.modelRetryAttempt ?: 0})",
@@ -156,13 +154,13 @@ internal class RustAgentActionLoop(
                 )
             val resp = runModelTurn(state, action, textGate) ?: return LoopOutcome.CONTINUE
             val bufferedText = finishTextGate(textGate, resp)
-            loggingPort.debug(TAG, "model turn raw text (${bufferedText.length} chars)")
+            DebugLog.d(TAG, "model turn raw text (${bufferedText.length} chars)")
             bufferedText.chunked(3000).forEachIndexed { i, part ->
-                loggingPort.debug(TAG, "model turn raw[$i]: $part")
+                DebugLog.d(TAG, "model turn raw[$i]: $part")
             }
             state.engine.submitModelResponse(
                 state.session,
-                resp.copy(assistantText = bufferedText.takeIf { it.isNotBlank() }).toFfi(loggingPort),
+                resp.copy(assistantText = bufferedText.takeIf { it.isNotBlank() }).toFfi(),
             )
             // ENC-1232: the engine received the response, so the folded steer is
             // delivered. Only now may the no-rollback decision be taken.
@@ -249,7 +247,7 @@ internal class RustAgentActionLoop(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            loggingPort.error(
+            DebugLog.e(
                 TAG,
                 "cloud steer rollback failed for ${folded.id}: ${e.message ?: e.toString()}",
                 e,
@@ -300,7 +298,7 @@ internal class RustAgentActionLoop(
                 error = error,
                 partialOutputChars = partialChars,
             )
-        loggingPort.error(TAG, "model turn failed (${report.errorClass}): ${report.message}", error)
+        DebugLog.e(TAG, "model turn failed (${report.errorClass}): ${report.message}", error)
         engine.submitModelTurnFailure(session, report)
     }
 
