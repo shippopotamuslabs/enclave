@@ -2496,13 +2496,13 @@ class RustLoopInferenceServiceTest {
         override fun sendPrompt(
             prompt: String,
             closeConversation: Boolean,
-        ): Flow<InferenceEvent> = flowOf(InferenceEvent.Finished(ModelType.THINKING))
+        ): Flow<InferenceEvent> = flowOf(InferenceEvent.Finished(ModelType.DEFAULT))
 
         override fun sendPrompt(
             prompt: String,
             options: GenerationOptions,
             closeConversation: Boolean,
-        ): Flow<InferenceEvent> = flowOf(InferenceEvent.Finished(ModelType.THINKING))
+        ): Flow<InferenceEvent> = flowOf(InferenceEvent.Finished(ModelType.DEFAULT))
 
         override suspend fun setHistory(messages: List<ChatMessage>) {}
 
@@ -2520,7 +2520,7 @@ class RustLoopInferenceServiceTest {
             onLifecycleEvent: suspend (InferenceEvent) -> Unit,
         ): AgentModelTurnResult {
             sliceTokens.forEach { onTextToken(it) }
-            onLifecycleEvent(InferenceEvent.AnswerStreamBoundary(ModelType.THINKING))
+            onLifecycleEvent(InferenceEvent.AnswerStreamBoundary(ModelType.DEFAULT))
             onTextToken(resumedToken)
             return AgentModelTurnResult(
                 assistantText = (sliceTokens + resumedToken).joinToString(""),
