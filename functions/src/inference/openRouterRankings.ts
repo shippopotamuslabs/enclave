@@ -1,5 +1,5 @@
 import { BYOK_PROVIDER_MATRIX } from './byokProviderMatrix';
-import { isRecord } from './byokShared';
+import { bearerAuthHeaders, isRecord, nonEmptyString } from './byokShared';
 
 export const OPENROUTER_RANKINGS_DAILY_URL = `${BYOK_PROVIDER_MATRIX.openrouter.baseUrl}/datasets/rankings-daily`;
 export const OPENROUTER_TRENDING_WINDOW_DAYS = 7;
@@ -11,6 +11,7 @@ const NON_NEGATIVE_INT_REGEX = /^\d+$/;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export type RankingsFailureReason =
+    | 'rankings_missing_api_key'
     | 'rankings_fetch_failed'
     | 'rankings_upstream_error'
     | 'rankings_invalid_json'
@@ -19,10 +20,6 @@ export type RankingsFailureReason =
 export type RankingsFetchResult =
     | { kind: 'ok'; modelIds: string[] }
     | { kind: 'unavailable'; reason: RankingsFailureReason; status?: number; cause?: unknown };
-
-function nonEmptyString(value: unknown): string | undefined {
-    return typeof value === 'string' && value.trim().length > 0 ? value.trim() : undefined;
-}
 
 function parseUtcDayMs(raw: unknown): number | undefined {
     if (typeof raw !== 'string' || !ISO_DAY_REGEX.test(raw)) {
@@ -39,14 +36,6 @@ function parseUtcDayMs(raw: unknown): number | undefined {
         return undefined;
     }
     return ms;
-}
-
-async function cancelBodySafely(response: Response): Promise<void> {
-    try {
-        await response.body?.cancel();
-    } catch {
-        // Response body cancellation is best-effort connection cleanup.
-    }
 }
 
 /**
@@ -96,6 +85,32 @@ export function aggregateWeeklyTrendingModelIds(
         .map(([slug]) => slug);
 }
 
+/**
+ * Builds a `canonical_slug` (including variant suffixes like `:free`) to
+ * routable catalog `id` map without letting variant rows clobber the base key.
+ */
+export function buildCanonicalSlugToModelId(rows: readonly unknown[]): Map<string, string> {
+    const map = new Map<string, string>();
+    for (const row of rows) {
+        if (!isRecord(row)) continue;
+        const id = nonEmptyString(row.id);
+        const canonicalSlug = nonEmptyString(row.canonical_slug);
+        if (!id || !canonicalSlug) continue;
+        const colonIdx = id.indexOf(':');
+        if (colonIdx >= 0) {
+            const variantKey = `${canonicalSlug}${id.slice(colonIdx)}`;
+            if (!map.has(variantKey)) {
+                map.set(variantKey, id);
+            }
+            continue;
+        }
+        if (id === canonicalSlug || !map.has(canonicalSlug)) {
+            map.set(canonicalSlug, id);
+        }
+    }
+    return map;
+}
+
 /** Maps ranked `model_permaslug` values to catalog routable IDs via `canonical_slug`, keeping exact matches. */
 export function resolveTrendingIdsToCatalog(
     rankedSlugs: readonly string[],
@@ -115,33 +130,47 @@ export function resolveTrendingIdsToCatalog(
 
 /**
  * Fetches weekly trending model slugs from OpenRouter's Data API, returning a
- * typed `unavailable` outcome on network, HTTP, or payload errors.
+ * typed `unavailable` outcome when no API key is configured or on fetch, HTTP,
+ * or payload errors. Caller abort cancellation propagates unchanged.
  */
 export async function fetchWeeklyTrendingModelIds(params: {
     upstreamFetch: typeof fetch;
     apiKey?: string;
     signal?: AbortSignal;
 }): Promise<RankingsFetchResult> {
-    const headers =
-        params.apiKey && params.apiKey.trim().length > 0
-            ? { Authorization: `Bearer ${params.apiKey.trim()}` }
-            : undefined;
+    const headers = bearerAuthHeaders(params.apiKey);
+    if (!headers) {
+        return { kind: 'unavailable', reason: 'rankings_missing_api_key' };
+    }
     const timeoutSignal = AbortSignal.timeout(RANKINGS_TIMEOUT_MS);
     const signal = params.signal ? AbortSignal.any([params.signal, timeoutSignal]) : timeoutSignal;
     let upstream: Response;
     try {
         upstream = await params.upstreamFetch(OPENROUTER_RANKINGS_DAILY_URL, {
             method: 'GET',
-            ...(headers ? { headers } : {}),
+            headers,
             redirect: 'manual',
             signal,
         });
     } catch (error) {
+        if (params.signal?.aborted) {
+            throw error;
+        }
         return { kind: 'unavailable', reason: 'rankings_fetch_failed', cause: error };
     }
     if (upstream.status < 200 || upstream.status >= 300) {
-        await cancelBodySafely(upstream);
-        return { kind: 'unavailable', reason: 'rankings_upstream_error', status: upstream.status };
+        let cancelCause: unknown;
+        try {
+            await upstream.body?.cancel();
+        } catch (error) {
+            cancelCause = error;
+        }
+        return {
+            kind: 'unavailable',
+            reason: 'rankings_upstream_error',
+            status: upstream.status,
+            ...(cancelCause !== undefined ? { cause: cancelCause } : {}),
+        };
     }
     let payload: unknown;
     try {

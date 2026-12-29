@@ -34,6 +34,15 @@ export function nonNegativeFiniteNumber(value: unknown): number | undefined {
     return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined;
 }
 
+export function nonEmptyString(value: unknown): string | undefined {
+    return typeof value === 'string' && value.trim().length > 0 ? value.trim() : undefined;
+}
+
+export function bearerAuthHeaders(apiKey: string | undefined): Record<string, string> | undefined {
+    const trimmed = nonEmptyString(apiKey);
+    return trimmed ? { Authorization: `Bearer ${trimmed}` } : undefined;
+}
+
 export const MAX_BYOK_API_KEY_CHARS = 1024;
 // ASCII control chars (incl. DEL) or any whitespace inside the trimmed key.
 const INVALID_BYOK_API_KEY_CHARS = /[\s\u0000-\u001f\u007f]/;

@@ -1,7 +1,7 @@
 import { Bucket } from '@google-cloud/storage';
 import * as admin from 'firebase-admin';
 import { randomUUID } from 'node:crypto';
-import { isRecord } from './byokShared';
+import { isRecord, nonEmptyString } from './byokShared';
 import { readRemoteConfigDefaultValue } from './providedRoster';
 import type { MergedCatalogBlob, MergedCatalogModel } from './openRouterCatalogBuilder';
 
@@ -85,10 +85,6 @@ export interface CatalogBlobStore {
 
 function finiteOrUndefined(value: unknown): number | undefined {
     return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
-}
-
-function nonEmptyString(value: unknown): string | undefined {
-    return typeof value === 'string' && value.trim().length > 0 ? value.trim() : undefined;
 }
 
 function parseTrendingModelIds(raw: unknown): string[] | undefined {

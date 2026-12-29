@@ -2,6 +2,7 @@ import { expect } from 'chai';
 import 'mocha';
 import {
     aggregateWeeklyTrendingModelIds,
+    buildCanonicalSlugToModelId,
     fetchWeeklyTrendingModelIds,
     OPENROUTER_RANKINGS_DAILY_URL,
     resolveTrendingIdsToCatalog,
@@ -42,25 +43,38 @@ describe('openRouterRankings', () => {
         expect(aggregateWeeklyTrendingModelIds(null)).to.equal(undefined);
     });
 
-    it('maps model_permaslug to catalog id via canonical_slug and deduplicates', () => {
-        const canonicalMap = new Map<string, string>([
-            ['anthropic/claude-3.5-sonnet-20241022', 'anthropic/claude-3.5-sonnet'],
+    it('prefers base canonical_slug match and keeps variant suffixes separate', () => {
+        const map = buildCanonicalSlugToModelId([
+            { id: 'acme/alpha:free', canonical_slug: 'acme/alpha-20261201' },
+            { id: 'acme/alpha', canonical_slug: 'acme/alpha-20261201' },
         ]);
         expect(
             resolveTrendingIdsToCatalog(
-                [
-                    'anthropic/claude-3.5-sonnet-20241022',
-                    'anthropic/claude-3.5-sonnet',
-                    'openai/gpt-5',
-                ],
-                canonicalMap,
+                ['acme/alpha-20261201', 'acme/alpha-20261201:free', 'openai/gpt-5'],
+                map,
             ),
-        ).to.deep.equal(['anthropic/claude-3.5-sonnet', 'openai/gpt-5']);
+        ).to.deep.equal(['acme/alpha', 'acme/alpha:free', 'openai/gpt-5']);
+    });
+
+    it('returns rankings_missing_api_key without issuing an HTTP call when apiKey is absent', async () => {
+        let called = false;
+        const res = await fetchWeeklyTrendingModelIds({
+            upstreamFetch: (async () => {
+                called = true;
+                return new Response('', { status: 401 });
+            }) as typeof fetch,
+        });
+        expect(called).to.equal(false);
+        expect(res).to.deep.equal({
+            kind: 'unavailable',
+            reason: 'rankings_missing_api_key',
+        });
     });
 
     it('reports rankings_upstream_error with status 401 when unauthorized', async () => {
         const urls: string[] = [];
         const res = await fetchWeeklyTrendingModelIds({
+            apiKey: 'or-key',
             upstreamFetch: (async (url: string | URL | Request) => {
                 urls.push(String(url));
                 return new Response('unauthorized', { status: 401 });
@@ -74,9 +88,10 @@ describe('openRouterRankings', () => {
         });
     });
 
-    it('reports rankings_upstream_error with status 429 when rate-limited', async () => {
+    it('reports rankings_upstream_error with status 429 and cancels body when rate-limited', async () => {
         let cancelled = 0;
         const res = await fetchWeeklyTrendingModelIds({
+            apiKey: 'or-key',
             upstreamFetch: (async () => {
                 const stream = new ReadableStream({
                     cancel() {
@@ -97,6 +112,7 @@ describe('openRouterRankings', () => {
     it('reports rankings_fetch_failed preserving cause when fetch throws', async () => {
         const rootCause = new Error('network down');
         const res = await fetchWeeklyTrendingModelIds({
+            apiKey: 'or-key',
             upstreamFetch: (async () => {
                 throw rootCause;
             }) as typeof fetch,
@@ -107,8 +123,28 @@ describe('openRouterRankings', () => {
         expect(res.cause).to.equal(rootCause);
     });
 
+    it('propagates caller AbortSignal cancellation unchanged', async () => {
+        const controller = new AbortController();
+        const abortReason = new DOMException('cancelled by caller', 'AbortError');
+        let caught: unknown;
+        try {
+            await fetchWeeklyTrendingModelIds({
+                apiKey: 'or-key',
+                signal: controller.signal,
+                upstreamFetch: (async () => {
+                    controller.abort(abortReason);
+                    throw abortReason;
+                }) as typeof fetch,
+            });
+        } catch (error) {
+            caught = error;
+        }
+        expect(caught).to.equal(abortReason);
+    });
+
     it('reports rankings_invalid_json when body is not valid JSON', async () => {
         const res = await fetchWeeklyTrendingModelIds({
+            apiKey: 'or-key',
             upstreamFetch: (async () => new Response('{bad', { status: 200 })) as typeof fetch,
         });
         expect(res.kind).to.equal('unavailable');
@@ -118,6 +154,7 @@ describe('openRouterRankings', () => {
 
     it('reports rankings_malformed_payload when data array is missing', async () => {
         const res = await fetchWeeklyTrendingModelIds({
+            apiKey: 'or-key',
             upstreamFetch: (async () => new Response(JSON.stringify({}), { status: 200 })) as typeof fetch,
         });
         expect(res).to.deep.equal({

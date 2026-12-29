@@ -398,8 +398,8 @@ describe('openRouterCatalogBuilder (ENC-1082)', () => {
 
         expect(result.kind).to.equal('ok');
         if (result.kind !== 'ok') return;
-        expect(calls).to.have.lengthOf(4);
-        expect(calls).to.include(OPENROUTER_RANKINGS_DAILY_URL);
+        expect(calls).to.have.lengthOf(3);
+        expect(result.stats.trendingReason).to.equal('rankings_missing_api_key');
         expect(result.stats.downModels).to.equal(1);
         expect(result.blob.models[0].endpoints[0].providerName).to.equal('Nvidia');
     });
@@ -939,5 +939,38 @@ describe('weekly OpenRouter trending integration', () => {
         expect(res.kind).to.equal('ok');
         if (res.kind !== 'ok') return;
         expect(res.trendingModelIds).to.deep.equal(['a/b']);
+    });
+
+    it('preserves rankings cause on onBuildCommitted without leaking it into blob', async () => {
+        const rootCause = new Error('rankings exploded');
+        let reportedCause: unknown;
+        const service = createOpenRouterCatalogService({
+            metaStore: new FakeMetaStore(),
+            blobStore: new FakeBlobStore(),
+            readFreshnessFloorMs: async () => 30 * 60 * 1000,
+            nowMs: () => NOW,
+            onBuildCommitted: ({ trendingCause }) => {
+                reportedCause = trendingCause;
+            },
+            buildCatalog: async () =>
+                buildMergedOpenRouterCatalog({
+                    apiKey: 'or-key',
+                    nowMs: () => NOW,
+                    sleep: async () => undefined,
+                    upstreamFetch: (async (url: string | URL | Request) => {
+                        const u = String(url);
+                        if (u === OPENROUTER_RANKINGS_DAILY_URL) {
+                            throw rootCause;
+                        }
+                        if (u.endsWith('/models')) {
+                            return new Response(JSON.stringify({ data: [modelsPayload().data[1]] }), { status: 200 });
+                        }
+                        return new Response(JSON.stringify(endpointsPayload(0, 'Anthropic', 'anthropic')), { status: 200 });
+                    }) as typeof fetch,
+                }),
+        });
+        const res = await service.getCatalog({ refresh: true });
+        expect(res.kind).to.equal('ok');
+        expect(reportedCause).to.equal(rootCause);
     });
 });
