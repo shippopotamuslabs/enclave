@@ -17,7 +17,7 @@ const byFile = new Map([
 const endpointSet = new Set(['fnA', 'fnB', 'fnC', 'fnD', 'fnD2']);
 const srcFiles = new Map([
   ['functions/src/a.ts', 'export const fnA = 1;\n'],
-  ['functions/src/b.ts', "import { fnA } from './a';\nexport const fnB = fnA;\n"],
+  ['functions/src/b.ts', "import {\n  fnA,\n} from './a';\nexport const fnB = fnA;\n"],
   ['functions/src/c.ts', "import { fnB } from './b';\nexport const fnC = fnB;\n"],
   ['functions/src/d.ts', 'export const fnD = 1;\nexport const fnD2 = 2;\n'],
   ['functions/src/h.ts', 'export const helperFn = 1;\n'],

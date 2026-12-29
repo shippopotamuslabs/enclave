@@ -37,7 +37,7 @@ function parseExportsByFile(indexSrc) {
 function parseImports(srcText, fromFile, knownFiles) {
   const specs = new Set();
   const patterns = [
-    /(?:^|\n)\s*(?:import|export)[^\n]*?from\s*['"](\.[^'"]+)['"]/g,
+    /from\s*['"](\.[^'"]+)['"]/g,
     /(?:^|\n)\s*import\s*['"](\.[^'"]+)['"]/g,
     /require\(\s*['"](\.[^'"]+)['"]\s*\)/g,
   ];
@@ -96,7 +96,7 @@ function computeScope({ changed, byFile, endpointSet, importersByFile }) {
   const names = new Set();
   for (const f of affected) (byFile.get(f) || []).forEach((n) => { if (endpointSet.has(n)) names.add(n); });
   if (!names.size) return { mode: 'full', reason: 'scoped expansion produced no endpoints; deploying full codebase' };
-  const expanded = affected.size > changedFiles.length;
+  const expanded = [...affected].some((f) => !changedFiles.includes(f) && byFile.has(f));
   return {
     mode: 'scoped',
     names: [...names].sort(),
