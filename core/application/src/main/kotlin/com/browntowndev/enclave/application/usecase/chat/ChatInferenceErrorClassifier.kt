@@ -153,6 +153,10 @@ object ChatInferenceErrorClassifier {
                 Failure(ChatInferenceErrorCategory.AUTH_FAILURE, ChatInferenceFailureKind.UNAUTHENTICATED),
             "rate_limited" to
                 Failure(ChatInferenceErrorCategory.RATE_LIMITED, ChatInferenceFailureKind.RATE_LIMITED),
+            "method_not_allowed" to
+                Failure(ChatInferenceErrorCategory.INVALID_REQUEST, ChatInferenceFailureKind.INVALID_REQUEST),
+            "internal" to
+                Failure(ChatInferenceErrorCategory.AGENT_INTERNAL, ChatInferenceFailureKind.AGENT_INTERNAL),
         )
 
     private fun failureForAgentKind(

@@ -180,6 +180,21 @@ class ModelTurnFailureClassifierTest {
     }
 
     @Test
+    fun `typed provided model not found is permanent at any status and keeps its code`() {
+        // ENC-1305: an explicit terminal server code wins over HTTP status —
+        // a 500 pairing must not turn provided_model_not_found transient.
+        val report =
+            ModelTurnFailureClassifier.classify(
+                ProvidedInferenceException.Upstream(500, "provided_model_not_found"),
+                partialOutputChars = 0,
+            )
+
+        assertEquals(FfiModelApiErrorClass.PERMANENT, report.errorClass)
+        assertEquals("provided_model_not_found", report.providerCode)
+        assertEquals(500.toUShort(), report.httpStatus)
+    }
+
+    @Test
     fun `typed explicit zero Retry-After wins without the floor`() {
         val report =
             ModelTurnFailureClassifier.classify(

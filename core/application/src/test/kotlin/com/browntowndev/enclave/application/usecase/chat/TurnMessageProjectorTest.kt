@@ -62,8 +62,11 @@ class TurnMessageProjectorTest {
         }
 
     @Test
-    fun `terminal stream-ended failure keeps outcome without classified kind`() =
+    fun `terminal stream-ended failure projects visible transport kind`() =
         runTest {
+            // ENC-1305: a stream-end settle must carry a visible failure kind;
+            // a null kind drops the failure notice downstream and the turn
+            // renders as a silent finish.
             val projector = projectorWithLiveSnapshot()
             val outcome = TurnOutcome.Failed(TurnFailureKind.StreamEndedWithoutTerminal)
 
@@ -72,7 +75,8 @@ class TurnMessageProjectorTest {
             assertEquals(TurnPhase.Terminal(outcome), projected?.turnPhase)
             assertEquals(MessageState.FAILED, projected?.messageState)
             assertEquals("TRANSPORT_FAILURE", projected?.failureKindCode)
-            assertNull(projected?.failureKind)
+            assertEquals(ChatInferenceFailureKind.TRANSPORT_FAILURE, projected?.failureKind)
+            assertEquals(ChatInferenceErrorCategory.TRANSPORT_FAILURE, projected?.failureErrorCategory)
         }
 
     @Test

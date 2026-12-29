@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.domain.model.chat.AccumulatedMessages
+import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageSnapshot
 import com.browntowndev.enclave.domain.model.chat.TurnFailureKind
@@ -63,16 +64,24 @@ internal class TurnMessageProjector(
         outcome: TurnOutcome,
     ): MessageSnapshot {
         val failed = outcome as? TurnOutcome.Failed
-        val classifiedKind = (failed?.failureKind as? TurnFailureKind.Classified)?.kind
+        // Every Failed outcome carries a visible kind (ENC-1305): a stream
+        // that ended without a terminal event projects TRANSPORT_FAILURE,
+        // never a null kind that downstream notice rendering drops silently.
+        val failedKind =
+            when (val failureKind = failed?.failureKind) {
+                is TurnFailureKind.Classified -> failureKind.kind
+                TurnFailureKind.StreamEndedWithoutTerminal -> ChatInferenceFailureKind.TRANSPORT_FAILURE
+                null -> null
+            }
         return snapshot.copy(
             messageState = TurnPhase.Terminal(outcome).toMessageState(),
             isComplete = true,
             turnPhase = TurnPhase.Terminal(outcome),
             completedButNotSaved = outcome is TurnOutcome.NotSaved,
             failureKindCode = outcome.persistedFailureKindCode(),
-            failureKind = classifiedKind ?: snapshot.failureKind.takeIf { failed == null },
+            failureKind = failedKind ?: snapshot.failureKind.takeIf { failed == null },
             failureErrorCategory =
-                classifiedKind?.let { ChatInferenceErrorClassifier.categoryForKind(it) }
+                failedKind?.let { ChatInferenceErrorClassifier.categoryForKind(it) }
                     ?: snapshot.failureErrorCategory.takeIf { failed == null },
             failureCorrelationId = failed?.correlationId ?: snapshot.failureCorrelationId.takeIf { failed == null },
         )

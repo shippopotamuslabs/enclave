@@ -60,6 +60,9 @@ internal object TypedProvidedFailure {
     fun retryAfterMs(error: ProvidedInferenceException): ULong? =
         error.retryAfterMs?.takeIf { it >= 0 }?.toULong()
 
+    // Every terminal proxy-contract code whose retry cannot succeed
+    // (ENC-1305): an explicit server code wins over HTTP status, so these
+    // never become transient retries on an odd status pairing.
     private val PERMANENT_UPSTREAM_CODES =
         setOf(
             "unauthenticated",
@@ -68,5 +71,12 @@ internal object TypedProvidedFailure {
             "provided_key_not_provisioned",
             "key_not_provisioned",
             "entitlement_required",
+            "provided_model_not_found",
+            "byok_model_not_found",
+            "byok_key_unreadable",
+            "byok_key_rejected",
+            "invalid_request",
+            "method_not_allowed",
+            "credential_not_found",
         )
 }
