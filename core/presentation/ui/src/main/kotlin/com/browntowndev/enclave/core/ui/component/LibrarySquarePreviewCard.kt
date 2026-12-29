@@ -60,25 +60,46 @@ fun LibrarySquarePreviewCard(
                 modifier = Modifier.fillMaxSize(),
             )
         }
-        Column(modifier = Modifier.padding(ShippopotamusSpacing.s12)) {
-            Text(
-                text = state.title,
-                style =
-                    EnclaveThemeAccessor.spec.typography.bodyLarge.copy(
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                color = EnclaveThemeAccessor.colors.textPrimary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(modifier = Modifier.height(ShippopotamusSpacing.s4))
-            Text(
-                text = state.metaLine,
-                style = EnclaveThemeAccessor.spec.typography.labelSmall,
-                color = EnclaveThemeAccessor.colors.textMuted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+        SquareCardTexts(state = state)
+    }
+}
+
+@Composable
+private fun SquareCardTexts(state: LibrarySquarePreviewCardState) {
+    Column(modifier = Modifier.padding(ShippopotamusSpacing.s12)) {
+        Text(
+            text = state.title,
+            style =
+                EnclaveThemeAccessor.spec.typography.bodyLarge.copy(
+                    fontWeight = FontWeight.SemiBold,
+                ),
+            color = EnclaveThemeAccessor.colors.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(modifier = Modifier.height(ShippopotamusSpacing.s4))
+        Text(
+            text = state.metaLine,
+            style = EnclaveThemeAccessor.spec.typography.labelSmall,
+            color = EnclaveThemeAccessor.colors.textMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (state.showInteractiveChip) {
+            Spacer(modifier = Modifier.height(ShippopotamusSpacing.s8))
+            Box(
+                modifier =
+                    Modifier
+                        .clip(EnclaveThemeAccessor.shapes.pillShape)
+                        .background(EnclaveThemeAccessor.colors.accentMuted)
+                        .padding(horizontal = ShippopotamusSpacing.s12, vertical = ShippopotamusSpacing.s4),
+            ) {
+                Text(
+                    text = "Interactive",
+                    style = EnclaveThemeAccessor.spec.typography.labelSmall,
+                    color = EnclaveThemeAccessor.colors.accent,
+                )
+            }
         }
     }
 }

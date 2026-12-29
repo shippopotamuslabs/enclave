@@ -55,11 +55,48 @@ class LibraryViewModelTest {
                     generateLibraryPreview =
                         com.browntowndev.enclave.application.usecase.library.GenerateLibraryPreviewUseCase(previewPort),
                 ),
+            documentDeps =
+                LibraryDocumentDeps(
+                    observeLibraryItems =
+                        com.browntowndev.enclave.application.usecase.library.ObserveLibraryItemsUseCase(libraryItemPort),
+                    observeLibraryFolders =
+                        com.browntowndev.enclave.application.usecase.library.ObserveLibraryFoldersUseCase(documentFolderPort),
+                    createLibraryFolder =
+                        com.browntowndev.enclave.application.usecase.library.CreateLibraryFolderUseCase(documentFolderPort),
+                    renameLibraryFolder =
+                        com.browntowndev.enclave.application.usecase.library.RenameLibraryFolderUseCase(documentFolderPort),
+                    deleteLibraryFolder =
+                        com.browntowndev.enclave.application.usecase.library.DeleteLibraryFolderUseCase(documentFolderPort),
+                    moveLibraryItemsToFolder =
+                        com.browntowndev.enclave.application.usecase.library.MoveLibraryItemsToFolderUseCase(libraryItemPort, documentFolderPort),
+                ),
+            documentActionDeps =
+                LibraryDocumentActionDeps(
+                    setLibraryItemPinned =
+                        com.browntowndev.enclave.application.usecase.library.SetLibraryItemPinnedUseCase(libraryItemPort),
+                    deleteLibraryItems =
+                        com.browntowndev.enclave.application.usecase.library.DeleteLibraryItemsUseCase(libraryItemPort),
+                    recordLibraryItemOpened =
+                        com.browntowndev.enclave.application.usecase.library.RecordLibraryItemOpenedUseCase(
+                            libraryItemPort,
+                            com.browntowndev.enclave.domain.util.SystemClock(),
+                        ),
+                    shareLibraryDocuments =
+                        com.browntowndev.enclave.application.usecase.library.ShareLibraryDocumentsUseCase(
+                            com.browntowndev.enclave.application.usecase.library.ReadLibraryItemBytesUseCase(
+                                libraryItemPort,
+                                com.browntowndev.enclave.core.testing.FakeLibraryBlobUploadSyncPort(),
+                            ),
+                            shareMediaPort,
+                        ),
+                    clock = com.browntowndev.enclave.domain.util.SystemClock(),
+                ),
             errorHandler = errorHandler,
         )
     private val repository = FakeStudioPort()
     private val libraryItemPort = com.browntowndev.enclave.core.testing.FakeLibraryItemPort()
     private val previewPort = com.browntowndev.enclave.core.testing.FakeLibraryPreviewPort()
+    private val documentFolderPort = com.browntowndev.enclave.core.testing.FakeLibraryFolderPort()
     private val errorHandler = FakeViewModelErrorHandler()
     private val sharedMedia = mutableListOf<Pair<List<String>, String>>()
     private val shareMediaPort =

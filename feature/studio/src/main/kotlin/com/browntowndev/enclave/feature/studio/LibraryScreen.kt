@@ -32,10 +32,11 @@ fun LibraryRoute(
         onDeleteMedia = viewModel::deleteMedia,
         onMoveMedia = viewModel::moveMediaToAlbum,
         onSelectSegment = viewModel::selectSegment,
+        documentsController = viewModel.documentsController,
     )
 }
 
-// ENC-943 (LongParameterList, 12 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-943 (LongParameterList, 14 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @Composable
 fun LibraryScreen(
@@ -50,6 +51,7 @@ fun LibraryScreen(
     onDeleteMedia: (Set<String>) -> Unit,
     onMoveMedia: (Set<String>, String) -> Unit,
     onSelectSegment: (LibrarySegmentUi) -> Unit,
+    documentsController: LibraryDocumentsController? = null,
     modifier: Modifier = Modifier,
 ) {
     val state = rememberLibraryScreenState()
@@ -101,6 +103,8 @@ fun LibraryScreen(
                         onSelectSegment(target)
                     }
                 },
+                documentsController = documentsController,
+                onDocumentClick = onMediaClick,
             ),
         )
     }
@@ -122,6 +126,8 @@ internal data class LibraryScreenBodyArgs(
     val onAlbumSelectionToggled: (String) -> Unit,
     val onMediaItemSelectionToggled: (String) -> Unit,
     val onSelectSegment: (LibrarySegmentUi) -> Unit,
+    val documentsController: LibraryDocumentsController?,
+    val onDocumentClick: (String, String) -> Unit,
 )
 
 // ENC-943 (LongParameterList, 8 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.

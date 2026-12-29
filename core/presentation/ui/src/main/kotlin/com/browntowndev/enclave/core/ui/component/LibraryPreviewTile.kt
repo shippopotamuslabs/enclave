@@ -107,6 +107,7 @@ data class LibrarySquarePreviewCardState(
     val tileIcon: LibraryPreviewTileIcon,
     val excerpt: String? = null,
     val contentScale: ContentScale = ContentScale.Crop,
+    val showInteractiveChip: Boolean = false,
 )
 
 @Composable

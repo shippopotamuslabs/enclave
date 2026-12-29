@@ -80,7 +80,14 @@ private fun LibrarySegmentCrossfade(
     ) { segment ->
         when (segment) {
             LibrarySegmentUi.MEDIA -> LibraryRootMediaContent(args = args, isInteractive = isMediaActive)
-            LibrarySegmentUi.DOCUMENTS -> LibraryDocumentsPlaceholder(isLoading = args.uiState.isLoading)
+            LibrarySegmentUi.DOCUMENTS ->
+                LibraryDocumentsContent(
+                    state = args.uiState.documents,
+                    callbacks = rememberDocumentsCallbacks(args.documentsController),
+                    onDocumentClick = { item ->
+                        args.onDocumentClick(item.folderId ?: "", item.id)
+                    },
+                )
         }
     }
 }
@@ -111,4 +118,13 @@ private fun LibrarySegmentUi.toSegmentOption(): EnclaveSegmentOption =
     when (this) {
         LibrarySegmentUi.MEDIA -> EnclaveSegmentOption(label = "Media", icon = Icons.Default.PhotoLibrary)
         LibrarySegmentUi.DOCUMENTS -> EnclaveSegmentOption(label = "Documents", icon = Icons.Default.Description)
+    }
+
+/** Memoized documents callbacks for the segment content (ENC-1086). */
+@Composable
+private fun rememberDocumentsCallbacks(
+    controller: LibraryDocumentsController?,
+): LibraryDocumentsCallbacks =
+    androidx.compose.runtime.remember(controller) {
+        controller?.toCallbacks() ?: LibraryDocumentsCallbacks()
     }

@@ -39,6 +39,8 @@ class LibraryViewModel
     constructor(
         private val albumDeps: LibraryAlbumDeps,
         private val mediaDeps: LibraryMediaDeps,
+        private val documentDeps: LibraryDocumentDeps,
+        private val documentActionDeps: LibraryDocumentActionDeps,
         private val errorHandler: ViewModelErrorHandler,
     ) : ViewModel() {
         private val observeStudioAlbums: ObserveStudioAlbumsUseCase
@@ -63,6 +65,14 @@ class LibraryViewModel
             get() = albumDeps.getLibraryItemById
         private val generateLibraryPreview: GenerateLibraryPreviewUseCase
             get() = mediaDeps.generateLibraryPreview
+        /** Documents segment owner (ENC-1086); its state merges into [uiState]. */
+        val documentsController: LibraryDocumentsController =
+            LibraryDocumentsController(
+                scope = viewModelScope,
+                deps = documentDeps,
+                actionDeps = documentActionDeps,
+                errorHandler = errorHandler,
+            )
         private val detailPreviewFlow = MutableStateFlow<LibraryDocumentPreviewUi?>(null)
         private var detailPreviewJob: Job? = null
         private val userAlbums = observeStudioAlbums()
@@ -104,7 +114,11 @@ class LibraryViewModel
                     )
                 },
                 detailPreviewFlow,
-            ) { state, detailPreview -> state.copy(detailPreview = detailPreview) }.stateIn(
+            ) { state, detailPreview -> state.copy(detailPreview = detailPreview) }
+                .combine(documentsController.state) { state, documents ->
+                    state.copy(documents = documents)
+                }
+                .stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(5_000),
                 initialValue =

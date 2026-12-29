@@ -21,6 +21,8 @@ data class LibraryUiState(
     val hasImageToVideoModel: Boolean = false,
     /** Deep-linked document preview (ENC-1089); the interactive viewer lands in ENC-1088. */
     val detailPreview: LibraryDocumentPreviewUi? = null,
+    /** Documents segment state (ENC-1086). */
+    val documents: LibraryDocumentsUiState = LibraryDocumentsUiState(),
 )
 
 /** Static preview of one deep-linked Library document (ENC-1089). */
