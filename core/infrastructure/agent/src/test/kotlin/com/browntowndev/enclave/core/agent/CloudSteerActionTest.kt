@@ -4,11 +4,11 @@
 package com.browntowndev.enclave.core.agent
 
 import com.browntowndev.enclave.application.port.inference.AgentLoopEvent
+import com.browntowndev.enclave.application.telemetry.CLOUD_STEER_FEED_OPERATION
 import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.chat.SteeringEnvelope
-import com.browntowndev.enclave.domain.model.telemetry.CorrelationId
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
@@ -42,7 +42,12 @@ import org.junit.jupiter.api.Test
 class CloudSteerActionTest {
     private val engine = mockk<FfiAgentEngine>(relaxed = true)
     private val session = mockk<FfiSession>(relaxed = true)
-    private val actionLoop = RustAgentActionLoop(NoOpLogging, FakeToolStreamGatePort(), FakeTelemetry())
+    private val actionLoop =
+        RustAgentActionLoop(
+            loggingPort = NoOpLogging,
+            toolStreamGatePort = FakeToolStreamGatePort(),
+            telemetry = FakeTelemetry(),
+        )
     private val verbatim = "line one\nsteer this"
     private val envelope = SteeringEnvelope.modelFacing(verbatim)
 
@@ -470,7 +475,12 @@ class CloudSteerActionTest {
         runTest {
             val logging = CapturingLogging()
             val telemetry = FakeTelemetry()
-            val loop = RustAgentActionLoop(logging, FakeToolStreamGatePort(), telemetry)
+            val loop =
+                RustAgentActionLoop(
+                    loggingPort = logging,
+                    toolStreamGatePort = FakeToolStreamGatePort(),
+                    telemetry = telemetry,
+                )
             var folded = 0
             every {
                 engine.submitSteer(session = session, steerId = "s1", verbatim = verbatim)
@@ -495,20 +505,13 @@ class CloudSteerActionTest {
                 },
             )
             assertTrue(logging.warningCalls.none { it.second.contains(verbatim) })
-            // One rejection outcome per loop iteration where submitSteer runs
-            // (CallModel and Finished) while the host keeps the steer pending.
-            val emitted =
-                telemetry.emittedEvents.filterIsInstance<OperationOutcome>().filter {
-                    it.errorType == OperationErrorType.CLOUD_STEER_SUBMIT_REJECTED_NOT_ACCEPTING
-                }
-            assertEquals(2, emitted.size)
-            emitted.forEach { outcome ->
-                assertCloudSteerOutcome(
-                    outcome,
-                    OperationErrorType.CLOUD_STEER_SUBMIT_REJECTED_NOT_ACCEPTING,
-                    "s1",
-                )
-            }
+            // Deduplicated per (steerId, errorType) and does not cascade into copy-count mismatch.
+            val emitted = telemetry.emittedEvents.filterIsInstance<OperationOutcome>()
+            assertEquals(1, emitted.size)
+            assertCloudSteerOutcome(
+                outcome = emitted.single(),
+                expectedErrorType = OperationErrorType.CLOUD_STEER_SUBMIT_REJECTED_NOT_ACCEPTING,
+            )
         }
 
     @Test
@@ -524,7 +527,12 @@ class CloudSteerActionTest {
             cases.forEach { (rejection, expectedErrorType) ->
                 val logging = CapturingLogging()
                 val telemetry = FakeTelemetry()
-                val loop = RustAgentActionLoop(logging, FakeToolStreamGatePort(), telemetry)
+                val loop =
+                    RustAgentActionLoop(
+                        loggingPort = logging,
+                        toolStreamGatePort = FakeToolStreamGatePort(),
+                        telemetry = telemetry,
+                    )
                 every {
                     engine.submitSteer(session = session, steerId = "s1", verbatim = verbatim)
                 } returns rejection
@@ -538,11 +546,9 @@ class CloudSteerActionTest {
                     with(loop) { runActionLoop(engine = engine, session = session, host = host(), config = config()) }
                 }.toList()
 
-                val rejectionOutcome =
-                    telemetry.emittedEvents
-                        .filterIsInstance<OperationOutcome>()
-                        .first { it.errorType != OperationErrorType.CLOUD_STEER_FOLD_COPY_COUNT_MISMATCH }
-                assertCloudSteerOutcome(rejectionOutcome, expectedErrorType, "s1")
+                val emitted = telemetry.emittedEvents.filterIsInstance<OperationOutcome>()
+                assertEquals(1, emitted.size)
+                assertCloudSteerOutcome(outcome = emitted.single(), expectedErrorType = expectedErrorType)
             }
         }
 
@@ -553,7 +559,12 @@ class CloudSteerActionTest {
         runTest {
             val logging = CapturingLogging()
             val telemetry = FakeTelemetry()
-            val loop = RustAgentActionLoop(logging, FakeToolStreamGatePort(), telemetry)
+            val loop =
+                RustAgentActionLoop(
+                    loggingPort = logging,
+                    toolStreamGatePort = FakeToolStreamGatePort(),
+                    telemetry = telemetry,
+                )
             var folded = 0
             every {
                 engine.submitSteer(session = session, steerId = "s1", verbatim = verbatim)
@@ -580,9 +591,8 @@ class CloudSteerActionTest {
             )
             assertTrue(logging.warningCalls.none { it.second.contains(verbatim) })
             assertCloudSteerOutcome(
-                telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
-                OperationErrorType.CLOUD_STEER_FOLD_COPY_COUNT_MISMATCH,
-                "s1",
+                outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
+                expectedErrorType = OperationErrorType.CLOUD_STEER_FOLD_COPY_COUNT_MISMATCH,
             )
         }
 
@@ -592,7 +602,12 @@ class CloudSteerActionTest {
         runTest {
             val logging = CapturingLogging()
             val telemetry = FakeTelemetry()
-            val loop = RustAgentActionLoop(logging, FakeToolStreamGatePort(), telemetry)
+            val loop =
+                RustAgentActionLoop(
+                    loggingPort = logging,
+                    toolStreamGatePort = FakeToolStreamGatePort(),
+                    telemetry = telemetry,
+                )
             var folded = 0
             every {
                 engine.submitSteer(session = session, steerId = "s1", verbatim = verbatim)
@@ -620,9 +635,8 @@ class CloudSteerActionTest {
                 mismatches,
             )
             assertCloudSteerOutcome(
-                telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
-                OperationErrorType.CLOUD_STEER_FOLD_COPY_COUNT_MISMATCH,
-                "s1",
+                outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
+                expectedErrorType = OperationErrorType.CLOUD_STEER_FOLD_COPY_COUNT_MISMATCH,
             )
         }
 
@@ -633,7 +647,12 @@ class CloudSteerActionTest {
         runTest {
             val logging = CapturingLogging()
             val telemetry = FakeTelemetry()
-            val loop = RustAgentActionLoop(logging, FakeToolStreamGatePort(), telemetry)
+            val loop =
+                RustAgentActionLoop(
+                    loggingPort = logging,
+                    toolStreamGatePort = FakeToolStreamGatePort(),
+                    telemetry = telemetry,
+                )
             val seen = mutableListOf<List<String>>()
             var folded = 0
             every {
@@ -685,7 +704,10 @@ class CloudSteerActionTest {
                 telemetry.emittedEvents
                     .filterIsInstance<OperationOutcome>()
                     .single { it.errorType == OperationErrorType.CLOUD_STEER_CLEAR_MISSED }
-            assertCloudSteerOutcome(clearOutcome, OperationErrorType.CLOUD_STEER_CLEAR_MISSED, "s1")
+            assertCloudSteerOutcome(
+                outcome = clearOutcome,
+                expectedErrorType = OperationErrorType.CLOUD_STEER_CLEAR_MISSED,
+            )
         }
 
     @Test
@@ -693,7 +715,12 @@ class CloudSteerActionTest {
         runTest {
             val logging = CapturingLogging()
             val telemetry = FakeTelemetry().apply { emitFailure = RuntimeException("outbox full") }
-            val loop = RustAgentActionLoop(logging, FakeToolStreamGatePort(), telemetry)
+            val loop =
+                RustAgentActionLoop(
+                    loggingPort = logging,
+                    toolStreamGatePort = FakeToolStreamGatePort(),
+                    telemetry = telemetry,
+                )
             every {
                 engine.submitSteer(session = session, steerId = "s1", verbatim = verbatim)
             } returns FfiSteerSubmit.REJECTED_NOT_ACCEPTING
@@ -719,14 +746,13 @@ class CloudSteerActionTest {
     private fun assertCloudSteerOutcome(
         outcome: OperationOutcome,
         expectedErrorType: OperationErrorType,
-        expectedSteerId: String,
     ) {
         assertEquals(CLOUD_STEER_FEED_OPERATION, outcome.operationName.value)
         assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
         assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
         assertEquals(expectedErrorType, outcome.errorType)
         assertEquals(false, outcome.isTerminal)
-        assertEquals(CorrelationId(expectedSteerId), outcome.correlationId)
+        assertEquals(null, outcome.correlationId)
     }
 
     private fun request(messages: List<FfiAgentMessage>): FfiModelRequest =

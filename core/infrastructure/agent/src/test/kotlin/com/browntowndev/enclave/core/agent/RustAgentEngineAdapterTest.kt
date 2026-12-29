@@ -29,7 +29,12 @@ import org.junit.jupiter.api.Test
 
 @Disabled("JVM host cannot load the Android arm64-v8a agent_core JNI library; covered by :core:infrastructure:agent:assembleDebug.")
 class RustAgentEngineAdapterTest {
-    private val adapter = RustAgentEngineAdapter(RecordingLogger(), FakeToolStreamGatePort(), FakeTelemetry())
+    private val adapter =
+        RustAgentEngineAdapter(
+            loggingPort = RecordingLogger(),
+            toolStreamGatePort = FakeToolStreamGatePort(),
+            telemetry = FakeTelemetry(),
+        )
 
     @Test
     fun fullLoopWithMockHost_yieldsFinished() =

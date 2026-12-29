@@ -38,7 +38,12 @@ class RustAgentEngineAdapter
         private val toolStreamGatePort: ToolStreamGatePort,
         private val telemetry: Telemetry,
     ) : AgentLoopPort {
-        private val actionLoop = RustAgentActionLoop(loggingPort, toolStreamGatePort, telemetry)
+        private val actionLoop =
+            RustAgentActionLoop(
+                loggingPort = loggingPort,
+                toolStreamGatePort = toolStreamGatePort,
+                telemetry = telemetry,
+            )
 
         companion object {
             private const val TAG = "RustAgentEngineAdapter"

@@ -42,7 +42,12 @@ import org.junit.jupiter.api.Test
 class RustAgentActionLoopTest {
     private val engine = mockk<FfiAgentEngine>(relaxed = true)
     private val session = mockk<FfiSession>(relaxed = true)
-    private val actionLoop = RustAgentActionLoop(NoOpLogging, FakeToolStreamGatePort(), FakeTelemetry())
+    private val actionLoop =
+        RustAgentActionLoop(
+            loggingPort = NoOpLogging,
+            toolStreamGatePort = FakeToolStreamGatePort(),
+            telemetry = FakeTelemetry(),
+        )
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     @Test

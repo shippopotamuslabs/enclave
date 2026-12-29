@@ -40,7 +40,12 @@ class RustAgentEngineAdapterActiveSessionContractTest {
         }
     }
 
-    private val adapter = RustAgentEngineAdapter(NoOpLogger, FakeToolStreamGatePort(), FakeTelemetry())
+    private val adapter =
+        RustAgentEngineAdapter(
+            loggingPort = NoOpLogger,
+            toolStreamGatePort = FakeToolStreamGatePort(),
+            telemetry = FakeTelemetry(),
+        )
 
     @Test
     fun finishedBackgroundSessionDoesNotClearNewerActiveSession() =

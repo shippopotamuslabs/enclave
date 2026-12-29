@@ -8,6 +8,7 @@ package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.application.port.inference.NoopCommittedInferenceTranscriptPort
+import com.browntowndev.enclave.application.telemetry.CLOUD_STEER_FEED_OPERATION
 import com.browntowndev.enclave.application.usecase.chat.ToolSessionActivationRegistry
 import com.browntowndev.enclave.application.usecase.chat.TurnSession
 import com.browntowndev.enclave.application.usecase.chat.TurnSessionFactory
@@ -22,7 +23,6 @@ import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.TestClock
-import com.browntowndev.enclave.domain.model.telemetry.CorrelationId
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
@@ -75,9 +75,8 @@ class RustLoopAgentLoopHostTest {
             )
             assertTrue(logging.warningCalls.none { it.second.contains(verbatim) })
             assertCloudSteerOutcome(
-                telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
-                OperationErrorType.CLOUD_STEER_CONSUME_RETURNED_FALSE,
-                "someone-else",
+                outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
+                expectedErrorType = OperationErrorType.CLOUD_STEER_CONSUME_RETURNED_FALSE,
             )
             // Semantics unchanged: the pending steer is still pending.
             assertEquals(steerId, harness.feed.peek(key)?.id)
@@ -94,7 +93,10 @@ class RustLoopAgentLoopHostTest {
             host.onCloudSteerFolded(harness.steerId)
 
             assertTrue(logging.warningCalls.none { it.second.contains("cloud_steer") })
-            assertTrue(telemetry.emittedEvents.isEmpty())
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
+            assertEquals(CLOUD_STEER_FEED_OPERATION, outcome.operationName.value)
+            assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
+            assertEquals(null, outcome.errorType)
             assertNull(harness.feed.peek(key))
         }
 
@@ -116,9 +118,8 @@ class RustLoopAgentLoopHostTest {
             )
             assertTrue(logging.warningCalls.none { it.second.contains(verbatim) })
             assertCloudSteerOutcome(
-                telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
-                OperationErrorType.CLOUD_STEER_ROLLBACK_RETURNED_FALSE,
-                "someone-else",
+                outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
+                expectedErrorType = OperationErrorType.CLOUD_STEER_ROLLBACK_RETURNED_FALSE,
             )
             assertEquals(harness.steerId, harness.feed.peek(key)?.id)
         }
@@ -135,7 +136,13 @@ class RustLoopAgentLoopHostTest {
             host.onCloudSteerFoldFailed(harness.steerId)
 
             assertTrue(logging.warningCalls.none { it.second.contains("cloud_steer") })
-            assertTrue(telemetry.emittedEvents.isEmpty())
+            val outcomes = telemetry.emittedEvents.filterIsInstance<OperationOutcome>()
+            assertEquals(2, outcomes.size)
+            outcomes.forEach { outcome ->
+                assertEquals(CLOUD_STEER_FEED_OPERATION, outcome.operationName.value)
+                assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
+                assertEquals(null, outcome.errorType)
+            }
             assertEquals(verbatim, harness.feed.peek(key)?.verbatim)
         }
 
@@ -161,9 +168,8 @@ class RustLoopAgentLoopHostTest {
                 },
             )
             assertCloudSteerOutcome(
-                telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
-                OperationErrorType.CLOUD_STEER_NO_TURN_KEY,
-                harness.steerId,
+                outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
+                expectedErrorType = OperationErrorType.CLOUD_STEER_NO_TURN_KEY,
             )
             assertEquals(verbatim, harness.feed.peek(key)?.verbatim)
         }
@@ -184,9 +190,8 @@ class RustLoopAgentLoopHostTest {
                 },
             )
             assertCloudSteerOutcome(
-                telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
-                OperationErrorType.CLOUD_STEER_NO_FEED,
-                harness.steerId,
+                outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
+                expectedErrorType = OperationErrorType.CLOUD_STEER_NO_FEED,
             )
         }
 
@@ -213,9 +218,8 @@ class RustLoopAgentLoopHostTest {
             )
             assertTrue(logging.warningCalls.none { it.second.contains(verbatim) })
             assertCloudSteerOutcome(
-                telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
-                OperationErrorType.CLOUD_STEER_NO_TURN_KEY,
-                harness.steerId,
+                outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
+                expectedErrorType = OperationErrorType.CLOUD_STEER_NO_TURN_KEY,
             )
             // Semantics unchanged: the pending steer is still pending.
             assertEquals(verbatim, harness.feed.peek(key)?.verbatim)
@@ -238,9 +242,8 @@ class RustLoopAgentLoopHostTest {
             )
             assertTrue(logging.warningCalls.none { it.second.contains(verbatim) })
             assertCloudSteerOutcome(
-                telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
-                OperationErrorType.CLOUD_STEER_NO_FEED,
-                harness.steerId,
+                outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
+                expectedErrorType = OperationErrorType.CLOUD_STEER_NO_FEED,
             )
             // Semantics unchanged: the pending steer is still pending.
             assertEquals(verbatim, harness.feed.peek(key)?.verbatim)
@@ -267,14 +270,13 @@ class RustLoopAgentLoopHostTest {
     private fun assertCloudSteerOutcome(
         outcome: OperationOutcome,
         expectedErrorType: OperationErrorType,
-        expectedSteerId: String,
     ) {
-        assertEquals(RustLoopAgentLoopHost.CLOUD_STEER_FEED_OPERATION, outcome.operationName.value)
+        assertEquals(CLOUD_STEER_FEED_OPERATION, outcome.operationName.value)
         assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
         assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
         assertEquals(expectedErrorType, outcome.errorType)
         assertEquals(false, outcome.isTerminal)
-        assertEquals(CorrelationId(expectedSteerId), outcome.correlationId)
+        assertEquals(null, outcome.correlationId)
     }
 
     private fun host(
