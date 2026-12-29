@@ -32,7 +32,7 @@ flows. That is the consent/entitlement gate, not a dashboard defect.
 | `enclave-alert-rules.json` | Ruler groups+rules for Grafana alerting (PromQL only); spec of the live rules |
 | `enclave-tools-and-errors-dashboard.json` | Spec of the live Tools & Errors dashboard (uid `smq29j8`): Loki tool/inference rows + Crashlytics BigQuery exceptions row |
 | `enclave-inference-overview-dashboard.json` | Spec of the live Inference Overview dashboard (uid `smwq7b5`): inference volume, cost, latency |
-| `enclave-server-logs.json` | ENC-1329 partial spec for the live Enclave server logs dashboard (uid `smmv9t4`): ONLY the two new panel groups (cacGateway refusals, Fal catalog). **Not yet applied live** — see the ENC-1329 section below |
+| `enclave-server-logs.json` | ENC-1329 partial spec for the live Enclave server logs dashboard (live uid `smmv9t4`; this file's own uid is `smmv9t4-partial-enc1329`, deliberately different — never import it as a full dashboard): ONLY the two new panel groups (cacGateway refusals, Fal catalog). **Not yet applied live** — see the ENC-1329 section below |
 | `README.md` | This runbook |
 
 Related, separate systems (do not conflate, per
@@ -340,7 +340,9 @@ returned HTTP 401. So the three pre-existing panels on `smmv9t4`
 (inferenceProxy warnings, function errors, otelProxy warnings) could
 not be read back. `enclave-server-logs.json` holds only the two new
 panel groups. It holds no copy of the existing panels. Do not recreate
-the existing panels from guesswork.
+the existing panels from guesswork. The file's own uid is deliberately
+NOT `smmv9t4` (it is `smmv9t4-partial-enc1329`), so importing the file
+whole can never overwrite the live dashboard.
 
 **Apply steps (needs a Grafana token or the UI):**
 
@@ -348,7 +350,11 @@ the existing panels from guesswork.
 2. Copy the four `elements` from `enclave-server-logs.json` into it:
    `panel-132901`/`panel-132902` (cacGateway) and
    `panel-132903`/`panel-132904` (Fal catalog). Add the two layout rows
-   from the file, or drop the panels anywhere.
+   from the file, or drop the panels anywhere. Keep the live
+   dashboard's own uid `smmv9t4` unchanged. The file's uid is
+   deliberately NOT `smmv9t4` (it is `smmv9t4-partial-enc1329`), so
+   importing the file whole can never overwrite the live dashboard.
+   Never import this file as a full dashboard.
 3. Replace the `${DS_GOOGLE_CLOUD_LOGGING}` placeholder in every query
    with the Google Cloud Logging datasource (`googlecloud-logging-datasource`)
    that the existing server-logs panels already use.
