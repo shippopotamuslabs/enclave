@@ -68,6 +68,21 @@ object LibraryPreviewPolicy {
         return item.mimeType.lowercase(Locale.ROOT) in officeMimeTypes
     }
 
+    /**
+     * True when this preview kind letterboxes whole in a square card
+     * (ENC-1277): PDF and HTML page previews fit; fills center-crop.
+     */
+    fun hasFitPreviewKind(
+        mimeType: String,
+        sourceKind: LibrarySourceKind,
+        hasDocumentJson: Boolean,
+    ): Boolean {
+        val kind = kindForMimeType(mimeType)
+        if (kind == LibraryPreviewKind.PDF_PAGE || kind == LibraryPreviewKind.HTML_SNAPSHOT) return true
+        return sourceKind == LibrarySourceKind.DOCGEN && hasDocumentJson &&
+            mimeType.lowercase(Locale.ROOT) in officeMimeTypes
+    }
+
     fun kindFor(
         item: LibraryItem,
         hasSidecarPreview: Boolean,

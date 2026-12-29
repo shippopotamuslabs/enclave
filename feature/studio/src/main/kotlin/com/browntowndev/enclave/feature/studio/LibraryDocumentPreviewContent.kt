@@ -48,6 +48,7 @@ internal fun LibraryDocumentPreviewContent(
                 tileIcon = preview.previewIcon,
                 excerpt = preview.excerpt,
                 contentDescription = preview.title,
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                 modifier =
                     Modifier
                         .size(width = 180.dp, height = 240.dp)

@@ -1,38 +1,24 @@
 package com.browntowndev.enclave.feature.chat
 
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Paint
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import coil3.ImageLoader
-import coil3.SingletonImageLoader
-import coil3.Uri
-import coil3.decode.DataSource
-import coil3.decode.ImageSource
-import coil3.fetch.FetchResult
-import coil3.fetch.Fetcher
-import coil3.fetch.SourceFetchResult
-import coil3.request.Options
 import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.component.LibraryPreviewTileIcon
+import com.browntowndev.enclave.core.ui.testing.rememberPreviewImageLoader
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.chat.components.WebSearchSourceRow
 import com.browntowndev.enclave.feature.chat.components.assistantresponse.ArtifactCard
 import com.browntowndev.enclave.feature.chat.components.assistantresponse.AssistantResponseActionRow
 import com.browntowndev.enclave.feature.chat.components.assistantresponse.CompletedStepRow
-import okio.Buffer
-import java.io.ByteArrayOutputStream
 
 /** Both-family goldens for migrated chat card/row surfaces (ENC-419). */
 @PreviewTest
@@ -93,8 +79,7 @@ private fun ChatArtifactCardSample() {
                     title = "Quarterly Plan",
                     documentJson = "{}",
                     badgeLabel = "PDF",
-                    subtitle = "PDF • Library",
-                    ctaLabel = "Open in Library",
+                    metaLine = "PDF \u00B7 212 KB \u00B7 Edited 2h ago",
                     libraryItemId = "1",
                     mimeType = "application/pdf",
                 ),
@@ -107,191 +92,227 @@ private fun ChatArtifactCardSample() {
 @Preview(name = "ChatArtifactCardPreviews Tonal Light", showBackground = true)
 @Composable
 fun ChatArtifactCardPreviewsTonalLightPreview() {
-    EnclaveTheme(darkTheme = false) {
-        ChatArtifactCardPreviewsSample()
-    }
+    EnclaveTheme(darkTheme = false) { ChatArtifactCardPdfSample() }
 }
 
 @PreviewTest
 @Preview(name = "ChatArtifactCardPreviews Tonal Dark", showBackground = true)
 @Composable
 fun ChatArtifactCardPreviewsTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true) {
-        ChatArtifactCardPreviewsSample()
-    }
+    EnclaveTheme(darkTheme = true) { ChatArtifactCardPdfSample() }
 }
 
-/** ENC-1089/ENC-1278 fixture set: PDF/HTML/image assets, Office twin previews, MD excerpt. */
+@PreviewTest
+@Preview(name = "ChatArtifactCardHtml Tonal Light", showBackground = true)
 @Composable
-private fun ChatArtifactCardPreviewsSample() {
+fun ChatArtifactCardHtmlTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) { ChatArtifactCardHtmlSample() }
+}
+
+@PreviewTest
+@Preview(name = "ChatArtifactCardHtml Tonal Dark", showBackground = true)
+@Composable
+fun ChatArtifactCardHtmlTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) { ChatArtifactCardHtmlSample() }
+}
+
+@PreviewTest
+@Preview(name = "ChatArtifactCardImage Tonal Light", showBackground = true)
+@Composable
+fun ChatArtifactCardImageTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) { ChatArtifactCardImageSample() }
+}
+
+@PreviewTest
+@Preview(name = "ChatArtifactCardImage Tonal Dark", showBackground = true)
+@Composable
+fun ChatArtifactCardImageTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) { ChatArtifactCardImageSample() }
+}
+
+@PreviewTest
+@Preview(name = "ChatArtifactCardOffice Tonal Light", showBackground = true)
+@Composable
+fun ChatArtifactCardOfficeTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) { ChatArtifactCardOfficeSample() }
+}
+
+@PreviewTest
+@Preview(name = "ChatArtifactCardOffice Tonal Dark", showBackground = true)
+@Composable
+fun ChatArtifactCardOfficeTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) { ChatArtifactCardOfficeSample() }
+}
+
+@PreviewTest
+@Preview(name = "ChatArtifactCardSheets Tonal Light", showBackground = true)
+@Composable
+fun ChatArtifactCardSheetsTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) { ChatArtifactCardSheetsSample() }
+}
+
+@PreviewTest
+@Preview(name = "ChatArtifactCardSheets Tonal Dark", showBackground = true)
+@Composable
+fun ChatArtifactCardSheetsTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) { ChatArtifactCardSheetsSample() }
+}
+
+@PreviewTest
+@Preview(name = "ChatArtifactCardDeck Tonal Light", showBackground = true)
+@Composable
+fun ChatArtifactCardDeckTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) { ChatArtifactCardDeckSample() }
+}
+
+@PreviewTest
+@Preview(name = "ChatArtifactCardDeck Tonal Dark", showBackground = true)
+@Composable
+fun ChatArtifactCardDeckTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) { ChatArtifactCardDeckSample() }
+}
+
+@PreviewTest
+@Preview(name = "ChatArtifactCardExcerpt Tonal Light", showBackground = true)
+@Composable
+fun ChatArtifactCardExcerptTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) { ChatArtifactCardExcerptSample() }
+}
+
+@PreviewTest
+@Preview(name = "ChatArtifactCardExcerpt Tonal Dark", showBackground = true)
+@Composable
+fun ChatArtifactCardExcerptTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) { ChatArtifactCardExcerptSample() }
+}
+
+/** One square card per scene so no golden clips at device height (ENC-1277). */
+@Composable
+private fun ChatCardScene(card: ArtifactCardUiModel) {
     rememberPreviewImageLoader()
-    Column(
-        modifier = Modifier.background(EnclaveThemeAccessor.colors.surfaceBase).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        ArtifactCard(
-            card =
-                ArtifactCardUiModel(
-                    artifactId = "pdf-1",
-                    title = "Budget Report",
-                    documentJson = "{}",
-                    badgeLabel = "PDF",
-                    subtitle = "PDF • Library",
-                    ctaLabel = "Open in Library",
-                    libraryItemId = "pdf-1",
-                    previewUri = "file:///preview/pdf.png",
-                    mimeType = "application/pdf",
-                ),
-            onClick = {},
-        )
-        ArtifactCard(
-            card =
-                ArtifactCardUiModel(
-                    artifactId = "html-1",
-                    title = "Living Dashboard",
-                    documentJson = "{}",
-                    badgeLabel = "HTML",
-                    subtitle = "HTML • Library",
-                    ctaLabel = "Open in Library",
-                    libraryItemId = "html-1",
-                    previewUri = "file:///preview/html.png",
-                    mimeType = "text/html",
-                    previewIcon = LibraryPreviewTileIcon.WEB,
-                ),
-            onClick = {},
-        )
-        ArtifactCard(
-            card =
-                ArtifactCardUiModel(
-                    artifactId = "img-1",
-                    title = "Sketch",
-                    documentJson = "{}",
-                    badgeLabel = "IMG",
-                    subtitle = "IMG • Library",
-                    ctaLabel = "Open in Library",
-                    libraryItemId = "img-1",
-                    previewUri = "file:///preview/img.png",
-                    mimeType = "image/png",
-                    previewIcon = LibraryPreviewTileIcon.IMAGE,
-                ),
-            onClick = {},
-        )
-        ArtifactCard(
-            card =
-                ArtifactCardUiModel(
-                    artifactId = "docx-1",
-                    title = "Contract Draft",
-                    documentJson = "{}",
-                    badgeLabel = "DOCX",
-                    subtitle = "Document • Generated",
-                    ctaLabel = "Open in Library",
-                    libraryItemId = "docx-1",
-                    previewUri = "file:///preview/docx.png",
-                    mimeType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                ),
-            onClick = {},
-        )
-        ArtifactCard(
-            card =
-                ArtifactCardUiModel(
-                    artifactId = "xlsx-1",
-                    title = "Forecast",
-                    documentJson = "{}",
-                    badgeLabel = "XLSX",
-                    subtitle = "Document • Generated",
-                    ctaLabel = "Open in Library",
-                    libraryItemId = "xlsx-1",
-                    previewUri = "file:///preview/xlsx.png",
-                    mimeType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                ),
-            onClick = {},
-        )
-        ArtifactCard(
-            card =
-                ArtifactCardUiModel(
-                    artifactId = "pptx-1",
-                    title = "Quarterly Deck",
-                    documentJson = "{}",
-                    badgeLabel = "PPTX",
-                    subtitle = "Document • Generated",
-                    ctaLabel = "Open in Library",
-                    libraryItemId = "pptx-1",
-                    previewUri = "file:///preview/pptx.png",
-                    mimeType = "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-                ),
-            onClick = {},
-        )
-        ArtifactCard(
-            card =
-                ArtifactCardUiModel(
-                    artifactId = "md-1",
-                    title = "Release Notes",
-                    documentJson = "{}",
-                    badgeLabel = "MD",
-                    subtitle = "MD • Library",
-                    ctaLabel = "Open in Library",
-                    libraryItemId = "md-1",
-                    previewIcon = LibraryPreviewTileIcon.TEXT,
-                    mimeType = "text/markdown",
-                    excerpt = "Sync fixes and cache notes for files.",
-                ),
-            onClick = {},
-        )
+    Column(modifier = Modifier.background(EnclaveThemeAccessor.colors.surfaceBase).padding(16.dp)) {
+        ArtifactCard(card = card, onClick = {})
     }
 }
 
-/** Deterministic Coil loader for goldens: every file model gets the same solid PNG. */
 @Composable
-private fun rememberPreviewImageLoader() {
-    val context = LocalContext.current
-    val previousLoader = remember(context) { SingletonImageLoader.get(context) }
-    DisposableEffect(context, previousLoader) {
-        onDispose { SingletonImageLoader.setUnsafe(previousLoader) }
-    }
-    remember(context) {
-        SingletonImageLoader.setUnsafe(
-            ImageLoader
-                .Builder(context)
-                .components {
-                    add(SolidPreviewFetcher.Factory)
-                }.build(),
-        )
-    }
+private fun ChatArtifactCardPdfSample() {
+    ChatCardScene(
+        ArtifactCardUiModel(
+            artifactId = "pdf-1",
+            title = "Budget Report",
+            documentJson = "{}",
+            badgeLabel = "PDF",
+            metaLine = "PDF \u00B7 212 KB \u00B7 Edited 2h ago",
+            libraryItemId = "pdf-1",
+            previewUri = "file:///preview/pdf.png",
+            mimeType = "application/pdf",
+            previewContentScale = ContentScale.Fit,
+        ),
+    )
 }
 
-private object SolidPreviewFetcher {
-    private val pngBytes: ByteArray by lazy { solidPngBytes() }
+@Composable
+private fun ChatArtifactCardHtmlSample() {
+    ChatCardScene(
+        ArtifactCardUiModel(
+            artifactId = "html-1",
+            title = "Living Dashboard",
+            documentJson = "{}",
+            badgeLabel = "HTML",
+            metaLine = "HTML \u00B7 48 KB \u00B7 Edited 1d ago",
+            libraryItemId = "html-1",
+            previewUri = "file:///preview/html.png",
+            mimeType = "text/html",
+            previewIcon = LibraryPreviewTileIcon.WEB,
+            previewContentScale = ContentScale.Fit,
+        ),
+    )
+}
 
-    object Factory : Fetcher.Factory<Uri> {
-        override fun create(
-            data: Uri,
-            options: Options,
-            imageLoader: ImageLoader,
-        ): Fetcher? {
-            if (!data.scheme.equals("file", ignoreCase = true)) return null
-            val bytes = pngBytes
-            return Fetcher {
-                SourceFetchResult(
-                    source = ImageSource(Buffer().write(bytes), okio.FileSystem.SYSTEM),
-                    mimeType = "image/png",
-                    dataSource = DataSource.MEMORY,
-                )
-            }
-        }
-    }
+@Composable
+private fun ChatArtifactCardImageSample() {
+    ChatCardScene(
+        ArtifactCardUiModel(
+            artifactId = "img-1",
+            title = "Sketch",
+            documentJson = "{}",
+            badgeLabel = "IMG",
+            metaLine = "IMG \u00B7 1.2 MB \u00B7 Edited 3d ago",
+            libraryItemId = "img-1",
+            previewUri = "file:///preview/img.png",
+            mimeType = "image/png",
+            previewIcon = LibraryPreviewTileIcon.IMAGE,
+        ),
+    )
+}
 
-    private fun solidPngBytes(): ByteArray {
-        val bitmap = Bitmap.createBitmap(112, 152, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        val paint = Paint().apply { color = android.graphics.Color.rgb(84, 96, 180) }
-        canvas.drawRect(0f, 0f, 112f, 152f, paint)
-        val stripe = Paint().apply { color = android.graphics.Color.rgb(220, 226, 255) }
-        canvas.drawRect(14f, 20f, 98f, 34f, stripe)
-        canvas.drawRect(14f, 46f, 82f, 56f, stripe)
-        val output = ByteArrayOutputStream()
-        bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)
-        return output.toByteArray()
-    }
+@Composable
+private fun ChatArtifactCardOfficeSample() {
+    ChatCardScene(
+        ArtifactCardUiModel(
+            artifactId = "docx-1",
+            title = "Contract Draft",
+            documentJson = "{}",
+            badgeLabel = "DOCX",
+            metaLine = "DOCX \u00B7 96 KB \u00B7 Edited 5m ago",
+            libraryItemId = "docx-1",
+            previewUri = "file:///preview/docx.png",
+            previewContentScale = ContentScale.Fit,
+            mimeType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        ),
+    )
+}
+
+@Composable
+private fun ChatArtifactCardSheetsSample() {
+    ChatCardScene(
+        ArtifactCardUiModel(
+            artifactId = "xlsx-1",
+            title = "Forecast",
+            documentJson = "{}",
+            badgeLabel = "XLSX",
+            metaLine = "XLSX \u00B7 64 KB \u00B7 Edited 5m ago",
+            libraryItemId = "xlsx-1",
+            previewUri = "file:///preview/xlsx.png",
+            previewContentScale = ContentScale.Fit,
+            mimeType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        ),
+    )
+}
+
+@Composable
+private fun ChatArtifactCardDeckSample() {
+    ChatCardScene(
+        ArtifactCardUiModel(
+            artifactId = "pptx-1",
+            title = "Quarterly Deck",
+            documentJson = "{}",
+            badgeLabel = "PPTX",
+            metaLine = "PPTX \u00B7 1.8 MB \u00B7 Edited 5m ago",
+            libraryItemId = "pptx-1",
+            previewUri = "file:///preview/pptx.png",
+            previewContentScale = ContentScale.Fit,
+            mimeType = "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        ),
+    )
+}
+
+@Composable
+private fun ChatArtifactCardExcerptSample() {
+    ChatCardScene(
+        ArtifactCardUiModel(
+            artifactId = "md-1",
+            title = "Release Notes",
+            documentJson = "{}",
+            badgeLabel = "MD",
+            metaLine = "MD \u00B7 12 KB \u00B7 Edited 1h ago",
+            libraryItemId = "md-1",
+            previewIcon = LibraryPreviewTileIcon.TEXT,
+            mimeType = "text/markdown",
+            excerpt = "Sync fixes and cache notes for files.",
+        ),
+    )
 }
 
 @PreviewTest

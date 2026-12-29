@@ -1,11 +1,16 @@
 package com.browntowndev.enclave.feature.chat
 
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.layout.ContentScale
 import com.browntowndev.enclave.core.ui.component.LibraryPreviewTileIcon
+import com.browntowndev.enclave.core.ui.component.libraryMetaLine
+import com.browntowndev.enclave.core.ui.component.LibrarySquarePreviewCardState
 import com.browntowndev.enclave.core.ui.component.libraryPreviewTileIconFor
 import com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest
+import com.browntowndev.enclave.domain.model.library.LibraryDocumentFormat
 import com.browntowndev.enclave.domain.model.library.LibraryItem
 import com.browntowndev.enclave.domain.model.library.LibraryMimeResolver
+import com.browntowndev.enclave.domain.model.library.LibraryPreviewKind
 import com.browntowndev.enclave.domain.model.library.LibraryPreviewPolicy
 
 /**
@@ -14,6 +19,8 @@ import com.browntowndev.enclave.domain.model.library.LibraryPreviewPolicy
  * Preview fields (ENC-1089) come from the ingest preview pipeline: the chat
  * artifact and the Library item are one record, so [libraryItemId] deep-links
  * to that item and [previewUri]/[excerpt] render its stored preview asset.
+ * The card itself is the shared square preview card (ENC-1277): [metaLine]
+ * is the type, size, and edited line under the title.
  */
 @Immutable
 data class ArtifactCardUiModel(
@@ -21,16 +28,29 @@ data class ArtifactCardUiModel(
     val title: String,
     val documentJson: String,
     val badgeLabel: String,
-    val subtitle: String,
-    val ctaLabel: String,
+    val metaLine: String,
     val libraryItemId: String? = null,
     val previewUri: String? = null,
     val mimeType: String = "",
     val excerpt: String? = null,
     val previewIcon: LibraryPreviewTileIcon = LibraryPreviewTileIcon.DOCUMENT,
+    /** Page previews letterbox whole; fills center-crop (ENC-1280 over ENC-1277). */
+    val previewContentScale: ContentScale = ContentScale.Crop,
 )
 
-fun ArtifactGenerationRequest.toArtifactCardUiModel(): ArtifactCardUiModel {
+/** Maps this chat card onto the shared square preview card (ENC-1277). */
+fun ArtifactCardUiModel.toSquarePreviewCardState(): LibrarySquarePreviewCardState =
+    LibrarySquarePreviewCardState(
+        title = title,
+        metaLine = metaLine,
+        previewUri = previewUri,
+        badgeLabel = badgeLabel,
+        tileIcon = previewIcon,
+        excerpt = if (previewUri == null) excerpt else null,
+        contentScale = previewContentScale,
+    )
+
+fun ArtifactGenerationRequest.toArtifactCardUiModel(nowMillis: Long): ArtifactCardUiModel {
     val stored = storedPreview
     val resolvedMimeType = stored?.mimeType ?: LibraryMimeResolver.mimeTypeForArtifactFormat(targetFormat)
     return artifactCardUiModel(
@@ -41,6 +61,10 @@ fun ArtifactGenerationRequest.toArtifactCardUiModel(): ArtifactCardUiModel {
             mimeType = resolvedMimeType,
             previewUri = stored?.previewUri,
             excerpt = stored?.extractedText,
+            sizeBytes = stored?.sizeBytes ?: 0L,
+            modifiedAtMillis = stored?.modifiedAtMillis ?: 0L,
+            fitPreview = stored?.fitPreview ?: false,
+            nowMillis = nowMillis,
             // Only a row read back from a persisted LibraryItem deep-links; live
             // generation rows keep the export wizard flow.
             libraryItemId = if (stored != null) artifactId else null,
@@ -52,7 +76,7 @@ fun ArtifactGenerationRequest.toArtifactCardUiModel(): ArtifactCardUiModel {
  * Library file card (ENC-1089): the same card the chat artifact uses renders a
  * [LibraryItem] directly, so docgen artifacts and CAC files share one surface.
  */
-fun LibraryItem.toArtifactCardUiModel(): ArtifactCardUiModel =
+fun LibraryItem.toArtifactCardUiModel(nowMillis: Long): ArtifactCardUiModel =
     artifactCardUiModel(
         ArtifactCardFields(
             artifactId = id,
@@ -61,6 +85,13 @@ fun LibraryItem.toArtifactCardUiModel(): ArtifactCardUiModel =
             mimeType = mimeType,
             previewUri = previewUri,
             excerpt = extractedText,
+            sizeBytes = sizeBytes,
+            modifiedAtMillis = modifiedAt,
+            fitPreview =
+                LibraryPreviewPolicy.kindFor(this, hasSidecarPreview = false).let { kind ->
+                    kind == LibraryPreviewKind.PDF_PAGE || kind == LibraryPreviewKind.HTML_SNAPSHOT
+                },
+            nowMillis = nowMillis,
             libraryItemId = id,
         ),
     )
@@ -72,24 +103,39 @@ private data class ArtifactCardFields(
     val mimeType: String,
     val previewUri: String?,
     val excerpt: String?,
+    val sizeBytes: Long,
+    val modifiedAtMillis: Long,
+    val fitPreview: Boolean,
+    val nowMillis: Long,
     val libraryItemId: String?,
 )
 
 private fun artifactCardUiModel(fields: ArtifactCardFields): ArtifactCardUiModel {
     val badgeLabel = LibraryPreviewPolicy.badgeLabelFor(fields.mimeType)
-    val inLibrary = fields.libraryItemId != null
+    val format = LibraryMimeResolver.documentFormatFor(fields.mimeType, isInteractiveHtml = false)
     return ArtifactCardUiModel(
         artifactId = fields.artifactId,
         title = fields.title,
         documentJson = fields.documentJson,
         badgeLabel = badgeLabel,
-        subtitle = if (inLibrary) "$badgeLabel • Library" else "$badgeLabel • Generated",
-        ctaLabel = if (inLibrary) "Open in Library" else "Export",
+        metaLine =
+            libraryMetaLine(
+                badgeLabel = badgeLabel,
+                sizeBytes = fields.sizeBytes,
+                modifiedAtMillis = fields.modifiedAtMillis,
+                nowMillis = fields.nowMillis,
+            ),
         libraryItemId = fields.libraryItemId,
         previewUri = fields.previewUri,
         mimeType = fields.mimeType,
         excerpt = fields.excerpt,
         previewIcon = libraryPreviewTileIconFor(fields.mimeType),
+        previewContentScale =
+            if (fields.fitPreview || format == LibraryDocumentFormat.PDF || format == LibraryDocumentFormat.HTML) {
+                ContentScale.Fit
+            } else {
+                ContentScale.Crop
+            },
     )
 }
 

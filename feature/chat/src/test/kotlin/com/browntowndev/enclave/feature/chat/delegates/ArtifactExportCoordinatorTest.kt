@@ -65,8 +65,7 @@ class ArtifactExportCoordinatorTest {
                     title = "Report",
                     documentJson = documentJson,
                     badgeLabel = "",
-                    subtitle = "",
-                    ctaLabel = "",
+                    metaLine = "",
                 ),
         )
         coordinator.onArtifactExportSelectFormat(WizardExportFormat.BOTH)

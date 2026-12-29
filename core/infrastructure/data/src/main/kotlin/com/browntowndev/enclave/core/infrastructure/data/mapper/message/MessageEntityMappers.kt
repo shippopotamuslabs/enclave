@@ -46,6 +46,9 @@ fun MessageEntity.toDomain(
                                     mimeType = it.mimeType,
                                     previewUri = it.previewUri,
                                     extractedText = it.extractedText,
+                                    sizeBytes = it.sizeBytes,
+                                    modifiedAtMillis = it.modifiedAt,
+                                    fitPreview = it.previewFitsSquare(),
                                 ),
                         )
                     },
@@ -151,3 +154,14 @@ fun Message.toEntity(): MessageEntity {
         updatedAt = updatedAt ?: System.currentTimeMillis(),
     )
 }
+
+/** Square-card fit decision for a stored document row (ENC-1277). */
+private fun LibraryItemEntity.previewFitsSquare(): Boolean =
+    com.browntowndev.enclave.domain.model.library.LibraryPreviewPolicy.hasFitPreviewKind(
+        mimeType = mimeType,
+        sourceKind =
+            runCatching {
+                com.browntowndev.enclave.domain.model.library.LibrarySourceKind.valueOf(sourceKind)
+            }.getOrDefault(com.browntowndev.enclave.domain.model.library.LibrarySourceKind.CAC),
+        hasDocumentJson = !documentJson.isNullOrBlank(),
+    )

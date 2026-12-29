@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
@@ -37,7 +38,7 @@ import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
  * type badge. Never a bare filename. Chat cards and Library grids consume
  * this one component; preview production lives in `LibraryPreviewPort`.
  */
-// ENC-943 (LongParameterList, 6 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-943 (LongParameterList, 7 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @Composable
 fun LibraryPreviewTile(
@@ -46,6 +47,7 @@ fun LibraryPreviewTile(
     tileIcon: LibraryPreviewTileIcon,
     excerpt: String? = null,
     contentDescription: String? = null,
+    contentScale: ContentScale = ContentScale.Crop,
     modifier: Modifier = Modifier,
 ) {
     Box(
@@ -58,7 +60,7 @@ fun LibraryPreviewTile(
                     model = previewUri,
                     contentDescription = contentDescription,
                     modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
+                    contentScale = contentScale,
                     loading = { LibraryPreviewTileFallback(tileIcon = tileIcon) },
                     error = { LibraryPreviewTileFallback(tileIcon = tileIcon) },
                 )
@@ -88,6 +90,24 @@ fun LibraryPreviewTile(
         )
     }
 }
+
+/**
+ * Display state for one square preview card (ENC-1277): rendered by chat
+ * now and by the Library documents grid when ENC-1086 lands it. Page
+ * previews (PDF, HTML, Office twins) use [ContentScale.Fit] so the whole
+ * page shows (ENC-1280); photo thumbnails center-crop to fill. [metaLine]
+ * starts with [badgeLabel] by construction at the mapping site.
+ */
+@Immutable
+data class LibrarySquarePreviewCardState(
+    val title: String,
+    val metaLine: String,
+    val previewUri: String?,
+    val badgeLabel: String,
+    val tileIcon: LibraryPreviewTileIcon,
+    val excerpt: String? = null,
+    val contentScale: ContentScale = ContentScale.Crop,
+)
 
 @Composable
 private fun LibraryPreviewTileFallback(tileIcon: LibraryPreviewTileIcon) {

@@ -208,8 +208,7 @@ class ChatViewModelTest {
                         title = "Doc",
                         documentJson = documentJson,
                         badgeLabel = "Doc",
-                        subtitle = "Document • Generated",
-                        ctaLabel = "Export",
+                        metaLine = "DOC",
                     ),
             )
             chatViewModel.onArtifactExportSelectFormat(WizardExportFormat.PDF)
@@ -251,8 +250,7 @@ class ChatViewModelTest {
                         title = "Doc",
                         documentJson = "",
                         badgeLabel = "Doc",
-                        subtitle = "Document • Generated",
-                        ctaLabel = "Export",
+                        metaLine = "DOC",
                     ),
             )
             chatViewModel.onArtifactExportSelectFormat(WizardExportFormat.WORD)
@@ -319,8 +317,7 @@ class ChatViewModelTest {
                         title = "Doc",
                         documentJson = "",
                         badgeLabel = "Doc",
-                        subtitle = "Document • Generated",
-                        ctaLabel = "Export",
+                        metaLine = "DOC",
                     ),
             )
             chatViewModel.onArtifactExportSelectFormat(WizardExportFormat.PDF)
@@ -361,8 +358,7 @@ class ChatViewModelTest {
                         title = "Doc",
                         documentJson = "",
                         badgeLabel = "Doc",
-                        subtitle = "Document • Generated",
-                        ctaLabel = "Export",
+                        metaLine = "DOC",
                     ),
             )
             chatViewModel.onArtifactExportSelectFormat(WizardExportFormat.PDF)

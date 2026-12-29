@@ -51,6 +51,10 @@ data class StoredArtifactPreview(
     val mimeType: String,
     val previewUri: String? = null,
     val extractedText: String? = null,
+    val sizeBytes: Long = 0L,
+    val modifiedAtMillis: Long = 0L,
+    /** Page previews (PDF, HTML, Office twins) letterbox whole in square cards (ENC-1277). */
+    val fitPreview: Boolean = false,
 )
 
 /**
