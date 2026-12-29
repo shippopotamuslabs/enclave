@@ -10,9 +10,10 @@ import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
 
 /**
- * Runs ingest preview production for one item (ENC-1089). Idempotent: an item
- * that already carries a preview asset or excerpt returns it without touching
- * the renderer. A preview failure never fails ingest: the outcome degrades to
+ * Runs ingest preview production for one item (ENC-1089). Idempotent for
+ * current-stamp assets: an item that already carries one (or an excerpt)
+ * returns it without touching the renderer; stale-stamp assets regenerate
+ * lazily (ENC-1280). A preview failure never fails ingest: the outcome degrades to
  * [LibraryPreviewOutcome.TypeTile].
  */
 class GenerateLibraryPreviewUseCase
@@ -20,16 +21,19 @@ class GenerateLibraryPreviewUseCase
     constructor(
         private val previewPort: LibraryPreviewPort,
     ) {
-        /** True when [item] still lacks the preview a detail open should backfill (ENC-1278). */
+        /**
+         * True when [item] still lacks the preview a detail open should backfill
+         * (ENC-1278 twin, or a stale-stamp asset from older renderers, ENC-1280).
+         */
         fun needsPreviewBackfill(item: LibraryItem): Boolean =
-            item.previewUri.isNullOrBlank() && LibraryPreviewPolicy.needsDocumentJsonPdfPreview(item)
+            !LibraryPreviewPolicy.hasCurrentPreviewAsset(item) && LibraryPreviewPolicy.needsDocumentJsonPdfPreview(item)
 
         suspend operator fun invoke(
             item: LibraryItem,
             sidecarPreviewBytes: ByteArray? = null,
         ): LibraryPreviewOutcome {
             val existingPreviewUri = item.previewUri
-            if (!existingPreviewUri.isNullOrBlank()) {
+            if (!existingPreviewUri.isNullOrBlank() && LibraryPreviewPolicy.hasCurrentPreviewAsset(item)) {
                 return LibraryPreviewOutcome.Asset(existingPreviewUri)
             }
             val kind = LibraryPreviewPolicy.kindFor(item, hasSidecarPreview = sidecarPreviewBytes != null)

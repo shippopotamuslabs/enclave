@@ -1,12 +1,17 @@
 package com.browntowndev.enclave.core.infrastructure.data.sync
 
+import com.browntowndev.enclave.domain.model.library.LibraryPreviewPolicy
 import java.io.File
 
 /** The one on-disk home for materialized preview PNGs, shared by both sync adapters. */
 internal fun libraryPreviewFile(
     filesDir: File,
     itemId: String,
-): File = File(File(filesDir, LIBRARY_PREVIEWS_DIR), "library_preview_$itemId.png")
+): File =
+    File(
+        File(filesDir, LIBRARY_PREVIEWS_DIR),
+        "library_preview${LibraryPreviewPolicy.PREVIEW_ASSET_VERSION_TOKEN}$itemId.png",
+    )
 
 
 /**
