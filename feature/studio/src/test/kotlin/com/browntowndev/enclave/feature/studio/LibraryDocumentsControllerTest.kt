@@ -80,26 +80,30 @@ class LibraryDocumentsControllerTest {
         itemPort: FakeLibraryItemPort,
         folderPort: FakeLibraryFolderPort,
         sharePort: FakeShareMediaPort = FakeShareMediaPort(),
+        blobPort: FakeLibraryBlobUploadSyncPort = FakeLibraryBlobUploadSyncPort(),
     ): LibraryDocumentsController =
         LibraryDocumentsController(
             scope = scope,
             deps =
-                LibraryDocumentDeps(
+                LibraryDocumentsDeps(
                     observeLibraryItems = ObserveLibraryItemsUseCase(itemPort),
                     observeLibraryFolders = ObserveLibraryFoldersUseCase(folderPort),
+                ),
+            folderActions =
+                LibraryDocumentFolderActions(
                     createLibraryFolder = CreateLibraryFolderUseCase(folderPort),
                     renameLibraryFolder = RenameLibraryFolderUseCase(folderPort),
                     deleteLibraryFolder = DeleteLibraryFolderUseCase(folderPort),
-                    moveLibraryItemsToFolder = MoveLibraryItemsToFolderUseCase(itemPort, folderPort),
                 ),
-            actionDeps =
-                LibraryDocumentActionDeps(
+            itemActions =
+                LibraryDocumentItemActions(
+                    moveLibraryItemsToFolder = MoveLibraryItemsToFolderUseCase(itemPort, folderPort),
                     setLibraryItemPinned = SetLibraryItemPinnedUseCase(itemPort),
                     deleteLibraryItems = DeleteLibraryItemsUseCase(itemPort),
                     recordLibraryItemOpened = RecordLibraryItemOpenedUseCase(itemPort, fixedClock),
                     shareLibraryDocuments =
                         ShareLibraryDocumentsUseCase(
-                            ReadLibraryItemBytesUseCase(itemPort, FakeLibraryBlobUploadSyncPort()),
+                            ReadLibraryItemBytesUseCase(itemPort, blobPort),
                             sharePort,
                         ),
                     clock = fixedClock,
@@ -173,7 +177,7 @@ class LibraryDocumentsControllerTest {
 
             controller.toggleSelected("a")
             controller.toggleSelected("b")
-            controller.mutations.moveSelected("f1")
+            controller.mutations.moveItems(listOf("a", "b"), "f1", clearWhenDone = true)
             testScheduler.advanceUntilIdle()
 
             val state = controller.state.first { !it.isSelectionMode }
@@ -213,8 +217,96 @@ class LibraryDocumentsControllerTest {
             controller.state.first { !it.isLoading }
 
             controller.onLayoutToggled()
-
             assertEquals(LibraryDocumentLayout.LIST, controller.state.first { it.layout == LibraryDocumentLayout.LIST }.layout)
+
+            controller.onLayoutToggled()
+            assertEquals(
+                LibraryDocumentLayout.GRID,
+                controller.state.first { it.layout == LibraryDocumentLayout.GRID && !it.isLoading }.layout,
+            )
+        }
+
+    @Test
+    fun `share sends decrypted bytes with an extended file name`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val itemPort = FakeLibraryItemPort()
+            val folderPort = FakeLibraryFolderPort()
+            val sharePort = FakeShareMediaPort()
+            val blobPort = FakeLibraryBlobUploadSyncPort()
+            blobPort.localFiles["file:///a.pdf"] = byteArrayOf(1, 2, 3)
+            itemPort.seed(document("a"))
+            val controller = controller(backgroundScope, itemPort, folderPort, sharePort, blobPort)
+            val state = controller.state.first { !it.isLoading }
+
+            controller.mutations.shareItems(listOf(state.items.single { it.id == "a" }))
+            testScheduler.advanceUntilIdle()
+
+            val shared = sharePort.shareDocumentCalls.single()
+            assertEquals(1, shared.size)
+            assertEquals("a.pdf", shared.single().suggestedFileName)
+            assertEquals("application/pdf", shared.single().mimeType)
+        }
+
+    @Test
+    fun `delete selected clears selection only after success and keeps it on failure`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val itemPort = FakeLibraryItemPort()
+            val folderPort = FakeLibraryFolderPort()
+            itemPort.seed(document("a"), document("b"))
+            val controller = controller(backgroundScope, itemPort, folderPort)
+            controller.state.first { !it.isLoading }
+            controller.toggleSelected("a")
+
+            itemPort.failure = IllegalStateException("boom")
+            controller.mutations.deleteSelected()
+            testScheduler.advanceUntilIdle()
+            assertEquals(setOf("a"), controller.state.value.selectedIds)
+
+            itemPort.failure = null
+            controller.mutations.deleteSelected()
+            testScheduler.advanceUntilIdle()
+            assertTrue(itemPort.snapshot().none { it.id == "a" })
+            assertTrue(controller.state.first { !it.isSelectionMode }.selectedIds.isEmpty())
+        }
+
+    @Test
+    fun `document tap callback records the opened stamp`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val itemPort = FakeLibraryItemPort()
+            val folderPort = FakeLibraryFolderPort()
+            itemPort.seed(document("a"))
+            val controller = controller(backgroundScope, itemPort, folderPort)
+            val state = controller.state.first { !it.isLoading }
+
+            controller.toCallbacks().onDocumentClick(state.items.single())
+            testScheduler.advanceUntilIdle()
+
+            assertEquals(NOW, requireNotNull(itemPort.getItemById("a")).lastOpenedAt)
+        }
+
+    @Test
+    fun `created sort and stale folder exit behave`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val itemPort = FakeLibraryItemPort()
+            val folderPort = FakeLibraryFolderPort()
+            folderPort.seed(folder("f1", "Work"))
+            itemPort.seed(
+                document("a", createdAt = 10L),
+                document("b", createdAt = 30L),
+                document("c", createdAt = 20L),
+            )
+            val controller = controller(backgroundScope, itemPort, folderPort)
+            controller.state.first { !it.isLoading }
+
+            controller.onSortSelected(LibraryDocumentSort.LAST_CREATED)
+            val byCreated = controller.state.first { it.sort == LibraryDocumentSort.LAST_CREATED }
+            assertEquals(listOf("b", "c", "a"), byCreated.items.map { it.id })
+
+            controller.onFolderSelected("f1")
+            controller.state.first { it.selectedFolderId == "f1" }
+            controller.mutations.deleteFolder("f1")
+            testScheduler.advanceUntilIdle()
+            assertEquals(null, controller.state.first { it.selectedFolderId == null && !it.isLoading }.selectedFolderId)
         }
 
     private companion object {

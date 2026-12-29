@@ -39,8 +39,9 @@ class LibraryViewModel
     constructor(
         private val albumDeps: LibraryAlbumDeps,
         private val mediaDeps: LibraryMediaDeps,
-        private val documentDeps: LibraryDocumentDeps,
-        private val documentActionDeps: LibraryDocumentActionDeps,
+        private val documentDeps: LibraryDocumentsDeps,
+        private val documentFolderActions: LibraryDocumentFolderActions,
+        private val documentItemActions: LibraryDocumentItemActions,
         private val errorHandler: ViewModelErrorHandler,
     ) : ViewModel() {
         private val observeStudioAlbums: ObserveStudioAlbumsUseCase
@@ -70,7 +71,8 @@ class LibraryViewModel
             LibraryDocumentsController(
                 scope = viewModelScope,
                 deps = documentDeps,
-                actionDeps = documentActionDeps,
+                folderActions = documentFolderActions,
+                itemActions = documentItemActions,
                 errorHandler = errorHandler,
             )
         private val detailPreviewFlow = MutableStateFlow<LibraryDocumentPreviewUi?>(null)

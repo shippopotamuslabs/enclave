@@ -23,6 +23,7 @@ private fun doc(
     interactive: Boolean = false,
     excerpt: String? = null,
     scale: ContentScale = ContentScale.Crop,
+    folderId: String? = null,
 ) = LibraryDocumentUi(
     id = id,
     title = title,
@@ -35,7 +36,7 @@ private fun doc(
     pinnedInLibrary = pinned,
     isInteractiveHtml = interactive,
     mimeType = "application/pdf",
-    folderId = null,
+    folderId = folderId,
 )
 
 private fun gridState() =
@@ -57,9 +58,12 @@ private fun gridState() =
 
 private fun listState() =
     LibraryDocumentsUiState(
-        items =
+        pinnedItems =
             listOf(
                 doc("a", "Quarterly Plan.pdf", "PDF · 212 KB · Edited 2h ago", true, pinned = true, scale = ContentScale.Fit),
+            ),
+        items =
+            listOf(
                 doc("b", "Living Playbook.html", "HTML · Edited 1d ago", true, badge = "HTML", icon = LibraryPreviewTileIcon.WEB, interactive = true, scale = ContentScale.Fit),
                 doc("c", "Release Notes.md", "MD · 12 KB · Edited 4d ago", badge = "MD", icon = LibraryPreviewTileIcon.TEXT, excerpt = "Highlights ship in 2.4."),
             ),
@@ -73,8 +77,8 @@ private fun folderState() =
         selectedFolderName = "Work",
         items =
             listOf(
-                doc("a", "Contract.pdf", "PDF · 96 KB · Edited 5h ago", true, scale = ContentScale.Fit),
-                doc("b", "Invoice.pdf", "PDF · 31 KB · Edited 1d ago", true, scale = ContentScale.Fit),
+                doc("a", "Contract.pdf", "PDF · 96 KB · Edited 5h ago", true, folderId = "f1", scale = ContentScale.Fit),
+                doc("b", "Invoice.pdf", "PDF · 31 KB · Edited 1d ago", true, folderId = "f1", scale = ContentScale.Fit),
             ),
         isLoading = false,
     )
@@ -172,4 +176,32 @@ fun LibraryDocumentsSelectLightPreview() {
 @Composable
 fun LibraryDocumentsSelectDarkPreview() {
     EnclaveTheme(darkTheme = true) { DocumentsScene(selectState()) }
+}
+
+private fun pinnedState() =
+    LibraryDocumentsUiState(
+        pinnedItems =
+            listOf(
+                doc("p1", "Quarterly Plan.pdf", "PDF · 212 KB · Edited 2h ago", true, pinned = true, scale = ContentScale.Fit),
+                doc("p2", "Board Deck.pptx", "PPTX · 1.1 MB · Edited 1d ago", true, badge = "PPTX", pinned = true, scale = ContentScale.Fit),
+            ),
+        items =
+            listOf(
+                doc("a", "Release Notes.md", "MD · 12 KB · Edited 4d ago", badge = "MD", icon = LibraryPreviewTileIcon.TEXT, excerpt = "Highlights ship in 2.4."),
+            ),
+        isLoading = false,
+    )
+
+@PreviewTest
+@Preview(name = "LibraryDocuments Pinned Tonal Light", showBackground = true)
+@Composable
+fun LibraryDocumentsPinnedLightPreview() {
+    EnclaveTheme(darkTheme = false) { DocumentsScene(pinnedState()) }
+}
+
+@PreviewTest
+@Preview(name = "LibraryDocuments Pinned Tonal Dark", showBackground = true)
+@Composable
+fun LibraryDocumentsPinnedDarkPreview() {
+    EnclaveTheme(darkTheme = true) { DocumentsScene(pinnedState()) }
 }

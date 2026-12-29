@@ -56,22 +56,25 @@ class LibraryViewModelTest {
                         com.browntowndev.enclave.application.usecase.library.GenerateLibraryPreviewUseCase(previewPort),
                 ),
             documentDeps =
-                LibraryDocumentDeps(
+                LibraryDocumentsDeps(
                     observeLibraryItems =
                         com.browntowndev.enclave.application.usecase.library.ObserveLibraryItemsUseCase(libraryItemPort),
                     observeLibraryFolders =
                         com.browntowndev.enclave.application.usecase.library.ObserveLibraryFoldersUseCase(documentFolderPort),
+                ),
+            documentFolderActions =
+                LibraryDocumentFolderActions(
                     createLibraryFolder =
                         com.browntowndev.enclave.application.usecase.library.CreateLibraryFolderUseCase(documentFolderPort),
                     renameLibraryFolder =
                         com.browntowndev.enclave.application.usecase.library.RenameLibraryFolderUseCase(documentFolderPort),
                     deleteLibraryFolder =
                         com.browntowndev.enclave.application.usecase.library.DeleteLibraryFolderUseCase(documentFolderPort),
+                ),
+            documentItemActions =
+                LibraryDocumentItemActions(
                     moveLibraryItemsToFolder =
                         com.browntowndev.enclave.application.usecase.library.MoveLibraryItemsToFolderUseCase(libraryItemPort, documentFolderPort),
-                ),
-            documentActionDeps =
-                LibraryDocumentActionDeps(
                     setLibraryItemPinned =
                         com.browntowndev.enclave.application.usecase.library.SetLibraryItemPinnedUseCase(libraryItemPort),
                     deleteLibraryItems =
@@ -117,6 +120,32 @@ class LibraryViewModelTest {
     @AfterEach
     fun tearDown() {
         Dispatchers.resetMain()
+    }
+
+    @Test
+    fun documentsStateMergesIntoUiState() = kotlinx.coroutines.test.runTest {
+        libraryItemPort.seed(
+            com.browntowndev.enclave.domain.model.library.LibraryItem(
+                id = "doc-1",
+                title = "Plan",
+                mimeType = "application/pdf",
+                segment = com.browntowndev.enclave.domain.model.library.LibrarySegment.DOCUMENTS,
+                createdAt = 1L,
+                modifiedAt = 1L,
+                provenance =
+                    com.browntowndev.enclave.domain.model.library.LibraryProvenance(
+                        sourceKind = com.browntowndev.enclave.domain.model.library.LibrarySourceKind.DOCGEN,
+                    ),
+            ),
+        )
+        val viewModel = libraryViewModel()
+
+        val state =
+            viewModel.uiState.first { uiState ->
+                !uiState.documents.isLoading && uiState.documents.items.any { it.id == "doc-1" }
+            }
+
+        org.junit.jupiter.api.Assertions.assertEquals(listOf("doc-1"), state.documents.items.map { it.id })
     }
 
     @Test

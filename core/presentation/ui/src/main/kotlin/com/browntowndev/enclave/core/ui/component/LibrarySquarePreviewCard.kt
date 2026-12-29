@@ -3,6 +3,7 @@ package com.browntowndev.enclave.core.ui.component
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -33,8 +34,19 @@ fun LibrarySquarePreviewCard(
     state: LibrarySquarePreviewCardState,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val shape = EnclaveThemeAccessor.shapes.panel
+    val gestureModifier =
+        if (onLongClick == null) {
+            Modifier.clickable(onClickLabel = "Open ${state.title}", onClick = onClick)
+        } else {
+            Modifier.combinedClickable(
+                onClickLabel = "Open ${state.title}",
+                onClick = onClick,
+                onLongClick = onLongClick,
+            )
+        }
     Column(
         modifier =
             modifier
@@ -42,7 +54,7 @@ fun LibrarySquarePreviewCard(
                 .clip(shape)
                 .background(EnclaveThemeAccessor.colors.surfaceRaised)
                 .border(1.dp, EnclaveThemeAccessor.colors.borderSubtle, shape)
-                .clickable(onClickLabel = "Open ${state.title}", onClick = onClick),
+                .then(gestureModifier),
     ) {
         Box(
             modifier =

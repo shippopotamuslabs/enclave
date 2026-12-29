@@ -5,12 +5,11 @@ import com.browntowndev.enclave.core.ui.component.libraryMetaLine
 import com.browntowndev.enclave.core.ui.component.libraryPreviewBadgeLabelFor
 import com.browntowndev.enclave.core.ui.component.libraryPreviewTileIconFor
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.domain.model.library.LibraryFolder
 import com.browntowndev.enclave.domain.model.library.LibraryItem
 import com.browntowndev.enclave.domain.model.library.LibraryPreviewKind
 import com.browntowndev.enclave.domain.model.library.LibraryPreviewPolicy
 import com.browntowndev.enclave.domain.model.library.LibrarySegment
-import com.browntowndev.enclave.application.usecase.library.ShareLibraryDocumentInput
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -19,7 +18,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
+import java.util.Locale
 
 /**
  * Documents segment state owner (ENC-1086): observes documents and folders,
@@ -29,9 +28,10 @@ import kotlinx.coroutines.launch
  */
 class LibraryDocumentsController(
     private val scope: CoroutineScope,
-    private val deps: LibraryDocumentDeps,
-    private val actionDeps: LibraryDocumentActionDeps,
-    private val errorHandler: ViewModelErrorHandler,
+    private val deps: LibraryDocumentsDeps,
+    folderActions: LibraryDocumentFolderActions,
+    private val itemActions: LibraryDocumentItemActions,
+    errorHandler: ViewModelErrorHandler,
 ) {
     private val sortFlow = MutableStateFlow(LibraryDocumentSort.LAST_OPENED)
     private val layoutFlow = MutableStateFlow(LibraryDocumentLayout.GRID)
@@ -40,18 +40,21 @@ class LibraryDocumentsController(
     private val selectedIdsFlow = MutableStateFlow<Set<String>>(emptySet())
     private val loadedFlow = MutableStateFlow(false)
 
+    private val selection =
+        DocumentSelectionState(
+            selectedIdsFlow = selectedIdsFlow,
+            folderIdFlow = folderIdFlow,
+            clearSelection = { clearSelection() },
+        )
+
     val mutations: LibraryDocumentMutations =
         LibraryDocumentMutations(
             scope = scope,
-            deps = deps,
-            actionDeps = actionDeps,
+            folderActions = folderActions,
+            itemActions = itemActions,
             errorHandler = errorHandler,
-            selection =
-                DocumentSelectionState(
-                    selectedIdsFlow = selectedIdsFlow,
-                    folderIdFlow = folderIdFlow,
-                    clearSelection = { clearSelection() },
-                ),
+            selection = selection,
+            selectedItemsProvider = { selectedDocumentItems() },
         )
 
     val state: StateFlow<LibraryDocumentsUiState> =
@@ -62,6 +65,7 @@ class LibraryDocumentsController(
                 sortFlow,
                 folderIdFlow,
             ) { items, folders, sort, folderId ->
+                selection.prune(items.mapTo(mutableSetOf()) { it.id })
                 buildDocumentsState(items, folders, sort, folderId)
             },
             combine(layoutFlow, selectionModeFlow, selectedIdsFlow, loadedFlow) { layout, mode, selected, loaded ->
@@ -83,16 +87,21 @@ class LibraryDocumentsController(
         val loaded: Boolean,
     )
 
+    private fun selectedDocumentItems(): List<LibraryDocumentUi> {
+        val current = state.value
+        return (current.pinnedItems + current.items).filter { it.id in current.selectedIds }
+    }
+
     private fun buildDocumentsState(
         items: List<LibraryItem>,
-        folders: List<com.browntowndev.enclave.domain.model.library.LibraryFolder>,
+        folders: List<LibraryFolder>,
         sort: LibraryDocumentSort,
         folderId: String?,
     ): LibraryDocumentsUiState {
         val sorted = items.sortedWith(itemComparator(sort))
         val folderUis =
             folders
-                .sortedBy { it.name.lowercase() }
+                .sortedBy { it.name.lowercase(Locale.ROOT) }
                 .map { folder ->
                     LibraryFolderUi(
                         id = folder.id,
@@ -100,8 +109,9 @@ class LibraryDocumentsController(
                         itemCount = items.count { it.folderId == folder.id },
                     )
                 }
-        val now = actionDeps.clock.currentTimeMillis()
-        return if (folderId == null) {
+        val now = itemActions.clock.currentTimeMillis()
+        val effectiveFolderId = folderId?.takeIf { id -> folders.any { it.id == id } }
+        return if (effectiveFolderId == null) {
             LibraryDocumentsUiState(
                 folders = folderUis,
                 pinnedItems = sorted.filter { it.folderId == null && it.pinnedInLibrary }.map { it.toDocumentUi(now) },
@@ -113,10 +123,10 @@ class LibraryDocumentsController(
             LibraryDocumentsUiState(
                 folders = folderUis,
                 pinnedItems = emptyList(),
-                items = sorted.filter { it.folderId == folderId }.map { it.toDocumentUi(now) },
+                items = sorted.filter { it.folderId == effectiveFolderId }.map { it.toDocumentUi(now) },
                 sort = sort,
-                selectedFolderId = folderId,
-                selectedFolderName = folders.firstOrNull { it.id == folderId }?.name,
+                selectedFolderId = effectiveFolderId,
+                selectedFolderName = folders.firstOrNull { it.id == effectiveFolderId }?.name,
             )
         }
     }
@@ -126,9 +136,13 @@ class LibraryDocumentsController(
             LibraryDocumentSort.LAST_OPENED ->
                 compareByDescending<LibraryItem> { it.lastOpenedAt ?: Long.MIN_VALUE }
                     .thenByDescending { it.modifiedAt }
-            LibraryDocumentSort.LAST_MODIFIED -> compareByDescending { it.modifiedAt }
-            LibraryDocumentSort.LAST_CREATED -> compareByDescending { it.createdAt }
-            LibraryDocumentSort.TITLE -> compareBy { it.title.lowercase() }
+                    .thenBy { it.id }
+            LibraryDocumentSort.LAST_MODIFIED ->
+                compareByDescending<LibraryItem> { it.modifiedAt }.thenBy { it.id }
+            LibraryDocumentSort.LAST_CREATED ->
+                compareByDescending<LibraryItem> { it.createdAt }.thenBy { it.id }
+            LibraryDocumentSort.TITLE ->
+                compareBy<LibraryItem> { it.title.lowercase(Locale.ROOT) }.thenBy { it.id }
         }
 
     fun onSortSelected(sort: LibraryDocumentSort) {
@@ -149,139 +163,68 @@ class LibraryDocumentsController(
     }
 
     fun toggleSelected(itemId: String) {
-        selectionModeFlow.value = true
-        selectedIdsFlow.update { current ->
-            if (itemId in current) current - itemId else current + itemId
-        }
+        val remaining = selection.toggle(itemId)
+        selectionModeFlow.value = remaining.isNotEmpty()
     }
 
     fun clearSelection() {
         selectedIdsFlow.value = emptySet()
         selectionModeFlow.value = false
     }
+
+    /** Wires the segment callbacks to this controller and its mutations (ENC-1086). */
+    internal fun toCallbacks(): LibraryDocumentsCallbacks =
+        LibraryDocumentsCallbacks().apply {
+            onSortSelected = ::onSortSelected
+            onLayoutToggled = ::onLayoutToggled
+            onFolderSelected = ::onFolderSelected
+            onCreateFolder = mutations::createFolder
+            onRenameFolder = mutations::renameFolder
+            onDeleteFolder = mutations::deleteFolder
+            onTogglePin = { item -> mutations.togglePinned(item.id, !item.pinnedInLibrary) }
+            onToggleSelected = ::toggleSelected
+            onClearSelection = ::clearSelection
+            onMoveSelected = { folderId -> mutations.moveItems(selection.selectedIds.toList(), folderId, clearWhenDone = true) }
+            onMoveItems = mutations::moveItems
+            onDeleteSelected = mutations::deleteSelected
+            onShareItems = mutations::shareItems
+            onShareSelected = mutations::shareSelected
+            onDeleteItems = mutations::deleteItems
+            onDocumentClick = { item -> mutations.recordOpened(item.id) }
+            onEnterSelection = ::enterSelectionMode
+        }
 }
 
-/** Documents mutations (ENC-1086): folders, pin, bulk move/share/delete, opened stamps. */
-/** Shared selection flows between the controller and mutations (ENC-1086). */
+/**
+ * Selection flows shared by the controller and mutations (ENC-1086).
+ * Flows stay private; callers use the function surface.
+ */
 class DocumentSelectionState(
-    val selectedIdsFlow: MutableStateFlow<Set<String>>,
-    val folderIdFlow: MutableStateFlow<String?>,
-    val clearSelection: () -> Unit,
-)
-
-class LibraryDocumentMutations(
-    private val scope: CoroutineScope,
-    private val deps: LibraryDocumentDeps,
-    private val actionDeps: LibraryDocumentActionDeps,
-    private val errorHandler: ViewModelErrorHandler,
-    private val selection: DocumentSelectionState,
+    private val selectedIdsFlow: MutableStateFlow<Set<String>>,
+    private val folderIdFlow: MutableStateFlow<String?>,
+    private val clearSelection: () -> Unit,
 ) {
-    private val selectedIdsFlow: MutableStateFlow<Set<String>> get() = selection.selectedIdsFlow
-    private val folderIdFlow: MutableStateFlow<String?> get() = selection.folderIdFlow
-    private val clearSelection: () -> Unit get() = selection.clearSelection
-    fun createFolder(name: String) {
-        val trimmed = name.trim()
-        if (trimmed.isEmpty()) return
-        scope.launchHandled("createDocumentFolder", trimmed) {
-            deps.createLibraryFolder(trimmed, LibrarySegment.DOCUMENTS)
+    val selectedIds: Set<String> get() = selectedIdsFlow.value
+
+    var folderId: String?
+        get() = folderIdFlow.value
+        set(value) {
+            folderIdFlow.value = value
+        }
+
+    fun toggle(itemId: String): Set<String> {
+        selectedIdsFlow.update { it.toggledMembership(itemId) }
+        return selectedIdsFlow.value
+    }
+
+    fun prune(validIds: Set<String>) {
+        selectedIdsFlow.update { current ->
+            val kept = current.intersect(validIds)
+            if (kept == current) current else kept
         }
     }
 
-    fun renameFolder(
-        folderId: String,
-        name: String,
-    ) {
-        val trimmed = name.trim()
-        if (trimmed.isEmpty()) return
-        scope.launchHandled("renameDocumentFolder", folderId) {
-            deps.renameLibraryFolder(folderId, trimmed)
-        }
-    }
-
-    fun deleteFolder(folderId: String) {
-        scope.launchHandled("deleteDocumentFolder", folderId) {
-            deps.deleteLibraryFolder(folderId)
-            if (folderIdFlow.value == folderId) folderIdFlow.value = null
-        }
-    }
-
-    fun togglePinned(
-        itemId: String,
-        pinned: Boolean,
-    ) {
-        scope.launchHandled("toggleDocumentPinned", itemId) {
-            actionDeps.setLibraryItemPinned(itemId, pinned)
-        }
-    }
-
-    fun recordOpened(itemId: String) {
-        scope.launchHandled("recordDocumentOpened", itemId) {
-            actionDeps.recordLibraryItemOpened(itemId)
-        }
-    }
-
-    fun moveSelected(targetFolderId: String?) {
-        val ids = selectedIdsFlow.value.toList()
-        if (ids.isEmpty()) return
-        scope.launchHandled("moveSelectedDocuments", ids.joinToString()) {
-            deps.moveLibraryItemsToFolder(ids, LibrarySegment.DOCUMENTS, targetFolderId)
-        }
-        clearSelection()
-    }
-
-    fun deleteSelected() {
-        deleteItems(selectedIdsFlow.value.toList())
-        clearSelection()
-    }
-
-    fun deleteItems(ids: List<String>) {
-        if (ids.isEmpty()) return
-        scope.launchHandled("deleteSelectedDocuments", ids.joinToString()) {
-            actionDeps.deleteLibraryItems(ids)
-        }
-    }
-
-    fun shareItems(items: List<LibraryDocumentUi>) {
-        scope.launchHandled("shareSelectedDocuments", items.map { it.id }.joinToString()) {
-            actionDeps.shareLibraryDocuments(
-                items.map { item ->
-                    ShareLibraryDocumentInput(
-                        itemId = item.id,
-                        fileName = item.shareFileName(),
-                        mimeType = item.mimeType,
-                    )
-                },
-            )
-        }
-        clearSelection()
-    }
-
-    private fun CoroutineScope.launchHandled(
-        operation: String,
-        subject: String,
-        block: suspend () -> Unit,
-    ) {
-        launch {
-            try {
-                block()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                errorHandler.handleStudioFailure(
-                    operationName = operation,
-                    userMessage = "",
-                    cause = e,
-                    devMessage = "$operation failed for $subject",
-                )
-            }
-        }
-    }
-}
-
-private fun LibraryDocumentUi.shareFileName(): String {
-    if (title.contains('.')) return title
-    val extension = badgeLabel.lowercase()
-    return if (extension.isEmpty()) title else "$title.$extension"
+    fun clear() = clearSelection()
 }
 
 /** Maps a stored document to its segment card row (ENC-1086). */
@@ -300,7 +243,7 @@ internal fun LibraryItem.toDocumentUi(nowMillis: Long): LibraryDocumentUi {
         previewUri = previewUri,
         badgeLabel = libraryPreviewBadgeLabelFor(mimeType),
         tileIcon = libraryPreviewTileIconFor(mimeType),
-        excerpt = if (previewUri == null) extractedText else null,
+        excerpt = extractedText,
         contentScale =
             if (kind == LibraryPreviewKind.PDF_PAGE || kind == LibraryPreviewKind.HTML_SNAPSHOT) {
                 ContentScale.Fit
@@ -313,3 +256,18 @@ internal fun LibraryItem.toDocumentUi(nowMillis: Long): LibraryDocumentUi {
         folderId = folderId,
     )
 }
+
+/**
+ * System-back routing for the Documents segment (ENC-1086): selection exit
+ * first, then folder exit, then the caller's fallback (media back stack).
+ */
+internal fun documentsBackAction(
+    controller: LibraryDocumentsController?,
+    documents: LibraryDocumentsUiState,
+    fallback: () -> Unit,
+): () -> Unit =
+    when {
+        controller != null && documents.isSelectionMode -> controller::clearSelection
+        controller != null && documents.selectedFolderId != null -> ({ controller.onFolderSelected(null) })
+        else -> fallback
+    }

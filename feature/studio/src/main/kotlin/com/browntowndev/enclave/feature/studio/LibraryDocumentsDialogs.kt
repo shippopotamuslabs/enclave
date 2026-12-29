@@ -1,9 +1,7 @@
 package com.browntowndev.enclave.feature.studio
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import com.browntowndev.enclave.core.ui.component.dialog.EnclaveAlertDialog
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
@@ -14,7 +12,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 
 /** Folder name dialog for create and rename (ENC-1086). */
 @Composable
@@ -25,7 +22,7 @@ internal fun FolderNameDialog(
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit,
 ) {
-    var name by remember { mutableStateOf(initialName) }
+    var name by remember(initialName) { mutableStateOf(initialName) }
     EnclaveAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = title) },
@@ -80,12 +77,29 @@ private fun PickerRow(
     label: String,
     onClick: () -> Unit,
 ) {
-    Text(
+    EnclaveTextButton(
         text = label,
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onClick)
-                .padding(vertical = ShippopotamusSpacing.s8),
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+/** Destructive-action confirmation (ENC-1086): delete always asks first. */
+@Composable
+internal fun ConfirmDeleteDialog(
+    message: String,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    EnclaveAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = "Delete?") },
+        text = { Text(text = message) },
+        confirmButton = {
+            EnclaveTextButton(text = "Delete", onClick = onConfirm)
+        },
+        dismissButton = {
+            EnclaveTextButton(text = "Cancel", onClick = onDismiss)
+        },
     )
 }

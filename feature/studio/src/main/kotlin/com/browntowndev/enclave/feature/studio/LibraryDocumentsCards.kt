@@ -21,7 +21,6 @@ import androidx.compose.material.icons.filled.InsertDriveFile
 import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.DropdownMenu
@@ -51,24 +50,17 @@ internal fun DocumentGridCard(
     item: LibraryDocumentUi,
     state: LibraryDocumentsUiState,
     callbacks: LibraryDocumentsCallbacks,
-    onDocumentClick: (LibraryDocumentUi) -> Unit,
+    cardActions: LibraryDocumentCardActions,
 ) {
     var menuOpen by remember(item.id) { mutableStateOf(false) }
     val selected = item.id in state.selectedIds
-    Box(
-        modifier =
-            Modifier.combinedClickable(
-                onClick = {
-                    if (state.isSelectionMode) callbacks.onToggleSelected(item.id) else onDocumentClick(item)
-                },
-                onLongClick = { if (!state.isSelectionMode) menuOpen = true },
-            ),
-    ) {
+    Box {
         LibrarySquarePreviewCard(
             state = item.toSquareState(),
             onClick = {
-                if (state.isSelectionMode) callbacks.onToggleSelected(item.id) else onDocumentClick(item)
+                if (state.isSelectionMode) callbacks.onToggleSelected(item.id) else cardActions.onTap(item)
             },
+            onLongClick = { if (!state.isSelectionMode) menuOpen = true },
         )
         GridCardBadges(item = item, selected = selected)
         DocumentItemMenu(
@@ -76,6 +68,7 @@ internal fun DocumentGridCard(
             expanded = menuOpen,
             onDismiss = { menuOpen = false },
             callbacks = callbacks,
+            cardActions = cardActions,
         )
     }
 }
@@ -86,6 +79,7 @@ private fun DocumentItemMenu(
     expanded: Boolean,
     onDismiss: () -> Unit,
     callbacks: LibraryDocumentsCallbacks,
+    cardActions: LibraryDocumentCardActions,
 ) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         DropdownMenuItem(
@@ -101,7 +95,7 @@ private fun DocumentItemMenu(
             },
             text = { Text(text = "Move to folder") },
             onClick = {
-                callbacks.onToggleSelected(item.id)
+                cardActions.onMoveRequested(item)
                 onDismiss()
             },
         )
@@ -117,7 +111,7 @@ private fun DocumentItemMenu(
             leadingIcon = { Icon(imageVector = Icons.Default.Delete, contentDescription = null) },
             text = { Text(text = "Delete") },
             onClick = {
-                callbacks.onDeleteItems(listOf(item.id))
+                cardActions.onDeleteRequested(listOf(item.id))
                 onDismiss()
             },
         )
@@ -130,12 +124,13 @@ internal fun DocumentListRow(
     item: LibraryDocumentUi,
     state: LibraryDocumentsUiState,
     callbacks: LibraryDocumentsCallbacks,
-    onDocumentClick: (LibraryDocumentUi) -> Unit,
+    cardActions: LibraryDocumentCardActions,
 ) {
     var menuOpen by remember(item.id) { mutableStateOf(false) }
     val selected = item.id in state.selectedIds
-    Row(
-        modifier =
+    Box {
+        Row(
+            modifier =
             Modifier
                 .fillMaxWidth()
                 .height(88.dp)
@@ -146,96 +141,27 @@ internal fun DocumentListRow(
                     color =
                         if (selected) EnclaveThemeAccessor.colors.accent else EnclaveThemeAccessor.colors.borderSubtle,
                     shape = EnclaveThemeAccessor.shapes.panel,
-                ).combinedClickable(
+                )
+                .documentCardGestures(
+                    onClickLabel = "Open ${item.title}",
                     onClick = {
-                        if (state.isSelectionMode) callbacks.onToggleSelected(item.id) else onDocumentClick(item)
+                        if (state.isSelectionMode) callbacks.onToggleSelected(item.id) else cardActions.onTap(item)
                     },
                     onLongClick = { if (!state.isSelectionMode) menuOpen = true },
                 ).padding(ShippopotamusSpacing.s12),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        LibraryPreviewTile(
-            previewUri = item.previewUri,
-            badgeLabel = item.badgeLabel,
-            tileIcon = item.tileIcon,
-            excerpt = null,
-            contentScale = item.contentScale,
-            modifier =
-                Modifier
-                    .size(64.dp)
-                    .clip(EnclaveThemeAccessor.shapes.thumbnailCorner),
-        )
+        DocumentListThumb(item = item, selected = selected)
         Spacer(modifier = Modifier.size(ShippopotamusSpacing.s12))
-        DocumentListTexts(item = item, modifier = Modifier.weight(1f))
-        if (selected) {
-            SelectedCheckBadge(modifier = Modifier)
+            DocumentListTexts(item = item, modifier = Modifier.weight(1f))
         }
-        Box {
-            DocumentItemMenu(
-                item = item,
-                expanded = menuOpen,
-                onDismiss = { menuOpen = false },
-                callbacks = callbacks,
-            )
-        }
-    }
-}
-
-/** Empty segment state (ENC-1086): icon, title, one explaining line, no CTA. */
-@Composable
-internal fun DocumentsEmptyState(folderName: String? = null) {
-    Column(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(top = ShippopotamusSpacing.s48, start = ShippopotamusSpacing.s32, end = ShippopotamusSpacing.s32),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Icon(
-            imageVector = Icons.Default.InsertDriveFile,
-            contentDescription = null,
-            tint = EnclaveThemeAccessor.colors.textMuted,
-            modifier = Modifier.size(64.dp),
+        DocumentItemMenu(
+            item = item,
+            expanded = menuOpen,
+            onDismiss = { menuOpen = false },
+            callbacks = callbacks,
+            cardActions = cardActions,
         )
-        Spacer(modifier = Modifier.height(ShippopotamusSpacing.s16))
-        Text(
-            text = if (folderName == null) "No documents yet" else "No documents in $folderName",
-            style = EnclaveThemeAccessor.spec.typography.bodyLarge,
-            color = EnclaveThemeAccessor.colors.textPrimary,
-        )
-        Spacer(modifier = Modifier.height(ShippopotamusSpacing.s8))
-        Text(
-            text = "Documents the assistant creates land here.",
-            style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-            color = EnclaveThemeAccessor.colors.textMuted,
-        )
-    }
-}
-
-/** Loading skeleton in the final grid shape (ENC-1086), never a bare spinner. */
-@Composable
-internal fun DocumentsSkeleton() {
-    Column(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(ShippopotamusSpacing.s16),
-        verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s12),
-    ) {
-        repeat(3) {
-            Row(horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s12)) {
-                repeat(2) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .weight(1f)
-                                .height(232.dp)
-                                .clip(EnclaveThemeAccessor.shapes.panel)
-                                .background(EnclaveThemeAccessor.colors.surfaceSunken),
-                    )
-                }
-            }
-        }
     }
 }
 
@@ -263,9 +189,27 @@ private fun androidx.compose.foundation.layout.BoxScope.GridCardBadges(
                     .matchParentSize()
                     .border(2.dp, EnclaveThemeAccessor.colors.accent, EnclaveThemeAccessor.shapes.panel),
         )
-        SelectedCheckBadge(modifier = Modifier.align(Alignment.TopEnd).offset(x = (-8).dp, y = 8.dp))
+        SelectedCheckBadge(
+            modifier =
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = (-ShippopotamusSpacing.s8), y = ShippopotamusSpacing.s8),
+        )
+        if (item.pinnedInLibrary) {
+            PinBadge(
+                modifier =
+                    Modifier
+                        .align(Alignment.TopStart)
+                        .offset(x = ShippopotamusSpacing.s8, y = ShippopotamusSpacing.s8),
+            )
+        }
     } else if (item.pinnedInLibrary) {
-        PinBadge(modifier = Modifier.align(Alignment.TopEnd).offset(x = (-8).dp, y = 8.dp))
+        PinBadge(
+            modifier =
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = (-ShippopotamusSpacing.s8), y = ShippopotamusSpacing.s8),
+        )
     }
 }
 
@@ -300,7 +244,7 @@ private fun PinBadge(modifier: Modifier) {
     ) {
         Icon(
             imageVector = Icons.Default.PushPin,
-            contentDescription = "Pinned",
+            contentDescription = null,
             tint = EnclaveThemeAccessor.colors.accent,
             modifier = Modifier.size(14.dp),
         )
@@ -315,12 +259,7 @@ private fun DocumentListTexts(
     Column(modifier = modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (item.pinnedInLibrary) {
-                Icon(
-                    imageVector = Icons.Default.PushPin,
-                    contentDescription = "Pinned",
-                    tint = EnclaveThemeAccessor.colors.accent,
-                    modifier = Modifier.size(14.dp),
-                )
+                PinBadge(modifier = Modifier)
                 Spacer(modifier = Modifier.size(ShippopotamusSpacing.s4))
             }
             Text(
@@ -339,6 +278,63 @@ private fun DocumentListTexts(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        if (item.isInteractiveHtml) {
+            Spacer(modifier = Modifier.height(ShippopotamusSpacing.s4))
+            Box(
+                modifier =
+                    Modifier
+                        .clip(EnclaveThemeAccessor.shapes.pillShape)
+                        .background(EnclaveThemeAccessor.colors.accentMuted)
+                        .padding(horizontal = ShippopotamusSpacing.s12, vertical = ShippopotamusSpacing.s4),
+            ) {
+                Text(
+                    text = "Interactive",
+                    style = EnclaveThemeAccessor.spec.typography.labelSmall,
+                    color = EnclaveThemeAccessor.colors.accent,
+                )
+            }
+        }
     }
 }
 
+
+/** Shared tap/long-press gesture surface for document cards (ENC-1086). */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private fun Modifier.documentCardGestures(
+    onClickLabel: String,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+): Modifier =
+    combinedClickable(
+        onClickLabel = onClickLabel,
+        onClick = onClick,
+        onLongClick = onLongClick,
+    )
+
+@Composable
+private fun DocumentListThumb(
+    item: LibraryDocumentUi,
+    selected: Boolean,
+) {
+    Box {
+        LibraryPreviewTile(
+            previewUri = item.previewUri,
+            badgeLabel = item.badgeLabel,
+            tileIcon = item.tileIcon,
+            excerpt = null,
+            contentScale = item.contentScale,
+            modifier =
+                Modifier
+                    .size(64.dp)
+                    .clip(EnclaveThemeAccessor.shapes.thumbnailCorner),
+        )
+        if (selected) {
+            SelectedCheckBadge(
+                modifier =
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = (-ShippopotamusSpacing.s4), y = ShippopotamusSpacing.s4),
+            )
+        }
+    }
+}
