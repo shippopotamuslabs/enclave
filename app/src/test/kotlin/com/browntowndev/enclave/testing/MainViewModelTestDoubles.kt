@@ -12,7 +12,6 @@ import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeLocalEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeGpuCapability
 import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
 import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher

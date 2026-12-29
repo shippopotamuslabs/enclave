@@ -202,7 +202,7 @@ val installRobolectricAndroidAll = tasks.register<Copy>("installRobolectricAndro
 // settings.gradle.kts, if any module build file depends on them, or if a
 // feature module declares an infrastructure/native dependency (features may
 // depend on :core:domain, :core:application, :core:presentation:ui and
-// :core:infrastructure:logging only; implementations are wired in :app).
+// :core:support:debuglog only; implementations are wired in :app).
 // The root build file itself is excluded from the legacy scan because this
 // task definition necessarily names the legacy modules.
 val verifyModuleGraph =
@@ -246,12 +246,10 @@ val verifyModuleGraph =
                 if (isFeatureBuild) {
                     infrastructureDep.findAll(text).forEach { match ->
                         val submodule = match.groupValues[1]
-                        if (submodule != "logging") {
-                            violations.add(
-                                "${buildFile.path} is a feature module but depends on :core:infrastructure:$submodule; " +
-                                    "feature modules may depend on :core:infrastructure:logging only (ENC-276)",
-                            )
-                        }
+                        violations.add(
+                            "${buildFile.path} is a feature module but depends on :core:infrastructure:$submodule; " +
+                                "feature modules may depend on no infrastructure module (ENC-276)",
+                        )
                     }
                     for (native in nativeLibraries) {
                         if (text.contains(""""$native"""")) {

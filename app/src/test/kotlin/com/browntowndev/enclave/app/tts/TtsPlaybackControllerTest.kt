@@ -7,7 +7,6 @@ import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeLiveVoiceProviderRepository
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTtsProviderPort
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.TtsProviderAsset
@@ -88,7 +87,6 @@ class TtsPlaybackControllerTest {
                 getApiKeyUseCase = GetApiKeyUseCase(apiKeyProvider),
                 ttsPlaybackRegistryUseCase =
                     TtsPlaybackRegistryUseCase(InMemoryTtsPlaybackRegistry()),
-                logger = FakeLoggingPort(),
             )
     }
 

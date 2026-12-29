@@ -2,7 +2,7 @@ package com.browntowndev.enclave.feature.chat.delegates
 
 import com.browntowndev.enclave.application.usecase.chat.UpdateArtifactExportPreferenceUseCase
 import com.browntowndev.enclave.core.testing.FakeChatPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.withRecordingDebugLog
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.ui.error.OperationOutcomeEmitter
@@ -37,7 +37,6 @@ import org.junit.jupiter.api.extension.ExtendWith
 @OptIn(ExperimentalCoroutinesApi::class)
 @ExtendWith(MainDispatcherRule::class)
 class ArtifactExportCoordinatorTest {
-    private val loggingPort = FakeLoggingPort()
     private val telemetry = FakeTelemetry()
     private val exportUseCase = FakeExportArtifactDocumentsUseCase()
     private val coordinator =
@@ -50,7 +49,6 @@ class ArtifactExportCoordinatorTest {
                 OperationOutcomeEmitter(
                     telemetry = telemetry,
                     clock = SystemClock(),
-                    loggingPort = loggingPort,
                 ),
             clock = SystemClock(),
         )
@@ -124,21 +122,23 @@ class ArtifactExportCoordinatorTest {
     @Test
     fun `telemetry emit failure warns locally and export still completes`() =
         runTest {
-            telemetry.emitFailure = IllegalStateException("db exploded")
-            exportUseCase.result =
-                Result.success(ArtifactExportOutcome.Downloaded(listOf("Report.pdf")))
-            showExportSheet()
+            withRecordingDebugLog { sink ->
+                telemetry.emitFailure = IllegalStateException("db exploded")
+                exportUseCase.result =
+                    Result.success(ArtifactExportOutcome.Downloaded(listOf("Report.pdf")))
+                showExportSheet()
 
-            coordinator.onConfirmArtifactExport(
-                scope = this,
-                currentChatId = ChatId("chat-1"),
-                initialChatId = null,
-            )
-            advanceUntilIdle()
+                coordinator.onConfirmArtifactExport(
+                    scope = this,
+                    currentChatId = ChatId("chat-1"),
+                    initialChatId = null,
+                )
+                advanceUntilIdle()
 
-            assertTrue(telemetry.emittedEvents.filterIsInstance<OperationOutcome>().isEmpty())
-            assertEquals(1, loggingPort.warningCalls.size)
-            assertTrue(coordinator.artifactExportSheet.value is ArtifactExportSheetState.Hidden)
+                assertTrue(telemetry.emittedEvents.filterIsInstance<OperationOutcome>().isEmpty())
+                assertEquals(1, sink.warningCalls.size)
+                assertTrue(coordinator.artifactExportSheet.value is ArtifactExportSheetState.Hidden)
+            }
         }
 
     @Test

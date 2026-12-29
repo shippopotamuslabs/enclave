@@ -12,25 +12,25 @@ graph and local decisions. Telemetry also enforces `TELEMETRY_POLICY.md`.
 
 ```text
 :app                              -> core:domain, core:application, core:crash-boundary,
-                                     core:infrastructure:*, core:presentation:ui, feature:*
+                                     core:infrastructure:*, core:presentation:ui,
+                                     core:support:debuglog, feature:*
 :feature:*                        -> core:domain, core:application, core:presentation:ui
-                                     (+ core:infrastructure:logging and
+                                     (+ core:support:debuglog and
                                      core:support:notifications where declared) — nothing else
 :core:application                 -> core:domain
 :core:crash-boundary              -> core:domain
 :core:support:debuglog            -> core:domain
 :core:infrastructure:data         -> core:application, core:domain,
-                                     core:infrastructure:docgen, core:infrastructure:logging,
+                                     core:infrastructure:docgen, core:support:debuglog,
                                      core:support:notifications, core:infrastructure:toolsearch
-:core:infrastructure:inference    -> core:application, core:domain, core:infrastructure:logging,
+:core:infrastructure:inference    -> core:application, core:domain, core:support:debuglog,
                                      llama-android, local-image-gen-android
-:core:infrastructure:agent        -> core:application, core:domain, core:infrastructure:logging
+:core:infrastructure:agent        -> core:application, core:domain, core:support:debuglog
 :core:infrastructure:docgen       -> core:application, core:domain
-:core:infrastructure:logging      -> (pure JVM, javax.inject only)
-:core:presentation:ui             -> core:application, core:domain, core:infrastructure:logging,
+:core:presentation:ui             -> core:application, core:domain, core:support:debuglog,
                                      core:crash-boundary
 :core:support:testing             -> core:domain, core:application, core:presentation:ui,
-                                     core:infrastructure:logging, core:infrastructure:toolsearch,
+                                     core:support:debuglog, core:infrastructure:toolsearch,
                                      core:crash-boundary
 :core:support:notifications       -> Android platform notification helpers only
                                      (no layer dependencies)

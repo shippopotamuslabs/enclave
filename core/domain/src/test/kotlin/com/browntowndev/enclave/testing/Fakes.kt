@@ -42,7 +42,6 @@ import com.browntowndev.enclave.domain.model.inference.ModelSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.download.DownloadSpeedTrackerPort
 import com.browntowndev.enclave.application.port.download.ModelDownloadOrchestratorPort
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.repository.ApiModelPort
 import com.browntowndev.enclave.application.port.repository.DefaultModelPort
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
@@ -426,29 +425,6 @@ class FakeDefaultModelPort : DefaultModelPort {
     fun seed(assignments: List<DefaultModelAssignment>) {
         _defaults.value = assignments
     }
-}
-
-class FakeLoggingPort : LoggingPort {
-    override fun debug(
-        tag: String,
-        message: String,
-    ) {}
-
-    override fun info(
-        tag: String,
-        message: String,
-    ) {}
-
-    override fun warning(
-        tag: String,
-        message: String,
-    ) {}
-
-    override fun error(
-        tag: String,
-        message: String,
-        throwable: Throwable?,
-    ) {}
 }
 
 class FakeSpeedTracker : DownloadSpeedTrackerPort {

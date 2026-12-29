@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.presentation
 
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.core.ui.error.ViewModelOperationNames
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.application.usecase.security.VaultReconcileResult
@@ -44,17 +45,17 @@ private fun MainViewModel.applyReconcileResult(result: VaultReconcileResult) {
         }
         is VaultReconcileResult.SyncFailed -> {
             logBootstrapCause(result.bootstrapCause)
-            loggingPort.error(
+            DebugLog.e(
                 MainViewModel.TAG,
                 "startCloudSyncAndListen: cloud sync worker failed: ${result.cause?.message}",
             )
             markCloudSyncStartFailed()
         }
         is VaultReconcileResult.DetectorFailed -> {
-            loggingPort.error(MainViewModel.TAG, "reconcileWithCloudIfNeeded: detector failed; deferring sync this session")
+            DebugLog.e(MainViewModel.TAG, "reconcileWithCloudIfNeeded: detector failed; deferring sync this session")
         }
         is VaultReconcileResult.PasswordMismatch -> {
-            loggingPort.error(
+            DebugLog.e(
                 MainViewModel.TAG,
                 "reconcileWithCloudIfNeeded: password does not unwrap cloud DEK; deferring sync",
             )
@@ -63,7 +64,7 @@ private fun MainViewModel.applyReconcileResult(result: VaultReconcileResult) {
             }
         }
         is VaultReconcileResult.RequiresClobber -> {
-            loggingPort.info(
+            DebugLog.i(
                 MainViewModel.TAG,
                 "reconcileWithCloudIfNeeded: cloud DEK differs from local; awaiting user confirmation",
             )
@@ -83,7 +84,7 @@ private fun MainViewModel.applyReconcileResult(result: VaultReconcileResult) {
         is VaultReconcileResult.AdoptFailed,
         -> {
             // Unreachable with dekAlreadyCached = true; defer sync defensively.
-            loggingPort.error(MainViewModel.TAG, "reconcileWithCloudIfNeeded: unexpected reconcile result")
+            DebugLog.e(MainViewModel.TAG, "reconcileWithCloudIfNeeded: unexpected reconcile result")
             mutableStartupStateFlow().update {
                 if (it is AppStartupState.Ready) it.copy(cloudSyncDeferred = true) else it
             }
@@ -92,7 +93,7 @@ private fun MainViewModel.applyReconcileResult(result: VaultReconcileResult) {
 }
 
 private fun MainViewModel.logBootstrapCause(cause: Throwable?) {
-    cause?.let { loggingPort.error(MainViewModel.TAG, "reconcileWithCloudIfNeeded: bootstrap failed", it) }
+    cause?.let { DebugLog.e(MainViewModel.TAG, "reconcileWithCloudIfNeeded: bootstrap failed", it) }
 }
 
 private fun MainViewModel.markCloudSyncStarted() {
@@ -162,7 +163,7 @@ internal suspend fun MainViewModel.startCloudSyncAndListen(initialUpload: Boolea
             true
         }
         is VaultReconcileResult.SyncFailed -> {
-            loggingPort.error(
+            DebugLog.e(
                 MainViewModel.TAG,
                 "startCloudSyncAndListen: cloud sync worker failed: ${result.cause?.message}",
             )
@@ -170,7 +171,7 @@ internal suspend fun MainViewModel.startCloudSyncAndListen(initialUpload: Boolea
             false
         }
         else -> {
-            loggingPort.error(MainViewModel.TAG, "startCloudSyncAndListen: unexpected sync result")
+            DebugLog.e(MainViewModel.TAG, "startCloudSyncAndListen: unexpected sync result")
             markCloudSyncStartFailed()
             false
         }
@@ -233,7 +234,7 @@ private suspend fun MainViewModel.runCloudAdoption(
             true
         }
         is VaultReconcileResult.SyncFailed -> {
-            loggingPort.error(
+            DebugLog.e(
                 MainViewModel.TAG,
                 "startCloudSyncAndListen: cloud sync worker failed: ${result.cause?.message}",
             )
@@ -243,7 +244,7 @@ private suspend fun MainViewModel.runCloudAdoption(
             false
         }
         is VaultReconcileResult.AdoptFailed -> {
-            loggingPort.error(MainViewModel.TAG, "confirmAdoptCloud: adoption failed", result.cause)
+            DebugLog.e(MainViewModel.TAG, "confirmAdoptCloud: adoption failed", result.cause)
             failCloudAdoption(pending, "Failed to replace local data with cloud")
             false
         }

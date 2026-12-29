@@ -2,7 +2,6 @@ package com.browntowndev.enclave.feature.studio.coordinators
 
 import com.browntowndev.enclave.application.port.repository.ActiveStudioGeneration
 import com.browntowndev.enclave.application.usecase.studio.StudioGenerationSession
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
@@ -23,7 +22,7 @@ class StudioPromptCoordinatorTest {
         StudioGenerationCoordinator(
             StudioGenerationSession(studioRepository, FakeStudioGenerationDispatcher()),
             FakeViewModelErrorHandler(),
-            OperationOutcomeEmitter(telemetry = FakeTelemetry(), clock = SystemClock(), loggingPort = FakeLoggingPort()),
+            OperationOutcomeEmitter(telemetry = FakeTelemetry(), clock = SystemClock()),
         )
 
     @Test

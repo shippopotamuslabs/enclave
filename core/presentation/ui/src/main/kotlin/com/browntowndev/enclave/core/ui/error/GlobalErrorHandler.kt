@@ -4,8 +4,7 @@ import android.content.ContentProvider
 import android.content.ContentValues
 import android.database.Cursor
 import android.net.Uri
-import android.util.Log
-import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -21,10 +20,8 @@ import kotlin.coroutines.CoroutineContext
 
 /**
  * Plain-callback sink for exceptional failures (ENC-231 inversion):
- * this handler itself takes no logging port; the app shell binds this sink to
- * its logging implementation. The module does still depend on
- * :core:infrastructure:logging: [ViewModelErrorHandlerImpl] injects its
- * LoggingPort.
+ * this handler itself takes no logger; the app shell binds this sink to
+ * its failure-recording implementation.
  */
 fun interface ExceptionalFailureRecorder {
     fun record(
@@ -120,11 +117,7 @@ class GlobalErrorHandler : CoroutineExceptionHandler {
         message: String,
         throwable: Throwable,
     ) {
-        Log.e(
-            "GlobalErrorHandler",
-            TelemetryPiiScrubber.scrub(message).orEmpty(),
-            TelemetryPiiScrubber.sanitizeThrowable(throwable),
-        )
+        DebugLog.e("GlobalErrorHandler", message, throwable)
     }
 }
 

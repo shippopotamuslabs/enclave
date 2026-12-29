@@ -11,7 +11,7 @@ import com.browntowndev.enclave.application.port.media.TtsMediaStream
 import com.browntowndev.enclave.application.port.media.TtsPlaybackRequest
 import com.browntowndev.enclave.application.usecase.media.OpenTtsMediaStreamUseCase
 import com.browntowndev.enclave.application.usecase.media.ResolveTtsPlaybackRequestUseCase
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import java.io.IOException
@@ -38,7 +38,6 @@ import javax.inject.Inject
 class TtsDataSource(
     private val resolveTtsPlaybackRequestUseCase: ResolveTtsPlaybackRequestUseCase,
     private val openTtsMediaStreamUseCase: OpenTtsMediaStreamUseCase,
-    private val logger: LoggingPort,
 ) : BaseDataSource(true) {
     private var openedDataSpec: DataSpec? = null
     private var mediaStream: TtsMediaStream? = null
@@ -49,7 +48,7 @@ class TtsDataSource(
     override fun open(dataSpec: DataSpec): Long {
         openedDataSpec = dataSpec
         val uri = dataSpec.uri
-        logger.debug(TAG, "Opening TTS data source for URI: $uri")
+        DebugLog.d(TAG, "Opening TTS data source for URI: $uri")
 
         val requestId =
             extractRequestId(uri)
@@ -81,7 +80,7 @@ class TtsDataSource(
 
         transferStarted(dataSpec)
 
-        logger.debug(TAG, "TTS data source opened: mimeType=${stream.mimeType}, length=${stream.length}")
+        DebugLog.d(TAG, "TTS data source opened: mimeType=${stream.mimeType}, length=${stream.length}")
 
         return bytesRemaining
     }
@@ -93,7 +92,7 @@ class TtsDataSource(
             try {
                 inputStream?.close()
             } catch (e: IOException) {
-                logger.error(TAG, "Error closing TTS input stream", e)
+                DebugLog.e(TAG, "Error closing TTS input stream", e)
             }
             inputStream = null
             mediaStream = null
@@ -114,7 +113,7 @@ class TtsDataSource(
 
         val bytesRead = stream.read(buffer, offset, length)
         if (bytesRead == -1) {
-            logger.debug(TAG, "TTS data source reached end of input")
+            DebugLog.d(TAG, "TTS data source reached end of input")
             return C.RESULT_END_OF_INPUT
         }
 
@@ -158,8 +157,7 @@ class TtsDataSource(
         constructor(
             private val resolveTtsPlaybackRequestUseCase: ResolveTtsPlaybackRequestUseCase,
             private val openTtsMediaStreamUseCase: OpenTtsMediaStreamUseCase,
-            private val logger: LoggingPort,
         ) : DataSource.Factory {
-            override fun createDataSource(): DataSource = TtsDataSource(resolveTtsPlaybackRequestUseCase, openTtsMediaStreamUseCase, logger)
+            override fun createDataSource(): DataSource = TtsDataSource(resolveTtsPlaybackRequestUseCase, openTtsMediaStreamUseCase)
         }
 }

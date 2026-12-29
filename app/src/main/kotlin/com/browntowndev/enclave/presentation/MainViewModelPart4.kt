@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.presentation
 
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.core.ui.component.vault.VaultAuthUiState
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import kotlinx.coroutines.flow.update
@@ -43,13 +44,13 @@ fun MainViewModel.finalizeBiometricEnrollment(cipherHandle: BiometricCipherHandl
     vmScope.launch {
         val dek = vaultSession.getCachedDek()
         if (dek == null) {
-            loggingPort.error(MainViewModel.TAG, "finalizeBiometricEnrollment: vault is locked, cannot enroll")
+            DebugLog.e(MainViewModel.TAG, "finalizeBiometricEnrollment: vault is locked, cannot enroll")
             commitVaultUnlocked { it.copy(isBiometricEnrollmentPending = false) }
             return@launch
         }
         val result = storeBiometricDekUseCase(dek, cipherHandle)
         if (!result.isSuccess) {
-            loggingPort.error(
+            DebugLog.e(
                 MainViewModel.TAG,
                 "finalizeBiometricEnrollment: Failed to store wrapped DEK",
                 result.exceptionOrNull(),
@@ -106,13 +107,13 @@ private suspend fun MainViewModel.restoreBiometricDek(cipherHandle: BiometricCip
         "Could not unlock with biometrics. Enter your vault password."
     val dek = decryptBiometricDekUseCase(cipherHandle)
     if (dek == null) {
-        loggingPort.error(MainViewModel.TAG, "unlockWithBiometricCipher: Failed to unwrap DEK")
+        DebugLog.e(MainViewModel.TAG, "unlockWithBiometricCipher: Failed to unwrap DEK")
         invalidateStaleBiometricUnlock(biometricFailureMessage)
         return false
     }
     val cached = vaultSession.cacheDek(dek)
     if (cached.isFailure) {
-        loggingPort.error(
+        DebugLog.e(
             MainViewModel.TAG,
             "unlockWithBiometricCipher: Failed to cache DEK",
             cached.exceptionOrNull(),
@@ -129,7 +130,7 @@ private suspend fun MainViewModel.restoreBiometricDek(cipherHandle: BiometricCip
 }
 
 internal fun MainViewModel.invalidateStaleBiometricUnlock(failureMessage: String) {
-    loggingPort.error(MainViewModel.TAG, "invalidateStaleBiometricUnlock: $failureMessage")
+    DebugLog.e(MainViewModel.TAG, "invalidateStaleBiometricUnlock: $failureMessage")
     vaultSession.clearKeyAndBiometricValue()
     mutableStartupStateFlow().update {
         if (it is AppStartupState.Ready) {

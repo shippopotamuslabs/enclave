@@ -15,15 +15,13 @@ internal object TelemetryPolicyAllowlists {
     const val CRASH_BOUNDARY_NAME = "CrashBoundary"
 
     /**
-     * `DebugLog.kt` is the permanent zero-DI local Logcat sink.
-     * The remaining two files are temporary Slice 1 allowlist sites pending
-     * migration in later ENC-1285 slices.
+     * `DebugLog.kt` is the sole permanent zero-DI local Logcat sink.
+     * Zero temporary sites remain (ENC-1290): every other main source
+     * must log through `DebugLog`.
      */
     val ANDROID_LOG_ALLOWED_SUFFIXES: List<String> =
         listOf(
             "/core/support/debuglog/src/main/kotlin/com/browntowndev/enclave/core/support/debuglog/DebugLog.kt",
-            "/error/GlobalErrorHandler.kt",
-            "/inference/AndroidLoggingAdapter.kt",
         )
 
     val CRASHLYTICS_ALLOWED_SUFFIXES: List<String> =
@@ -39,15 +37,11 @@ internal object TelemetryPolicyAllowlists {
 
     val FORBIDDEN_PORT_EXEMPT_PORTS: Set<String> =
         setOf(
-            "LoggingPort",
-            "LocalLoggingPort",
             "ModelDownloadOrchestratorPort",
         )
 
     val COMMON_FORBIDDEN_INNER_IMPORT_SUFFIXES: Set<String> =
         setOf(
-            ".LoggingPort",
-            ".InternalTelemetryLogging",
             ".DebugLog",
         )
 

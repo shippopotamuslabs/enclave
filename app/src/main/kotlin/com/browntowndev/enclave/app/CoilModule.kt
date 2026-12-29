@@ -9,7 +9,7 @@ import com.browntowndev.enclave.application.port.security.decryptBytesLegacyFall
 import com.browntowndev.enclave.core.crashboundary.BoundarySite
 import com.browntowndev.enclave.core.crashboundary.CrashBoundary
 import com.browntowndev.enclave.core.crashboundary.UnexpectedFailure
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.core.ui.error.ExceptionalFailureRecorder
 import com.browntowndev.enclave.core.ui.util.EncryptedLocalMediaFetcher
 import com.browntowndev.enclave.core.ui.util.StudioMediaFetcher
@@ -34,11 +34,10 @@ object CoilModule {
     @Provides
     @Singleton
     fun provideExceptionalFailureRecorder(
-        loggingPort: LoggingPort,
         crashBoundary: CrashBoundary,
     ): ExceptionalFailureRecorder =
         ExceptionalFailureRecorder { tag, message, throwable ->
-            loggingPort.error(tag, message, throwable)
+            DebugLog.e(tag, message, throwable)
             crashBoundary.recordUnexpected(
                 UnexpectedFailure(
                     site = BoundarySite.GLOBAL_HANDLER,

@@ -6,8 +6,7 @@ import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationA
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProviderPort
 import com.browntowndev.enclave.core.crashboundary.CrashBoundary
 import com.browntowndev.enclave.core.crashboundary.UnexpectedFailure
-import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
-import com.browntowndev.enclave.core.logging.LocalLoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.telemetry.CorrelationId
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import com.google.firebase.crashlytics.FirebaseCrashlytics
@@ -30,7 +29,6 @@ class CrashBoundaryImpl
     constructor(
         private val errorTrackingGate: AutomaticErrorTrackingGatePort,
         private val correlationProvider: TelemetryCorrelationProviderPort,
-        @param:InternalTelemetryLogging private val localLoggingPort: LocalLoggingPort,
     ) : CrashBoundary,
         CrashCollectionConsentPort {
         // Serializes global Crashlytics custom-key mutations, recording, and
@@ -53,7 +51,7 @@ class CrashBoundaryImpl
                 }
                 runCrashlytics(
                     onFailure = { error ->
-                        localLoggingPort.warning(
+                        DebugLog.w(
                             TAG,
                             "Crashlytics not available. Error: $breadcrumb " +
                                 "(${TelemetryPiiScrubber.scrub(error.message).orEmpty()})",
@@ -73,7 +71,7 @@ class CrashBoundaryImpl
             synchronized(crashlyticsLock) {
                 runCrashlytics(
                     onFailure = { error ->
-                        localLoggingPort.warning(
+                        DebugLog.w(
                             TAG,
                             "Failed to set Crashlytics collection enabled=$enabled: " +
                                 TelemetryPiiScrubber.scrub(error.message).orEmpty(),
@@ -85,7 +83,7 @@ class CrashBoundaryImpl
                 if (!enabled) {
                     runCrashlytics(
                         onFailure = { error ->
-                            localLoggingPort.warning(
+                            DebugLog.w(
                                 TAG,
                                 "Failed to delete unsent Crashlytics reports: " +
                                     TelemetryPiiScrubber.scrub(error.message).orEmpty(),
@@ -107,7 +105,7 @@ class CrashBoundaryImpl
             // degrades to missing keys only and never blocks crash recording.
             runCrashlytics(
                 onFailure = { error ->
-                    localLoggingPort.warning(
+                    DebugLog.w(
                         TAG,
                         "Failed to mirror correlation context: ${TelemetryPiiScrubber.scrub(error.message).orEmpty()}",
                     )
@@ -123,7 +121,7 @@ class CrashBoundaryImpl
             // failure never leaves a stale Ref attached to a later failure.
             runCrashlytics(
                 onFailure = { error ->
-                    localLoggingPort.warning(
+                    DebugLog.w(
                         TAG,
                         "Failed to mirror correlation id: ${TelemetryPiiScrubber.scrub(error.message).orEmpty()}",
                     )

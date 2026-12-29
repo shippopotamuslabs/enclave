@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.ui.error
 
 import com.browntowndev.enclave.application.telemetry.Telemetry
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.telemetry.CorrelationId
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.OperationName
@@ -30,7 +30,6 @@ class OperationOutcomeEmitter
     constructor(
         private val telemetry: Telemetry,
         private val clock: Clock,
-        private val loggingPort: LoggingPort,
     ) {
     /**
      * Emits one failure outcome. Failure classification is owned by
@@ -112,7 +111,7 @@ class OperationOutcomeEmitter
                 telemetry.emit(outcome)
             }.exceptionOrNull()
         if (failure != null) {
-            loggingPort.warning(tag, "$warningPrefix: ${failure::class.simpleName}")
+            DebugLog.w(tag, "$warningPrefix: ${failure::class.simpleName}")
         }
     }
 }

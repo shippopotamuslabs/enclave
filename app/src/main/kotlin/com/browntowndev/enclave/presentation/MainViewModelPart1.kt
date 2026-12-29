@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.presentation
 
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.core.ui.component.vault.VaultAuthUiState
 import com.browntowndev.enclave.core.ui.component.vault.toVaultAuthUiState
 import com.browntowndev.enclave.core.ui.error.ViewModelOperationNames
@@ -24,7 +25,7 @@ internal fun MainViewModel.initializeApp() {
         val isLocked = vaultSession.isVaultLocked()
         val isBioPossible = vaultSession.isBiometricUnlockPossible(isLocked)
 
-        loggingPort.debug(MainViewModel.TAG, "initializeApp: isLocked=$isLocked, isBioPossible=$isBioPossible")
+        DebugLog.d(MainViewModel.TAG, "initializeApp: isLocked=$isLocked, isBioPossible=$isBioPossible")
 
         try {
             val modelsResult =
@@ -225,7 +226,7 @@ fun MainViewModel.loginWithGoogle() {
         pendingVaultReconciliationPayload = null
         if (!uidChanged && !vaultSession.isVaultLocked()) {
             // Same-user sign-in finished after local unlock (slow OAuth). Preserve session.
-            loggingPort.debug(MainViewModel.TAG, "loginWithGoogle: same user vault already unlocked, preserving session")
+            DebugLog.d(MainViewModel.TAG, "loginWithGoogle: same user vault already unlocked, preserving session")
             commitVaultUnlocked()
             mutableStartupStateFlow().update {
                 if (it is AppStartupState.Ready) {

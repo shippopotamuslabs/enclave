@@ -50,7 +50,7 @@ Module map, by layer:
 | Layer | Modules | Notes |
 | --- | --- | --- |
 | App shell | `:app` | applicationId `com.browntowndev.enclave` |
-| Core | `:core:domain`, `:core:application`, `:core:infrastructure:data`, `:core:infrastructure:inference`, `:core:infrastructure:agent`, `:core:infrastructure:docgen`, `:core:infrastructure:logging`, `:core:presentation:ui`, `:core:support:testing`, `:detekt-rules` | `:core:infrastructure:data` carries the Room database; `:core:infrastructure:inference` carries provider/engine adapters. `:detekt-rules` carries custom detekt rules |
+| Core | `:core:domain`, `:core:application`, `:core:infrastructure:data`, `:core:infrastructure:inference`, `:core:infrastructure:agent`, `:core:infrastructure:docgen`, `:core:support:debuglog`, `:core:presentation:ui`, `:core:support:testing`, `:detekt-rules` | `:core:infrastructure:data` carries the Room database; `:core:infrastructure:inference` carries provider/engine adapters. `:detekt-rules` carries custom detekt rules |
 | Features | `:feature:chat`, `:feature:chat-inference-service`, `:feature:studio`, `:feature:studio-generation-service`, `:feature:moa-pipeline-worker`, `:feature:download`, `:feature:history`, `:feature:settings`, `:feature:onboarding` | One module per feature area, including the three foreground-service modules |
 | Native | `:llama-android`, `:local-image-gen-android` | llama.cpp JNI bridge, and the QNN and MNN image generation engines |
 | Composite build | `third_party/whisper-android` | Substituted for the published Maven coordinates during development |

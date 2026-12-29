@@ -9,7 +9,7 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.application.port.media.TtsPlaybackControllerPort
 import com.browntowndev.enclave.application.port.media.TtsPlaybackStatus
 import com.browntowndev.enclave.application.port.media.toPlaybackRequest
@@ -53,7 +53,6 @@ class TtsPlaybackController
         private val resolveAssignedModelSelectionUseCase: ResolveAssignedModelSelectionUseCase,
         private val getApiKeyUseCase: GetApiKeyUseCase,
         private val ttsPlaybackRegistryUseCase: TtsPlaybackRegistryUseCase,
-        private val logger: LoggingPort,
     ) : TtsPlaybackControllerPort {
         private val statusFlow = MutableStateFlow<TtsPlaybackStatus>(TtsPlaybackStatus.Initializing)
         // ENC-780: sanctioned per the rule's contract record - singleton playback controller owns its scope for its lifetime.
@@ -109,7 +108,7 @@ class TtsPlaybackController
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        logger.error(TAG, "TTS playback error: ${e.message}", e)
+                        DebugLog.e(TAG, "TTS playback error: ${e.message}", e)
                         statusFlow.value = TtsPlaybackStatus.Error(e.message ?: "Unknown error", e)
                     }
                 }
@@ -215,10 +214,10 @@ class TtsPlaybackController
         internal fun onMediaControllerConnectionFailed(error: Throwable) {
             val cause = (error as? ExecutionException)?.cause ?: error
             if (cause is CancellationException) {
-                logger.debug(TAG, "TTS media controller connection cancelled")
+                DebugLog.d(TAG, "TTS media controller connection cancelled")
                 return
             }
-            logger.error(TAG, "TTS media controller connection failed: ${cause.message}", cause)
+            DebugLog.e(TAG, "TTS media controller connection failed: ${cause.message}", cause)
             stopPlayback(emitStopped = true)
         }
 

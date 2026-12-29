@@ -6,17 +6,12 @@ import com.browntowndev.enclave.BuildConfig
 import com.browntowndev.enclave.R
 import com.browntowndev.enclave.app.telemetry.CrashBoundaryImpl
 import com.browntowndev.enclave.app.telemetry.TelemetryCorrelationProviderImpl
-import com.browntowndev.enclave.app.telemetry.TelemetryLoggingAdapter
 import com.browntowndev.enclave.core.crashboundary.CrashBoundary
 import com.browntowndev.enclave.core.infrastructure.data.FirebaseAvailability
 import com.browntowndev.enclave.core.infrastructure.data.sync.TelemetryUploadConfig
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryClientBuild
-import com.browntowndev.enclave.core.logging.LocalLoggingPort
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.application.port.telemetry.CrashCollectionConsentPort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProviderPort
-import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
-import com.browntowndev.enclave.core.infrastructure.inference.AndroidLoggingAdapter
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.TELEMETRY_SCHEMA_VERSION
 import dagger.Binds
 import dagger.Module
@@ -54,15 +49,6 @@ object AppModule {
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class AppBindingModule {
-    @Binds
-    @Singleton
-    abstract fun bindLoggingPort(telemetryLoggingAdapter: TelemetryLoggingAdapter): LoggingPort
-
-    @Binds
-    @Singleton
-    @InternalTelemetryLogging
-    abstract fun bindInternalTelemetryLoggingPort(androidLoggingAdapter: AndroidLoggingAdapter): LocalLoggingPort
-
     @Binds
     @Singleton
     abstract fun bindTelemetryCorrelationProvider(impl: TelemetryCorrelationProviderImpl): TelemetryCorrelationProviderPort

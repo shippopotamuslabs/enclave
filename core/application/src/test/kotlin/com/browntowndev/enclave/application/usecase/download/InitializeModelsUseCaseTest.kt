@@ -11,7 +11,6 @@ import com.browntowndev.enclave.core.testing.FakeGpuCapability
 import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCapability
 import com.browntowndev.enclave.core.testing.FakeLocalEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
 import com.browntowndev.enclave.core.testing.FakeModelFileScanner
 import com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort
@@ -127,7 +126,6 @@ class InitializeModelsUseCaseTest {
     private lateinit var checkModelsUseCase: FakeCheckModelsUseCase
     private lateinit var syncUtilityModelRegistryUseCase: SyncUtilityModelRegistryUseCase
     private lateinit var utilityModelRepository: FakeUtilityModelPort
-    private lateinit var logPort: FakeLoggingPort
     private lateinit var gpuCapabilityPort: FakeGpuCapability
     private lateinit var capabilityPort: FakeLocalImageGenerationCapability
     private lateinit var resolveSd15QnnPackCatalogAssetUseCase: ResolveSd15QnnPackCatalogAssetUseCase

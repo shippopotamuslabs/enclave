@@ -22,7 +22,7 @@ import com.browntowndev.enclave.application.port.media.TtsPlaybackStatus
 import com.browntowndev.enclave.application.usecase.media.PublishTtsPlaybackStatusUseCase
 import com.browntowndev.enclave.application.usecase.media.RemoveTtsPlaybackRequestUseCase
 import com.browntowndev.enclave.application.usecase.media.ResolveTtsPlaybackRequestUseCase
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import dagger.hilt.android.AndroidEntryPoint
@@ -53,8 +53,6 @@ class TtsPlaybackService : MediaSessionService() {
 
     @Inject lateinit var ttsDataSourceFactory: TtsDataSource.Factory
 
-    @Inject lateinit var logger: LoggingPort
-
     private var mediaSession: MediaSession? = null
     private var player: ExoPlayer? = null
     private var currentRequestId: String? = null
@@ -62,7 +60,7 @@ class TtsPlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         initializePlayer()
-        logger.debug(TAG, "TtsPlaybackService created and player initialized")
+        DebugLog.d(TAG, "TtsPlaybackService created and player initialized")
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? =
@@ -87,7 +85,7 @@ class TtsPlaybackService : MediaSessionService() {
     private fun startPlayback(requestId: String) {
         val request =
             resolveTtsPlaybackRequestUseCase(requestId) ?: run {
-                logger.error(TAG, "Request not found in registry: $requestId")
+                DebugLog.e(TAG, "Request not found in registry: $requestId")
                 stopSelf()
                 return
             }
@@ -113,7 +111,7 @@ class TtsPlaybackService : MediaSessionService() {
             exoPlayer.play()
         }
 
-        logger.debug(TAG, "TTS playback started for request: $requestId")
+        DebugLog.d(TAG, "TTS playback started for request: $requestId")
     }
 
     private fun initializePlayer() {
@@ -136,10 +134,10 @@ class TtsPlaybackService : MediaSessionService() {
         exoPlayer.addListener(
             object : Player.Listener {
                 override fun onPlaybackStateChanged(playbackState: Int) {
-                    logger.debug(TAG, "TTS playback state changed: $playbackState")
+                    DebugLog.d(TAG, "TTS playback state changed: $playbackState")
                     when (playbackState) {
                         Player.STATE_ENDED -> {
-                            logger.debug(TAG, "TTS playback completed")
+                            DebugLog.d(TAG, "TTS playback completed")
                             finishPlayback(TtsPlaybackStatus.Completed)
                         }
                         Player.STATE_IDLE -> {
@@ -149,7 +147,7 @@ class TtsPlaybackService : MediaSessionService() {
                 }
 
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
-                    logger.debug(TAG, "TTS isPlaying changed: $isPlaying")
+                    DebugLog.d(TAG, "TTS isPlaying changed: $isPlaying")
                     if (isPlaying) {
                         currentRequestId?.let { publishTtsPlaybackStatusUseCase(it, TtsPlaybackStatus.Playing) }
                     } else {
@@ -161,7 +159,7 @@ class TtsPlaybackService : MediaSessionService() {
                 }
 
                 override fun onPlayerError(error: PlaybackException) {
-                    logger.error(TAG, "TTS playback error: ${error.message}", error)
+                    DebugLog.e(TAG, "TTS playback error: ${error.message}", error)
                     finishPlayback(TtsPlaybackStatus.Error(error.message ?: "Playback failed", error))
                 }
             },
@@ -219,7 +217,7 @@ class TtsPlaybackService : MediaSessionService() {
         player = null
 
         super.onDestroy()
-        logger.debug(TAG, "TtsPlaybackService destroyed")
+        DebugLog.d(TAG, "TtsPlaybackService destroyed")
     }
 
     /**
@@ -290,10 +288,10 @@ class TtsPlaybackService : MediaSessionService() {
             }
             val requestId = args.getString(EXTRA_REQUEST_ID)
             if (requestId == null) {
-                logger.error(TAG, "Missing request ID in play session command")
+                DebugLog.e(TAG, "Missing request ID in play session command")
                 return Futures.immediateFuture(SessionResult(SessionError.ERROR_BAD_VALUE, Bundle.EMPTY))
             }
-            logger.debug(TAG, "Received play request for: $requestId")
+            DebugLog.d(TAG, "Received play request for: $requestId")
             startPlayback(requestId)
             return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS, Bundle.EMPTY))
         }

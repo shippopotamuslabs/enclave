@@ -47,9 +47,9 @@ verify against authoritative docs or resolved dependencies.
 
 - `app/` shell (DI, navigation host, entrypoints); `core/domain/` models+rules;
   `core/application/` use cases + `*Port` interfaces.
-- `core/infrastructure/data|inference|agent|docgen|logging|toolsearch`
+- `core/infrastructure/data|inference|agent|docgen|toolsearch`
   implement ports (Room/sync/WorkManager; inference engines; UniFFI bridges;
-  logging port; the tool-search resolver core, bound directly as its port and
+  the tool-search resolver core, bound directly as its port and
   delegated to by the testing fake).
 - `core/presentation/ui/` shared Compose/theme; `core/support/testing/` fakes;
   `core/support/notifications/` shared notification helpers.
@@ -80,6 +80,10 @@ verify against authoritative docs or resolved dependencies.
   need explicit developer authorization.
 - **Inference on-device first.** BYOK cloud providers are explicit user opt-in,
   isolated from on-device logic.
+- **Production diagnostics via Telemetry.** Record outcomes through
+  `Telemetry`/`CrashBoundary` (`contracts/TELEMETRY_POLICY.md`). `DebugLog`
+  (`:core:support:debuglog`) is local Logcat only; never use it as a
+  substitute for a recorded outcome.
 - **No Google Play, ever.** Personal/portfolio sideload only: no Play lanes,
   signing-for-distribution, or Test Lab store automation in CI or docs.
 

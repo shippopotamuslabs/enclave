@@ -6,7 +6,7 @@ import com.browntowndev.enclave.core.ui.component.vault.VaultAuthUiState
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
 import com.browntowndev.enclave.domain.model.update.LatestRelease
-import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.application.usecase.auth.GetAuthStateUseCase
 import com.browntowndev.enclave.application.usecase.auth.LoginWithGoogleUseCase
 import com.browntowndev.enclave.application.usecase.download.InitializeModelsUseCase
@@ -82,7 +82,6 @@ class MainViewModel
         private val startupDeps: MainStartupDeps,
         private val vaultDeps: MainVaultDeps,
         private val biometricDeps: MainBiometricDeps,
-        internal val loggingPort: LoggingPort,
         internal val errorHandler: ViewModelErrorHandler,
     ) : ViewModel() {
         internal val getAuthStateUseCase: GetAuthStateUseCase
@@ -182,7 +181,7 @@ class MainViewModel
         fun getBiometricDecryptCipher(): BiometricCipherHandle? {
             val cipher = getBiometricDecryptCipherUseCase()
             if (cipher == null && vaultSession.hasBiometricSecureValue()) {
-                loggingPort.error(
+                DebugLog.e(
                     TAG,
                     "getBiometricDecryptCipher: Cipher is null but has secure value. Invalidate stale biometric credentials.",
                 )

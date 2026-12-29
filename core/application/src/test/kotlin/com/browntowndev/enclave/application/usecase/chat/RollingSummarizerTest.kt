@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.application.usecase.chat
 
-import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
@@ -25,29 +24,6 @@ import org.junit.jupiter.api.Test
  * Uses [FakeInferenceServiceForRollingSummarizer] to control inference responses.
  */
 class RollingSummarizerTest {
-    private val loggingPort =
-        object : LoggingPort {
-            override fun debug(
-                tag: String,
-                message: String,
-            ) {}
-
-            override fun info(
-                tag: String,
-                message: String,
-            ) {}
-
-            override fun warning(
-                tag: String,
-                message: String,
-            ) {}
-
-            override fun error(
-                tag: String,
-                message: String,
-                throwable: Throwable?,
-            ) {}
-        }
 
     @Nested
     inner class MinimumMessageCount {

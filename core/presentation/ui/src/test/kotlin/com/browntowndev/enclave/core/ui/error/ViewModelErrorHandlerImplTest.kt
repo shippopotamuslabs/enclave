@@ -2,9 +2,12 @@ package com.browntowndev.enclave.core.ui.error
 
 import app.cash.turbine.test
 import com.browntowndev.enclave.core.crashboundary.BoundarySite
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
+import com.browntowndev.enclave.core.support.debuglog.DebugLogSink
+import com.browntowndev.enclave.core.support.debuglog.DebugLogTestApi
 import com.browntowndev.enclave.core.crashboundary.UnexpectedFailure
 import com.browntowndev.enclave.core.testing.FakeCrashBoundary
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.withRecordingDebugLog
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.TestClock
 import com.browntowndev.enclave.domain.model.telemetry.CorrelationId
@@ -28,7 +31,6 @@ import org.junit.jupiter.api.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ViewModelErrorHandlerImplTest {
-    private lateinit var loggingPort: FakeLoggingPort
     private lateinit var crashBoundary: FakeCrashBoundary
     private lateinit var testClock: TestClock
     private lateinit var telemetryPort: FakeTelemetry
@@ -37,20 +39,17 @@ class ViewModelErrorHandlerImplTest {
 
     @BeforeEach
     fun setup() {
-        loggingPort = FakeLoggingPort()
         crashBoundary = FakeCrashBoundary()
         testClock = TestClock()
         telemetryPort = FakeTelemetry()
         applicationScope = TestScope()
         errorHandler =
             ViewModelErrorHandlerImpl(
-                loggingPort,
                 crashBoundary,
                 testClock,
                 OperationOutcomeEmitter(
                     telemetry = telemetryPort,
                     clock = testClock,
-                    loggingPort = loggingPort,
                 ),
                 applicationScope,
             )
@@ -59,37 +58,39 @@ class ViewModelErrorHandlerImplTest {
     @Test
     fun `expected failure warns locally, emits outcome, and shows copy with matching Ref`() =
         runTest {
-            val cause = RuntimeException("db error")
-            val request =
-                ViewModelErrorRequest(
-                    operationName = "chat.history.delete",
-                    classification = FailureClassification.EXPECTED,
-                    userMessage = "Failed to delete chat",
-                    cause = cause,
-                    devMessage = "Failed to delete chat",
-                )
+            withRecordingDebugLog { sink ->
+                val cause = RuntimeException("db error")
+                val request =
+                    ViewModelErrorRequest(
+                        operationName = "chat.history.delete",
+                        classification = FailureClassification.EXPECTED,
+                        userMessage = "Failed to delete chat",
+                        cause = cause,
+                        devMessage = "Failed to delete chat",
+                    )
 
-            errorHandler.errorEvents.test {
-                errorHandler.handleError(request)
-                val message = awaitItem()
-                applicationScope.advanceUntilIdle()
+                errorHandler.errorEvents.test {
+                    errorHandler.handleError(request)
+                    val message = awaitItem()
+                    applicationScope.advanceUntilIdle()
 
-                assertEquals("Failed to delete chat (Ref: ${telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().single().correlationId?.value})", message)
-                expectNoEvents()
+                    assertEquals("Failed to delete chat (Ref: ${telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().single().correlationId?.value})", message)
+                    expectNoEvents()
+                }
+
+                val outcome = telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().single()
+                assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
+                assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
+                assertEquals(OperationErrorType.VALIDATION_FAILED, outcome.errorType)
+                assertEquals("chat.history.delete", outcome.operationName.value)
+                assertTrue(isCorrelationId(outcome.correlationId?.value), "correlation id: ${outcome.correlationId}")
+                val warning = sink.warningWithThrowableCalls.single()
+                assertEquals("chat.history.delete", warning.tag)
+                assertEquals("Failed to delete chat", warning.message)
+                assertTrue(warning.throwable.message.orEmpty().contains("db error"))
+                assertTrue(crashBoundary.recordedFailures.isEmpty())
+                telemetryPort.assertNoEventsExceptOperationOutcomes()
             }
-
-            val outcome = telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().single()
-            assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
-            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
-            assertEquals(OperationErrorType.VALIDATION_FAILED, outcome.errorType)
-            assertEquals("chat.history.delete", outcome.operationName.value)
-            assertTrue(isCorrelationId(outcome.correlationId?.value), "correlation id: ${outcome.correlationId}")
-            assertEquals(
-                listOf(FakeLoggingPort.WarningCall("chat.history.delete", "Failed to delete chat", cause)),
-                loggingPort.warningWithThrowableCalls,
-            )
-            assertTrue(crashBoundary.recordedFailures.isEmpty())
-            telemetryPort.assertNoEventsExceptOperationOutcomes()
         }
 
     @Test
@@ -114,91 +115,108 @@ class ViewModelErrorHandlerImplTest {
     @Test
     fun `exceptional failure records once, emits outcome, and shows only generic copy with Ref`() =
         runTest {
-            val cause = RuntimeException("invariant broken")
-            val request =
-                ViewModelErrorRequest(
-                    operationName = "app.initialize",
-                    classification = FailureClassification.EXCEPTIONAL,
-                    userMessage = "Failed to initialize models",
-                    cause = cause,
-                    devMessage = "Critical failure during app initialization",
+            withRecordingDebugLog { sink ->
+                val cause = RuntimeException("invariant broken")
+                val request =
+                    ViewModelErrorRequest(
+                        operationName = "app.initialize",
+                        classification = FailureClassification.EXCEPTIONAL,
+                        userMessage = "Failed to initialize models",
+                        cause = cause,
+                        devMessage = "Critical failure during app initialization",
+                    )
+
+                errorHandler.errorEvents.test {
+                    errorHandler.handleError(request)
+                    val message = awaitItem()
+                    applicationScope.advanceUntilIdle()
+
+                    assertEquals("An unexpected error occurred (Ref: ${telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().single().correlationId?.value})", message)
+                    expectNoEvents()
+                }
+
+                val outcome = telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().single()
+                assertEquals(
+                    listOf("app.initialize" to "Critical failure during app initialization"),
+                    sink.errorCalls,
                 )
-
-            errorHandler.errorEvents.test {
-                errorHandler.handleError(request)
-                val message = awaitItem()
-                applicationScope.advanceUntilIdle()
-
-                assertEquals("An unexpected error occurred (Ref: ${telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().single().correlationId?.value})", message)
-                expectNoEvents()
+                assertTrue(sink.errorWithThrowableCalls.single().throwable.message.orEmpty().contains("invariant broken"))
+                assertEquals(
+                    listOf(
+                        UnexpectedFailure(
+                            site = BoundarySite.VIEW_MODEL,
+                            operation = OperationName("app.initialize"),
+                            reason = OperationErrorType.UNEXPECTED_FAILURE,
+                            throwable = cause,
+                            correlationId = outcome.correlationId,
+                        ),
+                    ),
+                    crashBoundary.recordedFailures,
+                )
+                assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
+                assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
+                assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
+                assertTrue(isCorrelationId(outcome.correlationId?.value), "correlation id: ${outcome.correlationId}")
+                telemetryPort.assertNoEventsExceptOperationOutcomes()
             }
-
-            val outcome = telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().single()
-            assertEquals(
-                listOf(
-                    FakeLoggingPort.ErrorCall(
-                        "app.initialize",
-                        "Critical failure during app initialization",
-                        cause,
-                    ),
-                ),
-                loggingPort.errorCalls,
-            )
-            assertEquals(
-                listOf(
-                    UnexpectedFailure(
-                        site = BoundarySite.VIEW_MODEL,
-                        operation = OperationName("app.initialize"),
-                        reason = OperationErrorType.UNEXPECTED_FAILURE,
-                        throwable = cause,
-                        correlationId = outcome.correlationId,
-                    ),
-                ),
-                crashBoundary.recordedFailures,
-            )
-            assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
-            assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
-            assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
-            assertTrue(isCorrelationId(outcome.correlationId?.value), "correlation id: ${outcome.correlationId}")
-            telemetryPort.assertNoEventsExceptOperationOutcomes()
         }
 
     @Test
     fun `exceptional failure without cause records a synthesized marker`() =
         runTest {
-            errorHandler.errorEvents.test {
-                errorHandler.handleError(
-                    ViewModelErrorRequest(
-                        operationName = "app.initialize",
-                        classification = FailureClassification.EXCEPTIONAL,
-                        userMessage = "ignored",
-                        devMessage = "no cause supplied",
-                    ),
-                )
-                awaitItem()
-                applicationScope.advanceUntilIdle()
-            }
+            withRecordingDebugLog { sink ->
+                errorHandler.errorEvents.test {
+                    errorHandler.handleError(
+                        ViewModelErrorRequest(
+                            operationName = "app.initialize",
+                            classification = FailureClassification.EXCEPTIONAL,
+                            userMessage = "ignored",
+                            devMessage = "no cause supplied",
+                        ),
+                    )
+                    awaitItem()
+                    applicationScope.advanceUntilIdle()
+                }
 
-            val recorded = crashBoundary.recordedFailures.single()
-            assertEquals(BoundarySite.VIEW_MODEL, recorded.site)
-            assertEquals(OperationName("app.initialize"), recorded.operation)
-            assertEquals(OperationErrorType.UNEXPECTED_FAILURE, recorded.reason)
-            assertTrue(recorded.throwable is IllegalStateException)
-            assertTrue(recorded.throwable.message.orEmpty().contains("Missing cause"))
-            assertEquals(1, loggingPort.errorCalls.size)
-            assertEquals(1, telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().size)
+                val recorded = crashBoundary.recordedFailures.single()
+                assertEquals(BoundarySite.VIEW_MODEL, recorded.site)
+                assertEquals(OperationName("app.initialize"), recorded.operation)
+                assertEquals(OperationErrorType.UNEXPECTED_FAILURE, recorded.reason)
+                assertTrue(recorded.throwable is IllegalStateException)
+                assertTrue(recorded.throwable.message.orEmpty().contains("Missing cause"))
+                assertEquals(1, sink.errorCalls.size)
+                assertEquals(1, telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().size)
+            }
         }
 
     @Test
+    @OptIn(DebugLogTestApi::class)
     fun `exceptional failure preserves custom EXCEPTIONAL errorType and logs locally before crash boundary`() =
         runTest {
             val events = mutableListOf<String>()
-            val recordingLog =
-                object : com.browntowndev.enclave.core.logging.LoggingPort {
-                    override fun debug(tag: String, message: String) = Unit
-                    override fun info(tag: String, message: String) = Unit
-                    override fun warning(tag: String, message: String) = Unit
-                    override fun error(tag: String, message: String, throwable: Throwable?) {
+            val recordingSink =
+                object : DebugLogSink {
+                    override fun d(
+                        tag: String,
+                        message: String,
+                    ) = Unit
+
+                    override fun i(
+                        tag: String,
+                        message: String,
+                    ) = Unit
+
+                    override fun w(
+                        tag: String,
+                        message: String,
+                        throwable: Throwable?,
+                    ) = Unit
+
+                    override fun e(
+                        tag: String,
+                        message: String,
+                        throwable: Throwable?,
+                    ) {
                         events += "log:$tag:$message"
                     }
                 }
@@ -213,31 +231,34 @@ class ViewModelErrorHandlerImplTest {
                 }
             val handler =
                 ViewModelErrorHandlerImpl(
-                    recordingLog,
                     recordingBoundary,
                     testClock,
                     OperationOutcomeEmitter(
                         telemetry = telemetryPort,
                         clock = testClock,
-                        loggingPort = recordingLog,
                     ),
                     applicationScope,
                 )
             val cause = IllegalStateException("unknown invariant")
 
-            handler.errorEvents.test {
-                handler.handleError(
-                    ViewModelErrorRequest(
-                        operationName = "sync.state.verify",
-                        classification = FailureClassification.EXCEPTIONAL,
-                        userMessage = "ignored",
-                        cause = cause,
-                        errorType = OperationErrorType.UNKNOWN,
-                        devMessage = "unknown invariant",
-                    ),
-                )
-                awaitItem()
-                applicationScope.advanceUntilIdle()
+            val previousSink = DebugLog.setSinkForTesting(recordingSink)
+            try {
+                handler.errorEvents.test {
+                    handler.handleError(
+                        ViewModelErrorRequest(
+                            operationName = "sync.state.verify",
+                            classification = FailureClassification.EXCEPTIONAL,
+                            userMessage = "ignored",
+                            cause = cause,
+                            errorType = OperationErrorType.UNKNOWN,
+                            devMessage = "unknown invariant",
+                        ),
+                    )
+                    awaitItem()
+                    applicationScope.advanceUntilIdle()
+                }
+            } finally {
+                DebugLog.setSinkForTesting(previousSink)
             }
 
             assertEquals(listOf("log:sync.state.verify:unknown invariant", "boundary:unknown"), events)
@@ -248,50 +269,54 @@ class ViewModelErrorHandlerImplTest {
     @Test
     fun `cancellation is silent - no record, no outcome, no UI event`() =
         runTest {
-            errorHandler.errorEvents.test {
-                errorHandler.handleError(
-                    ViewModelErrorRequest(
-                        operationName = "chat.inference.generate",
-                        classification = FailureClassification.EXCEPTIONAL,
-                        userMessage = "Failed",
-                        cause = CancellationException("Cancelled"),
-                    ),
-                )
-                applicationScope.advanceUntilIdle()
-                expectNoEvents()
-            }
+            withRecordingDebugLog { sink ->
+                errorHandler.errorEvents.test {
+                    errorHandler.handleError(
+                        ViewModelErrorRequest(
+                            operationName = "chat.inference.generate",
+                            classification = FailureClassification.EXCEPTIONAL,
+                            userMessage = "Failed",
+                            cause = CancellationException("Cancelled"),
+                        ),
+                    )
+                    applicationScope.advanceUntilIdle()
+                    expectNoEvents()
+                }
 
-            assertTrue(loggingPort.warningCalls.isEmpty())
-            assertTrue(crashBoundary.recordedFailures.isEmpty())
-            assertTrue(telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().isEmpty())
+                assertTrue(sink.warningCalls.isEmpty())
+                assertTrue(crashBoundary.recordedFailures.isEmpty())
+                assertTrue(telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().isEmpty())
+            }
         }
 
     @Test
     fun `debounce suppresses only the UI event - recording and outcomes still fire`() =
         runTest {
-            val cause = RuntimeException("db error")
-            val request =
-                ViewModelErrorRequest(
-                    operationName = "chat.history.delete",
-                    classification = FailureClassification.EXPECTED,
-                    userMessage = "Failed to delete chat",
-                    cause = cause,
-                    devMessage = "Failed to delete chat",
-                )
+            withRecordingDebugLog { sink ->
+                val cause = RuntimeException("db error")
+                val request =
+                    ViewModelErrorRequest(
+                        operationName = "chat.history.delete",
+                        classification = FailureClassification.EXPECTED,
+                        userMessage = "Failed to delete chat",
+                        cause = cause,
+                        devMessage = "Failed to delete chat",
+                    )
 
-            errorHandler.errorEvents.test {
-                errorHandler.handleError(request)
-                errorHandler.handleError(request)
-                errorHandler.handleError(request)
-                applicationScope.advanceUntilIdle()
+                errorHandler.errorEvents.test {
+                    errorHandler.handleError(request)
+                    errorHandler.handleError(request)
+                    errorHandler.handleError(request)
+                    applicationScope.advanceUntilIdle()
 
-                val message = awaitItem()
-                assertTrue(message.startsWith("Failed to delete chat (Ref: "))
-                expectNoEvents()
+                    val message = awaitItem()
+                    assertTrue(message.startsWith("Failed to delete chat (Ref: "))
+                    expectNoEvents()
+                }
+
+                assertEquals(3, sink.warningWithThrowableCalls.size)
+                assertEquals(3, telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().size)
             }
-
-            assertEquals(3, loggingPort.warningWithThrowableCalls.size)
-            assertEquals(3, telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().size)
         }
 
     @Test
@@ -362,29 +387,31 @@ class ViewModelErrorHandlerImplTest {
     @Test
     fun `emit failure is surfaced as a local warning, not swallowed`() =
         runTest {
-            telemetryPort.emitFailure = IllegalStateException("db exploded")
+            withRecordingDebugLog { sink ->
+                telemetryPort.emitFailure = IllegalStateException("db exploded")
 
-            errorHandler.errorEvents.test {
-                errorHandler.handleError(
-                    ViewModelErrorRequest(
-                        operationName = "chat.history.delete",
-                        classification = FailureClassification.EXPECTED,
-                        userMessage = "Failed to delete chat",
-                        cause = RuntimeException("db error"),
-                        devMessage = "Failed to delete chat",
-                    ),
+                errorHandler.errorEvents.test {
+                    errorHandler.handleError(
+                        ViewModelErrorRequest(
+                            operationName = "chat.history.delete",
+                            classification = FailureClassification.EXPECTED,
+                            userMessage = "Failed to delete chat",
+                            cause = RuntimeException("db error"),
+                            devMessage = "Failed to delete chat",
+                        ),
+                    )
+                    awaitItem()
+                    applicationScope.advanceUntilIdle()
+                }
+
+                assertTrue(
+                    sink.warningCalls.any {
+                        it.first == "ViewModelErrorHandler" && it.second.contains("Failed to emit operation outcome telemetry")
+                    },
+                    "warning calls: ${sink.warningCalls}",
                 )
-                awaitItem()
-                applicationScope.advanceUntilIdle()
+                assertTrue(telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().isEmpty())
             }
-
-            assertTrue(
-                loggingPort.warningCalls.any {
-                    it.first == "ViewModelErrorHandler" && it.second.contains("Failed to emit operation outcome telemetry")
-                },
-                "warning calls: ${loggingPort.warningCalls}",
-            )
-            assertTrue(telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().isEmpty())
         }
 
     @Test

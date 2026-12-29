@@ -35,7 +35,6 @@ import com.browntowndev.enclave.application.usecase.share.ImportSharedChatUseCas
 import com.browntowndev.enclave.application.usecase.share.ShareChatUseCase
 import com.browntowndev.enclave.application.usecase.telemetry.ObserveChatTelemetryUseCase
 import com.browntowndev.enclave.application.usecase.telemetry.ObserveMessageTelemetryUseCase
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.core.testing.FakeUiSelectionRepository
@@ -281,7 +280,6 @@ object ChatViewModelTestSupport {
                     com.browntowndev.enclave.core.ui.error.OperationOutcomeEmitter(
                         telemetry = com.browntowndev.enclave.core.testing.FakeTelemetry(),
                         clock = SystemClock(),
-                        loggingPort = FakeLoggingPort(),
                     ),
                 clock = SystemClock(),
             )
@@ -314,7 +312,6 @@ object ChatViewModelTestSupport {
                 errorHandler = errorHandler,
                 operationOutcomeEmitter =
                     OperationOutcomeEmitter(telemetry = FakeTelemetry(), clock = SystemClock(),
-                        loggingPort = FakeLoggingPort(),
                     ),
                 executeToolCallUseCase = ExecuteToolCallUseCase(FakeToolExecutor()),
                 voiceChatAudioRouteUseCase = VoiceChatAudioRouteUseCase(FakeVoiceChatAudioRoutePort()),
@@ -408,7 +405,6 @@ object ChatViewModelTestSupport {
                                         OperationOutcomeEmitter(
                                             telemetry = FakeTelemetry(),
                                             clock = SystemClock(),
-                                            loggingPort = FakeLoggingPort(),
                                         ),
                                 ),
                             setDefaultModel = setDefaultModelUseCase,

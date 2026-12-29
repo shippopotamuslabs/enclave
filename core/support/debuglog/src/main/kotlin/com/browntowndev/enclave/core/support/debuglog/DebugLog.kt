@@ -84,7 +84,7 @@ annotation class DebugLogTestApi
  *
  * Scrubs tags, messages, and throwables via [TelemetryPiiScrubber] before writing
  * strictly to `android.util.Log`. Gates [d] and [i] on [BuildConfig.DEBUG]
- * (matching `AndroidLoggingAdapter`). Never uploads or forwards to remote sinks.
+ * Never uploads or forwards to remote sinks.
  */
 object DebugLog {
     @Volatile

@@ -5,10 +5,9 @@ import com.browntowndev.enclave.core.infrastructure.data.FirebaseAvailability
 import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.FirebaseIdTokenCache
 import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.otlpProxyBaseUrl
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
-import com.browntowndev.enclave.core.logging.LocalLoggingPort
 import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
 import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGatePort
-import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.opentelemetry.android.Incubating
@@ -47,7 +46,6 @@ class OtelSdkInitializer
         private val tokenCache: FirebaseIdTokenCache,
         private val errorTrackingGate: AutomaticErrorTrackingGatePort,
         private val observeEntitlementStateUseCase: ObserveEntitlementStateUseCase,
-        @InternalTelemetryLogging private val loggingPort: LocalLoggingPort,
     ) {
         @Volatile
         private var lastHeaderDecision: String? = null
@@ -79,9 +77,9 @@ class OtelSdkInitializer
                                 if (formatted != lastHeaderDecision) {
                                     lastHeaderDecision = formatted
                                     if (decision.headers.isEmpty()) {
-                                        loggingPort.warning(TAG, "OTLP export header decision=$formatted")
+                                        DebugLog.w(TAG, "OTLP export header decision=$formatted")
                                     } else {
-                                        loggingPort.info(TAG, "OTLP export header decision=$formatted")
+                                        DebugLog.i(TAG, "OTLP export header decision=$formatted")
                                     }
                                 }
                                 decision.headers
@@ -106,11 +104,11 @@ class OtelSdkInitializer
                 // OtelTelemetryEmitter stays a no-op and zero app logs/metrics
                 // ever reach the exporter.
                 GlobalOpenTelemetry.set(rum.openTelemetry)
-                loggingPort.info(TAG, "OpenTelemetry SDK initialized and registered globally")
+                DebugLog.i(TAG, "OpenTelemetry SDK initialized and registered globally")
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                loggingPort.warning(
+                DebugLog.w(
                     TAG,
                     "OpenTelemetry SDK init failed: ${TelemetryPiiScrubber.scrub(error.message).orEmpty()}",
                 )

@@ -4,7 +4,6 @@ import com.browntowndev.enclave.application.usecase.auth.LoginWithGoogleUseCase.
 import com.browntowndev.enclave.core.testing.FakeBiometricPort
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeSyncOrchestrator
 import com.browntowndev.enclave.core.testing.FakeVaultMetadataPort
@@ -23,7 +22,6 @@ class VaultSessionInteractorTest {
     private val biometricPort = FakeBiometricPort()
     private val settingsRepository = FakeSettingsPort()
     private val syncOrchestrator = FakeSyncOrchestrator()
-    private val loggingPort = FakeLoggingPort()
 
     private lateinit var interactor: VaultSessionInteractor
 

@@ -19,7 +19,6 @@ import com.browntowndev.enclave.application.usecase.inference.ParseWebSearchResu
 import com.browntowndev.enclave.application.usecase.inference.RegisterAllowedExtractUrlsUseCase
 import com.browntowndev.enclave.application.usecase.inference.RequestOutboundToolConfirmationUseCase
 import com.browntowndev.enclave.core.testing.FakeAllowedExtractUrlStore
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
@@ -76,11 +75,9 @@ class LiveVoiceCoordinatorTest {
     private val liveVoiceSessionUseCase = FakeLiveVoiceSessionUseCase()
     private val persistVoiceTurnUseCase = FakePersistVoiceTurnUseCase()
     private val errorHandler = FakeViewModelErrorHandler()
-    private val loggingPort = FakeLoggingPort()
     private val telemetry = FakeTelemetry()
     private val operationOutcomeEmitter =
         OperationOutcomeEmitter(telemetry = telemetry, clock = SystemClock(),
-            loggingPort = loggingPort,
         )
     private val toolExecutorPort = FakeToolExecutor()
     private val voiceChatAudioRoute = FakeVoiceChatAudioRoutePort()
@@ -166,7 +163,6 @@ class LiveVoiceCoordinatorTest {
         return OperationOutcomeEmitter(
             telemetry = gatingPort,
             clock = SystemClock(),
-            loggingPort = loggingPort,
         )
     }
 

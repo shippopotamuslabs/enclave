@@ -48,8 +48,7 @@ enclave:
     active: true
   ForbiddenDirectAndroidLog:
     # ENC-777/ENC-781/ENC-1283/ENC-1290: allowlist lives in TelemetryPolicyAllowlists.kt
-    # (permanent local sink DebugLog.kt + 2 remaining temporary Slice 1 sites removed
-    # in Slice 5: AndroidLoggingAdapter, GlobalErrorHandler).
+    # (sole permanent local sink DebugLog.kt; zero temporary sites remain).
     active: true
   ForbiddenBlanketSuppression:
     # ENC-778: @file:Suppress is capped at 3 rule IDs and custom enclave rules
