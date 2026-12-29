@@ -532,7 +532,9 @@ class LiteRtSteerTest {
         assertEquals(TurnOutcome.Finished, (harness.snapshot().turnPhase as TurnPhase.Terminal).outcome)
         assertNull(harness.session.pendingSteer())
         assertEquals(listOf(envelope), harness.session.sessionSteerMessages().map { it.content })
-        assertEquals(LITERT_STEER_FULL_PREFILL, harness.outcomes.single().errorMessage)
+        val outcome = harness.outcomes.single()
+        assertEquals(LITERT_STEER_PREFILL_OPERATION, outcome.operationName.value)
+        assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
     }
 
     // ENC-1267 (thinking-chunk leg): the steer lands between thought chunks
