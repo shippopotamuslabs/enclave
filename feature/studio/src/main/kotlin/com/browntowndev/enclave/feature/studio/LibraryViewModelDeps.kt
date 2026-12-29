@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.studio
 
+import com.browntowndev.enclave.application.usecase.library.GenerateLibraryPreviewUseCase
 import com.browntowndev.enclave.application.usecase.library.GetLibraryItemByIdUseCase
 import com.browntowndev.enclave.application.usecase.studio.CreateStudioAlbumUseCase
 import com.browntowndev.enclave.application.usecase.studio.DeleteStudioAlbumUseCase
@@ -41,6 +42,7 @@ class LibraryMediaDeps
         val deleteStudioMedia: DeleteStudioMediaUseCase,
         val deleteStudioAlbum: DeleteStudioAlbumUseCase,
         val moveStudioMediaToAlbum: MoveStudioMediaToAlbumUseCase,
+        val generateLibraryPreview: GenerateLibraryPreviewUseCase,
     )
 
 /** Runs [block] in the ViewModel scope, routing failures to the studio error handler. */

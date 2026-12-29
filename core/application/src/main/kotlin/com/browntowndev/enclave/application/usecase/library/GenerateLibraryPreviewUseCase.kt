@@ -20,6 +20,10 @@ class GenerateLibraryPreviewUseCase
     constructor(
         private val previewPort: LibraryPreviewPort,
     ) {
+        /** True when [item] still lacks the preview a detail open should backfill (ENC-1278). */
+        fun needsPreviewBackfill(item: LibraryItem): Boolean =
+            item.previewUri.isNullOrBlank() && LibraryPreviewPolicy.needsDocumentJsonPdfPreview(item)
+
         suspend operator fun invoke(
             item: LibraryItem,
             sidecarPreviewBytes: ByteArray? = null,
@@ -28,7 +32,7 @@ class GenerateLibraryPreviewUseCase
             if (!existingPreviewUri.isNullOrBlank()) {
                 return LibraryPreviewOutcome.Asset(existingPreviewUri)
             }
-            val kind = LibraryPreviewPolicy.kindFor(item.mimeType, hasSidecarPreview = sidecarPreviewBytes != null)
+            val kind = LibraryPreviewPolicy.kindFor(item, hasSidecarPreview = sidecarPreviewBytes != null)
             val existingExcerpt = item.extractedText
             if (kind == LibraryPreviewKind.TEXT_EXCERPT && !existingExcerpt.isNullOrBlank()) {
                 return LibraryPreviewOutcome.TextExcerpt(existingExcerpt)

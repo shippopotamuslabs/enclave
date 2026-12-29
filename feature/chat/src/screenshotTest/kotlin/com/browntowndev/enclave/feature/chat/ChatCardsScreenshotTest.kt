@@ -121,7 +121,7 @@ fun ChatArtifactCardPreviewsTonalDarkPreview() {
     }
 }
 
-/** ENC-1089 fixture set: PDF/HTML/image preview assets, DOCX/XLSX tiles, MD excerpt. */
+/** ENC-1089/ENC-1278 fixture set: PDF/HTML/image assets, Office twin previews, MD excerpt. */
 @Composable
 private fun ChatArtifactCardPreviewsSample() {
     rememberPreviewImageLoader()
@@ -186,6 +186,7 @@ private fun ChatArtifactCardPreviewsSample() {
                     subtitle = "Document • Generated",
                     ctaLabel = "Open in Library",
                     libraryItemId = "docx-1",
+                    previewUri = "file:///preview/docx.png",
                     mimeType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                 ),
             onClick = {},
@@ -200,7 +201,23 @@ private fun ChatArtifactCardPreviewsSample() {
                     subtitle = "Document • Generated",
                     ctaLabel = "Open in Library",
                     libraryItemId = "xlsx-1",
+                    previewUri = "file:///preview/xlsx.png",
                     mimeType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                ),
+            onClick = {},
+        )
+        ArtifactCard(
+            card =
+                ArtifactCardUiModel(
+                    artifactId = "pptx-1",
+                    title = "Quarterly Deck",
+                    documentJson = "{}",
+                    badgeLabel = "PPTX",
+                    subtitle = "Document • Generated",
+                    ctaLabel = "Open in Library",
+                    libraryItemId = "pptx-1",
+                    previewUri = "file:///preview/pptx.png",
+                    mimeType = "application/vnd.openxmlformats-officedocument.presentationml.presentation",
                 ),
             onClick = {},
         )

@@ -18,7 +18,9 @@ enum class LibraryPreviewKind {
  * type label cards show, and the text excerpt extraction. The Android
  * renderers live behind `LibraryPreviewPort`; this policy only decides.
  * Office types take [LibraryPreviewKind.TYPE_TILE] unless a paired
- * `*.preview.pdf` sidecar is present.
+ * `*.preview.pdf` sidecar is present or the item is a docgen-generated
+ * Office document, whose stored `documentJson` PDF rendition is the
+ * preview source (ENC-1278).
  */
 object LibraryPreviewPolicy {
     const val MAX_EXCERPT_CHARS: Int = 280
@@ -31,13 +33,42 @@ object LibraryPreviewPolicy {
             "application/json",
         )
 
+    private val officeBadgeLabels: Map<String, String> =
+        mapOf(
+            MimeType.WORD.value to "DOCX",
+            "application/msword" to "DOCX",
+            MimeType.EXCEL.value to "XLSX",
+            "application/vnd.ms-excel" to "XLSX",
+            MimeType.POWERPOINT.value to "PPTX",
+            "application/vnd.ms-powerpoint" to "PPTX",
+        )
+
+    private val officeMimeTypes: Set<String> = officeBadgeLabels.keys
+
+    /**
+     * True when [item] is a docgen-generated Office document whose stored
+     * `documentJson` can render the PDF-twin preview (ENC-1278). Foreign
+     * Office files (CAC, imports) keep the type tile without a sidecar.
+     */
+    fun needsDocumentJsonPdfPreview(item: LibraryItem): Boolean {
+        if (item.provenance.sourceKind != LibrarySourceKind.DOCGEN) return false
+        if (item.documentJson.isNullOrBlank()) return false
+        return item.mimeType.lowercase(Locale.ROOT) in officeMimeTypes
+    }
+
     fun kindFor(
-        mimeType: String,
+        item: LibraryItem,
         hasSidecarPreview: Boolean,
     ): LibraryPreviewKind {
         // A paired `*.preview.pdf` sidecar renders page 1 whatever the primary
         // type is (the Office CAC path ships one beside every Office file).
         if (hasSidecarPreview) return LibraryPreviewKind.PDF_PAGE
+        if (needsDocumentJsonPdfPreview(item)) return LibraryPreviewKind.PDF_PAGE
+        return kindForMimeType(item.mimeType)
+    }
+
+    /** MIME-only preview kind (tile icons); sidecar and docgen twins excluded. */
+    fun kindForMimeType(mimeType: String): LibraryPreviewKind {
         val normalized = mimeType.lowercase(Locale.ROOT)
         return when {
             normalized.startsWith("image/") -> LibraryPreviewKind.IMAGE_THUMBNAIL
@@ -52,21 +83,16 @@ object LibraryPreviewPolicy {
     }
 
     private val badgeLabels: Map<String, String> =
-        mapOf(
-            MimeType.PDF.value to "PDF",
-            "text/html" to "HTML",
-            "application/xhtml+xml" to "HTML",
-            MimeType.WORD.value to "DOCX",
-            "application/msword" to "DOCX",
-            MimeType.EXCEL.value to "XLSX",
-            "application/vnd.ms-excel" to "XLSX",
-            MimeType.POWERPOINT.value to "PPTX",
-            "application/vnd.ms-powerpoint" to "PPTX",
-            MimeType.MARKDOWN.value to "MD",
-            MimeType.PLAIN_TEXT.value to "TXT",
-            "text/csv" to "CSV",
-            "application/json" to "JSON",
-        )
+        officeBadgeLabels +
+            mapOf(
+                MimeType.PDF.value to "PDF",
+                "text/html" to "HTML",
+                "application/xhtml+xml" to "HTML",
+                MimeType.MARKDOWN.value to "MD",
+                MimeType.PLAIN_TEXT.value to "TXT",
+                "text/csv" to "CSV",
+                "application/json" to "JSON",
+            )
 
     fun badgeLabelFor(mimeType: String): String {
         val normalized = mimeType.lowercase(Locale.ROOT)

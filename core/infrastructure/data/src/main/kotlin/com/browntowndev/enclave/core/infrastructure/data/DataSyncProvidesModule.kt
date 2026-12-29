@@ -29,6 +29,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.InstallIn
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 
@@ -38,6 +39,9 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 object DataSyncProvidesModule {
+    private const val MAX_DOCUMENT_JSON_PREVIEW_BYTES: Int = 4 * 1024 * 1024
+    private const val DOCUMENT_JSON_PREVIEW_TIMEOUT_MS: Long = 15_000L
+
     @Provides
     @Singleton
     fun provideCloudStoragePort(adapter: FirebaseCloudStorageAdapter): CloudStoragePort = adapter
@@ -66,8 +70,16 @@ object DataSyncProvidesModule {
             pdfPage = pdfPage,
             htmlSnapshot = { html -> htmlSnapshotPreviewPng(context, html) },
             documentJson = { documentJson ->
-                withContext(Dispatchers.IO) {
-                    pdfPage(generatePdf(documentJson))
+                // Bounded rendition (ENC-1278): oversized or slow documents
+                // degrade to the type tile instead of parsing unbounded input.
+                if (documentJson.toByteArray(Charsets.UTF_8).size > MAX_DOCUMENT_JSON_PREVIEW_BYTES) {
+                    null
+                } else {
+                    withContext(Dispatchers.IO) {
+                        withTimeoutOrNull(DOCUMENT_JSON_PREVIEW_TIMEOUT_MS) {
+                            pdfPage(generatePdf(documentJson))
+                        }
+                    }
                 }
             },
         )

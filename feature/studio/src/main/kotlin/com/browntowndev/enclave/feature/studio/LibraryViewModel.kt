@@ -3,6 +3,8 @@ package com.browntowndev.enclave.feature.studio
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.browntowndev.enclave.application.port.repository.DEFAULT_GALLERY_ALBUM_ID
+import com.browntowndev.enclave.application.port.repository.LibraryPreviewOutcome
+import com.browntowndev.enclave.application.usecase.library.GenerateLibraryPreviewUseCase
 import com.browntowndev.enclave.application.usecase.library.GetLibraryItemByIdUseCase
 import com.browntowndev.enclave.application.usecase.studio.CreateStudioAlbumUseCase
 import com.browntowndev.enclave.application.usecase.studio.DeleteStudioAlbumUseCase
@@ -16,6 +18,7 @@ import com.browntowndev.enclave.application.usecase.studio.ShareStudioMediaUseCa
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.core.ui.model.AlbumMediaTypeUi
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.model.library.LibraryItem
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,6 +29,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -57,7 +61,10 @@ class LibraryViewModel
             get() = mediaDeps.moveStudioMediaToAlbum
         private val getLibraryItemById: GetLibraryItemByIdUseCase
             get() = albumDeps.getLibraryItemById
+        private val generateLibraryPreview: GenerateLibraryPreviewUseCase
+            get() = mediaDeps.generateLibraryPreview
         private val detailPreviewFlow = MutableStateFlow<LibraryDocumentPreviewUi?>(null)
+        private var detailPreviewJob: Job? = null
         private val userAlbums = observeStudioAlbums()
         private val itemAspectRatios = MutableStateFlow<Map<String, Float>>(emptyMap())
         private val selectedSegmentFlow = MutableStateFlow(LibrarySegmentUi.MEDIA)
@@ -117,15 +124,26 @@ class LibraryViewModel
 
         /** Loads the static document preview for a chat deep-link (ENC-1089). */
         fun loadDetailPreview(itemId: String) {
-            viewModelScope.launch {
-                try {
-                    detailPreviewFlow.value = getLibraryItemById(itemId)?.toDocumentPreviewUi()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    detailPreviewFlow.value = null
+            detailPreviewJob?.cancel()
+            detailPreviewJob =
+                viewModelScope.launch {
+                    val item =
+                        try {
+                            getLibraryItemById(itemId)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            null
+                        }
+                    if (item == null) {
+                        detailPreviewFlow.value = null
+                        return@launch
+                    }
+                    // Tile state first (ENC-1278): a slow backfill render
+                    // never blocks the first preview the user sees.
+                    detailPreviewFlow.value = item.toDocumentPreviewUi()
+                    detailPreviewFlow.value = item.withPreviewBackfill(generateLibraryPreview).toDocumentPreviewUi()
                 }
-            }
         }
 
         fun selectSegment(segment: LibrarySegmentUi) {
@@ -227,3 +245,24 @@ class LibraryViewModel
             }
         }
     }
+
+/**
+ * Returns [this] with the lazily backfilled preview applied (ENC-1278).
+ * Failures keep the snapshot item so the tile state stays authoritative.
+ */
+internal suspend fun LibraryItem.withPreviewBackfill(
+    generateLibraryPreview: GenerateLibraryPreviewUseCase,
+): LibraryItem {
+    if (!generateLibraryPreview.needsPreviewBackfill(this)) return this
+    return try {
+        when (val outcome = generateLibraryPreview(this)) {
+            is LibraryPreviewOutcome.Asset -> copy(previewUri = outcome.previewUri)
+            is LibraryPreviewOutcome.TextExcerpt -> copy(extractedText = outcome.excerpt)
+            LibraryPreviewOutcome.TypeTile -> this
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        this
+    }
+}

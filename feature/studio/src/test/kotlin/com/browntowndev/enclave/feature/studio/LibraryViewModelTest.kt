@@ -2,6 +2,8 @@ package com.browntowndev.enclave.feature.studio
 
 import app.cash.turbine.test
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
+import com.browntowndev.enclave.core.testing.seed
+import com.browntowndev.enclave.domain.model.artifact.MimeType
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
@@ -16,6 +18,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -41,7 +44,7 @@ class LibraryViewModelTest {
                     observeDefaultModelAssignments =
                         com.browntowndev.enclave.application.usecase.studio.ObserveDefaultModelAssignmentsUseCase(defaultModelRepository),
                     createStudioAlbum = com.browntowndev.enclave.application.usecase.studio.CreateStudioAlbumUseCase(repository),
-                    getLibraryItemById = com.browntowndev.enclave.application.usecase.library.GetLibraryItemByIdUseCase(com.browntowndev.enclave.core.testing.FakeLibraryItemPort()),
+                    getLibraryItemById = com.browntowndev.enclave.application.usecase.library.GetLibraryItemByIdUseCase(libraryItemPort),
                 ),
             mediaDeps =
                 LibraryMediaDeps(
@@ -49,10 +52,14 @@ class LibraryViewModelTest {
                     deleteStudioMedia = com.browntowndev.enclave.application.usecase.studio.DeleteStudioMediaUseCase(repository),
                     deleteStudioAlbum = com.browntowndev.enclave.application.usecase.studio.DeleteStudioAlbumUseCase(repository),
                     moveStudioMediaToAlbum = com.browntowndev.enclave.application.usecase.studio.MoveStudioMediaToAlbumUseCase(repository),
+                    generateLibraryPreview =
+                        com.browntowndev.enclave.application.usecase.library.GenerateLibraryPreviewUseCase(previewPort),
                 ),
             errorHandler = errorHandler,
         )
     private val repository = FakeStudioPort()
+    private val libraryItemPort = com.browntowndev.enclave.core.testing.FakeLibraryItemPort()
+    private val previewPort = com.browntowndev.enclave.core.testing.FakeLibraryPreviewPort()
     private val errorHandler = FakeViewModelErrorHandler()
     private val sharedMedia = mutableListOf<Pair<List<String>, String>>()
     private val shareMediaPort =
@@ -364,6 +371,118 @@ class LibraryViewModelTest {
             createdAt = 1L,
             albumId = null,
         )
+    @Test
+    fun `detail open backfills docgen office twin preview lazily`() =
+        runTest {
+            previewPort.outcome =
+                com.browntowndev.enclave.application.port.repository.LibraryPreviewOutcome.Asset("file:///preview/docx-1.png")
+            libraryItemPort.seed(
+                com.browntowndev.enclave.domain.model.library.LibraryItem(
+                    id = "docx-1",
+                    title = "Contract",
+                    mimeType = MimeType.WORD.value,
+                    segment = com.browntowndev.enclave.domain.model.library.LibrarySegment.DOCUMENTS,
+                    createdAt = 1_000L,
+                    modifiedAt = 1_000L,
+                    provenance =
+                        com.browntowndev.enclave.domain.model.library.LibraryProvenance(
+                            sourceKind = com.browntowndev.enclave.domain.model.library.LibrarySourceKind.DOCGEN,
+                        ),
+                    localUri = "file:///contract.docx",
+                    documentJson = "{\"title\":\"Contract\"}",
+                ),
+            )
+
+            val viewModel = libraryViewModel()
+            viewModel.loadDetailPreview("docx-1")
+
+            assertEquals(1, previewPort.requests.size)
+            assertEquals("docx-1", previewPort.requests.single().item.id)
+            val detailState = viewModel.uiState.first { it.detailPreview != null }
+            assertEquals("file:///preview/docx-1.png", detailState.detailPreview?.previewUri)
+        }
+
+    @Test
+    fun `detail open does not generate preview for office item without document json`() =
+        runTest {
+            libraryItemPort.seed(
+                com.browntowndev.enclave.domain.model.library.LibraryItem(
+                    id = "docx-2",
+                    title = "Imported",
+                    mimeType = MimeType.WORD.value,
+                    segment = com.browntowndev.enclave.domain.model.library.LibrarySegment.DOCUMENTS,
+                    createdAt = 1_000L,
+                    modifiedAt = 1_000L,
+                    provenance =
+                        com.browntowndev.enclave.domain.model.library.LibraryProvenance(
+                            sourceKind = com.browntowndev.enclave.domain.model.library.LibrarySourceKind.CAC,
+                        ),
+                    localUri = "file:///imported.docx",
+                ),
+            )
+
+            libraryViewModel().loadDetailPreview("docx-2")
+
+            assertTrue(previewPort.requests.isEmpty())
+        }
+
+    @Test
+    fun `detail open skips backfill when preview exists or item is not docgen office`() =
+        runTest {
+            libraryItemPort.seed(
+                com.browntowndev.enclave.domain.model.library.LibraryItem(
+                    id = "docx-ready",
+                    title = "Ready",
+                    mimeType = MimeType.WORD.value,
+                    segment = com.browntowndev.enclave.domain.model.library.LibrarySegment.DOCUMENTS,
+                    createdAt = 1_000L,
+                    modifiedAt = 1_000L,
+                    provenance =
+                        com.browntowndev.enclave.domain.model.library.LibraryProvenance(
+                            sourceKind = com.browntowndev.enclave.domain.model.library.LibrarySourceKind.DOCGEN,
+                        ),
+                    localUri = "file:///ready.docx",
+                    previewUri = "file:///preview/docx-ready.png",
+                    documentJson = "{}",
+                ),
+                com.browntowndev.enclave.domain.model.library.LibraryItem(
+                    id = "pdf-docgen",
+                    title = "Report",
+                    mimeType = MimeType.PDF.value,
+                    segment = com.browntowndev.enclave.domain.model.library.LibrarySegment.DOCUMENTS,
+                    createdAt = 1_000L,
+                    modifiedAt = 1_000L,
+                    provenance =
+                        com.browntowndev.enclave.domain.model.library.LibraryProvenance(
+                            sourceKind = com.browntowndev.enclave.domain.model.library.LibrarySourceKind.DOCGEN,
+                        ),
+                    localUri = "file:///report.pdf",
+                    documentJson = "{}",
+                ),
+                com.browntowndev.enclave.domain.model.library.LibraryItem(
+                    id = "docx-blank",
+                    title = "Blank",
+                    mimeType = MimeType.WORD.value,
+                    segment = com.browntowndev.enclave.domain.model.library.LibrarySegment.DOCUMENTS,
+                    createdAt = 1_000L,
+                    modifiedAt = 1_000L,
+                    provenance =
+                        com.browntowndev.enclave.domain.model.library.LibraryProvenance(
+                            sourceKind = com.browntowndev.enclave.domain.model.library.LibrarySourceKind.DOCGEN,
+                        ),
+                    localUri = "file:///blank.docx",
+                    documentJson = "   ",
+                ),
+            )
+            val viewModel = libraryViewModel()
+
+            viewModel.loadDetailPreview("docx-ready")
+            viewModel.loadDetailPreview("pdf-docgen")
+            viewModel.loadDetailPreview("docx-blank")
+
+            assertTrue(previewPort.requests.isEmpty())
+        }
+
 }
 
 private class FakeStudioPort : StudioPort {
@@ -522,4 +641,5 @@ private class FakeStudioPort : StudioPort {
     }
 
     override suspend fun readMediaBytes(localUri: String): ByteArray? = null
+
 }

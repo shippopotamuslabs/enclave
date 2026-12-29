@@ -6,35 +6,98 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class LibraryPreviewPolicyTest {
+    private fun item(
+        mimeType: String,
+        sourceKind: LibrarySourceKind = LibrarySourceKind.CAC,
+        documentJson: String? = null,
+    ): LibraryItem =
+        LibraryItem(
+            id = "item-1",
+            title = "Item",
+            mimeType = mimeType,
+            segment = LibrarySegment.DOCUMENTS,
+            createdAt = 1_000L,
+            modifiedAt = 1_000L,
+            provenance = LibraryProvenance(sourceKind = sourceKind),
+            documentJson = documentJson,
+        )
+
     @Test
-    fun kindFor_mapsPrimaryMimeTypes() {
-        assertEquals(LibraryPreviewKind.IMAGE_THUMBNAIL, LibraryPreviewPolicy.kindFor("image/png", false))
-        assertEquals(LibraryPreviewKind.VIDEO_FRAME, LibraryPreviewPolicy.kindFor("video/mp4", false))
-        assertEquals(LibraryPreviewKind.PDF_PAGE, LibraryPreviewPolicy.kindFor("application/pdf", false))
-        assertEquals(LibraryPreviewKind.HTML_SNAPSHOT, LibraryPreviewPolicy.kindFor("text/html", false))
-        assertEquals(LibraryPreviewKind.HTML_SNAPSHOT, LibraryPreviewPolicy.kindFor("application/xhtml+xml", false))
-        assertEquals(LibraryPreviewKind.TEXT_EXCERPT, LibraryPreviewPolicy.kindFor("text/markdown", false))
-        assertEquals(LibraryPreviewKind.TEXT_EXCERPT, LibraryPreviewPolicy.kindFor("text/plain", false))
-        assertEquals(LibraryPreviewKind.TEXT_EXCERPT, LibraryPreviewPolicy.kindFor("text/csv", false))
-        assertEquals(LibraryPreviewKind.TEXT_EXCERPT, LibraryPreviewPolicy.kindFor("application/json", false))
+    fun kindForMimeType_mapsPrimaryMimeTypes() {
+        assertEquals(LibraryPreviewKind.IMAGE_THUMBNAIL, LibraryPreviewPolicy.kindForMimeType("image/png"))
+        assertEquals(LibraryPreviewKind.VIDEO_FRAME, LibraryPreviewPolicy.kindForMimeType("video/mp4"))
+        assertEquals(LibraryPreviewKind.PDF_PAGE, LibraryPreviewPolicy.kindForMimeType("application/pdf"))
+        assertEquals(LibraryPreviewKind.HTML_SNAPSHOT, LibraryPreviewPolicy.kindForMimeType("text/html"))
+        assertEquals(LibraryPreviewKind.HTML_SNAPSHOT, LibraryPreviewPolicy.kindForMimeType("application/xhtml+xml"))
+        assertEquals(LibraryPreviewKind.TEXT_EXCERPT, LibraryPreviewPolicy.kindForMimeType("text/markdown"))
+        assertEquals(LibraryPreviewKind.TEXT_EXCERPT, LibraryPreviewPolicy.kindForMimeType("text/plain"))
+        assertEquals(LibraryPreviewKind.TEXT_EXCERPT, LibraryPreviewPolicy.kindForMimeType("text/csv"))
+        assertEquals(LibraryPreviewKind.TEXT_EXCERPT, LibraryPreviewPolicy.kindForMimeType("application/json"))
     }
 
     @Test
     fun kindFor_officeWithoutSidecarIsTile_andSidecarWinsOverPrimaryType() {
         val docx = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         val xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-        assertEquals(LibraryPreviewKind.TYPE_TILE, LibraryPreviewPolicy.kindFor(docx, false))
-        assertEquals(LibraryPreviewKind.TYPE_TILE, LibraryPreviewPolicy.kindFor(xlsx, false))
-        assertEquals(LibraryPreviewKind.PDF_PAGE, LibraryPreviewPolicy.kindFor(docx, true))
-        assertEquals(LibraryPreviewKind.PDF_PAGE, LibraryPreviewPolicy.kindFor("application/pdf", true))
-        assertEquals(LibraryPreviewKind.TYPE_TILE, LibraryPreviewPolicy.kindFor("application/octet-stream", false))
-        assertEquals(LibraryPreviewKind.PDF_PAGE, LibraryPreviewPolicy.kindFor("application/octet-stream", true))
+        val pptx = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+        assertEquals(LibraryPreviewKind.TYPE_TILE, LibraryPreviewPolicy.kindFor(item(docx), hasSidecarPreview = false))
+        // Docgen Office twin (ENC-1278): docgen provenance + documentJson routes to PDF_PAGE.
+        assertEquals(
+            LibraryPreviewKind.PDF_PAGE,
+            LibraryPreviewPolicy.kindFor(item(docx, LibrarySourceKind.DOCGEN, "{}"), hasSidecarPreview = false),
+        )
+        assertEquals(
+            LibraryPreviewKind.PDF_PAGE,
+            LibraryPreviewPolicy.kindFor(item(xlsx, LibrarySourceKind.DOCGEN, "{}"), hasSidecarPreview = false),
+        )
+        assertEquals(
+            LibraryPreviewKind.PDF_PAGE,
+            LibraryPreviewPolicy.kindFor(item(pptx, LibrarySourceKind.DOCGEN, "{}"), hasSidecarPreview = false),
+        )
+        assertEquals(
+            LibraryPreviewKind.PDF_PAGE,
+            LibraryPreviewPolicy.kindFor(item("application/vnd.ms-powerpoint", LibrarySourceKind.DOCGEN, "{}"), hasSidecarPreview = false),
+        )
+        assertEquals(
+            LibraryPreviewKind.PDF_PAGE,
+            LibraryPreviewPolicy.kindFor(item("application/vnd.ms-excel", LibrarySourceKind.DOCGEN, "{}"), hasSidecarPreview = false),
+        )
+        assertEquals(
+            LibraryPreviewKind.PDF_PAGE,
+            LibraryPreviewPolicy.kindFor(item("application/msword", LibrarySourceKind.DOCGEN, "{}"), hasSidecarPreview = false),
+        )
+        assertEquals(
+            LibraryPreviewKind.PDF_PAGE,
+            LibraryPreviewPolicy.kindFor(item(docx.uppercase(), LibrarySourceKind.DOCGEN, "{}"), hasSidecarPreview = false),
+        )
+        // Foreign Office items keep the tile even with documentJson present.
+        assertEquals(
+            LibraryPreviewKind.TYPE_TILE,
+            LibraryPreviewPolicy.kindFor(item(docx, LibrarySourceKind.CAC, "{}"), hasSidecarPreview = false),
+        )
+        assertEquals(
+            LibraryPreviewKind.TYPE_TILE,
+            LibraryPreviewPolicy.kindFor(item(docx, LibrarySourceKind.DOCGEN), hasSidecarPreview = false),
+        )
+        assertEquals(LibraryPreviewKind.PDF_PAGE, LibraryPreviewPolicy.kindFor(item(docx), hasSidecarPreview = true))
+        assertEquals(
+            LibraryPreviewKind.PDF_PAGE,
+            LibraryPreviewPolicy.kindFor(item("application/pdf"), hasSidecarPreview = true),
+        )
+        assertEquals(
+            LibraryPreviewKind.TYPE_TILE,
+            LibraryPreviewPolicy.kindFor(item("application/octet-stream"), hasSidecarPreview = false),
+        )
+        assertEquals(
+            LibraryPreviewKind.PDF_PAGE,
+            LibraryPreviewPolicy.kindFor(item("application/octet-stream"), hasSidecarPreview = true),
+        )
     }
 
     @Test
     fun kindFor_isCaseInsensitive() {
-        assertEquals(LibraryPreviewKind.PDF_PAGE, LibraryPreviewPolicy.kindFor("Application/PDF", false))
-        assertEquals(LibraryPreviewKind.IMAGE_THUMBNAIL, LibraryPreviewPolicy.kindFor("IMAGE/PNG", false))
+        assertEquals(LibraryPreviewKind.PDF_PAGE, LibraryPreviewPolicy.kindForMimeType("Application/PDF"))
+        assertEquals(LibraryPreviewKind.IMAGE_THUMBNAIL, LibraryPreviewPolicy.kindForMimeType("IMAGE/PNG"))
     }
 
     @Test
@@ -61,7 +124,7 @@ class LibraryPreviewPolicyTest {
         val previous = java.util.Locale.getDefault()
         try {
             java.util.Locale.setDefault(java.util.Locale.forLanguageTag("tr"))
-            assertEquals(LibraryPreviewKind.IMAGE_THUMBNAIL, LibraryPreviewPolicy.kindFor("IMAGE/PNG", false))
+            assertEquals(LibraryPreviewKind.IMAGE_THUMBNAIL, LibraryPreviewPolicy.kindForMimeType("IMAGE/PNG"))
             assertEquals("PDF", LibraryPreviewPolicy.badgeLabelFor("APPLICATION/PDF"))
         } finally {
             java.util.Locale.setDefault(previous)
