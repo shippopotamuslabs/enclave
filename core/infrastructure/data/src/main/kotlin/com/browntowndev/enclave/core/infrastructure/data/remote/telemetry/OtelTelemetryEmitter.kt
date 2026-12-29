@@ -92,12 +92,15 @@ class OtelTelemetryEmitter(
     override suspend fun recordOutboxDropped(
         count: Int,
         reason: OutboxDropReason,
+        refreshToken: Boolean,
     ): Result<Unit> {
         if (count <= 0) {
             return Result.success(Unit)
         }
         return try {
-            tokenCache.refresh()
+            if (refreshToken) {
+                tokenCache.refresh()
+            }
             val counter =
                 meterProvider()
                     .counterBuilder(OUTBOX_DROPPED_INSTRUMENT)
@@ -115,7 +118,8 @@ class OtelTelemetryEmitter(
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            delegate.failureResult(error)
+            // Caller (TelemetryUploadAdapter) owns warning logging so failures are logged once.
+            delegate.scrubbedFailureResult(error)
         }
     }
 
@@ -459,17 +463,22 @@ internal class OtelTelemetryEmitterEmitDelegate(
         helpersDelegate.emitLog(entity, helpersDelegate.recordedSeverity(entity), logger, attributes.build())
     }
 
-    fun failureResult(error: Throwable): Result<Unit> {
+    fun scrubbedFailureResult(error: Throwable): Result<Unit> {
         val scrubbedError = TelemetryPiiScrubber.scrub(error.message).orEmpty()
-        loggingPort.warning(
-            TAG,
-            "Telemetry emit failed with error: $scrubbedError",
-        )
         return Result.failure(
             IOException(
                 scrubbedError.ifBlank { "Telemetry emit failed" },
                 TelemetryPiiScrubber.sanitizeThrowable(error),
             ),
         )
+    }
+
+    fun failureResult(error: Throwable): Result<Unit> {
+        val scrubbedError = TelemetryPiiScrubber.scrub(error.message).orEmpty()
+        loggingPort.warning(
+            TAG,
+            "Telemetry emit failed with error: $scrubbedError",
+        )
+        return scrubbedFailureResult(error)
     }
 }

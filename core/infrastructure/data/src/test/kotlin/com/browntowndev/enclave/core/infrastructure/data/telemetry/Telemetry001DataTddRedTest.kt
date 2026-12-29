@@ -39,6 +39,7 @@ import com.browntowndev.enclave.core.infrastructure.data.local.TelemetryEventEnt
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.TelemetryDecodeResult
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.decode
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.toEntity
+import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.OutboxDropReason
 import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.TelemetryOtelEmitter
 import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.TelemetryOtlpClient
 import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.TelemetryOtlpClientImpl
@@ -492,9 +493,17 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
         runTest {
             var emitted: List<TelemetryEventEntity>? = null
             val emitter =
-                TelemetryOtelEmitter { events ->
-                    emitted = events
-                    Result.success(Unit)
+                object : TelemetryOtelEmitter {
+                    override suspend fun emitBatch(events: List<TelemetryEventEntity>): Result<Unit> {
+                        emitted = events
+                        return Result.success(Unit)
+                    }
+
+                    override suspend fun recordOutboxDropped(
+                        count: Int,
+                        reason: OutboxDropReason,
+                        refreshToken: Boolean,
+                    ): Result<Unit> = Result.success(Unit)
                 }
             val client = TelemetryOtlpClientImpl(emitter)
             val events =
@@ -515,7 +524,17 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
     @Test
     fun `TEL-030 TelemetryOtlpClient uploadBatch handles network failure`() =
         runTest {
-            val emitter = TelemetryOtelEmitter { Result.failure(IOException("network unavailable")) }
+            val emitter =
+                object : TelemetryOtelEmitter {
+                    override suspend fun emitBatch(events: List<TelemetryEventEntity>): Result<Unit> =
+                        Result.failure(IOException("network unavailable"))
+
+                    override suspend fun recordOutboxDropped(
+                        count: Int,
+                        reason: OutboxDropReason,
+                        refreshToken: Boolean,
+                    ): Result<Unit> = Result.success(Unit)
+                }
             val client = TelemetryOtlpClientImpl(emitter)
             val events =
                 (1..3).map { i ->
@@ -1018,9 +1037,17 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
         runTest {
             var emitted: List<TelemetryEventEntity>? = null
             val emitter =
-                TelemetryOtelEmitter { events ->
-                    emitted = events
-                    Result.success(Unit)
+                object : TelemetryOtelEmitter {
+                    override suspend fun emitBatch(events: List<TelemetryEventEntity>): Result<Unit> {
+                        emitted = events
+                        return Result.success(Unit)
+                    }
+
+                    override suspend fun recordOutboxDropped(
+                        count: Int,
+                        reason: OutboxDropReason,
+                        refreshToken: Boolean,
+                    ): Result<Unit> = Result.success(Unit)
                 }
             val client = TelemetryOtlpClientImpl(emitter)
             val events =
@@ -1193,6 +1220,12 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
             uploadCalls += events
             return if (uploadResults.isNotEmpty()) uploadResults.removeFirst() else Result.success(Unit)
         }
+
+        override suspend fun recordOutboxDropped(
+            count: Int,
+            reason: OutboxDropReason,
+            refreshToken: Boolean,
+        ): Result<Unit> = Result.success(Unit)
     }
 
     /** Inert real collaborators used only to satisfy executor constructors. */

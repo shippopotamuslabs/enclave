@@ -8,5 +8,6 @@ interface TelemetryOtlpClient {
     suspend fun recordOutboxDropped(
         count: Int,
         reason: OutboxDropReason,
-    ): Result<Unit> = Result.success(Unit)
+        refreshToken: Boolean,
+    ): Result<Unit>
 }

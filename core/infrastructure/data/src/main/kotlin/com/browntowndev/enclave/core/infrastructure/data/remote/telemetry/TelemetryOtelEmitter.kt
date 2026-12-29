@@ -8,11 +8,12 @@ import com.browntowndev.enclave.core.infrastructure.data.local.TelemetryEventEnt
  * buffering/delivery layer; this replaces the hand-rolled OTLP JSON
  * encoder and OkHttp transport.
  */
-fun interface TelemetryOtelEmitter {
+interface TelemetryOtelEmitter {
     suspend fun emitBatch(events: List<TelemetryEventEntity>): Result<Unit>
 
     suspend fun recordOutboxDropped(
         count: Int,
         reason: OutboxDropReason,
-    ): Result<Unit> = Result.success(Unit)
+        refreshToken: Boolean,
+    ): Result<Unit>
 }

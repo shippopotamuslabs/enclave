@@ -868,7 +868,12 @@ class OtelTelemetryEmitterTest {
     @Test
     fun `recordOutboxDropped emits bounded-enum counter for stale horizon`() =
         runTest {
-            val result = emitter().recordOutboxDropped(count = 4, reason = OutboxDropReason.STALE_PAST_LOKI_HORIZON)
+            val result =
+                emitter().recordOutboxDropped(
+                    count = 4,
+                    reason = OutboxDropReason.STALE_PAST_LOKI_HORIZON,
+                    refreshToken = true,
+                )
 
             assertTrue(result.isSuccess)
             assertTrue(capturedLogs.isEmpty())
@@ -885,9 +890,47 @@ class OtelTelemetryEmitterTest {
         }
 
     @Test
+    fun `recordOutboxDropped skips token refresh when refreshToken is false and does not log failures`() =
+        runTest {
+            var refreshCalls = 0
+            val tokenCache =
+                FirebaseIdTokenCache(
+                    FirebaseIdTokenProvider {
+                        refreshCalls++
+                        "token"
+                    },
+                    FakeLoggingPort(),
+                )
+            val failingEmitter =
+                OtelTelemetryEmitter(
+                    tokenCache = tokenCache,
+                    loggingPort = loggingPort,
+                    correlationProvider = correlationProvider,
+                    loggerProvider = { fakeLogger() },
+                    meterProvider = { throw IllegalStateException("meter boom") },
+                )
+
+            val result =
+                failingEmitter.recordOutboxDropped(
+                    count = 2,
+                    reason = OutboxDropReason.STALE_PAST_LOKI_HORIZON,
+                    refreshToken = false,
+                )
+
+            assertTrue(result.isFailure)
+            assertEquals(0, refreshCalls)
+            assertTrue(loggingPort.warningCalls.isEmpty())
+        }
+
+    @Test
     fun `recordOutboxDropped ignores non-positive counts`() =
         runTest {
-            val result = emitter().recordOutboxDropped(count = 0, reason = OutboxDropReason.STALE_PAST_LOKI_HORIZON)
+            val result =
+                emitter().recordOutboxDropped(
+                    count = 0,
+                    reason = OutboxDropReason.STALE_PAST_LOKI_HORIZON,
+                    refreshToken = true,
+                )
 
             assertTrue(result.isSuccess)
             assertTrue(capturedCounters.isEmpty())

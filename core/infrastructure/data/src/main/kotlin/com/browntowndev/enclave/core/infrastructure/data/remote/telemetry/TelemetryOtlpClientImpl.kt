@@ -15,5 +15,6 @@ class TelemetryOtlpClientImpl
         override suspend fun recordOutboxDropped(
             count: Int,
             reason: OutboxDropReason,
-        ): Result<Unit> = emitter.recordOutboxDropped(count, reason)
+            refreshToken: Boolean,
+        ): Result<Unit> = emitter.recordOutboxDropped(count, reason, refreshToken)
     }

@@ -20,7 +20,7 @@ class TelemetryUploadAdapterTest {
 
     private class RecordingOtlpClient : TelemetryOtlpClient {
         val uploadedBatches = mutableListOf<List<TelemetryEventEntity>>()
-        val droppedCalls = mutableListOf<Pair<Int, OutboxDropReason>>()
+        val droppedCalls = mutableListOf<Triple<Int, OutboxDropReason, Boolean>>()
         var nextDropResult: Result<Unit> = Result.success(Unit)
         var nextUploadResult: Result<Unit> = Result.success(Unit)
 
@@ -32,8 +32,9 @@ class TelemetryUploadAdapterTest {
         override suspend fun recordOutboxDropped(
             count: Int,
             reason: OutboxDropReason,
+            refreshToken: Boolean,
         ): Result<Unit> {
-            droppedCalls += count to reason
+            droppedCalls += Triple(count, reason, refreshToken)
             return nextDropResult
         }
     }
@@ -67,7 +68,7 @@ class TelemetryUploadAdapterTest {
 
             assertTrue(result.isSuccess)
             assertEquals(
-                listOf(2 to OutboxDropReason.STALE_PAST_LOKI_HORIZON),
+                listOf(Triple(2, OutboxDropReason.STALE_PAST_LOKI_HORIZON, false)),
                 otlp.droppedCalls,
             )
             assertEquals(listOf(listOf("stale-1", "stale-2")), dao.deleteByIdsCalls)
@@ -93,7 +94,7 @@ class TelemetryUploadAdapterTest {
             assertTrue(result.isSuccess)
             assertTrue(otlp.uploadedBatches.isEmpty())
             assertEquals(
-                listOf(1 to OutboxDropReason.STALE_PAST_LOKI_HORIZON),
+                listOf(Triple(1, OutboxDropReason.STALE_PAST_LOKI_HORIZON, true)),
                 otlp.droppedCalls,
             )
             assertEquals(listOf(listOf("stale-only")), dao.deleteByIdsCalls)
@@ -155,8 +156,8 @@ class TelemetryUploadAdapterTest {
             assertTrue(result.isSuccess)
             assertEquals(
                 listOf(
-                    100 to OutboxDropReason.STALE_PAST_LOKI_HORIZON,
-                    1 to OutboxDropReason.STALE_PAST_LOKI_HORIZON,
+                    Triple(100, OutboxDropReason.STALE_PAST_LOKI_HORIZON, true),
+                    Triple(1, OutboxDropReason.STALE_PAST_LOKI_HORIZON, false),
                 ),
                 otlp.droppedCalls,
             )

@@ -27,11 +27,48 @@ const MAX_FIELD_NUMBER = BigInt(0x1fff_ffff);
 const NANOS_PER_MS = BigInt(1_000_000);
 const UNSIGNED_INT_PATTERN = /^\d+$/;
 
+const AGGREGATION_TEMPORALITY_CUMULATIVE = 2;
+
 export interface StaleLogFilterResult {
     body: Buffer;
     droppedCount: number;
     keptCount: number;
-    modified: boolean;
+    isEmpty: boolean;
+}
+
+export interface ProxyDropCounterSnapshot {
+    cumulativeCount: number;
+    startTimeUnixNano: string;
+    timeUnixNano: string;
+}
+
+/**
+ * Per-instance monotonic accumulator for the cumulative
+ * `enclave.telemetry.outbox.dropped` counter. Grafana Cloud Mimir rejects
+ * DELTA monotonic sums by default, and the Android SDK emits the same
+ * instrument with CUMULATIVE temporality.
+ */
+export class ProxyDropCounterAccumulator {
+    private totalDropped = 0;
+    private startTimeUnixNano: string | null = null;
+
+    record(droppedCount: number, nowMs: number): ProxyDropCounterSnapshot {
+        const nowNs = (BigInt(nowMs) * NANOS_PER_MS).toString();
+        if (this.startTimeUnixNano === null) {
+            this.startTimeUnixNano = nowNs;
+        }
+        this.totalDropped += droppedCount;
+        return {
+            cumulativeCount: this.totalDropped,
+            startTimeUnixNano: this.startTimeUnixNano,
+            timeUnixNano: nowNs,
+        };
+    }
+
+    reset(): void {
+        this.totalDropped = 0;
+        this.startTimeUnixNano = null;
+    }
 }
 
 function cutoffUnixNano(nowMs: number): bigint {
@@ -39,16 +76,27 @@ function cutoffUnixNano(nowMs: number): bigint {
 }
 
 function passthrough(body: Buffer, keptCount = 0): StaleLogFilterResult {
-    return { body, droppedCount: 0, keptCount, modified: false };
+    return { body, droppedCount: 0, keptCount, isEmpty: false };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function logFailOpen(format: 'json' | 'protobuf', reason: string): void {
+    console.warn(
+        JSON.stringify({
+            event: 'otel_proxy_stale_filter_failed_open',
+            format,
+            reason,
+        }),
+    );
 }
 
 function parseJsonUnixNano(value: unknown): bigint | null {
     if (typeof value === 'string') {
         const trimmed = value.trim();
-        if (!UNSIGNED_INT_PATTERN.test(trimmed)) {
-            return null;
-        }
-        return BigInt(trimmed);
+        return UNSIGNED_INT_PATTERN.test(trimmed) ? BigInt(trimmed) : null;
     }
     if (typeof value === 'number' && Number.isFinite(value) && Number.isInteger(value) && value >= 0) {
         return BigInt(value);
@@ -57,19 +105,91 @@ function parseJsonUnixNano(value: unknown): bigint | null {
 }
 
 function extractJsonLogRecordTimeNs(record: unknown): bigint | null {
-    if (record === null || typeof record !== 'object') {
+    if (!isRecord(record)) {
         return null;
     }
-    const obj = record as Record<string, unknown>;
-    const timeNs = parseJsonUnixNano(obj.timeUnixNano);
+    const timeNs = parseJsonUnixNano(record.timeUnixNano);
     if (timeNs !== null && timeNs > ZERO) {
         return timeNs;
     }
-    const observedNs = parseJsonUnixNano(obj.observedTimeUnixNano);
+    const observedNs = parseJsonUnixNano(record.observedTimeUnixNano);
     if (observedNs !== null && observedNs > ZERO) {
         return observedNs;
     }
     return null;
+}
+
+interface JsonFilterResult<T> {
+    items: T[];
+    droppedCount: number;
+    keptCount: number;
+}
+
+function filterJsonScopeLogs(scopeLog: unknown, cutoffNs: bigint): {
+    value: unknown | null;
+    droppedCount: number;
+    keptCount: number;
+} {
+    if (!isRecord(scopeLog) || !Array.isArray(scopeLog.logRecords)) {
+        return { value: scopeLog, droppedCount: 0, keptCount: 0 };
+    }
+    const keptRecords: unknown[] = [];
+    let droppedCount = 0;
+    for (const rec of scopeLog.logRecords) {
+        const tsNs = extractJsonLogRecordTimeNs(rec);
+        if (tsNs !== null && tsNs < cutoffNs) {
+            droppedCount++;
+        } else {
+            keptRecords.push(rec);
+        }
+    }
+    if (droppedCount === 0) {
+        return { value: scopeLog, droppedCount: 0, keptCount: keptRecords.length };
+    }
+    if (keptRecords.length === 0) {
+        return { value: null, droppedCount, keptCount: 0 };
+    }
+    return { value: { ...scopeLog, logRecords: keptRecords }, droppedCount, keptCount: keptRecords.length };
+}
+
+function filterJsonResourceLogs(resourceLog: unknown, cutoffNs: bigint): {
+    value: unknown | null;
+    droppedCount: number;
+    keptCount: number;
+} {
+    if (!isRecord(resourceLog) || !Array.isArray(resourceLog.scopeLogs)) {
+        return { value: resourceLog, droppedCount: 0, keptCount: 0 };
+    }
+    const result = filterJsonContainer(resourceLog.scopeLogs, (sl) => filterJsonScopeLogs(sl, cutoffNs));
+    if (result.droppedCount === 0) {
+        return { value: resourceLog, droppedCount: 0, keptCount: result.keptCount };
+    }
+    if (result.items.length === 0) {
+        return { value: null, droppedCount: result.droppedCount, keptCount: 0 };
+    }
+    return {
+        value: { ...resourceLog, scopeLogs: result.items },
+        droppedCount: result.droppedCount,
+        keptCount: result.keptCount,
+    };
+}
+
+function filterJsonContainer(
+    entries: unknown[],
+    filterEntry: (entry: unknown) => { value: unknown | null; droppedCount: number; keptCount: number },
+): JsonFilterResult<unknown> {
+    const items: unknown[] = [];
+    let droppedCount = 0;
+    let keptCount = 0;
+    for (const entry of entries) {
+        const filtered = filterEntry(entry);
+        droppedCount += filtered.droppedCount;
+        keptCount += filtered.keptCount;
+        if (filtered.value !== null) {
+            items.push(filtered.value);
+        }
+    }
+    return { items, droppedCount, keptCount };
 }
 
 /**
@@ -81,90 +201,27 @@ export function filterStaleJsonLogs(body: Buffer, nowMs: number): StaleLogFilter
     let parsed: unknown;
     try {
         parsed = JSON.parse(body.toString('utf8'));
-    } catch {
-        return passthrough(body);
+    } catch (error) {
+        if (error instanceof SyntaxError) {
+            logFailOpen('json', 'malformed_json');
+            return passthrough(body);
+        }
+        throw error;
     }
-    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-        return passthrough(body);
-    }
-    const root = parsed as Record<string, unknown>;
-    if (!Array.isArray(root.resourceLogs)) {
+    if (!isRecord(parsed) || !Array.isArray(parsed.resourceLogs)) {
         return passthrough(body);
     }
 
     const cutoffNs = cutoffUnixNano(nowMs);
-    let droppedCount = 0;
-    let keptCount = 0;
-    const keptResourceLogs: unknown[] = [];
-
-    for (const rl of root.resourceLogs) {
-        if (rl === null || typeof rl !== 'object' || Array.isArray(rl)) {
-            keptResourceLogs.push(rl);
-            continue;
-        }
-        const rlObj = rl as Record<string, unknown>;
-        if (!Array.isArray(rlObj.scopeLogs)) {
-            keptResourceLogs.push(rl);
-            continue;
-        }
-
-        let droppedInResource = 0;
-        let keptInResource = 0;
-        const keptScopeLogs: unknown[] = [];
-
-        for (const sl of rlObj.scopeLogs) {
-            if (sl === null || typeof sl !== 'object' || Array.isArray(sl)) {
-                keptScopeLogs.push(sl);
-                continue;
-            }
-            const slObj = sl as Record<string, unknown>;
-            if (!Array.isArray(slObj.logRecords)) {
-                keptScopeLogs.push(sl);
-                continue;
-            }
-
-            let droppedInScope = 0;
-            const keptRecords: unknown[] = [];
-            for (const rec of slObj.logRecords) {
-                const tsNs = extractJsonLogRecordTimeNs(rec);
-                if (tsNs !== null && tsNs < cutoffNs) {
-                    droppedInScope++;
-                } else {
-                    keptRecords.push(rec);
-                }
-            }
-
-            droppedInResource += droppedInScope;
-            keptInResource += keptRecords.length;
-            if (droppedInScope > 0) {
-                if (keptRecords.length > 0) {
-                    keptScopeLogs.push({ ...slObj, logRecords: keptRecords });
-                }
-            } else {
-                keptScopeLogs.push(sl);
-            }
-        }
-
-        droppedCount += droppedInResource;
-        keptCount += keptInResource;
-        if (droppedInResource > 0) {
-            if (keptScopeLogs.length > 0) {
-                keptResourceLogs.push({ ...rlObj, scopeLogs: keptScopeLogs });
-            }
-        } else {
-            keptResourceLogs.push(rl);
-        }
+    const result = filterJsonContainer(parsed.resourceLogs, (rl) => filterJsonResourceLogs(rl, cutoffNs));
+    if (result.droppedCount === 0) {
+        return passthrough(body, result.keptCount);
     }
-
-    if (droppedCount === 0) {
-        return passthrough(body, keptCount);
-    }
-
     return {
-        body: Buffer.from(JSON.stringify({ ...root, resourceLogs: keptResourceLogs }), 'utf8'),
-        droppedCount,
-        keptCount,
-        modified: true,
+        body: Buffer.from(JSON.stringify({ ...parsed, resourceLogs: result.items }), 'utf8'),
+        droppedCount: result.droppedCount,
+        keptCount: result.keptCount,
+        isEmpty: result.items.length === 0,
     };
 }
 
@@ -181,7 +238,6 @@ interface ProtoFieldRange {
     tagEnd: number;
     valueStart: number;
     valueEnd: number;
-    nextPos: number;
 }
 
 function readVarint(buf: Buffer, start: number, end: number): { value: bigint; nextPos: number } {
@@ -216,70 +272,37 @@ function readFieldRange(buf: Buffer, pos: number, end: number): ProtoFieldRange 
     }
     const fieldNumber = Number(fieldNumberBig);
 
+    let valueStart = tagEnd;
+    let valueEnd: number;
     switch (wireType) {
-        case 0: {
-            const varint = readVarint(buf, tagEnd, end);
-            return {
-                fieldNumber,
-                wireType,
-                fieldStart,
-                tagEnd,
-                valueStart: tagEnd,
-                valueEnd: varint.nextPos,
-                nextPos: varint.nextPos,
-            };
-        }
-        case 1: {
-            const valueEnd = tagEnd + 8;
+        case 0:
+            valueEnd = readVarint(buf, tagEnd, end).nextPos;
+            break;
+        case 1:
+            valueEnd = tagEnd + 8;
             if (valueEnd > end) {
                 throw new MalformedProtobufError();
             }
-            return {
-                fieldNumber,
-                wireType,
-                fieldStart,
-                tagEnd,
-                valueStart: tagEnd,
-                valueEnd,
-                nextPos: valueEnd,
-            };
-        }
+            break;
         case 2: {
             const lenVarint = readVarint(buf, tagEnd, end);
-            const valueStart = lenVarint.nextPos;
-            const len = lenVarint.value;
-            if (len < ZERO || BigInt(valueStart) + len > BigInt(end)) {
+            valueStart = lenVarint.nextPos;
+            if (lenVarint.value < ZERO || BigInt(valueStart) + lenVarint.value > BigInt(end)) {
                 throw new MalformedProtobufError();
             }
-            const valueEnd = valueStart + Number(len);
-            return {
-                fieldNumber,
-                wireType,
-                fieldStart,
-                tagEnd,
-                valueStart,
-                valueEnd,
-                nextPos: valueEnd,
-            };
+            valueEnd = valueStart + Number(lenVarint.value);
+            break;
         }
-        case 5: {
-            const valueEnd = tagEnd + 4;
+        case 5:
+            valueEnd = tagEnd + 4;
             if (valueEnd > end) {
                 throw new MalformedProtobufError();
             }
-            return {
-                fieldNumber,
-                wireType,
-                fieldStart,
-                tagEnd,
-                valueStart: tagEnd,
-                valueEnd,
-                nextPos: valueEnd,
-            };
-        }
+            break;
         default:
             throw new MalformedProtobufError();
     }
+    return { fieldNumber, wireType, fieldStart, tagEnd, valueStart, valueEnd };
 }
 
 function encodeVarint(value: number): Buffer {
@@ -306,7 +329,7 @@ function extractProtobufLogRecordTimeNs(buf: Buffer, start: number, end: number)
     let pos = start;
     while (pos < end) {
         const field = readFieldRange(buf, pos, end);
-        pos = field.nextPos;
+        pos = field.valueEnd;
         if (field.fieldNumber === 1) {
             if (field.wireType !== 1) {
                 throw new MalformedProtobufError();
@@ -328,68 +351,76 @@ function extractProtobufLogRecordTimeNs(buf: Buffer, start: number, end: number)
     return null;
 }
 
-interface ProtoFilterSlice {
+type ProtoElementResult =
+    | { action: 'drop'; droppedCount: number }
+    | { action: 'keep'; payload?: Buffer; droppedCount: number; keptCount: number };
+
+interface ProtoFilterResult {
     payload: Buffer;
     droppedCount: number;
     keptCount: number;
-    modified: boolean;
+    isEmpty: boolean;
 }
 
-function filterScopeLogs(buf: Buffer, start: number, end: number, cutoffNs: bigint): ProtoFilterSlice {
+function filterRepeatedMessageField(
+    buf: Buffer,
+    start: number,
+    end: number,
+    targetFieldNumber: number,
+    filterElement: (buf: Buffer, elemStart: number, elemEnd: number) => ProtoElementResult,
+): ProtoFilterResult {
     const chunks: Buffer[] = [];
     let droppedCount = 0;
     let keptCount = 0;
     let pos = start;
     while (pos < end) {
         const field = readFieldRange(buf, pos, end);
-        pos = field.nextPos;
-        if (field.fieldNumber === 2) {
+        pos = field.valueEnd;
+        if (field.fieldNumber === targetFieldNumber) {
             if (field.wireType !== 2) {
                 throw new MalformedProtobufError();
             }
-            const tsNs = extractProtobufLogRecordTimeNs(buf, field.valueStart, field.valueEnd);
-            if (tsNs !== null && tsNs < cutoffNs) {
-                droppedCount++;
+            const elem = filterElement(buf, field.valueStart, field.valueEnd);
+            droppedCount += elem.droppedCount;
+            if (elem.action === 'drop') {
                 continue;
             }
-            keptCount++;
+            keptCount += elem.keptCount;
+            if (elem.payload !== undefined) {
+                chunks.push(wrapLengthDelimited(buf.subarray(field.fieldStart, field.tagEnd), elem.payload));
+                continue;
+            }
         }
-        chunks.push(buf.subarray(field.fieldStart, field.nextPos));
+        chunks.push(buf.subarray(field.fieldStart, field.valueEnd));
     }
     if (droppedCount === 0) {
-        return { payload: buf.subarray(start, end), droppedCount: 0, keptCount, modified: false };
+        return { payload: buf.subarray(start, end), droppedCount: 0, keptCount, isEmpty: chunks.length === 0 };
     }
-    return { payload: Buffer.concat(chunks), droppedCount, keptCount, modified: true };
+    return {
+        payload: Buffer.concat(chunks),
+        droppedCount,
+        keptCount,
+        isEmpty: chunks.length === 0,
+    };
 }
 
-function filterResourceLogs(buf: Buffer, start: number, end: number, cutoffNs: bigint): ProtoFilterSlice {
-    const chunks: Buffer[] = [];
-    let droppedCount = 0;
-    let keptCount = 0;
-    let pos = start;
-    while (pos < end) {
-        const field = readFieldRange(buf, pos, end);
-        pos = field.nextPos;
-        if (field.fieldNumber === 2) {
-            if (field.wireType !== 2) {
-                throw new MalformedProtobufError();
-            }
-            const scopeRes = filterScopeLogs(buf, field.valueStart, field.valueEnd, cutoffNs);
-            droppedCount += scopeRes.droppedCount;
-            keptCount += scopeRes.keptCount;
-            if (scopeRes.droppedCount > 0) {
-                if (scopeRes.keptCount > 0) {
-                    chunks.push(wrapLengthDelimited(buf.subarray(field.fieldStart, field.tagEnd), scopeRes.payload));
-                }
-                continue;
-            }
-        }
-        chunks.push(buf.subarray(field.fieldStart, field.nextPos));
+function filterProtobufContainer(
+    buf: Buffer,
+    start: number,
+    end: number,
+    targetFieldNumber: number,
+    filterChild: (buf: Buffer, elemStart: number, elemEnd: number) => ProtoElementResult,
+): ProtoElementResult {
+    const res = filterRepeatedMessageField(buf, start, end, targetFieldNumber, filterChild);
+    if (res.droppedCount > 0 && res.isEmpty) {
+        return { action: 'drop', droppedCount: res.droppedCount };
     }
-    if (droppedCount === 0) {
-        return { payload: buf.subarray(start, end), droppedCount: 0, keptCount, modified: false };
-    }
-    return { payload: Buffer.concat(chunks), droppedCount, keptCount, modified: true };
+    return {
+        action: 'keep',
+        payload: res.droppedCount > 0 ? res.payload : undefined,
+        droppedCount: res.droppedCount,
+        keptCount: res.keptCount,
+    };
 }
 
 /**
@@ -405,43 +436,35 @@ function filterResourceLogs(buf: Buffer, start: number, end: number, cutoffNs: b
  */
 export function filterStaleProtobufLogs(body: Buffer, nowMs: number): StaleLogFilterResult {
     const cutoffNs = cutoffUnixNano(nowMs);
-    try {
-        const chunks: Buffer[] = [];
-        let droppedCount = 0;
-        let keptCount = 0;
-        let pos = 0;
-        while (pos < body.byteLength) {
-            const field = readFieldRange(body, pos, body.byteLength);
-            pos = field.nextPos;
-            if (field.fieldNumber === 1) {
-                if (field.wireType !== 2) {
-                    throw new MalformedProtobufError();
-                }
-                const resourceRes = filterResourceLogs(body, field.valueStart, field.valueEnd, cutoffNs);
-                droppedCount += resourceRes.droppedCount;
-                keptCount += resourceRes.keptCount;
-                if (resourceRes.droppedCount > 0) {
-                    if (resourceRes.keptCount > 0) {
-                        chunks.push(
-                            wrapLengthDelimited(body.subarray(field.fieldStart, field.tagEnd), resourceRes.payload),
-                        );
-                    }
-                    continue;
-                }
-            }
-            chunks.push(body.subarray(field.fieldStart, field.nextPos));
+    const filterLogRecord = (buf: Buffer, start: number, end: number): ProtoElementResult => {
+        const tsNs = extractProtobufLogRecordTimeNs(buf, start, end);
+        if (tsNs !== null && tsNs < cutoffNs) {
+            return { action: 'drop', droppedCount: 1 };
         }
-        if (droppedCount === 0) {
-            return passthrough(body, keptCount);
+        return { action: 'keep', droppedCount: 0, keptCount: 1 };
+    };
+    const filterScopeLogs = (buf: Buffer, start: number, end: number): ProtoElementResult =>
+        filterProtobufContainer(buf, start, end, 2, filterLogRecord);
+    const filterResourceLogs = (buf: Buffer, start: number, end: number): ProtoElementResult =>
+        filterProtobufContainer(buf, start, end, 2, filterScopeLogs);
+
+    try {
+        const result = filterRepeatedMessageField(body, 0, body.byteLength, 1, filterResourceLogs);
+        if (result.droppedCount === 0) {
+            return passthrough(body, result.keptCount);
         }
         return {
-            body: Buffer.concat(chunks),
-            droppedCount,
-            keptCount,
-            modified: true,
+            body: result.payload,
+            droppedCount: result.droppedCount,
+            keptCount: result.keptCount,
+            isEmpty: result.isEmpty,
         };
-    } catch {
-        return passthrough(body);
+    } catch (error) {
+        if (error instanceof MalformedProtobufError || error instanceof RangeError) {
+            logFailOpen('protobuf', 'malformed_protobuf');
+            return passthrough(body);
+        }
+        throw error;
     }
 }
 
@@ -456,12 +479,10 @@ export function filterStaleLogs(body: Buffer, contentType: string, nowMs: number
 }
 
 /**
- * Builds an OTLP/HTTP JSON `ExportMetricsServiceRequest` recording dropped
- * stale outbox records with strictly bounded enum attributes. The counter
- * timestamp is `nowMs` (when the drop itself occurred).
+ * Builds an OTLP/HTTP JSON `ExportMetricsServiceRequest` recording cumulative
+ * dropped stale outbox records with strictly bounded enum attributes.
  */
-export function buildProxyDropCounterPayload(droppedCount: number, nowMs: number): Buffer {
-    const nowNs = (BigInt(nowMs) * NANOS_PER_MS).toString();
+export function buildProxyDropCounterPayload(snapshot: ProxyDropCounterSnapshot): Buffer {
     const payload = {
         resourceMetrics: [
             {
@@ -479,7 +500,7 @@ export function buildProxyDropCounterPayload(droppedCount: number, nowMs: number
                                 unit: '1',
                                 description: 'Enclave telemetry outbox records dropped',
                                 sum: {
-                                    aggregationTemporality: 1, // DELTA
+                                    aggregationTemporality: AGGREGATION_TEMPORALITY_CUMULATIVE,
                                     isMonotonic: true,
                                     dataPoints: [
                                         {
@@ -493,9 +514,9 @@ export function buildProxyDropCounterPayload(droppedCount: number, nowMs: number
                                                     value: { stringValue: OUTBOX_DROP_SOURCE_PROXY },
                                                 },
                                             ],
-                                            startTimeUnixNano: nowNs,
-                                            timeUnixNano: nowNs,
-                                            asInt: String(droppedCount),
+                                            startTimeUnixNano: snapshot.startTimeUnixNano,
+                                            timeUnixNano: snapshot.timeUnixNano,
+                                            asInt: String(snapshot.cumulativeCount),
                                         },
                                     ],
                                 },

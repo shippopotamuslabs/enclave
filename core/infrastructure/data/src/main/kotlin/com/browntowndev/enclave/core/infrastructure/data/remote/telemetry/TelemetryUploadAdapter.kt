@@ -40,22 +40,33 @@ class TelemetryUploadAdapter
                     return Result.success(Unit)
                 }
                 val (stale, fresh) = batch.partition { it.timestampMs < cutoffMs }
-                if (stale.isNotEmpty()) {
-                    dropStaleRecords(stale)
-                }
-                if (fresh.isNotEmpty()) {
-                    val failure = uploadFreshRecords(fresh)
-                    if (failure != null) {
-                        return failure
+                val uploadResult =
+                    if (fresh.isNotEmpty()) {
+                        uploadFreshRecords(fresh)
+                    } else {
+                        Result.success(Unit)
                     }
+                if (stale.isNotEmpty()) {
+                    // Fresh upload already refreshed the token on mixed batches.
+                    dropStaleRecords(stale, refreshToken = fresh.isEmpty())
+                }
+                if (uploadResult.isFailure) {
+                    return uploadResult
                 }
                 lastProcessedIds = batchIds
             }
         }
 
-        private suspend fun dropStaleRecords(stale: List<TelemetryEventEntity>) {
+        private suspend fun dropStaleRecords(
+            stale: List<TelemetryEventEntity>,
+            refreshToken: Boolean,
+        ) {
             val counterResult =
-                otlpClient.recordOutboxDropped(stale.size, OutboxDropReason.STALE_PAST_LOKI_HORIZON)
+                otlpClient.recordOutboxDropped(
+                    count = stale.size,
+                    reason = OutboxDropReason.STALE_PAST_LOKI_HORIZON,
+                    refreshToken = refreshToken,
+                )
             if (counterResult.isFailure) {
                 loggingPort.warning(
                     TAG,
@@ -71,7 +82,7 @@ class TelemetryUploadAdapter
             telemetryEventDao.deleteByIds(stale.map { it.id })
         }
 
-        private suspend fun uploadFreshRecords(fresh: List<TelemetryEventEntity>): Result<Unit>? {
+        private suspend fun uploadFreshRecords(fresh: List<TelemetryEventEntity>): Result<Unit> {
             val uploadResult = otlpClient.uploadBatch(fresh)
             if (uploadResult.isFailure) {
                 loggingPort.warning(
@@ -82,7 +93,7 @@ class TelemetryUploadAdapter
             }
             telemetryEventDao.markUploaded(fresh.map { it.id })
             telemetryEventDao.deleteUploaded()
-            return null
+            return Result.success(Unit)
         }
 
         private companion object {
