@@ -3,6 +3,7 @@ package com.browntowndev.enclave.core.ui.component
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -33,8 +34,19 @@ fun LibrarySquarePreviewCard(
     state: LibrarySquarePreviewCardState,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val shape = EnclaveThemeAccessor.shapes.panel
+    val gestureModifier =
+        if (onLongClick == null) {
+            Modifier.clickable(onClickLabel = "Open ${state.title}", onClick = onClick)
+        } else {
+            Modifier.combinedClickable(
+                onClickLabel = "Open ${state.title}",
+                onClick = onClick,
+                onLongClick = onLongClick,
+            )
+        }
     Column(
         modifier =
             modifier
@@ -42,7 +54,7 @@ fun LibrarySquarePreviewCard(
                 .clip(shape)
                 .background(EnclaveThemeAccessor.colors.surfaceRaised)
                 .border(1.dp, EnclaveThemeAccessor.colors.borderSubtle, shape)
-                .clickable(onClickLabel = "Open ${state.title}", onClick = onClick),
+                .then(gestureModifier),
     ) {
         Box(
             modifier =
@@ -60,25 +72,46 @@ fun LibrarySquarePreviewCard(
                 modifier = Modifier.fillMaxSize(),
             )
         }
-        Column(modifier = Modifier.padding(ShippopotamusSpacing.s12)) {
-            Text(
-                text = state.title,
-                style =
-                    EnclaveThemeAccessor.spec.typography.bodyLarge.copy(
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                color = EnclaveThemeAccessor.colors.textPrimary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(modifier = Modifier.height(ShippopotamusSpacing.s4))
-            Text(
-                text = state.metaLine,
-                style = EnclaveThemeAccessor.spec.typography.labelSmall,
-                color = EnclaveThemeAccessor.colors.textMuted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+        SquareCardTexts(state = state)
+    }
+}
+
+@Composable
+private fun SquareCardTexts(state: LibrarySquarePreviewCardState) {
+    Column(modifier = Modifier.padding(ShippopotamusSpacing.s12)) {
+        Text(
+            text = state.title,
+            style =
+                EnclaveThemeAccessor.spec.typography.bodyLarge.copy(
+                    fontWeight = FontWeight.SemiBold,
+                ),
+            color = EnclaveThemeAccessor.colors.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(modifier = Modifier.height(ShippopotamusSpacing.s4))
+        Text(
+            text = state.metaLine,
+            style = EnclaveThemeAccessor.spec.typography.labelSmall,
+            color = EnclaveThemeAccessor.colors.textMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (state.showInteractiveChip) {
+            Spacer(modifier = Modifier.height(ShippopotamusSpacing.s8))
+            Box(
+                modifier =
+                    Modifier
+                        .clip(EnclaveThemeAccessor.shapes.pillShape)
+                        .background(EnclaveThemeAccessor.colors.accentMuted)
+                        .padding(horizontal = ShippopotamusSpacing.s12, vertical = ShippopotamusSpacing.s4),
+            ) {
+                Text(
+                    text = "Interactive",
+                    style = EnclaveThemeAccessor.spec.typography.labelSmall,
+                    color = EnclaveThemeAccessor.colors.accent,
+                )
+            }
         }
     }
 }

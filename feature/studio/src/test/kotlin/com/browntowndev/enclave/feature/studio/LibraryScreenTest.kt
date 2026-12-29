@@ -102,6 +102,7 @@ class LibraryScreenTest {
                                         items = emptyList(),
                                     ),
                                 ),
+                            documents = LibraryDocumentsUiState(isLoading = false),
                         ),
                     onBackClick = {},
                     onMediaClick = { _, _ -> },
@@ -157,6 +158,7 @@ class LibraryScreenTest {
                                         items = emptyList(),
                                     ),
                                 ),
+                            documents = LibraryDocumentsUiState(isLoading = false),
                         ),
                     onBackClick = {},
                     onMediaClick = { _, _ -> },
@@ -191,7 +193,7 @@ class LibraryScreenTest {
         }
         composeExtension.onNode(documentsTab).assertIsSelected()
         composeExtension.onNodeWithText("Library").assertIsDisplayed()
-        composeExtension.onNodeWithText("Documents you create or receive will appear here.").assertIsDisplayed()
+        composeExtension.onNodeWithText("No documents yet").assertIsDisplayed()
         composeExtension.onAllNodesWithContentDescription("Delete").assertCountEquals(0)
         composeExtension.onAllNodesWithContentDescription("Add album").assertCountEquals(0)
 

@@ -32,10 +32,11 @@ fun LibraryRoute(
         onDeleteMedia = viewModel::deleteMedia,
         onMoveMedia = viewModel::moveMediaToAlbum,
         onSelectSegment = viewModel::selectSegment,
+        documentsController = viewModel.documentsController,
     )
 }
 
-// ENC-943 (LongParameterList, 12 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-943 (LongParameterList, 14 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @Composable
 fun LibraryScreen(
@@ -50,16 +51,10 @@ fun LibraryScreen(
     onDeleteMedia: (Set<String>) -> Unit,
     onMoveMedia: (Set<String>, String) -> Unit,
     onSelectSegment: (LibrarySegmentUi) -> Unit,
+    documentsController: LibraryDocumentsController? = null,
     modifier: Modifier = Modifier,
 ) {
-    val state = rememberLibraryScreenState()
-    val derived = rememberLibraryDerived(uiState, state.selectedAlbumId, state.selectedAlbumIds, state.selectedMediaItemIds)
-
-    LaunchedEffect(uiState.isLoading, state.selectedAlbumId, derived.selectedAlbum) {
-        if (!uiState.isLoading && state.selectedAlbumId != null && derived.selectedAlbum == null) {
-            state.selectedAlbumId = null
-        }
-    }
+    val (state, derived) = rememberLibraryScreenEffects(uiState)
 
     EnclaveTabScaffold(
         modifier = modifier,
@@ -73,7 +68,12 @@ fun LibraryScreen(
                 showAddAlbumIcon = uiState.selectedSegment == LibrarySegmentUi.MEDIA && derived.selectedAlbum == null,
                 showRenameAlbumIcon = derived.topBarFlags.showRenameAlbumIcon,
                 showDeleteIcon = derived.topBarFlags.showDeleteIcon,
-                onBackClick = libraryBackAction(state, onBackClick),
+                onBackClick =
+                    documentsBackAction(
+                        controller = documentsController,
+                        documents = uiState.documents,
+                        fallback = libraryBackAction(state, onBackClick),
+                    ),
                 onClearSelectionClick = state::clearSelection,
                 onAddAlbumClick = { state.isAddAlbumDialogOpen = true },
                 onRenameClick = { state.isRenameAlbumDialogOpen = true },
@@ -95,12 +95,15 @@ fun LibraryScreen(
                 onAlbumClick = libraryAlbumClickAction(state),
                 onAlbumSelectionToggled = state::toggleAlbumSelection,
                 onMediaItemSelectionToggled = state::toggleMediaSelection,
-                onSelectSegment = { target ->
-                    if (target != uiState.selectedSegment) {
-                        state.clearSelection()
-                        onSelectSegment(target)
-                    }
-                },
+                onSelectSegment =
+                    librarySegmentSelectAction(
+                        state = state,
+                        currentSegment = uiState.selectedSegment,
+                        documentsController = documentsController,
+                        onSelectSegment = onSelectSegment,
+                    ),
+                documentsController = documentsController,
+                onDocumentClick = onMediaClick,
             ),
         )
     }
@@ -122,6 +125,8 @@ internal data class LibraryScreenBodyArgs(
     val onAlbumSelectionToggled: (String) -> Unit,
     val onMediaItemSelectionToggled: (String) -> Unit,
     val onSelectSegment: (LibrarySegmentUi) -> Unit,
+    val documentsController: LibraryDocumentsController?,
+    val onDocumentClick: (String, String) -> Unit,
 )
 
 // ENC-943 (LongParameterList, 8 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
@@ -166,29 +171,6 @@ internal class LibraryDerived(
     val topBarFlags: LibraryTopBarFlags,
 )
 
-@Composable
-private fun rememberLibraryDerived(
-    uiState: LibraryUiState,
-    selectedAlbumId: String?,
-    selectedAlbumIds: Set<String>,
-    selectedMediaItemIds: Set<String>,
-): LibraryDerived {
-    val context = LocalContext.current
-    val selectedAlbum = rememberSelectedLibraryAlbum(albums = uiState.albums, selectedAlbumId = selectedAlbumId)
-    val videoItems = rememberLibraryVideoItems(albums = uiState.albums)
-    val videoThumbnailCache = rememberLibraryVideoThumbnailCache(videoItems = videoItems, context = context)
-    return LibraryDerived(
-        selectedAlbum = selectedAlbum,
-        frames = videoThumbnailCache.frames,
-        isPreparingLibrary = uiState.isLoading || videoThumbnailCache.isLoading,
-        topBarFlags =
-            libraryTopBarFlags(
-                selectedAlbumId = selectedAlbum?.id,
-                selectedAlbumIds = selectedAlbumIds,
-                selectedMediaItemIds = selectedMediaItemIds,
-            ),
-    )
-}
 
 private fun libraryBackAction(
     state: LibraryScreenState,

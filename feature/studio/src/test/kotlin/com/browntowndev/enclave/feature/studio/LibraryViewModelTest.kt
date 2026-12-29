@@ -55,11 +55,51 @@ class LibraryViewModelTest {
                     generateLibraryPreview =
                         com.browntowndev.enclave.application.usecase.library.GenerateLibraryPreviewUseCase(previewPort),
                 ),
+            documentDeps =
+                LibraryDocumentsDeps(
+                    observeLibraryItems =
+                        com.browntowndev.enclave.application.usecase.library.ObserveLibraryItemsUseCase(libraryItemPort),
+                    observeLibraryFolders =
+                        com.browntowndev.enclave.application.usecase.library.ObserveLibraryFoldersUseCase(documentFolderPort),
+                ),
+            documentFolderActions =
+                LibraryDocumentFolderActions(
+                    createLibraryFolder =
+                        com.browntowndev.enclave.application.usecase.library.CreateLibraryFolderUseCase(documentFolderPort),
+                    renameLibraryFolder =
+                        com.browntowndev.enclave.application.usecase.library.RenameLibraryFolderUseCase(documentFolderPort),
+                    deleteLibraryFolder =
+                        com.browntowndev.enclave.application.usecase.library.DeleteLibraryFolderUseCase(documentFolderPort),
+                ),
+            documentItemActions =
+                LibraryDocumentItemActions(
+                    moveLibraryItemsToFolder =
+                        com.browntowndev.enclave.application.usecase.library.MoveLibraryItemsToFolderUseCase(libraryItemPort, documentFolderPort),
+                    setLibraryItemPinned =
+                        com.browntowndev.enclave.application.usecase.library.SetLibraryItemPinnedUseCase(libraryItemPort),
+                    deleteLibraryItems =
+                        com.browntowndev.enclave.application.usecase.library.DeleteLibraryItemsUseCase(libraryItemPort),
+                    recordLibraryItemOpened =
+                        com.browntowndev.enclave.application.usecase.library.RecordLibraryItemOpenedUseCase(
+                            libraryItemPort,
+                            com.browntowndev.enclave.domain.util.SystemClock(),
+                        ),
+                    shareLibraryDocuments =
+                        com.browntowndev.enclave.application.usecase.library.ShareLibraryDocumentsUseCase(
+                            com.browntowndev.enclave.application.usecase.library.ReadLibraryItemBytesUseCase(
+                                libraryItemPort,
+                                com.browntowndev.enclave.core.testing.FakeLibraryBlobUploadSyncPort(),
+                            ),
+                            shareMediaPort,
+                        ),
+                    clock = com.browntowndev.enclave.domain.util.SystemClock(),
+                ),
             errorHandler = errorHandler,
         )
     private val repository = FakeStudioPort()
     private val libraryItemPort = com.browntowndev.enclave.core.testing.FakeLibraryItemPort()
     private val previewPort = com.browntowndev.enclave.core.testing.FakeLibraryPreviewPort()
+    private val documentFolderPort = com.browntowndev.enclave.core.testing.FakeLibraryFolderPort()
     private val errorHandler = FakeViewModelErrorHandler()
     private val sharedMedia = mutableListOf<Pair<List<String>, String>>()
     private val shareMediaPort =
@@ -80,6 +120,32 @@ class LibraryViewModelTest {
     @AfterEach
     fun tearDown() {
         Dispatchers.resetMain()
+    }
+
+    @Test
+    fun documentsStateMergesIntoUiState() = kotlinx.coroutines.test.runTest {
+        libraryItemPort.seed(
+            com.browntowndev.enclave.domain.model.library.LibraryItem(
+                id = "doc-1",
+                title = "Plan",
+                mimeType = "application/pdf",
+                segment = com.browntowndev.enclave.domain.model.library.LibrarySegment.DOCUMENTS,
+                createdAt = 1L,
+                modifiedAt = 1L,
+                provenance =
+                    com.browntowndev.enclave.domain.model.library.LibraryProvenance(
+                        sourceKind = com.browntowndev.enclave.domain.model.library.LibrarySourceKind.DOCGEN,
+                    ),
+            ),
+        )
+        val viewModel = libraryViewModel()
+
+        val state =
+            viewModel.uiState.first { uiState ->
+                !uiState.documents.isLoading && uiState.documents.items.any { it.id == "doc-1" }
+            }
+
+        org.junit.jupiter.api.Assertions.assertEquals(listOf("doc-1"), state.documents.items.map { it.id })
     }
 
     @Test
