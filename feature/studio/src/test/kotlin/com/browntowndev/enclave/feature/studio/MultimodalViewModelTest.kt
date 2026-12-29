@@ -1,7 +1,5 @@
 package com.browntowndev.enclave.feature.studio
 
-import com.browntowndev.enclave.core.testing.FakeLoggingPort
-
 import app.cash.turbine.test
 import com.browntowndev.enclave.application.port.repository.StudioAlbumAsset
 import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
@@ -20,19 +18,17 @@ import com.browntowndev.enclave.application.usecase.studio.PromoteEphemeralMedia
 import com.browntowndev.enclave.application.usecase.studio.RemoveEphemeralMediaUseCase
 import com.browntowndev.enclave.application.usecase.studio.ShareStudioMediaUseCase
 import com.browntowndev.enclave.application.usecase.studio.StudioGenerationSession
-import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
-import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeShareMediaPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.FakeTtsPlaybackController
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.core.testing.FakeUiSelectionRepository
-import com.browntowndev.enclave.core.testing.fakeOperationOutcomeEmitter
-import com.browntowndev.enclave.domain.util.SystemClock
+import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
+import com.browntowndev.enclave.core.ui.error.OperationOutcomeEmitter
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.MediaCapability
@@ -44,6 +40,9 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.AspectRatio
 import com.browntowndev.enclave.domain.model.media.GenerationQuality
 import com.browntowndev.enclave.domain.model.media.ProviderCapabilities
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.util.SystemClock
 import com.browntowndev.enclave.feature.studio.coordinators.StudioAlbumSelectionCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioCapabilitiesCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioGenerationCoordinator
@@ -197,7 +196,7 @@ class MultimodalViewModelTest {
             StudioGenerationCoordinator(
                 StudioGenerationSession(studioRepository, dispatcher),
                 errorHandler,
-                fakeOperationOutcomeEmitter(telemetryPort = FakeTelemetryEventPort(), clock = SystemClock()),
+                OperationOutcomeEmitter(telemetry = FakeTelemetry(), clock = SystemClock(), loggingPort = FakeLoggingPort()),
             )
         albumSelectionCoordinator =
             StudioAlbumSelectionCoordinator(

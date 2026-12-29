@@ -263,29 +263,11 @@ class TelemetryGateKonsistTest {
         private const val GATE_MODULE_PREFIX = "core/telemetry-gate/src/main/"
 
         /**
-         * Exact-set ratchet of the holders outside
-         * `:core:telemetry-gate` (classes, interfaces, objects, and
-         * top-level properties) that declare a `TelemetryEventPort`
-         * constructor-parameter/property dependency in `src/main`
-         * (3 remaining after ENC-1289a migrated the data tool executors to
-         * `Telemetry`). Each entry names the port methods the holder reaches
-         * and why it must keep the port directly. None of them calls
-         * `emitOperationOutcome`.
+         * Exact-set ratchet of the holders outside `:core:telemetry-gate`
+         * (classes, interfaces, objects, and top-level properties) that
+         * declare a `TelemetryEventPort` constructor-parameter or property
+         * dependency in `src/main`.
          */
-        private val EXPECTED_HOLDERS: Set<String> =
-            setOf(
-                // Forwards the port into RustLoopWrapperFactory, which
-                // hands it to RustLoopInferenceService for
-                // emitInferenceOutcome/emitProviderMetric; operation
-                // outcomes go through EmitOperationOutcomeUseCase.
-                "com.browntowndev.enclave.core.infrastructure.inference.InferenceFactoryImpl",
-                // Passes the port into RustLoopInferenceService (same
-                // inference/provider-metric path as above).
-                "com.browntowndev.enclave.core.infrastructure.inference.RustLoopWrapperFactory",
-                // Calls the emitInferenceExecutionOutcome extension
-                // (emitInferenceOutcome + emitProviderMetric) for each
-                // Rust-loop inference execution.
-                "com.browntowndev.enclave.core.infrastructure.inference.RustLoopInferenceService",
-            )
+        private val EXPECTED_HOLDERS: Set<String> = emptySet()
     }
 }

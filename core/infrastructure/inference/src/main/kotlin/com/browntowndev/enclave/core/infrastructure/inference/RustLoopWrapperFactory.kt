@@ -17,7 +17,6 @@ import com.browntowndev.enclave.application.port.inference.ToolSearchResolverPor
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentPort
 import com.browntowndev.enclave.application.port.repository.EntitlementPort
-import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
 import com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator
@@ -63,7 +62,6 @@ internal data class RustLoopWiring(
  */
 internal class RustLoopWrapperFactory(
     private val loggingPort: LoggingPort,
-    private val telemetryEventPort: TelemetryEventPort,
     private val telemetry: Telemetry,
     private val wiring: RustLoopWiring,
 ) {
@@ -86,7 +84,6 @@ internal class RustLoopWrapperFactory(
                     ResolveCompactionSummaryModelUseCase(wiring.activeModelProvider, JTokkitTokenCounter),
                 committedInferencePrompts = wiring.committedInferencePrompts,
                 committedInferenceTranscripts = wiring.committedInferenceTranscripts,
-                telemetryEventPort = telemetryEventPort,
                 deviceEnvironmentRepository = wiring.deviceEnvironmentRepository,
                 searchToolsHostCoordinator =
                     SearchToolsHostCoordinator(

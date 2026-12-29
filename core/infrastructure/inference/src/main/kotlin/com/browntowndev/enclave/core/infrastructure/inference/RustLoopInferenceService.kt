@@ -12,7 +12,6 @@ import com.browntowndev.enclave.application.port.inference.MonotonicToolActivati
 import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentPort
-import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
 import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
 import com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator
@@ -46,15 +45,15 @@ import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 import com.browntowndev.enclave.domain.util.ContextWindowPlanner
 import com.browntowndev.enclave.domain.util.HarnessOutputSanitizer
 import com.browntowndev.enclave.domain.util.InferencePromptContentBuilder
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import javax.inject.Provider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.ProducerScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flowOn
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
-import javax.inject.Provider
 
 private const val TAG = "RustLoopInferenceService"
 private const val DEFAULT_CONTEXT_WINDOW = 128_000
@@ -92,7 +91,6 @@ class RustLoopInferenceService(
     private val deviceMemoryProbe: DeviceMemoryProbePort,
     private val committedInferencePrompts: CommittedInferencePromptPort,
     private val committedInferenceTranscripts: CommittedInferenceTranscriptPort,
-    private val telemetryEventPort: TelemetryEventPort?,
     private val deviceEnvironmentRepository: DeviceEnvironmentPort,
     private val searchToolsHostCoordinator: SearchToolsHostCoordinator,
     private val monotonicToolActivation: MonotonicToolActivationPort,
@@ -392,7 +390,7 @@ class RustLoopInferenceService(
                 )
             }
             is AgentLoopEvent.Failed -> {
-                telemetryEventPort.emitInferenceExecutionOutcome(
+                telemetry.emitInferenceExecutionOutcome(
                     startedAtMs = context.startedAtMs,
                     provider = provider,
                     modelId = modelType.name,
@@ -438,7 +436,7 @@ class RustLoopInferenceService(
         scope: ProducerScope<InferenceEvent>,
         context: RustLoopTurnContext,
     ) {
-        telemetryEventPort.emitInferenceExecutionOutcome(
+        telemetry.emitInferenceExecutionOutcome(
             startedAtMs = context.startedAtMs,
             provider = provider,
             modelId = modelType.name,

@@ -14,7 +14,7 @@ import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentPort
 import com.browntowndev.enclave.application.port.repository.NoopDeviceEnvironmentRepository
 import com.browntowndev.enclave.application.port.repository.SettingsData
-import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
+import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.application.usecase.cac.CacCodingToolExecutor
 import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
 import com.browntowndev.enclave.application.usecase.inference.ResolveCompactionSummaryModelUseCase
@@ -29,9 +29,10 @@ import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeCacChatBindingStorePort
 import com.browntowndev.enclave.core.testing.FakeCacSessionLifecyclePort
 import com.browntowndev.enclave.core.testing.FakeCacSessionPort
+import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
 import com.browntowndev.enclave.core.testing.FakeToolSearchResolverPort
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
@@ -71,8 +72,11 @@ import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolDisclosureMode
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.domain.model.settings.CacConfig
+import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.util.JTokkitTokenCounter
+import java.util.concurrent.atomic.AtomicInteger
+import javax.inject.Provider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -100,9 +104,6 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import java.util.concurrent.atomic.AtomicInteger
-import javax.inject.Provider
-import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 
 class RustLoopInferenceServiceTest {
     private val logger = RecordingLogger()
@@ -2401,7 +2402,7 @@ class RustLoopInferenceServiceTest {
         runTest {
             // ENC-1186: the dispatcher derives errorType from the failure kind;
             // the raw event message stays the error message, not a code.
-            val telemetryPort = FakeTelemetryEventPort()
+            val telemetryPort = FakeTelemetry()
             val port =
                 CapturingAgentLoopPort { _ ->
                     send(
@@ -2411,11 +2412,11 @@ class RustLoopInferenceServiceTest {
                         ),
                     )
                 }
-            val service = createService(agentLoopPort = port, telemetryEventPort = telemetryPort)
+            val service = createService(agentLoopPort = port, telemetry = telemetryPort)
 
             service.sendPrompt(prompt = "hello", options = GenerationOptions(reasoningBudget = 0)).toList()
 
-            val outcome = telemetryPort.emittedInferenceOutcomes.single()
+            val outcome = telemetryPort.emittedEvents.filterIsInstance<InferenceOutcome>().single()
             assertFalse(outcome.success)
             assertEquals(OperationErrorType.RATE_LIMITED, outcome.errorType)
         }
@@ -2424,13 +2425,13 @@ class RustLoopInferenceServiceTest {
     fun `finished loop event emits success inference outcome without error type`() =
         runTest {
             // ENC-1186: success outcomes stay byte-identical (no error type).
-            val telemetryPort = FakeTelemetryEventPort()
+            val telemetryPort = FakeTelemetry()
             val port = CapturingAgentLoopPort { _ -> send(AgentLoopEvent.Finished) }
-            val service = createService(agentLoopPort = port, telemetryEventPort = telemetryPort)
+            val service = createService(agentLoopPort = port, telemetry = telemetryPort)
 
             service.sendPrompt(prompt = "hello", options = GenerationOptions(reasoningBudget = 0)).toList()
 
-            val outcome = telemetryPort.emittedInferenceOutcomes.single()
+            val outcome = telemetryPort.emittedEvents.filterIsInstance<InferenceOutcome>().single()
             assertTrue(outcome.success)
             assertNull(outcome.errorType)
         }
@@ -2457,7 +2458,7 @@ class RustLoopInferenceServiceTest {
         compactionSummarizer: CompactionSummarizerPort = CompactionSummarizerPort.Dummy,
         deviceMemoryProbe: DeviceMemoryProbePort = DeviceMemoryProbePort.Permissive,
         cacCodingGateWiring: CacCodingGateWiring = CacCodingGateWiring(),
-        telemetryEventPort: TelemetryEventPort? = null,
+        telemetry: Telemetry? = null,
     ): RustLoopInferenceService =
         RustLoopInferenceService(
             inner = inner,
@@ -2471,7 +2472,7 @@ class RustLoopInferenceServiceTest {
             resolveCompactionSummaryModel = resolveCompactionSummaryModel,
             committedInferencePrompts = NoopCommittedInferencePromptPort,
             committedInferenceTranscripts = committedInferenceTranscripts,
-            telemetryEventPort = telemetryEventPort,
+            telemetry = telemetry ?: com.browntowndev.enclave.core.testing.FakeTelemetry(),
             deviceEnvironmentRepository = deviceEnvironmentRepository,
             monotonicToolActivation = NoopMonotonicToolActivationPort,
             outboundToolConfirmationPort = DenyOutboundToolConfirmationPort,
@@ -2483,7 +2484,6 @@ class RustLoopInferenceServiceTest {
             compactionSummarizer = compactionSummarizer,
             deviceMemoryProbe = deviceMemoryProbe,
             cacCodingGateWiring = cacCodingGateWiring,
-            telemetry = com.browntowndev.enclave.core.testing.FakeTelemetry(),
         )
 
     private fun resolveCompactionSummaryModel(fastConfig: ActiveModelConfiguration?): ResolveCompactionSummaryModelUseCase {

@@ -140,6 +140,18 @@ class FakeTelemetry : Telemetry {
     val tracedSpans = mutableListOf<TraceSpan>()
     var emitFailure: Throwable? = null
 
+    val emittedInferenceOutcomes: List<InferenceOutcome>
+        get() = emittedEvents.filterIsInstance<InferenceOutcome>()
+
+    val emittedToolOutcomes: List<ToolOutcome>
+        get() = emittedEvents.filterIsInstance<ToolOutcome>()
+
+    val emittedOperationOutcomes: List<OperationOutcome>
+        get() = emittedEvents.filterIsInstance<OperationOutcome>()
+
+    val emittedProviderMetrics: List<ProviderMetric>
+        get() = emittedEvents.filterIsInstance<ProviderMetric>()
+
     override suspend fun emit(event: TelemetryEvent) {
         emitFailure?.let { throw it }
         emittedEvents += event
@@ -151,6 +163,16 @@ class FakeTelemetry : Telemetry {
     ): T {
         tracedSpans += span
         return block()
+    }
+
+    /** Fails when any non-operation telemetry event was emitted. */
+    fun assertNoEventsExceptOperationOutcomes() {
+        val unexpected = emittedEvents.filterNot { it is OperationOutcome }
+        check(unexpected.isEmpty()) {
+            "Expected no non-operation telemetry events, got inference=${emittedInferenceOutcomes.size} " +
+                "tool=${emittedToolOutcomes.size} providerMetric=${emittedProviderMetrics.size} " +
+                "other=${unexpected.count { it !is InferenceOutcome && it !is ToolOutcome && it !is ProviderMetric }}"
+        }
     }
 }
 

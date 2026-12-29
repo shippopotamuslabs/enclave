@@ -18,6 +18,7 @@ import com.browntowndev.enclave.core.infrastructure.inference.InMemoryMonotonicT
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
 import com.browntowndev.enclave.core.testing.FakeInferenceFactory
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.FakeToolSearchResolverPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
@@ -37,6 +38,8 @@ import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolDisclosureMode
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.domain.util.JTokkitTokenCounter
+import java.util.concurrent.atomic.AtomicInteger
+import javax.inject.Provider
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.ProducerScope
 import kotlinx.coroutines.flow.Flow
@@ -53,8 +56,6 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import java.util.concurrent.atomic.AtomicInteger
-import javax.inject.Provider
 
 class ToolSearchWireDiscoveryTest {
     private val logger = RecordingLogger()
@@ -401,10 +402,9 @@ class ToolSearchWireDiscoveryTest {
             compactionSummarizer = CompactionSummarizerPort.Dummy,
             deviceMemoryProbe = DeviceMemoryProbePort.Permissive,
             committedInferencePrompts = NoopCommittedInferencePromptPort,
-            telemetryEventPort = null,
             outboundToolConfirmationPort = DenyOutboundToolConfirmationPort,
             cacCodingGateWiring = CacCodingGateWiring(),
-            telemetry = com.browntowndev.enclave.core.testing.FakeTelemetry(),
+            telemetry = FakeTelemetry(),
         )
 
     private fun discoveryCatalog(): List<ToolCatalogEntry> =

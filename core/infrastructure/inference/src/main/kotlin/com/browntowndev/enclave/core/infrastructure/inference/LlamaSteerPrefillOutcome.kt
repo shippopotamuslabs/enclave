@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
+import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.OperationName
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
@@ -10,9 +10,9 @@ import java.util.UUID
 
 internal const val LLAMA_STEER_PREFILL_OPERATION: String = "llama.steer.prefill"
 
-internal suspend fun emitLlamaSteerPrefillFallback(emit: EmitOperationOutcomeUseCase?) {
-    if (emit == null) return
-    emit(
+internal suspend fun emitLlamaSteerPrefillFallback(telemetry: Telemetry?) {
+    if (telemetry == null) return
+    telemetry.emit(
         OperationOutcome(
             eventId = TelemetryEventId(UUID.randomUUID().toString()),
             timestampMs = System.currentTimeMillis(),
