@@ -22,6 +22,11 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
+
+// Mirrors FirebaseEntitlementPort CHECK_TIMEOUT_MS in :core:infrastructure:data
+// (internal there, so this module keeps its own bound with the same value).
+private const val ENTITLEMENT_SETTLE_TIMEOUT_MS = 10_000L
 
 // ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
@@ -61,9 +66,11 @@ internal class ChatInferenceSearchResolver(
         val xSearchConfigured =
             settings.isXSearchSkillConfigured || (settings.xSearchEnabled && providedAssignment)
         // ENC-1342: never decide a document route from a transient Checking
-        // read. Suspend until the entitlement machine settles, then compute
-        // cacAccess/cacReachable once from the settled state.
-        val cacAccess = awaitSettledEntitlementState().toCacAccess()
+        // read. Suspend until the entitlement machine settles (bounded), then
+        // compute cacAccess/cacReachable once. A timeout treats the state as
+        // Checking: Hidden access, docgen this turn, and nothing pins.
+        val settledEntitlementState = awaitSettledEntitlementState()
+        val cacAccess = (settledEntitlementState ?: EntitlementState.Checking).toCacAccess()
         // ENC-1092 availability switch input: "configured and reachable" is
         // an entitled user whose daemon gateway answers a probe at turn
         // start. The local-model half of the switch is applied when tools
@@ -102,17 +109,19 @@ internal class ChatInferenceSearchResolver(
             cacReachable = cacReachable,
             userMessage = userMessage,
             reasoningBudget = reasoningBudget,
-            entitlementSettled = true,
+            entitlementSettled = settledEntitlementState != null,
         )
     }
 
     /**
-     * First settled (non-[EntitlementState.Checking]) entitlement state.
-     * The production machine bounds Checking with its check timeout and then
-     * lands on Entitled, NotEntitled, or Error; SignedOut is settled.
+     * First settled (non-[EntitlementState.Checking]) entitlement state, or
+     * null when the bounded wait times out. SignedOut is settled. Outer
+     * cancellation still propagates through [withTimeoutOrNull].
      */
-    internal suspend fun awaitSettledEntitlementState(): EntitlementState =
-        entitlementPort.entitlementState.first { it != EntitlementState.Checking }
+    internal suspend fun awaitSettledEntitlementState(): EntitlementState? =
+        withTimeoutOrNull(ENTITLEMENT_SETTLE_TIMEOUT_MS) {
+            entitlementPort.entitlementState.first { it != EntitlementState.Checking }
+        }
 
     // ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
     @Suppress("LongParameterList")

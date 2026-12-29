@@ -135,7 +135,7 @@ class FirebaseEntitlementPort
                     val outcome = runBoundedCheck()
                     val isCurrent = synchronized(stateLock) { generation == checkGeneration && currentUid == uid }
                     if (!isCurrent) return@launch
-                    applyOutcome(uid, outcome)
+                    applyOutcome(uid, outcome, generation)
                 }
             synchronized(stateLock) {
                 if (generation == checkGeneration && currentUid == uid) {
@@ -174,13 +174,30 @@ class FirebaseEntitlementPort
             return EntitlementVerdict(entitled = entitled, expiryTimeMillis = expiry)
         }
 
+        // A grace-store failure must not wedge the state in Checking. Land on
+        // Error for the current generation. Cancellation still propagates.
         private fun applyOutcome(
             uid: String,
             outcome: CheckOutcome,
+            generation: Long,
         ) {
-            when (outcome) {
-                is CheckOutcome.Success -> applyVerdict(uid, outcome.verdict)
-                is CheckOutcome.Failure -> applyFallback(uid, outcome.reason, outcome.error)
+            try {
+                when (outcome) {
+                    is CheckOutcome.Success -> applyVerdict(uid, outcome.verdict)
+                    is CheckOutcome.Failure -> applyFallback(uid, outcome.reason, outcome.error)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                DebugLog.w(
+                    TAG,
+                    "checkEntitlement outcome application failed (${error.javaClass.simpleName}); entering Error",
+                )
+                val stillCurrent =
+                    synchronized(stateLock) { generation == checkGeneration && currentUid == uid }
+                if (stillCurrent) {
+                    _entitlementState.value = EntitlementState.Error
+                }
             }
         }
 

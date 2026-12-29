@@ -1,36 +1,17 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.browntowndev.enclave.application.usecase.chat.ChatInferenceRequestPreparer
-import com.browntowndev.enclave.application.usecase.chat.DummyToolExecutor
 import com.browntowndev.enclave.application.usecase.chat.PreparedChatInferenceRequest
-import com.browntowndev.enclave.application.usecase.chat.TurnContextContributors
-import com.browntowndev.enclave.application.usecase.chat.TurnContextDependencies
-import com.browntowndev.enclave.core.testing.FakeCacEffectiveEndpointPort
-import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
-import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
-import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
-import com.browntowndev.enclave.core.testing.FakeMediaToolDefinitionFactoryPort
-import com.browntowndev.enclave.core.testing.FakeMemoriesPort
 import com.browntowndev.enclave.core.testing.FakeMonotonicToolActivationPort
-import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
-import com.browntowndev.enclave.core.testing.fakeActiveModelProvider
-import com.browntowndev.enclave.core.testing.fakeMessageRepository
-import com.browntowndev.enclave.core.testing.fakeSettingsRepository
 import com.browntowndev.enclave.domain.model.chat.ChatId
-import com.browntowndev.enclave.domain.model.chat.Content
-import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
-import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
-import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
-import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
-import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
-import com.browntowndev.enclave.domain.util.SystemClock
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -43,94 +24,10 @@ import org.junit.jupiter.api.Test
  * ENC-1342: turn preparation must never consume a transient
  * [EntitlementState.Checking] read to pick (and pin) a document path.
  * Entitled routes CAC; a settled Error routes docgen and may pin.
+ * A stuck Checking state times out to the unsettled docgen route and pins nothing.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class Enc1342DocumentRoutingRaceTest {
-    private fun apiModelConfig(): ActiveModelConfiguration =
-        ActiveModelConfiguration(
-            id = ApiModelConfigurationId("api-model"),
-            isLocal = false,
-            name = "API Model",
-            modelId = "test-model",
-            systemPrompt = "Be concise.",
-            reasoningEffort = null,
-            temperature = 0.7,
-            topK = 40,
-            topP = 0.95,
-            maxTokens = 512,
-            minP = 0.0,
-            repetitionPenalty = 1.0,
-            contextWindow = 8192,
-            thinkingEnabled = false,
-            isMultimodal = false,
-        )
-
-    private fun localModelConfig(): ActiveModelConfiguration =
-        ActiveModelConfiguration(
-            id = LocalModelConfigurationId("local-model"),
-            isLocal = true,
-            name = "Local Model",
-            modelId = "local-test-model",
-            systemPrompt = "Be concise.",
-            reasoningEffort = null,
-            temperature = 0.7,
-            topK = 40,
-            topP = 0.95,
-            maxTokens = 512,
-            minP = 0.0,
-            repetitionPenalty = 1.0,
-            contextWindow = 8192,
-            thinkingEnabled = false,
-            isMultimodal = false,
-            localModelFormat = ModelFileFormat.GGUF,
-        )
-
-    private fun preparer(
-        entitlementPort: FakeEntitlementPort,
-        monotonic: FakeMonotonicToolActivationPort,
-        config: ActiveModelConfiguration = apiModelConfig(),
-    ): ChatInferenceRequestPreparer {
-        val dependencies =
-            TurnContextDependencies(
-                memoriesRepository = FakeMemoriesPort(),
-                toolArgumentsCodecPort = FakeToolArgumentsCodecPort(),
-                toolExecutor = DummyToolExecutor,
-                searchIntentClassifier = com.browntowndev.enclave.application.usecase.chat.DummySearchIntentClassifier,
-                activeModelProvider = fakeActiveModelProvider(fastConfig = config),
-                messageRepository =
-                    fakeMessageRepository(
-                        initialMessages =
-                            listOf(
-                                Message(
-                                    id = MessageId("user"),
-                                    chatId = ChatId("chat-1"),
-                                    content = Content(text = ""),
-                                ),
-                            ),
-                    ),
-                defaultModelRepository = FakeDefaultModelPort(),
-                mediaProviderRepository = FakeMediaProviderPort(),
-                mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
-                getProviderCapabilitiesUseCase =
-                    com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase(),
-            )
-        return ChatInferenceRequestPreparer(
-            turnContextDependencies = dependencies,
-            settingsRepository = fakeSettingsRepository(
-                com.browntowndev.enclave.application.port.repository.SettingsData(),
-            ),
-            cacEffectiveEndpointPort =
-                FakeCacEffectiveEndpointPort(endpointUrl = "https://daemon.example.com/mcp"),
-            entitlementPort = entitlementPort,
-            embeddingEnginePort = FakeEmbeddingEngine(),
-            promptComposer = SearchToolPromptComposer(),
-            searchIntentClassifier = com.browntowndev.enclave.application.usecase.chat.DummySearchIntentClassifier,
-            monotonicToolActivation = monotonic,
-            turnContextContributors = TurnContextContributors.defaults(dependencies = dependencies),
-            clock = SystemClock(),
-        )
-    }
-
     private suspend fun prepare(
         preparer: ChatInferenceRequestPreparer,
         prompt: String,
@@ -152,7 +49,10 @@ class Enc1342DocumentRoutingRaceTest {
             val monotonic = FakeMonotonicToolActivationPort()
             val result =
                 prepare(
-                    preparer(FakeEntitlementPort(EntitlementState.Entitled()), monotonic),
+                    chatInferencePreparer(
+                        entitlementPort = FakeEntitlementPort(EntitlementState.Entitled()),
+                        monotonicToolActivation = monotonic,
+                    ),
                     "export this conversation as a markdown artifact",
                 )
 
@@ -167,7 +67,10 @@ class Enc1342DocumentRoutingRaceTest {
             val monotonic = FakeMonotonicToolActivationPort()
             val result =
                 prepare(
-                    preparer(FakeEntitlementPort(EntitlementState.Error), monotonic),
+                    chatInferencePreparer(
+                        entitlementPort = FakeEntitlementPort(EntitlementState.Error),
+                        monotonicToolActivation = monotonic,
+                    ),
                     "export this conversation as a markdown artifact",
                 )
 
@@ -184,9 +87,9 @@ class Enc1342DocumentRoutingRaceTest {
         runTest {
             val result =
                 prepare(
-                    preparer(
-                        FakeEntitlementPort(EntitlementState.Entitled()),
-                        FakeMonotonicToolActivationPort(),
+                    chatInferencePreparer(
+                        entitlementPort = FakeEntitlementPort(EntitlementState.Entitled()),
+                        monotonicToolActivation = FakeMonotonicToolActivationPort(),
                         config = localModelConfig(),
                     ),
                     "export this conversation as a markdown artifact",
@@ -205,7 +108,10 @@ class Enc1342DocumentRoutingRaceTest {
             val pending =
                 async {
                     prepare(
-                        preparer(entitlementPort, monotonic),
+                        chatInferencePreparer(
+                            entitlementPort = entitlementPort,
+                            monotonicToolActivation = monotonic,
+                        ),
                         "export this conversation as a markdown artifact",
                     )
                 }
@@ -230,7 +136,10 @@ class Enc1342DocumentRoutingRaceTest {
             val pending =
                 async {
                     prepare(
-                        preparer(entitlementPort, monotonic),
+                        chatInferencePreparer(
+                            entitlementPort = entitlementPort,
+                            monotonicToolActivation = monotonic,
+                        ),
                         "export this conversation as a markdown artifact",
                     )
                 }
@@ -248,5 +157,32 @@ class Enc1342DocumentRoutingRaceTest {
             assertTrue(
                 monotonic.activatedNames(ChatId("chat-1")).contains(ToolDefinition.START_ARTIFACT.name),
             )
+        }
+
+    @Test
+    fun `stuck checking turn completes by timeout on docgen route and pins nothing`() =
+        runTest {
+            val entitlementPort = FakeEntitlementPort(EntitlementState.Checking)
+            val monotonic = FakeMonotonicToolActivationPort()
+            val pending =
+                async {
+                    prepare(
+                        chatInferencePreparer(
+                            entitlementPort = entitlementPort,
+                            monotonicToolActivation = monotonic,
+                        ),
+                        "export this conversation as a markdown artifact",
+                    )
+                }
+            runCurrent()
+
+            assertFalse(pending.isCompleted)
+            advanceTimeBy(10_000L)
+            advanceUntilIdle()
+            val names = catalogNames(pending.await())
+
+            assertTrue(names.contains(ToolDefinition.START_ARTIFACT.name))
+            assertFalse(names.contains(ToolDefinition.START_CODING_SESSION.name))
+            assertEquals(emptySet<String>(), monotonic.activatedNames(ChatId("chat-1")))
         }
 }

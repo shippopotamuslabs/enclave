@@ -44,6 +44,7 @@ class FirebaseEntitlementPortTest {
     private class FakeGraceStore : EntitlementGraceStore {
         val entries = mutableMapOf<String, CachedEntitlement>()
         val clearedUids = mutableListOf<String>()
+        var writeFailure: Throwable? = null
 
         override fun read(uid: String): CachedEntitlement? = entries[uid]
 
@@ -52,6 +53,7 @@ class FirebaseEntitlementPortTest {
             cachedAtMillis: Long,
             expiryTimeMillis: Long?,
         ) {
+            writeFailure?.let { throw it }
             entries[uid] = CachedEntitlement(cachedAtMillis, expiryTimeMillis)
         }
 
@@ -88,6 +90,7 @@ class FirebaseEntitlementPortTest {
         }
         graceStore.entries.clear()
         graceStore.clearedUids.clear()
+        graceStore.writeFailure = null
         clock.setTime(NOW)
         currentUid = null
         every { firebaseAuth.addAuthStateListener(capture(authListenerSlot)) } returns Unit
@@ -131,6 +134,19 @@ class FirebaseEntitlementPortTest {
             assertEquals(EntitlementState.Entitled(FUTURE_EXPIRY), port.entitlementState.value)
             assertEquals(FUTURE_EXPIRY, graceStore.entries["alice"]?.expiryTimeMillis)
             assertEquals(NOW, graceStore.entries["alice"]?.cachedAtMillis)
+        }
+
+    @Test
+    fun `grace store write failure lands on error instead of wedging in checking`() =
+        runTest {
+            val scope = TestScope(StandardTestDispatcher(testScheduler))
+            graceStore.writeFailure = IllegalStateException("store down")
+            stubCallableResult(mapOf("entitled" to true, "expiryTimeMillis" to FUTURE_EXPIRY))
+            val port = createPort(scope)
+            signIn("alice")
+            scope.runCurrent()
+
+            assertEquals(EntitlementState.Error, port.entitlementState.value)
         }
 
     @Test
