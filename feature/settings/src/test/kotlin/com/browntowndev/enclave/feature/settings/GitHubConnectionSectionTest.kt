@@ -39,12 +39,12 @@ class GitHubConnectionSectionTest {
     @Test
     fun connected_showsLoginCountAndButtons() {
         var disconnects = 0
-        var installations = 0
+        var connects = 0
         setSection(
             GitHubSectionUiState.Connected(accountLogin = "octocat", repositories = listOf("a", "b", "c")),
             GitHubSectionActions(
+                onConnect = { connects++ },
                 onDisconnect = { disconnects++ },
-                onOpenInstallations = { installations++ },
             ),
         )
         composeExtension.onNodeWithText("GitHub: connected as octocat").assertExists()
@@ -52,35 +52,37 @@ class GitHubConnectionSectionTest {
         composeExtension.onNodeWithText("No repositories available yet.").assertDoesNotExist()
         composeExtension.onNodeWithText("Reconnect").assertDoesNotExist()
         composeExtension.onNodeWithText("Disconnect").performClick()
-        composeExtension.onNodeWithText("Manage app on GitHub").performClick()
+        composeExtension.onNodeWithText("Add repositories").performClick()
         assertEquals(1, disconnects)
-        assertEquals(1, installations)
+        assertEquals(1, connects)
     }
 
     @Test
     fun connectedEmpty_showsEmptyStateCopyAndNoReconnect() {
         var disconnects = 0
-        var installations = 0
+        var connects = 0
         setSection(
             GitHubSectionUiState.Connected(accountLogin = "octocat", repositories = emptyList()),
             GitHubSectionActions(
+                onConnect = { connects++ },
                 onDisconnect = { disconnects++ },
-                onOpenInstallations = { installations++ },
             ),
         )
         composeExtension.onNodeWithText("GitHub: connected as octocat").assertExists()
         composeExtension.onNodeWithText("No repositories available yet.").assertExists()
+        // ENC-1338: the manual-install paragraph is gone; the primary
+        // action re-enters the connect flow instead.
         composeExtension
             .onNodeWithText(
                 "Install the Enclave GitHub App on at least one repository, then come back here. " +
                     "No new sign-in is needed.",
-            ).assertExists()
+            ).assertDoesNotExist()
         composeExtension.onNodeWithText("0 repositories").assertDoesNotExist()
         composeExtension.onNodeWithText("Reconnect").assertDoesNotExist()
         composeExtension.onNodeWithText("Disconnect").performClick()
-        composeExtension.onNodeWithText("Manage app on GitHub").performClick()
+        composeExtension.onNodeWithText("Add repositories").performClick()
         assertEquals(1, disconnects)
-        assertEquals(1, installations)
+        assertEquals(1, connects)
     }
 
     @Test

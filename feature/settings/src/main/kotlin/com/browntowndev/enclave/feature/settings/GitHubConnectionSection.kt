@@ -58,12 +58,6 @@ private fun GitHubConnectedContent(
     Text(text = "GitHub: connected as ${state.accountLogin}")
     if (state.repositories.isEmpty()) {
         Text(text = "No repositories available yet.")
-        Text(
-            text =
-                "Install the Enclave GitHub App on at least one repository, " +
-                    "then come back here. No new sign-in is needed.",
-            color = EnclaveThemeAccessor.colors.textMuted,
-        )
     } else {
         Text(
             text =
@@ -82,8 +76,8 @@ private fun GitHubConnectedContent(
     )
     EnclaveTextButton(text = "Disconnect", onClick = actions.onDisconnect, enabled = !state.isBusy)
     EnclavePrimaryButton(
-        text = "Manage app on GitHub",
-        onClick = actions.onOpenInstallations,
+        text = "Add repositories",
+        onClick = actions.onConnect,
         painter = painterResource(R.drawable.ic_github),
     )
 }

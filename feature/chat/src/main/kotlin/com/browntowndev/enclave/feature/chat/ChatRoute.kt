@@ -12,7 +12,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.browntowndev.enclave.core.ui.cac.GITHUB_INSTALLATIONS_URL
 import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerActions
 import com.browntowndev.enclave.core.ui.cac.openGitHubUrl
 import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackActions
@@ -302,7 +301,12 @@ private fun chatCacSessionActions(
                             .viewModel::onCacRepoBrowserOpenFailed)
                     }
                 },
-                onOpenInstallations = { openGitHubUrl(chatCacSessionActionsArgs.context, GITHUB_INSTALLATIONS_URL) },
+                onOpenInstallations = {
+                    chatCacSessionActionsArgs.viewModel.onCacRepoConnectClick { url ->
+                        openGitHubUrl(chatCacSessionActionsArgs.context, url, chatCacSessionActionsArgs
+                            .viewModel::onCacRepoBrowserOpenFailed)
+                    }
+                },
             ),
         onChooserStartClick = chatCacSessionActionsArgs.viewModel::onCacStartSessionClick,
         onChooserDismiss = chatCacSessionActionsArgs.viewModel::onCacChooserDismiss,

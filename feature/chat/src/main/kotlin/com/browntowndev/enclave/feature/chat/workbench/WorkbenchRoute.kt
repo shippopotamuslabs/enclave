@@ -24,7 +24,6 @@ import com.browntowndev.enclave.core.ui.cac.CacWorkbenchActions
 import com.browntowndev.enclave.core.ui.cac.CacWorkbenchActionsCard
 import com.browntowndev.enclave.core.ui.cac.CacWorkbenchActionsCopy
 import com.browntowndev.enclave.core.ui.cac.CacWorkbenchActionsUiState
-import com.browntowndev.enclave.core.ui.cac.GITHUB_INSTALLATIONS_URL
 import com.browntowndev.enclave.core.ui.cac.GitHubRepoPicker
 import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerActions
 import com.browntowndev.enclave.core.ui.cac.openGitHubUrl
@@ -221,7 +220,11 @@ private fun workbenchRepoPickerActions(
                 openGitHubUrl(context = context, url = url, onFail = viewModel::onBrowserOpenFailed)
             }
         },
-        onOpenInstallations = { openGitHubUrl(context, GITHUB_INSTALLATIONS_URL) },
+        onOpenInstallations = {
+            viewModel.onConnectGitHub { url ->
+                openGitHubUrl(context = context, url = url, onFail = viewModel::onBrowserOpenFailed)
+            }
+        },
     )
 
 @Composable

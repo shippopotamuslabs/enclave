@@ -90,6 +90,27 @@ class GitHubConnectionViewModelTest {
             }
         }
 
+    // ENC-1338: the Connected state's primary action fetches a fresh
+    // daemon-issued connect URL through the port and opens it, exactly
+    // like the Disconnected state's Connect.
+    @Test
+    fun connectClick_fromConnected_fetchesFreshUrlThroughPortAndOpens() =
+        runTest {
+            seedConnected()
+            port.seededConnectUrl =
+                GitHubConnectionResult.Success("https://github.com/apps/enclave-test-app/installations/new?state=x")
+            val opened = mutableListOf<String>()
+            viewModel.uiState.test {
+                assertEquals(GitHubSectionUiState.Loading, awaitItem())
+                viewModel.refresh()
+                assertEquals(connectedUi, awaitItem())
+                viewModel.onConnectClick { opened.add(it) }
+                advanceUntilIdle()
+                assertEquals(listOf("https://github.com/apps/enclave-test-app/installations/new?state=x"), opened)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
     @Test
     fun connectUrlFailureAndUntrustedHost_surfaceErrorAndDoNotOpenBrowser() =
         runTest {

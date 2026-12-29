@@ -3,13 +3,13 @@ package com.browntowndev.enclave.core.ui.cac
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.net.toUri
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionResult
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionState
 import java.net.URI
 
-const val GITHUB_INSTALLATIONS_URL = "https://github.com/settings/installations"
 const val GITHUB_CONNECT_FAILED_COPY = "Could not open GitHub sign-in. Try again."
 
 /** Accepts only https URLs on github.com; the server-supplied URL never reaches the browser unchecked. */
@@ -19,16 +19,25 @@ fun isValidGitHubConnectUrl(url: String): Boolean {
     return uri.scheme == "https" && (host == "github.com" || host.endsWith(".github.com"))
 }
 
-/** Launches [url] in the system browser, routing missing-browser failures to [onFail]. */
+/**
+ * Opens [url] in a Custom Tab (ENC-1338), falling back to the system
+ * browser when no Custom Tab handler exists; missing-browser failures
+ * route to [onFail].
+ */
 fun openGitHubUrl(
     context: Context,
     url: String,
     onFail: (Exception) -> Unit = {},
 ) {
+    val uri = url.toUri()
     try {
-        context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
-    } catch (error: ActivityNotFoundException) {
-        onFail(error)
+        CustomTabsIntent.Builder().build().launchUrl(context, uri)
+    } catch (_: ActivityNotFoundException) {
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+        } catch (error: ActivityNotFoundException) {
+            onFail(error)
+        }
     }
 }
 

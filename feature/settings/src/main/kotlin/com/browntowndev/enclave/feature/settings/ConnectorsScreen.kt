@@ -28,7 +28,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.browntowndev.enclave.core.ui.cac.GITHUB_INSTALLATIONS_URL
 import com.browntowndev.enclave.core.ui.cac.openGitHubUrl
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveBackScreenHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveNavRow
@@ -164,7 +163,6 @@ internal fun GitHubConnectorRoute(
                         },
                         onDisconnect = gitHubViewModel::onDisconnectClick,
                         onRetry = gitHubViewModel::refresh,
-                        onOpenInstallations = { openGitHubUrl(context, GITHUB_INSTALLATIONS_URL) },
                     ),
             )
         }

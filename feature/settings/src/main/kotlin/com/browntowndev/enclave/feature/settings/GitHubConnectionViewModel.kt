@@ -60,7 +60,6 @@ data class GitHubSectionActions(
     val onConnect: () -> Unit = {},
     val onDisconnect: () -> Unit = {},
     val onRetry: () -> Unit = {},
-    val onOpenInstallations: () -> Unit = {},
 )
 
 /** Signed-in gating (ENC-1017 local-only mode): the section renders only for an authenticated user. */
