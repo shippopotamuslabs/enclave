@@ -12,6 +12,11 @@ import javax.inject.Inject
  * operation; this use case only gives presentation coordinators the
  * sanctioned use-case dependency shape (no direct port injection) and
  * makes no classification or logging decision of its own.
+ *
+ * ENC-1286: `:core:application` depends on `:core:telemetry-gate`, so this use
+ * case cannot reference the unified `Telemetry` facade directly without a
+ * circular dependency; in production, `TelemetryEventPort` is bound to
+ * `TelemetryEventRepositoryImpl`, which delegates straight to `TelemetryImpl.emit`.
  */
 class EmitOperationOutcomeUseCase
     @Inject

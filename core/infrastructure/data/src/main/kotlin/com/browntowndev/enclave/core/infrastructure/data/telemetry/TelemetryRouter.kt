@@ -12,8 +12,11 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Telemetry router inbound for exceptional failures (ENC-281): the only
- * Crashlytics SDK touchpoint besides OTel bootstrap. Owns the consent
+ * Telemetry router inbound for exceptional failures (ENC-281): legacy
+ * Crashlytics SDK touchpoint retained alongside OTel bootstrap during the
+ * ENC-1286 Slice 2→Slice 4 transition. `CrashBoundaryImpl` in `:app` now
+ * supersedes it for unexpected failure recording and consent toggling; this
+ * router is scheduled for removal in ENC-1289. Owns the consent
  * gate, scrubbing, correlation custom keys and recording for the
  * exceptional class; the record itself lives in Crashlytics only (no
  * OTLP dual delivery, no bare counter — callers' operation-outcome

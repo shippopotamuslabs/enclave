@@ -144,10 +144,15 @@ class ForbiddenPortInViewModel(config: Config) : Rule(config) {
         //    AutomaticErrorTrackingGatePort is an ENC-281-family app-shell consent
         //    gate (same family as exempt ExceptionalFailurePort), consumed
         //    only here in :app.
+        //  - CrashBoundaryImpl.kt (ENC-1286): app-shell Crashlytics boundary
+        //    implementation; must live in :app so :core:infrastructure:data
+        //    never references CrashBoundary, and reads the consent gate and
+        //    correlation provider ports directly at crash-recording time.
         val ALLOWLISTED_FILE_SUFFIXES =
             listOf(
                 "/EnclaveApplication.kt",
                 "/OtelSdkInitializer.kt",
+                "/app/src/main/kotlin/com/browntowndev/enclave/app/telemetry/CrashBoundaryImpl.kt",
             )
     }
 }

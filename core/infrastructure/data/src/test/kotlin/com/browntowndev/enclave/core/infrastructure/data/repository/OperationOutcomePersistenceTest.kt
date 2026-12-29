@@ -6,6 +6,7 @@ import com.browntowndev.enclave.core.infrastructure.data.local.TelemetryEventEnt
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.TelemetryDecodeResult
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.decode
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.toEntity
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetryImpl
 import com.browntowndev.enclave.core.testing.FakeAutomaticErrorTrackingGate
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryCorrelationProvider
@@ -130,10 +131,12 @@ class OperationOutcomePersistenceTest {
             val dao = FakeTelemetryEventDao()
             val repository =
                 TelemetryEventRepositoryImpl(
-                    dao,
-                    FakeLoggingPort(),
-                    FakeAutomaticErrorTrackingGate(enabled = true),
-                    FakeTelemetryCorrelationProvider(),
+                    TelemetryImpl(
+                        dao,
+                        FakeLoggingPort(),
+                        FakeAutomaticErrorTrackingGate(enabled = true),
+                        FakeTelemetryCorrelationProvider(),
+                    ),
                 )
 
             EmitOperationOutcomeUseCase(repository)(expectedFailureOutcome())
@@ -157,10 +160,12 @@ class OperationOutcomePersistenceTest {
             val dao = FakeTelemetryEventDao()
             val repository =
                 TelemetryEventRepositoryImpl(
-                    dao,
-                    FakeLoggingPort(),
-                    FakeAutomaticErrorTrackingGate(enabled = false),
-                    FakeTelemetryCorrelationProvider(),
+                    TelemetryImpl(
+                        dao,
+                        FakeLoggingPort(),
+                        FakeAutomaticErrorTrackingGate(enabled = false),
+                        FakeTelemetryCorrelationProvider(),
+                    ),
                 )
 
             EmitOperationOutcomeUseCase(repository)(expectedFailureOutcome())
@@ -174,10 +179,12 @@ class OperationOutcomePersistenceTest {
             val dao = FakeTelemetryEventDao()
             val repository =
                 TelemetryEventRepositoryImpl(
-                    dao,
-                    FakeLoggingPort(),
-                    FakeAutomaticErrorTrackingGate(enabled = true),
-                    FakeTelemetryCorrelationProvider(),
+                    TelemetryImpl(
+                        dao,
+                        FakeLoggingPort(),
+                        FakeAutomaticErrorTrackingGate(enabled = true),
+                        FakeTelemetryCorrelationProvider(),
+                    ),
                 )
             val outcome =
                 expectedFailureOutcome().copy(
