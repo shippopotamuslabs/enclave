@@ -22,9 +22,10 @@ import org.jetbrains.kotlin.psi.KtImportDirective
  *      `Json.`-qualified / receiver forms of both) is flagged in
  *      `:core:application` main alongside encoding.
  *  (b) Unsanctioned JSON encode/decode in `:core:domain` main is flagged
- *      outside the tool-parameter allowlist ([ALLOWLISTED_DOMAIN_FILE_SUFFIXES]):
- *      the domain-held contract with `agent_core` (`ToolParameters` and
- *      related tool-definition types).
+ *      outside the sanctioned domain-exception allowlist
+ *      ([ALLOWLISTED_DOMAIN_FILE_SUFFIXES]): the domain-held contracts with
+ *      `agent_core` (tool parameters and tool-result parsers) and the
+ *      living-document schema/migration/gate policy (ENC-1096).
  *  (c) Wire JSON encode/decode in `:feature:*` main is flagged — features
  *      receive typed outcomes and must not shape or parse wire formats;
  *      wire protocols belong to their infrastructure adapters.

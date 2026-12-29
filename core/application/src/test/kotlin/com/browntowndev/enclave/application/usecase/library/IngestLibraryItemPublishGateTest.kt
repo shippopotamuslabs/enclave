@@ -27,6 +27,10 @@ class IngestLibraryItemPublishGateTest {
     private val gatePort = FakeLivingPublishGatePort()
     private val useCase = IngestLibraryItemUseCase(itemPort, TestClock(NOW), gatePort, statePort)
 
+    init {
+        itemPort.atomicStatePort = statePort
+    }
+
     @Test
     fun invokeWithOutcome_renameWithDeclaredMigrationPublishesRenamedState() =
         runTest {
@@ -85,6 +89,50 @@ class IngestLibraryItemPublishGateTest {
             val kept = (outcome as LibraryIngestOutcome.Kept).item
             assertEquals("""{"level":1,"met":false,"name":""}""", canonical(statePort.getState(kept.id)?.stateJson))
             assertEquals(2, kept.schemaVersion)
+        }
+
+    @Test
+    fun invokeWithOutcome_rejectedStateWritePublishesNothing() =
+        runTest {
+            seedV1()
+            itemPort.stateWriteRejected = true
+            val outcome =
+                useCase.invokeWithOutcome(
+                    v2Request(migrations = CacStateMigrations(renames = mapOf("discovered" to "met"))),
+                )
+
+            assertTrue(outcome is LibraryIngestOutcome.GateFailed, outcome.toString())
+            val failed = outcome as LibraryIngestOutcome.GateFailed
+            assertTrue(
+                failed.reasons.any { it.reason == PublishGateFailureReason.STATE_WRITE_REJECTED },
+                failed.toString(),
+            )
+            assertEquals(v1Item(), itemPort.getItemById(V1_ID))
+            assertEquals(V1_STATE, statePort.getState(V1_ID)?.stateJson)
+        }
+
+    @Test
+    fun invokeWithOutcome_docgenReplaceOfLivingDocWithoutHtmlFailsClosed() =
+        runTest {
+            seedV1()
+            val outcome =
+                useCase.invokeWithOutcome(
+                    LibraryIngestRequest(
+                        id = "docgen-1",
+                        replacesItemId = V1_ID,
+                        title = "Witcher Journal",
+                        mimeType = "text/html",
+                        segment = LibrarySegment.DOCUMENTS,
+                        provenance = LibraryProvenance(sourceKind = LibrarySourceKind.DOCGEN),
+                        documentJson = """{"title":"Witcher Journal"}""",
+                    ),
+                )
+
+            assertTrue(outcome is LibraryIngestOutcome.GateFailed, outcome.toString())
+            val failed = outcome as LibraryIngestOutcome.GateFailed
+            assertTrue(failed.reasons.any { it.reason == PublishGateFailureReason.SCHEMA_MISSING }, failed.toString())
+            assertEquals(v1Item(), itemPort.getItemById(V1_ID))
+            assertEquals(V1_STATE, statePort.getState(V1_ID)?.stateJson)
         }
 
     private suspend fun seedV1() {

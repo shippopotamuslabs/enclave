@@ -42,6 +42,10 @@ class IngestCacSessionArtifactsUseCaseTest {
     private val statePort = FakeLibraryItemStatePort()
     private val gatePort = FakeLivingPublishGatePort()
     private val ingest = IngestLibraryItemUseCase(itemPort, TestClock(5_000L), gatePort, statePort)
+
+    init {
+        itemPort.atomicStatePort = statePort
+    }
     private val useCase =
         IngestCacSessionArtifactsUseCase(artifactPort, ingest, fileStore, titlePort, messagePort)
 
@@ -283,7 +287,7 @@ class IngestCacSessionArtifactsUseCaseTest {
 
             val result = useCase(SESSION, CHAT)
 
-            assertEquals(listOf("art-v2"), result.gateFailedArtifactIds)
+            assertEquals(listOf("art-v2"), result.gateFailed.map { it.artifactId })
             assertTrue(result.isFullyDrained)
             assertTrue(result.ingestedItemIds.isEmpty())
             assertEquals(setOf("art-v2", "art-manifest"), artifactPort.ackedArtifactIds.toSet())
@@ -303,12 +307,61 @@ class IngestCacSessionArtifactsUseCaseTest {
             val result = useCase(SESSION, CHAT)
 
             assertTrue(result.isFullyDrained)
-            assertTrue(result.gateFailedArtifactIds.isEmpty())
+            assertTrue(result.gateFailed.isEmpty())
             val kept = itemPort.getItemById("witcher-doc")
             assertEquals(2, kept?.schemaVersion)
             val stateJson = statePort.getState("witcher-doc")?.stateJson.orEmpty()
             assertTrue(stateJson.contains("\"met\":true"), stateJson)
             assertTrue(!stateJson.contains("discovered"), stateJson)
+        }
+
+    @Test
+    fun invoke_gateRefusalPostsChatNoticeWithReasons() =
+        runTest {
+            seedOriginMessage()
+            seedLivingV1()
+            seedWitcherV2(migration = null)
+
+            useCase(SESSION, CHAT)
+
+            val notice = messagePort.messages().single { it.content.text.contains("refused a document update") }
+            assertTrue(notice.content.text.contains("UNMIGRATED_STATE_KEY"), notice.content.text)
+            assertTrue(notice.content.text.contains("journal.html"), notice.content.text)
+        }
+
+    @Test
+    fun invoke_transientLoadErrorStaysUnackedForRetryWithoutDiscardOrNotice() =
+        runTest {
+            seedOriginMessage()
+            seedLivingV1()
+            seedWitcherV2(migration = CacStateMigrations(renames = mapOf("discovered" to "met")))
+            gatePort.loadErrors = listOf("TypeError: busy")
+
+            val result = useCase(SESSION, CHAT)
+
+            assertEquals(listOf("art-v2"), result.failedArtifactIds)
+            assertTrue(!result.isFullyDrained)
+            assertEquals(listOf("LOAD_ERROR"), result.gateFailed.single().reasons.map { it.reason.name })
+            assertTrue(artifactPort.ackedArtifactIds.isEmpty())
+            assertTrue(fileStore.discardedUris.isEmpty())
+            assertTrue(messagePort.messages().none { it.content.text.contains("refused a document update") })
+            assertEquals("file:///v1.html", itemPort.getItemById("witcher-doc")?.localUri)
+            assertEquals(V1_STATE, statePort.getState("witcher-doc")?.stateJson)
+        }
+
+    @Test
+    fun invoke_gateRefusedStagedCollisionWithLiveUriIsNotDiscarded() =
+        runTest {
+            seedOriginMessage()
+            seedLivingV1()
+            seedWitcherV2(migration = null)
+            fileStore.uriOverride = "file:///v1.html"
+
+            val result = useCase(SESSION, CHAT)
+
+            assertEquals(1, result.gateFailed.size)
+            assertTrue(fileStore.discardedUris.isEmpty())
+            assertEquals(setOf("art-v2", "art-manifest"), artifactPort.ackedArtifactIds.toSet())
         }
 
     private suspend fun seedLivingV1() {

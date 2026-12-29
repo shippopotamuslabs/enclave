@@ -45,7 +45,8 @@ object CacSavedStateMigrator {
         }
         for ((key, rawDefault) in migrations.defaults) {
             if (key !in next) {
-                val parsed = runCatching { json.parseToJsonElement(rawDefault) }.getOrNull() ?: continue
+                val parsed = runCatching { json.parseToJsonElement(rawDefault) }.getOrNull()
+                    ?: return CacMigrationOutcome.Failed(CacSavedStateFailure.MALFORMED_JSON)
                 next = next + (key to parsed)
             }
         }

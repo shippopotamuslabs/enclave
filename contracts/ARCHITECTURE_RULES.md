@@ -123,10 +123,12 @@ shape is cross-checked against `CacOutboxManifestParser` by a data-layer
 test. Fifth sanctioned exception
 (rule: wire-format ownership above; scope: `CacStateSchema`,
 `CacSavedStateMigrator`, and `LivingPublishGatePolicy` in `:core:domain`
-only; reason: the declared living-document schema, saved-state migration,
-and publish-gate validation are host-owned domain policy that the
-application gate port, the CAC ingest path, and the data WebView adapter
-all consume; moving the JSON decode into infrastructure would split
+only (`LivingHtmlStaticChecks.kt` beside them holds the gate failure
+types only and makes no JSON calls); reason: the declared
+living-document schema, saved-state migration, and publish-gate
+validation are host-owned domain policy that the application gate
+port, the CAC ingest path, and the data WebView adapter all consume;
+moving the JSON decode/encode into infrastructure would split
 extraction from validation across layers; owner: Sean) — the matching
 detekt allowlist entries name this exception (ENC-1096).
 

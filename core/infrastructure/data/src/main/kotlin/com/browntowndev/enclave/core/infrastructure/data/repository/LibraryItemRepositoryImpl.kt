@@ -1,11 +1,15 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
 import com.browntowndev.enclave.application.port.repository.LibraryItemPort
+import com.browntowndev.enclave.application.port.repository.LibraryStateWriteRejectedException
+import com.browntowndev.enclave.application.port.repository.TransactionProviderPort
 import com.browntowndev.enclave.application.port.repository.LibraryItemStatePort
 import com.browntowndev.enclave.application.usecase.library.GenerateLibraryPreviewUseCase
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemDao
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemMutationDao
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemStateDao
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemStateEntity
 import com.browntowndev.enclave.core.infrastructure.data.mapper.library.toDomain
 import com.browntowndev.enclave.core.infrastructure.data.mapper.library.toEntity
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
@@ -14,6 +18,7 @@ import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveRoomR
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveRoomRepairSink
 import com.browntowndev.enclave.core.infrastructure.data.sync.CloudSyncTrigger
 import com.browntowndev.enclave.domain.model.library.LibraryItem
+import com.browntowndev.enclave.domain.model.library.LibraryItemState
 import com.browntowndev.enclave.domain.model.library.LibraryPinTarget
 import com.browntowndev.enclave.domain.model.library.LibrarySegment
 import com.browntowndev.enclave.domain.util.Clock
@@ -25,7 +30,7 @@ import javax.inject.Singleton
 
 @Singleton
 class LibraryItemRepositoryImpl
-    // ENC-943 (LongParameterList, 8 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-943 (LongParameterList, 10 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
     @Suppress("LongParameterList")
     @Inject
     constructor(
@@ -37,6 +42,8 @@ class LibraryItemRepositoryImpl
         private val clock: Clock,
         private val generateLibraryPreview: GenerateLibraryPreviewUseCase,
         private val libraryItemStatePort: LibraryItemStatePort,
+        private val libraryItemStateDao: LibraryItemStateDao,
+        private val transactionProvider: TransactionProviderPort,
     ) : LibraryItemPort {
         override fun observeItems(segment: LibrarySegment): Flow<List<LibraryItem>> =
             libraryItemDao.observeItems(segment.name).mapDecrypting(healer, readRepairSink)
@@ -62,6 +69,7 @@ class LibraryItemRepositoryImpl
         override suspend fun upsertItem(
             item: LibraryItem,
             sidecarPreviewBytes: ByteArray?,
+            state: LibraryItemState?,
         ): LibraryItem {
             val existing = libraryItemDao.getItemById(item.id)
             val now = clock.currentTimeMillis()
@@ -72,7 +80,24 @@ class LibraryItemRepositoryImpl
                     updatedAt = now,
                     deleted = false,
                 )
-            libraryItemDao.insertItem(SensitiveEntityFieldEncryptors.encrypt(entity, healer))
+            if (state != null) {
+                // Atomic publish (ENC-1096): state row first, then the item
+                // row, in one transaction; a stale state write skips the
+                // item insert and rejects after the transaction commits.
+                var rejected = false
+                transactionProvider.runInTransaction {
+                    if (writeStateRow(libraryItemStateDao, healer, state)) {
+                        libraryItemDao.insertItem(SensitiveEntityFieldEncryptors.encrypt(entity, healer))
+                    } else {
+                        rejected = true
+                    }
+                }
+                if (rejected) {
+                    throw LibraryStateWriteRejectedException("state write for ${state.itemId} lost last-write-wins")
+                }
+            } else {
+                libraryItemDao.insertItem(SensitiveEntityFieldEncryptors.encrypt(entity, healer))
+            }
             // Ingest preview (ENC-1089): produce the preview asset/excerpt once,
             // then return the reloaded row so callers see the stored preview.
             generateLibraryPreview(entity.toDomain(), sidecarPreviewBytes)
@@ -155,3 +180,21 @@ private suspend fun decryptSingleItem(
     readRepairSink.apply(repairs)
     return out
 }
+
+private suspend fun writeStateRow(
+    dao: LibraryItemStateDao,
+    healer: SensitivePersistenceSelfHealer,
+    state: LibraryItemState,
+): Boolean {
+    val entity =
+        LibraryItemStateEntity(
+            itemId = state.itemId,
+            stateJson = state.stateJson,
+            updatedAt = state.updatedAtMillis,
+            pendingSync = 1,
+            syncStatus = "LOCAL_ONLY",
+            deleted = 0,
+        )
+    return dao.upsertStateIfNewer(SensitiveEntityFieldEncryptors.encrypt(entity, healer))
+}
+

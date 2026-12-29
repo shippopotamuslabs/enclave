@@ -31,19 +31,21 @@ class LibraryFileStoreImpl
         ): String =
             withContext(Dispatchers.IO) {
                 val safeName = sanitizeFileName(fileName)
-                val file = File(context.filesDir, "cac_$safeName")
+                val file = File(context.filesDir, "$STAGED_PREFIX$safeName")
                 mediaStore.writeEncryptedOrThrow(file, bytes)
                 "file://${file.absolutePath}"
             }
 
-        override suspend fun discard(uri: String) {
+        override suspend fun discard(uri: String): Boolean =
             withContext(Dispatchers.IO) {
-                val path = uri.removePrefix("file://")
-                val file = File(path)
+                // Raw delete of ciphertext needs no vault unlock; eligibility
+                // is restricted to staged cac_ files directly under filesDir.
+                val file = File(uri.removePrefix("file://"))
                 val canonicalDir = context.filesDir.canonicalPath
-                if (file.canonicalPath.startsWith(canonicalDir) && file.exists()) file.delete()
+                val inside = file.canonicalPath.startsWith(canonicalDir + File.separator)
+                val staged = file.name.startsWith(STAGED_PREFIX)
+                if (inside && staged && file.exists()) file.delete() else false
             }
-        }
 
         private fun sanitizeFileName(fileName: String): String {
             val base = fileName.substringAfterLast('/').substringAfterLast('\\')
@@ -51,3 +53,5 @@ class LibraryFileStoreImpl
             return cleaned.ifBlank { "artifact" }
         }
     }
+
+private const val STAGED_PREFIX: String = "cac_"

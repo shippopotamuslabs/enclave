@@ -52,6 +52,8 @@ sealed interface CacStateSchemaExtraction {
     /** A schema block (or blocks) present but rejected. */
     data class Invalid(
         val reason: CacStateSchemaFailure,
+        val key: String? = null,
+        val detail: String = "",
     ) : CacStateSchemaExtraction
 }
 
@@ -99,7 +101,7 @@ object CacStateSchemaExtractor {
         }
         val keys = parseKeys(keysElement)
         return when (keys) {
-            is KeyParse.Failed -> invalid(keys.reason)
+            is KeyParse.Failed -> CacStateSchemaExtraction.Invalid(keys.reason, keys.key, keys.detail)
             is KeyParse.Parsed -> CacStateSchemaExtraction.Found(CacStateSchema(version, keys.keys), blockJson)
         }
     }
@@ -110,7 +112,7 @@ object CacStateSchemaExtractor {
             if (name.isBlank()) return KeyParse.Failed(CacStateSchemaFailure.INVALID_SHAPE)
             if (name == FORBIDDEN_KEY) return KeyParse.Failed(CacStateSchemaFailure.FORBIDDEN_KEY)
             val parsed = parseKeySpec(spec)
-            if (parsed == null) return KeyParse.Failed(failureFor(spec))
+            if (parsed == null) return failureFor(name, spec)
             out[name] = parsed
         }
         return KeyParse.Parsed(out)
@@ -127,10 +129,24 @@ object CacStateSchemaExtractor {
         return CacStateKeySchema(type = type, defaultValue = defaultValue, hasDefault = hasDefault)
     }
 
-    private fun failureFor(spec: JsonElement): CacStateSchemaFailure {
-        val typeName = ((spec as? JsonObject)?.get("type") as? JsonPrimitive)?.content
-        val known = typeName != null && keyTypeNamed(typeName) != null
-        return if (known) CacStateSchemaFailure.INVALID_SHAPE else CacStateSchemaFailure.UNKNOWN_KEY_TYPE
+    private fun failureFor(
+        keyName: String,
+        spec: JsonElement,
+    ): KeyParse.Failed {
+        val specObject = spec as? JsonObject
+        if (specObject == null || "type" !in specObject) {
+            return KeyParse.Failed(CacStateSchemaFailure.INVALID_SHAPE, keyName, "type is missing or spec is not an object")
+        }
+        val typeElement = specObject["type"]
+        val typeName = (typeElement as? JsonPrimitive)?.takeIf { it.isString }?.content
+        return when {
+            typeName == null ->
+                KeyParse.Failed(CacStateSchemaFailure.INVALID_SHAPE, keyName, "type must be a string")
+            keyTypeNamed(typeName) != null ->
+                KeyParse.Failed(CacStateSchemaFailure.INVALID_SHAPE, keyName, "spec for type=$typeName is invalid")
+            else ->
+                KeyParse.Failed(CacStateSchemaFailure.UNKNOWN_KEY_TYPE, keyName, "type=$typeName")
+        }
     }
 
     private fun keyTypeNamed(name: String): CacStateKeyType? =
@@ -153,6 +169,8 @@ object CacStateSchemaExtractor {
 
         data class Failed(
             val reason: CacStateSchemaFailure,
+            val key: String? = null,
+            val detail: String = "",
         ) : KeyParse
     }
 }

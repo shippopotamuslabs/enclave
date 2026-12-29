@@ -46,11 +46,15 @@ sealed interface LivingPublishPrecheck {
  * and declared-type validation. The WebView load test stays in the data
  * layer behind the application gate port.
  *
- * Decisions: the manifest schema hash/version win when present, otherwise
- * the version comes from the block and the hash is the SHA-256 hex digest
- * of the exact block JSON text (the publisher digest the living contract
- * names). Schema defaults fill absent keys after migration defaults. A
- * brand-new living document seeds its state from declared defaults.
+ * Decisions: manifest schema hash/version are verified against the
+ * extracted block (digest = SHA-256 hex of the exact block JSON text,
+ * the publisher digest the living contract names); a mismatch refuses
+ * as SCHEMA_INVALID. Absent manifest values fall back to the block
+ * version and computed digest. Schema defaults fill absent keys after
+ * migration defaults. A brand-new living document seeds its state
+ * from declared defaults. Living signals: a found or invalid schema
+ * block, a CACBridge reference, saved state, an existing
+ * state/schema-carrying item, or non-empty migrations.
  */
 object LivingPublishGatePolicy {
     private val json = Json { ignoreUnknownKeys = false }
@@ -70,7 +74,12 @@ object LivingPublishGatePolicy {
     private fun isLiving(
         input: LivingPublishGateInput,
         found: CacStateSchemaExtraction.Found?,
-    ): Boolean = found != null || input.existingCarriesStateOrSchema || input.migrations != null || input.savedStateJson != null
+    ): Boolean {
+        if (found != null || input.extraction is CacStateSchemaExtraction.Invalid) return true
+        if (input.existingCarriesStateOrSchema || input.savedStateJson != null) return true
+        if (input.migrations?.isEmpty() == false) return true
+        return "CACBridge" in input.htmlText
+    }
 
     private fun checkSchemaPresence(
         extraction: CacStateSchemaExtraction,
@@ -79,9 +88,42 @@ object LivingPublishGatePolicy {
         when (extraction) {
             is CacStateSchemaExtraction.Found -> Unit
             is CacStateSchemaExtraction.Absent ->
-                failures += PublishGateFailure(PublishGateFailureReason.SCHEMA_MISSING)
+                failures +=
+                    PublishGateFailure(
+                        PublishGateFailureReason.SCHEMA_MISSING,
+                        detail = "declare one data-cac-state-schema block",
+                    )
             is CacStateSchemaExtraction.Invalid ->
-                failures += PublishGateFailure(PublishGateFailureReason.SCHEMA_INVALID, detail = extraction.reason.name)
+                failures +=
+                    PublishGateFailure(
+                        PublishGateFailureReason.SCHEMA_INVALID,
+                        key = extraction.key,
+                        detail = extraction.detail.ifBlank { extraction.reason.name },
+                    )
+        }
+    }
+
+    private fun checkManifestLinkage(
+        input: LivingPublishGateInput,
+        found: CacStateSchemaExtraction.Found,
+        computedHash: String,
+        failures: MutableList<PublishGateFailure>,
+    ) {
+        val manifestHash = input.manifestSchemaHash
+        if (manifestHash != null && manifestHash != computedHash) {
+            failures +=
+                PublishGateFailure(
+                    PublishGateFailureReason.SCHEMA_INVALID,
+                    detail = "manifest schema_hash does not match block digest",
+                )
+        }
+        val manifestVersion = input.manifestSchemaVersion
+        if (manifestVersion != null && manifestVersion != found.schema.version) {
+            failures +=
+                PublishGateFailure(
+                    PublishGateFailureReason.SCHEMA_INVALID,
+                    detail = "manifest schema_version does not match block version",
+                )
         }
     }
 
@@ -89,7 +131,13 @@ object LivingPublishGatePolicy {
         html: String,
         failures: MutableList<PublishGateFailure>,
     ) {
-        if ("CACBridge" !in html) failures += PublishGateFailure(PublishGateFailureReason.BRIDGE_NOT_REFERENCED)
+        if ("CACBridge" !in html) {
+            failures +=
+                PublishGateFailure(
+                    PublishGateFailureReason.BRIDGE_NOT_REFERENCED,
+                    detail = "call window.CACBridge.getState()",
+                )
+        }
     }
 
     private fun planFor(
@@ -98,11 +146,13 @@ object LivingPublishGatePolicy {
         failures: MutableList<PublishGateFailure>,
     ): LivingPublishPlan {
         val migrated = migratedState(input, found.schema, failures)
+        val computedHash = schemaDigest(found.blockJson)
+        checkManifestLinkage(input, found, computedHash, failures)
         return LivingPublishPlan(
             migratedStateJson = migrated,
             schemaJson = found.blockJson,
             schemaVersion = input.manifestSchemaVersion ?: found.schema.version,
-            schemaHash = input.manifestSchemaHash ?: schemaDigest(found.blockJson),
+            schemaHash = input.manifestSchemaHash ?: computedHash,
             loadTestRequired = true,
         )
     }
@@ -126,7 +176,11 @@ object LivingPublishGatePolicy {
         checkKeyLoss(savedKeys, input, schema, failures)
         val migrations = input.migrations ?: CacStateMigrations()
         val applied = CacSavedStateMigrator.applyMigrations(savedJson, migrations)
-        if (applied !is CacMigrationOutcome.Applied) return null
+        if (applied !is CacMigrationOutcome.Applied) {
+            val detail = (applied as? CacMigrationOutcome.Failed)?.reason?.name.orEmpty()
+            failures += PublishGateFailure(PublishGateFailureReason.STATE_NOT_OBJECT, detail = detail)
+            return null
+        }
         val filled = CacSavedStateMigrator.fillSchemaDefaults(applied.stateJson, schema)
         validateStateText(filled, schema, failures)
         return filled
@@ -162,7 +216,12 @@ object LivingPublishGatePolicy {
             if (spec == null) {
                 failures += PublishGateFailure(PublishGateFailureReason.UNKNOWN_STATE_KEY, key = key)
             } else if (!typeMatches(spec.type, value)) {
-                failures += PublishGateFailure(PublishGateFailureReason.STATE_TYPE_MISMATCH, key = key)
+                failures +=
+                    PublishGateFailure(
+                        PublishGateFailureReason.STATE_TYPE_MISMATCH,
+                        key = key,
+                        detail = "expected ${spec.type.name.lowercase()}",
+                    )
             }
         }
     }
@@ -178,3 +237,7 @@ internal fun schemaDigest(blockJson: String): String {
     val digest = MessageDigest.getInstance("SHA-256").digest(blockJson.toByteArray(Charsets.UTF_8))
     return digest.joinToString("") { "%02x".format(it) }
 }
+
+/** True when no drops, renames, or defaults are declared. */
+fun CacStateMigrations.isEmpty(): Boolean =
+    renames.isEmpty() && drops.isEmpty() && defaults.isEmpty()

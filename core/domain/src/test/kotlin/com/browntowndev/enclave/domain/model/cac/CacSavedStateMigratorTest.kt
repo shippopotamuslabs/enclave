@@ -90,5 +90,15 @@ class CacSavedStateMigratorTest {
         assertEquals("""{"present":5,"level":1}""", parsed(filled).toString())
     }
 
+    @Test
+    fun applyMigrations_malformedDefaultFails() {
+        val outcome =
+            CacSavedStateMigrator.applyMigrations(
+                """{"a":1}""",
+                CacStateMigrations(defaults = mapOf("b" to "{oops")),
+            )
+        assertEquals(CacSavedStateFailure.MALFORMED_JSON, (outcome as CacMigrationOutcome.Failed).reason)
+    }
+
     private fun parsed(stateJson: String) = json.parseToJsonElement(stateJson).jsonObject
 }

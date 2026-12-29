@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.application.usecase.library
 
 import com.browntowndev.enclave.application.port.repository.LibraryItemPort
+import com.browntowndev.enclave.application.port.repository.LibraryStateWriteRejectedException
 import com.browntowndev.enclave.application.port.repository.LibraryItemStatePort
 import com.browntowndev.enclave.application.port.repository.LivingPublishGateOutcome
 import com.browntowndev.enclave.application.port.repository.LivingPublishGatePort
@@ -10,6 +11,7 @@ import com.browntowndev.enclave.domain.model.cac.CacStateSchemaExtraction
 import com.browntowndev.enclave.domain.model.cac.CacStateSchemaExtractor
 import com.browntowndev.enclave.domain.model.cac.LivingPublishPlan
 import com.browntowndev.enclave.domain.model.cac.PublishGateFailure
+import com.browntowndev.enclave.domain.model.cac.PublishGateFailureReason
 import com.browntowndev.enclave.domain.model.library.LibraryDocumentFormat
 import com.browntowndev.enclave.domain.model.library.LibraryMimeResolver
 import com.browntowndev.enclave.domain.model.library.LibraryItem
@@ -81,6 +83,7 @@ sealed interface LibraryIngestOutcome {
     data class GateFailed(
         val existingItemId: String?,
         val reasons: List<PublishGateFailure>,
+        val existingLocalUri: String? = null,
     ) : LibraryIngestOutcome
 
     /** Blank docgen document: nothing written; [existing] is the untouched row. */
@@ -119,12 +122,18 @@ class IngestLibraryItemUseCase
         suspend operator fun invoke(
             request: LibraryIngestRequest,
             sidecarPreviewBytes: ByteArray? = null,
-        ): LibraryItem? =
-            when (val outcome = invokeWithOutcome(request, sidecarPreviewBytes)) {
+        ): LibraryItem? {
+            // S17: staged HTML must use the outcome API; this operator maps
+            // a gate refusal to null and would lose the reasons silently.
+            require(request.htmlText == null) {
+                "Staged HTML ingest must use invokeWithOutcome so gate refusals stay typed"
+            }
+            return when (val outcome = invokeWithOutcome(request, sidecarPreviewBytes)) {
                 is LibraryIngestOutcome.Kept -> outcome.item
                 is LibraryIngestOutcome.GateFailed -> null
                 is LibraryIngestOutcome.Skipped -> outcome.existing
             }
+        }
 
         /**
          * Typed-outcome ingest (ENC-1096): a living candidate first passes
@@ -139,16 +148,39 @@ class IngestLibraryItemUseCase
         ): LibraryIngestOutcome {
             val existing = resolveExisting(request)
             if (isBlankDocgenDocument(request)) return LibraryIngestOutcome.Skipped(existing)
-            val now = clock.currentTimeMillis()
             val plan = when (val gate = gateRunner.evaluate(request, existing)) {
                 is GateDecision.NotApplicable -> null
                 is GateDecision.Passed -> gate.plan
-                is GateDecision.Failed -> return LibraryIngestOutcome.GateFailed(existing?.id, gate.reasons)
+                is GateDecision.Failed ->
+                    return LibraryIngestOutcome.GateFailed(existing?.id, gate.reasons, existing?.localUri)
             }
+            // Timestamp captured at publish time, after the gate: a user
+            // edit saved during gate evaluation must win last-write-wins.
+            val now = clock.currentTimeMillis()
+            val merged = mergedItem(request, existing, now, plan)
             // One preview pass inside the port upsert: the sidecar twin
             // (when paired) renders there and replaces any stale asset.
-            val item = libraryItemPort.upsertItem(mergedItem(request, existing, now, plan), sidecarPreviewBytes)
-            gateRunner.publishMigratedState(plan, item.id, now)
+            val migrated = plan?.migratedStateJson
+            val item =
+                try {
+                    if (migrated != null) {
+                        val state = LibraryItemState(itemId = merged.id, stateJson = migrated, updatedAtMillis = now)
+                        libraryItemPort.upsertItem(merged, sidecarPreviewBytes, state)
+                    } else {
+                        libraryItemPort.upsertItem(merged, sidecarPreviewBytes)
+                    }
+                } catch (e: LibraryStateWriteRejectedException) {
+                    return LibraryIngestOutcome.GateFailed(
+                        existing?.id,
+                        listOf(
+                            PublishGateFailure(
+                                PublishGateFailureReason.STATE_WRITE_REJECTED,
+                                detail = e.message.orEmpty(),
+                            ),
+                        ),
+                        existing?.localUri,
+                    )
+                }
             return LibraryIngestOutcome.Kept(item)
         }
 
@@ -283,36 +315,56 @@ private data class SchemaLinkage(
 /**
  * Gate evaluation and migrated-state write for [IngestLibraryItemUseCase]
  * (ENC-1096), split out to keep the use case cohesion-sized: decides
- * applicability, runs the gate port, and persists the plan's state.
+ * applicability and runs the gate port; the publish write itself
+ * is the atomic port call in the use case.
  */
 private class LivingPublishGateRunner(
     private val publishGatePort: LivingPublishGatePort,
     private val statePort: LibraryItemStatePort,
 ) {
-    suspend fun publishMigratedState(
-        plan: LivingPublishPlan?,
-        itemId: String,
-        now: Long,
-    ) {
-        val migrated = plan?.migratedStateJson ?: return
-        statePort.saveState(LibraryItemState(itemId = itemId, stateJson = migrated, updatedAtMillis = now))
-    }
-
     suspend fun evaluate(
         request: LibraryIngestRequest,
         existing: LibraryItem?,
     ): GateDecision {
-        val htmlText = request.htmlText ?: return GateDecision.NotApplicable
-        val isHtml =
-            LibraryMimeResolver.documentFormatFor(request.mimeType, existing?.isInteractiveHtml == true) ==
-                LibraryDocumentFormat.HTML
-        if (!isHtml) return GateDecision.NotApplicable
         val savedState = existing?.let { statePort.getState(it.id)?.stateJson }
-        val existingCarries = existing?.stateSchemaJson != null || savedState != null
+        // Living linkage = declared schema, or saved state on an HTML item.
+        // A stray state row on a non-HTML docgen document keeps the ENC-1093
+        // carry-over flow and does not engage the gate.
+        val existingIsHtml =
+            existing != null &&
+                LibraryMimeResolver.documentFormatFor(existing.mimeType, existing.isInteractiveHtml) ==
+                    LibraryDocumentFormat.HTML
+        val existingCarries = existing?.stateSchemaJson != null || (savedState != null && existingIsHtml)
+        val htmlText = request.htmlText
+            ?: return if (existingCarries) {
+                // S4: replacing a living document without staged HTML cannot
+                // be validated; fail closed instead of swapping ungated.
+                GateDecision.Failed(
+                    listOf(
+                        PublishGateFailure(
+                            PublishGateFailureReason.SCHEMA_MISSING,
+                            detail = "living document replaced without staged HTML for validation",
+                        ),
+                    ),
+                )
+            } else {
+                GateDecision.NotApplicable
+            }
         val extraction = CacStateSchemaExtractor.extract(htmlText)
-        val livingCandidate =
-            existingCarries || request.stateMigrations != null || extraction !is CacStateSchemaExtraction.Absent
-        if (!livingCandidate) return GateDecision.NotApplicable
+        if (!isHtmlCandidate(request, existing, htmlText, extraction)) {
+            return if (existingCarries) {
+                GateDecision.Failed(
+                    listOf(
+                        PublishGateFailure(
+                            PublishGateFailureReason.SCHEMA_MISSING,
+                            detail = "living document replaced with non-HTML content",
+                        ),
+                    ),
+                )
+            } else {
+                GateDecision.NotApplicable
+            }
+        }
         val outcome =
             publishGatePort.evaluate(
                 LivingPublishGateRequest(
@@ -328,6 +380,20 @@ private class LivingPublishGateRunner(
             is LivingPublishGateOutcome.Passed -> GateDecision.Passed(outcome.plan)
             is LivingPublishGateOutcome.Failed -> GateDecision.Failed(outcome.reasons)
         }
+    }
+
+    private fun isHtmlCandidate(
+        request: LibraryIngestRequest,
+        existing: LibraryItem?,
+        htmlText: String,
+        extraction: CacStateSchemaExtraction,
+    ): Boolean {
+        val byMime =
+            LibraryMimeResolver.documentFormatFor(request.mimeType, existing?.isInteractiveHtml == true) ==
+                LibraryDocumentFormat.HTML
+        // Sniff backstop (S8): charset-parameter or octet-stream MIME labels
+        // must not publish living HTML ungated.
+        return byMime || extraction !is CacStateSchemaExtraction.Absent || "CACBridge" in htmlText
     }
 
     fun schemaLinkage(

@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
 import android.content.Context
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -19,13 +20,16 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import com.browntowndev.enclave.core.infrastructure.data.sync.nextStablePoll
 import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
 
 private const val LOAD_TIMEOUT_MS: Long = 5_000L
 private const val JS_CALL_TIMEOUT_MS: Long = 500L
-private const val SETTLE_MS: Long = 300L
+private const val SETTLE_TIMEOUT_MS: Long = 3_000L
+private const val SETTLE_POLL_MS: Long = 250L
+private const val SETTLE_STABLE_POLLS: Int = 2
 
 /**
  * [LivingPublishGatePort] adapter (ENC-1096): pure domain checks first;
@@ -101,11 +105,43 @@ class LivingPublishGateImpl
         ): LoadOutcome {
             configure(webView)
             val finished = CompletableDeferred<Unit>()
-            webView.webViewClient = loadClient(finished)
+            val mainFrameErrors = mutableListOf<String>()
+            webView.webViewClient = loadClient(finished, mainFrameErrors)
             webView.loadDataWithBaseURL(null, withGateBridge(html, stateJson), "text/html", "UTF-8", null)
             withTimeoutOrNull(LOAD_TIMEOUT_MS) { finished.await() } ?: return LoadOutcome.TimedOut
-            delay(SETTLE_MS)
-            return LoadOutcome.Loaded(collectErrors(webView))
+            awaitPageSettled(webView)
+            return when (val collected = collectErrors(webView)) {
+                is CollectOutcome.TimedOut -> LoadOutcome.TimedOut
+                is CollectOutcome.Errors -> LoadOutcome.Loaded(mainFrameErrors + collected.errors)
+            }
+        }
+
+        /** Settle polling like the snapshot renderer: two equal signals a window apart. */
+        private suspend fun awaitPageSettled(webView: WebView) {
+            val deadline = withTimeoutOrNull(SETTLE_TIMEOUT_MS) {
+                var lastSignal: String? = null
+                var stablePolls = 0
+                while (stablePolls < SETTLE_STABLE_POLLS) {
+                    val signal = pageSettleSignal(webView) ?: break
+                    val next = nextStablePoll(lastSignal, signal, stablePolls)
+                    lastSignal = next.first
+                    stablePolls = next.second
+                    if (stablePolls < SETTLE_STABLE_POLLS) delay(SETTLE_POLL_MS)
+                }
+                Unit
+            }
+            deadline ?: Unit
+        }
+
+        private suspend fun pageSettleSignal(webView: WebView): String? {
+            val deferred = CompletableDeferred<String>()
+            webView.evaluateJavascript(
+                "(function(){var d=document.documentElement;return (d?d.scrollHeight:0)+'|'+" +
+                    "document.getElementsByTagName('*').length;})()",
+            ) { result ->
+                deferred.complete(result?.trim('"') ?: "")
+            }
+            return withTimeoutOrNull(JS_CALL_TIMEOUT_MS) { deferred.await() }
         }
 
         private fun configure(webView: WebView) {
@@ -116,13 +152,26 @@ class LivingPublishGateImpl
             webView.settings.databaseEnabled = false
         }
 
-        private fun loadClient(finished: CompletableDeferred<Unit>): WebViewClient =
+        private fun loadClient(
+            finished: CompletableDeferred<Unit>,
+            mainFrameErrors: MutableList<String>,
+        ): WebViewClient =
             object : WebViewClient() {
                 override fun onPageFinished(
                     view: WebView?,
                     url: String?,
                 ) {
                     finished.complete(Unit)
+                }
+
+                override fun onReceivedError(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                    error: WebResourceError?,
+                ) {
+                    if (request?.isForMainFrame == true) {
+                        mainFrameErrors += error?.description?.toString() ?: "main frame load error"
+                    }
                 }
 
                 override fun shouldOverrideUrlLoading(
@@ -140,15 +189,26 @@ class LivingPublishGateImpl
                 }
             }
 
-        private suspend fun collectErrors(webView: WebView): List<String> {
+        private suspend fun collectErrors(webView: WebView): CollectOutcome {
             val deferred = CompletableDeferred<String>()
             webView.evaluateJavascript("(window.__cacGateErrors||[]).join('\\n')") { result ->
                 deferred.complete(result?.trim('"') ?: "")
             }
-            val joined = withTimeoutOrNull(JS_CALL_TIMEOUT_MS) { deferred.await() } ?: return emptyList()
-            return joined.lines().filter { it.isNotBlank() }
+            // Fail closed (S9): an uncollectable page is a timeout refusal,
+            // never an empty-error pass.
+            val joined = withTimeoutOrNull(JS_CALL_TIMEOUT_MS) { deferred.await() }
+                ?: return CollectOutcome.TimedOut
+            return CollectOutcome.Errors(joined.lines().filter { it.isNotBlank() })
         }
     }
+
+private sealed interface CollectOutcome {
+    data object TimedOut : CollectOutcome
+
+    data class Errors(
+        val errors: List<String>,
+    ) : CollectOutcome
+}
 
 private sealed interface LoadOutcome {
     data object TimedOut : LoadOutcome
@@ -190,6 +250,7 @@ private fun quoteJsString(text: String): String =
                 '\n' -> append("\\n")
                 '\r' -> append("\\r")
                 '\t' -> append("\\t")
+                '<' -> append("\\u003C")
                 else -> append(ch)
             }
         }

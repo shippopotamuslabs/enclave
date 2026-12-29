@@ -21,7 +21,7 @@ object LibraryMimeResolver {
     fun mimeTypeForArtifactFormat(format: MimeType?): String = (format ?: MimeType.PDF).value
 
     fun segmentForMimeType(mimeType: String): LibrarySegment {
-        val normalized = mimeType.lowercase()
+        val normalized = mimeType.lowercase().substringBefore(';').trim()
         return when {
             normalized.startsWith("image/") ||
                 normalized.startsWith("video/") ||
@@ -40,7 +40,7 @@ object LibraryMimeResolver {
         isInteractiveHtml: Boolean,
     ): LibraryDocumentFormat {
         if (isInteractiveHtml) return LibraryDocumentFormat.HTML
-        val normalized = mimeType.lowercase(Locale.ROOT)
+        val normalized = mimeType.lowercase(Locale.ROOT).substringBefore(';').trim()
         return when {
             normalized == "text/html" || normalized == "application/xhtml+xml" -> LibraryDocumentFormat.HTML
             normalized == MimeType.PDF.value -> LibraryDocumentFormat.PDF

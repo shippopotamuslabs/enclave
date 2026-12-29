@@ -1,7 +1,9 @@
 package com.browntowndev.enclave.core.testing
 
 import com.browntowndev.enclave.application.port.repository.LibraryItemPort
+import com.browntowndev.enclave.application.port.repository.LibraryStateWriteRejectedException
 import com.browntowndev.enclave.domain.model.library.LibraryItem
+import com.browntowndev.enclave.domain.model.library.LibraryItemState
 import com.browntowndev.enclave.domain.model.library.LibraryPinTarget
 import com.browntowndev.enclave.domain.model.library.LibrarySegment
 import kotlinx.coroutines.flow.Flow
@@ -12,6 +14,12 @@ class FakeLibraryItemPort : LibraryItemPort {
     internal val itemsState = MutableStateFlow<List<LibraryItem>>(emptyList())
 
     var failure: Throwable? = null
+
+    /** When true, [upsertItemWithState] rejects the state write and stores nothing. */
+    var stateWriteRejected: Boolean = false
+
+    /** Optional state fake the atomic path writes through (test wiring). */
+    var atomicStatePort: FakeLibraryItemStatePort? = null
 
 
     override fun observeItems(segment: LibrarySegment): Flow<List<LibraryItem>> =
@@ -50,7 +58,14 @@ class FakeLibraryItemPort : LibraryItemPort {
     override suspend fun upsertItem(
         item: LibraryItem,
         sidecarPreviewBytes: ByteArray?,
+        state: LibraryItemState?,
     ): LibraryItem {
+        if (state != null) {
+            if (stateWriteRejected) throw LibraryStateWriteRejectedException("rejected by fake toggle")
+            if (atomicStatePort?.saveState(state) == false) {
+                throw LibraryStateWriteRejectedException("stale state write in fake")
+            }
+        }
         upsertSidecarBytes += sidecarPreviewBytes
         failure?.let { throw it }
         val existingIndex = itemsState.value.indexOfFirst { it.id == item.id }

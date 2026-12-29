@@ -250,6 +250,9 @@ fun EnclaveDatabase.testLibraryItemPort(
                 healer = healer,
                 syncTrigger = syncTrigger,
             ),
+        libraryItemStateDao = libraryItemStateDao(),
+        transactionProvider =
+            com.browntowndev.enclave.core.infrastructure.data.repository.RoomTransactionProvider(this),
     )
 
 /** Real ingest use case over this database's DAOs with a recording preview port. */
@@ -278,6 +281,9 @@ fun EnclaveDatabase.testIngestLibraryItemUseCase(
             generateLibraryPreview =
                 com.browntowndev.enclave.application.usecase.library.GenerateLibraryPreviewUseCase(previewPort),
             libraryItemStatePort = statePort,
+            libraryItemStateDao = libraryItemStateDao(),
+            transactionProvider =
+                com.browntowndev.enclave.core.infrastructure.data.repository.RoomTransactionProvider(this),
         )
     return com.browntowndev.enclave.application.usecase.library.IngestLibraryItemUseCase(
         port,
