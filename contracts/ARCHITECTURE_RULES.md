@@ -11,8 +11,8 @@ graph and local decisions. Telemetry also enforces `TELEMETRY_POLICY.md`.
 ## Module graph (main edges, exact; `settings.gradle.kts` + module build files are the source; test-only edges omitted)
 
 ```text
-:app                              -> core:domain, core:application, core:infrastructure:*,
-                                     core:presentation:ui, feature:*
+:app                              -> core:domain, core:application, core:crash-boundary,
+                                     core:infrastructure:*, core:presentation:ui, feature:*
 :feature:*                        -> core:domain, core:application, core:presentation:ui
                                      (+ core:infrastructure:logging and
                                      core:support:notifications where declared) — nothing else
@@ -31,7 +31,8 @@ graph and local decisions. Telemetry also enforces `TELEMETRY_POLICY.md`.
 :core:infrastructure:agent        -> core:application, core:domain, core:infrastructure:logging
 :core:infrastructure:docgen       -> core:application, core:domain
 :core:infrastructure:logging      -> (pure JVM, javax.inject only)
-:core:presentation:ui             -> core:application, core:domain, core:infrastructure:logging
+:core:presentation:ui             -> core:application, core:domain, core:infrastructure:logging,
+                                     core:crash-boundary
 :core:support:testing             -> core:domain, core:application, core:presentation:ui,
                                      core:infrastructure:logging, core:infrastructure:toolsearch,
                                      core:crash-boundary
@@ -90,7 +91,11 @@ Root `./gradlew verifyModuleGraph` (run in CI's detekt job) fails on legacy
   No Compose UI (`logging` is cross-cutting infrastructure, not a layer).
 - `:core:presentation:ui`, `:feature:*` — Compose + presentation logic;
   ViewModels map domain → presentation models.
-- `:app` — shell, DI composition, navigation wiring, entrypoints.
+- `:app` — shell, DI composition, navigation wiring, entrypoints. During the
+  ENC-1286 Slice 2–4 transition, `CrashBoundaryImpl` lives here as the
+  app-shell Crashlytics boundary mechanism (replacing `TelemetryRouter`,
+  scheduled for removal in ENC-1289) so `:core:infrastructure:data` never
+  references `CrashBoundary`.
 
 Wire formats are owned by adapters: `:core:domain` and `:core:application`
 return plain typed values (sealed outcomes, models); JSON/DTO encoding

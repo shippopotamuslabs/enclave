@@ -18,6 +18,7 @@ import com.browntowndev.enclave.application.port.repository.ActiveModelProviderP
 import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentPort
 import com.browntowndev.enclave.application.port.repository.EntitlementPort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
+import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
 import com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator
 import com.browntowndev.enclave.application.usecase.chat.TurnSessionRegistry
@@ -63,6 +64,7 @@ internal data class RustLoopWiring(
 internal class RustLoopWrapperFactory(
     private val loggingPort: LoggingPort,
     private val telemetryEventPort: TelemetryEventPort,
+    private val telemetry: Telemetry,
     private val wiring: RustLoopWiring,
 ) {
     fun wrapWithRustLoop(
@@ -101,6 +103,7 @@ internal class RustLoopWrapperFactory(
                         lifecycle = wiring.cacSessionLifecyclePort,
                         entitlementPort = wiring.entitlementPort,
                     ),
+                telemetry = telemetry,
                 turnSessionRegistry =
                     if (service is ProvidedProxyInferenceServiceBase) {
                         wiring.turnSessionRegistry

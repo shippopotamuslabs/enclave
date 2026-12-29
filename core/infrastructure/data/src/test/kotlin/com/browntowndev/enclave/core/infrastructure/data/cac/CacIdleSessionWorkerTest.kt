@@ -105,7 +105,6 @@ class CacIdleSessionWorkerTest {
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
             assertEquals("cac.session.idle.check", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
-            assertTrue(loggingPort.exceptionalCalls.isEmpty())
             assertTrue(lifecyclePort.calls.contains("stop:chat-1"))
         }
 
@@ -123,7 +122,6 @@ class CacIdleSessionWorkerTest {
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
             assertEquals("cac.session.idle.check", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
-            assertTrue(loggingPort.exceptionalCalls.isEmpty())
             assertTrue(lifecyclePort.calls.none { it.startsWith("stop:") })
         }
 
@@ -140,7 +138,6 @@ class CacIdleSessionWorkerTest {
             assertEquals("cac.session.idle.check", outcome.operationName.value)
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(false, outcome.isTerminal)
-            assertTrue(loggingPort.exceptionalCalls.isEmpty())
         }
 
     @Test
@@ -158,6 +155,5 @@ class CacIdleSessionWorkerTest {
 
             assertTrue(thrown != null)
             assertTrue(telemetryEventPort.emittedOperationOutcomes.isEmpty())
-            assertTrue(loggingPort.exceptionalCalls.isEmpty())
         }
 }

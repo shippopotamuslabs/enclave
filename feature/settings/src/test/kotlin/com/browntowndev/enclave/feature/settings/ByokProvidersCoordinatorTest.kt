@@ -21,6 +21,7 @@ import com.browntowndev.enclave.domain.model.config.ApiModelAsset
 import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
+import com.browntowndev.enclave.core.testing.FakeCrashBoundary
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandlerImpl
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
@@ -533,10 +534,11 @@ class ByokProvidersCoordinatorTest {
                     apiModelAssetUiMapper = ApiModelAssetUiMapper(),
                     errorHandler =
                         ViewModelErrorHandlerImpl(
-                            FakeLoggingPort(),
-                            SystemClock(),
-                            fakeOperationOutcomeEmitter(telemetryPort = telemetryEventPort, clock = SystemClock()),
-                            appScope,
+                            loggingPort = FakeLoggingPort(),
+                            crashBoundary = FakeCrashBoundary(),
+                            clock = SystemClock(),
+                            operationOutcomeEmitter = fakeOperationOutcomeEmitter(telemetryPort = telemetryEventPort, clock = SystemClock()),
+                            applicationScope = appScope,
                         ),
                     loggingPort = loggingPort,
                     operationOutcomeEmitter =
@@ -577,10 +579,11 @@ class ByokProvidersCoordinatorTest {
                     apiModelAssetUiMapper = ApiModelAssetUiMapper(),
                     errorHandler =
                         ViewModelErrorHandlerImpl(
-                            FakeLoggingPort(),
-                            SystemClock(),
-                            fakeOperationOutcomeEmitter(telemetryPort = telemetryEventPort, clock = SystemClock()),
-                            appScope,
+                            loggingPort = FakeLoggingPort(),
+                            crashBoundary = FakeCrashBoundary(),
+                            clock = SystemClock(),
+                            operationOutcomeEmitter = fakeOperationOutcomeEmitter(telemetryPort = telemetryEventPort, clock = SystemClock()),
+                            applicationScope = appScope,
                         ),
                     loggingPort = loggingPort,
                     operationOutcomeEmitter =
@@ -620,10 +623,11 @@ class ByokProvidersCoordinatorTest {
                 apiModelAssetUiMapper = ApiModelAssetUiMapper(),
                 errorHandler =
                     ViewModelErrorHandlerImpl(
-                        FakeLoggingPort(),
-                        SystemClock(),
-                        fakeOperationOutcomeEmitter(telemetryPort = telemetryEventPort, clock = SystemClock()),
-                        appScope,
+                        loggingPort = FakeLoggingPort(),
+                        crashBoundary = FakeCrashBoundary(),
+                        clock = SystemClock(),
+                        operationOutcomeEmitter = fakeOperationOutcomeEmitter(telemetryPort = telemetryEventPort, clock = SystemClock()),
+                        applicationScope = appScope,
                     ),
                 loggingPort = loggingPort,
                 operationOutcomeEmitter =

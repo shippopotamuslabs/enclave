@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.telemetry
 
 import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGatePort
-import com.browntowndev.enclave.application.port.telemetry.ExceptionalFailurePort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationAttributes
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProviderPort
 import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
@@ -12,13 +11,16 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Telemetry router inbound for exceptional failures (ENC-281): the only
- * Crashlytics SDK touchpoint besides OTel bootstrap. Owns the consent
+ * Telemetry router inbound for exceptional failures (ENC-281): legacy
+ * Crashlytics SDK touchpoint retained alongside OTel bootstrap during the
+ * ENC-1286 Slice 2→Slice 4 transition. `CrashBoundaryImpl` in `:app` now
+ * supersedes it for unexpected failure recording and consent toggling; this
+ * router is scheduled for removal in ENC-1289. Owns the consent
  * gate, scrubbing, correlation custom keys and recording for the
  * exceptional class; the record itself lives in Crashlytics only (no
  * OTLP dual delivery, no bare counter — callers' operation-outcome
  * emission owns `enclave.operation.outcomes{enclave.failure.class=...}`).
- * Calling [setExceptionalTrackingEnabled] with `false` disables Crashlytics
+ * Calling [setLegacyTrackingEnabled] with `false` disables Crashlytics
  * collection and deletes unsent Crashlytics reports (ENC-1292).
  *
  * Behavior moved unchanged from the former `AndroidLoggingAdapter`
@@ -37,12 +39,12 @@ class TelemetryRouter
         private val errorTrackingGate: AutomaticErrorTrackingGatePort,
         private val correlationProvider: TelemetryCorrelationProviderPort,
         @InternalTelemetryLogging private val localLoggingPort: LocalLoggingPort,
-    ) : ExceptionalFailurePort {
-        override fun recordExceptionalFailure(
+    ) {
+        fun recordLegacyFailure(
             tag: String,
             message: String,
             throwable: Throwable,
-            correlationId: String?,
+            correlationId: String? = null,
         ) {
             if (!errorTrackingGate.isAutomaticErrorTrackingEnabled()) {
                 return
@@ -79,7 +81,7 @@ class TelemetryRouter
             }
         }
 
-        override fun setExceptionalTrackingEnabled(enabled: Boolean) {
+        fun setLegacyTrackingEnabled(enabled: Boolean) {
             val crashlytics =
                 runCatching { FirebaseCrashlytics.getInstance() }.getOrElse { error ->
                     localLoggingPort.warning(

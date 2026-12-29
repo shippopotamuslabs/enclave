@@ -510,7 +510,7 @@ class EnclaveRulesTest {
     }
 
     @Test
-    fun portInViewModel_allowsExemptExceptionalFailurePort() {
+    fun portInViewModel_rejectsRemovedExceptionalFailurePort() {
         val ktFile =
             compileSnippet(
                 "app/src/main/kotlin/AutomaticErrorTrackingGateImpl.kt",
@@ -520,7 +520,7 @@ class EnclaveRulesTest {
             )
         val rule = ForbiddenPortInViewModel(Config.empty)
         rule.visitFile(ktFile)
-        assertTrue(rule.findings.isEmpty())
+        assertEquals(1, rule.findings.size)
     }
 
     @Test
@@ -1240,6 +1240,13 @@ class EnclaveRulesTest {
     }
 
     @Test
+    fun crashBoundaryImpl_isAllowlistedForCrashlyticsAndAppShellPorts() {
+        val suffix = "/app/src/main/kotlin/com/browntowndev/enclave/app/telemetry/CrashBoundaryImpl.kt"
+        assertTrue(suffix in TelemetryPolicyAllowlists.CRASHLYTICS_ALLOWED_SUFFIXES)
+        assertTrue(suffix in ForbiddenPortInViewModel.ALLOWLISTED_FILE_SUFFIXES)
+    }
+
+    @Test
     fun telemetrySdk_allowsOtelImportInDataRemoteTelemetryEmitter() {
         val findings =
             telemetrySdkFindings(
@@ -1453,7 +1460,7 @@ class EnclaveRulesTest {
                 import javax.inject.Inject
                 class ChatViewModel {
                     @Inject lateinit var loggingPort: LoggingPort
-                    @Inject lateinit var failurePort: ExceptionalFailurePort
+                    @Inject lateinit var localLoggingPort: LocalLoggingPort
                 }
                 """.trimIndent(),
             )
@@ -1738,5 +1745,80 @@ class EnclaveRulesTest {
                 """.trimIndent(),
             )
         assertEquals(0, findings)
+    }
+
+    @Test
+    fun directAndroidLog_flagsTypealiasAndAllowsDebugLog() {
+        val aliasFindings =
+            directAndroidLogFindings(
+                "feature/chat/src/main/kotlin/Probe.kt",
+                """
+                typealias ALog = android.util.Log
+                """.trimIndent(),
+            )
+        assertEquals(1, aliasFindings)
+
+        val debugLogFindings =
+            directAndroidLogFindings(
+                "core/support/debuglog/src/main/kotlin/com/browntowndev/enclave/core/support/debuglog/DebugLog.kt",
+                """
+                import android.util.Log
+                fun f() { Log.d("Tag", "ok") }
+                """.trimIndent(),
+            )
+        assertEquals(0, debugLogFindings)
+
+        val wildcardFindings =
+            directAndroidLogFindings(
+                "feature/chat/src/main/kotlin/Probe.kt",
+                """
+                import android.util.*
+                """.trimIndent(),
+            )
+        assertEquals(1, wildcardFindings)
+
+        val androidPrintPkgFindings =
+            directAndroidLogFindings(
+                "feature/chat/src/main/kotlin/Probe.kt",
+                """
+                package android.print
+                class Doc
+                """.trimIndent(),
+            )
+        assertEquals(0, androidPrintPkgFindings)
+    }
+
+    @Test
+    fun domainLogging_flagsDebugLogAndTelemetryInDomainAndDebugLogInApplication() {
+        val domainFile =
+            compileSnippet(
+                "core/domain/src/main/kotlin/Probe.kt",
+                """
+                import com.browntowndev.enclave.core.support.debuglog.DebugLog
+                import com.browntowndev.enclave.core.support.debuglog.DebugLog.d
+                import com.browntowndev.enclave.application.telemetry.*
+                import com.browntowndev.enclave.application.telemetry.Telemetry
+                class Probe(val telemetry: Telemetry) {
+                    fun run() { DebugLog.d("t", "m") }
+                }
+                """.trimIndent(),
+            )
+        val domainRule = ForbiddenDomainLogging(Config.empty)
+        domainRule.visitFile(domainFile)
+        assertEquals(6, domainRule.findings.size)
+
+        val appFile =
+            compileSnippet(
+                "core/application/src/main/kotlin/Probe.kt",
+                """
+                import com.browntowndev.enclave.core.support.debuglog.*
+                import com.browntowndev.enclave.core.support.debuglog.DebugLog
+                import com.browntowndev.enclave.application.telemetry.Telemetry
+                class Probe(val telemetry: Telemetry)
+                """.trimIndent(),
+            )
+        val appRule = ForbiddenDomainLogging(Config.empty)
+        appRule.visitFile(appFile)
+        assertEquals(2, appRule.findings.size)
     }
 }

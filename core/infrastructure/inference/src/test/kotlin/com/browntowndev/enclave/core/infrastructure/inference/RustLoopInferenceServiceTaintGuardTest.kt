@@ -207,6 +207,7 @@ class RustLoopInferenceServiceTaintGuardTest {
             telemetryEventPort = null,
             monotonicToolActivation = NoopMonotonicToolActivationPort,
             cacCodingGateWiring = CacCodingGateWiring(),
+            telemetry = com.browntowndev.enclave.core.testing.FakeTelemetry(),
         )
 
     private class ScriptedConfirmationPort(

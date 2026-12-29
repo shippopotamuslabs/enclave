@@ -2417,7 +2417,6 @@ class RustLoopInferenceServiceTest {
 
             val outcome = telemetryPort.emittedInferenceOutcomes.single()
             assertFalse(outcome.success)
-            assertEquals("raw provider boom", outcome.errorMessage)
             assertEquals(OperationErrorType.RATE_LIMITED, outcome.errorType)
         }
 
@@ -2433,7 +2432,6 @@ class RustLoopInferenceServiceTest {
 
             val outcome = telemetryPort.emittedInferenceOutcomes.single()
             assertTrue(outcome.success)
-            assertNull(outcome.errorMessage)
             assertNull(outcome.errorType)
         }
 
@@ -2485,6 +2483,7 @@ class RustLoopInferenceServiceTest {
             compactionSummarizer = compactionSummarizer,
             deviceMemoryProbe = deviceMemoryProbe,
             cacCodingGateWiring = cacCodingGateWiring,
+            telemetry = com.browntowndev.enclave.core.testing.FakeTelemetry(),
         )
 
     private fun resolveCompactionSummaryModel(fastConfig: ActiveModelConfiguration?): ResolveCompactionSummaryModelUseCase {
@@ -2727,14 +2726,5 @@ class RustLoopInferenceServiceTest {
             message: String,
             throwable: Throwable?,
         ) {}
-
-        override fun recordExceptionalFailure(
-            tag: String,
-            message: String,
-            throwable: Throwable,
-            correlationId: String?,
-        ) {
-            error(tag, message, throwable)
-        }
     }
 }

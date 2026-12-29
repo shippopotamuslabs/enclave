@@ -1,9 +1,14 @@
 package com.browntowndev.enclave.core.ui.error
 
 import com.browntowndev.enclave.application.qualifier.ApplicationScope
+import com.browntowndev.enclave.core.crashboundary.BoundarySite
+import com.browntowndev.enclave.core.crashboundary.CrashBoundary
+import com.browntowndev.enclave.core.crashboundary.UnexpectedFailure
 import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.domain.model.telemetry.CorrelationId
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationName
 import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.telemetry.CorrelationIdGenerator
 import kotlinx.coroutines.CancellationException
@@ -23,6 +28,7 @@ class ViewModelErrorHandlerImpl
     @Inject
     constructor(
         private val loggingPort: LoggingPort,
+        private val crashBoundary: CrashBoundary,
         private val clock: Clock,
         private val operationOutcomeEmitter: OperationOutcomeEmitter,
         @param:ApplicationScope private val applicationScope: CoroutineScope,
@@ -49,11 +55,16 @@ class ViewModelErrorHandlerImpl
             when (request.classification) {
                 FailureClassification.EXCEPTIONAL -> {
                     val recorded = cause ?: missingCauseMarker(request, devMessage)
-                    loggingPort.recordExceptionalFailure(
-                        request.operationName,
-                        devMessage ?: recorded.message ?: request.operationName,
-                        recorded,
-                        correlationId = correlationId,
+                    val message = devMessage ?: recorded.message ?: request.operationName
+                    loggingPort.error(request.operationName, message, recorded)
+                    crashBoundary.recordUnexpected(
+                        UnexpectedFailure(
+                            site = BoundarySite.VIEW_MODEL,
+                            operation = OperationName(request.operationName),
+                            reason = resolveExceptionalErrorType(request.errorType),
+                            throwable = recorded,
+                            correlationId = CorrelationId(correlationId),
+                        ),
                     )
                 }
                 FailureClassification.EXPECTED -> {
@@ -93,6 +104,13 @@ class ViewModelErrorHandlerImpl
             devMessage: String?,
         ): Throwable = IllegalStateException("Missing cause for exceptional failure: ${devMessage ?: request.operationName}")
 
+        private fun resolveExceptionalErrorType(errorType: OperationErrorType?): OperationErrorType =
+            if (errorType?.failureClass == FailureClassification.EXCEPTIONAL) {
+                errorType
+            } else {
+                OperationErrorType.UNEXPECTED_FAILURE
+            }
+
         private fun emitOutcome(
             request: ViewModelErrorRequest,
             correlationId: String,
@@ -100,12 +118,7 @@ class ViewModelErrorHandlerImpl
             val handledAtMs = clock.currentTimeMillis()
             val resolvedErrorType =
                 when (request.classification) {
-                    FailureClassification.EXCEPTIONAL ->
-                        if (request.errorType?.failureClass == FailureClassification.EXCEPTIONAL) {
-                            request.errorType
-                        } else {
-                            OperationErrorType.UNEXPECTED_FAILURE
-                        }
+                    FailureClassification.EXCEPTIONAL -> resolveExceptionalErrorType(request.errorType)
                     FailureClassification.EXPECTED ->
                         if (request.errorType?.failureClass == FailureClassification.EXPECTED) {
                             request.errorType

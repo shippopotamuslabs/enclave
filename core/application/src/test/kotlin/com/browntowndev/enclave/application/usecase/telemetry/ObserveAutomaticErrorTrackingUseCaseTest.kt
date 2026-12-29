@@ -2,7 +2,7 @@ package com.browntowndev.enclave.application.usecase.telemetry
 
 import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGatePort
 import com.browntowndev.enclave.core.testing.FakeAutomaticErrorTrackingGate
-import com.browntowndev.enclave.core.testing.FakeExceptionalFailurePort
+import com.browntowndev.enclave.core.testing.FakeCrashCollectionConsentPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryUploadSchedulerPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,16 +17,16 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
 /**
- * ENC-786 / ENC-1292: [ObserveAutomaticErrorTrackingUseCase] keeps exceptional-failure
- * tracking and the upload schedule in step with the resolved consent gate without
- * acting on a pre-load default placeholder.
+ * ENC-786 / ENC-1288 / ENC-1292: [ObserveAutomaticErrorTrackingUseCase] keeps
+ * crash collection consent and the upload schedule in step with the resolved
+ * consent gate without acting on a pre-load default placeholder.
  */
 class ObserveAutomaticErrorTrackingUseCaseTest {
     private val gate = FakeAutomaticErrorTrackingGate(enabled = true)
-    private val exceptionalFailurePort = FakeExceptionalFailurePort()
+    private val crashCollectionConsentPort = FakeCrashCollectionConsentPort()
     private val telemetryUploadScheduler = FakeTelemetryUploadSchedulerPort()
     private val useCase =
-        ObserveAutomaticErrorTrackingUseCase(gate, exceptionalFailurePort, telemetryUploadScheduler)
+        ObserveAutomaticErrorTrackingUseCase(gate, crashCollectionConsentPort, telemetryUploadScheduler)
 
     @Test
     fun `start applies the current gate state`() =
@@ -38,7 +38,7 @@ class ObserveAutomaticErrorTrackingUseCaseTest {
             useCase.start(collectionScope)
             collectionScope.advanceUntilIdle()
 
-            assertEquals(listOf(true), exceptionalFailurePort.trackingEnabledCalls)
+            assertEquals(listOf(true), crashCollectionConsentPort.enabledCalls)
             assertEquals(1, telemetryUploadScheduler.scheduleCallCount)
             assertEquals(0, telemetryUploadScheduler.cancelCallCount)
         }
@@ -53,7 +53,7 @@ class ObserveAutomaticErrorTrackingUseCaseTest {
             gate.enabled = false
             collectionScope.advanceUntilIdle()
 
-            assertEquals(listOf(true, false), exceptionalFailurePort.trackingEnabledCalls)
+            assertEquals(listOf(true, false), crashCollectionConsentPort.enabledCalls)
             assertEquals(1, telemetryUploadScheduler.scheduleCallCount)
             assertEquals(1, telemetryUploadScheduler.cancelCallCount)
         }
@@ -65,7 +65,7 @@ class ObserveAutomaticErrorTrackingUseCaseTest {
             val offUseCase =
                 ObserveAutomaticErrorTrackingUseCase(
                     offGate,
-                    exceptionalFailurePort,
+                    crashCollectionConsentPort,
                     telemetryUploadScheduler,
                 )
 
@@ -73,7 +73,7 @@ class ObserveAutomaticErrorTrackingUseCaseTest {
             offUseCase.start(collectionScope)
             collectionScope.advanceUntilIdle()
 
-            assertEquals(listOf(false), exceptionalFailurePort.trackingEnabledCalls)
+            assertEquals(listOf(false), crashCollectionConsentPort.enabledCalls)
             assertEquals(0, telemetryUploadScheduler.scheduleCallCount)
             assertEquals(1, telemetryUploadScheduler.cancelCallCount)
         }
@@ -85,7 +85,7 @@ class ObserveAutomaticErrorTrackingUseCaseTest {
             val delayedUseCase =
                 ObserveAutomaticErrorTrackingUseCase(
                     delayedGate,
-                    exceptionalFailurePort,
+                    crashCollectionConsentPort,
                     telemetryUploadScheduler,
                 )
 
@@ -93,14 +93,14 @@ class ObserveAutomaticErrorTrackingUseCaseTest {
             delayedUseCase.start(collectionScope)
             collectionScope.advanceUntilIdle()
 
-            assertEquals(emptyList<Boolean>(), exceptionalFailurePort.trackingEnabledCalls)
+            assertEquals(emptyList<Boolean>(), crashCollectionConsentPort.enabledCalls)
             assertEquals(0, telemetryUploadScheduler.scheduleCallCount)
             assertEquals(0, telemetryUploadScheduler.cancelCallCount)
 
             delayedGate.resolve(true)
             collectionScope.advanceUntilIdle()
 
-            assertEquals(listOf(true), exceptionalFailurePort.trackingEnabledCalls)
+            assertEquals(listOf(true), crashCollectionConsentPort.enabledCalls)
             assertEquals(1, telemetryUploadScheduler.scheduleCallCount)
             assertEquals(0, telemetryUploadScheduler.cancelCallCount)
         }
@@ -112,7 +112,7 @@ class ObserveAutomaticErrorTrackingUseCaseTest {
             val delayedUseCase =
                 ObserveAutomaticErrorTrackingUseCase(
                     delayedGate,
-                    exceptionalFailurePort,
+                    crashCollectionConsentPort,
                     telemetryUploadScheduler,
                 )
 
@@ -120,12 +120,12 @@ class ObserveAutomaticErrorTrackingUseCaseTest {
             delayedUseCase.start(collectionScope)
             collectionScope.advanceUntilIdle()
 
-            assertEquals(emptyList<Boolean>(), exceptionalFailurePort.trackingEnabledCalls)
+            assertEquals(emptyList<Boolean>(), crashCollectionConsentPort.enabledCalls)
 
             delayedGate.resolve(false)
             collectionScope.advanceUntilIdle()
 
-            assertEquals(listOf(false), exceptionalFailurePort.trackingEnabledCalls)
+            assertEquals(listOf(false), crashCollectionConsentPort.enabledCalls)
             assertEquals(0, telemetryUploadScheduler.scheduleCallCount)
             assertEquals(1, telemetryUploadScheduler.cancelCallCount)
         }
@@ -137,7 +137,7 @@ class ObserveAutomaticErrorTrackingUseCaseTest {
             val delayedUseCase =
                 ObserveAutomaticErrorTrackingUseCase(
                     delayedGate,
-                    exceptionalFailurePort,
+                    crashCollectionConsentPort,
                     telemetryUploadScheduler,
                 )
 
@@ -150,7 +150,7 @@ class ObserveAutomaticErrorTrackingUseCaseTest {
             delayedGate.resolve(false)
             collectionScope.advanceUntilIdle()
 
-            assertEquals(listOf(true, false), exceptionalFailurePort.trackingEnabledCalls)
+            assertEquals(listOf(true, false), crashCollectionConsentPort.enabledCalls)
             assertEquals(1, telemetryUploadScheduler.scheduleCallCount)
             assertEquals(1, telemetryUploadScheduler.cancelCallCount)
         }

@@ -5,7 +5,7 @@ import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
 import com.browntowndev.enclave.domain.model.telemetry.ToolOutcome
 import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGatePort
-import com.browntowndev.enclave.application.port.telemetry.ExceptionalFailurePort
+import com.browntowndev.enclave.application.port.telemetry.CrashCollectionConsentPort
 import com.browntowndev.enclave.application.port.telemetry.OperationOutcomePass
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationContext
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProviderPort
@@ -95,32 +95,6 @@ class FakeTelemetryCorrelationProvider(
     override fun correlationContext(): TelemetryCorrelationContext = context
 }
 
-/** Recording [ExceptionalFailurePort] fake (ENC-281). */
-class FakeExceptionalFailurePort : ExceptionalFailurePort {
-    data class RecordedFailure(
-        val tag: String,
-        val message: String,
-        val throwable: Throwable,
-        val correlationId: String? = null,
-    )
-
-    val recordedFailures = mutableListOf<RecordedFailure>()
-    val trackingEnabledCalls = mutableListOf<Boolean>()
-
-    override fun recordExceptionalFailure(
-        tag: String,
-        message: String,
-        throwable: Throwable,
-        correlationId: String?,
-    ) {
-        recordedFailures += RecordedFailure(tag, message, throwable, correlationId)
-    }
-
-    override fun setExceptionalTrackingEnabled(enabled: Boolean) {
-        trackingEnabledCalls += enabled
-    }
-}
-
 /** Toggleable [AutomaticErrorTrackingGatePort] fake (ENC-28). */
 class FakeAutomaticErrorTrackingGate(
     enabled: Boolean = true,
@@ -186,5 +160,21 @@ class FakeCrashBoundary : CrashBoundary {
 
     override fun recordUnexpected(failure: UnexpectedFailure) {
         recordedFailures += failure
+    }
+}
+
+/** Recording [CrashCollectionConsentPort] fake (ENC-1286). */
+class FakeCrashCollectionConsentPort : CrashCollectionConsentPort {
+    val enabledCalls = mutableListOf<Boolean>()
+    var failureToThrow: Throwable? = null
+
+    override fun setCrashCollectionEnabled(enabled: Boolean) {
+        failureToThrow?.let { throw it }
+        enabledCalls += enabled
+    }
+
+    fun clear() {
+        enabledCalls.clear()
+        failureToThrow = null
     }
 }

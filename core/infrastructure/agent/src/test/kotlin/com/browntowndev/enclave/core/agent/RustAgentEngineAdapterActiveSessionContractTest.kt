@@ -16,6 +16,7 @@ import com.browntowndev.enclave.domain.model.inference.AgentToolResult
 import com.browntowndev.enclave.application.port.inference.AgentLoopEvent
 import com.browntowndev.enclave.application.port.inference.AgentManualCompactRequest
 import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.application.util.FakeToolStreamGatePort
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.launchIn
@@ -39,7 +40,12 @@ class RustAgentEngineAdapterActiveSessionContractTest {
         }
     }
 
-    private val adapter = RustAgentEngineAdapter(NoOpLogger, FakeToolStreamGatePort())
+    private val adapter =
+        RustAgentEngineAdapter(
+            loggingPort = NoOpLogger,
+            toolStreamGatePort = FakeToolStreamGatePort(),
+            telemetry = FakeTelemetry(),
+        )
 
     @Test
     fun finishedBackgroundSessionDoesNotClearNewerActiveSession() =
@@ -204,13 +210,5 @@ class RustAgentEngineAdapterActiveSessionContractTest {
             message: String,
             throwable: Throwable?,
         ) {}
-        override fun recordExceptionalFailure(
-            tag: String,
-            message: String,
-            throwable: Throwable,
-            correlationId: String?,
-        ) {
-            error(tag, message, throwable)
-        }
     }
 }

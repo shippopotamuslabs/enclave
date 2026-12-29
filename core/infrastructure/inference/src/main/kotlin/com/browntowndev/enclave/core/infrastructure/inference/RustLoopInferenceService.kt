@@ -13,6 +13,7 @@ import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmat
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentPort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
+import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
 import com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator
 import com.browntowndev.enclave.application.usecase.chat.ToolSessionActivationRegistry
@@ -97,6 +98,7 @@ class RustLoopInferenceService(
     private val monotonicToolActivation: MonotonicToolActivationPort,
     private val outboundToolConfirmationPort: OutboundToolConfirmationPort,
     private val cacCodingGateWiring: CacCodingGateWiring,
+    private val telemetry: Telemetry,
     private val turnSessionRegistry: TurnSessionRegistry? = null,
 ) : RustCompatibleInferenceService {
     override val baseUrl: String?
@@ -263,6 +265,7 @@ class RustLoopInferenceService(
             buildContextSidecars = { ids -> buildContextSidecars(ids) },
             onProviderTranscript = { latestProviderTranscript = it },
             sendEvent = { event -> scope.send(event) },
+            telemetry = telemetry,
             cloudTurnSteerFeed = turnSessionRegistry?.let(::CloudTurnSteerFeed),
         )
 
@@ -394,8 +397,6 @@ class RustLoopInferenceService(
                     provider = provider,
                     modelId = modelType.name,
                     success = false,
-                    severity = TelemetrySeverity.WARNING,
-                    errorMessage = event.message,
                     errorType = inferenceFailureErrorType(failureKind = event.failureKind, cause = event.cause),
                     baseUrl = baseUrl,
                     loggingPort = loggingPort,

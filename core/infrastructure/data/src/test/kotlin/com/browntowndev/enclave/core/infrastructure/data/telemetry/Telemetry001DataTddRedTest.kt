@@ -13,6 +13,7 @@ import androidx.work.WorkManager
 import androidx.work.impl.utils.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
+import com.browntowndev.enclave.application.port.telemetry.TelemetryUploadSchedulerPort
 import com.browntowndev.enclave.application.usecase.cac.CacCodingToolExecutor
 import com.browntowndev.enclave.application.usecase.chat.AnalyzeImageUseCase
 import com.browntowndev.enclave.application.usecase.inference.BuildXQueryUseCase
@@ -103,7 +104,13 @@ import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.settings.SearchProvider
 import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryBaseUrl
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryEventId
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryMetricName
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryModelId
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryProviderName
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryToolName
 import com.browntowndev.enclave.domain.model.telemetry.ToolOutcome
 import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.SystemClock
@@ -343,16 +350,14 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
     fun `TEL-020 TelemetryEventMappers toEntity converts InferenceOutcome`() {
         val outcome =
             InferenceOutcome(
-                eventId = "evt-1",
+                eventId = TelemetryEventId("evt-1"),
                 timestampMs = 1_717_000_000_000L,
-                provider = "OpenAI",
-                modelId = "gpt-4.1",
+                provider = TelemetryProviderName("OpenAI"),
+                modelId = TelemetryModelId("gpt-4.1"),
                 latencyMs = 1500,
                 tokenCount = null,
                 costUsd = null,
                 success = true,
-                errorMessage = null,
-                severity = TelemetrySeverity.INFO,
             )
         val entity = outcome.toEntity()
         assertEquals("evt-1", entity.id)
@@ -374,8 +379,8 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                     """{"eventId":"evt-1","timestampMs":1717000000000,"provider":"OpenAI","modelId":"gpt-4.1","latencyMs":1500,"success":true,"severity":"INFO"}""",
             )
         val domain = entity.decodedEvent() as InferenceOutcome
-        assertEquals("evt-1", domain.eventId)
-        assertEquals("OpenAI", domain.provider)
+        assertEquals(TelemetryEventId("evt-1"), domain.eventId)
+        assertEquals(TelemetryProviderName("OpenAI"), domain.provider)
         assertTrue(domain.success)
     }
 
@@ -410,13 +415,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
     fun `TEL-024 TelemetryEventRepositoryImpl buffers InferenceOutcome`() =
         runTest {
             val dao = FakeTelemetryEventDao()
-            val repository =
-                TelemetryEventRepositoryImpl(
-                    dao,
-                    FakeLoggingPort(),
-                    FakeAutomaticErrorTrackingGate(enabled = true),
-                    FakeTelemetryCorrelationProvider(),
-                )
+            val repository = telemetryEventRepository(dao = dao)
             repository.emitInferenceOutcome(sampleInferenceOutcome())
             assertEquals(1, dao.insertedEvents.size)
             assertEquals("INFERENCE_OUTCOME", dao.insertedEvents.single().eventType)
@@ -426,13 +425,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
     fun `TEL-025 TelemetryEventRepositoryImpl buffers ToolOutcome`() =
         runTest {
             val dao = FakeTelemetryEventDao()
-            val repository =
-                TelemetryEventRepositoryImpl(
-                    dao,
-                    FakeLoggingPort(),
-                    FakeAutomaticErrorTrackingGate(enabled = true),
-                    FakeTelemetryCorrelationProvider(),
-                )
+            val repository = telemetryEventRepository(dao = dao)
             repository.emitToolOutcome(sampleToolOutcome())
             assertEquals(1, dao.insertedEvents.size)
             assertEquals("TOOL_OUTCOME", dao.insertedEvents.single().eventType)
@@ -460,13 +453,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
         runTest {
             val dao = FakeTelemetryEventDao()
             dao.countResult = 50_001
-            val repository =
-                TelemetryEventRepositoryImpl(
-                    dao,
-                    FakeLoggingPort(),
-                    FakeAutomaticErrorTrackingGate(enabled = true),
-                    FakeTelemetryCorrelationProvider(),
-                )
+            val repository = telemetryEventRepository(dao = dao)
             repository.emitInferenceOutcome(sampleInferenceOutcome())
             assertEquals(listOf(1000), dao.evictOldestCalls)
         }
@@ -476,13 +463,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
         runTest {
             val dao = FakeTelemetryEventDao()
             dao.insertFailure = RuntimeException("Disk full")
-            val repository =
-                TelemetryEventRepositoryImpl(
-                    dao,
-                    FakeLoggingPort(),
-                    FakeAutomaticErrorTrackingGate(enabled = true),
-                    FakeTelemetryCorrelationProvider(),
-                )
+            val repository = telemetryEventRepository(dao = dao)
             assertDoesNotThrow {
                 repository.emitInferenceOutcome(sampleInferenceOutcome())
             }
@@ -802,7 +783,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
             executor.execute(request)
             assertTrue(
                 telemetryPort.emittedToolOutcomes.any {
-                    it.toolName == "extract" && it.success && it.severity == TelemetrySeverity.INFO
+                    it.toolName.value == "extract" && it.success && it.severity == TelemetrySeverity.INFO
                 },
             )
         }
@@ -827,9 +808,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
             }
             assertTrue(
                 telemetryPort.emittedToolOutcomes.any {
-                    !it.success &&
-                        it.errorMessage == "Tool failed" &&
-                        it.severity == TelemetrySeverity.ERROR
+                    !it.success && it.severity == TelemetrySeverity.WARNING
                 },
             )
         }
@@ -864,7 +843,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                 ),
             )
             assertTrue(
-                telemetryPort.emittedToolOutcomes.any { it.toolName == "search" && it.success },
+                telemetryPort.emittedToolOutcomes.any { it.toolName.value == "search" && it.success },
             )
         }
 
@@ -899,9 +878,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
             )
             assertTrue(
                 telemetryPort.emittedToolOutcomes.any {
-                    !it.success &&
-                        it.errorMessage == "Network error" &&
-                        it.severity == TelemetrySeverity.WARNING
+                    !it.success && it.severity == TelemetrySeverity.WARNING
                 },
             )
         }
@@ -928,71 +905,63 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
     fun `TEL-059 TelemetryEventMappers round-trip ProviderMetric`() {
         val metric =
             ProviderMetric(
-                eventId = "evt-5",
+                eventId = TelemetryEventId("evt-5"),
                 timestampMs = 1_717_000_000_000L,
-                provider = "OpenAI",
-                metricName = "ttfb_ms",
+                provider = TelemetryProviderName("OpenAI"),
+                metricName = TelemetryMetricName("ttfb_ms"),
                 metricValue = 250.0,
                 severity = TelemetrySeverity.INFO,
             )
         val entity = metric.toEntity()
         val roundTripped = entity.decodedEvent() as ProviderMetric
-        assertEquals("evt-5", roundTripped.eventId)
-        assertEquals("ttfb_ms", roundTripped.metricName)
+        assertEquals(TelemetryEventId("evt-5"), roundTripped.eventId)
+        assertEquals(TelemetryMetricName("ttfb_ms"), roundTripped.metricName)
         assertEquals(250.0, roundTripped.metricValue)
         assertEquals(null, roundTripped.baseUrl)
 
         val metricWithUrl =
             ProviderMetric(
-                eventId = "evt-5-url",
+                eventId = TelemetryEventId("evt-5-url"),
                 timestampMs = 1_717_000_000_000L,
-                provider = "OpenAI",
-                metricName = "cache_hit_rate",
+                provider = TelemetryProviderName("OpenAI"),
+                metricName = TelemetryMetricName("cache_hit_rate"),
                 metricValue = 0.95,
                 severity = TelemetrySeverity.INFO,
-                baseUrl = "https://api.deepseek.com",
+                baseUrl = TelemetryBaseUrl("https://api.deepseek.com"),
             )
         val entityWithUrl = metricWithUrl.toEntity()
         val roundTrippedWithUrl = entityWithUrl.decodedEvent() as ProviderMetric
-        assertEquals("evt-5-url", roundTrippedWithUrl.eventId)
-        assertEquals("cache_hit_rate", roundTrippedWithUrl.metricName)
+        assertEquals(TelemetryEventId("evt-5-url"), roundTrippedWithUrl.eventId)
+        assertEquals(TelemetryMetricName("cache_hit_rate"), roundTrippedWithUrl.metricName)
         assertEquals(0.95, roundTrippedWithUrl.metricValue)
-        assertEquals("https://api.deepseek.com", roundTrippedWithUrl.baseUrl)
+        assertEquals(TelemetryBaseUrl("https://api.deepseek.com"), roundTrippedWithUrl.baseUrl)
     }
 
     @Test
     fun `TEL-062 TelemetryEventMappers round-trip ToolOutcome`() {
         val outcome =
             ToolOutcome(
-                eventId = "evt-6",
+                eventId = TelemetryEventId("evt-6"),
                 timestampMs = 1_717_000_000_000L,
-                toolName = "search",
+                toolName = TelemetryToolName("search"),
                 latencyMs = 1500,
                 success = true,
-                errorMessage = null,
-                severity = TelemetrySeverity.INFO,
-                provider = "Anthropic",
-                modelId = "claude-3-5-sonnet",
+                provider = TelemetryProviderName("Anthropic"),
+                modelId = TelemetryModelId("claude-3-5-sonnet"),
             )
         val entity = outcome.toEntity()
         val roundTripped = entity.decodedEvent() as ToolOutcome
-        assertEquals("evt-6", roundTripped.eventId)
-        assertEquals("search", roundTripped.toolName)
-        assertEquals("Anthropic", roundTripped.provider)
-        assertEquals("claude-3-5-sonnet", roundTripped.modelId)
+        assertEquals(TelemetryEventId("evt-6"), roundTripped.eventId)
+        assertEquals(TelemetryToolName("search"), roundTripped.toolName)
+        assertEquals(TelemetryProviderName("Anthropic"), roundTripped.provider)
+        assertEquals(TelemetryModelId("claude-3-5-sonnet"), roundTripped.modelId)
     }
 
     @Test
     fun `TEL-060 TelemetryEventRepositoryImpl buffers ProviderMetric`() =
         runTest {
             val dao = FakeTelemetryEventDao()
-            val repository =
-                TelemetryEventRepositoryImpl(
-                    dao,
-                    FakeLoggingPort(),
-                    FakeAutomaticErrorTrackingGate(enabled = true),
-                    FakeTelemetryCorrelationProvider(),
-                )
+            val repository = telemetryEventRepository(dao = dao)
             repository.emitProviderMetric(sampleProviderMetric())
             assertEquals(1, dao.insertedEvents.size)
             assertEquals("PROVIDER_METRIC", dao.insertedEvents.single().eventType)
@@ -1005,31 +974,53 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
     fun `TEL-061 TelemetryEventRepositoryImpl redacts sensitive fields before persistence`() =
         runTest {
             val dao = FakeTelemetryEventDao()
-            val repository =
-                TelemetryEventRepositoryImpl(
-                    dao,
-                    FakeLoggingPort(),
-                    FakeAutomaticErrorTrackingGate(enabled = true),
-                    FakeTelemetryCorrelationProvider(),
-                )
-            val outcome =
-                InferenceOutcome(
-                    eventId = "evt-pii",
+            val repository = telemetryEventRepository(dao = dao)
+            val metricOutcome =
+                ProviderMetric(
+                    eventId = TelemetryEventId("evt-pii"),
                     timestampMs = 1_717_000_000_000L,
-                    provider = "OpenAI",
-                    modelId = "gpt-test",
-                    latencyMs = 10L,
-                    tokenCount = null,
-                    costUsd = null,
-                    success = false,
-                    errorMessage = "Failed for user@example.com with card 4111-1111-1111-1111 at /home/user/secret.txt",
+                    provider = TelemetryProviderName("OpenAI"),
+                    metricName = TelemetryMetricName("Failed for user@example.com with card 4111-1111-1111-1111 at /home/user/secret.txt"),
+                    metricValue = 1.0,
                     severity = TelemetrySeverity.ERROR,
                 )
-            repository.emitInferenceOutcome(outcome)
+            repository.emitProviderMetric(metricOutcome)
             val entity = dao.insertedEvents.single()
             assertFalse(entity.payloadJson.contains("user@example.com"))
             assertFalse(entity.payloadJson.contains("4111-1111-1111-1111"))
             assertFalse(entity.payloadJson.contains("/home/user/secret.txt"))
+
+            repository.emitInferenceOutcome(
+                InferenceOutcome(
+                    eventId = TelemetryEventId("evt-pii-inf"),
+                    timestampMs = 1_717_000_000_001L,
+                    provider = TelemetryProviderName("user@example.com"),
+                    modelId = TelemetryModelId("sk-1234567890abcdef"),
+                    latencyMs = 10L,
+                    tokenCount = null,
+                    costUsd = null,
+                    success = false,
+                ),
+            )
+            val infEntity = dao.insertedEvents.last()
+            assertFalse(infEntity.payloadJson.contains("user@example.com"))
+            assertFalse(infEntity.payloadJson.contains("sk-1234567890abcdef"))
+
+            repository.emitToolOutcome(
+                ToolOutcome(
+                    eventId = TelemetryEventId("evt-pii-tool"),
+                    timestampMs = 1_717_000_000_002L,
+                    toolName = TelemetryToolName("/home/alice/tool"),
+                    latencyMs = 10L,
+                    success = false,
+                    provider = TelemetryProviderName("user@example.com"),
+                    modelId = TelemetryModelId("sk-1234567890abcdef"),
+                ),
+            )
+            val toolEntity = dao.insertedEvents.last()
+            assertFalse(toolEntity.payloadJson.contains("/home/alice/tool"))
+            assertFalse(toolEntity.payloadJson.contains("user@example.com"))
+            assertFalse(toolEntity.payloadJson.contains("sk-1234567890abcdef"))
         }
 
     @Test
@@ -1067,12 +1058,19 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
 
     private fun TelemetryEventEntity.decodedEvent(): Any = (decode() as TelemetryDecodeResult.Decoded).event
 
-    private fun telemetryEventRepository(): TelemetryEventRepositoryImpl =
+    private fun telemetryEventRepository(
+        dao: TelemetryEventDao = FakeTelemetryEventDao(),
+        errorTrackingGate: FakeAutomaticErrorTrackingGate = FakeAutomaticErrorTrackingGate(enabled = true),
+        telemetryUploadScheduler: TelemetryUploadSchedulerPort? = null,
+    ): TelemetryEventRepositoryImpl =
         TelemetryEventRepositoryImpl(
-            dao = FakeTelemetryEventDao(),
-            loggingPort = FakeLoggingPort(),
-            errorTrackingGate = FakeAutomaticErrorTrackingGate(enabled = true),
-            correlationProvider = FakeTelemetryCorrelationProvider(),
+            TelemetryImpl(
+                dao = dao,
+                loggingPort = FakeLoggingPort(),
+                errorTrackingGate = errorTrackingGate,
+                correlationProvider = FakeTelemetryCorrelationProvider(),
+                telemetryUploadScheduler = telemetryUploadScheduler,
+            ),
         )
 
     private fun pendingEntity(
@@ -1298,35 +1296,31 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
 
     private fun sampleInferenceOutcome() =
         InferenceOutcome(
-            eventId = "evt-1",
+            eventId = TelemetryEventId("evt-1"),
             timestampMs = 1_717_000_000_000L,
-            provider = "OpenAI",
-            modelId = "gpt-4.1",
+            provider = TelemetryProviderName("OpenAI"),
+            modelId = TelemetryModelId("gpt-4.1"),
             latencyMs = 1500,
             tokenCount = 500,
             costUsd = BigDecimal("0.0025"),
             success = true,
-            errorMessage = null,
-            severity = TelemetrySeverity.INFO,
         )
 
     private fun sampleToolOutcome() =
         ToolOutcome(
-            eventId = "evt-2",
+            eventId = TelemetryEventId("evt-2"),
             timestampMs = 1_717_000_000_000L,
-            toolName = "search",
+            toolName = TelemetryToolName("search"),
             latencyMs = 3000,
             success = true,
-            errorMessage = null,
-            severity = TelemetrySeverity.INFO,
         )
 
     private fun sampleProviderMetric() =
         ProviderMetric(
-            eventId = "evt-4",
+            eventId = TelemetryEventId("evt-4"),
             timestampMs = 1_717_000_000_000L,
-            provider = "OpenAI",
-            metricName = "ttfb_ms",
+            provider = TelemetryProviderName("OpenAI"),
+            metricName = TelemetryMetricName("ttfb_ms"),
             metricValue = 250.0,
             severity = TelemetrySeverity.INFO,
         )
@@ -1368,14 +1362,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                     entitlementPort = FakeEntitlementPort(),
                     errorTrackingGate = FakeAutomaticErrorTrackingGate(enabled = true),
                 )
-            val repository =
-                TelemetryEventRepositoryImpl(
-                    dao = dao,
-                    loggingPort = FakeLoggingPort(),
-                    errorTrackingGate = FakeAutomaticErrorTrackingGate(enabled = true),
-                    correlationProvider = FakeTelemetryCorrelationProvider(),
-                    telemetryUploadScheduler = scheduler,
-                )
+            val repository = telemetryEventRepository(dao = dao, telemetryUploadScheduler = scheduler)
             repository.emitInferenceOutcome(sampleInferenceOutcome())
             // triggerImmediateUpload() on a configured scheduler enqueues exactly
             // one one-time upload under ONE_TIME_WORK_NAME (the KEEP policy itself
@@ -1460,7 +1447,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                     entitlementPort = FakeEntitlementPort(EntitlementState.Entitled()),
                     errorTrackingGate = gate,
                 )
-            val repository = TelemetryEventRepositoryImpl(dao, FakeLoggingPort(), gate, FakeTelemetryCorrelationProvider(), scheduler)
+            val repository = telemetryEventRepository(dao = dao, errorTrackingGate = gate, telemetryUploadScheduler = scheduler)
 
             repository.emitInferenceOutcome(sampleInferenceOutcome())
             repository.emitToolOutcome(sampleToolOutcome())

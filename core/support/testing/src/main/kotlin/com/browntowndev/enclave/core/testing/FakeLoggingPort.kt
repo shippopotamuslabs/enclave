@@ -22,7 +22,6 @@ class FakeLoggingPort : LoggingPort {
     val warningCalls = mutableListOf<Pair<String, String>>()
     val warningWithThrowableCalls = mutableListOf<WarningCall>()
     val errorCalls = mutableListOf<ErrorCall>()
-    val exceptionalCalls = mutableListOf<ErrorCall>()
 
     override fun debug(tag: String, message: String) {
         debugCalls += tag to message
@@ -47,15 +46,5 @@ class FakeLoggingPort : LoggingPort {
 
     override fun error(tag: String, message: String, throwable: Throwable?) {
         errorCalls += ErrorCall(tag, message, throwable)
-    }
-
-    override fun recordExceptionalFailure(
-        tag: String,
-        message: String,
-        throwable: Throwable,
-        correlationId: String?,
-    ) {
-        exceptionalCalls += ErrorCall(tag, message, throwable, correlationId)
-        error(tag, message, throwable)
     }
 }

@@ -404,6 +404,7 @@ class ToolSearchWireDiscoveryTest {
             telemetryEventPort = null,
             outboundToolConfirmationPort = DenyOutboundToolConfirmationPort,
             cacCodingGateWiring = CacCodingGateWiring(),
+            telemetry = com.browntowndev.enclave.core.testing.FakeTelemetry(),
         )
 
     private fun discoveryCatalog(): List<ToolCatalogEntry> =
@@ -459,15 +460,6 @@ class ToolSearchWireDiscoveryTest {
             message: String,
             throwable: Throwable?,
         ) = Unit
-
-        override fun recordExceptionalFailure(
-            tag: String,
-            message: String,
-            throwable: Throwable,
-            correlationId: String?,
-        ) {
-            error(tag, message, throwable)
-        }
     }
 
     private class RecordingWireToolsService : RustCompatibleInferenceService {

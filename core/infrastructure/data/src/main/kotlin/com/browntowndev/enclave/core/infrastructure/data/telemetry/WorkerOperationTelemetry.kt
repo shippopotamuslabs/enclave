@@ -25,11 +25,11 @@ internal enum class WorkerResultKind {
 
 /**
  * Failure context captured at a worker failure site and consumed once by
- * the worker-boundary emission wrapper (ENC-834, generalized ENC-842).
- * [throwable] is the real failure cause where the site has one; null where
- * the outcome collapses failure to a bounded token (the emission path
- * synthesizes a bounded `IllegalStateException` for terminal recording
- * only). [boundedMessage] carries only error-type codes/tokens/counts —
+ * the worker-boundary emission wrapper (ENC-834, generalized ENC-842,
+ * ENC-1288). [throwable] is the real failure cause where the site has one,
+ * or null where the outcome collapses failure to a bounded token; terminal
+ * failures log locally via [LoggingPort.error] without synthesizing a
+ * throwable. [boundedMessage] carries only error-type codes/tokens/counts —
  * never raw exception text, paths, ids, or URLs.
  */
 internal data class WorkerFailureContext(
@@ -54,19 +54,14 @@ internal data class WorkerFailureContext(
     }
 }
 
-/** Bundled local/Crashlytics record for terminal worker failures (ENC-1283). */
-internal data class TerminalFailureRecord(
-    val message: String,
-    val throwable: Throwable,
-)
-
 /**
  * Centralized operation-outcome emission for `:core:infrastructure:data`.
  * Worker entry point ([emitForResult]): called exactly once per `doWork()`
  * invocation by the worker wrapper — never per item, never per retry.
- * Terminal (exceptional) failures additionally record through
- * [LoggingPort.recordExceptionalFailure] exactly once; expected failures
- * never record there.
+ * Terminal (exceptional) failures emit [OperationOutcome] with
+ * [OperationErrorType.UNEXPECTED_FAILURE] (or [OperationErrorType.UNKNOWN]
+ * fallback), driving `enclave.operation.outcomes{enclave.failure.class="exceptional"}`
+ * without calling `CrashBoundary` from `:core:infrastructure:data` (ENC-1288).
  */
 internal object WorkerOperationTelemetry {
     suspend fun emit(
@@ -74,21 +69,7 @@ internal object WorkerOperationTelemetry {
         logger: LoggingPort,
         tag: String,
         outcome: OperationOutcome,
-        terminalFailure: TerminalFailureRecord? = null,
     ) {
-        if (terminalFailure != null) {
-            try {
-                logger.recordExceptionalFailure(
-                    tag,
-                    terminalFailure.message,
-                    terminalFailure.throwable,
-                )
-            } catch (e: CancellationException) {
-                throw e
-            } catch (t: Throwable) {
-                warnSafely(logger, tag, "Failed to record exceptional failure: ${t::class.simpleName}")
-            }
-        }
         suspendRunCatching {
             emitOperationOutcomeUseCase(outcome)
         }.exceptionOrNull()?.let { failure ->
@@ -107,6 +88,21 @@ internal object WorkerOperationTelemetry {
             throw e
         } catch (_: Throwable) {
             // Secondary logging failure: emission already failed; swallow.
+        }
+    }
+
+    private fun logTerminalFailureSafely(
+        logger: LoggingPort,
+        tag: String,
+        message: String,
+        throwable: Throwable?,
+    ) {
+        try {
+            logger.error(tag, message, throwable)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            warnSafely(logger, tag, "Failed to log terminal failure: ${t::class.simpleName}")
         }
     }
 
@@ -154,25 +150,15 @@ internal object WorkerOperationTelemetry {
                     val failure =
                         pendingFailure
                             ?: WorkerFailureContext(OperationErrorType.UNKNOWN, failureFallbackMessage)
+                    logTerminalFailureSafely(logger, tag, failure.boundedMessage, failure.throwable)
                     exceptionalFailureOutcome(operationName, nowMs, latencyMs, retryAttempt, failure)
                 }
-            }
-        val terminalFailure =
-            if (resultKind == WorkerResultKind.FAILURE) {
-                val message = pendingFailure?.boundedMessage ?: failureFallbackMessage
-                TerminalFailureRecord(
-                    message = message,
-                    throwable = pendingFailure?.throwable ?: IllegalStateException(message),
-                )
-            } else {
-                null
             }
         emit(
             emitOperationOutcomeUseCase = emitOperationOutcomeUseCase,
             logger = logger,
             tag = tag,
             outcome = outcome,
-            terminalFailure = terminalFailure,
         )
     }
 

@@ -126,7 +126,6 @@ class CacSessionStopWorkerTest {
             val outcome = telemetryEventPort.emittedOperationOutcomes.single()
             assertEquals("cac.session.stop", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
-            assertTrue(loggingPort.exceptionalCalls.isEmpty())
             assertEquals(1, lifecycle.processPendingStopCalls)
         }
 
@@ -143,7 +142,6 @@ class CacSessionStopWorkerTest {
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.NETWORK_OFFLINE, outcome.errorType)
             assertEquals(false, outcome.isTerminal)
-            assertTrue(loggingPort.exceptionalCalls.isEmpty())
             assertEquals(1, lifecycle.processPendingStopCalls)
         }
 
@@ -160,7 +158,6 @@ class CacSessionStopWorkerTest {
             assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
             assertEquals(true, outcome.isTerminal)
-            assertEquals(1, loggingPort.exceptionalCalls.size)
             assertEquals(1, lifecycle.processPendingStopCalls)
         }
 
@@ -177,7 +174,6 @@ class CacSessionStopWorkerTest {
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.NETWORK_TIMEOUT, outcome.errorType)
             assertEquals(false, outcome.isTerminal)
-            assertTrue(loggingPort.exceptionalCalls.isEmpty())
             assertEquals(1, lifecycle.processPendingStopCalls)
         }
 
@@ -195,7 +191,6 @@ class CacSessionStopWorkerTest {
 
             assertTrue(thrown != null)
             assertTrue(telemetryEventPort.emittedOperationOutcomes.isEmpty())
-            assertTrue(loggingPort.exceptionalCalls.isEmpty())
         }
 
     @Test
@@ -208,7 +203,6 @@ class CacSessionStopWorkerTest {
             assertEquals("cac.session.stop", outcome.operationName.value)
             assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
-            assertEquals(1, loggingPort.exceptionalCalls.size)
             assertEquals(0, lifecycle.processPendingStopCalls)
         }
 }

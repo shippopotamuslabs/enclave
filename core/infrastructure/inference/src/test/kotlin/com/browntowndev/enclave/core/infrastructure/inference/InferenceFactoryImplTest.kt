@@ -100,6 +100,7 @@ class InferenceFactoryImplTest {
                 toolStreamGatePort = FakeToolStreamGatePort(),
                 telemetrySupport = testInferenceTelemetrySupport(),
                 telemetryEventPort = telemetryEventPort,
+                telemetry = com.browntowndev.enclave.core.testing.FakeTelemetry(),
                 emitOperationOutcomeUseCase = EmitOperationOutcomeUseCase(telemetryEventPort),
                 embeddingEnginePort = embeddingEnginePort,
                 toolSearchResolverPort = FakeToolSearchResolverPort(),
