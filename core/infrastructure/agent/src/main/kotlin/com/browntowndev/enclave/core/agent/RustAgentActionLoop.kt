@@ -63,10 +63,11 @@ internal class RustAgentActionLoop(
                         session = state.session,
                         host = state.host,
                         previouslySubmitted = state.submittedSteer,
+                        loggingPort = loggingPort,
                     )
                 state.submittedSteer = pending
                 val action = state.engine.nextAction(state.session)
-                if (consumeFoldedCloudSteer(state.host, action, pending)) {
+                if (consumeFoldedCloudSteer(state.host, action, pending, loggingPort)) {
                     state.submittedSteer = null
                     state.foldedSteer = pending
                 }

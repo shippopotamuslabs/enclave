@@ -1,0 +1,272 @@
+// MockK justification: RustLoopAgentLoopHost takes 17 collaborators; the steer
+// callbacks exercised here touch only options, the steer feed, and logging, so
+// the unused slots (inner service, tool executor, compaction delegate, rolling
+// summarizer) are relaxed mocks while the feed chain runs on real fakes.
+@file:Suppress("ForbiddenMockKInTests")
+
+package com.browntowndev.enclave.core.infrastructure.inference
+
+import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
+import com.browntowndev.enclave.application.port.inference.NoopCommittedInferenceTranscriptPort
+import com.browntowndev.enclave.application.usecase.chat.ToolSessionActivationRegistry
+import com.browntowndev.enclave.application.usecase.chat.TurnSession
+import com.browntowndev.enclave.application.usecase.chat.TurnSessionFactory
+import com.browntowndev.enclave.application.usecase.chat.TurnSessionRegistry
+import com.browntowndev.enclave.application.usecase.chat.submitSteer
+import com.browntowndev.enclave.application.usecase.inference.AgentTurnTaintTracker
+import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
+import com.browntowndev.enclave.core.testing.FakeChatPort
+import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
+import com.browntowndev.enclave.core.testing.FakeExtractedUrlTracker
+import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeMessagePort
+import com.browntowndev.enclave.core.testing.TestClock
+import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.chat.Content
+import com.browntowndev.enclave.domain.model.chat.Message
+import com.browntowndev.enclave.domain.model.chat.MessageId
+import com.browntowndev.enclave.domain.model.chat.MessageState
+import com.browntowndev.enclave.domain.model.chat.Mode
+import com.browntowndev.enclave.domain.model.chat.Role
+import com.browntowndev.enclave.domain.model.chat.SteerSubmitResult
+import com.browntowndev.enclave.domain.model.inference.GenerationOptions
+import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.util.HarnessOutputSanitizer
+import io.mockk.mockk
+import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+
+// ENC-1259: the folded-consume and rollback Booleans from CloudTurnSteerFeed
+// were discarded by the host. A false result now surfaces as a warning that
+// carries only the steer id and a reason token, never steer content.
+class RustLoopAgentLoopHostTest {
+    private val chatId = ChatId("chat")
+    private val assistantMessageId = MessageId("assistant")
+    private val key = ActiveChatTurnKey(chatId, assistantMessageId)
+    private val verbatim = "line one\nplease keep this secret steer text"
+
+    @Test
+    fun `folded consume returning false logs the missed consume`() =
+        runTest {
+            val harness = harness()
+            val steerId = harness.steerId
+            val logging = FakeLoggingPort()
+            val host = host(logging = logging, feed = harness.feed)
+
+            host.onCloudSteerFolded("someone-else")
+
+            assertTrue(
+                logging.warningCalls.any {
+                    it.second ==
+                        "cloud_steer_fold_consume_missed steerId=someone-else reason=consume_returned_false"
+                },
+            )
+            assertTrue(logging.warningCalls.none { it.second.contains(verbatim) })
+            // Semantics unchanged: the pending steer is still pending.
+            assertEquals(steerId, harness.feed.peek(key)?.id)
+        }
+
+    @Test
+    fun `folded consume returning true logs nothing and consumes`() =
+        runTest {
+            val harness = harness()
+            val logging = FakeLoggingPort()
+            val host = host(logging = logging, feed = harness.feed)
+
+            host.onCloudSteerFolded(harness.steerId)
+
+            assertTrue(logging.warningCalls.none { it.second.contains("cloud_steer") })
+            assertNull(harness.feed.peek(key))
+        }
+
+    @Test
+    fun `folded rollback returning false logs the missed rollback`() =
+        runTest {
+            val harness = harness()
+            val logging = FakeLoggingPort()
+            val host = host(logging = logging, feed = harness.feed)
+
+            host.onCloudSteerFoldFailed("someone-else")
+
+            assertTrue(
+                logging.warningCalls.any {
+                    it.second ==
+                        "cloud_steer_fold_rollback_missed steerId=someone-else reason=rollback_returned_false"
+                },
+            )
+            assertTrue(logging.warningCalls.none { it.second.contains(verbatim) })
+            assertEquals(harness.steerId, harness.feed.peek(key)?.id)
+        }
+
+    @Test
+    fun `folded rollback returning true logs nothing and restores pending`() =
+        runTest {
+            val harness = harness()
+            val logging = FakeLoggingPort()
+            val host = host(logging = logging, feed = harness.feed)
+
+            host.onCloudSteerFolded(harness.steerId)
+            host.onCloudSteerFoldFailed(harness.steerId)
+
+            assertTrue(logging.warningCalls.none { it.second.contains("cloud_steer") })
+            assertEquals(verbatim, harness.feed.peek(key)?.verbatim)
+        }
+
+    @Test
+    fun `folded consume without a turn key logs the missing key`() =
+        runTest {
+            val harness = harness()
+            val logging = FakeLoggingPort()
+            val host =
+                host(
+                    logging = logging,
+                    feed = harness.feed,
+                    options = GenerationOptions(reasoningBudget = 0),
+                )
+
+            host.onCloudSteerFolded(harness.steerId)
+
+            assertTrue(
+                logging.warningCalls.any {
+                    it.second == "cloud_steer_fold_consume_missed steerId=${harness.steerId} reason=no_turn_key"
+                },
+            )
+            assertEquals(verbatim, harness.feed.peek(key)?.verbatim)
+        }
+
+    @Test
+    fun `folded consume without a steer feed logs the missing feed`() =
+        runTest {
+            val harness = harness()
+            val logging = FakeLoggingPort()
+            val host = host(logging = logging, feed = null)
+
+            host.onCloudSteerFolded(harness.steerId)
+
+            assertTrue(
+                logging.warningCalls.any {
+                    it.second == "cloud_steer_fold_consume_missed steerId=${harness.steerId} reason=no_feed"
+                },
+            )
+        }
+
+    @Test
+    fun `folded rollback without a turn key logs the missing key`() =
+        runTest {
+            val harness = harness()
+            val logging = FakeLoggingPort()
+            val host =
+                host(
+                    logging = logging,
+                    feed = harness.feed,
+                    options = GenerationOptions(reasoningBudget = 0),
+                )
+
+            host.onCloudSteerFoldFailed(harness.steerId)
+
+            assertTrue(
+                logging.warningCalls.any {
+                    it.second == "cloud_steer_fold_rollback_missed steerId=${harness.steerId} reason=no_turn_key"
+                },
+            )
+            assertTrue(logging.warningCalls.none { it.second.contains(verbatim) })
+            // Semantics unchanged: the pending steer is still pending.
+            assertEquals(verbatim, harness.feed.peek(key)?.verbatim)
+        }
+
+    @Test
+    fun `folded rollback without a steer feed logs the missing feed`() =
+        runTest {
+            val harness = harness()
+            val logging = FakeLoggingPort()
+            val host = host(logging = logging, feed = null)
+
+            host.onCloudSteerFoldFailed(harness.steerId)
+
+            assertTrue(
+                logging.warningCalls.any {
+                    it.second == "cloud_steer_fold_rollback_missed steerId=${harness.steerId} reason=no_feed"
+                },
+            )
+            assertTrue(logging.warningCalls.none { it.second.contains(verbatim) })
+            // Semantics unchanged: the pending steer is still pending.
+            assertEquals(verbatim, harness.feed.peek(key)?.verbatim)
+        }
+
+    private fun host(
+        logging: FakeLoggingPort,
+        feed: CloudTurnSteerFeed?,
+        options: GenerationOptions = GenerationOptions(
+            reasoningBudget = 0,
+            chatId = chatId,
+            assistantMessageId = assistantMessageId,
+        ),
+    ): RustLoopAgentLoopHost =
+        RustLoopAgentLoopHost(
+            inner = mockk(relaxed = true),
+            options = options,
+            taintTracker = AgentTurnTaintTracker(),
+            rustLoopToolExecutor = mockk(relaxed = true),
+            compactionSummarizerDelegate = mockk(relaxed = true),
+            rollingSummarizer = mockk(relaxed = true),
+            transcriptBuilder = RustLoopTranscriptBuilder(NoopCommittedInferenceTranscriptPort),
+            modelType = ModelType.DEFAULT,
+            loggingPort = logging,
+            toolActivationRegistry = ToolSessionActivationRegistry(),
+            harnessOutputBuffer = HarnessOutputSanitizer.StreamBuffer(),
+            modelTurnInProgress = AtomicBoolean(false),
+            telemetrySequenceIndex = AtomicInteger(0),
+            buildContextSidecars = { null },
+            onProviderTranscript = {},
+            sendEvent = {},
+            cloudTurnSteerFeed = feed,
+        )
+
+    private suspend fun harness(): Harness {
+        val messages = FakeMessagePort()
+        val chatPort = FakeChatPort()
+        chatPort.seedMessages(
+            listOf(
+                Message(
+                    id = assistantMessageId,
+                    chatId = chatId,
+                    content = Content("partial"),
+                    role = Role.ASSISTANT,
+                    messageState = MessageState.PROCESSING,
+                ),
+            ),
+        )
+        val factory =
+            TurnSessionFactory(
+                chatPort = chatPort,
+                snapshotPort = FakeActiveChatTurnSnapshotPort(),
+                clock = TestClock(),
+                embeddingEngine = FakeEmbeddingEngine(),
+                messagePort = messages,
+                extractedUrlTracker = FakeExtractedUrlTracker(),
+            )
+        val session =
+            factory.start(
+                mode = Mode.DEFAULT,
+                key = key,
+                userMessageId = MessageId("user"),
+                primaryModelType = ModelType.DEFAULT,
+            )
+        val registry = TurnSessionRegistry()
+        registry.register(session)
+        session.start()
+        val submitted = session.submitSteer(verbatim) as SteerSubmitResult.Accepted
+        return Harness(session, CloudTurnSteerFeed(registry), submitted.row.id.value)
+    }
+
+    private class Harness(
+        val session: TurnSession,
+        val feed: CloudTurnSteerFeed,
+        val steerId: String,
+    )
+}

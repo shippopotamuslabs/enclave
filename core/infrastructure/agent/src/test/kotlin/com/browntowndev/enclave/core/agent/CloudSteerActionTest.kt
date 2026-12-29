@@ -455,6 +455,164 @@ class CloudSteerActionTest {
             assertTrue(cause.suppressed.any { it.message == "rollback boom" })
         }
 
+
+    // ENC-1259: a rejected submit must surface as a warning carrying only the
+    // steer id and the engine result enum, never the steer text.
+    @Test
+    fun `rejected submit logs the engine result without the steer text`() =
+        runTest {
+            val logging = CapturingLogging()
+            val loop = RustAgentActionLoop(logging, FakeToolStreamGatePort())
+            var folded = 0
+            every {
+                engine.submitSteer(session = session, steerId = "s1", verbatim = verbatim)
+            } returns FfiSteerSubmit.REJECTED_NOT_ACCEPTING
+            every { engine.nextAction(session) } returnsMany
+                listOf(
+                    FfiAgentAction.CallModel(request(listOf(message("u1", "hello")))),
+                    FfiAgentAction.Finished,
+                )
+            val host = host(onFolded = { folded += 1 })
+
+            val events =
+                channelFlow {
+                    with(loop) { runActionLoop(engine = engine, session = session, host = host, config = config()) }
+                }.toList()
+
+            assertEquals(0, folded)
+            assertEquals(AgentLoopEvent.Finished, events.last())
+            assertTrue(
+                logging.warningCalls.any {
+                    it.second == "cloud_steer_submit_rejected steerId=s1 result=REJECTED_NOT_ACCEPTING"
+                },
+            )
+            assertTrue(logging.warningCalls.none { it.second.contains(verbatim) })
+        }
+
+    // ENC-1259: a CallModel built without the folded envelope copy (never
+    // folded, or content/id mismatch) must surface the copy count.
+    @Test
+    fun `call model with zero envelope copies logs the copy count mismatch`() =
+        runTest {
+            val logging = CapturingLogging()
+            val loop = RustAgentActionLoop(logging, FakeToolStreamGatePort())
+            var folded = 0
+            every {
+                engine.submitSteer(session = session, steerId = "s1", verbatim = verbatim)
+            } returns FfiSteerSubmit.ACCEPTED
+            every { engine.nextAction(session) } returnsMany
+                listOf(
+                    FfiAgentAction.CallModel(request(listOf(message("u1", "hello")))),
+                    FfiAgentAction.Finished,
+                )
+            val host = host(onFolded = { folded += 1 })
+
+            channelFlow {
+                with(loop) { runActionLoop(engine = engine, session = session, host = host, config = config()) }
+            }.toList()
+
+            assertEquals(0, folded)
+            val mismatches =
+                logging.warningCalls.map { it.second }.filter {
+                    it.startsWith("cloud_steer_fold_copy_count_mismatch")
+                }
+            assertEquals(
+                listOf("cloud_steer_fold_copy_count_mismatch steerId=s1 copies=0 expected=1"),
+                mismatches,
+            )
+            assertTrue(logging.warningCalls.none { it.second.contains(verbatim) })
+        }
+
+    // ENC-1259: more than one envelope copy is the same mismatch surface.
+    @Test
+    fun `call model with two envelope copies logs the copy count mismatch`() =
+        runTest {
+            val logging = CapturingLogging()
+            val loop = RustAgentActionLoop(logging, FakeToolStreamGatePort())
+            var folded = 0
+            every {
+                engine.submitSteer(session = session, steerId = "s1", verbatim = verbatim)
+            } returns FfiSteerSubmit.ACCEPTED
+            every { engine.nextAction(session) } returnsMany
+                listOf(
+                    FfiAgentAction.CallModel(
+                        request(listOf(message("u1", "hello"), message("s1", envelope), message("s1", envelope))),
+                    ),
+                    FfiAgentAction.Finished,
+                )
+            val host = host(onFolded = { folded += 1 })
+
+            channelFlow {
+                with(loop) { runActionLoop(engine = engine, session = session, host = host, config = config()) }
+            }.toList()
+
+            assertEquals(0, folded)
+            val mismatches =
+                logging.warningCalls.map { it.second }.filter {
+                    it.startsWith("cloud_steer_fold_copy_count_mismatch")
+                }
+            assertEquals(
+                listOf("cloud_steer_fold_copy_count_mismatch steerId=s1 copies=2 expected=1"),
+                mismatches,
+            )
+        }
+
+    // ENC-1259: retracting host-side while the engine no longer queues the
+    // steer (clearSteer false) is a distinct race and must surface as such.
+    @Test
+    fun `clear miss on retract logs the clear miss`() =
+        runTest {
+            val logging = CapturingLogging()
+            val loop = RustAgentActionLoop(logging, FakeToolStreamGatePort())
+            val seen = mutableListOf<List<String>>()
+            var folded = 0
+            every {
+                engine.submitSteer(session = session, steerId = "s1", verbatim = verbatim)
+            } returns FfiSteerSubmit.ACCEPTED
+            every { engine.clearSteer(session = session, steerId = "s1") } returns false
+            every { engine.nextAction(session) } returnsMany
+                listOf(
+                    FfiAgentAction.ExecuteTools(
+                        listOf(
+                            FfiToolCallRecord(
+                                callId = "c1",
+                                name = "web_search",
+                                argumentsJson = "{}",
+                                repairMetadata = null,
+                            ),
+                        ),
+                    ),
+                    FfiAgentAction.CallModel(request(listOf(message("u1", "hello")))),
+                    FfiAgentAction.Finished,
+                )
+            val host =
+                host(
+                    onTurn = { messages -> seen += messages.map { it.content } },
+                    onTools = {
+                        listOf(
+                            AgentToolResult(
+                                callId = "c1",
+                                resultJson = """{"ok":true}""",
+                                softFailure = false,
+                                truncated = false,
+                            ),
+                        )
+                    },
+                    onFolded = { folded += 1 },
+                    retractDuringToolBatch = true,
+                )
+
+            channelFlow {
+                with(loop) { runActionLoop(engine = engine, session = session, host = host, config = config()) }
+            }.toList()
+
+            assertEquals(0, folded)
+            assertEquals(listOf("hello"), seen.single())
+            assertTrue(
+                logging.warningCalls.any { it.second == "cloud_steer_clear_missed steerId=s1" },
+            )
+        }
+
     private fun request(messages: List<FfiAgentMessage>): FfiModelRequest =
         FfiModelRequest(
             sessionMessages = messages,
@@ -560,6 +718,41 @@ class CloudSteerActionTest {
                     systemPrompt = "system",
                 ),
         )
+
+
+    private class CapturingLogging : LoggingPort {
+        val warningCalls = mutableListOf<Pair<String, String>>()
+
+        override fun debug(
+            tag: String,
+            message: String,
+        ) = Unit
+
+        override fun info(
+            tag: String,
+            message: String,
+        ) = Unit
+
+        override fun warning(
+            tag: String,
+            message: String,
+        ) {
+            warningCalls += tag to message
+        }
+
+        override fun error(
+            tag: String,
+            message: String,
+            throwable: Throwable?,
+        ) = Unit
+
+        override fun recordExceptionalFailure(
+            tag: String,
+            message: String,
+            throwable: Throwable,
+            correlationId: String?,
+        ) = Unit
+    }
 
     private object NoOpLogging : LoggingPort {
         override fun debug(

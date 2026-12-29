@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
+import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.application.port.inference.toActiveChatTurnKey
 import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
@@ -33,7 +34,8 @@ import java.util.concurrent.atomic.AtomicInteger
  * built by the service because they mutate its offline-session flag.
  */
 // ENC-943 (LongParameterList, 17 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-@Suppress("LongParameterList")
+// ENC-1259 (TooManyFunctions): Cohesive agent-loop host surface; resolveSteerFeed is the shared guard for the folded-steer callbacks.; grouping rejected: extracting it would scatter the steer callbacks from the host state they resolve.
+@Suppress("LongParameterList", "TooManyFunctions")
 internal class RustLoopAgentLoopHost(
     private val inner: RustCompatibleInferenceService,
     private val options: GenerationOptions,
@@ -153,13 +155,58 @@ internal class RustLoopAgentLoopHost(
     }
 
     override suspend fun onCloudSteerFolded(steerId: String) {
-        val key = options.toActiveChatTurnKey() ?: return
-        cloudTurnSteerFeed?.consumeFolded(key, steerId)
+        val (key, feed) = resolveSteerFeed(steerId, "cloud_steer_fold_consume_missed") ?: return
+        if (!feed.consumeFolded(key, steerId)) {
+            // ENC-1259: the host pending steer was not this id (already
+            // consumed, retracted, or no live session). The steer stays
+            // wherever the session left it; only the id is logged.
+            loggingPort.warning(
+                TAG,
+                "cloud_steer_fold_consume_missed steerId=$steerId reason=consume_returned_false",
+            )
+        }
     }
 
     override suspend fun onCloudSteerFoldFailed(steerId: String) {
-        val key = options.toActiveChatTurnKey() ?: return
-        cloudTurnSteerFeed?.rollbackFolded(key, steerId)
+        val (key, feed) = resolveSteerFeed(steerId, "cloud_steer_fold_rollback_missed") ?: return
+        if (!feed.rollbackFolded(key, steerId)) {
+            // ENC-1259: this steer was not fold-consumed host-side, so no
+            // pending steer was restored for the retry/settle-degrade path.
+            loggingPort.warning(
+                TAG,
+                "cloud_steer_fold_rollback_missed steerId=$steerId reason=rollback_returned_false",
+            )
+        }
+    }
+
+    // ENC-1259: resolve the turn key and steer feed for a folded callback.
+    // A missing key or feed logs one missed warning under [missedEvent] and
+    // returns null, so the caller returns without touching steer state.
+    private fun resolveSteerFeed(
+        steerId: String,
+        missedEvent: String,
+    ): Pair<ActiveChatTurnKey, CloudTurnSteerFeed>? {
+        val key = options.toActiveChatTurnKey()
+        if (key == null) {
+            loggingPort.warning(
+                TAG,
+                "$missedEvent steerId=$steerId reason=no_turn_key",
+            )
+            return null
+        }
+        val feed = cloudTurnSteerFeed
+        if (feed == null) {
+            loggingPort.warning(
+                TAG,
+                "$missedEvent steerId=$steerId reason=no_feed",
+            )
+            return null
+        }
+        return key to feed
+    }
+
+    companion object {
+        private const val TAG = "RustLoopAgentLoopHost"
     }
 
     override suspend fun summarize(request: AgentSummaryRequest): AgentSummaryResult {
