@@ -3,12 +3,10 @@ package com.browntowndev.enclave.core.infrastructure.inference.media.local
 import android.app.ActivityManager
 import android.content.Context
 import com.browntowndev.enclave.application.telemetry.Telemetry
+import com.browntowndev.enclave.application.telemetry.emitFailureOutcomeSafely
 import com.browntowndev.enclave.core.logging.LoggingPort
+import com.browntowndev.enclave.domain.model.telemetry.CorrelationId
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
-import com.browntowndev.enclave.domain.model.telemetry.OperationName
-import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
-import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
-import com.browntowndev.enclave.domain.model.telemetry.TelemetryEventId
 import com.browntowndev.enclave.domain.model.media.ImageGenerationProgress
 import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
 import com.browntowndev.enclave.domain.model.media.resolvedImg2ImgDenoiseStrength
@@ -72,39 +70,47 @@ open class LocalStableDiffusionImageGenerator
             target: ImageGenerationTarget.LocalStableDiffusion,
             settings: ImageGenerationSettings,
             onProgress: (ImageGenerationProgress) -> Unit = {},
-        ): Result<LocalStableDiffusionGenerationResult> =
-            suspendRunCatching {
-                onProgress(ImageGenerationProgress.PreparingModel)
-                val normalized =
-                    LocalImageGenerationModelPolicy.normalizeRequest(
-                        modelId = target.modelId,
-                        settings = settings,
-                    )
-                val outputDir = File(context.cacheDir, OUTPUT_SUBDIR).apply { mkdirs() }
-                val outputPrefix = File(outputDir, "local-${UUID.randomUUID()}").absolutePath
+        ): Result<LocalStableDiffusionGenerationResult> {
+            val result =
+                suspendRunCatching {
+                    onProgress(ImageGenerationProgress.PreparingModel)
+                    val normalized =
+                        LocalImageGenerationModelPolicy.normalizeRequest(
+                            modelId = target.modelId,
+                            settings = settings,
+                        )
+                    val outputDir = File(context.cacheDir, OUTPUT_SUBDIR).apply { mkdirs() }
+                    val outputPrefix = File(outputDir, "local-${UUID.randomUUID()}").absolutePath
 
-                if (!inferenceLockManager.acquireLock(InferenceType.ON_DEVICE)) {
-                    throw LocalImageGenerationError.Busy()
+                    if (!inferenceLockManager.acquireLock(InferenceType.ON_DEVICE)) {
+                        throw LocalImageGenerationError.Busy()
+                    }
+                    try {
+                        runLockedGeneration(
+                            request =
+                                LocalGenerationInputs(
+                                    prompt = prompt,
+                                    target = target,
+                                    settings = settings,
+                                    normalized = normalized,
+                                ),
+                            outputDir = outputDir,
+                            outputPrefix = outputPrefix,
+                            onProgress = onProgress,
+                        )
+                    } finally {
+                        inferenceLockManager.releaseLock(InferenceType.ON_DEVICE)
+                    }
                 }
-                try {
-                    runLockedGeneration(
-                        request =
-                            LocalGenerationInputs(
-                                prompt = prompt,
-                                target = target,
-                                settings = settings,
-                                normalized = normalized,
-                            ),
-                        outputDir = outputDir,
-                        outputPrefix = outputPrefix,
-                        onProgress = onProgress,
-                    )
-                } finally {
-                    inferenceLockManager.releaseLock(InferenceType.ON_DEVICE)
-                }
-            }.recoverCatching { cause ->
+            val cause = result.exceptionOrNull() ?: return result
+            return try {
                 mapGenerationFailure(cause = cause, target = target)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (mapped: Throwable) {
+                Result.failure(mapped)
             }
+        }
 
         /** Prompt/target/settings/normalized inputs threaded through one local generation (ENC-936 grouping). */
         private data class LocalGenerationInputs(
@@ -348,23 +354,19 @@ open class LocalStableDiffusionImageGenerator
                                 "${cause.backend} (Ref: ${cause.correlationId}): ${cause.detail}",
                             cause,
                         )
-                        suspendRunCatching {
-                            telemetry.emit(
-                                OperationOutcome(
-                                    eventId = TelemetryEventId(UUID.randomUUID().toString()),
-                                    timestampMs = System.currentTimeMillis(),
-                                    operationName = OperationName(ENGINE_INIT_OPERATION),
-                                    outcome = OperationOutcomeKind.FAILURE,
-                                    errorType = OperationErrorType.UNEXPECTED_FAILURE,
-                                    isTerminal = true,
-                                ),
-                            )
-                        }.onFailure { emitFailure ->
-                            loggingPort.warning(
-                                TAG,
-                                "Failed to emit local image engine init outcome: ${emitFailure::class.simpleName}",
-                            )
-                        }
+                        telemetry.emitFailureOutcomeSafely(
+                            operationName = ENGINE_INIT_OPERATION,
+                            errorType = OperationErrorType.UNEXPECTED_FAILURE,
+                            isTerminal = true,
+                            timestampMs = System.currentTimeMillis(),
+                            correlationId = cause.correlationId.takeIf { it.isNotBlank() }?.let(::CorrelationId),
+                            onFailure = { emitFailure ->
+                                loggingPort.warning(
+                                    TAG,
+                                    "Failed to emit local image engine init outcome: ${emitFailure::class.simpleName}",
+                                )
+                            },
+                        )
                     }
                     throw cause
                 }

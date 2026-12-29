@@ -3,11 +3,13 @@ package com.browntowndev.enclave.core.infrastructure.inference.media.local
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeQnnModelDirectoryPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
+import com.browntowndev.enclave.domain.model.telemetry.CorrelationId
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.OperationName
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
+import kotlinx.coroutines.CancellationException
 
 import android.app.ActivityManager
 import android.content.Context
@@ -162,6 +164,93 @@ class LocalStableDiffusionImageGeneratorFailureTest {
             assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
             assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
             assertEquals(true, outcome.isTerminal)
+            assertEquals(CorrelationId(engineUnavailable.correlationId), outcome.correlationId)
+            assertTrue(
+                !outcome.toString().contains(engineUnavailable.detail),
+                "outcome must not carry raw native detail: $outcome",
+            )
+        }
+
+    @Test
+    fun `EngineUnavailable warns locally when telemetry emit fails and still returns EngineUnavailable`() =
+        runTest {
+            val engine = FakeLocalImageGenerationEngine(runtime)
+            val engineUnavailable =
+                LocalImageGenerationError.EngineUnavailable(
+                    backend = LocalImageGenerationBackendKind.QNN_NPU,
+                    modelId = LocalImageGenerationModelId.SD15_QNN,
+                    detail = "Native init failed",
+                    correlationId = "WXYZ-6789",
+                )
+            engine.result = Result.failure(engineUnavailable)
+            val loggingPort = FakeLoggingPort()
+            val telemetry = FakeTelemetry().apply { emitFailure = IllegalStateException("outbox down") }
+            val generator =
+                LocalStableDiffusionImageGenerator(
+                    context = context,
+                    engine = engine,
+                    nativeRuntime = runtime,
+                    inferenceLockManager = lockManager,
+                    studioRepository = studioRepository,
+                    loggingPort = loggingPort,
+                    telemetry = telemetry,
+                    qnnModelDirectoryPort = FakeQnnModelDirectoryPort(),
+                    dispatcher = Dispatchers.Unconfined,
+                )
+
+            val result =
+                generator.generate(
+                    prompt = "a giraffe",
+                    target = localTarget(),
+                    settings = ImageGenerationSettings(imageResolution = "512x512"),
+                )
+
+            assertTrue(result.exceptionOrNull() === engineUnavailable)
+            assertTrue(
+                loggingPort.warningCalls.any { (_, msg) ->
+                    msg.contains("Failed to emit local image engine init outcome")
+                },
+                "expected emit failure warning, got ${loggingPort.warningCalls}",
+            )
+        }
+
+    @Test
+    fun `EngineUnavailable propagates CancellationException thrown by telemetry emit`() =
+        runTest {
+            val engine = FakeLocalImageGenerationEngine(runtime)
+            engine.result =
+                Result.failure(
+                    LocalImageGenerationError.EngineUnavailable(
+                        backend = LocalImageGenerationBackendKind.QNN_NPU,
+                        modelId = LocalImageGenerationModelId.SD15_QNN,
+                        detail = "Native init failed",
+                        correlationId = "CANC-1234",
+                    ),
+                )
+            val telemetry = FakeTelemetry().apply { emitFailure = CancellationException("cancelled") }
+            val generator =
+                LocalStableDiffusionImageGenerator(
+                    context = context,
+                    engine = engine,
+                    nativeRuntime = runtime,
+                    inferenceLockManager = lockManager,
+                    studioRepository = studioRepository,
+                    loggingPort = FakeLoggingPort(),
+                    telemetry = telemetry,
+                    qnnModelDirectoryPort = FakeQnnModelDirectoryPort(),
+                    dispatcher = Dispatchers.Unconfined,
+                )
+
+            val caught =
+                runCatching {
+                    generator.generate(
+                        prompt = "a giraffe",
+                        target = localTarget(),
+                        settings = ImageGenerationSettings(imageResolution = "512x512"),
+                    )
+                }.exceptionOrNull()
+
+            assertTrue(caught is CancellationException, "expected CancellationException, got $caught")
         }
 
     private fun createGenerator(engine: LocalImageGenerationEngine): LocalStableDiffusionImageGenerator =

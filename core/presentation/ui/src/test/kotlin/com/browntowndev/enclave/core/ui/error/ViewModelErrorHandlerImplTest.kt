@@ -132,6 +132,16 @@ class ViewModelErrorHandlerImplTest {
             val outcome = telemetryPort.emittedOperationOutcomes.single()
             assertEquals(
                 listOf(
+                    FakeLoggingPort.ErrorCall(
+                        "app.initialize",
+                        "Critical failure during app initialization",
+                        cause,
+                    ),
+                ),
+                loggingPort.errorCalls,
+            )
+            assertEquals(
+                listOf(
                     UnexpectedFailure(
                         site = BoundarySite.VIEW_MODEL,
                         operation = OperationName("app.initialize"),
@@ -171,7 +181,60 @@ class ViewModelErrorHandlerImplTest {
             assertEquals(OperationErrorType.UNEXPECTED_FAILURE, recorded.reason)
             assertTrue(recorded.throwable is IllegalStateException)
             assertTrue(recorded.throwable.message.orEmpty().contains("Missing cause"))
+            assertEquals(1, loggingPort.errorCalls.size)
             assertEquals(1, telemetryPort.emittedOperationOutcomes.size)
+        }
+
+    @Test
+    fun `exceptional failure preserves custom EXCEPTIONAL errorType and logs locally before crash boundary`() =
+        runTest {
+            val events = mutableListOf<String>()
+            val recordingLog =
+                object : com.browntowndev.enclave.core.logging.LoggingPort {
+                    override fun debug(tag: String, message: String) = Unit
+                    override fun info(tag: String, message: String) = Unit
+                    override fun warning(tag: String, message: String) = Unit
+                    override fun error(tag: String, message: String, throwable: Throwable?) {
+                        events += "log:$tag:$message"
+                    }
+                }
+            val recordingBoundary =
+                object : com.browntowndev.enclave.core.crashboundary.CrashBoundary {
+                    var recorded: UnexpectedFailure? = null
+
+                    override fun recordUnexpected(failure: UnexpectedFailure) {
+                        events += "boundary:${failure.reason.code}"
+                        recorded = failure
+                    }
+                }
+            val handler =
+                ViewModelErrorHandlerImpl(
+                    recordingLog,
+                    recordingBoundary,
+                    testClock,
+                    OperationOutcomeEmitter(EmitOperationOutcomeUseCase(telemetryPort), testClock, recordingLog),
+                    applicationScope,
+                )
+            val cause = IllegalStateException("unknown invariant")
+
+            handler.errorEvents.test {
+                handler.handleError(
+                    ViewModelErrorRequest(
+                        operationName = "sync.state.verify",
+                        classification = FailureClassification.EXCEPTIONAL,
+                        userMessage = "ignored",
+                        cause = cause,
+                        errorType = OperationErrorType.UNKNOWN,
+                        devMessage = "unknown invariant",
+                    ),
+                )
+                awaitItem()
+                applicationScope.advanceUntilIdle()
+            }
+
+            assertEquals(listOf("log:sync.state.verify:unknown invariant", "boundary:unknown"), events)
+            assertEquals(OperationErrorType.UNKNOWN, recordingBoundary.recorded?.reason)
+            assertEquals(OperationErrorType.UNKNOWN, telemetryPort.emittedOperationOutcomes.single().errorType)
         }
 
     @Test

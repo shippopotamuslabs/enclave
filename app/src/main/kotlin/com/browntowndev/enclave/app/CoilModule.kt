@@ -9,6 +9,7 @@ import com.browntowndev.enclave.application.port.security.decryptBytesLegacyFall
 import com.browntowndev.enclave.core.crashboundary.BoundarySite
 import com.browntowndev.enclave.core.crashboundary.CrashBoundary
 import com.browntowndev.enclave.core.crashboundary.UnexpectedFailure
+import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.ui.error.ExceptionalFailureRecorder
 import com.browntowndev.enclave.core.ui.util.EncryptedLocalMediaFetcher
 import com.browntowndev.enclave.core.ui.util.StudioMediaFetcher
@@ -25,15 +26,23 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 object CoilModule {
-    /** Binds the :core:presentation:ui unexpected-failure callback to [CrashBoundary] (ENC-231, ENC-1288). */
+    /**
+     * Binds the :core:presentation:ui uncaught-coroutine fallback callback
+     * (`GlobalErrorHandler`) to local logging and [CrashBoundary]
+     * (ENC-231, ENC-1288).
+     */
     @Provides
     @Singleton
-    fun provideExceptionalFailureRecorder(crashBoundary: CrashBoundary): ExceptionalFailureRecorder =
-        ExceptionalFailureRecorder { _, _, throwable ->
+    fun provideExceptionalFailureRecorder(
+        loggingPort: LoggingPort,
+        crashBoundary: CrashBoundary,
+    ): ExceptionalFailureRecorder =
+        ExceptionalFailureRecorder { tag, message, throwable ->
+            loggingPort.error(tag, message, throwable)
             crashBoundary.recordUnexpected(
                 UnexpectedFailure(
-                    site = BoundarySite.IMAGE_LOADER,
-                    operation = OperationName("image.decrypt"),
+                    site = BoundarySite.GLOBAL_HANDLER,
+                    operation = OperationName("app.uncaught_coroutine"),
                     reason = OperationErrorType.UNEXPECTED_FAILURE,
                     throwable = throwable,
                 ),

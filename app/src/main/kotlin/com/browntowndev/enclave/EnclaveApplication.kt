@@ -41,7 +41,7 @@ class EnclaveApplication :
     Application(),
     Configuration.Provider,
     coil3.SingletonImageLoader.Factory {
-    // ENC-943 (TooManyFunctions, 14 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+    // ENC-943 (TooManyFunctions, 15 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
     @Suppress("TooManyFunctions")
     @EntryPoint
     @InstallIn(SingletonComponent::class)
@@ -115,7 +115,8 @@ class EnclaveApplication :
         // ENC-311 / ENC-1288: last-resort unexpected-failure boundary. Installed
         // first so failures during startup still record exactly once; chains to
         // the previously registered handler (Crashlytics fatal capture).
-        UncaughtExceptionBoundary.install { _, _, throwable ->
+        UncaughtExceptionBoundary.install { tag, message, throwable ->
+            loggingPort.error(tag, message, throwable)
             crashBoundary.recordUnexpected(
                 UnexpectedFailure(
                     site = BoundarySite.GLOBAL_HANDLER,

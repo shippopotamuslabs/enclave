@@ -25,7 +25,9 @@ are permitted (enforced by `TelemetryConsolidationKonsistTest`). Free-form
 ENC-1283; every `OperationErrorType` owns its `FailureClassification` by
 construction, and `UNKNOWN` / missing reasons fail closed to `EXCEPTIONAL`
 (`TRANSIENT_RETRY` is `EXPECTED` for transient worker retries;
-`UNEXPECTED_FAILURE` is `EXCEPTIONAL` for explicit terminal failures).
+`UNEXPECTED_FAILURE` is `EXCEPTIONAL` for explicit unexpected failures,
+including non-terminal recoverable corruption such as legacy preference
+migration where `isTerminal = false`).
 `InferenceOutcome`, `ToolOutcome`, and `OperationOutcome` all derive both
 `effectiveFailureClass` and `severity` (`INFO` success / `WARNING` expected /
 `ERROR` exceptional) so contradictory states are unrepresentable.
@@ -106,20 +108,18 @@ instrument is built and the router emits no counter.
 (ENC-840) is the sanctioned bare counter for exceptional-rate alerting;
 callers' outcome emission owns it, never the router.
 
-## Telemetry router (ENC-281)
+## Telemetry router (ENC-281, transitioning in ENC-1286–1289)
 
-One router owns both SDKs. `TelemetryRouter`
-(`:core:infrastructure:data` `data/telemetry/`) is the only Crashlytics
-SDK touchpoint in main sources, and `OtelTelemetryEmitter`
-(`data/remote/telemetry/`) is the only OpenTelemetry emission
-touchpoint; `OtelSdkInitializer` (`:app`) is bootstrap-only (SDK init,
-no emission). The mapping fact -> store lives in the router behind
-plain application ports; scrubbing, the consent gate and correlation
-are applied there and nowhere else. Detekt rule
-`ForbiddenTelemetrySdkOutsideRouter` (`:detekt-rules`, active) flags
-`com.google.firebase.crashlytics.*` / `io.opentelemetry.*` imports in
-main sources outside the router allowlist and the bootstrap file;
-test sources are skipped.
+`CrashBoundaryImpl` (`:app` `app/telemetry/`) is the active Crashlytics SDK
+touchpoint for unexpected failures and consent toggling (with legacy
+`TelemetryRouter` in `:core:infrastructure:data` retained unreferenced pending
+removal in ENC-1289), and `OtelTelemetryEmitter` (`data/remote/telemetry/`) is
+the only OpenTelemetry emission touchpoint; `OtelSdkInitializer` (`:app`) is
+bootstrap-only (SDK init, no emission). Scrubbing, the consent gate and
+correlation are applied inside those SDK boundaries and nowhere else. Detekt
+rule `ForbiddenTelemetrySdkOutsideRouter` (`:detekt-rules`, active) flags
+`com.google.firebase.crashlytics.*` / `io.opentelemetry.*` imports in main
+sources outside the allowlist and the bootstrap file; test sources are skipped.
 
 | Facade | Legal emit |
 |---|---|

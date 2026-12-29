@@ -8,6 +8,10 @@ import android.database.sqlite.SQLiteConstraintException
 import com.browntowndev.enclave.core.infrastructure.data.remote.EntitySyncAdapter
 import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationName
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.QuerySnapshot
@@ -47,7 +51,7 @@ class FirestoreSyncEntityReconcilerSourceTest {
         snapshotsByPath: Map<String, QuerySnapshot>,
         localStore: FirestoreSyncLocalStore,
         loggingPort: FakeLoggingPort = FakeLoggingPort(),
-        telemetry: com.browntowndev.enclave.core.testing.FakeTelemetry = com.browntowndev.enclave.core.testing.FakeTelemetry(),
+        telemetry: FakeTelemetry = FakeTelemetry(),
     ): FirestoreSyncEntityReconciler {
         val firestore = mockk<FirebaseFirestore>(relaxed = true)
         snapshotsByPath.forEach { (path, snapshot) ->
@@ -176,7 +180,7 @@ class FirestoreSyncEntityReconcilerSourceTest {
                 }
             }
             val loggingPort = FakeLoggingPort()
-            val telemetry = com.browntowndev.enclave.core.testing.FakeTelemetry()
+            val telemetry = FakeTelemetry()
             val reconciler =
                 reconcilerWithSnapshots(
                     snapshotsByPath =
@@ -198,9 +202,9 @@ class FirestoreSyncEntityReconcilerSourceTest {
             assertEquals(2, result.upsertsApplied)
             assertEquals(1, result.upsertsSkipped)
             assertEquals(1, telemetry.emittedEvents.size)
-            val outcome = telemetry.emittedEvents.single() as com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
-            assertEquals(com.browntowndev.enclave.domain.model.telemetry.OperationName("sync.upsert.decode"), outcome.operationName)
-            assertEquals(com.browntowndev.enclave.domain.model.telemetry.OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
+            val outcome = telemetry.emittedEvents.single() as OperationOutcome
+            assertEquals(OperationName("sync.upsert.decode"), outcome.operationName)
+            assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
             assertEquals(true, outcome.isTerminal)
             assertTrue(loggingPort.warningCalls.any { (_, msg) -> msg.contains("api_model_configs/bad-doc") })
         }

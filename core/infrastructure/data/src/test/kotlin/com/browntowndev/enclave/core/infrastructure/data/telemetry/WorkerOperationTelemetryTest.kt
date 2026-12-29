@@ -24,10 +24,14 @@ class WorkerOperationTelemetryTest {
     private val emitOperationOutcomeUseCase = EmitOperationOutcomeUseCase(telemetryEventPort)
     private val loggingPort = StubLoggingPort()
 
-    /** LoggingPort stub with injectable secondary warning failure. */
+    /** LoggingPort stub with injectable secondary logging failures. */
     private class StubLoggingPort(
         var warningFailure: Throwable? = null,
+        var errorFailure: Throwable? = null,
     ) : LoggingPort {
+        val errorCalls = mutableListOf<Triple<String, String, Throwable?>>()
+        val warningMessages = mutableListOf<String>()
+
         override fun debug(
             tag: String,
             message: String,
@@ -43,13 +47,17 @@ class WorkerOperationTelemetryTest {
             message: String,
         ) {
             warningFailure?.let { throw it }
+            warningMessages += message
         }
 
         override fun error(
             tag: String,
             message: String,
             throwable: Throwable?,
-        ) = Unit
+        ) {
+            errorFailure?.let { throw it }
+            errorCalls += Triple(tag, message, throwable)
+        }
     }
 
     private suspend fun emit(
@@ -125,7 +133,7 @@ class WorkerOperationTelemetryTest {
         }
 
     @Test
-    fun `failure emits EXCEPTIONAL terminal OperationOutcome`() =
+    fun `failure emits EXCEPTIONAL terminal OperationOutcome and logs locally`() =
         runTest {
             val cause = IllegalStateException("real cause")
             emit(
@@ -137,6 +145,22 @@ class WorkerOperationTelemetryTest {
             assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
             assertEquals(true, outcome.isTerminal)
+            assertEquals(listOf(Triple("TestWorker", "http_5xx after 1 attempts", cause)), loggingPort.errorCalls)
+        }
+
+    @Test
+    fun `throwing terminal error log degrades to warning and still emits outcome`() =
+        runTest {
+            val logger = StubLoggingPort(errorFailure = RuntimeException("log sink broken"))
+            emit(
+                WorkerResultKind.FAILURE,
+                pendingFailure = WorkerFailureContext(OperationErrorType.HTTP_5XX, "http_5xx"),
+                logger = logger,
+            )
+
+            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
+            assertEquals(listOf("Failed to log terminal failure: RuntimeException"), logger.warningMessages)
         }
 
     @Test

@@ -4,7 +4,7 @@ import com.browntowndev.enclave.application.port.repository.CloudSyncPort
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.browntowndev.enclave.application.qualifier.ApplicationScope
 import com.browntowndev.enclave.application.telemetry.Telemetry
-import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.NoOpTelemetry
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.NoOpTelemetry
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.ChatSyncDaos
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.ConfigSyncDaos
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreCloudPurgeClient

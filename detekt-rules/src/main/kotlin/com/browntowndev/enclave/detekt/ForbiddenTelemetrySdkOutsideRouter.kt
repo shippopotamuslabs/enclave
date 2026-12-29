@@ -21,9 +21,9 @@ class ForbiddenTelemetrySdkOutsideRouter(config: Config) : Rule(config) {
             severity = Severity.CodeSmell,
             description =
                 "Telemetry SDK imports (Crashlytics/OpenTelemetry) belong only inside " +
-                    "the telemetry router in :core:infrastructure:data (plus OTel SDK " +
-                    "bootstrap in OtelSdkInitializer). Declare facts through the " +
-                    "layer facades instead.",
+                    "CrashBoundaryImpl in :app (legacy TelemetryRouter pending ENC-1289), " +
+                    "OtelTelemetryEmitter in :core:infrastructure:data, and OtelSdkInitializer " +
+                    "bootstrap in :app. Declare facts through the layer facades instead.",
             debt = Debt.FIVE_MINS,
         )
 
@@ -40,7 +40,7 @@ class ForbiddenTelemetrySdkOutsideRouter(config: Config) : Rule(config) {
                 CodeSmell(
                     issue,
                     Entity.from(importDirective),
-                    "Main source outside the telemetry router must not import `$imported`. Route the fact through Telemetry / CrashBoundary instead. See contracts/TELEMETRY_POLICY.md.",
+                    "Main source outside the telemetry SDK allowlist must not import `$imported`. Outer boundaries use CrashBoundary; infrastructure modules emit bounded outcomes via Telemetry and must never reference CrashBoundary. See contracts/TELEMETRY_POLICY.md.",
                 ),
             )
         }

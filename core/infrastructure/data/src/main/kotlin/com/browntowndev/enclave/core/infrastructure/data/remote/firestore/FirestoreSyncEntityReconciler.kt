@@ -4,6 +4,7 @@ import android.database.sqlite.SQLiteConstraintException
 import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.core.infrastructure.data.remote.EntitySyncAdapter
 import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.NoOpTelemetry
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
@@ -13,6 +14,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.tasks.await
 
+// ENC-1288 (LongParameterList, 7 params): distinct sync collaborator dependencies; avoids widening FirestoreSyncContext.
 @Suppress("LongParameterList")
 internal open class FirestoreSyncEntityReconciler(
     private val firestoreProvider: () -> FirebaseFirestore,
@@ -23,6 +25,7 @@ internal open class FirestoreSyncEntityReconciler(
     private val loggingPort: LoggingPort,
     private val telemetry: Telemetry = NoOpTelemetry,
 ) {
+    // ENC-1288 (LongParameterList, 7 params): secondary constructor mirroring primary sync collaborator dependencies.
     @Suppress("LongParameterList")
     constructor(
         firestore: FirebaseFirestore,
