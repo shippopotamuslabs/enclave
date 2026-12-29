@@ -1,7 +1,8 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
+import com.browntowndev.enclave.domain.model.telemetry.ToolOutcome
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacToolErrorCode
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
@@ -21,7 +22,7 @@ class ToolOutcomeTelemetryTest {
         runTest {
             val loggingPort = FakeLoggingPort()
             val telemetryPort =
-                FakeTelemetryEventPort().apply { emitFailure = IllegalStateException("db exploded") }
+                FakeTelemetry().apply { emitFailure = IllegalStateException("db exploded") }
 
             telemetryPort.emitToolExecutionOutcome(
                 startedAtMs = 0L,
@@ -44,7 +45,7 @@ class ToolOutcomeTelemetryTest {
     @Test
     fun `error type passes through to the emitted tool outcome`() =
         runTest {
-            val telemetryPort = FakeTelemetryEventPort()
+            val telemetryPort = FakeTelemetry()
 
             telemetryPort.emitToolExecutionOutcome(
                 startedAtMs = 0L,
@@ -53,7 +54,7 @@ class ToolOutcomeTelemetryTest {
                 errorType = OperationErrorType.NETWORK_OFFLINE,
             )
 
-            val outcome = telemetryPort.emittedToolOutcomes.single()
+            val outcome = telemetryPort.emittedEvents.filterIsInstance<ToolOutcome>().single()
             assertEquals(OperationErrorType.NETWORK_OFFLINE, outcome.errorType)
             assertEquals(com.browntowndev.enclave.domain.model.telemetry.FailureClassification.EXPECTED, outcome.effectiveFailureClass)
         }

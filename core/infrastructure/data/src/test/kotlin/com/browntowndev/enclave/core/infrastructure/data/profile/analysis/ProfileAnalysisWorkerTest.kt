@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.profile.analysis
 
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
+
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.ListenableWorker
@@ -8,9 +10,8 @@ import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.workDataOf
 import com.browntowndev.enclave.application.port.profile.ProfileAnalysisRunnerPort
 import com.browntowndev.enclave.application.usecase.profile.RunProfileAnalysisUseCase
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.error.InferenceIOException
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
@@ -55,7 +56,7 @@ class ProfileAnalysisWorkerTest {
     private lateinit var context: Context
     private val runner = FakeProfileAnalysisRunner()
     private val loggingPort = FakeLoggingPort()
-    private val telemetryEventPort = FakeTelemetryEventPort()
+    private val telemetry = FakeTelemetry()
 
     @BeforeEach
     fun setup() {
@@ -86,7 +87,7 @@ class ProfileAnalysisWorkerTest {
             val result = buildWorker().doWork()
 
             assertTrue(result is ListenableWorker.Result.Success)
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("profile.analysis", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
             assertEquals(null, outcome.effectiveFailureClass)
@@ -102,7 +103,7 @@ class ProfileAnalysisWorkerTest {
             val result = buildWorker().doWork()
 
             assertTrue(result is ListenableWorker.Result.Retry)
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("profile.analysis", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
@@ -118,7 +119,7 @@ class ProfileAnalysisWorkerTest {
             val result = buildWorker(runAttemptCount = 3).doWork()
 
             assertTrue(result is ListenableWorker.Result.Failure)
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("profile.analysis", outcome.operationName.value)
             assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
             assertEquals(true, outcome.isTerminal)
@@ -133,7 +134,7 @@ class ProfileAnalysisWorkerTest {
             val result = buildWorker().doWork()
 
             assertTrue(result is ListenableWorker.Result.Failure)
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
             assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
             assertEquals(true, outcome.isTerminal)
@@ -147,7 +148,7 @@ class ProfileAnalysisWorkerTest {
             val result = buildWorker(input = input).doWork()
 
             assertTrue(result is ListenableWorker.Result.Failure)
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("profile.analysis", outcome.operationName.value)
             assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
@@ -167,7 +168,7 @@ class ProfileAnalysisWorkerTest {
             }
 
             assertNotNull(thrown)
-            assertTrue(telemetryEventPort.emittedOperationOutcomes.isEmpty())
+            assertTrue(telemetry.emittedEvents.filterIsInstance<OperationOutcome>().isEmpty())
         }
 
     private inner class ProfileAnalysisWorkerFactory : androidx.work.WorkerFactory() {
@@ -181,7 +182,7 @@ class ProfileAnalysisWorkerTest {
                 workerParameters,
                 RunProfileAnalysisUseCase(runner),
                 loggingPort,
-                EmitOperationOutcomeUseCase(telemetryEventPort),
+                telemetry,
                 SystemClock(),
             )
     }

@@ -5,7 +5,7 @@ import androidx.annotation.Keep
 import androidx.hilt.work.HiltWorker
 import androidx.work.WorkerParameters
 import com.browntowndev.enclave.application.usecase.download.DownloadModelFilesUseCase
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
+import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetryCoroutineWorker
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureRecorder
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerRunResult
@@ -36,9 +36,9 @@ class ModelDownloadWorker
         private val notificationManager: DownloadNotificationManager,
         private val progressTracker: DownloadProgressTracker,
         private val downloadModelFilesUseCase: DownloadModelFilesUseCase,
-        private val emitOperationOutcomeUseCase: EmitOperationOutcomeUseCase,
+        private val telemetry: Telemetry,
         private val clock: Clock,
-    ) : TelemetryCoroutineWorker(context, params, emitOperationOutcomeUseCase, logger, clock) {
+    ) : TelemetryCoroutineWorker(context, params, telemetry, logger, clock) {
         private val delegate: ModelDownloadWorkerDelegate =
             ModelDownloadWorkerDelegate(
                 logger = logger,

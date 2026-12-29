@@ -18,8 +18,7 @@ import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveRoomR
 import com.browntowndev.enclave.core.infrastructure.data.sync.CloudSyncTrigger
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,7 +41,7 @@ class RecordingCloudSyncTrigger(
     workManager: WorkManager = inertWorkManager(),
     loggingPort: FakeLoggingPort = FakeLoggingPort(),
     userIdProvider: () -> String? = { "test-user" },
-) : CloudSyncTrigger(workManager, loggingPort, FakeEntitlementPort(), SyncExpectedFailureEmitter(EmitOperationOutcomeUseCase(FakeTelemetryEventPort()), loggingPort, SystemClock(), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined), userIdProvider = userIdProvider) {
+) : CloudSyncTrigger(workManager, loggingPort, FakeEntitlementPort(), SyncExpectedFailureEmitter(FakeTelemetry(), loggingPort, SystemClock(), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined), userIdProvider = userIdProvider) {
     var triggerCalls = 0
         private set
     var triggerMetadataCalls = 0

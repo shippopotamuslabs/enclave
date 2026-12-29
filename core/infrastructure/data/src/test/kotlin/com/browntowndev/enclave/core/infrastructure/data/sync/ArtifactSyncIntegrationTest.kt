@@ -13,7 +13,6 @@ import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.browntowndev.enclave.application.port.repository.TransactionProviderPort
 import com.browntowndev.enclave.application.usecase.sync.SyncMessageFilesToCloudUseCase
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryFolderEntity
@@ -36,7 +35,7 @@ import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveRoomR
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest
 import com.browntowndev.enclave.domain.model.artifact.MimeType
 import com.browntowndev.enclave.domain.model.chat.ChatId
@@ -88,7 +87,7 @@ class ArtifactSyncIntegrationTest {
             override suspend fun <T> runInTransaction(block: suspend () -> T): T = block()
         }
     private val loggingPort = FakeLoggingPort()
-    private val telemetryEventPort = FakeTelemetryEventPort()
+    private val telemetry = FakeTelemetry()
     private val cryptoManager = FakeCryptoManagerPort()
     private val userIdProvider: () -> String? = { "user123" }
 
@@ -148,7 +147,7 @@ class ArtifactSyncIntegrationTest {
         WorkManagerTestInitHelper.initializeTestWorkManager(context, config)
         val workManager = WorkManager.getInstance(context)
         database = createFrameworkInMemoryEnclaveDatabase(context)
-        syncTrigger = CloudSyncTrigger(workManager, loggingPort, FakeEntitlementPort(), SyncExpectedFailureEmitter(EmitOperationOutcomeUseCase(FakeTelemetryEventPort()), loggingPort, SystemClock(), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)), testScope)
+        syncTrigger = CloudSyncTrigger(workManager, loggingPort, FakeEntitlementPort(), SyncExpectedFailureEmitter(FakeTelemetry(), loggingPort, SystemClock(), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)), testScope)
         embeddingCoordinator = EmbeddingRegenerationCoordinator(workManager, testScope, InMemoryPreferencesDataStore())
 
         val apiKeyManager =
@@ -448,7 +447,7 @@ class ArtifactSyncIntegrationTest {
                 loggingPort,
                 userIdProvider,
                 syncTrigger,
-                EmitOperationOutcomeUseCase(telemetryEventPort),
+                telemetry,
                 SystemClock(),
             )
     }

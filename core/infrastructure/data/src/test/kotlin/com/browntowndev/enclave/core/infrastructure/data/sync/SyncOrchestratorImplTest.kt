@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.sync
 
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
+
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
@@ -10,9 +12,8 @@ import androidx.work.WorkerParameters
 import androidx.work.impl.utils.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
 import androidx.work.workDataOf
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
@@ -40,7 +41,7 @@ import java.util.concurrent.TimeUnit
 class SyncOrchestratorImplTest {
     private lateinit var workManager: WorkManager
     private lateinit var loggingPort: FakeLoggingPort
-    private lateinit var telemetryEventPort: FakeTelemetryEventPort
+    private lateinit var telemetry: FakeTelemetry
     private val workerFactory = SyncTestWorkerFactory()
     private var currentUid: String? = "user-1"
     private lateinit var orchestrator: SyncOrchestratorImpl
@@ -58,14 +59,14 @@ class SyncOrchestratorImplTest {
         WorkManagerTestInitHelper.initializeTestWorkManager(context, config)
         workManager = WorkManager.getInstance(context)
         loggingPort = FakeLoggingPort()
-        telemetryEventPort = FakeTelemetryEventPort()
+        telemetry = FakeTelemetry()
         currentUid = "user-1"
         orchestrator =
             SyncOrchestratorImpl(
                 workManager,
                 { currentUid },
                 loggingPort,
-                SyncExpectedFailureEmitter(EmitOperationOutcomeUseCase(telemetryEventPort), loggingPort, SystemClock(), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)),
+                SyncExpectedFailureEmitter(telemetry, loggingPort, SystemClock(), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)),
             )
     }
 
@@ -84,7 +85,7 @@ class SyncOrchestratorImplTest {
             assertTrue(workManager.getWorkInfosForUniqueWork(CloudSyncTrigger.WORK_INITIAL_SYNC).get().isEmpty())
             assertEquals(1, loggingPort.warningCalls.size)
             assertTrue(loggingPort.warningCalls.single().second.contains("signed-out or blank user ID"))
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals(OPERATION_SYNC_ENQUEUE, outcome.operationName.value)
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
@@ -102,7 +103,7 @@ class SyncOrchestratorImplTest {
             assertEquals(1, loggingPort.infoCalls.size)
             assertEquals(1, loggingPort.debugCalls.size)
             assertTrue(loggingPort.debugCalls.single().second.contains("matching active work"))
-            assertTrue(telemetryEventPort.emittedOperationOutcomes.isEmpty())
+            assertTrue(telemetry.emittedEvents.filterIsInstance<OperationOutcome>().isEmpty())
         }
 
     @Test
@@ -113,7 +114,7 @@ class SyncOrchestratorImplTest {
             val result = orchestrator.startInitialSync(uploadLocalFirst = true)
 
             assertTrue(result.isFailure)
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals(OPERATION_SYNC_ENQUEUE, outcome.operationName.value)
             assertEquals(OperationErrorType.AUTH_UNAUTHENTICATED, outcome.errorType)
         }
@@ -127,7 +128,7 @@ class SyncOrchestratorImplTest {
 
             assertTrue(result.isFailure)
             assertEquals("boom", result.exceptionOrNull()?.message)
-            val outcomes = telemetryEventPort.emittedOperationOutcomes
+            val outcomes = telemetry.emittedEvents.filterIsInstance<OperationOutcome>()
             assertEquals(1, outcomes.size)
             assertEquals(SyncOrchestratorImpl.OPERATION_INITIAL_RESULT, outcomes.single().operationName.value)
             assertEquals(OperationErrorType.TRANSIENT_RETRY, outcomes.single().errorType)
@@ -138,13 +139,13 @@ class SyncOrchestratorImplTest {
     fun `signed-out enqueue cancellation during emit propagates and records nothing`() =
         runTest {
             currentUid = null
-            telemetryEventPort.emitFailure = CancellationException("cancelled")
+            telemetry.emitFailure = CancellationException("cancelled")
 
             val thrown =
                 runCatching { orchestrator.enqueueInitialSync(uploadLocalFirst = false) }.exceptionOrNull()
 
             assertTrue(thrown is CancellationException)
-            assertTrue(telemetryEventPort.emittedOperationOutcomes.isEmpty())
+            assertTrue(telemetry.emittedEvents.filterIsInstance<OperationOutcome>().isEmpty())
         }
 
     private class SyncTestWorkerFactory : WorkerFactory() {

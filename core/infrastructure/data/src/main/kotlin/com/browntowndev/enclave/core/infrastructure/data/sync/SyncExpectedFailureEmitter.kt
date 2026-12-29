@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.sync
 
 import com.browntowndev.enclave.application.qualifier.ApplicationScope
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
+import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureContext
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerOperationTelemetry
 import com.browntowndev.enclave.core.logging.LoggingPort
@@ -29,7 +29,7 @@ import javax.inject.Singleton
 class SyncExpectedFailureEmitter
     @Inject
     constructor(
-        private val emitOperationOutcomeUseCase: EmitOperationOutcomeUseCase,
+        private val telemetry: Telemetry,
         private val logger: LoggingPort,
         private val clock: Clock,
         @ApplicationScope private val scope: CoroutineScope,
@@ -41,7 +41,7 @@ class SyncExpectedFailureEmitter
             boundedMessage: String,
         ) {
             WorkerOperationTelemetry.emit(
-                emitOperationOutcomeUseCase = emitOperationOutcomeUseCase,
+                telemetry = telemetry,
                 logger = logger,
                 tag = tag,
                 outcome =

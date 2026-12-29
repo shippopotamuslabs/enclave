@@ -1,10 +1,11 @@
 package com.browntowndev.enclave.core.infrastructure.data.telemetry
 
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
+
 import androidx.work.ListenableWorker
 import androidx.work.workDataOf
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.logging.LoggingPort
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
@@ -20,8 +21,7 @@ import org.robolectric.junit.jupiter.RobolectricExtension
 @Tag("slow")
 @DisplayName("WorkerOperationTelemetry")
 class WorkerOperationTelemetryTest {
-    private val telemetryEventPort = FakeTelemetryEventPort()
-    private val emitOperationOutcomeUseCase = EmitOperationOutcomeUseCase(telemetryEventPort)
+    private val telemetry = FakeTelemetry()
     private val loggingPort = StubLoggingPort()
 
     /** LoggingPort stub with injectable secondary logging failures. */
@@ -66,7 +66,7 @@ class WorkerOperationTelemetryTest {
         logger: StubLoggingPort = loggingPort,
     ) {
         WorkerOperationTelemetry.emitForResult(
-            emitOperationOutcomeUseCase = emitOperationOutcomeUseCase,
+            telemetry = telemetry,
             logger = logger,
             tag = "TestWorker",
             operationName = "test.operation",
@@ -85,7 +85,7 @@ class WorkerOperationTelemetryTest {
         runTest {
             emit(WorkerResultKind.SUCCESS)
 
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
             assertEquals(null, outcome.effectiveFailureClass)
             assertEquals(250L, outcome.latencyMs)
@@ -99,7 +99,7 @@ class WorkerOperationTelemetryTest {
                 pendingFailure = WorkerFailureContext(OperationErrorType.AUTH_NOT_ENTITLED, "subscription_required"),
             )
 
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.AUTH_NOT_ENTITLED, outcome.errorType)
@@ -115,7 +115,7 @@ class WorkerOperationTelemetryTest {
                 pendingFailure = WorkerFailureContext.forAttempt(OperationErrorType.NETWORK_TIMEOUT, 0, cause),
             )
 
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.NETWORK_TIMEOUT, outcome.errorType)
         }
@@ -125,7 +125,7 @@ class WorkerOperationTelemetryTest {
         runTest {
             emit(WorkerResultKind.RETRY)
 
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.TRANSIENT_RETRY, outcome.errorType)
@@ -141,7 +141,7 @@ class WorkerOperationTelemetryTest {
                 pendingFailure = WorkerFailureContext(OperationErrorType.HTTP_5XX, "http_5xx after 1 attempts", cause),
             )
 
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
             assertEquals(true, outcome.isTerminal)
@@ -158,7 +158,7 @@ class WorkerOperationTelemetryTest {
                 logger = logger,
             )
 
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
             assertEquals(listOf("Failed to log terminal failure: RuntimeException"), logger.warningMessages)
         }
@@ -171,7 +171,7 @@ class WorkerOperationTelemetryTest {
                 pendingFailure = WorkerFailureContext(OperationErrorType.VALIDATION_FAILED, "missing_chat_id"),
             )
 
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
             assertEquals(true, outcome.isTerminal)
@@ -182,7 +182,7 @@ class WorkerOperationTelemetryTest {
         runTest {
             emit(WorkerResultKind.FAILURE)
 
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
             assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.UNKNOWN, outcome.errorType)
@@ -192,7 +192,7 @@ class WorkerOperationTelemetryTest {
     @Test
     fun `throwing fallback warning cannot break emission`() =
         runTest {
-            telemetryEventPort.emitFailure = RuntimeException("emit sink broken")
+            telemetry.emitFailure = RuntimeException("emit sink broken")
             val logger = StubLoggingPort(warningFailure = RuntimeException("warning sink broken"))
 
             emit(

@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.telemetry
 
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
+
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.ListenableWorker
@@ -7,10 +9,10 @@ import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.workDataOf
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
+import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
@@ -32,7 +34,7 @@ import org.robolectric.junit.jupiter.RobolectricExtension
 @DisplayName("TelemetryCoroutineWorker")
 class TelemetryCoroutineWorkerTest {
     private lateinit var context: Context
-    private val telemetryEventPort = FakeTelemetryEventPort()
+    private val telemetry = FakeTelemetry()
     private val loggingPort = FakeLoggingPort()
 
     private class SteppingClock(
@@ -49,11 +51,11 @@ class TelemetryCoroutineWorkerTest {
     private class TestTelemetryWorker(
         context: Context,
         params: WorkerParameters,
-        emitOperationOutcomeUseCase: EmitOperationOutcomeUseCase,
+        telemetry: Telemetry,
         loggingPort: LoggingPort,
         clock: Clock,
         private val block: suspend (WorkerFailureRecorder) -> WorkerRunResult,
-    ) : TelemetryCoroutineWorker(context, params, emitOperationOutcomeUseCase, loggingPort, clock) {
+    ) : TelemetryCoroutineWorker(context, params, telemetry, loggingPort, clock) {
         override val telemetryOperationName: String = "test.worker"
         override val telemetryTag: String = "TestTelemetryWorker"
         override val telemetryRetryFallbackMessage: String = "test_worker_retry"
@@ -74,7 +76,7 @@ class TelemetryCoroutineWorkerTest {
             TestTelemetryWorker(
                 context = appContext,
                 params = workerParameters,
-                emitOperationOutcomeUseCase = EmitOperationOutcomeUseCase(telemetryEventPort),
+                telemetry = telemetry,
                 loggingPort = loggingPort,
                 clock = clock,
                 block = block,
@@ -103,7 +105,7 @@ class TelemetryCoroutineWorkerTest {
             val result = worker.doWork()
 
             assertEquals(ListenableWorker.Result.success(data), result)
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("test.worker", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
             assertEquals(null, outcome.effectiveFailureClass)
@@ -122,7 +124,7 @@ class TelemetryCoroutineWorkerTest {
             val result = worker.doWork()
 
             assertEquals(ListenableWorker.Result.success(), result)
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.AUTH_NOT_ENTITLED, outcome.errorType)
@@ -141,7 +143,7 @@ class TelemetryCoroutineWorkerTest {
             val result = worker.doWork()
 
             assertEquals(ListenableWorker.Result.retry(), result)
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.NETWORK_TIMEOUT, outcome.errorType)
@@ -162,7 +164,7 @@ class TelemetryCoroutineWorkerTest {
             val result = worker.doWork()
 
             assertEquals(ListenableWorker.Result.failure(data), result)
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
             assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
@@ -177,6 +179,6 @@ class TelemetryCoroutineWorkerTest {
             assertThrows<CancellationException> {
                 worker.doWork()
             }
-            assertTrue(telemetryEventPort.emittedOperationOutcomes.isEmpty())
+            assertTrue(telemetry.emittedEvents.filterIsInstance<OperationOutcome>().isEmpty())
         }
 }

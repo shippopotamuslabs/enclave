@@ -96,8 +96,7 @@ import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
 import com.browntowndev.enclave.core.infrastructure.data.sync.CloudSyncTrigger
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.artifact.MimeType
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -353,7 +352,7 @@ fun inertWorkManager(): WorkManager = mockk(relaxed = true)
 /** No-op [CloudSyncTrigger] recording which trigger entry points fired. */
 class FakeCloudSyncTrigger(
     workManager: WorkManager = inertWorkManager(),
-) : CloudSyncTrigger(workManager, FakeLoggingPort(), FakeEntitlementPort(), SyncExpectedFailureEmitter(EmitOperationOutcomeUseCase(FakeTelemetryEventPort()), FakeLoggingPort(), SystemClock(), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)) {
+) : CloudSyncTrigger(workManager, FakeLoggingPort(), FakeEntitlementPort(), SyncExpectedFailureEmitter(FakeTelemetry(), FakeLoggingPort(), SystemClock(), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)) {
     var triggerCallCount = 0
     var triggerMetadataCallCount = 0
     var triggerMediaCallCount = 0

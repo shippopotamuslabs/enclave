@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.sync
 
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
+
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CoroutineScope
@@ -13,12 +15,11 @@ import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import androidx.work.workDataOf
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncListeningUseCase
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingRegenerationEnqueuePort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
@@ -41,7 +42,7 @@ class InitialSyncWorkerTest {
     private lateinit var workManager: WorkManager
     private val cloudSyncPort = FakeCloudSyncPort()
     private val loggingPort = FakeLoggingPort()
-    private val telemetryEventPort = FakeTelemetryEventPort()
+    private val telemetry = FakeTelemetry()
     private val enqueuePort = FakeEmbeddingRegenerationEnqueuePort()
     private val resumePendingCalls: Int
         get() = enqueuePort.resumeCount
@@ -67,7 +68,7 @@ class InitialSyncWorkerTest {
         val entitlementPort = FakeEntitlementPort(EntitlementState.Entitled())
         startCloudSyncListeningUseCase = StartCloudSyncListeningUseCase(cloudSyncPort, entitlementPort)
         cloudSyncTrigger =
-            CloudSyncTrigger(workManager, loggingPort, FakeEntitlementPort(EntitlementState.Entitled()), SyncExpectedFailureEmitter(EmitOperationOutcomeUseCase(telemetryEventPort), loggingPort, SystemClock(), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)) {
+            CloudSyncTrigger(workManager, loggingPort, FakeEntitlementPort(EntitlementState.Entitled()), SyncExpectedFailureEmitter(telemetry, loggingPort, SystemClock(), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)) {
                 currentUid
             }
     }
@@ -192,7 +193,7 @@ class InitialSyncWorkerTest {
             val result = worker.doWork()
 
             assertEquals(ListenableWorker.Result.success(), result)
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("cloud.sync.initial", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
         }
@@ -215,7 +216,7 @@ class InitialSyncWorkerTest {
             val result = worker.doWork()
 
             assertEquals(ListenableWorker.Result.success(), result)
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("cloud.sync.initial", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
@@ -237,7 +238,7 @@ class InitialSyncWorkerTest {
             val result = worker.doWork()
 
             assertTrue(result is ListenableWorker.Result.Failure)
-            val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("cloud.sync.initial", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
             assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
@@ -261,7 +262,7 @@ class InitialSyncWorkerTest {
                     loggingPort,
                     cloudSyncTrigger,
                     { currentUid },
-                    EmitOperationOutcomeUseCase(telemetryEventPort),
+                    telemetry,
                     SystemClock(),
                     enqueuePort,
                 )
@@ -289,7 +290,7 @@ class InitialSyncWorkerTest {
                     loggingPort,
                     cloudSyncTrigger,
                     { currentUid },
-                    EmitOperationOutcomeUseCase(telemetryEventPort),
+                    telemetry,
                     SystemClock(),
                     enqueuePort,
                 )
@@ -316,7 +317,7 @@ class InitialSyncWorkerTest {
                     loggingPort,
                     cloudSyncTrigger,
                     { currentUid },
-                    EmitOperationOutcomeUseCase(telemetryEventPort),
+                    telemetry,
                     SystemClock(),
                     enqueuePort,
                 )
@@ -333,7 +334,7 @@ class InitialSyncWorkerTest {
                     loggingPort,
                     cloudSyncTrigger,
                     { currentUid },
-                    EmitOperationOutcomeUseCase(telemetryEventPort),
+                    telemetry,
                     SystemClock(),
                     enqueuePort,
                 )
@@ -357,7 +358,7 @@ class InitialSyncWorkerTest {
                 loggingPort,
                 cloudSyncTrigger,
                 { currentUid },
-                EmitOperationOutcomeUseCase(telemetryEventPort),
+                telemetry,
                 SystemClock(),
                 enqueuePort,
             )

@@ -1,15 +1,16 @@
 package com.browntowndev.enclave.core.infrastructure.data.sync
 
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
+
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
@@ -34,7 +35,7 @@ class CloudSyncTriggerTest {
     private lateinit var workManager: WorkManager
     private lateinit var entitlementPort: FakeEntitlementPort
     private lateinit var trigger: CloudSyncTrigger
-    private lateinit var telemetryEventPort: FakeTelemetryEventPort
+    private lateinit var telemetry: FakeTelemetry
     private var currentUid: String? = "user-1"
 
     @BeforeEach
@@ -62,13 +63,13 @@ class CloudSyncTriggerTest {
         WorkManagerTestInitHelper.initializeTestWorkManager(context, config)
         workManager = WorkManager.getInstance(context)
         entitlementPort = FakeEntitlementPort()
-        telemetryEventPort = FakeTelemetryEventPort()
+        telemetry = FakeTelemetry()
         trigger =
             CloudSyncTrigger(
                 workManager,
                 FakeLoggingPort(),
                 entitlementPort,
-                SyncExpectedFailureEmitter(EmitOperationOutcomeUseCase(telemetryEventPort), FakeLoggingPort(), SystemClock(), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)),
+                SyncExpectedFailureEmitter(telemetry, FakeLoggingPort(), SystemClock(), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)),
                 CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
             ) { currentUid }
     }
@@ -94,7 +95,7 @@ class CloudSyncTriggerTest {
             val files = uniqueWork("enclave_file_sync")
             assertEquals(1, files.size)
             assertTrue(files.single().tags.contains(MessageFileCloudSyncWorker::class.java.name))
-            assertTrue(telemetryEventPort.emittedOperationOutcomes.isEmpty())
+            assertTrue(telemetry.emittedEvents.filterIsInstance<OperationOutcome>().isEmpty())
         }
     }
 
@@ -227,7 +228,7 @@ class CloudSyncTriggerTest {
 
         trigger.trigger()
 
-        val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+        val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
         assertEquals(OPERATION_SYNC_ENQUEUE, outcome.operationName.value)
         assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
         assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
@@ -242,7 +243,7 @@ class CloudSyncTriggerTest {
         trigger.trigger()
         trigger.triggerCloudChatsPurge(1_700_000_000_000L)
 
-        val outcomes = telemetryEventPort.emittedOperationOutcomes
+        val outcomes = telemetry.emittedEvents.filterIsInstance<OperationOutcome>()
         assertEquals(5, outcomes.size)
         assertTrue(outcomes.all { it.operationName.value == OPERATION_SYNC_ENQUEUE })
         assertTrue(outcomes.all { it.errorType == OperationErrorType.AUTH_UNAUTHENTICATED })
@@ -259,13 +260,13 @@ class CloudSyncTriggerTest {
                 workManager,
                 FakeLoggingPort(),
                 entitlementPort,
-                SyncExpectedFailureEmitter(EmitOperationOutcomeUseCase(telemetryEventPort), FakeLoggingPort(), SystemClock(), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)),
+                SyncExpectedFailureEmitter(telemetry, FakeLoggingPort(), SystemClock(), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)),
                 CoroutineScope(job),
             ) { currentUid }
 
         cancelledTrigger.triggerMetadata()
 
-        assertTrue(telemetryEventPort.emittedOperationOutcomes.isEmpty())
+        assertTrue(telemetry.emittedEvents.filterIsInstance<OperationOutcome>().isEmpty())
     }
 
     @Test

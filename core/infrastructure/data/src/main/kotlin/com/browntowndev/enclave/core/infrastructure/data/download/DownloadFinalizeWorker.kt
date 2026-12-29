@@ -6,7 +6,7 @@ import androidx.hilt.work.HiltWorker
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.browntowndev.enclave.application.usecase.download.FinalizeDownloadUseCase
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
+import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetryCoroutineWorker
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureRecorder
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerRunResult
@@ -34,9 +34,9 @@ class DownloadFinalizeWorker
         private val finalizeDownloadUseCase: FinalizeDownloadUseCase,
         private val notificationManager: DownloadNotificationManager,
         private val logger: LoggingPort,
-        private val emitOperationOutcomeUseCase: EmitOperationOutcomeUseCase,
+        private val telemetry: Telemetry,
         private val clock: Clock,
-    ) : TelemetryCoroutineWorker(context, workerParams, emitOperationOutcomeUseCase, logger, clock) {
+    ) : TelemetryCoroutineWorker(context, workerParams, telemetry, logger, clock) {
         private val progressDelegate =
             DownloadFinalizeWorkerProgressDelegate(
                 notificationManager = notificationManager,

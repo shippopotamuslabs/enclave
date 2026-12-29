@@ -1,6 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
-import com.browntowndev.enclave.application.port.telemetry.TelemetryEventPort
+import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.core.logging.LoggingPort
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
@@ -15,7 +15,7 @@ import java.util.UUID
 
 // ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
-internal suspend fun TelemetryEventPort?.emitToolExecutionOutcome(
+internal suspend fun Telemetry?.emitToolExecutionOutcome(
     startedAtMs: Long,
     toolName: String,
     success: Boolean,
@@ -30,7 +30,7 @@ internal suspend fun TelemetryEventPort?.emitToolExecutionOutcome(
     val port = this ?: return
     val completedAtMs = System.currentTimeMillis()
     suspendRunCatching {
-        port.emitToolOutcome(
+        port.emit(
             ToolOutcome(
                 eventId = TelemetryEventId(UUID.randomUUID().toString()),
                 timestampMs = completedAtMs,

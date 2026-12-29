@@ -4,7 +4,6 @@
 
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 
-import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
@@ -18,7 +17,6 @@ import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeLoggingPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
-import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.OperationName
@@ -723,7 +721,7 @@ private class TrackingSyncStateStore(
 class FirestoreBackedSyncEventQueryGatewayListenerTest {
     private fun listenForListenerError(
         externalScope: CoroutineScope,
-        telemetryEventPort: FakeTelemetryEventPort,
+        telemetry: FakeTelemetry,
     ): EventListener<QuerySnapshot> {
         val firestore = mockk<FirebaseFirestore>()
         val collection = mockk<CollectionReference>()
@@ -747,7 +745,7 @@ class FirestoreBackedSyncEventQueryGatewayListenerTest {
                 loggingPort = FakeLoggingPort(),
                 emitter =
                     SyncExpectedFailureEmitter(
-                        EmitOperationOutcomeUseCase(telemetryEventPort),
+                        telemetry,
                         FakeLoggingPort(),
                         SystemClock(),
                         CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
@@ -767,18 +765,18 @@ class FirestoreBackedSyncEventQueryGatewayListenerTest {
 
     @Test
     fun `sync_events listener error emits one expected listener outcome`() {
-        val telemetryEventPort = FakeTelemetryEventPort()
+        val telemetry = FakeTelemetry()
         val callback =
             listenForListenerError(
                 externalScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
-                telemetryEventPort = telemetryEventPort,
+                telemetry = telemetry,
             )
         callback.onEvent(
             null,
             FirebaseFirestoreException("denied", FirebaseFirestoreException.Code.PERMISSION_DENIED),
         )
 
-        val outcome = telemetryEventPort.emittedOperationOutcomes.single()
+        val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
         assertEquals(OPERATION_SYNC_LISTENER, outcome.operationName.value)
         assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
         assertEquals(OperationErrorType.AUTH_NOT_ENTITLED, outcome.errorType)
@@ -786,16 +784,16 @@ class FirestoreBackedSyncEventQueryGatewayListenerTest {
 
     @Test
     fun `sync_events listener error with cancelled scope emits nothing`() {
-        val telemetryEventPort = FakeTelemetryEventPort()
+        val telemetry = FakeTelemetry()
         val job = SupervisorJob()
         job.cancel()
         val callback =
             listenForListenerError(
                 externalScope = CoroutineScope(job),
-                telemetryEventPort = telemetryEventPort,
+                telemetry = telemetry,
             )
         callback.onEvent(null, mockk<FirebaseFirestoreException>())
 
-        assertTrue(telemetryEventPort.emittedOperationOutcomes.isEmpty())
+        assertTrue(telemetry.emittedEvents.filterIsInstance<OperationOutcome>().isEmpty())
     }
 }

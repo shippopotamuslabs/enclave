@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.telemetry
 
+import com.browntowndev.enclave.application.telemetry.Telemetry
+
 import com.browntowndev.enclave.application.usecase.telemetry.EmitOperationOutcomeUseCase
 import com.browntowndev.enclave.core.testing.FakeAuthManager
 import com.browntowndev.enclave.application.port.auth.UserProfile
@@ -94,6 +96,7 @@ import com.browntowndev.enclave.core.testing.FakeMusicGenerationPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.core.testing.FakeTelemetryCorrelationProvider
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.FakeTelemetryEventPort
 import com.browntowndev.enclave.core.testing.FakeUtilityModelFile
 import com.browntowndev.enclave.core.testing.FakeVideoGenerationPort
@@ -561,7 +564,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                         FakeAutomaticErrorTrackingGate(enabled = true),
                     ),
                     loggingPort,
-                    EmitOperationOutcomeUseCase(FakeTelemetryEventPort()),
+                    FakeTelemetry(),
                     SystemClock(),
                 )
             val result = worker.doWork()
@@ -603,7 +606,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                         FakeAutomaticErrorTrackingGate(enabled = true),
                     ),
                     loggingPort,
-                    EmitOperationOutcomeUseCase(FakeTelemetryEventPort()),
+                    FakeTelemetry(),
                     SystemClock(),
                 )
             worker.doWork()
@@ -636,7 +639,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                         FakeAutomaticErrorTrackingGate(enabled = true),
                     ),
                     loggingPort,
-                    EmitOperationOutcomeUseCase(FakeTelemetryEventPort()),
+                    FakeTelemetry(),
                     SystemClock(),
                 )
             val result = worker.doWork()
@@ -667,7 +670,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                         FakeAutomaticErrorTrackingGate(enabled = true),
                     ),
                     loggingPort,
-                    EmitOperationOutcomeUseCase(FakeTelemetryEventPort()),
+                    FakeTelemetry(),
                     SystemClock(),
                 )
             val result = worker.doWork()
@@ -765,14 +768,14 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
     @Test
     fun `TEL-045 CompositeToolExecutor emits ToolOutcome on success`() =
         runTest {
-            val telemetryPort = FakeTelemetryEventPort()
+            val telemetry = FakeTelemetry()
             val extractExecutor = scriptedExtractExecutor()
             extractExecutor.nextResult =
                 com.browntowndev.enclave.domain.model.inference.ToolExecutionResult(
                     toolName = ToolDefinition.WEB_EXTRACT.name,
                     resultJson = "{}",
                 )
-            val executor = createCompositeToolExecutor(telemetryPort, extractToolExecutor = extractExecutor)
+            val executor = createCompositeToolExecutor(telemetry, extractToolExecutor = extractExecutor)
             val request =
                 ToolCallRequest(
                     toolName = ToolDefinition.WEB_EXTRACT.name,
@@ -782,7 +785,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                 )
             executor.execute(request)
             assertTrue(
-                telemetryPort.emittedToolOutcomes.any {
+                telemetry.emittedEvents.filterIsInstance<ToolOutcome>().any {
                     it.toolName.value == "extract" && it.success && it.severity == TelemetrySeverity.INFO
                 },
             )
@@ -791,10 +794,10 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
     @Test
     fun `TEL-046 CompositeToolExecutor emits ToolOutcome on failure`() =
         runTest {
-            val telemetryPort = FakeTelemetryEventPort()
+            val telemetry = FakeTelemetry()
             val extractExecutor = scriptedExtractExecutor()
             extractExecutor.nextFailure = RuntimeException("Tool failed")
-            val executor = createCompositeToolExecutor(telemetryPort, extractToolExecutor = extractExecutor)
+            val executor = createCompositeToolExecutor(telemetry, extractToolExecutor = extractExecutor)
             val request =
                 ToolCallRequest(
                     toolName = ToolDefinition.WEB_EXTRACT.name,
@@ -807,7 +810,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
             } catch (_: RuntimeException) {
             }
             assertTrue(
-                telemetryPort.emittedToolOutcomes.any {
+                telemetry.emittedEvents.filterIsInstance<ToolOutcome>().any {
                     !it.success && it.severity == TelemetrySeverity.WARNING
                 },
             )
@@ -816,7 +819,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
     @Test
     fun `TEL-047 Individual tool executors emit ToolOutcome`() =
         runTest {
-            val telemetryPort = FakeTelemetryEventPort()
+            val telemetry = FakeTelemetry()
             val settingsRepository =
                 FakeSettingsPort(
                     com.browntowndev.enclave.application.port.repository.SettingsData(
@@ -830,7 +833,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                 SearchToolExecutorImpl(
                     loggingPort = FakeLoggingPort(),
                     settingsRepository = settingsRepository,
-                    telemetryEventPort = telemetryPort,
+                    telemetry = telemetry,
                     providedSearchRepository = provided,
                     authManager = FakeAuthManager(AuthState.Authenticated(UserProfile("uid", null, null, null))),
                 )
@@ -843,14 +846,14 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                 ),
             )
             assertTrue(
-                telemetryPort.emittedToolOutcomes.any { it.toolName.value == "search" && it.success },
+                telemetry.emittedEvents.filterIsInstance<ToolOutcome>().any { it.toolName.value == "search" && it.success },
             )
         }
 
     @Test
     fun `TEL-048 Individual tool executors emit ToolOutcome on failure`() =
         runTest {
-            val telemetryPort = FakeTelemetryEventPort()
+            val telemetry = FakeTelemetry()
             val settingsRepository =
                 FakeSettingsPort(
                     com.browntowndev.enclave.application.port.repository.SettingsData(
@@ -864,7 +867,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                 SearchToolExecutorImpl(
                     loggingPort = FakeLoggingPort(),
                     settingsRepository = settingsRepository,
-                    telemetryEventPort = telemetryPort,
+                    telemetry = telemetry,
                     providedSearchRepository = provided,
                     authManager = FakeAuthManager(AuthState.Authenticated(UserProfile("uid", null, null, null))),
                 )
@@ -877,7 +880,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                 ),
             )
             assertTrue(
-                telemetryPort.emittedToolOutcomes.any {
+                telemetry.emittedEvents.filterIsInstance<ToolOutcome>().any {
                     !it.success && it.severity == TelemetrySeverity.WARNING
                 },
             )
@@ -1085,7 +1088,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
     )
 
     private fun createCompositeToolExecutor(
-        telemetryPort: TelemetryEventPort,
+        telemetry: Telemetry,
         extractToolExecutor: ExtractToolExecutorImpl,
     ): CompositeToolExecutor {
         val deps = InertDeps()
@@ -1094,7 +1097,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                 SearchToolExecutorImpl(
                     loggingPort = deps.loggingPort,
                     settingsRepository = deps.settingsRepository,
-                    telemetryEventPort = null,
+                    telemetry = null,
                     providedSearchRepository = FakeProvidedSearchRepository(),
                     authManager = FakeAuthManager(AuthState.Authenticated(UserProfile("uid", null, null, null))),
                 ),
@@ -1167,7 +1170,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                     entitlementPort = FakeEntitlementPort(),
                 ),
             eventBus = ToolExecutionEventBus(),
-            telemetryEventPort = telemetryPort,
+            telemetry = telemetry,
         )
     }
 
@@ -1420,7 +1423,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                         FakeAutomaticErrorTrackingGate(enabled = true),
                     ),
                     FakeLoggingPort(),
-                    EmitOperationOutcomeUseCase(FakeTelemetryEventPort()),
+                    FakeTelemetry(),
                     SystemClock(),
                 )
             val result = worker.doWork()
@@ -1511,7 +1514,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                         FakeAutomaticErrorTrackingGate(enabled = false),
                     ),
                     FakeLoggingPort(),
-                    EmitOperationOutcomeUseCase(FakeTelemetryEventPort()),
+                    FakeTelemetry(),
                     SystemClock(),
                 )
             val result = worker.doWork()
