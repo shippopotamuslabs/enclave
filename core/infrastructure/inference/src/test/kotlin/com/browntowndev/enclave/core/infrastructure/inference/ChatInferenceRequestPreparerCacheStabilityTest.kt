@@ -140,6 +140,10 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
         return ChatInferenceRequestPreparer(
             turnContextDependencies = turnContextDependencies,
             settingsRepository = fakeSettingsRepository(settings),
+            cacEffectiveEndpointPort =
+                com.browntowndev.enclave.core.testing.FakeCacEffectiveEndpointPort(
+                    endpointUrl = if (settings.cacPasswordPresent) "https://daemon.example.com/mcp" else null,
+                ),
             entitlementPort =
                 FakeEntitlementPort(
                     if (settings.cacPasswordPresent) {
@@ -446,7 +450,7 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
         )
 
     @Test
-    fun ENC974_compacted_chat_local_keeps_coding_hint_in_system_prompt_only() =
+    fun ENC974_compacted_chat_local_has_no_coding_hint_under_document_routing() =
         runTest {
             val preparer =
                 buildPreparer(
@@ -465,14 +469,21 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
                     historyMessages = compactedHistory(),
                 )
 
+            // ENC-1092 supersedes the ENC-974 local expectation: a local
+            // model never gets CAC tools, so no coding hint renders and the
+            // docgen artifact tools are the document path instead.
             val systemPrompt = result.options.systemPrompt
-            assertTrue(
+            assertFalse(
                 systemPrompt?.contains(SearchToolPromptComposer.CODING_TOOLS_HINT_TEXT) == true,
-                "ENC-974: compacted local chat system prompt must contain the coding hint",
+                "ENC-1092: local model must not see the coding hint",
+            )
+            assertFalse(
+                systemPrompt?.contains(ToolDiscoveryInstruction.CODING_DISCOVERY_QUERY) == true,
+                "ENC-1092: local model must not see the coding discovery query",
             )
             assertTrue(
-                systemPrompt?.contains(ToolDiscoveryInstruction.CODING_DISCOVERY_QUERY) == true,
-                "ENC-974: system prompt must contain the exact named discovery query",
+                result.options.toolCatalog.any { it.name == "start_artifact" },
+                "ENC-1092: local model catalog carries the fallback document path",
             )
             assertFalse(
                 result.options.volatileTurnContext?.contains(SearchToolPromptComposer.CODING_TOOLS_HINT_TEXT) == true,
@@ -513,11 +524,13 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
     @Test
     fun ENC974_coding_hint_is_deterministic_across_turns() =
         runTest {
+            // ENC-1092: the hint only renders on the CAC document path, which
+            // a local model never takes; use the API config here.
             val preparer =
                 buildPreparer(
                     settings = cacSettings(),
                     monotonicToolActivation = FakeMonotonicToolActivationPort(),
-                    activeModelProvider = fakeActiveModelProvider(fastConfig = localModelConfig()),
+                    activeModelProvider = fakeActiveModelProvider(fastConfig = apiModelConfig()),
                 )
 
             val turn1 = invoke(preparer, "hello")

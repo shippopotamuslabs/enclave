@@ -10,7 +10,10 @@ internal object CodingToolDefinitions {
                     "the Enclave cloud coding environment. Use this first when the task needs to test something, " +
                     "run commands, or edit files in a remote workspace or repository project. " +
                     "The session is managed by the host for this chat; never supply a session id. " +
-                    "Optional environment and project select the sandbox; omit them to use the user's configured defaults.",
+                    "Optional environment and project select the sandbox; omit them to use the user's configured defaults. " +
+                    "For documents, use the curated document environments: python-documents-data (Python) for PDF, Word, " +
+                    "Excel, slides and data documents, and node-typescript for HTML pages; write deliverable files into " +
+                    "the session outbox folder so they return to the user's Library.",
             parametersClass = StartCodingSessionParams::class,
             displayName = "Starting coding session...",
             catalogAliases =

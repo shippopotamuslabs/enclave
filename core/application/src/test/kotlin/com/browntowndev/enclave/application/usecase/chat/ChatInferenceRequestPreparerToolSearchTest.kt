@@ -315,7 +315,8 @@ class ChatInferenceRequestPreparerToolSearchTest {
     @Test
     fun `CAC-02 configured cac puts coding family in catalog on demand but not preloaded`() =
         runTest {
-            val preparer = preparer(searchEnabled = true, imageTarget = null, cacConfigured = true)
+            val preparer =
+                preparer(searchEnabled = true, imageTarget = null, cacConfigured = true, isLocalModel = false)
 
             val request =
                 preparer(
@@ -348,7 +349,8 @@ class ChatInferenceRequestPreparerToolSearchTest {
     @Test
     fun `CAC-03 coding family activates within the session cap alongside preloads`() =
         runTest {
-            val preparer = preparer(searchEnabled = true, imageTarget = null, cacConfigured = true)
+            val preparer =
+                preparer(searchEnabled = true, imageTarget = null, cacConfigured = true, isLocalModel = false)
 
             val request =
                 preparer(
@@ -423,6 +425,7 @@ class ChatInferenceRequestPreparerToolSearchTest {
         searchEnabled: Boolean,
         imageTarget: ResolvedImageTarget?,
         cacConfigured: Boolean = false,
+        isLocalModel: Boolean = true,
         visionConfig: ActiveModelConfiguration? = null,
         monotonicToolActivation: FakeMonotonicToolActivationPort = FakeMonotonicToolActivationPort(),
     ): ChatInferenceRequestPreparer {
@@ -430,7 +433,7 @@ class ChatInferenceRequestPreparerToolSearchTest {
             ActiveModelConfiguration(
                 modelId = "test-model",
                 id = LocalModelConfigurationId("fast-text"),
-                isLocal = true,
+                isLocal = isLocalModel,
                 name = "Fast",
                 systemPrompt = "Be concise.",
                 reasoningEffort = null,
@@ -491,6 +494,10 @@ class ChatInferenceRequestPreparerToolSearchTest {
                                 ),
                             cacPasswordPresent = cacConfigured,
                         ),
+                ),
+            cacEffectiveEndpointPort =
+                com.browntowndev.enclave.core.testing.FakeCacEffectiveEndpointPort(
+                    endpointUrl = if (cacConfigured) "https://daemon.example.com/mcp" else null,
                 ),
             entitlementPort =
                 FakeEntitlementPort(

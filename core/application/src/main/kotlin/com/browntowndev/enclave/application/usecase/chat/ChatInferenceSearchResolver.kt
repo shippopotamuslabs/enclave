@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.application.usecase.chat
 
+import com.browntowndev.enclave.application.port.cac.CacEffectiveEndpointPort
 import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.application.port.inference.SearchIntentClassifierPort
 import com.browntowndev.enclave.application.port.repository.AllowedExtractUrlStorePort
@@ -27,6 +28,7 @@ internal class ChatInferenceSearchResolver(
     private val turnContextDependencies: TurnContextDependencies,
     private val settingsRepository: SettingsPort,
     private val entitlementPort: EntitlementPort,
+    private val cacEffectiveEndpointPort: CacEffectiveEndpointPort,
     private val allowedExtractUrlStore: AllowedExtractUrlStorePort,
     private val searchIntentClassifier: SearchIntentClassifierPort,
     private val embeddingEnginePort: EmbeddingEnginePort,
@@ -58,7 +60,12 @@ internal class ChatInferenceSearchResolver(
         val xSearchConfigured =
             settings.isXSearchSkillConfigured || (settings.xSearchEnabled && providedAssignment)
         val cacAccess = entitlementPort.entitlementState.value.toCacAccess()
-        val cacConfigured = cacAccess == CacAccess.Live
+        // ENC-1092 availability switch input: "configured and reachable" is
+        // an entitled user with a resolvable daemon endpoint at turn start.
+        // The local-model half of the switch is applied when tools are
+        // assembled (eligibleTools), where the active config is known.
+        val cacConfigured =
+            cacAccess == CacAccess.Live && cacEffectiveEndpointPort.effectiveEndpointUrlOrNull() != null
         // Turn-local history snapshot (ENC-641): the executor loads the conversation
         // once and shares it with URL registration, image resolution, and
         // rehydration. Standalone callers load here only when web-search URL

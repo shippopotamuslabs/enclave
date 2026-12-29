@@ -460,6 +460,7 @@ class ChatInferenceRequestPreparerIntentGatingTest {
                         FakeEntitlementPort(
                             com.browntowndev.enclave.domain.model.entitlement.EntitlementState.Entitled(),
                         ),
+                    fastConfig = fastTextConfig().copy(isLocal = false),
                 )
                     .invoke(
                         prompt = "start a remote coding session in a sandbox",
@@ -509,6 +510,7 @@ class ChatInferenceRequestPreparerIntentGatingTest {
                         FakeEntitlementPort(
                             com.browntowndev.enclave.domain.model.entitlement.EntitlementState.Entitled(),
                         ),
+                    fastConfig = fastTextConfig().copy(isLocal = false),
                 )
                     .invoke(
                         prompt = "what is the weather today",
@@ -578,6 +580,10 @@ class ChatInferenceRequestPreparerIntentGatingTest {
             monotonicToolActivation = FakeMonotonicToolActivationPort(),
             settingsRepository = FakeSettingsPort(initial = settings),
             entitlementPort = entitlementPort,
+            cacEffectiveEndpointPort =
+                com.browntowndev.enclave.core.testing.FakeCacEffectiveEndpointPort(
+                    endpointUrl = "https://daemon.example.com/mcp",
+                ),
             embeddingEnginePort = FakeEmbeddingEngine(),
             promptComposer = SearchToolPromptComposer(),
             searchIntentClassifier = classifier,

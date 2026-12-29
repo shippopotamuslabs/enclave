@@ -39,6 +39,8 @@ class ChatInferenceRequestPreparer(
     private val turnContextDependencies: TurnContextDependencies,
     private val settingsRepository: SettingsPort,
     private val entitlementPort: EntitlementPort,
+    private val cacEffectiveEndpointPort: com.browntowndev.enclave.application.port.cac.CacEffectiveEndpointPort =
+        com.browntowndev.enclave.application.port.cac.NoopCacEffectiveEndpointPort,
     private val embeddingEnginePort: EmbeddingEnginePort,
     private val promptComposer: PromptComposerPort,
     private val searchIntentClassifier: SearchIntentClassifierPort = DummySearchIntentClassifier,
@@ -54,6 +56,7 @@ class ChatInferenceRequestPreparer(
             turnContextDependencies = turnContextDependencies,
             settingsRepository = settingsRepository,
             entitlementPort = entitlementPort,
+            cacEffectiveEndpointPort = cacEffectiveEndpointPort,
             allowedExtractUrlStore = allowedExtractUrlStore,
             searchIntentClassifier = searchIntentClassifier,
             embeddingEnginePort = embeddingEnginePort,

@@ -40,10 +40,14 @@ internal class ChatInferenceToolPlanBuilder(
                 webSearchConfigured = searchConfig.webSearchConfigured,
                 xSearchConfigured = searchConfig.xSearchConfigured,
                 cacConfigured = searchConfig.cacConfigured,
+                isLocalModel = searchConfig.config?.isLocal == true,
                 imageHandling = turnResolution.imageHandling,
-                imageTool = turnResolution.imageTool,
-                videoTool = turnResolution.videoTool,
-                musicTool = turnResolution.musicTool,
+                mediaTools =
+                    MediaToolSelection(
+                        imageTool = turnResolution.imageTool,
+                        videoTool = turnResolution.videoTool,
+                        musicTool = turnResolution.musicTool,
+                    ),
             )
 
         val toolCatalog =

@@ -89,6 +89,13 @@ internal fun rawIntentActivatedNames(intentDecision: ToolIntentActivationDecisio
         }
     }
 
+/** The turn's resolved media tools, bundled for eligibility assembly. */
+internal data class MediaToolSelection(
+    val imageTool: ToolDefinition?,
+    val videoTool: ToolDefinition?,
+    val musicTool: ToolDefinition?,
+)
+
 /** Tools eligible for this turn given the configured skills, CAC access, and media tools. */
 // ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
@@ -96,10 +103,30 @@ internal fun eligibleTools(
     webSearchConfigured: Boolean,
     xSearchConfigured: Boolean,
     cacConfigured: Boolean,
+    isLocalModel: Boolean,
     imageHandling: ChatImageHandling,
-    imageTool: ToolDefinition?,
-    videoTool: ToolDefinition?,
-    musicTool: ToolDefinition?,
+    mediaTools: MediaToolSelection,
+): List<ToolDefinition> =
+    eligibleToolsForDocumentRoute(
+        webSearchConfigured = webSearchConfigured,
+        xSearchConfigured = xSearchConfigured,
+        cacDocumentPathActive = cacConfigured && !isLocalModel,
+        imageHandling = imageHandling,
+        mediaTools = mediaTools,
+    )
+
+/**
+ * Document creation routing (ENC-1092): exactly one document path per turn.
+ * CAC active (configured+reachable, non-local model) → coding tools only,
+ * the docgen artifact tools stay out. Otherwise → the docgen artifact
+ * tools are the document path and coding tools stay out.
+ */
+internal fun eligibleToolsForDocumentRoute(
+    webSearchConfigured: Boolean,
+    xSearchConfigured: Boolean,
+    cacDocumentPathActive: Boolean,
+    imageHandling: ChatImageHandling,
+    mediaTools: MediaToolSelection,
 ): List<ToolDefinition> =
     buildList {
         add(ToolDefinition.SEARCH_TOOLS)
@@ -113,9 +140,11 @@ internal fun eligibleTools(
         add(ToolDefinition.SEARCH_CHAT)
         add(ToolDefinition.GET_MESSAGE_CONTEXT)
         add(ToolDefinition.MANAGE_MEMORIES)
-        add(ToolDefinition.START_ARTIFACT)
-        add(ToolDefinition.APPEND_BLOCKS)
-        add(ToolDefinition.SEARCH_CURRENT_ARTIFACT)
+        if (!cacDocumentPathActive) {
+            add(ToolDefinition.START_ARTIFACT)
+            add(ToolDefinition.APPEND_BLOCKS)
+            add(ToolDefinition.SEARCH_CURRENT_ARTIFACT)
+        }
         if (xSearchConfigured) {
             add(ToolDefinition.X_SEARCH)
             // X companions from the domain tool family anchor list (ENC-975);
@@ -124,14 +153,14 @@ internal fun eligibleTools(
                 ToolDefinition.fromName(companionName)?.let { add(it) }
             }
         }
-        if (cacConfigured) {
+        if (cacDocumentPathActive) {
             addAll(ToolDefinition.CODING_TOOLS)
         }
         // Media eligibility anchors from the domain tool family (ENC-975);
         // the factory-built tools carry the GENERATE_* names.
-        imageTool?.takeIf { it.name in ToolFamily.MEDIA.anchorToolNames }?.let { add(it) }
-        videoTool?.takeIf { it.name in ToolFamily.MEDIA.anchorToolNames }?.let { add(it) }
-        musicTool?.takeIf { it.name in ToolFamily.MEDIA.anchorToolNames }?.let { add(it) }
+        mediaTools.imageTool?.takeIf { it.name in ToolFamily.MEDIA.anchorToolNames }?.let { add(it) }
+        mediaTools.videoTool?.takeIf { it.name in ToolFamily.MEDIA.anchorToolNames }?.let { add(it) }
+        mediaTools.musicTool?.takeIf { it.name in ToolFamily.MEDIA.anchorToolNames }?.let { add(it) }
     }
 
 /** Whether the turn carries untrusted context (pre-retrieved sources or file attachments). */

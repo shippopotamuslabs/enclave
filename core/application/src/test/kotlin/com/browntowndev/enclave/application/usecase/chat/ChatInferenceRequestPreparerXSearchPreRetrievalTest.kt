@@ -120,6 +120,7 @@ class ChatInferenceRequestPreparerXSearchPreRetrievalTest {
             monotonicToolActivation = FakeMonotonicToolActivationPort(),
             settingsRepository = settingsRepository,
             entitlementPort = FakeEntitlementPort(),
+            cacEffectiveEndpointPort = com.browntowndev.enclave.core.testing.FakeCacEffectiveEndpointPort(),
             embeddingEnginePort = embeddingEnginePort,
             promptComposer = promptComposer,
             searchIntentClassifier = searchIntentClassifier,

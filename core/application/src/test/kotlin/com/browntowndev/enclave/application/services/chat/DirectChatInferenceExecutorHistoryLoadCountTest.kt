@@ -201,6 +201,7 @@ class DirectChatInferenceExecutorHistoryLoadCountTest {
                 monotonicToolActivation = FakeMonotonicToolActivationPort(),
                 settingsRepository = FakeSettingsPort(),
                 entitlementPort = FakeEntitlementPort(),
+                cacEffectiveEndpointPort = com.browntowndev.enclave.core.testing.FakeCacEffectiveEndpointPort(),
                 embeddingEnginePort = FakeEmbeddingEngine(),
                 promptComposer = FakePromptComposer().apply { resultOverride = "" },
                 turnContextContributors =

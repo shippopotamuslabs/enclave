@@ -64,6 +64,8 @@ open class DirectChatInferenceExecutor
         private val messageRepository: MessagePort,
         private val settingsRepository: SettingsPort,
         private val entitlementPort: EntitlementPort,
+        private val cacEffectiveEndpointPort: com.browntowndev.enclave.application.port.cac.CacEffectiveEndpointPort =
+            com.browntowndev.enclave.application.port.cac.NoopCacEffectiveEndpointPort,
         private val memoriesRepository: MemoriesPort,
         private val embeddingEnginePort: EmbeddingEnginePort,
         private val promptComposer: PromptComposerPort,
@@ -106,6 +108,7 @@ open class DirectChatInferenceExecutor
                 turnContextDependencies = turnContextDependencies,
                 settingsRepository = settingsRepository,
                 entitlementPort = entitlementPort,
+                cacEffectiveEndpointPort = cacEffectiveEndpointPort,
                 embeddingEnginePort = embeddingEnginePort,
                 promptComposer = promptComposer,
                 searchIntentClassifier = searchIntentClassifier,

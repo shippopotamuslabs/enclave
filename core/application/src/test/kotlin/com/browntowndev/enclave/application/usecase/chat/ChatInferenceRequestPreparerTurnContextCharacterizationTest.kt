@@ -325,6 +325,7 @@ class ChatInferenceRequestPreparerTurnContextCharacterizationTest {
             monotonicToolActivation = FakeMonotonicToolActivationPort(),
             settingsRepository = settingsRepository,
             entitlementPort = FakeEntitlementPort(),
+            cacEffectiveEndpointPort = com.browntowndev.enclave.core.testing.FakeCacEffectiveEndpointPort(),
             embeddingEnginePort = FakeEmbeddingEngine(),
             promptComposer = FakePromptComposer(),
             searchIntentClassifier = searchIntentClassifier,

@@ -29,3 +29,10 @@ interface CacEffectiveEndpointPort {
      */
     suspend fun effectiveEndpointUrlOrNull(): String?
 }
+
+/** Endpoint port that never resolves; the document-routing fallback default (ENC-1092). */
+object NoopCacEffectiveEndpointPort : CacEffectiveEndpointPort {
+    override suspend fun effectiveEndpointUrl(): String = throw CacRemoteException.NotConfigured
+
+    override suspend fun effectiveEndpointUrlOrNull(): String? = null
+}
