@@ -8,6 +8,17 @@ import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 
+/**
+ * Closed root contract for all operational telemetry events (ENC-1283).
+ * Subtypes carry only strictly typed fields (no raw `String`, `CharSequence`,
+ * `Throwable`, or `Any` properties).
+ */
+sealed interface TelemetryEvent {
+    val eventId: TelemetryEventId
+    val timestampMs: Long
+    val severity: TelemetrySeverity
+}
+
 data class InferenceOutcome(
     val eventId: String,
     val timestampMs: Long,
@@ -67,21 +78,24 @@ enum class OperationOutcomeKind(
  */
 enum class OperationErrorType(
     val code: String,
+    val failureClass: FailureClassification,
 ) {
-    NETWORK_TIMEOUT("network_timeout"),
-    NETWORK_OFFLINE("network_offline"),
-    HTTP_4XX("http_4xx"),
-    HTTP_5XX("http_5xx"),
-    RATE_LIMITED("rate_limited"),
-    SHA256_MISMATCH("sha256_mismatch"),
-    INSUFFICIENT_STORAGE("insufficient_storage"),
-    AUTH_UNAUTHENTICATED("auth_unauthenticated"),
-    AUTH_NOT_ENTITLED("auth_not_entitled"),
-    VALIDATION_FAILED("validation_failed"),
-    RESOURCE_NOT_FOUND("resource_not_found"),
-    CANCELED_BY_POLICY("canceled_by_policy"),
-    BYOK_VAULT_PROVIDER_UNSUPPORTED("byok_vault_provider_unsupported"),
-    UNKNOWN("unknown"),
+    NETWORK_TIMEOUT("network_timeout", FailureClassification.EXPECTED),
+    NETWORK_OFFLINE("network_offline", FailureClassification.EXPECTED),
+    HTTP_4XX("http_4xx", FailureClassification.EXPECTED),
+    HTTP_5XX("http_5xx", FailureClassification.EXPECTED),
+    RATE_LIMITED("rate_limited", FailureClassification.EXPECTED),
+    SHA256_MISMATCH("sha256_mismatch", FailureClassification.EXPECTED),
+    INSUFFICIENT_STORAGE("insufficient_storage", FailureClassification.EXPECTED),
+    AUTH_UNAUTHENTICATED("auth_unauthenticated", FailureClassification.EXPECTED),
+    AUTH_NOT_ENTITLED("auth_not_entitled", FailureClassification.EXPECTED),
+    VALIDATION_FAILED("validation_failed", FailureClassification.EXPECTED),
+    RESOURCE_NOT_FOUND("resource_not_found", FailureClassification.EXPECTED),
+    CANCELED_BY_POLICY("canceled_by_policy", FailureClassification.EXPECTED),
+    BYOK_VAULT_PROVIDER_UNSUPPORTED("byok_vault_provider_unsupported", FailureClassification.EXPECTED),
+    TRANSIENT_RETRY("transient_retry", FailureClassification.EXPECTED),
+    UNEXPECTED_FAILURE("unexpected_failure", FailureClassification.EXCEPTIONAL),
+    UNKNOWN("unknown", FailureClassification.EXCEPTIONAL),
     ;
 
     companion object {

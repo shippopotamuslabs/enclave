@@ -21,6 +21,8 @@ graph and local decisions. Telemetry also enforces `TELEMETRY_POLICY.md`.
                                      EmitOperationOutcomeUseCase moved there
                                      in ENC-1173 slice 1, packages unchanged)
 :core:telemetry-gate              -> core:domain
+:core:crash-boundary              -> core:domain
+:core:support:debuglog            -> core:domain
 :core:infrastructure:data         -> core:application, core:domain,
                                      core:infrastructure:docgen, core:infrastructure:logging,
                                      core:support:notifications, core:infrastructure:toolsearch
@@ -31,7 +33,8 @@ graph and local decisions. Telemetry also enforces `TELEMETRY_POLICY.md`.
 :core:infrastructure:logging      -> (pure JVM, javax.inject only)
 :core:presentation:ui             -> core:application, core:domain, core:infrastructure:logging
 :core:support:testing             -> core:domain, core:application, core:presentation:ui,
-                                     core:infrastructure:logging, core:infrastructure:toolsearch
+                                     core:infrastructure:logging, core:infrastructure:toolsearch,
+                                     core:crash-boundary
 :core:support:notifications       -> Android platform notification helpers only
                                      (no layer dependencies)
 :core:infrastructure:toolsearch   -> core:domain, core:application (leaf
@@ -59,9 +62,19 @@ Root `./gradlew verifyModuleGraph` (run in CI's detekt job) fails on legacy
   or ports here; no Android/Compose/Hilt/Room/native types in public APIs. It
   is an Android library module, not a pure JVM module (plugin applied in
   `core/domain/build.gradle.kts`).
-- `:core:application` — every use case and outbound `*Port` except
-  `TelemetryEventPort` and `EmitOperationOutcomeUseCase`, which
-  `:core:telemetry-gate` owns. Depends on `:core:domain` and
+- `:core:crash-boundary` — `BoundarySite`, `UnexpectedFailure` (rejects
+  `EXPECTED` reasons at construction), and `CrashBoundary` (ENC-1283). Depends
+  only on `:core:domain`. Isolated from `:core:domain` and
+  `:core:infrastructure:data` (enforced by `TelemetryConsolidationKonsistTest`).
+- `:core:support:debuglog` — zero-DI `DebugLog` local Logcat sink (ENC-1283).
+  Depends only on `:core:domain` for `TelemetryPiiScrubber`; scrubs tags,
+  messages, and throwables and gates `d`/`i` on `BuildConfig.DEBUG`.
+- `:core:application` — every use case, outbound `*Port` (except
+  `TelemetryEventPort` and `EmitOperationOutcomeUseCase`, owned by
+  `:core:telemetry-gate`), and the unified `Telemetry` facade
+  (`application/telemetry/Telemetry.kt`, ENC-1283 — sanctioned non-`*Port`
+  facade exception matching ENC-1285 / gospel `observability.md`, injectable
+  directly alongside use cases once wired). Depends on `:core:domain` and
   `:core:telemetry-gate` (re-exported via `api`); no Android/storage/network
   types in APIs — the same ban applies to `:core:telemetry-gate`. It is
   likewise an Android library module (plugin applied in
