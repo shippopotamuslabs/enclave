@@ -112,7 +112,28 @@ internal suspend fun executeOneToolInner(
             softFailure = true,
         )
     }
-    codingGateResult(call, options)?.let { return it }
+    // ENC-1319: the gate runs inside the same containment as normal tool
+    // execution. An escaping gate throw kills the producer channel and
+    // the turn settles with the still-RUNNING call marked interrupted, so
+    // any gate failure becomes a soft-fail result here. The gate maps
+    // CacRemoteException onto its typed soft failures first; this catch
+    // is the safety net for everything else on the intercept path.
+    // Cancellation rethrows: user Stop must still cancel the turn.
+    val gateResult =
+        try {
+            codingGateResult(call, options)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            DebugLog.e(TAG, "coding gate threw tool=${call.name} callId=${call.callId}", t)
+            AgentToolResult(
+                callId = call.callId,
+                resultJson = errorJson(call, t),
+                truncated = false,
+                softFailure = true,
+            )
+        }
+    gateResult?.let { return it }
     return try {
         runToolExecution(call = call, options = options)
     } catch (e: CancellationException) {

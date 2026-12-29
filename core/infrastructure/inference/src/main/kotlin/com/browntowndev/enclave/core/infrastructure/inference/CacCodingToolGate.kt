@@ -106,6 +106,16 @@ internal class CacCodingToolGate(
         emitTerminal(chatId) { lifecycle.failAndStop(chatId.value) }
     }
 
+    /**
+     * ENC-1319: every post-entitlement failure on this path — binding
+     * observation, the approval wait, and the post-approval
+     * [CacSessionLifecyclePort.createAndBind] — becomes a model-visible
+     * soft fail, exactly like deny. An escaping throw here kills the
+     * agent-loop producer channel and the turn settles with the
+     * still-RUNNING call marked interrupted. Cancellation (user Stop
+     * during the approval wait) is not a [CacRemoteException] and
+     * propagates unchanged.
+     */
     private suspend fun interceptStart(
         call: AgentToolCall,
         chatId: ChatId,
@@ -114,20 +124,25 @@ internal class CacCodingToolGate(
             if (entitlementPort.entitlementState.value.toCacAccess() != CacAccess.Live) {
                 return@withLock softFail(CacToolSoftFailure(CacToolErrorCode.CAC_NOT_CONFIGURED))
             }
-            val binding = lifecycle.observeBinding(chatId.value).first()
-            if (binding == null) {
-                val approved = confirmationPort.requestConfirmation(chatId, call.name)
-                if (!approved) {
-                    DebugLog.d(TAG, "User declined coding session start for chat ${chatId.value}")
-                    return@withLock softFail(CacToolSoftFailure(CacToolErrorCode.CODING_SESSION_CONFIRMATION_DECLINED))
+            try {
+                val binding = lifecycle.observeBinding(chatId.value).first()
+                if (binding == null) {
+                    val approved = confirmationPort.requestConfirmation(chatId, call.name)
+                    if (!approved) {
+                        DebugLog.d(TAG, "User declined coding session start for chat ${chatId.value}")
+                        return@withLock softFail(CacToolSoftFailure(CacToolErrorCode.CODING_SESSION_CONFIRMATION_DECLINED))
+                    }
                 }
+                val (environment, project) = parseStartArgs(call.argumentsJson)
+                // ENC-1093: a chat with an attached Library document starts its
+                // session as an edit session for that document; the lifecycle
+                // write injects the contract plus state/schema context.
+                val created = lifecycle.createAndBind(chatId.value, environment, project, resolveEditContext(chatId))
+                Decision.Handled(startResultJson(created))
+            } catch (error: CacRemoteException) {
+                DebugLog.w(TAG, "Coding session start failed for chat ${chatId.value}", error)
+                softFail(cacSoftFailureFor(error))
             }
-            val (environment, project) = parseStartArgs(call.argumentsJson)
-            // ENC-1093: a chat with an attached Library document starts its
-            // session as an edit session for that document; the lifecycle
-            // write injects the contract plus state/schema context.
-            val created = lifecycle.createAndBind(chatId.value, environment, project, resolveEditContext(chatId))
-            Decision.Handled(startResultJson(created))
         }
 
     private suspend fun interceptStop(chatId: ChatId): Decision {
