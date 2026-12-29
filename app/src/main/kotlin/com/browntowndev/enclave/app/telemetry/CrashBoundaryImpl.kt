@@ -8,8 +8,10 @@ import com.browntowndev.enclave.core.crashboundary.CrashBoundary
 import com.browntowndev.enclave.core.crashboundary.UnexpectedFailure
 import com.browntowndev.enclave.core.logging.InternalTelemetryLogging
 import com.browntowndev.enclave.core.logging.LocalLoggingPort
+import com.browntowndev.enclave.domain.model.telemetry.CorrelationId
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import com.google.firebase.crashlytics.FirebaseCrashlytics
+import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -31,6 +33,11 @@ class CrashBoundaryImpl
         @param:InternalTelemetryLogging private val localLoggingPort: LocalLoggingPort,
     ) : CrashBoundary,
         CrashCollectionConsentPort {
+        // Serializes global Crashlytics custom-key mutations, recording, and
+        // consent toggles/report deletion so concurrent calls cannot leak stale
+        // keys across exceptions or race past an opt-out.
+        private val crashlyticsLock = Any()
+
         override fun recordUnexpected(failure: UnexpectedFailure) {
             if (!errorTrackingGate.isAutomaticErrorTrackingEnabled()) {
                 return
@@ -40,55 +47,95 @@ class CrashBoundaryImpl
                 TelemetryPiiScrubber
                     .scrub("${failure.site.code}:${failure.operation.value}:${failure.reason.code}")
                     .orEmpty()
-            runCatching {
-                val crashlytics = FirebaseCrashlytics.getInstance()
-                // ENC-840: mirror OTel correlation attributes as Crashlytics custom
-                // keys so both stores pivot into each other. A mirroring failure
-                // degrades to missing custom keys only and never blocks recording.
-                runCatching {
-                    val correlation = correlationProvider.correlationContext()
-                    crashlytics.setCustomKey(TelemetryCorrelationAttributes.SESSION_ID, correlation.sessionId)
-                    crashlytics.setCustomKey(TelemetryCorrelationAttributes.INSTALL_ID_HASH, correlation.installIdHash)
-                    crashlytics.setCustomKey(TelemetryCorrelationAttributes.APP_VERSION, correlation.appVersion)
-                    // Crashlytics custom keys persist globally until overwritten; clear
-                    // with "" when absent so a later failure never inherits a stale Ref.
-                    val refValue =
-                        failure.correlationId
-                            ?.value
-                            ?.takeIf { it.isNotBlank() }
-                            ?.let { TelemetryPiiScrubber.scrub(it).orEmpty() }
-                            .orEmpty()
-                    crashlytics.setCustomKey(TelemetryCorrelationAttributes.CORRELATION_ID, refValue)
+            synchronized(crashlyticsLock) {
+                if (!errorTrackingGate.isAutomaticErrorTrackingEnabled()) {
+                    return
                 }
-                crashlytics.log(breadcrumb)
-                crashlytics.recordException(sanitizedThrowable)
-            }.onFailure {
-                localLoggingPort.warning(
-                    TAG,
-                    "Crashlytics not available. Error: $breadcrumb",
-                    sanitizedThrowable,
-                )
+                try {
+                    val crashlytics = FirebaseCrashlytics.getInstance()
+                    mirrorCorrelationKeys(crashlytics, failure.correlationId)
+                    crashlytics.log(breadcrumb)
+                    crashlytics.recordException(sanitizedThrowable)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    localLoggingPort.warning(
+                        TAG,
+                        "Crashlytics not available. Error: $breadcrumb " +
+                            "(${TelemetryPiiScrubber.scrub(error.message).orEmpty()})",
+                        sanitizedThrowable,
+                    )
+                }
             }
         }
 
         override fun setCrashCollectionEnabled(enabled: Boolean) {
-            runCatching {
-                FirebaseCrashlytics.getInstance().setCrashlyticsCollectionEnabled(enabled)
-            }.onFailure { error ->
-                localLoggingPort.warning(
-                    TAG,
-                    "Failed to set Crashlytics collection enabled=$enabled: ${TelemetryPiiScrubber.scrub(error.message).orEmpty()}",
-                )
-            }
-            if (!enabled) {
-                runCatching {
-                    FirebaseCrashlytics.getInstance().deleteUnsentReports()
-                }.onFailure { error ->
+            synchronized(crashlyticsLock) {
+                try {
+                    FirebaseCrashlytics.getInstance().setCrashlyticsCollectionEnabled(enabled)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
                     localLoggingPort.warning(
                         TAG,
-                        "Failed to delete unsent Crashlytics reports: ${TelemetryPiiScrubber.scrub(error.message).orEmpty()}",
+                        "Failed to set Crashlytics collection enabled=$enabled: " +
+                            TelemetryPiiScrubber.scrub(error.message).orEmpty(),
                     )
                 }
+                if (!enabled) {
+                    try {
+                        FirebaseCrashlytics.getInstance().deleteUnsentReports()
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        localLoggingPort.warning(
+                            TAG,
+                            "Failed to delete unsent Crashlytics reports: " +
+                                TelemetryPiiScrubber.scrub(error.message).orEmpty(),
+                        )
+                    }
+                }
+            }
+        }
+
+        private fun mirrorCorrelationKeys(
+            crashlytics: FirebaseCrashlytics,
+            correlationId: CorrelationId?,
+        ) {
+            // ENC-840: mirror OTel correlation attributes as Crashlytics custom
+            // keys so both stores pivot into each other. A mirroring failure
+            // degrades to missing keys only and never blocks crash recording.
+            try {
+                val correlation = correlationProvider.correlationContext()
+                crashlytics.setCustomKey(TelemetryCorrelationAttributes.SESSION_ID, correlation.sessionId)
+                crashlytics.setCustomKey(TelemetryCorrelationAttributes.INSTALL_ID_HASH, correlation.installIdHash)
+                crashlytics.setCustomKey(TelemetryCorrelationAttributes.APP_VERSION, correlation.appVersion)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                localLoggingPort.warning(
+                    TAG,
+                    "Failed to mirror correlation context: ${TelemetryPiiScrubber.scrub(error.message).orEmpty()}",
+                )
+            }
+            // Crashlytics custom keys persist globally until overwritten; update
+            // or clear with "" independently of correlationProvider so a provider
+            // failure never leaves a stale Ref attached to a later failure.
+            try {
+                val refValue =
+                    correlationId
+                        ?.value
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let { TelemetryPiiScrubber.scrub(it).orEmpty() }
+                        .orEmpty()
+                crashlytics.setCustomKey(TelemetryCorrelationAttributes.CORRELATION_ID, refValue)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                localLoggingPort.warning(
+                    TAG,
+                    "Failed to mirror correlation id: ${TelemetryPiiScrubber.scrub(error.message).orEmpty()}",
+                )
             }
         }
 

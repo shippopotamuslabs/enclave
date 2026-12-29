@@ -174,11 +174,35 @@ class CrashBoundaryImplTest {
 
         boundary(provider = throwingProvider).recordUnexpected(unexpectedFailure())
 
-        verify(exactly = 0) { crashlytics.setCustomKey(any<String>(), any<String>()) }
+        verify(exactly = 0) { crashlytics.setCustomKey(TelemetryCorrelationAttributes.SESSION_ID, any<String>()) }
+        verify(exactly = 0) { crashlytics.setCustomKey(TelemetryCorrelationAttributes.INSTALL_ID_HASH, any<String>()) }
+        verify(exactly = 0) { crashlytics.setCustomKey(TelemetryCorrelationAttributes.APP_VERSION, any<String>()) }
+        verify { crashlytics.setCustomKey(TelemetryCorrelationAttributes.CORRELATION_ID, "") }
         verify { crashlytics.log("worker:model.download:unknown") }
         verify { crashlytics.recordException(any<Throwable>()) }
-        assertTrue(loggingPort.warningCalls.isEmpty())
+        val warning = loggingPort.warningCalls.single()
+        assertEquals("CrashBoundaryImpl", warning.first)
+        assertTrue(warning.second.contains("Failed to mirror correlation context"))
         assertTrue(loggingPort.warningWithThrowableCalls.isEmpty())
+    }
+
+    @Test
+    fun `correlation context failure still mirrors scrubbed correlationId`() {
+        val throwingProvider =
+            object : TelemetryCorrelationProviderPort {
+                override fun correlationContext(): TelemetryCorrelationContext = throw RuntimeException("digest failed for user@example.com")
+            }
+
+        boundary(provider = throwingProvider).recordUnexpected(
+            unexpectedFailure(correlationId = CorrelationId("AB12-CD34")),
+        )
+
+        verify { crashlytics.setCustomKey(TelemetryCorrelationAttributes.CORRELATION_ID, "AB12-CD34") }
+        verify { crashlytics.log("worker:model.download:unknown") }
+        verify { crashlytics.recordException(any<Throwable>()) }
+        val warning = loggingPort.warningCalls.single()
+        assertTrue(warning.second.contains(TelemetryPiiScrubber.REDACTED_EMAIL))
+        assertFalse(warning.second.contains("user@example.com"))
     }
 
     @Test

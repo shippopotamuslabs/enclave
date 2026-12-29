@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.data.telemetry
 
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationContext
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProviderPort
+import com.browntowndev.enclave.application.port.telemetry.TelemetryUploadSchedulerPort
 import com.browntowndev.enclave.core.infrastructure.data.FakeTelemetryEventDao
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.TelemetryDecodeResult
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.decode
@@ -45,6 +46,21 @@ class TelemetryImplTest {
             sessionId = "session-123",
             installIdHash = "install-hash-abc",
             appVersion = "2.3.4",
+        )
+
+    private fun telemetry(
+        dao: FakeTelemetryEventDao = FakeTelemetryEventDao(),
+        loggingPort: FakeLoggingPort = FakeLoggingPort(),
+        errorTrackingEnabled: Boolean = true,
+        correlationProvider: TelemetryCorrelationProviderPort = FakeTelemetryCorrelationProvider(correlation),
+        scheduler: TelemetryUploadSchedulerPort? = null,
+    ): TelemetryImpl =
+        TelemetryImpl(
+            dao = dao,
+            loggingPort = loggingPort,
+            errorTrackingGate = FakeAutomaticErrorTrackingGate(enabled = errorTrackingEnabled),
+            correlationProvider = correlationProvider,
+            telemetryUploadScheduler = scheduler,
         )
 
     private fun sampleInferenceOutcome() =
@@ -96,19 +112,12 @@ class TelemetryImplTest {
         runTest {
             val dao = FakeTelemetryEventDao()
             val scheduler = FakeTelemetryUploadSchedulerPort()
-            val telemetry =
-                TelemetryImpl(
-                    dao = dao,
-                    loggingPort = FakeLoggingPort(),
-                    errorTrackingGate = FakeAutomaticErrorTrackingGate(enabled = false),
-                    correlationProvider = FakeTelemetryCorrelationProvider(correlation),
-                    telemetryUploadScheduler = scheduler,
-                )
+            val subject = telemetry(dao = dao, errorTrackingEnabled = false, scheduler = scheduler)
 
-            telemetry.emit(sampleInferenceOutcome())
-            telemetry.emit(sampleToolOutcome())
-            telemetry.emit(sampleProviderMetric())
-            telemetry.emit(sampleOperationOutcome())
+            subject.emit(sampleInferenceOutcome())
+            subject.emit(sampleToolOutcome())
+            subject.emit(sampleProviderMetric())
+            subject.emit(sampleOperationOutcome())
 
             assertTrue(dao.insertedEvents.isEmpty())
             assertEquals(0, scheduler.triggerImmediateUploadCallCount)
@@ -119,43 +128,44 @@ class TelemetryImplTest {
         runTest {
             val dao = FakeTelemetryEventDao()
             val scheduler = FakeTelemetryUploadSchedulerPort()
-            val telemetry =
-                TelemetryImpl(
-                    dao = dao,
-                    loggingPort = FakeLoggingPort(),
-                    errorTrackingGate = FakeAutomaticErrorTrackingGate(enabled = true),
-                    correlationProvider = FakeTelemetryCorrelationProvider(correlation),
-                    telemetryUploadScheduler = scheduler,
-                )
+            val subject = telemetry(dao = dao, scheduler = scheduler)
             val inference = sampleInferenceOutcome()
             val tool = sampleToolOutcome()
             val metric = sampleProviderMetric()
 
-            telemetry.emit(inference)
-            telemetry.emit(tool)
-            telemetry.emit(metric)
+            subject.emit(inference)
+            subject.emit(tool)
+            subject.emit(metric)
 
             assertEquals(
-                listOf(inference.toEntity(), tool.toEntity(), metric.toEntity()),
-                dao.insertedEvents,
+                listOf(inference.toEntity(), tool.toEntity(), metric.toEntity()).map { it.copy(createdAt = 0L) },
+                dao.insertedEvents.map { it.copy(createdAt = 0L) },
             )
             assertEquals(3, scheduler.triggerImmediateUploadCallCount)
+        }
+
+    @Test
+    fun `consent on persists cleanly when upload scheduler is null`() =
+        runTest {
+            val dao = FakeTelemetryEventDao()
+            val loggingPort = FakeLoggingPort()
+            val subject = telemetry(dao = dao, loggingPort = loggingPort, scheduler = null)
+            val inference = sampleInferenceOutcome()
+
+            subject.emit(inference)
+
+            assertEquals(listOf(inference.toEntity().copy(createdAt = 0L)), dao.insertedEvents.map { it.copy(createdAt = 0L) })
+            assertTrue(loggingPort.warningCalls.isEmpty())
         }
 
     @Test
     fun `consent on stamps OperationOutcome with correlation context`() =
         runTest {
             val dao = FakeTelemetryEventDao()
-            val telemetry =
-                TelemetryImpl(
-                    dao = dao,
-                    loggingPort = FakeLoggingPort(),
-                    errorTrackingGate = FakeAutomaticErrorTrackingGate(enabled = true),
-                    correlationProvider = FakeTelemetryCorrelationProvider(correlation),
-                )
+            val subject = telemetry(dao = dao)
             val outcome = sampleOperationOutcome()
 
-            telemetry.emit(outcome)
+            subject.emit(outcome)
 
             val expected =
                 outcome.copy(
@@ -164,7 +174,7 @@ class TelemetryImplTest {
                     appVersion = TelemetryAppVersion(correlation.appVersion),
                 )
             val entity = dao.insertedEvents.single()
-            assertEquals(expected.toEntity(), entity)
+            assertEquals(expected.toEntity().copy(createdAt = 0L), entity.copy(createdAt = 0L))
             assertEquals(expected, (entity.decode() as TelemetryDecodeResult.Decoded).event)
         }
 
@@ -176,20 +186,27 @@ class TelemetryImplTest {
                 object : TelemetryCorrelationProviderPort {
                     override fun correlationContext(): TelemetryCorrelationContext = throw IllegalStateException("unavailable")
                 }
-            val telemetry =
-                TelemetryImpl(
-                    dao = dao,
-                    loggingPort = FakeLoggingPort(),
-                    errorTrackingGate = FakeAutomaticErrorTrackingGate(enabled = true),
-                    correlationProvider = throwingProvider,
-                )
+            val subject = telemetry(dao = dao, correlationProvider = throwingProvider)
             val outcome = sampleOperationOutcome()
 
-            telemetry.emit(outcome)
+            subject.emit(outcome)
 
             val entity = dao.insertedEvents.single()
-            assertEquals(outcome.toEntity(), entity)
+            assertEquals(outcome.toEntity().copy(createdAt = 0L), entity.copy(createdAt = 0L))
             assertEquals(outcome, (entity.decode() as TelemetryDecodeResult.Decoded).event)
+        }
+
+    @Test
+    fun `does not evict when row count equals MAX_ROWS`() =
+        runTest {
+            val dao = FakeTelemetryEventDao().apply { countResult = TelemetryImpl.MAX_ROWS }
+            val scheduler = FakeTelemetryUploadSchedulerPort()
+            val subject = telemetry(dao = dao, scheduler = scheduler)
+
+            subject.emit(sampleInferenceOutcome())
+
+            assertTrue(dao.evictOldestCalls.isEmpty())
+            assertEquals(1, scheduler.triggerImmediateUploadCallCount)
         }
 
     @Test
@@ -197,16 +214,9 @@ class TelemetryImplTest {
         runTest {
             val dao = FakeTelemetryEventDao().apply { countResult = TelemetryImpl.MAX_ROWS + 1 }
             val scheduler = FakeTelemetryUploadSchedulerPort()
-            val telemetry =
-                TelemetryImpl(
-                    dao = dao,
-                    loggingPort = FakeLoggingPort(),
-                    errorTrackingGate = FakeAutomaticErrorTrackingGate(enabled = true),
-                    correlationProvider = FakeTelemetryCorrelationProvider(correlation),
-                    telemetryUploadScheduler = scheduler,
-                )
+            val subject = telemetry(dao = dao, scheduler = scheduler)
 
-            telemetry.emit(sampleInferenceOutcome())
+            subject.emit(sampleInferenceOutcome())
 
             assertEquals(listOf(TelemetryImpl.EVICTION_BATCH), dao.evictOldestCalls)
             assertEquals(1, scheduler.triggerImmediateUploadCallCount)
@@ -218,16 +228,9 @@ class TelemetryImplTest {
             val dao = FakeTelemetryEventDao().apply { insertFailure = RuntimeException("Disk full for user@example.com") }
             val loggingPort = FakeLoggingPort()
             val scheduler = FakeTelemetryUploadSchedulerPort()
-            val telemetry =
-                TelemetryImpl(
-                    dao = dao,
-                    loggingPort = loggingPort,
-                    errorTrackingGate = FakeAutomaticErrorTrackingGate(enabled = true),
-                    correlationProvider = FakeTelemetryCorrelationProvider(correlation),
-                    telemetryUploadScheduler = scheduler,
-                )
+            val subject = telemetry(dao = dao, loggingPort = loggingPort, scheduler = scheduler)
 
-            telemetry.emit(sampleInferenceOutcome())
+            subject.emit(sampleInferenceOutcome())
 
             assertEquals(0, scheduler.triggerImmediateUploadCallCount)
             val warning = loggingPort.warningCalls.single()
@@ -239,39 +242,27 @@ class TelemetryImplTest {
     @Test
     fun `trace executes block and returns value`() =
         runTest {
-            val telemetry =
-                TelemetryImpl(
-                    dao = FakeTelemetryEventDao(),
-                    loggingPort = FakeLoggingPort(),
-                    errorTrackingGate = FakeAutomaticErrorTrackingGate(enabled = true),
-                    correlationProvider = FakeTelemetryCorrelationProvider(correlation),
-                )
+            val subject = telemetry()
             val span =
                 TraceSpan(
                     kind = SpanKind.OUTBOX_FLUSH,
                     attributes = listOf(SpanAttribute.Operation(OperationName("telemetry.flush"))),
                 )
 
-            val result = telemetry.trace(span) { 42 }
+            val result = subject.trace(span) { 42 }
 
             assertEquals(42, result)
         }
 
     @Test
     fun `trace propagates block exceptions unchanged`() {
-        val telemetry =
-            TelemetryImpl(
-                dao = FakeTelemetryEventDao(),
-                loggingPort = FakeLoggingPort(),
-                errorTrackingGate = FakeAutomaticErrorTrackingGate(enabled = true),
-                correlationProvider = FakeTelemetryCorrelationProvider(correlation),
-            )
+        val subject = telemetry()
         val boom = IllegalStateException("span failed")
 
         val thrown =
             assertThrows(IllegalStateException::class.java) {
                 kotlinx.coroutines.test.runTest {
-                    telemetry.trace(TraceSpan(SpanKind.PROXY_REQUEST)) { throw boom }
+                    subject.trace(TraceSpan(SpanKind.PROXY_REQUEST)) { throw boom }
                 }
             }
         assertEquals(boom, thrown)

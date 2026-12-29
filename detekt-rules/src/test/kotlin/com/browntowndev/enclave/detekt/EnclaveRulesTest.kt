@@ -1240,6 +1240,13 @@ class EnclaveRulesTest {
     }
 
     @Test
+    fun crashBoundaryImpl_isAllowlistedForCrashlyticsAndAppShellPorts() {
+        val suffix = "/app/src/main/kotlin/com/browntowndev/enclave/app/telemetry/CrashBoundaryImpl.kt"
+        assertTrue(suffix in TelemetryPolicyAllowlists.CRASHLYTICS_ALLOWED_SUFFIXES)
+        assertTrue(suffix in ForbiddenPortInViewModel.ALLOWLISTED_FILE_SUFFIXES)
+    }
+
+    @Test
     fun telemetrySdk_allowsOtelImportInDataRemoteTelemetryEmitter() {
         val findings =
             telemetrySdkFindings(

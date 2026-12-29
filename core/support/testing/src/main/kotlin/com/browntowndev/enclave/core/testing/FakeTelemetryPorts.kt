@@ -193,8 +193,15 @@ class FakeCrashBoundary : CrashBoundary {
 /** Recording [CrashCollectionConsentPort] fake (ENC-1286). */
 class FakeCrashCollectionConsentPort : CrashCollectionConsentPort {
     val enabledCalls = mutableListOf<Boolean>()
+    var failureToThrow: Throwable? = null
 
     override fun setCrashCollectionEnabled(enabled: Boolean) {
+        failureToThrow?.let { throw it }
         enabledCalls += enabled
+    }
+
+    fun clear() {
+        enabledCalls.clear()
+        failureToThrow = null
     }
 }
