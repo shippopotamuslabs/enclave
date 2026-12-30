@@ -68,6 +68,17 @@ export interface CacGatewayCallEvent {
     method: string | null;
     outcome: 'forwarded' | 'refused' | 'upstream_error';
     status?: number;
+    // ENC-1327: refusal classification, mirroring otelProxy's
+    // otel_proxy_gate_rejected fields. Present on every refused line:
+    // the gate's unauthenticated reason (missing_bearer/verify_failed),
+    // the gate code for entitlement/rate-limit refusals, or the error
+    // code for structural refusals (not_found/method_not_allowed/
+    // invalid_request). Without it a refused call cannot be diagnosed
+    // from logs alone (the pre-ENC-1327 reason-less shape).
+    reason?: string;
+    // Firebase auth error code from a failed ID-token verification
+    // (e.g. auth/id-token-expired); absent when none was supplied.
+    authErrorCode?: string;
 }
 
 export interface CacGatewaySecurityEvent {
@@ -208,8 +219,22 @@ function scanIdentity(
     return sanitized;
 }
 
-function logRefused(deps: CacGatewayDeps, method: string | null, status: number): void {
-    deps.onCallLog({ uid: null, tenant: null, method, outcome: 'refused', status });
+function logRefused(
+    deps: CacGatewayDeps,
+    method: string | null,
+    status: number,
+    reason: string,
+    authErrorCode?: string,
+): void {
+    deps.onCallLog({
+        uid: null,
+        tenant: null,
+        method,
+        outcome: 'refused',
+        status,
+        reason,
+        ...(authErrorCode ? { authErrorCode } : {}),
+    });
 }
 
 /** Maps a gate rejection to its call-log line and error response. */
@@ -220,13 +245,13 @@ function rejectGate(
     res: HttpProxyResponseLike,
 ): void {
     if (gate.code === 'unauthenticated') {
-        logRefused(deps, method, 401);
+        logRefused(deps, method, 401, gate.reason, gate.authErrorCode);
         sendError(res, 401, 'unauthenticated', 'User must be logged in to use CAC.');
     } else if (gate.code === 'permission-denied') {
-        logRefused(deps, method, 403);
+        logRefused(deps, method, 403, gate.code);
         sendError(res, 403, 'entitlement_required', 'Enclave subscription required.');
     } else {
-        logRefused(deps, method, 429);
+        logRefused(deps, method, 429, gate.code);
         sendError(
             res,
             429,
@@ -616,12 +641,12 @@ async function handleManagementRequest(request: ManagementRequest): Promise<void
     const { req, res, deps, pathname, httpMethod } = request;
     const classification = classifyManagement(pathname, httpMethod);
     if (classification.kind === 'not_found') {
-        logRefused(deps, null, 404);
+        logRefused(deps, null, 404, 'not_found');
         sendError(res, 404, 'not_found', 'Not found.');
         return;
     }
     if (classification.kind === 'method_not_allowed') {
-        logRefused(deps, `${httpMethod} ${classification.pathTemplate}`, 405);
+        logRefused(deps, `${httpMethod} ${classification.pathTemplate}`, 405, 'method_not_allowed');
         sendError(res, 405, 'method_not_allowed', 'Method not allowed.');
         return;
     }
@@ -639,7 +664,7 @@ async function handleManagementRequest(request: ManagementRequest): Promise<void
                 body = undefined;
             }
             if (!isRecord(body)) {
-                logRefused(deps, template, 400);
+                logRefused(deps, template, 400, 'invalid_request');
                 sendError(res, 400, 'invalid_request', 'Invalid request.');
                 return;
             }
@@ -727,7 +752,7 @@ export async function handleCacGatewayRequest(
             return;
         }
         if (pathname === '/' && httpMethod !== 'POST') {
-            logRefused(deps, null, 404);
+            logRefused(deps, null, 404, 'not_found');
             sendError(res, 404, 'not_found', 'Not found.');
             return;
         }
@@ -744,7 +769,7 @@ export async function handleCacGatewayRequest(
             parsed = undefined;
         }
         if (!isRecord(parsed)) {
-            logRefused(deps, null, 400);
+            logRefused(deps, null, 400, 'invalid_request');
             sendError(res, 400, 'invalid_request', 'Invalid request.');
             return;
         }

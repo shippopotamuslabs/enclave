@@ -355,6 +355,48 @@ describe('inferenceProxy (ENC-740)', () => {
             res.expectNoRawKey();
         });
 
+        it('logs gate rejection reason and authErrorCode on 401 (ENC-1327)', async () => {
+            const logged: Array<{ msg: unknown; meta: Record<string, unknown> }> = [];
+            const origWarn = logger.warn;
+            (logger as { warn: typeof logger.warn }).warn = ((
+                msg: unknown,
+                meta: Record<string, unknown>,
+            ) => {
+                logged.push({ msg, meta });
+            }) as typeof logger.warn;
+            try {
+                const missing = makeDeps();
+                const missingRes = await run(makeRequest({ headers: {} }), missing.deps);
+                expect(missingRes.statusCode).to.equal(401);
+                const revoked = makeDeps({
+                    verifyIdToken: async () => {
+                        throw codedError('auth/id-token-revoked');
+                    },
+                });
+                const revokedRes = await run(
+                    makeRequest({ headers: { authorization: 'Bearer ' + 'revoked-token' } }),
+                    revoked.deps,
+                );
+                expect(revokedRes.statusCode).to.equal(401);
+            } finally {
+                (logger as { warn: typeof logger.warn }).warn = origWarn;
+            }
+            const gateLogs = logged.filter((entry) => entry.msg === 'inference proxy: gate rejected');
+            expect(gateLogs).to.have.lengthOf(2);
+            expect(gateLogs[0]!.meta).to.deep.equal({
+                status: 401,
+                gateCode: 'unauthenticated',
+                reason: 'missing_bearer',
+            });
+            expect(gateLogs[1]!.meta).to.deep.equal({
+                status: 401,
+                gateCode: 'unauthenticated',
+                reason: 'verify_failed',
+                authErrorCode: 'auth/id-token-revoked',
+            });
+            expect(JSON.stringify(gateLogs)).to.not.include('revoked-token');
+        });
+
         it('rejects unentitled callers with 403 entitlement_required', async () => {
             const { deps, fetch } = makeDeps({
                 assertEntitled: async () => {

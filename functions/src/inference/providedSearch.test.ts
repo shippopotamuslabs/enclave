@@ -1,4 +1,5 @@
 import { expect } from 'chai';
+import { logger } from 'firebase-functions';
 import * as functions from 'firebase-functions/v1';
 import 'mocha';
 import {
@@ -158,6 +159,49 @@ describe('providedSearch gates', () => {
             expect(res.statusCode).to.equal(401);
             expect((res.body as { error: { code: string } }).error.code).to.equal('unauthenticated');
         }
+    });
+
+    it('logs gate rejection reason and authErrorCode on 401 (ENC-1327)', async () => {
+        const logged: Array<{ msg: unknown; meta: Record<string, unknown> }> = [];
+        const origWarn = logger.warn;
+        (logger as { warn: typeof logger.warn }).warn = ((
+            msg: unknown,
+            meta: Record<string, unknown>,
+        ) => {
+            logged.push({ msg, meta });
+        }) as typeof logger.warn;
+        try {
+            const missingBearerRes = await run(makeDeps(), 'tavily_search', request({ query: 'cats' }, { headers: {} }));
+            expect(missingBearerRes.statusCode).to.equal(401);
+            const expiredError = Object.assign(new Error('expired'), { code: 'auth/id-token-expired' });
+            const verifyFailedRes = await run(
+                makeDeps({
+                    verifyIdToken: async () => {
+                        throw expiredError;
+                    },
+                }),
+                'tavily_search',
+                request({ query: 'cats' }),
+            );
+            expect(verifyFailedRes.statusCode).to.equal(401);
+        } finally {
+            (logger as { warn: typeof logger.warn }).warn = origWarn;
+        }
+        const gateLogs = logged.filter((entry) => entry.msg === 'provided search: gate rejected');
+        expect(gateLogs).to.have.lengthOf(2);
+        expect(gateLogs[0]!.meta).to.deep.equal({
+            operation: 'tavily_search',
+            status: 401,
+            gateCode: 'unauthenticated',
+            reason: 'missing_bearer',
+        });
+        expect(gateLogs[1]!.meta).to.deep.equal({
+            operation: 'tavily_search',
+            status: 401,
+            gateCode: 'unauthenticated',
+            reason: 'verify_failed',
+            authErrorCode: 'auth/id-token-expired',
+        });
     });
 
     it('403 entitlement_required when not entitled', async () => {

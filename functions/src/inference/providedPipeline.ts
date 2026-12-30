@@ -129,6 +129,18 @@ export async function handleProvidedRequest<D extends ProvidedPipelineDeps, V>(
             nowMs: deps.nowMs,
         });
         if (!gate.ok) {
+            // ENC-1327: log the gate's refusal classification, mirroring
+            // otelProxy's otel_proxy_gate_rejected fields. Bounded
+            // enum/code values only; never token material.
+            logger.warn(`${label}: gate rejected`, {
+                operation: operationId,
+                status: gate.code === 'unauthenticated' ? 401 : gate.code === 'permission-denied' ? 403 : 429,
+                gateCode: gate.code,
+                reason: gate.code === 'unauthenticated' ? gate.reason : gate.code,
+                ...(gate.code === 'unauthenticated' && gate.authErrorCode
+                    ? { authErrorCode: gate.authErrorCode }
+                    : {}),
+            });
             if (gate.code === 'unauthenticated') {
                 sendError(res, 401, 'unauthenticated', config.unauthenticatedMessage);
             } else if (gate.code === 'permission-denied') {

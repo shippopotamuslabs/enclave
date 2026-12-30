@@ -1156,6 +1156,18 @@ export async function handleInferenceProxyRequest(
         const byokBranch = isByokEnvelope(callerBody);
 
         if (!gate.ok) {
+            // ENC-1327: log the gate's refusal classification, mirroring
+            // otelProxy's otel_proxy_gate_rejected fields, so a refused
+            // call is diagnosable from logs alone. Bounded enum/code
+            // values only; never token material.
+            logger.warn('inference proxy: gate rejected', {
+                status: gate.code === 'unauthenticated' ? 401 : gate.code === 'permission-denied' ? 403 : 429,
+                gateCode: gate.code,
+                reason: gate.code === 'unauthenticated' ? gate.reason : gate.code,
+                ...(gate.code === 'unauthenticated' && gate.authErrorCode
+                    ? { authErrorCode: gate.authErrorCode }
+                    : {}),
+            });
             if (gate.code === 'unauthenticated') {
                 sendError(
                     res,

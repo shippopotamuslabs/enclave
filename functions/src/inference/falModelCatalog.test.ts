@@ -908,6 +908,36 @@ describe('providedFalModelCatalog HTTP handler (ENC-1027)', () => {
         return warnLogs;
     }
 
+    it('logs gate rejection reason and authErrorCode on 401 (ENC-1327)', async () => {
+        const { deps } = await makeHarness(FAL_SERVER_KEY);
+        const warnLogs = await captureWarnLogs(async () => {
+            const missingBearerRes = new FakeResponse();
+            await handleFalModelCatalogRequest(new FakeRequest({ headers: {}, body: {} }), missingBearerRes, deps);
+            expect(missingBearerRes.statusCode).to.equal(401);
+            const badTokenRes = new FakeResponse();
+            await handleFalModelCatalogRequest(
+                new FakeRequest({ headers: { authorization: 'Bearer [REDACTED]' }, body: {} }),
+                badTokenRes,
+                deps,
+            );
+            expect(badTokenRes.statusCode).to.equal(401);
+        });
+        const gateLogs = warnLogs.filter((entry) => entry.msg === 'byok gate: rejected');
+        expect(gateLogs).to.have.lengthOf(2);
+        expect(gateLogs[0]!.meta).to.deep.equal({
+            status: 401,
+            gateCode: 'unauthenticated',
+            reason: 'missing_bearer',
+        });
+        expect(gateLogs[1]!.meta).to.deep.equal({
+            status: 401,
+            gateCode: 'unauthenticated',
+            reason: 'verify_failed',
+            authErrorCode: 'auth/invalid',
+        });
+        expect(JSON.stringify(gateLogs)).to.not.include('bad-token');
+    });
+
     const typedKey = 'fal-' + 'typed-secret-value';
     const branchErrorCases = [
         { body: { credentialId: 'fal-cred-1' }, expectedBranch: 'credential_id', secret: FAL_BYOK_KEY, status: 401, expectedCode: 'byok_key_rejected' },
