@@ -6,6 +6,7 @@ import androidx.work.Configuration
 import coil3.ImageLoader
 import com.browntowndev.enclave.app.telemetry.OtelSdkInitializer
 import com.browntowndev.enclave.application.usecase.cac.ScheduleCacIdleSessionCheckUseCase
+import com.browntowndev.enclave.application.usecase.content.ObserveUserContentEnrollUseCase
 import com.browntowndev.enclave.application.usecase.chat.ReconcileDeadTurnsUseCase
 import com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase
 import com.browntowndev.enclave.application.usecase.sync.ObserveCloudSyncGateUseCase
@@ -57,6 +58,8 @@ class EnclaveApplication :
         fun observeCloudSyncGateUseCase(): ObserveCloudSyncGateUseCase
 
         fun observeProvidedRosterUseCase(): ObserveProvidedRosterUseCase
+
+        fun observeUserContentEnrollUseCase(): ObserveUserContentEnrollUseCase
 
         @ApplicationScope
         fun applicationScope(): CoroutineScope
@@ -140,6 +143,8 @@ class EnclaveApplication :
         // defaults already seed the snapshot, so this never blocks first
         // frame and no screen or turn refetches.
         entryPoint.observeProvidedRosterUseCase().start(applicationScope)
+        // ENC-1386: idempotent startup enroll after sign-in; fail-open inside the use case.
+        entryPoint.observeUserContentEnrollUseCase().start(applicationScope)
 
         // ENC-1194 slice E: persist terminal state for dead turns found
         // at startup. Registry emptiness decides; a failure is logged
