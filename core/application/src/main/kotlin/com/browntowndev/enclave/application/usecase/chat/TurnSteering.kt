@@ -25,24 +25,6 @@ internal data class RolledBackSteer(
     val consumedOrdinal: Int?,
 )
 
-/**
- * Outcome of a consume-by-id claim (ENC-1355). [AlreadyConsumed] is distinct
- * from [NotClaimable] so the caller appends no second transcript segment for
- * a steer another claim already consumed.
- */
-internal sealed interface ConsumeByIdResult {
-    /** This call CAS-claimed the stored PENDING row; the caller appends its segment. */
-    data class Consumed(
-        val steer: ConsumedSteer,
-    ) : ConsumeByIdResult
-
-    /** The stored row is already CONSUMED; no segment may be appended again. */
-    data object AlreadyConsumed : ConsumeByIdResult
-
-    /** No claim: row missing, for another assistant message, or not PENDING. */
-    data object NotClaimable : ConsumeByIdResult
-}
-
 // ENC-1232/ENC-1355 (TooManyFunctions): Cohesive single-slot steer surface; rollbackConsumed and consumeById are the by-id counterparts of consumeAtBoundary.; grouping rejected: splitting would scatter the slot phase transitions.
 @Suppress("TooManyFunctions")
 internal class TurnSteering(
@@ -155,6 +137,14 @@ internal class TurnSteering(
             return null
         }
         publish(placed)
+        return recordConsumed(placed, transcriptOrdinal)
+    }
+
+    /** Records one CAS-claimed consume: clears the retry hold, builds the envelope, and stores the outcome. */
+    private fun recordConsumed(
+        placed: SteerRow,
+        transcriptOrdinal: Int,
+    ): ConsumedSteer {
         foldedAwaitingRetry.remove(placed.id)
         val consumedSteer =
             ConsumedSteer(
@@ -174,45 +164,33 @@ internal class TurnSteering(
      * submit overwrote it, it was never adopted, or the slot claim lost). Only
      * a PENDING row for [assistantMessageId] may claim; no plain save ever runs
      * on this path. The slot is published only when it is empty or already
-     * holds [id], so a newer pending slot is never overwritten. An already
-     * CONSUMED row returns [ConsumeByIdResult.AlreadyConsumed] and records
-     * nothing, so the caller appends no second segment.
+     * holds [id], so a newer pending slot is never overwritten. Returns the
+     * claimed steer on CAS success and null otherwise (already consumed, or
+     * not claimable: row missing, wrong assistant message, a phase other
+     * than PENDING/CONSUMED, or a CAS lost to a non-consumed reload). An
+     * already CONSUMED row records nothing, and the caller appends no
+     * segment because it sees null.
      */
     suspend fun consumeById(
         id: SteerId,
         assistantMessageId: MessageId,
         transcriptOrdinal: Int,
-    ): ConsumeByIdResult {
-        val stored = steerPort.load(id) ?: return ConsumeByIdResult.NotClaimable
+    ): ConsumedSteer? {
+        val stored = steerPort.load(id) ?: return null
         val unclaimablePhase = stored.phase != SteerPhase.PENDING && stored.phase != SteerPhase.CONSUMED
-        if (stored.assistantMessageId != assistantMessageId || unclaimablePhase) {
-            return ConsumeByIdResult.NotClaimable
-        }
+        if (stored.assistantMessageId != assistantMessageId || unclaimablePhase) return null
         if (stored.phase == SteerPhase.CONSUMED) {
             if (slot?.id == id) publish(stored)
-            return ConsumeByIdResult.AlreadyConsumed
+            return null
         }
         val placed = stored.copy(phase = SteerPhase.CONSUMED, ordinal = transcriptOrdinal)
         if (!steerPort.transition(placed, SteerPhase.PENDING)) {
             val reloaded = steerPort.load(id)
             if (slot?.id == id) publish(reloaded)
-            return if (reloaded?.phase == SteerPhase.CONSUMED) {
-                ConsumeByIdResult.AlreadyConsumed
-            } else {
-                ConsumeByIdResult.NotClaimable
-            }
+            return null
         }
         if (slot == null || slot?.id == id) publish(placed)
-        foldedAwaitingRetry.remove(id)
-        val consumedSteer =
-            ConsumedSteer(
-                id = placed.id,
-                verbatim = placed.verbatim,
-                modelFacingText = SteeringEnvelope.modelFacing(placed.verbatim),
-                transcriptOrdinal = transcriptOrdinal,
-            )
-        consumed += consumedSteer
-        return ConsumeByIdResult.Consumed(consumedSteer)
+        return recordConsumed(placed, transcriptOrdinal)
     }
 
     /**

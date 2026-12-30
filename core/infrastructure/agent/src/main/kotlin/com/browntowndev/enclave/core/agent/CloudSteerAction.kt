@@ -158,29 +158,10 @@ internal suspend fun consumeFoldedCloudSteer(
                 message.id == submitted.id &&
                 message.content == envelope
         }
-    if (copies == 0) {
-        // ENC-1259 / ENC-1282: copies=0 means the built request never folded the steer (or
-        // its content/id mismatched), so the steer stays pending. Only the count
-        // is logged, never message content.
-        DebugLog.w(
-            TAG,
-            "cloud_steer_fold_copy_count_mismatch steerId=${submitted.id} copies=$copies expected=1",
-        )
-        emitCloudSteerDiscardOnce(
-            telemetry = telemetry,
-            errorType = OperationErrorType.CLOUD_STEER_FOLD_COPY_COUNT_MISMATCH,
-            steerId = submitted.id,
-            emittedDiscards = emittedDiscards,
-        )
-        return false
-    }
-    if (copies > 1) {
-        // ENC-1355: the engine folded the steer more than once (the double-fold
-        // itself is engine-side, FFI, out of scope here). Keep the mismatch
-        // diagnostic honest, but consume host-side once below: leaving the
-        // steer pending would degrade a plain copy at settle and replay the
-        // same text in a follow-up turn. Only the count is logged, never
-        // message content.
+    // ENC-1259 / ENC-1282: copies=0 means the built request never folded the steer (or
+    // its content/id mismatched); copies>1 means it folded more than once. Only
+    // the count is logged, never message content.
+    if (copies != 1) {
         DebugLog.w(
             TAG,
             "cloud_steer_fold_copy_count_mismatch steerId=${submitted.id} copies=$copies expected=1",
@@ -192,6 +173,10 @@ internal suspend fun consumeFoldedCloudSteer(
             emittedDiscards = emittedDiscards,
         )
     }
+    if (copies == 0) return false
+    // ENC-1355: copies>1 reaches here because the engine double-folded the
+    // steer (FFI, out of scope). The host still consumes once, so settle
+    // cannot degrade a plain copy and replay the same text.
     host.onCloudSteerFolded(submitted.id)
     emitCloudSteerSuccess(telemetry = telemetry)
     return true
