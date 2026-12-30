@@ -19,6 +19,11 @@ data class DiscoveredApiModel(
     val isVideoGenerationCapable: Boolean = false,
     val isAudioGenerationCapable: Boolean = false,
     val tasks: Set<MediaTask> = emptySet(),
+    val category: String? = null,
+    val status: String? = null,
     val inputSchema: ModelGenerationInputSchema? = null,
     val outputSchema: ModelGenerationOutputSchema? = null,
-)
+) {
+    /** True when Fal detail hydration has fetched both schema constraints and derived tasks. */
+    val hasResolvedFalDetail: Boolean get() = inputSchema != null && tasks.isNotEmpty()
+}

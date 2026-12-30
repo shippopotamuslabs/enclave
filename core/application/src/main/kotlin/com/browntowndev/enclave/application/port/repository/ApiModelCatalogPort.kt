@@ -29,6 +29,8 @@ class ApiModelCatalogException(
     val errorCode: ApiModelCatalogErrorCode,
     override val message: String,
     cause: Throwable? = null,
+    val retryAfterMs: Long? = null,
+    val isUpstreamRateLimit: Boolean = false,
 ) : RuntimeException(message, cause)
 
 /**
@@ -49,6 +51,19 @@ interface ApiModelCatalogPort {
         modelId: String,
         baseUrl: String? = null,
     ): DiscoveredApiModel?
+
+    /**
+     * Fetches one bounded metadata-only page from the Fal catalog: omit
+     * [query] for trending browse, pass [query] for server-side search, and
+     * narrow with [category] / [status]. Never paginates; OpenAPI schema
+     * expansion happens only in [fetchModel].
+     */
+    suspend fun fetchFalCatalogPage(
+        credential: String,
+        category: String? = null,
+        query: String? = null,
+        status: String = "active",
+    ): ApiModelCatalogResult
 }
 
 /** Returns a just-typed key, a valid vaulted credential marker, or blank for non-vault aliases. */

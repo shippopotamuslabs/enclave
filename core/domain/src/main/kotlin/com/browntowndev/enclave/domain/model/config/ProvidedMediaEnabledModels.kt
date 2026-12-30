@@ -15,16 +15,23 @@ import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 data class ProvidedMediaEnabledModelsState(
     val enabledModelIds: Set<String> = emptySet(),
     val isSeeded: Boolean = false,
+    val disabledModelIds: Set<String> = emptySet(),
 ) {
     init {
         require(enabledModelIds.all { it.isNotEmpty() && it == it.trim() }) {
             "enabledModelIds must contain only non-blank, trimmed model ids"
         }
+        require(disabledModelIds.all { it.isNotEmpty() && it == it.trim() }) {
+            "disabledModelIds must contain only non-blank, trimmed model ids"
+        }
+        require(!isSeeded || disabledModelIds.isEmpty()) {
+            "disabledModelIds must be empty when isSeeded is true"
+        }
     }
 
-    /** Returns the authoritative allowlist when seeded, or [fallbackModelIds] otherwise. */
+    /** Returns the authoritative allowlist when seeded, or [fallbackModelIds] minus [disabledModelIds] otherwise. */
     fun effectiveEnabledIds(fallbackModelIds: Set<String> = emptySet()): Set<String> =
-        if (isSeeded) enabledModelIds else fallbackModelIds
+        if (isSeeded) enabledModelIds else fallbackModelIds - disabledModelIds
 
     /** Returns true when [modelId] is enabled under the current seeded/fallback rules. */
     fun isEnabled(
@@ -32,14 +39,17 @@ data class ProvidedMediaEnabledModelsState(
         fallbackModelIds: Set<String> = emptySet(),
     ): Boolean {
         val normalized = modelId.trim()
-        return normalized.isNotEmpty() && normalized in effectiveEnabledIds(fallbackModelIds)
+        if (normalized.isEmpty()) return false
+        return if (isSeeded) {
+            normalized in enabledModelIds
+        } else {
+            normalized in fallbackModelIds && normalized !in disabledModelIds
+        }
     }
 
     /**
-     * Returns a seeded copy with [modelId] enabled or disabled.
-     *
-     * Requires [modelId] to be non-blank and already trimmed. When unseeded,
-     * [unseededBaselineIds] (normalized here) forms the base set.
+     * Returns an updated state with [modelId] enabled or disabled using the
+     * seeded allowlist contract.
      */
     fun withModelEnabled(
         modelId: String,
@@ -53,10 +63,33 @@ data class ProvidedMediaEnabledModelsState(
             if (isSeeded) {
                 enabledModelIds
             } else {
-                enabledModelIds + ProvidedMediaEnabledModelsPolicy.normalizeIds(unseededBaselineIds)
+                enabledModelIds + ProvidedMediaEnabledModelsPolicy.normalizeIds(unseededBaselineIds) - disabledModelIds
             }
         val updated = if (enabled) baseIds + modelId else baseIds - modelId
-        return ProvidedMediaEnabledModelsState(enabledModelIds = updated, isSeeded = true)
+        return ProvidedMediaEnabledModelsState(
+            enabledModelIds = updated,
+            isSeeded = true,
+            disabledModelIds = emptySet(),
+        )
+    }
+
+    /**
+     * Records an explicit per-model override without flipping [isSeeded], so
+     * partial trending pages never hide unseen models.
+     */
+    fun withModelDisabledOverride(
+        modelId: String,
+        disabled: Boolean,
+    ): ProvidedMediaEnabledModelsState {
+        require(modelId.isNotEmpty() && modelId == modelId.trim()) {
+            "modelId must be non-blank and trimmed"
+        }
+        return if (isSeeded) {
+            withModelEnabled(modelId = modelId, enabled = !disabled)
+        } else {
+            val updated = if (disabled) disabledModelIds + modelId else disabledModelIds - modelId
+            copy(disabledModelIds = updated)
+        }
     }
 
     companion object {
@@ -64,10 +97,13 @@ data class ProvidedMediaEnabledModelsState(
         fun fromRaw(
             rawIds: Iterable<String>,
             isSeeded: Boolean,
+            rawDisabledIds: Iterable<String> = emptySet(),
         ): ProvidedMediaEnabledModelsState =
             ProvidedMediaEnabledModelsState(
                 enabledModelIds = ProvidedMediaEnabledModelsPolicy.normalizeIds(rawIds),
                 isSeeded = isSeeded,
+                disabledModelIds =
+                    if (isSeeded) emptySet() else ProvidedMediaEnabledModelsPolicy.normalizeIds(rawDisabledIds),
             )
     }
 }

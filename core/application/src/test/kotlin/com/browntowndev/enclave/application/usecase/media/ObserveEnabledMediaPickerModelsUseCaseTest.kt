@@ -1,11 +1,14 @@
 package com.browntowndev.enclave.application.usecase.media
 
-import com.browntowndev.enclave.application.port.repository.ApiModelCatalogPort
+import com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode
+import com.browntowndev.enclave.application.port.repository.ApiModelCatalogException
 import com.browntowndev.enclave.application.port.repository.ApiModelCatalogResult
 import com.browntowndev.enclave.application.port.repository.byokFalMediaEnabledKey
+import com.browntowndev.enclave.core.testing.FakeApiModelCatalogPort
 import com.browntowndev.enclave.core.testing.FakeByokFalMediaEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeProvidedMediaEnabledModelsPort
+import com.browntowndev.enclave.core.testing.TestClock
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
@@ -28,19 +31,8 @@ class ObserveEnabledMediaPickerModelsUseCaseTest {
     private val vaultAlias = "vaulted:fal-cred-1"
 
     private fun catalogPort(modelsByCredential: Map<String, List<DiscoveredApiModel>>) =
-        object : ApiModelCatalogPort {
-            override suspend fun fetchModels(
-                provider: ApiProvider,
-                credential: String,
-                baseUrl: String?,
-            ): ApiModelCatalogResult = ApiModelCatalogResult(modelsByCredential[credential].orEmpty())
-
-            override suspend fun fetchModel(
-                provider: ApiProvider,
-                credential: String,
-                modelId: String,
-                baseUrl: String?,
-            ): DiscoveredApiModel? = null
+        FakeApiModelCatalogPort().apply {
+            falPageHandler = { call -> ApiModelCatalogResult(modelsByCredential[call.credential].orEmpty()) }
         }
 
     private fun imageModel(id: String) =
@@ -72,6 +64,7 @@ class ObserveEnabledMediaPickerModelsUseCaseTest {
         mediaProviderRepository = FakeMediaProviderPort(presets),
         providedMediaEnabledModelsPort = FakeProvidedMediaEnabledModelsPort(providedState),
         byokFalMediaEnabledModelsPort = FakeByokFalMediaEnabledModelsPort(byokState),
+        backoff = FalCatalogRateLimitBackoff(TestClock()),
     )
 
     @Test
@@ -176,5 +169,91 @@ class ObserveEnabledMediaPickerModelsUseCaseTest {
                 )
 
             assertTrue(rows.none { it.modelId == videoOnly.id })
+        }
+
+    @Test
+    fun `opening picker issues one bounded call per category across Provided and BYOK`() =
+        runTest {
+            val port =
+                FakeApiModelCatalogPort().apply {
+                    falPageHandler = { call -> ApiModelCatalogResult(listOf(imageModel("fal-ai/${call.category}"))) }
+                }
+            val uc =
+                ObserveEnabledMediaPickerModelsUseCase(
+                    apiModelCatalogPort = port,
+                    mediaProviderRepository = FakeMediaProviderPort(listOf(presetRow())),
+                    providedMediaEnabledModelsPort = FakeProvidedMediaEnabledModelsPort(),
+                    byokFalMediaEnabledModelsPort = FakeByokFalMediaEnabledModelsPort(),
+                    backoff = FalCatalogRateLimitBackoff(TestClock()),
+                )
+
+            uc(MediaCapability.IMAGE, requiredTask = null)
+            assertEquals(
+                listOf(
+                    "" to "text-to-image",
+                    "" to "image-to-image",
+                    vaultAlias to "text-to-image",
+                    vaultAlias to "image-to-image",
+                ),
+                port.fetchFalCatalogPageCalls.map { it.credential to it.category },
+            )
+        }
+
+    @Test
+    fun `rate limited response stops remaining categories and vault aliases immediately`() =
+        runTest {
+            val port =
+                FakeApiModelCatalogPort().apply {
+                    falPageHandler = {
+                        throw ApiModelCatalogException(
+                            errorCode = ApiModelCatalogErrorCode.RATE_LIMITED,
+                            message = "429",
+                            retryAfterMs = 10_000L,
+                        )
+                    }
+                }
+            val uc =
+                ObserveEnabledMediaPickerModelsUseCase(
+                    apiModelCatalogPort = port,
+                    mediaProviderRepository = FakeMediaProviderPort(listOf(presetRow())),
+                    providedMediaEnabledModelsPort = FakeProvidedMediaEnabledModelsPort(),
+                    byokFalMediaEnabledModelsPort = FakeByokFalMediaEnabledModelsPort(),
+                    backoff = FalCatalogRateLimitBackoff(TestClock()),
+                )
+
+            uc(MediaCapability.IMAGE, requiredTask = null)
+            assertEquals(
+                listOf("" to "text-to-image"),
+                port.fetchFalCatalogPageCalls.map { it.credential to it.category },
+            )
+        }
+
+    @Test
+    fun `catalog not configured on Provided branch still loads BYOK Fal models`() =
+        runTest {
+            val byokModel = imageModel("fal-ai/byok-flux")
+            val port =
+                FakeApiModelCatalogPort().apply {
+                    falPageHandler = { call ->
+                        if (call.credential.isEmpty()) {
+                            throw ApiModelCatalogException(
+                                errorCode = ApiModelCatalogErrorCode.CATALOG_NOT_CONFIGURED,
+                                message = "server key unset",
+                            )
+                        }
+                        ApiModelCatalogResult(listOf(byokModel))
+                    }
+                }
+            val uc =
+                ObserveEnabledMediaPickerModelsUseCase(
+                    apiModelCatalogPort = port,
+                    mediaProviderRepository = FakeMediaProviderPort(listOf(presetRow())),
+                    providedMediaEnabledModelsPort = FakeProvidedMediaEnabledModelsPort(),
+                    byokFalMediaEnabledModelsPort = FakeByokFalMediaEnabledModelsPort(),
+                    backoff = FalCatalogRateLimitBackoff(TestClock()),
+                )
+
+            val rows = uc(MediaCapability.IMAGE, requiredTask = MediaTask.TEXT_TO_IMAGE)
+            assertTrue(rows.any { it.source == MediaPickerModelSource.BYOK_FAL && it.modelId == byokModel.id })
         }
 }

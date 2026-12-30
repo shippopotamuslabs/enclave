@@ -147,6 +147,19 @@ class DataStoreProvidedMediaEnabledModelsRepository
                     )
                 prefs[ENABLED_MODEL_IDS_KEY] = updated.enabledModelIds
                 prefs[ENABLED_MODELS_SEEDED_KEY] = updated.isSeeded
+                prefs[DISABLED_MODEL_IDS_KEY] = updated.disabledModelIds
+            }
+        }
+
+        override suspend fun setModelDisabledOverride(
+            modelId: String,
+            disabled: Boolean,
+        ) {
+            dataStore.edit { prefs ->
+                val updated = decode(prefs).withModelDisabledOverride(modelId = modelId, disabled = disabled)
+                prefs[ENABLED_MODEL_IDS_KEY] = updated.enabledModelIds
+                prefs[ENABLED_MODELS_SEEDED_KEY] = updated.isSeeded
+                prefs[DISABLED_MODEL_IDS_KEY] = updated.disabledModelIds
             }
         }
 
@@ -154,6 +167,7 @@ class DataStoreProvidedMediaEnabledModelsRepository
             dataStore.edit { prefs ->
                 prefs.remove(ENABLED_MODEL_IDS_KEY)
                 prefs.remove(ENABLED_MODELS_SEEDED_KEY)
+                prefs.remove(DISABLED_MODEL_IDS_KEY)
             }
         }
 
@@ -161,11 +175,13 @@ class DataStoreProvidedMediaEnabledModelsRepository
             ProvidedMediaEnabledModelsState.fromRaw(
                 rawIds = prefs[ENABLED_MODEL_IDS_KEY].orEmpty(),
                 isSeeded = prefs[ENABLED_MODELS_SEEDED_KEY] == true,
+                rawDisabledIds = prefs[DISABLED_MODEL_IDS_KEY].orEmpty(),
             )
 
         private companion object {
             val ENABLED_MODEL_IDS_KEY = stringSetPreferencesKey("enabled_provided_media_model_ids")
             val ENABLED_MODELS_SEEDED_KEY = booleanPreferencesKey("enabled_provided_media_models_seeded")
+            val DISABLED_MODEL_IDS_KEY = stringSetPreferencesKey("disabled_provided_media_model_ids")
         }
     }
 

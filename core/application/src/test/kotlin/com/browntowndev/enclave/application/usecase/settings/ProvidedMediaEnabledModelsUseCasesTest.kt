@@ -1,9 +1,12 @@
 package com.browntowndev.enclave.application.usecase.settings
 
-import com.browntowndev.enclave.application.port.repository.ApiModelCatalogPort
+import com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode
+import com.browntowndev.enclave.application.port.repository.ApiModelCatalogException
 import com.browntowndev.enclave.application.port.repository.ApiModelCatalogResult
+import com.browntowndev.enclave.application.usecase.media.FalCatalogRateLimitBackoff
 import com.browntowndev.enclave.core.testing.FakeApiModelCatalogPort
 import com.browntowndev.enclave.core.testing.FakeProvidedMediaEnabledModelsPort
+import com.browntowndev.enclave.core.testing.TestClock
 import com.browntowndev.enclave.domain.model.config.MediaTask
 import com.browntowndev.enclave.domain.model.config.ProvidedMediaCatalogLoadState
 import com.browntowndev.enclave.domain.model.config.SetProvidedMediaModelEnabledOutcome
@@ -37,7 +40,7 @@ class ProvidedMediaEnabledModelsUseCasesTest {
         runTest {
             val catalog = FakeApiModelCatalogPort()
             catalog.modelsResult = ApiModelCatalogResult(models = listOf(fluxSchnell, fluxDev))
-            val useCase = ObserveProvidedMediaCatalogUseCase(catalog)
+            val useCase = ObserveProvidedMediaCatalogUseCase(catalog, FalCatalogRateLimitBackoff(TestClock()))
 
             assertEquals(ProvidedMediaCatalogLoadState.Loading, useCase.loadState.value)
             assertTrue(useCase.refresh())
@@ -57,8 +60,12 @@ class ProvidedMediaEnabledModelsUseCasesTest {
     fun `catalog refresh failure sets Failed and retry re-invokes fetch`() =
         runTest {
             val catalog = FakeApiModelCatalogPort()
-            catalog.fetchModelsFailure = IllegalStateException("offline")
-            val useCase = ObserveProvidedMediaCatalogUseCase(catalog)
+            catalog.fetchModelsFailure =
+                ApiModelCatalogException(
+                    errorCode = ApiModelCatalogErrorCode.NETWORK_ERROR,
+                    message = "offline",
+                )
+            val useCase = ObserveProvidedMediaCatalogUseCase(catalog, FalCatalogRateLimitBackoff(TestClock()))
 
             assertFalse(useCase.refresh())
             assertEquals(ProvidedMediaCatalogLoadState.Failed, useCase.loadState.value)
@@ -80,10 +87,14 @@ class ProvidedMediaEnabledModelsUseCasesTest {
         runTest {
             val catalog = FakeApiModelCatalogPort()
             catalog.modelsResult = ApiModelCatalogResult(models = listOf(fluxSchnell))
-            val useCase = ObserveProvidedMediaCatalogUseCase(catalog)
+            val useCase = ObserveProvidedMediaCatalogUseCase(catalog, FalCatalogRateLimitBackoff(TestClock()))
             assertTrue(useCase.refresh())
 
-            catalog.fetchModelsFailure = IllegalStateException("offline")
+            catalog.fetchModelsFailure =
+                ApiModelCatalogException(
+                    errorCode = ApiModelCatalogErrorCode.NETWORK_ERROR,
+                    message = "offline",
+                )
             assertTrue(useCase.refreshIfNotLoaded())
 
             assertEquals(
@@ -98,7 +109,7 @@ class ProvidedMediaEnabledModelsUseCasesTest {
         runTest {
             val catalog = FakeApiModelCatalogPort()
             catalog.modelsResult = ApiModelCatalogResult(models = listOf(fluxSchnell))
-            val useCase = ObserveProvidedMediaCatalogUseCase(catalog)
+            val useCase = ObserveProvidedMediaCatalogUseCase(catalog, FalCatalogRateLimitBackoff(TestClock()))
 
             assertTrue(useCase.refreshIfNotLoaded())
 
@@ -116,26 +127,15 @@ class ProvidedMediaEnabledModelsUseCasesTest {
             val releaseFetch = CompletableDeferred<Unit>()
             var fetchCount = 0
             val gatedCatalog =
-                object : ApiModelCatalogPort {
-                    override suspend fun fetchModels(
-                        provider: ApiProvider,
-                        credential: String,
-                        baseUrl: String?,
-                    ): ApiModelCatalogResult {
+                FakeApiModelCatalogPort().apply {
+                    falPageHandler = {
                         fetchCount++
                         fetchStarted.complete(Unit)
                         releaseFetch.await()
-                        return ApiModelCatalogResult(models = listOf(fluxSchnell))
+                        ApiModelCatalogResult(models = listOf(fluxSchnell))
                     }
-
-                    override suspend fun fetchModel(
-                        provider: ApiProvider,
-                        credential: String,
-                        modelId: String,
-                        baseUrl: String?,
-                    ): DiscoveredApiModel? = null
                 }
-            val useCase = ObserveProvidedMediaCatalogUseCase(gatedCatalog)
+            val useCase = ObserveProvidedMediaCatalogUseCase(gatedCatalog, FalCatalogRateLimitBackoff(TestClock()))
 
             val first = async { useCase.refresh() }
             fetchStarted.await()
@@ -191,5 +191,114 @@ class ProvidedMediaEnabledModelsUseCasesTest {
                 setOf("fal-ai/flux/schnell", "fal-ai/flux/dev"),
                 observe().first().enabledModelIds,
             )
+        }
+
+    @Test
+    fun `rate limit backoff preserves cached models, returns false while active, and clamps huge Retry-After`() =
+        runTest {
+            val clock = TestClock(1_000L)
+            var should429 = false
+            var retryAfterMs: Long? = (Long.MAX_VALUE / 1_000L) * 1_000L
+            val port =
+                FakeApiModelCatalogPort().apply {
+                    falPageHandler = {
+                        if (should429) {
+                            throw ApiModelCatalogException(
+                                errorCode = ApiModelCatalogErrorCode.RATE_LIMITED,
+                                message = "rate limited",
+                                retryAfterMs = retryAfterMs,
+                            )
+                        }
+                        ApiModelCatalogResult(listOf(fluxSchnell))
+                    }
+                }
+            val useCase = ObserveProvidedMediaCatalogUseCase(port, FalCatalogRateLimitBackoff(clock))
+
+            assertTrue(useCase.refresh())
+            assertEquals(1, port.fetchFalCatalogPageCalls.size)
+
+            should429 = true
+            assertFalse(useCase.refresh())
+            assertEquals(2, port.fetchFalCatalogPageCalls.size)
+            assertEquals(ProvidedMediaCatalogLoadState.Loaded(listOf(fluxSchnell)), useCase.loadState.value)
+
+            // Huge Retry-After must not overflow Long; clamped to 15 min max.
+            clock.advanceTime(5_000L)
+            assertFalse(useCase.refresh())
+            assertTrue(useCase.search("flux") is ProvidedMediaSearchOutcome.BackoffActive)
+            assertEquals(2, port.fetchFalCatalogPageCalls.size)
+
+            clock.advanceTime(15 * 60_000L)
+            should429 = false
+            assertTrue(useCase.refresh())
+            assertEquals(3, port.fetchFalCatalogPageCalls.size)
+        }
+
+    @Test
+    fun `non-429 failure transitions to Failed and is not resurrected by a subsequent 429`() =
+        runTest {
+            val clock = TestClock(1_000L)
+            var mode = "ok"
+            val port =
+                FakeApiModelCatalogPort().apply {
+                    falPageHandler = {
+                        when (mode) {
+                            "ok" -> ApiModelCatalogResult(listOf(fluxSchnell))
+                            "429" ->
+                                throw ApiModelCatalogException(
+                                    errorCode = ApiModelCatalogErrorCode.RATE_LIMITED,
+                                    message = "rate limited",
+                                    retryAfterMs = 10_000L,
+                                )
+                            else ->
+                                throw ApiModelCatalogException(
+                                    errorCode = ApiModelCatalogErrorCode.NETWORK_ERROR,
+                                    message = "offline",
+                                )
+                        }
+                    }
+                }
+            val useCase = ObserveProvidedMediaCatalogUseCase(port, FalCatalogRateLimitBackoff(clock))
+
+            assertTrue(useCase.refresh())
+            assertEquals(ProvidedMediaCatalogLoadState.Loaded(listOf(fluxSchnell)), useCase.loadState.value)
+
+            mode = "fail"
+            assertFalse(useCase.refresh())
+            assertEquals(ProvidedMediaCatalogLoadState.Failed, useCase.loadState.value)
+
+            mode = "429"
+            assertFalse(useCase.refresh())
+            assertEquals(ProvidedMediaCatalogLoadState.Failed, useCase.loadState.value)
+        }
+
+    @Test
+    fun `disable while unseeded with empty baseline records explicit disable without hiding unseen models`() =
+        runTest {
+            val port = FakeProvidedMediaEnabledModelsPort()
+            val setEnabled = SetProvidedMediaModelEnabledUseCase(port)
+
+            assertEquals(
+                SetProvidedMediaModelEnabledOutcome.Updated,
+                setEnabled.setOverride(modelId = "fal-ai/flux/schnell", enabled = false),
+            )
+            val state = port.getState()
+            assertFalse(state.isSeeded)
+            assertFalse(state.isEnabled("fal-ai/flux/schnell", setOf("fal-ai/flux/schnell", "fal-ai/other")))
+            assertTrue(state.isEnabled("fal-ai/other", setOf("fal-ai/flux/schnell", "fal-ai/other")))
+        }
+
+    @Test
+    fun `initial load under active backoff transitions to Failed instead of staying Loading`() =
+        runTest {
+            val clock = TestClock(1_000L)
+            val backoff = FalCatalogRateLimitBackoff(clock)
+            backoff.record(30_000L)
+            val port = FakeApiModelCatalogPort()
+            val useCase = ObserveProvidedMediaCatalogUseCase(port, backoff)
+
+            assertFalse(useCase.refreshIfNotLoaded())
+            assertEquals(ProvidedMediaCatalogLoadState.Failed, useCase.loadState.value)
+            assertEquals(0, port.fetchFalCatalogPageCalls.size)
         }
 }

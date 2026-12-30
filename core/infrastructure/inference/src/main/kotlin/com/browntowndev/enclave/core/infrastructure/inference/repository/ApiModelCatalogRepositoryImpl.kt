@@ -95,9 +95,33 @@ class ApiModelCatalogRepositoryImpl
                 .firstOrNull { it.id == trimmedId }
         }
 
+        override suspend fun fetchFalCatalogPage(
+            credential: String,
+            category: String?,
+            query: String?,
+            status: String,
+        ): ApiModelCatalogResult {
+            val models =
+                discoverFal(
+                    credential = credential,
+                    request =
+                        FalCatalogQuery(
+                            category = category,
+                            query = query,
+                            status = status,
+                        ),
+                )
+            return ApiModelCatalogResult(
+                models
+                    .mapNotNull { it.applyCatalogCapabilities(ApiProvider.FAL) }
+                    .distinctBy(DiscoveredApiModel::id),
+            )
+        }
+
         private suspend fun discoverFal(
             credential: String,
-            modelId: String?,
+            modelId: String? = null,
+            request: FalCatalogQuery = FalCatalogQuery(),
         ): List<DiscoveredApiModel> {
             val token = requiredToken()
             val endpoint =
@@ -106,15 +130,21 @@ class ApiModelCatalogRepositoryImpl
                     message = "fal model catalog endpoint is not configured.",
                 )
             val vaultCredentialId = ByokVaultCredentialMarker.vaultCredentialIdFromAlias(credential)
-            return discoverFalPages { cursor ->
-                postAndExtractPage(
+            val rows =
+                postAndExtractModels(
                     endpoint = endpoint,
                     token = token,
-                    body = falCatalogBody(vaultCredentialId, credential, modelId, cursor),
+                    body =
+                        falCatalogBody(
+                            vaultCredentialId = vaultCredentialId,
+                            credential = credential,
+                            modelId = modelId,
+                            request = request,
+                        ),
                     failureLabel = "fal model catalog failed",
                     malformedMessage = "Malformed fal model catalog response.",
-                )
-            }
+                ) ?: return emptyList()
+            return parseFalCatalogModels(rows)
         }
 
         private suspend fun requiredToken(): String =
@@ -167,13 +197,13 @@ class ApiModelCatalogRepositoryImpl
                     }
                 }
             val rows =
-                postAndExtractPage(
+                postAndExtractModels(
                     endpoint = endpoint,
                     token = token,
                     body = body,
                     failureLabel = "Model discovery failed",
                     malformedMessage = "Malformed model discovery response.",
-                )?.first ?: return emptyList()
+                ) ?: return emptyList()
             return parseModels(rows)
         }
 
@@ -191,26 +221,32 @@ class ApiModelCatalogRepositoryImpl
                     .header("Content-Type", "application/json")
                     .post(body.toString().toRequestBody(JSON_MEDIA_TYPE))
                     .build()
-            val (statusCode, text) = executeTextOrThrow(request)
-            if (statusCode !in SUCCESS_RANGE) {
-                val info = ProvidedHttpSupport.parseErrorInfo(statusCode, text, TAG)
-                val displayCode = info.code.ifBlank { "http_$statusCode" }
+            val (text, errorInfo) =
+                executeCatalogRequest(
+                    okHttpClient = okHttpClient,
+                    request = request,
+                    tag = TAG,
+                )
+            if (errorInfo != null) {
+                val displayCode = errorInfo.code.ifBlank { "http_${errorInfo.status}" }
+                val detail = errorInfo.message.ifBlank { "request failed with HTTP ${errorInfo.status}" }
                 throw ApiModelCatalogException(
-                    errorCode = classifyUpstreamError(serverCode = info.code, httpStatus = statusCode),
-                    message = "$failureLabel ($displayCode): ${info.message.ifBlank { "request failed with HTTP $statusCode" }}",
+                    errorCode = classifyUpstreamError(serverCode = errorInfo.code, httpStatus = errorInfo.status),
+                    message = "$failureLabel ($displayCode): $detail",
+                    retryAfterMs = errorInfo.retryAfterMs,
+                    isUpstreamRateLimit = errorInfo.rateLimitSource == "upstream",
                 )
             }
-            return text
+            return text.orEmpty()
         }
 
-        /** One catalog page: the models array plus the full response object (pagination fields live beside `models`). */
-        private suspend fun postAndExtractPage(
+        private suspend fun postAndExtractModels(
             endpoint: String,
             token: String,
             body: JsonObject,
             failureLabel: String,
             malformedMessage: String,
-        ): Pair<JsonArray, JsonObject>? {
+        ): JsonArray? {
             val text =
                 postJsonOrThrow(
                     endpoint = endpoint,
@@ -220,34 +256,38 @@ class ApiModelCatalogRepositoryImpl
                 )
             val root = parseRootObjectOrThrow(text, malformedMessage)
             val modelsElement = root["models"] ?: return null
-            val rows =
-                modelsElement as? JsonArray
-                    ?: throw ApiModelCatalogException(
-                        errorCode = ApiModelCatalogErrorCode.MALFORMED_RESPONSE,
-                        message = malformedMessage,
-                    )
-            return rows to root
-        }
-
-        private suspend fun executeTextOrThrow(request: Request): Pair<Int, String> =
-            try {
-                ProvidedHttpSupport.executeText(okHttpClient, request)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: IOException) {
-                throw ApiModelCatalogException(
-                    errorCode = ApiModelCatalogErrorCode.NETWORK_ERROR,
-                    message = "Model discovery request failed: ${e.message}",
-                    cause = e,
+            return modelsElement as? JsonArray
+                ?: throw ApiModelCatalogException(
+                    errorCode = ApiModelCatalogErrorCode.MALFORMED_RESPONSE,
+                    message = malformedMessage,
                 )
-            }
+        }
 
         private companion object {
             const val TAG = "ApiModelCatalog"
             val JSON_MEDIA_TYPE = "application/json".toMediaType()
-            val SUCCESS_RANGE = 200..299
         }
     }
+
+private suspend fun executeCatalogRequest(
+    okHttpClient: OkHttpClient,
+    request: Request,
+    tag: String,
+) = try {
+    ProvidedHttpSupport.executeTextOrError(
+        client = okHttpClient,
+        request = request,
+        tag = tag,
+    )
+} catch (e: CancellationException) {
+    throw e
+} catch (e: IOException) {
+    throw ApiModelCatalogException(
+        errorCode = ApiModelCatalogErrorCode.NETWORK_ERROR,
+        message = "Model discovery request failed: ${e.message}",
+        cause = e,
+    )
+}
 
 private suspend fun acquireToken(tokenPort: ProvidedInferenceTokenPort): String? =
     try {
@@ -365,11 +405,17 @@ private fun parseModels(rows: JsonArray): List<DiscoveredApiModel> =
         )
     }
 
+private data class FalCatalogQuery(
+    val category: String? = null,
+    val query: String? = null,
+    val status: String = "active",
+)
+
 private fun falCatalogBody(
     vaultCredentialId: String?,
     credential: String,
     modelId: String?,
-    cursor: String?,
+    request: FalCatalogQuery,
 ): JsonObject =
     buildJsonObject {
         when {
@@ -377,35 +423,9 @@ private fun falCatalogBody(
             credential.isNotBlank() -> put("apiKey", credential)
         }
         modelId?.takeIf { it.isNotBlank() }?.let { put("modelId", it) }
-        cursor?.let { put("cursor", it) }
-    }
-
-/** The cursor for the next Fal catalog page, or null when the server says the catalog is exhausted. */
-private fun falNextCursor(root: JsonObject): String? {
-    val nextCursor = (root["nextCursor"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
-    val hasMore = (root["hasMore"] as? JsonPrimitive)?.booleanOrNull ?: (nextCursor != null)
-    return nextCursor.takeIf { hasMore }
-}
-
-/**
- * Follows Fal catalog pages (ENC-1315): the server returns one page (capped
- * at 10 models) with `hasMore`/`nextCursor`. Stops on a repeated or missing
- * cursor so a misbehaving upstream cannot loop forever, and dedupes models
- * by id when pages overlap.
- */
-private suspend fun discoverFalPages(
-    fetchPage: suspend (cursor: String?) -> Pair<JsonArray, JsonObject>?,
-): List<DiscoveredApiModel> {
-    val models = mutableListOf<DiscoveredApiModel>()
-    val seenModelIds = mutableSetOf<String>()
-    val seenCursors = mutableSetOf<String>()
-    var cursor: String? = null
-    do {
-        val page = fetchPage(cursor) ?: break
-        parseFalCatalogModels(page.first).forEach { model ->
-            if (seenModelIds.add(model.id)) models.add(model)
+        if (modelId.isNullOrBlank()) {
+            request.category?.takeIf { it.isNotBlank() }?.let { put("category", it) }
+            request.query?.takeIf { it.isNotBlank() }?.let { put("query", it) }
+            put("status", request.status)
         }
-        cursor = falNextCursor(page.second)?.takeIf { seenCursors.add(it) }
-    } while (cursor != null)
-    return models
-}
+    }

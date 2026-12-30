@@ -78,4 +78,39 @@ class ProvidedMediaEnabledModelsTest {
 
         assertEquals(setOf("fal-ai/flux/dev"), state.enabledModelIds)
     }
+
+    @Test
+    fun `unseeded disabled override hides only that model and leaves others enabled`() {
+        val fallback = setOf("fal-ai/a", "fal-ai/b")
+        val disabled = ProvidedMediaEnabledModelsState().withModelDisabledOverride("fal-ai/a", disabled = true)
+
+        assertFalse(disabled.isSeeded)
+        assertFalse(disabled.isEnabled("fal-ai/a", fallback))
+        assertTrue(disabled.isEnabled("fal-ai/b", fallback))
+        assertEquals(setOf("fal-ai/b"), disabled.effectiveEnabledIds(fallback))
+
+        val reenabled = disabled.withModelDisabledOverride("fal-ai/a", disabled = false)
+        assertTrue(reenabled.isEnabled("fal-ai/a", fallback))
+    }
+
+    @Test
+    fun `seeded state rejects non-empty disabledModelIds and fromRaw drops them`() {
+        assertFailsWith<IllegalArgumentException> {
+            ProvidedMediaEnabledModelsState(
+                enabledModelIds = setOf("fal-ai/a"),
+                isSeeded = true,
+                disabledModelIds = setOf("fal-ai/b"),
+            )
+        }
+        assertFailsWith<IllegalArgumentException> {
+            ProvidedMediaEnabledModelsState(disabledModelIds = setOf(" fal-ai/b"))
+        }
+        val decoded =
+            ProvidedMediaEnabledModelsState.fromRaw(
+                rawIds = listOf("fal-ai/a"),
+                isSeeded = true,
+                rawDisabledIds = listOf("fal-ai/b"),
+            )
+        assertTrue(decoded.disabledModelIds.isEmpty())
+    }
 }

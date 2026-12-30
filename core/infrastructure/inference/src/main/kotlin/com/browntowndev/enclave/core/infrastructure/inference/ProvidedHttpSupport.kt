@@ -24,6 +24,7 @@ internal data class ProvidedHttpErrorInfo(
     val message: String,
     /** Server `Retry-After` header in milliseconds (ENC-1191); null when absent or unparsable. */
     val retryAfterMs: Long? = null,
+    val rateLimitSource: String? = null,
 ) {
     val kind: ProvidedHttpErrorKind get() = ProvidedHttpErrorKind.from(status, code)
 }
@@ -227,6 +228,24 @@ internal object ProvidedHttpSupport {
         }
     }
 
+    /** Executes [request], returning body text on 2xx or parsed error info (including `Retry-After`) otherwise. */
+    suspend fun executeTextOrError(
+        client: OkHttpClient,
+        request: Request,
+        tag: String,
+    ): Pair<String?, ProvidedHttpErrorInfo?> {
+        val response = executeCall(client.newCall(request))
+        return withContext(Dispatchers.IO) {
+            response.use { resp ->
+                if (resp.isSuccessful) {
+                    resp.body.string() to null
+                } else {
+                    null to readErrorInfo(resp, tag)
+                }
+            }
+        }
+    }
+
     /** Reads (on IO) and parses the error info of a failed [response]. */
     suspend fun readErrorInfo(
         response: Response,
@@ -248,6 +267,7 @@ internal object ProvidedHttpSupport {
             body = text,
             tag = tag,
             retryAfterMs = parseRetryAfterMs(response.header("Retry-After")),
+            rateLimitSource = response.header("X-Enclave-Rate-Limit-Source"),
         )
     }
 
@@ -257,8 +277,9 @@ internal object ProvidedHttpSupport {
         body: String,
         tag: String,
         retryAfterMs: Long? = null,
+        rateLimitSource: String? = null,
     ): ProvidedHttpErrorInfo {
-        if (body.isBlank()) return ProvidedHttpErrorInfo(status, "", "", retryAfterMs)
+        if (body.isBlank()) return ProvidedHttpErrorInfo(status, "", "", retryAfterMs, rateLimitSource)
         val root = parseObject(body, tag)
         val error = root?.get("error") as? JsonObject
         return ProvidedHttpErrorInfo(
@@ -266,6 +287,7 @@ internal object ProvidedHttpSupport {
             code = (error?.get("code") as? JsonPrimitive)?.contentOrNull.orEmpty(),
             message = (error?.get("message") as? JsonPrimitive)?.contentOrNull.orEmpty(),
             retryAfterMs = retryAfterMs,
+            rateLimitSource = rateLimitSource,
         )
     }
 

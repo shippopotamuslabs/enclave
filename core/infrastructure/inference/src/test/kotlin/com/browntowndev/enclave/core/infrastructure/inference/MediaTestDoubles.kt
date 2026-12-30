@@ -72,6 +72,13 @@ class RecordingApiModelCatalogPort : ApiModelCatalogPort {
         return models[modelId to baseUrl]
     }
 
+    override suspend fun fetchFalCatalogPage(
+        credential: String,
+        category: String?,
+        query: String?,
+        status: String,
+    ): ApiModelCatalogResult = ApiModelCatalogResult(emptyList())
+
 
 }
 

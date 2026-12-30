@@ -69,4 +69,31 @@ class DataStoreProvidedMediaEnabledModelsRepositoryTest {
             }
             assertEquals(ProvidedMediaEnabledModelsState(), repo.getState())
         }
+
+    @Test
+    fun `disabled override persists while unseeded and clears cleanly`() =
+        runTest {
+            val repo = DataStoreProvidedMediaEnabledModelsRepository(createStore(backgroundScope, "media-override"))
+
+            repo.setModelDisabledOverride(modelId = "fal-ai/flux/schnell", disabled = true)
+            assertEquals(
+                ProvidedMediaEnabledModelsState(
+                    enabledModelIds = emptySet(),
+                    isSeeded = false,
+                    disabledModelIds = setOf("fal-ai/flux/schnell"),
+                ),
+                repo.getState(),
+            )
+
+            repo.setModelEnabled(
+                modelId = "fal-ai/flux/dev",
+                enabled = true,
+                unseededBaselineIds = setOf("fal-ai/flux/dev"),
+            )
+            assertTrue(repo.getState().isSeeded)
+            assertTrue(repo.getState().disabledModelIds.isEmpty())
+
+            repo.clear()
+            assertEquals(ProvidedMediaEnabledModelsState(), repo.getState())
+        }
 }

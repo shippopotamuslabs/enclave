@@ -851,7 +851,12 @@ class FakeChatSettingsAssignmentUseCases(
         SetProvidedMediaModelEnabledUseCase(FakeProvidedMediaEnabledModelsPort())
 
     override val observeProvidedMediaCatalog =
-        ObserveProvidedMediaCatalogUseCase(com.browntowndev.enclave.core.testing.FakeApiModelCatalogPort())
+        ObserveProvidedMediaCatalogUseCase(
+            com.browntowndev.enclave.core.testing.FakeApiModelCatalogPort(),
+            com.browntowndev.enclave.application.usecase.media.FalCatalogRateLimitBackoff(
+                com.browntowndev.enclave.core.testing.TestClock(),
+            ),
+        )
 }
 
 /** [SettingsPreferencesUseCases] fake for chat tests: only getSettings is exercised (ENC-28). */

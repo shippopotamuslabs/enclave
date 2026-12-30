@@ -136,5 +136,6 @@ fun DiscoveredApiModel.toUi(): DiscoveredApiModelUi {
         isVideoGenerationCapable = isVideoGenerationCapable,
         isAudioGenerationCapable = isAudioGenerationCapable,
         tasks = tasks.map { it.toAssignmentUi() }.toSet(),
+        hasResolvedFalDetail = hasResolvedFalDetail,
     )
 }

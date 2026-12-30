@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.feature.studio
 
-import com.browntowndev.enclave.application.port.repository.ApiModelCatalogPort
 import com.browntowndev.enclave.application.port.repository.ApiModelCatalogResult
 import com.browntowndev.enclave.application.usecase.media.GetStudioCapablePresetsUseCase
 import com.browntowndev.enclave.application.usecase.media.ObserveEnabledMediaPickerModelsUseCase
@@ -68,23 +67,15 @@ class StudioFalPickerTest {
     private fun catalogUseCase(modelsByCredential: Map<String, List<DiscoveredApiModel>>) =
         ObserveEnabledMediaPickerModelsUseCase(
             apiModelCatalogPort =
-                object : ApiModelCatalogPort {
-                    override suspend fun fetchModels(
-                        provider: ApiProvider,
-                        credential: String,
-                        baseUrl: String?,
-                    ): ApiModelCatalogResult = ApiModelCatalogResult(modelsByCredential[credential].orEmpty())
-
-                    override suspend fun fetchModel(
-                        provider: ApiProvider,
-                        credential: String,
-                        modelId: String,
-                        baseUrl: String?,
-                    ): DiscoveredApiModel? = null
+                com.browntowndev.enclave.core.testing.FakeApiModelCatalogPort().apply {
+                    falPageHandler = { call -> ApiModelCatalogResult(modelsByCredential[call.credential].orEmpty()) }
                 },
             mediaProviderRepository = mediaProviderRepository,
             providedMediaEnabledModelsPort = FakeProvidedMediaEnabledModelsPort(),
             byokFalMediaEnabledModelsPort = FakeByokFalMediaEnabledModelsPort(),
+            backoff = com.browntowndev.enclave.application.usecase.media.FalCatalogRateLimitBackoff(
+                com.browntowndev.enclave.core.testing.TestClock(),
+            ),
         )
 
     private fun imageModel(id: String) =

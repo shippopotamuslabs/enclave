@@ -363,6 +363,9 @@ class ModelConfigurationViewModelTest {
             mediaProviderRepository = com.browntowndev.enclave.core.testing.FakeMediaProviderPort(),
             providedMediaEnabledModelsPort = mediaEnabledModelsPort,
             byokFalMediaEnabledModelsPort = com.browntowndev.enclave.core.testing.FakeByokFalMediaEnabledModelsPort(),
+            backoff = com.browntowndev.enclave.application.usecase.media.FalCatalogRateLimitBackoff(
+                com.browntowndev.enclave.core.testing.TestClock(),
+            ),
         )
 
     /** Per-credential Fal catalog for ENC-1315 picker tests. */
@@ -372,23 +375,15 @@ class ModelConfigurationViewModelTest {
     ) =
         com.browntowndev.enclave.application.usecase.media.ObserveEnabledMediaPickerModelsUseCase(
             apiModelCatalogPort =
-                object : com.browntowndev.enclave.application.port.repository.ApiModelCatalogPort {
-                    override suspend fun fetchModels(
-                        provider: com.browntowndev.enclave.domain.model.inference.ApiProvider,
-                        credential: String,
-                        baseUrl: String?,
-                    ) = ApiModelCatalogResult(modelsByCredential[credential].orEmpty())
-
-                    override suspend fun fetchModel(
-                        provider: com.browntowndev.enclave.domain.model.inference.ApiProvider,
-                        credential: String,
-                        modelId: String,
-                        baseUrl: String?,
-                    ): DiscoveredApiModel? = null
+                FakeApiModelCatalogPort().apply {
+                    falPageHandler = { call -> ApiModelCatalogResult(modelsByCredential[call.credential].orEmpty()) }
                 },
             mediaProviderRepository = com.browntowndev.enclave.core.testing.FakeMediaProviderPort(presets),
             providedMediaEnabledModelsPort = mediaEnabledModelsPort,
             byokFalMediaEnabledModelsPort = com.browntowndev.enclave.core.testing.FakeByokFalMediaEnabledModelsPort(),
+            backoff = com.browntowndev.enclave.application.usecase.media.FalCatalogRateLimitBackoff(
+                com.browntowndev.enclave.core.testing.TestClock(),
+            ),
         )
 
     private fun falPresetRow(
@@ -673,7 +668,11 @@ class ModelConfigurationViewModelTest {
     fun `media catalog failure shows failed status and retry reloads`() =
         runTest {
             advanceUntilIdle()
-            mediaCatalogPort.fetchModelsFailure = IllegalStateException("offline")
+            mediaCatalogPort.fetchModelsFailure =
+                com.browntowndev.enclave.application.port.repository.ApiModelCatalogException(
+                    errorCode = com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode.NETWORK_ERROR,
+                    message = "offline",
+                )
 
             viewModel.enabledModelsHandlers.onRetryProvidedMediaCatalog()
             advanceUntilIdle()
