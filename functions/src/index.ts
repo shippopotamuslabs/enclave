@@ -10,6 +10,7 @@ export { backfillSyncFeedCallable } from './syncBackfillCallable';
 export { stripeWebhook } from './billing/stripeWebhookFunction';
 export { createCheckoutSession, createPortalSession } from './billing/checkoutSessions';
 export { checkEntitlement } from './entitlement/checkEntitlement';
+export { cacEntitlementCheck } from './entitlement/cacEntitlementCheck';
 export { resolveGemmaDownloadUrl } from './models/gemmaDownloadUrl';
 export { deleteUserAccount } from './deleteUserAccount';
 export { rotateInferenceKey, revokeInferenceKey } from './inference/keyProvisioningCallables';
