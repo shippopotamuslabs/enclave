@@ -71,8 +71,10 @@ dependencies {
     ksp(libs.hilt.compiler)
 
     // Markdown rendering
-    implementation(libs.markdown.parser)
-    implementation(libs.markdown.renderer)
+    implementation(libs.mikepenz.markdown.renderer)
+    implementation(libs.mikepenz.markdown.renderer.m3)
+    implementation(libs.mikepenz.markdown.renderer.code)
+    implementation(libs.jlatexmath.android)
 
     // Media3
     implementation(libs.media3.exoplayer)

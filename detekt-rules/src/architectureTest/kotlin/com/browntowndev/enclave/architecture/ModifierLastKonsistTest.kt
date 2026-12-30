@@ -970,8 +970,6 @@ class ModifierLastKonsistTest {
                 "com.browntowndev.enclave.core.ui.component.enclave.GoogleSignInButton(onCl" +
                     "ick:()->Unit=,modifier:Modifier=Modifier,enabled:Boolean=true,text:String=" +
                     "\"SigninwithGoogle\")",
-                "com.browntowndev.enclave.core.ui.component.markdown.SimpleMarkdownText(tex" +
-                    "t:String=,modifier:Modifier=Modifier,bodyStyle:TextStyle=LlmBodyTextStyle)",
                 "com.browntowndev.enclave.core.ui.component.markdown.StreamableMarkdownText" +
                     "(modifier:Modifier=Modifier,markdown:String=,isStreaming:Boolean=false,ena" +
                     "bleScroll:Boolean=true,onLinkClick:((String)->Unit)?=null,isPreview:Boolea" +

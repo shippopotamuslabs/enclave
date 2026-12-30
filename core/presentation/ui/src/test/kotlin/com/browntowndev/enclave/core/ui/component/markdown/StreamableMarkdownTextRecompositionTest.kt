@@ -4,6 +4,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.sp
 import com.browntowndev.enclave.core.ui.testing.ComposeRuleExtension
@@ -12,6 +15,8 @@ import com.browntowndev.enclave.core.ui.theme.LlmBodyTextStyle
 import com.browntowndev.enclave.core.ui.theme.TonalSpec
 import com.browntowndev.enclave.core.ui.theme.markdownTheme
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
@@ -140,5 +145,122 @@ class StreamableMarkdownTextRecompositionTest {
             composeExtension.onAllNodesWithText("Re-entry hello world").fetchSemanticsNodes().isNotEmpty()
         }
         composeExtension.onNodeWithText("Re-entry hello world").assertExists()
+    }
+
+    @Test
+    fun `growing prefixes with unclosed constructs render without crash`() {
+        val prefixes =
+            listOf(
+                "Start **bo",
+                "Start **bold and `co",
+                "Start **bold and `code` rest ~~stri",
+                "Start **bold and `code` rest ~~gone~~\n\n```kotlin\nval x =",
+                "Start **bold and `code` rest ~~gone~~\n\n```kotlin\nval x = 1\n```\n\nEnd",
+            )
+        var markdown by mutableStateOf(prefixes.first())
+
+        composeExtension.setContent {
+            EnclaveTheme {
+                StreamableMarkdownText(
+                    markdown = markdown,
+                    isStreaming = true,
+                )
+            }
+        }
+
+        composeExtension.waitUntil(timeoutMillis = 5_000) {
+            composeExtension.onAllNodesWithText("Start", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        prefixes.drop(1).forEach { prefix ->
+            composeExtension.runOnIdle { markdown = prefix }
+            composeExtension.waitUntil(timeoutMillis = 5_000) {
+                composeExtension.onAllNodesWithText("Start", substring = true).fetchSemanticsNodes().isNotEmpty()
+            }
+        }
+
+        composeExtension.runOnIdle { markdown = prefixes.last() }
+        composeExtension.onNodeWithText("bold", substring = true).assertExists()
+        composeExtension.onNodeWithText("val x = 1", substring = true).assertExists()
+        composeExtension.onNodeWithText("End", substring = true).assertExists()
+    }
+
+    @Test
+    fun `inline math replaces literal source with a formula placeholder`() {
+        composeExtension.setContent {
+            EnclaveTheme {
+                StreamableMarkdownText(
+                    markdown = "Before \$x^2 + y^2\$ after",
+                    isStreaming = false,
+                )
+            }
+        }
+
+        composeExtension.waitUntil(timeoutMillis = 5_000) {
+            composeExtension.onAllNodesWithContentDescription("x^2 + y^2").fetchSemanticsNodes().isNotEmpty()
+        }
+        val node = composeExtension.onNodeWithText("Before", substring = true).fetchSemanticsNode()
+        val renderedText = node.config[SemanticsProperties.Text].first().text
+        assertTrue(renderedText.contains("Before"), renderedText)
+        assertTrue(renderedText.contains("after"), renderedText)
+        assertFalse(renderedText.contains("$"), renderedText)
+        composeExtension.onNodeWithContentDescription("x^2 + y^2").assertExists()
+    }
+
+    @Test
+    fun `unparseable formula keeps literal source visible`() {
+        composeExtension.setContent {
+            EnclaveTheme {
+                StreamableMarkdownText(
+                    markdown = "Before \$\\unknowncmd123\$ after",
+                    isStreaming = false,
+                )
+            }
+        }
+
+        composeExtension.waitUntil(timeoutMillis = 5_000) {
+            composeExtension.onAllNodesWithText("unknowncmd123", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        val node = composeExtension.onNodeWithText("unknowncmd123", substring = true).fetchSemanticsNode()
+        val renderedText = node.config[SemanticsProperties.Text].first().text
+        assertTrue(renderedText.contains("$"), renderedText)
+        assertTrue(renderedText.contains("\\unknowncmd123"), renderedText)
+    }
+
+    @Test
+    fun `display only formula renders centered block without literal delimiters`() {
+        composeExtension.setContent {
+            EnclaveTheme {
+                StreamableMarkdownText(
+                    markdown = "\$\$x^2\$\$",
+                    isStreaming = false,
+                )
+            }
+        }
+
+        composeExtension.waitUntil(timeoutMillis = 5_000) {
+            composeExtension.onAllNodesWithContentDescription("x^2").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeExtension.onNodeWithContentDescription("x^2").assertExists()
+        composeExtension.onAllNodesWithText("\$\$", substring = true).fetchSemanticsNodes().forEach { node ->
+            val text = runCatching { node.config[SemanticsProperties.Text].first().text }.getOrNull().orEmpty()
+            assertFalse(text.contains("\$\$"), text)
+        }
+    }
+
+    @Test
+    fun `math looking text inside inline code stays literal`() {
+        composeExtension.setContent {
+            EnclaveTheme {
+                StreamableMarkdownText(
+                    markdown = "Code `\$x^2\$` and \$y^2\$ done",
+                    isStreaming = false,
+                )
+            }
+        }
+
+        composeExtension.waitUntil(timeoutMillis = 5_000) {
+            composeExtension.onAllNodesWithText("\$x^2\$", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeExtension.onNodeWithText("\$x^2\$", substring = true).assertExists()
     }
 }

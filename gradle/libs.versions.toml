@@ -45,7 +45,8 @@ workVersion = "2.12.0"
 foundation = "1.13.1"
 robolectricVersion = "4.19-beta-1"
 androidxTestCoreVersion = "1.7.0"
-markdown = "1.8.1"
+mikepenzMarkdown = "0.43.0"
+jlatexmath = "0.2.0"
 turbineVersion = "1.2.1"
 googleServicesVersion = "4.6.0"
 jacocoVersion = "0.8.16"
@@ -165,8 +166,10 @@ androidx-test-core = { group = "androidx.test", name = "core", version.ref = "an
 androidx-test-monitor = { group = "androidx.test", name = "monitor", version.ref = "androidxTestCoreVersion" }
 androidx-test-runner = { group = "androidx.test", name = "runner", version.ref = "androidxTestCoreVersion" }
 junit-vintage-engine = { group = "org.junit.vintage", name = "junit-vintage-engine", version.ref = "junitJupiterVersion" }
-markdown-parser = { module = "io.github.huarangmeng:markdown-parser", version.ref = "markdown" }
-markdown-renderer = { module = "io.github.huarangmeng:markdown-renderer", version.ref = "markdown" }
+mikepenz-markdown-renderer = { module = "com.mikepenz:multiplatform-markdown-renderer", version.ref = "mikepenzMarkdown" }
+mikepenz-markdown-renderer-m3 = { module = "com.mikepenz:multiplatform-markdown-renderer-m3", version.ref = "mikepenzMarkdown" }
+mikepenz-markdown-renderer-code = { module = "com.mikepenz:multiplatform-markdown-renderer-code", version.ref = "mikepenzMarkdown" }
+jlatexmath-android = { module = "ru.noties:jlatexmath-android", version.ref = "jlatexmath" }
 turbine = { group = "app.cash.turbine", name = "turbine", version.ref = "turbineVersion" }
 firebase-bom = { group = "com.google.firebase", name = "firebase-bom", version.ref = "firebaseBomVersion" }
 firebase-auth = { group = "com.google.firebase", name = "firebase-auth" }
