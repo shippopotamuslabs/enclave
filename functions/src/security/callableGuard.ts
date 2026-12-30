@@ -15,6 +15,13 @@ export interface CallableRateLimiter {
         policy: CallableRateLimitPolicy,
         nowMs?: number,
     ): Promise<void>;
+    /** Records `count` additional attempts in one transaction, when supported. */
+    recordAttempts?(
+        uid: string,
+        policy: CallableRateLimitPolicy,
+        count: number,
+        nowMs?: number,
+    ): Promise<void>;
 }
 
 const CLOCK_SKEW_TOLERANCE_MS = 60_000;
@@ -238,19 +245,29 @@ export function pruneRateLimitWindow(
  * Pure sliding-window quota enforcement: prunes stale timestamps, throws
  * `resource-exhausted` at `policy.maxRequests`, and returns updated window timestamps.
  */
-export function recordRateLimitAttempt(
+export function recordRateLimitAttempts(
     timestamps: unknown,
     policy: CallableRateLimitPolicy,
     nowMs: number,
+    count: number,
 ): number[] {
     const recent = pruneRateLimitWindow(timestamps, policy.windowMs, nowMs);
-    if (recent.length >= policy.maxRequests) {
+    if (count <= 0) return recent;
+    if (recent.length + count > policy.maxRequests) {
         throw new functions.https.HttpsError(
             'resource-exhausted',
             policy.errorMessage ?? 'Rate limit exceeded. Please try again later.',
         );
     }
-    return [...recent, nowMs];
+    return [...recent, ...Array.from({ length: count }, () => nowMs)];
+}
+
+export function recordRateLimitAttempt(
+    timestamps: unknown,
+    policy: CallableRateLimitPolicy,
+    nowMs: number,
+): number[] {
+    return recordRateLimitAttempts(timestamps, policy, nowMs, 1);
 }
 
 export class InMemoryCallableRateLimiter implements CallableRateLimiter {
@@ -263,6 +280,18 @@ export class InMemoryCallableRateLimiter implements CallableRateLimiter {
     ): Promise<void> {
         const key = `${uid}:${policy.bucket}`;
         const updated = recordRateLimitAttempt(this.windows.get(key), policy, nowMs);
+        this.windows.set(key, updated);
+    }
+
+    async recordAttempts(
+        uid: string,
+        policy: CallableRateLimitPolicy,
+        count: number,
+        nowMs: number = Date.now(),
+    ): Promise<void> {
+        if (count <= 0) return;
+        const key = `${uid}:${policy.bucket}`;
+        const updated = recordRateLimitAttempts(this.windows.get(key), policy, nowMs, count);
         this.windows.set(key, updated);
     }
 }
@@ -302,6 +331,39 @@ export function createFirestoreCallableRateLimiter(
                 );
             });
         },
+        async recordAttempts(
+            uid: string,
+            policy: CallableRateLimitPolicy,
+            count: number,
+            nowMs: number = Date.now(),
+        ): Promise<void> {
+            if (count <= 0) return;
+            const rateLimitRef = firestore.collection(collectionName).doc(uid);
+            await firestore.runTransaction(async (tx) => {
+                const snap = await tx.get(rateLimitRef);
+                const data = snap.exists
+                    ? (snap.data() as { buckets?: Record<string, unknown> } | undefined)
+                    : undefined;
+                const existingBuckets = data?.buckets ?? {};
+                const updated = recordRateLimitAttempts(
+                    existingBuckets[policy.bucket],
+                    policy,
+                    nowMs,
+                    count,
+                );
+                tx.set(
+                    rateLimitRef,
+                    {
+                        buckets: {
+                            ...existingBuckets,
+                            [policy.bucket]: updated,
+                        },
+                        updatedAt: nowMs,
+                    },
+                    { merge: true },
+                );
+            });
+        },
     };
 }
 
@@ -326,4 +388,22 @@ export async function enforceCallableRateLimit(
     nowMs: number = Date.now(),
 ): Promise<void> {
     await callableRateLimiterFactory().assertAndRecord(uid, policy, nowMs);
+}
+
+/** Records `count` extra attempts; one transaction when the limiter supports it. */
+export async function recordCallableRateLimitAttempts(
+    uid: string,
+    policy: CallableRateLimitPolicy,
+    count: number,
+    nowMs: number = Date.now(),
+): Promise<void> {
+    if (count <= 0) return;
+    const limiter = callableRateLimiterFactory();
+    if (limiter.recordAttempts) {
+        await limiter.recordAttempts(uid, policy, count, nowMs);
+        return;
+    }
+    for (let i = 0; i < count; i += 1) {
+        await limiter.assertAndRecord(uid, policy, nowMs);
+    }
 }
