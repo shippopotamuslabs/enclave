@@ -16,6 +16,26 @@ import com.browntowndev.enclave.domain.model.chat.MessageId
  * single place; callers vary only [isReadOnly], the second message text,
  * and [ChatScreenSample]'s `useHost` branch.
  */
+private val RichAssistantMarkdown =
+    """
+    Here is ~~rough~~ polished markdown with a [link](https://example.com) and inline math ${'$'}x^2 + y^2 = z^2${'$'}.
+
+    > [!TIP] Handy tip
+    > Use the spec colors.
+
+    ```kotlin
+    val answer = 42
+    ```
+
+    | Name | Value |
+    |------|-------|
+    | alpha | 1 |
+
+    ${'$'}${'$'}
+    \int_0^1 t^2 dt = \frac{1}{3}
+    ${'$'}${'$'}
+    """.trimIndent()
+
 internal fun chatScreenSampleState(
     isReadOnly: Boolean,
     secondMessageText: String,
@@ -30,13 +50,13 @@ internal fun chatScreenSampleState(
                     content = ContentUi(text = "Hello!"),
                     formattedTimestamp = "10:30 AM",
                 ),
-                // User rows only: the full assistant markdown path renders
-                // blank in the preview harness (verified on first record).
+                // Assistant rich-markdown row (ENC-1326): the mikepenz
+                // immediate path renders in the preview harness.
                 ChatMessage(
                     id = "2",
                     chatId = "1",
-                    role = MessageRole.User,
-                    content = ContentUi(text = secondMessageText),
+                    role = MessageRole.Assistant,
+                    content = ContentUi(text = "$secondMessageText\n\n$RichAssistantMarkdown"),
                     formattedTimestamp = "10:31 AM",
                 ),
             ),

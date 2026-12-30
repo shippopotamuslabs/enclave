@@ -203,9 +203,13 @@ val EnclaveCodeTextColor: Color = Color(0xFFABB2BF)
  * maps to [MarkdownPadding.block], the code layout shape maps to
  * [MarkdownDimens.codeBackgroundCornerSize], and the LaTeX config is
  * replaced by the jlatexmath renderer in the markdown components.
- * Admonition colors and icons, highlight, footnote, spoiler, task, and
- * container colors also have no slot in mikepenz 0.43.0; those elements
- * render with the text and divider colors instead.
+ * Admonitions and the fenced-code header have no slot either; both are
+ * restored as custom mikepenz components in EnclaveMarkdownComponents
+ * (GitHub `[!TYPE]` blockquotes coloured from the spec, and the
+ * language label plus copy button over the code background). Highlight,
+ * footnote, spoiler, task, and container colors still have no slot in
+ * mikepenz 0.43.0; those elements render with the text and divider
+ * colors instead.
  */
 @Immutable
 data class EnclaveMarkdownTheme(

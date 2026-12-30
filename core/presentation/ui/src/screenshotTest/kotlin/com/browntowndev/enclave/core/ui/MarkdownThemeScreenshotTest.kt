@@ -22,7 +22,7 @@ private val MarkdownSample =
 
     ##### Heading Five
 
-    Body with **bold**, `inline code`, a [link](https://example.com) and ==highlighted text==.
+    Body with **bold**, `inline code`, a [link](https://example.com), ==highlighted text== and ~~struck text~~.
 
     Inline math ${'$'}x^2 + y^2 = z^2${'$'} in a sentence.
 
@@ -52,7 +52,7 @@ private val MarkdownSample =
     """.trimIndent()
 
 @PreviewTest
-@Preview(name = "Markdown Tonal Light", showBackground = true, widthDp = 320, heightDp = 1200)
+@Preview(name = "Markdown Tonal Light", showBackground = true, widthDp = 320, heightDp = 1360)
 @Composable
 fun MarkdownTonalLightPreview() {
     ThemedSample(darkTheme = false) {
@@ -61,7 +61,7 @@ fun MarkdownTonalLightPreview() {
 }
 
 @PreviewTest
-@Preview(name = "Markdown Tonal Dark", showBackground = true, widthDp = 320, heightDp = 1200)
+@Preview(name = "Markdown Tonal Dark", showBackground = true, widthDp = 320, heightDp = 1360)
 @Composable
 fun MarkdownTonalDarkPreview() {
     ThemedSample(darkTheme = true) {
