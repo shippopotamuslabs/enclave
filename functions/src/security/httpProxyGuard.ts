@@ -186,31 +186,6 @@ export function rejectGateRejection(
     sendError(res, d.status, d.errorCode, d.message);
 }
 
-export type HttpProxyGateStage = 'verify' | 'entitle' | 'rate-limit';
-
-/**
- * Thrown by `runHttpProxyGate` when a caller-supplied
- * `onUnexpectedError` hook handles an unexpected entitlement or
- * rate-limit failure. Carries the gate phase and the verified uid
- * (null before verification succeeds) so the caller can log and
- * respond with its own stage-specific vocabulary. Callers that do
- * not pass the hook never see this type: unexpected errors rethrow
- * bare, exactly as before.
- */
-export class HttpProxyGateUnexpectedError extends Error {
-    readonly stage: HttpProxyGateStage;
-    readonly uid: string | null;
-    readonly cause: unknown;
-
-    constructor(stage: HttpProxyGateStage, uid: string | null, cause: unknown) {
-        super(`http proxy gate: ${stage} failed unexpectedly`);
-        this.name = 'HttpProxyGateUnexpectedError';
-        this.stage = stage;
-        this.uid = uid;
-        this.cause = cause;
-    }
-}
-
 export interface HttpProxyGateDeps {
     authorization: string | string[] | undefined;
     verifyIdToken: (idToken: string) => Promise<{ uid: string }>;
@@ -219,17 +194,6 @@ export interface HttpProxyGateDeps {
         assertAndRecord(uid: string, nowMs: number): Promise<void>;
     };
     nowMs: () => number;
-    /**
-     * Optional (ENC-1327 round 14): called at each unexpected-error
-     * rethrow site (entitle / rate-limit; verify failures are expected
-     * 401 refusals and never reach it) with the gate stage, the
-     * verified uid when known (else null), and the original error.
-     * Return true to have `runHttpProxyGate` throw
-     * `HttpProxyGateUnexpectedError` carrying stage+uid instead of
-     * rethrowing the bare error; return false (or omit the hook) to
-     * rethrow bare exactly as before.
-     */
-    onUnexpectedError?: (stage: HttpProxyGateStage, uid: string | null, error: unknown) => boolean;
 }
 
 /**
@@ -237,8 +201,7 @@ export interface HttpProxyGateDeps {
  * verification, entitlement assert, per-user rate limit. Expected
  * rejections return a discriminated `{ ok: false, code, ... }` outcome;
  * unexpected dependency errors (non-`permission-denied` entitlement failures,
- * non-`resource-exhausted` rate-limit failures) propagate unchanged,
- * unless `onUnexpectedError` handles them (see HttpProxyGateDeps).
+ * non-`resource-exhausted` rate-limit failures) propagate unchanged.
  */
 export async function runHttpProxyGate(deps: HttpProxyGateDeps): Promise<HttpProxyGateOutcome> {
     const authorization = Array.isArray(deps.authorization)
@@ -269,9 +232,6 @@ export async function runHttpProxyGate(deps: HttpProxyGateDeps): Promise<HttpPro
         if (httpErrorCode(error) === 'permission-denied') {
             return { ok: false, code: 'permission-denied' };
         }
-        if (deps.onUnexpectedError?.('entitle', uid, error) === true) {
-            throw new HttpProxyGateUnexpectedError('entitle', uid, error);
-        }
         throw error;
     }
 
@@ -280,9 +240,6 @@ export async function runHttpProxyGate(deps: HttpProxyGateDeps): Promise<HttpPro
     } catch (error) {
         if (httpErrorCode(error) === 'resource-exhausted') {
             return { ok: false, code: 'resource-exhausted' };
-        }
-        if (deps.onUnexpectedError?.('rate-limit', uid, error) === true) {
-            throw new HttpProxyGateUnexpectedError('rate-limit', uid, error);
         }
         throw error;
     }

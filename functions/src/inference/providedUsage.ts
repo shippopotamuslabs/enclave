@@ -12,7 +12,7 @@ import {
     INFERENCE_PROXY_RATE_LIMIT,
 } from '../security/callableGuard';
 import {
-    HttpProxyGateUnexpectedError,
+    httpErrorCode,
     HttpProxyRequestLike,
     HttpProxyResponseLike,
     rejectGateRejection,
@@ -54,6 +54,29 @@ export interface ProvidedUsageDeps {
     nowMs: () => number;
 }
 
+type ProvidedUsageGateStage = 'entitle' | 'rate-limit';
+
+/**
+ * File-local tag for an unexpected entitlement or rate-limit failure
+ * from this endpoint's own deps. The wrappers below throw it so the
+ * handler can keep its stage-specific 500 log lines; expected
+ * `permission-denied` / `resource-exhausted` failures pass through
+ * unchanged for the gate to convert to 403 / 429 refusals.
+ */
+class ProvidedUsageGateFailure extends Error {
+    readonly stage: ProvidedUsageGateStage;
+    readonly uid: string;
+    readonly cause: unknown;
+
+    constructor(stage: ProvidedUsageGateStage, uid: string, cause: unknown) {
+        super(`provided usage: ${stage} failed unexpectedly`);
+        this.name = 'ProvidedUsageGateFailure';
+        this.stage = stage;
+        this.uid = uid;
+        this.cause = cause;
+    }
+}
+
 export async function handleProvidedUsageRequest(
     req: HttpProxyRequestLike,
     res: HttpProxyResponseLike,
@@ -63,11 +86,10 @@ export async function handleProvidedUsageRequest(
         sendError(res, 405, 'method_not_allowed', 'Method not allowed.');
         return;
     }
-    // Shared gate (ENC-1327 round 14): runHttpProxyGate does the
-    // Bearer parse (incl. array-authorization unwrap), verify,
-    // entitle, and rate-limit sequence. The onUnexpectedError hook
-    // makes unexpected entitlement/rate-limit failures surface as
-    // HttpProxyGateUnexpectedError carrying stage+uid, so this
+    // Shared gate (ENC-1327): runHttpProxyGate does the Bearer parse
+    // (incl. array-authorization unwrap), verify, entitle, and
+    // rate-limit sequence. The dep wrappers below tag unexpected
+    // entitlement/rate-limit failures with their stage+uid, so this
     // endpoint keeps its distinct 500 log lines. Expected refusals
     // go through rejectGateRejection, so they log
     // reason/authErrorCode exactly like the other proxies.
@@ -77,10 +99,29 @@ export async function handleProvidedUsageRequest(
         const gate = await runHttpProxyGate({
             authorization: req.headers.authorization,
             verifyIdToken: deps.verifyIdToken,
-            assertEntitled: deps.assertEntitled,
-            rateLimiter: deps.rateLimiter,
+            assertEntitled: async (uidToAssert) => {
+                try {
+                    await deps.assertEntitled(uidToAssert);
+                } catch (error) {
+                    if (httpErrorCode(error) === 'permission-denied') {
+                        throw error;
+                    }
+                    throw new ProvidedUsageGateFailure('entitle', uidToAssert, error);
+                }
+            },
+            rateLimiter: {
+                assertAndRecord: async (uidToLimit, rateLimitNowMs) => {
+                    try {
+                        await deps.rateLimiter.assertAndRecord(uidToLimit, rateLimitNowMs);
+                    } catch (error) {
+                        if (httpErrorCode(error) === 'resource-exhausted') {
+                            throw error;
+                        }
+                        throw new ProvidedUsageGateFailure('rate-limit', uidToLimit, error);
+                    }
+                },
+            },
             nowMs: () => nowMs,
-            onUnexpectedError: () => true,
         });
         if (!gate.ok) {
             rejectGateRejection(
@@ -98,13 +139,11 @@ export async function handleProvidedUsageRequest(
         }
         uid = gate.uid;
     } catch (error) {
-        if (error instanceof HttpProxyGateUnexpectedError) {
+        if (error instanceof ProvidedUsageGateFailure) {
             if (error.stage === 'entitle') {
                 logger.error('provided usage: entitlement assert failed', { uid: error.uid });
-            } else if (error.stage === 'rate-limit') {
-                logger.error('provided usage: rate limit failed', { uid: error.uid });
             } else {
-                throw error;
+                logger.error('provided usage: rate limit failed', { uid: error.uid });
             }
             sendError(res, 500, 'internal', 'Internal error.');
             return;
