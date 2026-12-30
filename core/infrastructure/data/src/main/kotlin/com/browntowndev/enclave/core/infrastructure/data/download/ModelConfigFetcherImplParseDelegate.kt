@@ -10,6 +10,7 @@ import com.browntowndev.enclave.domain.model.config.RemoteModelAsset
 import com.browntowndev.enclave.domain.model.config.RemoteModelPack
 import com.browntowndev.enclave.domain.model.config.RemoteModelPackMember
 import com.browntowndev.enclave.domain.model.config.UtilityType
+import com.browntowndev.enclave.domain.model.config.effectiveConfigurationDisplayName
 import com.browntowndev.enclave.domain.model.config.effectiveDisplayName
 import com.browntowndev.enclave.domain.model.config.resolvedModelFileFormat
 import com.browntowndev.enclave.domain.model.download.CatalogFileIdentity
@@ -259,7 +260,7 @@ internal class ModelConfigFetcherImplParseDelegate(
             LocalModelConfiguration(
                 id = config.configId,
                 localModelId = LocalModelId(""),
-                displayName = config.displayName,
+                displayName = asset.effectiveConfigurationDisplayName(config),
                 maxTokens = config.maxTokens,
                 contextWindow = config.contextWindow,
                 temperature = config.temperature,

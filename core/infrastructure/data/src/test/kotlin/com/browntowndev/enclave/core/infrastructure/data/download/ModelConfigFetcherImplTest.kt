@@ -894,6 +894,27 @@ class ModelConfigFetcherImplTest {
                     it.metadata.localFileName == "MiniCPM-V-4_6-Thinking-Q8_0.gguf"
                 }
             assertEquals("MiniCPM-V-4.6 1.3B", miniCpm.metadata.displayName)
+            val miniCpmConfig =
+                miniCpm.configurations.single {
+                    it.id == LocalModelConfigurationId("550e8400-e29b-41d4-a716-446655440002")
+                }
+            assertEquals("MiniCPM-V-4.6 1.3B", miniCpmConfig.displayName)
+
+            val gemma =
+                result.getOrNull()!!.single {
+                    it.metadata.localFileName == "gemma-4-E4B-it.litertlm"
+                }
+            assertEquals("Gemma 4 E4B", gemma.metadata.displayName)
+            val gemmaFastConfig =
+                gemma.configurations.single {
+                    it.id == LocalModelConfigurationId("550e8400-e29b-41d4-a716-446655440006")
+                }
+            assertEquals("Gemma 4 E4B", gemmaFastConfig.displayName)
+            val gemmaThinkingConfig =
+                gemma.configurations.single {
+                    it.id == LocalModelConfigurationId("550e8400-e29b-41d4-a716-446655440007")
+                }
+            assertEquals("Thinking", gemmaThinkingConfig.displayName)
         }
 
     @Test
