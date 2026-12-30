@@ -322,10 +322,15 @@ class ModelConfigurationViewModelTest {
                 errorHandler = errorHandler,
             )
 
-        assignmentsDelegate = SettingsAssignmentsDelegate(settingsUseCases.assignments, errorHandler)
+        assignmentHolder =
+            AssignmentStateHolder(
+                observeProvidedMediaCatalog = settingsUseCases.assignments.observeProvidedMediaCatalog,
+                errorHandler = errorHandler,
+            )
+        assignmentsDelegate =
+            SettingsAssignmentsDelegate(settingsUseCases.assignments, errorHandler, assignmentHolder)
 
         byokState = ByokConfigureStateHolder()
-        assignmentHolder = AssignmentStateHolder()
         viewModel = createViewModel(assignmentHolder)
         subscriptionScope =
             TestScope(UnconfinedTestDispatcher()).apply {

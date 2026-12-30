@@ -161,6 +161,11 @@ class MediaRolePickerTest {
                 SettingsAssignmentsDelegate(
                     FakeSettingsAssignmentUseCases(setDefaultModel = setDefault),
                     FakeViewModelErrorHandler(),
+                    AssignmentStateHolder(
+                        observeProvidedMediaCatalog =
+                            FakeSettingsAssignmentUseCases().observeProvidedMediaCatalog,
+                        errorHandler = FakeViewModelErrorHandler(),
+                    ),
                 )
             val state = MutableStateFlow(AssignmentDialogTransientState(isOpen = true, editingSlot = ModelType.IMAGE_GENERATION))
             delegate.onSetDefaultModel(this, state, ModelType.IMAGE_GENERATION, second)

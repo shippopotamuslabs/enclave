@@ -146,7 +146,13 @@ class SettingsViewModelEventTest {
                         .FakeByokVaultPort(),
                 ),
             )
-        val assignmentsDelegate = SettingsAssignmentsDelegate(settingsUseCases.assignments, errorHandler)
+        val assignmentHolder =
+            AssignmentStateHolder(
+                observeProvidedMediaCatalog = settingsUseCases.assignments.observeProvidedMediaCatalog,
+                errorHandler = errorHandler,
+            )
+        val assignmentsDelegate =
+            SettingsAssignmentsDelegate(settingsUseCases.assignments, errorHandler, assignmentHolder)
 
         val dataControlsDelegate = SettingsDataControlsDelegate(settingsUseCases.dataControls, settingsUseCases.preferences, errorHandler)
 
@@ -189,7 +195,7 @@ class SettingsViewModelEventTest {
                 liveVoiceHolder = LiveVoiceConfigureStateHolder(),
                 mediaHolder = MediaConfigureStateHolder(),
                 localModelHolder = LocalModelConfigureStateHolder(),
-                assignmentHolder = AssignmentStateHolder(),
+                assignmentHolder = assignmentHolder,
             )
     }
 

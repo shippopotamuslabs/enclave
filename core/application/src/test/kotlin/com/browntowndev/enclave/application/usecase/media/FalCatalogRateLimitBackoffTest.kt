@@ -29,6 +29,14 @@ class FalCatalogRateLimitBackoffTest {
     }
 
     @Test
+    fun `normalizedRetryAfterMs applies the null default and clamps to bounds`() {
+        assertEquals(30_000L, FalCatalogRateLimitBackoff.normalizedRetryAfterMs(null))
+        assertEquals(1_000L, FalCatalogRateLimitBackoff.normalizedRetryAfterMs(0L))
+        assertEquals(1_200L, FalCatalogRateLimitBackoff.normalizedRetryAfterMs(1_200L))
+        assertEquals(15 * 60_000L, FalCatalogRateLimitBackoff.normalizedRetryAfterMs(Long.MAX_VALUE))
+    }
+
+    @Test
     fun `upstream 429 cooldown is scoped per credential while own-bucket is global`() {
         val clock = TestClock(1_000L)
         val backoff = FalCatalogRateLimitBackoff(clock)

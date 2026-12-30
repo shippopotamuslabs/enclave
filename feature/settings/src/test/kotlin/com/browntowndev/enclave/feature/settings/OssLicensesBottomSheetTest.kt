@@ -550,6 +550,11 @@ private fun buildMinimalViewModel(): SettingsViewModel {
     val mediaProviderAssetUiMapper = MediaProviderAssetUiMapper()
     val reassignmentOptionUiMapper = ReassignmentOptionUiMapper()
     val deletionHelper = SettingsDeletionHelper(settingsUseCases.deletion, reassignmentOptionUiMapper, errorHandler)
+    val assignmentHolder =
+        AssignmentStateHolder(
+            observeProvidedMediaCatalog = settingsUseCases.assignments.observeProvidedMediaCatalog,
+            errorHandler = errorHandler,
+        )
 
     return SettingsViewModel(
         settingsUseCases = settingsUseCases,
@@ -607,7 +612,7 @@ private fun buildMinimalViewModel(): SettingsViewModel {
                         .FakeByokVaultPort(),
                 ),
             ),
-        assignmentsDelegate = SettingsAssignmentsDelegate(settingsUseCases.assignments, errorHandler),
+        assignmentsDelegate = SettingsAssignmentsDelegate(settingsUseCases.assignments, errorHandler, assignmentHolder),
         deletionHelper = deletionHelper,
         errorHandler = errorHandler,
         observeEmbeddingProgress =
@@ -624,6 +629,6 @@ private fun buildMinimalViewModel(): SettingsViewModel {
         liveVoiceHolder = LiveVoiceConfigureStateHolder(),
         mediaHolder = MediaConfigureStateHolder(),
         localModelHolder = LocalModelConfigureStateHolder(),
-        assignmentHolder = AssignmentStateHolder(),
+        assignmentHolder = assignmentHolder,
     )
 }

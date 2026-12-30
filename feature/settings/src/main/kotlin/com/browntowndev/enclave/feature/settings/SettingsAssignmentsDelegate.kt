@@ -23,9 +23,8 @@ internal class SettingsAssignmentsDelegate
     constructor(
         private val assignmentUseCases: SettingsAssignmentUseCases,
         private val errorHandler: ViewModelErrorHandler,
+        private val assignmentHolder: AssignmentStateHolder,
     ) {
-        private var mediaSearchCoordinator: MediaCatalogSearchCoordinator? = null
-        private var mediaSearchCoordinatorTransient: MutableStateFlow<EnabledModelsTransientState>? = null
         fun onShowAssignmentDialog(
             assignmentState: MutableStateFlow<AssignmentDialogTransientState>,
             show: Boolean,
@@ -62,7 +61,7 @@ internal class SettingsAssignmentsDelegate
                         e
                     }
                 if (failure == null) {
-                    onShowAssignmentDialog(assignmentState, false, null)
+                    onShowAssignmentDialog(assignmentState = assignmentState, show = false, modelType = null)
                 } else {
                     val message = "Failed to update ${modelType.displayName()} model"
                     errorHandler.handleSettingsFailure(
@@ -151,22 +150,15 @@ internal class SettingsAssignmentsDelegate
             it.copy(mediaSearch = it.mediaSearch.copy(statusFilter = statusFilter))
         }
 
-        /** Submits the explicit Fal search through the single delegate-owned coordinator (ENC-1158). */
+        /** Submits the explicit Fal search through the holder-owned coordinator (ENC-1158). */
         fun onMediaSearchSubmit(
             scope: CoroutineScope,
             enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
         ) {
-            val coordinator =
-                mediaSearchCoordinator?.takeIf { mediaSearchCoordinatorTransient === enabledModelsTransient }
-                    ?: MediaCatalogSearchCoordinator(
-                        assignmentUseCases.observeProvidedMediaCatalog,
-                        errorHandler,
-                        enabledModelsTransient,
-                    ).also { created ->
-                        mediaSearchCoordinator = created
-                        mediaSearchCoordinatorTransient = enabledModelsTransient
-                    }
-            coordinator.submit(scope)
+            require(enabledModelsTransient === assignmentHolder.enabledModelsTransient) {
+                "Media search must target the holder-owned transient flow."
+            }
+            assignmentHolder.submitMediaSearch(scope)
         }
 
         /** Sets the Enabled Models sort option from the sort sheet (ENC-1075). */
@@ -180,8 +172,8 @@ internal class SettingsAssignmentsDelegate
             enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
         ) {
             refreshEnabledModelsCatalog(
-                scope,
-                enabledModelsTransient,
+                scope = scope,
+                enabledModelsTransient = enabledModelsTransient,
                 forceRefresh = false,
                 handlerTag = "settings.enabledModels.retryCatalog",
             )
@@ -193,8 +185,8 @@ internal class SettingsAssignmentsDelegate
             enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
         ) {
             refreshEnabledModelsCatalog(
-                scope,
-                enabledModelsTransient,
+                scope = scope,
+                enabledModelsTransient = enabledModelsTransient,
                 forceRefresh = true,
                 handlerTag = "settings.enabledModels.refreshCatalog",
             )
@@ -223,7 +215,11 @@ internal class SettingsAssignmentsDelegate
                 // existing behavior: the failed card already explains it.
                 val refreshed =
                     assignmentUseCases.observeProvidedRoster.refresh(forceRefresh = forceRefresh)
-                CatalogRefreshOutcome(refreshed = refreshed, markFailed = forceRefresh && !refreshed)
+                when {
+                    refreshed -> CatalogRefreshOutcome.Refreshed
+                    forceRefresh -> CatalogRefreshOutcome.Failed
+                    else -> CatalogRefreshOutcome.Unchanged
+                }
             }
         }
 
@@ -249,9 +245,9 @@ internal class SettingsAssignmentsDelegate
         ) {
             scope.launch(
                 errorHandler.settingsCoroutineExceptionHandler(
-                    handlerTag,
-                    "Failed to update enabled model",
-                    "Failed to update enabled model",
+                    operationName = handlerTag,
+                    devMessage = "Failed to update enabled model",
+                    userMessage = "Failed to update enabled model",
                 ),
             ) {
                 val blockedMessage = call()
@@ -271,7 +267,11 @@ internal class SettingsAssignmentsDelegate
             enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
             modelId: String,
             enabled: Boolean,
-        ) = launchToggle(scope, enabledModelsTransient, "settings.enabledModels.toggle") {
+        ) = launchToggle(
+            scope = scope,
+            enabledModelsTransient = enabledModelsTransient,
+            handlerTag = "settings.enabledModels.toggle",
+        ) {
             when (
                 val outcome =
                     assignmentUseCases.setModelEnabled(
@@ -298,7 +298,11 @@ internal class SettingsAssignmentsDelegate
             enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
             configId: String,
             enabled: Boolean,
-        ) = launchToggle(scope, enabledModelsTransient, "settings.enabledModels.byokToggle") {
+        ) = launchToggle(
+            scope = scope,
+            enabledModelsTransient = enabledModelsTransient,
+            handlerTag = "settings.enabledModels.byokToggle",
+        ) {
             when (
                 val outcome =
                     assignmentUseCases.setByokModelEnabled(
@@ -318,10 +322,10 @@ internal class SettingsAssignmentsDelegate
             scope: CoroutineScope,
             enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
         ) = refreshProvidedMediaCatalog(
-            scope,
-            assignmentUseCases.observeProvidedMediaCatalog,
-            errorHandler,
-            enabledModelsTransient,
+            scope = scope,
+            observeProvidedMediaCatalog = assignmentUseCases.observeProvidedMediaCatalog,
+            errorHandler = errorHandler,
+            enabledModelsTransient = enabledModelsTransient,
         )
 
         /**
@@ -334,7 +338,11 @@ internal class SettingsAssignmentsDelegate
             enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
             modelId: String,
             enabled: Boolean,
-        ) = launchToggle(scope, enabledModelsTransient, "settings.enabledModels.mediaToggle") {
+        ) = launchToggle(
+            scope = scope,
+            enabledModelsTransient = enabledModelsTransient,
+            handlerTag = "settings.enabledModels.mediaToggle",
+        ) {
             when (
                 assignmentUseCases.setProvidedMediaModelEnabled.setOverride(
                     modelId = modelId,
@@ -355,7 +363,11 @@ internal class SettingsAssignmentsDelegate
             enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
             configId: String,
             enabled: Boolean,
-        ) = launchToggle(scope, enabledModelsTransient, "settings.enabledModels.localToggle") {
+        ) = launchToggle(
+            scope = scope,
+            enabledModelsTransient = enabledModelsTransient,
+            handlerTag = "settings.enabledModels.localToggle",
+        ) {
             when (
                 val outcome =
                     assignmentUseCases.setLocalModelEnabled(

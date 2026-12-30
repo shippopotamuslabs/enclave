@@ -174,7 +174,12 @@ internal fun buildMediaEnabledUiBlock(
     val searchState = buildMediaSearchUiState(transient, effectiveIds)
     // Pinned rows merge retained search results regardless of search status, filtered by the live effective set.
     val enabledModels = mergeEnabledMediaRows(mediaSortableRows, searchState.results.filter { it.id in effectiveIds })
-    return MediaEnabledUiBlock(enabledCount, trendingModels, enabledModels, searchState)
+    return MediaEnabledUiBlock(
+        enabledCount = enabledCount,
+        trendingModels = trendingModels,
+        enabledModels = enabledModels,
+        searchState = searchState,
+    )
 }
 
 internal fun ProvidedMediaCatalogLoadState.loadedModels(): List<DiscoveredApiModel> =

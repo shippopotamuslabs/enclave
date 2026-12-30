@@ -1,5 +1,8 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.application.usecase.settings.ObserveProvidedMediaCatalogUseCase
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -20,6 +23,10 @@ import javax.inject.Singleton
  * settings-wide snackbar channel stays in [ByokConfigureStateHolder]
  * (slice-1 design) and is not duplicated here.
  *
+ * The holder also owns the single media-search coordinator over
+ * [enabledModelsTransient], so a coordinator from a cleared
+ * destination can never overwrite a newer search after re-entry.
+ *
  * Lifetime precondition: the MAIN destination composes the
  * graph-scoped [SettingsViewModel] before any configure destination
  * reads this holder, and [SettingsViewModel.onCleared] owns [reset].
@@ -32,10 +39,24 @@ import javax.inject.Singleton
 @Singleton
 internal class AssignmentStateHolder
     @Inject
-    constructor() {
+    constructor(
+        observeProvidedMediaCatalog: ObserveProvidedMediaCatalogUseCase,
+        errorHandler: ViewModelErrorHandler,
+    ) {
         val assignmentsState = MutableStateFlow(AssignmentDialogTransientState())
 
         val enabledModelsTransient = MutableStateFlow(EnabledModelsTransientState())
+
+        private val mediaSearchCoordinator =
+            MediaCatalogSearchCoordinator(
+                observeProvidedMediaCatalog = observeProvidedMediaCatalog,
+                errorHandler = errorHandler,
+                enabledModelsTransient = enabledModelsTransient,
+            )
+
+        fun submitMediaSearch(scope: CoroutineScope) {
+            mediaSearchCoordinator.submit(scope)
+        }
 
         fun reset() {
             assignmentsState.value = AssignmentDialogTransientState()

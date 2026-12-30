@@ -34,10 +34,11 @@ internal fun clearRefreshFailedIfPresent(
     }
 }
 
-internal data class CatalogRefreshOutcome(
-    val refreshed: Boolean,
-    val markFailed: Boolean,
-)
+internal enum class CatalogRefreshOutcome {
+    Refreshed,
+    Failed,
+    Unchanged,
+}
 
 internal data class CatalogRefreshSpec(
     val tag: String,
@@ -53,13 +54,16 @@ internal fun runCatalogRefresh(
     refresh: suspend () -> CatalogRefreshOutcome,
 ) {
     scope.launch(
-        errorHandler.settingsCoroutineExceptionHandler(spec.tag, spec.failureTitle, spec.failureMessage),
+        errorHandler.settingsCoroutineExceptionHandler(
+            operationName = spec.tag,
+            devMessage = spec.failureTitle,
+            userMessage = spec.failureMessage,
+        ),
     ) {
-        val outcome = refresh()
-        if (outcome.markFailed) {
-            markRefreshFailedIfUnblocked(enabledModelsTransient)
-        } else if (outcome.refreshed) {
-            clearRefreshFailedIfPresent(enabledModelsTransient)
+        when (refresh()) {
+            CatalogRefreshOutcome.Refreshed -> clearRefreshFailedIfPresent(enabledModelsTransient)
+            CatalogRefreshOutcome.Failed -> markRefreshFailedIfUnblocked(enabledModelsTransient)
+            CatalogRefreshOutcome.Unchanged -> Unit
         }
     }
 }

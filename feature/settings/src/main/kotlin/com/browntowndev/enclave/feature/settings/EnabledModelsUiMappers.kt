@@ -120,7 +120,10 @@ internal fun buildEnabledModelsUiState(
     mediaState: ProvidedMediaEnabledModelsState = ProvidedMediaEnabledModelsState(),
     mediaCatalogState: ProvidedMediaCatalogLoadState = ProvidedMediaCatalogLoadState.Loading,
 ): EnabledModelsUiState {
-    val rows = providedSortableRows(catalog, enabledState, defaultEnabledIds, defaultModels)
+    val rows =
+        providedSortableRows(
+            catalog = catalog, enabledState = enabledState, defaultEnabledIds = defaultEnabledIds, defaultModels = defaultModels,
+        )
     val query = transient.searchQuery.trim().lowercase(Locale.US)
     // The lab filter stays Provided-scoped: labs are the OpenRouter vendor
     // prefixes of Provided model ids, while BYOK rows carry their model id
@@ -141,12 +144,15 @@ internal fun buildEnabledModelsUiState(
         rows.filter { row ->
             row.ui.lab in effectiveLabs && (!transient.availableOnly || row.hasUsableProvider)
         }
-    val byokSortableRows = buildByokEnabledModelRows(byokCatalog, byokState, defaultModels)
-    val localSortableRows = buildLocalEnabledModelRows(localCatalog, localState, defaultModels)
+    val byokSortableRows = buildByokEnabledModelRows(catalog = byokCatalog, state = byokState, defaultModels = defaultModels)
+    val localSortableRows = buildLocalEnabledModelRows(catalog = localCatalog, state = localState, defaultModels = defaultModels)
     val mediaSortableRows = buildMediaEnabledModelRows(mediaCatalogState.loadedModels(), mediaState)
     val byokEnabledCount = byokSortableRows.count { it.ui.isEnabled }
     val localEnabledCount = localSortableRows.count { it.ui.isEnabled }
-    val mediaBlock = buildMediaEnabledUiBlock(mediaSortableRows, transient, mediaState, mediaCatalogState)
+    val mediaBlock =
+        buildMediaEnabledUiBlock(
+            mediaSortableRows = mediaSortableRows, transient = transient, mediaState = mediaState, mediaCatalogState = mediaCatalogState,
+        )
     return EnabledModelsUiState(
         accountPresence = accountPresence,
         sourceTab = transient.sourceTab,
@@ -159,10 +165,16 @@ internal fun buildEnabledModelsUiState(
         enabledOnly = transient.enabledOnly,
         sortOption = transient.sortOption,
         blockedMessage = transient.blockedMessage,
-        cloud = cloudSection(rows, labAndAvailableRows, catalogState, transient, query),
-        byok = sourceSection(byokSortableRows, transient, query, byokEnabledCount),
-        local = sourceSection(localSortableRows, transient, query, localEnabledCount),
-        media = mediaSection(mediaBlock, mediaSortableRows, transient, query, mediaCatalogState),
+        cloud =
+            cloudSection(
+                rows = rows, labAndAvailableRows = labAndAvailableRows, catalogState = catalogState, transient = transient, query = query,
+            ),
+        byok = sourceSection(rows = byokSortableRows, transient = transient, query = query, enabledCount = byokEnabledCount),
+        local = sourceSection(rows = localSortableRows, transient = transient, query = query, enabledCount = localEnabledCount),
+        media =
+            mediaSection(
+                mediaBlock = mediaBlock, rows = mediaSortableRows, transient = transient, query = query, catalogState = mediaCatalogState,
+            ),
     )
 }
 
@@ -177,7 +189,8 @@ private fun cloudSection(
         enabledModels =
             rows.filter { it.ui.isEnabled }.sortedBy { it.ui.displayName.lowercase(Locale.US) }.map { it.ui },
         trendingModels = buildCloudTrendingModels(rows, catalogState),
-        models = filteredSubsectionModels(labAndAvailableRows, transient, query),
+        models =
+            filteredSubsectionModels(rows = labAndAvailableRows, transient = transient, query = query),
         enabledCount = rows.count { it.ui.isEnabled },
         totalCount = rows.size,
     )
@@ -190,8 +203,9 @@ private fun sourceSection(
     enabledCount: Int,
 ): EnabledModelsSectionRowsUi =
     EnabledModelsSectionRowsUi(
-        enabledModels = rows.filter { it.ui.isEnabled }.map { it.ui },
-        models = filteredSubsectionModels(rows, transient, query),
+        enabledModels =
+            rows.filter { it.ui.isEnabled }.sortedBy { it.ui.displayName.lowercase(Locale.US) }.map { it.ui },
+        models = filteredSubsectionModels(rows = rows, transient = transient, query = query),
         enabledCount = enabledCount,
         totalCount = rows.size,
     )
@@ -208,7 +222,7 @@ private fun mediaSection(
             EnabledModelsSectionRowsUi(
                 enabledModels = mediaBlock.enabledModels,
                 trendingModels = mediaBlock.trendingModels,
-                models = filteredSubsectionModels(rows, transient, query),
+                models = filteredSubsectionModels(rows = rows, transient = transient, query = query),
                 enabledCount = mediaBlock.enabledCount,
                 totalCount = rows.size,
             ),

@@ -40,7 +40,11 @@ internal fun refreshProvidedMediaCatalog(
     ) {
         val refreshed = observeProvidedMediaCatalog.refresh()
         val isLoaded = observeProvidedMediaCatalog.loadState.value is ProvidedMediaCatalogLoadState.Loaded
-        CatalogRefreshOutcome(refreshed = refreshed, markFailed = !refreshed && isLoaded)
+        when {
+            refreshed -> CatalogRefreshOutcome.Refreshed
+            isLoaded -> CatalogRefreshOutcome.Failed
+            else -> CatalogRefreshOutcome.Unchanged
+        }
     }
 }
 
@@ -65,9 +69,9 @@ internal class MediaCatalogSearchCoordinator(
         val job =
             scope.launch(
                 errorHandler.settingsCoroutineExceptionHandler(
-                    "settings.enabledModels.mediaSearch",
-                    "Search failed",
-                    "Couldn't search the media catalog.",
+                    operationName = "settings.enabledModels.mediaSearch",
+                    devMessage = "Search failed",
+                    userMessage = "Couldn't search the media catalog.",
                 ),
             ) {
                 var cancellation: CancellationException? = null
@@ -78,67 +82,52 @@ internal class MediaCatalogSearchCoordinator(
                         cancellation = error
                         null
                     }
-                finishSearchIfCurrent(requestId, snapshot.mediaSearch, update)
+                finishSearch(requestId = requestId, snapshotSearch = snapshot.mediaSearch, update = update)
                 cancellation?.let { throw it }
             }
         activeJob.getAndSet(job)?.cancel()
     }
 
-    private fun finishSearchIfCurrent(
+    private fun finishSearch(
         requestId: Long,
         snapshotSearch: MediaSearchUiState,
         update: MediaSearchUpdate?,
     ) {
         if (sequence.get() != requestId) return
-        if (update != null) {
-            finishWith(snapshotSearch, update)
-        } else {
-            finishAbandoned()
-        }
-    }
-
-    private fun finishWith(
-        snapshotSearch: MediaSearchUiState,
-        update: MediaSearchUpdate,
-    ) {
         enabledModelsTransient.update { current ->
-            nextFinishedState(current, snapshotSearch, update)
-        }
-    }
-
-    private fun finishAbandoned() {
-        enabledModelsTransient.update { current ->
-            if (current.mediaSearch.status != MediaSearchStatusUi.LOADING) {
-                current
-            } else if (current.mediaSearch.results.isNotEmpty()) {
-                current.copy(mediaSearch = current.mediaSearch.copy(status = MediaSearchStatusUi.LOADED))
-            } else {
-                current.copy(mediaSearch = current.mediaSearch.copy(status = MediaSearchStatusUi.IDLE))
+            when {
+                // Cancelled or abandoned submit: settle LOADING back to
+                // LOADED (retained results) or IDLE.
+                update == null ->
+                    if (current.mediaSearch.status != MediaSearchStatusUi.LOADING) {
+                        current
+                    } else if (current.mediaSearch.results.isNotEmpty()) {
+                        current.copy(mediaSearch = current.mediaSearch.copy(status = MediaSearchStatusUi.LOADED))
+                    } else {
+                        current.copy(mediaSearch = current.mediaSearch.copy(status = MediaSearchStatusUi.IDLE))
+                    }
+                // Filters edited mid-flight make this submit stale: never
+                // show its results under the new filters; fall back to IDLE.
+                filtersChanged(current.mediaSearch, snapshotSearch) ->
+                    if (current.mediaSearch.status != MediaSearchStatusUi.LOADING) {
+                        current
+                    } else {
+                        current.copy(
+                            mediaSearch =
+                                current.mediaSearch.copy(status = MediaSearchStatusUi.IDLE, message = null),
+                        )
+                    }
+                else ->
+                    current.copy(
+                        mediaSearch =
+                            current.mediaSearch.copy(
+                                status = update.status,
+                                results = update.results ?: current.mediaSearch.results,
+                                message = update.message,
+                            ),
+                    )
             }
         }
-    }
-
-    private fun nextFinishedState(
-        current: EnabledModelsTransientState,
-        snapshotSearch: MediaSearchUiState,
-        update: MediaSearchUpdate,
-    ): EnabledModelsTransientState {
-        // Filters edited mid-flight make this submit stale: never show
-        // its results under the new filters; fall back to IDLE.
-        if (!filtersChanged(current.mediaSearch, snapshotSearch)) {
-            return current.copy(
-                mediaSearch =
-                    current.mediaSearch.copy(
-                        status = update.status,
-                        results = update.results ?: current.mediaSearch.results,
-                        message = update.message,
-                    ),
-            )
-        }
-        if (current.mediaSearch.status != MediaSearchStatusUi.LOADING) return current
-        return current.copy(
-            mediaSearch = current.mediaSearch.copy(status = MediaSearchStatusUi.IDLE, message = null),
-        )
     }
 
     private fun filtersChanged(
@@ -168,9 +157,13 @@ internal class MediaCatalogSearchCoordinator(
                 is ProvidedMediaSearchOutcome.BackoffActive -> backoffUpdate(outcome.retryAfterMs)
                 is ProvidedMediaSearchOutcome.Failed ->
                     if (outcome.error.errorCode == ApiModelCatalogErrorCode.RATE_LIMITED) {
-                        backoffUpdate(outcome.error.retryAfterMs ?: FalCatalogRateLimitBackoff.DEFAULT_BACKOFF_MS)
+                        backoffUpdate(outcome.error.retryAfterMs)
                     } else {
-                        MediaSearchUpdate(MediaSearchStatusUi.FAILED, null, SEARCH_FAILED_MESSAGE)
+                        MediaSearchUpdate(
+                            status = MediaSearchStatusUi.FAILED,
+                            results = null,
+                            message = SEARCH_FAILED_MESSAGE,
+                        )
                     }
             }
         } catch (error: CancellationException) {
@@ -183,15 +176,11 @@ internal class MediaCatalogSearchCoordinator(
                 cause = error,
                 devMessage = "Unexpected Fal media search failure",
             )
-            MediaSearchUpdate(MediaSearchStatusUi.FAILED, null, SEARCH_FAILED_MESSAGE)
+            MediaSearchUpdate(status = MediaSearchStatusUi.FAILED, results = null, message = SEARCH_FAILED_MESSAGE)
         }
 
-    private fun backoffUpdate(retryAfterMs: Long): MediaSearchUpdate {
-        val coercedMs =
-            retryAfterMs.coerceIn(
-                FalCatalogRateLimitBackoff.MIN_BACKOFF_MS,
-                FalCatalogRateLimitBackoff.MAX_BACKOFF_MS,
-            )
+    private fun backoffUpdate(retryAfterMs: Long?): MediaSearchUpdate {
+        val coercedMs = FalCatalogRateLimitBackoff.normalizedRetryAfterMs(retryAfterMs)
         val seconds = ((coercedMs + ROUND_UP_OFFSET_MS) / MILLIS_PER_SECOND).coerceAtLeast(1L)
         return MediaSearchUpdate(
             status = MediaSearchStatusUi.BACKOFF,
