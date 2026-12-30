@@ -44,7 +44,10 @@ internal data class RemoteModelAssetDto(
 @Serializable
 internal data class RemoteModelConfigurationDto(
     val configId: String,
-    val displayName: String,
+    // Optional on the wire: absent/blank means the configuration has no name
+    // of its own and resolves to its asset's name (see
+    // RemoteModelAsset.effectiveConfigurationDisplayName in :core:domain).
+    val displayName: String = "",
     val systemPrompt: String,
     val temperature: Double,
     val topK: Int,

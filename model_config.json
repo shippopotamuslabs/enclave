@@ -14,7 +14,6 @@
       "configurations": [
         {
           "configId": "550e8400-e29b-41d4-a716-446655440002",
-          "displayName": "Analytic Drafter",
           "systemPrompt": "You are the primary analytical drafter in a multi-model pipeline. You are logical, precise, and thorough. Handle messages containing TASK: COMPLEX_DRAFT_ANALYTICAL by drafting a response to the USER_PROMPT.",
           "temperature": 0.05,
           "topK": 50,
@@ -98,7 +97,6 @@
       "configurations": [
         {
           "configId": "550e8400-e29b-41d4-a716-446655440006",
-          "displayName": "Fast",
           "systemPrompt": "You are a helpful, direct, and concise AI assistant. Provide accurate answers quickly.",
           "temperature": 0.8,
           "topK": 50,

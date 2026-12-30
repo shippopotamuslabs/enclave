@@ -25,7 +25,7 @@ class ModelConfigJsonCatalogTest {
                         "gemma-4-E4B-it.litertlm"
                 }.jsonObject
         assertEquals("Gemma 4 E4B", gemmaAsset["displayName"]!!.jsonPrimitive.content)
-        assertPresetDisplayName(gemmaAsset, "550e8400-e29b-41d4-a716-446655440006", "Fast")
+        assertPresetHasNoDisplayName(gemmaAsset, "550e8400-e29b-41d4-a716-446655440006")
         assertPresetDisplayName(gemmaAsset, "550e8400-e29b-41d4-a716-446655440007", "Thinking")
         assertPresetDisplayName(gemmaAsset, "550e8400-e29b-41d4-a716-446655440005", "Final Synthesis")
 
@@ -36,7 +36,7 @@ class ModelConfigJsonCatalogTest {
                         "1cfadbb76a841c6a448870dda3f2f46209ae6d552a848ee4ab3205de76b5adfb"
                 }.jsonObject
         assertEquals("MiniCPM-V-4.6 1.3B", miniCpmAsset["displayName"]!!.jsonPrimitive.content)
-        assertPresetDisplayName(miniCpmAsset, "550e8400-e29b-41d4-a716-446655440002", "Analytic Drafter")
+        assertPresetHasNoDisplayName(miniCpmAsset, "550e8400-e29b-41d4-a716-446655440002")
     }
 
     @Test
@@ -116,5 +116,18 @@ class ModelConfigJsonCatalogTest {
                     it.jsonObject["configId"]!!.jsonPrimitive.content == configId
                 }.jsonObject
         assertEquals(expected, config["displayName"]!!.jsonPrimitive.content)
+    }
+
+    private fun assertPresetHasNoDisplayName(
+        asset: JsonObject,
+        configId: String,
+    ) {
+        val configs = asset["configurations"]!!.jsonArray
+        val config =
+            configs
+                .single {
+                    it.jsonObject["configId"]!!.jsonPrimitive.content == configId
+                }.jsonObject
+        assertEquals(null, config["displayName"])
     }
 }

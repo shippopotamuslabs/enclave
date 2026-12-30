@@ -76,12 +76,25 @@ fun RemoteModelAsset.effectiveDisplayName(): String {
 }
 
 /**
+ * Resolves the human-readable label for one configuration of this asset.
+ * Prefers the configuration's own [RemoteModelConfiguration.displayName];
+ * a blank (absent) configuration name falls back to the asset name via
+ * [effectiveDisplayName], so a nameless preset presents under its model's name.
+ */
+fun RemoteModelAsset.effectiveConfigurationDisplayName(configuration: RemoteModelConfiguration): String {
+    configuration.displayName.takeIf { it.isNotBlank() }?.let { return it }
+    return effectiveDisplayName()
+}
+
+/**
  * A tuning preset within a remote model asset.
  * Each configuration specifies its own tuning parameters and which ModelType slots
  * it should be assigned to by default.
  *
  * @property configId Unique identifier for this configuration
- * @property displayName Human-readable name for UI display
+ * @property displayName Human-readable name for UI display; blank means the
+ *   configuration has no name of its own and presents under its asset's name
+ *   (see [effectiveConfigurationDisplayName])
  * @property systemPrompt System prompt to prepend to conversations
  * @property temperature Sampling temperature for LLM generation
  * @property topK Top-k sampling parameter
@@ -95,7 +108,7 @@ fun RemoteModelAsset.effectiveDisplayName(): String {
  */
 data class RemoteModelConfiguration(
     val configId: LocalModelConfigurationId,
-    val displayName: String,
+    val displayName: String = "",
     val systemPrompt: String,
     val temperature: Double,
     val topK: Int,
