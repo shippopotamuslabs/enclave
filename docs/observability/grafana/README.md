@@ -404,6 +404,89 @@ window the cacGateway panel must sum to 38 and the Fal panel must show
 7 × 429. An empty panel over that window means a broken binding or
 query, not a quiet server.
 
+## ENC-1330 — otelProxy rejection visibility + Operation Outcomes blindness
+
+**Not yet applied live.** A quick recheck found no Grafana token env
+var on this machine (env names matching `GRAFANA`: none), matching the
+ENC-1329 search above (unauthenticated GET of `smmv9t4` returned 401).
+Live apply and Grafana read-back stay pending a token. What follows is
+repo-spec + `gcloud`-validated, same route as ENC-1329.
+
+**Server logs (`enclave-server-logs.json`, partial spec, uid unchanged):**
+one additive panel group "otelProxy rejections (ENC-1330)" —
+`panel-133001` (over time) and `panel-133002` (latest rows: timestamp,
+`reason`, `authErrorCode`, `gateCode`, `status`, sorted timestamp desc).
+Filter for both, byte-identical everywhere in this ticket:
+
+`jsonPayload.event="otel_proxy_gate_rejected"` (project `enclave-497101`,
+plugin `googlecloud-logging-datasource`, placeholder
+`${DS_GOOGLE_CLOUD_LOGGING}`). The query model has no grouping fields:
+`panel-133001` grouping by `jsonPayload.reason` +
+`jsonPayload.authErrorCode` is configured at apply time via
+`labelsToFields` + Group by, exactly as ENC-1329. Axis label is
+"rejections / hour" (all reasons, not a failure subset).
+
+**Operation Outcomes (`enclave-operation-outcomes-dashboard.json`, full
+spec):** one additive stat panel `otel-rejections-stat` (id 1330) at the
+top (y=0, h=4; all pre-existing items shifted down 4, specs untouched).
+Same filter, server-logs datasource only — never client telemetry.
+Value is the rejection count in the dashboard window (stat reduce
+`count`); thresholds green below 1, red at 1+. Any positive count means
+ingestion was rejected at otelProxy in that window and the panels below
+may be blind. One sentence in "How to read this dashboard" (`panel-100`)
+points at the stat. This file had no stat panel to clone; the vizConfig
+follows the sibling stat shape in
+`enclave-inference-overview-dashboard.json` (`panel-10`).
+
+**Validation record (`gcloud logging read`, window
+2026-12-29T11:44:00Z..2026-12-30T11:55:00Z, filter above plus the window
+timestamps):** exactly **1058** rows — `resource-exhausted` ×1047 (no
+`authErrorCode`), `verify_failed` + `auth/id-token-expired` ×9,
+`missing_bearer` ×2. Reference row present:
+`2026-12-30T11:37:50.956693Z reason=missing_bearer gateCode=unauthenticated
+status=401` (no `authErrorCode`). So `panel-133001` sums to 1058 over
+that window and the blindness stat fires (>0) for it. Both JSON files
+parse; the stat filter is byte-identical to the server-logs filter.
+
+**Apply steps:** server logs — merge `panel-133001`/`panel-133002` and
+the new layout row into live `smmv9t4`, replace
+`${DS_GOOGLE_CLOUD_LOGGING}`, add the apply-time transformations above,
+re-validate the 1058 total in Grafana. Operation Outcomes — import the
+updated spec (or copy `otel-rejections-stat`); the
+`${DS_GOOGLE_CLOUD_LOGGING}` variable is now declared in the dashboard
+variables, so pick the Google Cloud Logging datasource at import (the
+server-logs partial spec panels still use the placeholder convention
+from ENC-1329), and verify the stat two ways:
+(i) in a window containing known `otel_proxy_gate_rejected` rows (the
+reference window has 1058) the stat must show that count (>0, red),
+because it counts `timestamp`-field values = rows;
+(ii) in a window with zero rejections, record what the stat actually
+shows (0 vs No data) and adjust the panel text if No data would be
+misread as healthy.
+
+**Client investigation (no code changed):** the bearer for OTLP export
+comes from a sync header supplier
+(`app/.../telemetry/OtelSdkInitializer.kt:75-78`) reading
+`FirebaseIdTokenCache.authorizationHeader()`
+(`core/.../remote/telemetry/FirebaseIdTokenCache.kt:37`); a null cache
+yields empty headers (`CACHE_EMPTY`, `OtelSdkInitializer.kt:191-192`),
+so the SDK still exports — without a bearer. The cache refreshes async
+on sign-in and token rotation (`FirebaseIdTokenCache.kt:64-76`) and at
+emit time (`OtelTelemetryEmitter.kt:102`), always via non-forced
+`getIdToken(false)` (`FirebaseIdTokenProvider.kt:22`); on null/failure
+it keeps the previous token (`FirebaseIdTokenCache.kt:41-54`). So a
+signed-in session can ship bearerless when an export (e.g. disk-buffer
+replay on a fresh process) beats the first async refresh, and can keep
+shipping an expired token hourly: nothing in the telemetry path calls
+the force-refresh `freshIdToken()` (`FirebaseIdTokenProvider.kt:25-27`)
+or reacts to a 401. cac paths do force-refresh once on 401
+(`CacEndpointResolver.kt:101-107`, ENC-1312); telemetry has no
+equivalent. Verdict: the underlying provider is the same singleton the
+cac paths use (`TelemetryModule.kt:39`, cache built `:43-46`), but the
+fix belongs in the telemetry cache/supplier, not in ENC-1327 (server
+gate logging). File it as a separate sender follow-up; it is not built
+here.
+
 ## Unverified
 
 - Metric/label sanitization (`_total`, underscores) and Loki structured
