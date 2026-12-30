@@ -769,7 +769,7 @@ describe('providedFalModelCatalog HTTP handler (ENC-1027)', () => {
             await deps.rateLimiter.assertAndRecord('alice', FAL_MODEL_CATALOG_RATE_LIMIT, now);
         }
         const blocked = new FakeResponse();
-        const warnLogs = await captureWarnLogs(() =>
+        const { logged: warnLogs } = await captureWarnLogs(() =>
             handleFalModelCatalogRequest(new FakeRequest({ body: {} }), blocked, deps),
         );
         expect(blocked.statusCode).to.equal(429);
@@ -790,7 +790,7 @@ describe('providedFalModelCatalog HTTP handler (ENC-1027)', () => {
             });
 
         const res = new FakeResponse();
-        const warnLogs = await captureWarnLogs(() =>
+        const { logged: warnLogs } = await captureWarnLogs(() =>
             handleFalModelCatalogRequest(new FakeRequest({ body: {} }), res, deps),
         );
         expect(res.statusCode).to.equal(429);
@@ -891,7 +891,7 @@ describe('providedFalModelCatalog HTTP handler (ENC-1027)', () => {
 
     it('logs gate rejection reason and authErrorCode on 401 (ENC-1327)', async () => {
         const { deps } = await makeHarness(FAL_SERVER_KEY);
-        const warnLogs = await captureWarnLogs(async () => {
+        const { logged: warnLogs } = await captureWarnLogs(async () => {
             const missingBearerRes = new FakeResponse();
             await handleFalModelCatalogRequest(new FakeRequest({ headers: {}, body: {} }), missingBearerRes, deps);
             expect(missingBearerRes.statusCode).to.equal(401);
@@ -927,7 +927,7 @@ describe('providedFalModelCatalog HTTP handler (ENC-1027)', () => {
             const { deps, fetch } = await makeHarness(FAL_SERVER_KEY);
             fetch.responseFactory = () => new Response('unauthorized', { status: tc.status });
             const res = new FakeResponse();
-            const warnLogs = await captureWarnLogs(() =>
+            const { logged: warnLogs } = await captureWarnLogs(() =>
                 handleFalModelCatalogRequest(new FakeRequest({ body: tc.body }), res, deps),
             );
             expect(res.statusCode).to.equal(tc.status);
@@ -951,7 +951,7 @@ describe('providedFalModelCatalog HTTP handler (ENC-1027)', () => {
         const { deps, fetch } = await makeHarness(FAL_SERVER_KEY);
         fetch.responseFactory = () => new Response(JSON.stringify({ nope: true }), { status: 200 });
         const res = new FakeResponse();
-        const warnLogs = await captureWarnLogs(() =>
+        const { logged: warnLogs } = await captureWarnLogs(() =>
             handleFalModelCatalogRequest(new FakeRequest({ body: { credentialId: 'fal-cred-1' } }), res, deps),
         );
         expect(res.statusCode).to.equal(502);

@@ -356,7 +356,7 @@ describe('inferenceProxy (ENC-740)', () => {
         });
 
         it('logs gate rejection reason and authErrorCode on 401 (ENC-1327)', async () => {
-            const logged = await captureWarnLogs(async () => {
+            const { logged } = await captureWarnLogs(async () => {
                 const missing = makeDeps();
                 const missingRes = await run(makeRequest({ headers: {} }), missing.deps);
                 expect(missingRes.statusCode).to.equal(401);
@@ -604,8 +604,7 @@ describe('inferenceProxy (ENC-740)', () => {
         });
 
         it('maps upstream 404 to provided_model_not_found and logs bounded redacted body excerpt with providerRouting (ENC-1145)', async () => {
-            let res!: Awaited<ReturnType<typeof run>>;
-            const logged = await captureWarnLogs(async () => {
+            const { result: res, logged } = await captureWarnLogs(async () => {
                 const longBody = JSON.stringify({
                     error: { message: `No endpoints found matching policy key=${RAW_KEY} ${'y'.repeat(700)}` },
                 });
@@ -615,7 +614,7 @@ describe('inferenceProxy (ENC-740)', () => {
                         headers: { 'Content-Type': 'application/json' },
                     }),
                 ]);
-                res = await run(
+                const res = await run(
                     makeRequest({
                         body: {
                             model: VALID_MODEL,
@@ -628,6 +627,7 @@ describe('inferenceProxy (ENC-740)', () => {
                 expect(res.statusCode).to.equal(404);
                 expect(res.errorBody().error.code).to.equal('provided_model_not_found');
                 expect(usageEvents).to.have.lengthOf(0);
+                return res;
             });
             const upstreamLog = logged.find((entry) => entry.msg === 'inference proxy: upstream error');
             expect(upstreamLog).to.not.equal(undefined);
@@ -644,8 +644,7 @@ describe('inferenceProxy (ENC-740)', () => {
         });
 
         it('maps upstream 429 with provider_error_code rate_limited to rate_limited, forwards Retry-After, and logs rate_limited (ENC-1190)', async () => {
-            let res!: Awaited<ReturnType<typeof run>>;
-            const logged = await captureWarnLogs(async () => {
+            const { result: res, logged } = await captureWarnLogs(async () => {
                 const { deps, usageEvents, ledger } = makeDeps({}, [
                     new Response(
                         JSON.stringify({
@@ -667,12 +666,13 @@ describe('inferenceProxy (ENC-740)', () => {
                         },
                     ),
                 ]);
-                res = await run(makeRequest(), deps);
+                const res = await run(makeRequest(), deps);
                 expect(res.statusCode).to.equal(429);
                 expect(res.errorBody().error.code).to.equal('rate_limited');
                 expect(res.headers['Retry-After']).to.equal('17');
                 expect(usageEvents).to.have.lengthOf(0);
                 expect(await ledger.getHold('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
+                return res;
             });
             const upstreamLog = logged.find((entry) => entry.msg === 'inference proxy: upstream error');
             expect(upstreamLog).to.not.equal(undefined);
@@ -708,8 +708,7 @@ describe('inferenceProxy (ENC-740)', () => {
             const freshKey = 'fresh-rotated-key-value';
             const maskedKey = 'sk-proj-abcd****wxyz';
             const email = 'user@example.com';
-            let res!: Awaited<ReturnType<typeof run>>;
-            const logged = await captureWarnLogs(async () => {
+            const { result: res, logged } = await captureWarnLogs(async () => {
                 const { deps } = makeDeps(
                     {
                         upstreamKey: async (_uid, options) => ({
@@ -726,9 +725,10 @@ describe('inferenceProxy (ENC-740)', () => {
                         }),
                     ],
                 );
-                res = await run(makeRequest(), deps);
+                const res = await run(makeRequest(), deps);
                 expect(res.statusCode).to.equal(400);
                 expect(res.errorBody().error.code).to.equal('provided_upstream_error');
+                return res;
             });
             const upstreamLog = logged.find((entry) => entry.msg === 'inference proxy: upstream error');
             expect(upstreamLog).to.not.equal(undefined);

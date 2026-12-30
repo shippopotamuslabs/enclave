@@ -340,9 +340,8 @@ describe('inferenceProxy BYOK branch execution', () => {
     });
 
     it('normalizes BYOK upstream 400 error to byok_upstream_error, logs bounded excerpt, and stays unmetered', async () => {
-        let harness!: Awaited<ReturnType<typeof makeHarness>>;
-        const logged = await captureWarnLogs(async () => {
-            harness = await makeHarness();
+        const { result: harness, logged } = await captureWarnLogs(async () => {
+            const harness = await makeHarness();
             const upstreamBody = JSON.stringify({
                 error: { message: `bad model echoing ${API_KEY} ${'x'.repeat(700)}` },
             });
@@ -365,6 +364,7 @@ describe('inferenceProxy BYOK branch execution', () => {
             expect(res.errorBody().error.message).to.include('bad model');
             expect(res.errorBody().error.message).to.not.include(API_KEY);
             expect(res.errorBody().error.message).to.include('[redacted]');
+            return harness;
         });
         const upstreamLog = logged.find((entry) => entry.msg === 'inference proxy: upstream error');
         expect(upstreamLog).to.not.equal(undefined);
@@ -379,9 +379,8 @@ describe('inferenceProxy BYOK branch execution', () => {
     });
 
     it('maps BYOK upstream 429 with provider_error_code rate_limited to rate_limited, forwards Retry-After, and logs rate_limited (ENC-1190)', async () => {
-        let harness!: Awaited<ReturnType<typeof makeHarness>>;
-        const logged = await captureWarnLogs(async () => {
-            harness = await makeHarness();
+        const { result: harness, logged } = await captureWarnLogs(async () => {
+            const harness = await makeHarness();
             harness.fetch.responseFactory = () =>
                 new Response(
                     JSON.stringify({
@@ -414,6 +413,7 @@ describe('inferenceProxy BYOK branch execution', () => {
             expect(res.statusCode).to.equal(429);
             expect(res.errorBody().error.code).to.equal('rate_limited');
             expect(res.headers['Retry-After']).to.equal('23');
+            return harness;
         });
         const upstreamLog = logged.find((entry) => entry.msg === 'inference proxy: upstream error');
         expect(upstreamLog).to.not.equal(undefined);
@@ -476,9 +476,8 @@ describe('inferenceProxy BYOK branch execution', () => {
     });
 
     it('normalizes a 302 upstream to 502 byok_upstream_error without following the redirect', async () => {
-        let harness!: Awaited<ReturnType<typeof makeHarness>>;
-        const logged = await captureWarnLogs(async () => {
-            harness = await makeHarness();
+        const { result: harness, logged } = await captureWarnLogs(async () => {
+            const harness = await makeHarness();
             const upstreamBody = '{"redirect":true}';
             harness.fetch.responseFactory = () =>
                 new Response(upstreamBody, {
@@ -498,6 +497,7 @@ describe('inferenceProxy BYOK branch execution', () => {
             expect(harness.fetch.calls[0].init.redirect).to.equal('manual');
             expect(res.statusCode).to.equal(502);
             expect(res.errorBody().error.code).to.equal('byok_upstream_error');
+            return harness;
         });
         const upstreamLog = logged.find((entry) => entry.msg === 'inference proxy: upstream error');
         expect(upstreamLog?.meta.status).to.equal(502);
