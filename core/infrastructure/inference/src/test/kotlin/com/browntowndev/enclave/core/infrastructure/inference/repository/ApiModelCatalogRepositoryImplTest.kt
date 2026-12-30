@@ -205,6 +205,94 @@ class ApiModelCatalogRepositoryImplTest {
             )
         }
 
+    private val capturedBodies = mutableListOf<String>()
+
+    private fun repoWithPages(pages: List<String>): ApiModelCatalogRepositoryImpl {
+        var pageIndex = 0
+        val interceptor =
+            Interceptor { chain ->
+                val request = chain.request()
+                capturedBodies +=
+                    request.body?.let { requestBody ->
+                        val buffer = Buffer()
+                        requestBody.writeTo(buffer)
+                        buffer.readUtf8()
+                    }.orEmpty()
+                val body = pages[pageIndex.coerceAtMost(pages.lastIndex)]
+                pageIndex++
+                Response
+                    .Builder()
+                    .request(request)
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body(body.toResponseBody("application/json".toMediaType()))
+                    .build()
+            }
+        return ApiModelCatalogRepositoryImpl(
+            tokenPort = FakeProvidedInferenceTokenPort("test-id-token"),
+            endpointsPort =
+                FakeProvidedEndpointsPort(falModelCatalogUrl = "https://example.test/providedFalModelCatalog"),
+            okHttpClient = OkHttpClient.Builder().addInterceptor(interceptor).build(),
+        )
+    }
+
+    private fun falPage(
+        vararg ids: String,
+        hasMore: Boolean,
+        nextCursor: String? = null,
+    ): String =
+        buildString {
+            append("{\"models\":[")
+            ids.forEachIndexed { index, id ->
+                if (index > 0) append(",")
+                append("{\"id\":\"$id\",\"name\":\"$id\",\"isImageGenerationCapable\":true,\"tasks\":[\"TEXT_TO_IMAGE\"]}")
+            }
+            append("],\"hasMore\":$hasMore")
+            if (nextCursor != null) append(",\"nextCursor\":\"$nextCursor\"")
+            append("}")
+        }
+
+    @Test
+    fun `fetchModels follows fal nextCursor across pages and dedupes overlapping ids`() =
+        runTest {
+            capturedBodies.clear()
+            val repo =
+                repoWithPages(
+                    listOf(
+                        falPage("fal-ai/a", "fal-ai/b", hasMore = true, nextCursor = "cur-1"),
+                        falPage("fal-ai/b", "fal-ai/c", hasMore = true, nextCursor = "cur-2"),
+                        falPage("fal-ai/d", hasMore = false),
+                    ),
+                )
+
+            val result = repo.fetchModels(ApiProvider.FAL, credential = "")
+
+            assertEquals(listOf("fal-ai/a", "fal-ai/b", "fal-ai/c", "fal-ai/d"), result.models.map { it.id })
+            assertEquals(3, capturedBodies.size)
+            assertTrue(!capturedBodies[0].contains("cursor"), capturedBodies[0])
+            assertTrue(capturedBodies[1].contains(""""cursor":"cur-1""""), capturedBodies[1])
+            assertTrue(capturedBodies[2].contains(""""cursor":"cur-2""""), capturedBodies[2])
+        }
+
+    @Test
+    fun `fetchModels stops fal pagination when the cursor repeats`() =
+        runTest {
+            capturedBodies.clear()
+            val repo =
+                repoWithPages(
+                    listOf(
+                        falPage("fal-ai/a", hasMore = true, nextCursor = "cur-1"),
+                        falPage("fal-ai/b", hasMore = true, nextCursor = "cur-1"),
+                    ),
+                )
+
+            val result = repo.fetchModels(ApiProvider.FAL, credential = "")
+
+            assertEquals(listOf("fal-ai/a", "fal-ai/b"), result.models.map { it.id })
+            assertEquals(2, capturedBodies.size)
+        }
+
     @Test
     fun `fetchModels sends blank fal credential with no credentialId or apiKey for server key path`() =
         runTest {

@@ -106,23 +106,15 @@ class ApiModelCatalogRepositoryImpl
                     message = "fal model catalog endpoint is not configured.",
                 )
             val vaultCredentialId = ByokVaultCredentialMarker.vaultCredentialIdFromAlias(credential)
-            val body =
-                buildJsonObject {
-                    when {
-                        vaultCredentialId != null -> put("credentialId", vaultCredentialId)
-                        credential.isNotBlank() -> put("apiKey", credential)
-                    }
-                    modelId?.takeIf { it.isNotBlank() }?.let { put("modelId", it) }
-                }
-            val rows =
-                postAndExtractRows(
+            return discoverFalPages { cursor ->
+                postAndExtractPage(
                     endpoint = endpoint,
                     token = token,
-                    body = body,
+                    body = falCatalogBody(vaultCredentialId, credential, modelId, cursor),
                     failureLabel = "fal model catalog failed",
                     malformedMessage = "Malformed fal model catalog response.",
-                ) ?: return emptyList()
-            return parseFalCatalogModels(rows)
+                )
+            }
         }
 
         private suspend fun requiredToken(): String =
@@ -175,13 +167,13 @@ class ApiModelCatalogRepositoryImpl
                     }
                 }
             val rows =
-                postAndExtractRows(
+                postAndExtractPage(
                     endpoint = endpoint,
                     token = token,
                     body = body,
                     failureLabel = "Model discovery failed",
                     malformedMessage = "Malformed model discovery response.",
-                ) ?: return emptyList()
+                )?.first ?: return emptyList()
             return parseModels(rows)
         }
 
@@ -211,13 +203,14 @@ class ApiModelCatalogRepositoryImpl
             return text
         }
 
-        private suspend fun postAndExtractRows(
+        /** One catalog page: the models array plus the full response object (pagination fields live beside `models`). */
+        private suspend fun postAndExtractPage(
             endpoint: String,
             token: String,
             body: JsonObject,
             failureLabel: String,
             malformedMessage: String,
-        ): JsonArray? {
+        ): Pair<JsonArray, JsonObject>? {
             val text =
                 postJsonOrThrow(
                     endpoint = endpoint,
@@ -227,11 +220,13 @@ class ApiModelCatalogRepositoryImpl
                 )
             val root = parseRootObjectOrThrow(text, malformedMessage)
             val modelsElement = root["models"] ?: return null
-            return modelsElement as? JsonArray
-                ?: throw ApiModelCatalogException(
-                    errorCode = ApiModelCatalogErrorCode.MALFORMED_RESPONSE,
-                    message = malformedMessage,
-                )
+            val rows =
+                modelsElement as? JsonArray
+                    ?: throw ApiModelCatalogException(
+                        errorCode = ApiModelCatalogErrorCode.MALFORMED_RESPONSE,
+                        message = malformedMessage,
+                    )
+            return rows to root
         }
 
         private suspend fun executeTextOrThrow(request: Request): Pair<Int, String> =
@@ -369,3 +364,48 @@ private fun parseModels(rows: JsonArray): List<DiscoveredApiModel> =
             isMultimodal = (row["isMultimodal"] as? JsonPrimitive)?.booleanOrNull,
         )
     }
+
+private fun falCatalogBody(
+    vaultCredentialId: String?,
+    credential: String,
+    modelId: String?,
+    cursor: String?,
+): JsonObject =
+    buildJsonObject {
+        when {
+            vaultCredentialId != null -> put("credentialId", vaultCredentialId)
+            credential.isNotBlank() -> put("apiKey", credential)
+        }
+        modelId?.takeIf { it.isNotBlank() }?.let { put("modelId", it) }
+        cursor?.let { put("cursor", it) }
+    }
+
+/** The cursor for the next Fal catalog page, or null when the server says the catalog is exhausted. */
+private fun falNextCursor(root: JsonObject): String? {
+    val nextCursor = (root["nextCursor"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+    val hasMore = (root["hasMore"] as? JsonPrimitive)?.booleanOrNull ?: (nextCursor != null)
+    return nextCursor.takeIf { hasMore }
+}
+
+/**
+ * Follows Fal catalog pages (ENC-1315): the server returns one page (capped
+ * at 10 models) with `hasMore`/`nextCursor`. Stops on a repeated or missing
+ * cursor so a misbehaving upstream cannot loop forever, and dedupes models
+ * by id when pages overlap.
+ */
+private suspend fun discoverFalPages(
+    fetchPage: suspend (cursor: String?) -> Pair<JsonArray, JsonObject>?,
+): List<DiscoveredApiModel> {
+    val models = mutableListOf<DiscoveredApiModel>()
+    val seenModelIds = mutableSetOf<String>()
+    val seenCursors = mutableSetOf<String>()
+    var cursor: String? = null
+    do {
+        val page = fetchPage(cursor) ?: break
+        parseFalCatalogModels(page.first).forEach { model ->
+            if (seenModelIds.add(model.id)) models.add(model)
+        }
+        cursor = falNextCursor(page.second)?.takeIf { seenCursors.add(it) }
+    } while (cursor != null)
+    return models
+}
