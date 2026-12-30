@@ -1,5 +1,6 @@
 import * as admin from 'firebase-admin';
 import { logger } from 'firebase-functions';
+import { defineSecret } from 'firebase-functions/params';
 import { onRequest } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { assertUserEntitled } from '../entitlement/assertEntitled';
@@ -32,6 +33,7 @@ import {
     createRemoteConfigFreshnessFloorReader,
     createStorageCatalogBlobStore,
 } from './openRouterCatalogStore';
+import { secretValue } from './providedPipeline';
 import { CatalogModel, CatalogResolution } from './providedRoster';
 
 export { normalizeOpenRouterLiveModels };
@@ -58,6 +60,10 @@ export const CATALOG_REFRESH_RATE_LIMIT: CallableRateLimitPolicy = Object.freeze
 });
 
 const INTERNAL_RETRY_AFTER_SECONDS = '30';
+
+// Regular OpenRouter key the rankings endpoint requires. The management
+// key gets 403 there. Absence degrades trending only.
+export const openRouterApiKey = defineSecret('OPENROUTER_API_KEY');
 
 export interface ProvidedLiveCatalogDeps {
     verifyIdToken: (idToken: string) => Promise<{ uid: string }>;
@@ -285,6 +291,7 @@ export function getDefaultOpenRouterCatalogService(): OpenRouterCatalogService {
         buildCatalog: () =>
             buildMergedOpenRouterCatalog({
                 upstreamFetch: fetch,
+                apiKey: secretValue(openRouterApiKey),
                 nowMs: () => Date.now(),
             }),
         nowMs: () => Date.now(),
@@ -333,6 +340,7 @@ export const providedLiveCatalogOptions = {
     serviceAccount: INFERENCE_PROXY_SERVICE_ACCOUNT,
     timeoutSeconds: 300,
     memory: '512MiB' as const,
+    secrets: [openRouterApiKey],
 };
 
 export const providedLiveCatalog = onRequest(
@@ -352,6 +360,7 @@ export const rebuildOpenRouterCatalogOptions = {
     serviceAccount: INFERENCE_PROXY_SERVICE_ACCOUNT,
     timeoutSeconds: 300,
     memory: '512MiB' as const,
+    secrets: [openRouterApiKey],
 };
 
 export const rebuildOpenRouterCatalog = onSchedule(
