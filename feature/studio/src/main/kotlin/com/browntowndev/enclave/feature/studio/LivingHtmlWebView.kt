@@ -34,9 +34,11 @@ internal fun interceptedLivingHtml(
     htmlText: String,
     initialStateJson: String,
 ): ByteArray {
+    // The HTML parser closes a script block on "</script" even inside a JS string, so escape "<".
+    val escaped = JSONObject.quote(initialStateJson).replace("<", "\\u003c")
     val shim =
         "<script>" +
-            "window.__cacInitialState = ${JSONObject.quote(initialStateJson)};" +
+            "window.__cacInitialState = $escaped;" +
             "window.CACBridge = {" +
             "getState: function () { try { return JSON.parse(window.__cacInitialState || \"{}\"); } catch (e) { return {}; } }," +
             "setState: function (state) { return new Promise(function (resolve, reject) { " +
