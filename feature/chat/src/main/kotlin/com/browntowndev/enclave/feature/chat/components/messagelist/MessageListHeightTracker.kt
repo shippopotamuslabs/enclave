@@ -2,6 +2,7 @@ package com.browntowndev.enclave.feature.chat.components.messagelist
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -11,30 +12,52 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * Layout-phase height store for the message list (ENC-1096).
+ * Layout-phase height store for the message list (ENC-1096, ENC-1324).
  *
  * The whole tracking protocol lives here so call sites stay declarative:
  * items record their measured height from a layout pass via
  * [heightTrackingModifier], and the bottom spacer queries the active turn's
- * content height via [activeTurnContentHeightPx]. Item heights are plain
- * Kotlin state, never snapshot state: they are produced and consumed
- * inside the same LazyColumn measure pass, and nothing here is read in
- * Composition, so a streaming height change triggers no recomposition.
+ * content height via [activeTurnContentHeightPx]. Nothing here is read in
+ * Composition, so a streaming height change still triggers no recomposition.
+ *
+ * Committed heights are snapshot-backed ([heights] is a
+ * `mutableStateMapOf`): they are written by item layout passes and read by
+ * the spacer's layout pass. A snapshot read in the spacer's measure
+ * subscribes only the spacer's layout node to the active-turn keys, so a
+ * committed height change during streaming invalidates exactly the spacer
+ * measure — the spacer collapses as soon as content passes the target,
+ * without waiting for the row to leave and re-enter the cache window. The
+ * spacer's remeasure only reads, so the pass converges; the writing item
+ * is never invalidated by its own write because its threshold check reads
+ * the plain [lastCommittedHeightPx] map, and a plain read subscribes
+ * nothing. The snapshot map is written only on a commit (first measure or
+ * a delta of at least 8px, [shouldCommitMessageHeightPx]), so the
+ * threshold still bounds invalidation churn during streaming.
  *
  * The tracker also holds the list viewport height (ENC-1100): the outer
  * container records it from its layout-pass constraints via
  * [viewportRecordingModifier] before measuring its content, replacing
  * the `BoxWithConstraints` subcomposition that used to supply
- * `maxHeight`. The viewport is the one snapshot-backed value here: it
- * is written by the container's layout pass but consumed by the bottom
- * spacer's layout pass, and a height-only resize (keyboard, split
- * screen) may not remeasure the last row on its own. Snapshot backing
- * makes a viewport change invalidate exactly the spacer's measure;
- * both sides still touch it only in the Layout phase, so nothing
+ * `maxHeight`. The viewport is snapshot-backed for the same reason as the
+ * heights: it is written by the container's layout pass but consumed by
+ * the bottom spacer's layout pass, and a height-only resize (keyboard,
+ * split screen) may not remeasure the last row on its own. Snapshot
+ * backing makes a viewport change invalidate exactly the spacer's
+ * measure; both sides still touch it only in the Layout phase, so nothing
  * recomposes. Query it via [activeInteractionMinHeight].
  */
 internal class MessageListHeightTracker {
-    private val heights = mutableMapOf<String, Int>()
+    // Snapshot-backed committed heights, read only by the spacer's layout
+    // pass (and tests). The read/write split against the plain map below is
+    // the ENC-1324 invariant: snapshot reads subscribe the spacer node;
+    // plain reads subscribe nothing.
+    private val heights = mutableStateMapOf<String, Int>()
+
+    // Plain writer-side threshold memory. [recordHeight] runs inside the
+    // recording item's own measure pass; reading snapshot state there would
+    // subscribe that item to its own key and its commit write would
+    // invalidate its own measure.
+    private val lastCommittedHeightPx = mutableMapOf<String, Int>()
 
     /** Viewport height recorded by [viewportRecordingModifier]; 0 until the first layout pass. */
     private var viewportHeight: Dp by mutableStateOf(0.dp)
@@ -52,10 +75,11 @@ internal class MessageListHeightTracker {
         heightKey: String,
         newHeightPx: Int,
     ) {
-        val previous = heights[heightKey]
+        val previous = lastCommittedHeightPx[heightKey]
         if (!shouldCommitMessageHeightPx(previous, newHeightPx)) {
             return
         }
+        lastCommittedHeightPx[heightKey] = newHeightPx
         heights[heightKey] = newHeightPx
     }
 

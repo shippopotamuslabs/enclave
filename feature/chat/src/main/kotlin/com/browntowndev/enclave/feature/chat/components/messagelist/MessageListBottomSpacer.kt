@@ -8,9 +8,11 @@ import androidx.compose.ui.unit.Dp
 
 /**
  * Bottom spacer that keeps the active turn at the active-interaction minimum
- * height. Its height is resolved inside its own layout pass from the heights
- * the active-turn items recorded in [heightTracker] during their layout
- * passes, so no Composition-phase state is involved (ENC-1096). The minimum
+ * height. Its height is resolved inside its own layout pass from the committed
+ * heights in [heightTracker]; the snapshot-backed read subscribes this layout
+ * node, so streaming growth remeasures the spacer (and collapses it at the
+ * target) in the same pass cycle, still with no Composition-phase state
+ * involved (ENC-1096, ENC-1324). The minimum
  * height itself is derived in the same layout pass from the viewport height
  * the tracker recorded (ENC-1100). The element height includes the item
  * spacing that the lazy arrangement previously added in front of the
