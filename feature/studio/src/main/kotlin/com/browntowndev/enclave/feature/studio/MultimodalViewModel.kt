@@ -39,11 +39,11 @@ import javax.inject.Inject
 class MultimodalViewModel
     @Inject
     constructor(
-        private val sessionInputs: StudioSessionInputs,
+        internal val sessionInputs: StudioSessionInputs,
         private val sessionCoordinators: MultimodalSessionCoordinators,
         private val actionCoordinators: MultimodalActionCoordinators,
         private val mediaTypeUseCases: MultimodalMediaTypeUseCases,
-        private val errorHandler: ViewModelErrorHandler,
+        internal val errorHandler: ViewModelErrorHandler,
     ) : ViewModel() {
         private val generationCoordinator: StudioGenerationCoordinator
             get() = sessionCoordinators.generationCoordinator

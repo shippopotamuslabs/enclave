@@ -1,5 +1,8 @@
 package com.browntowndev.enclave.feature.studio
 
+import com.browntowndev.enclave.domain.model.media.StudioModelOverride
+import com.browntowndev.enclave.domain.model.media.studioCapability
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /**
@@ -68,5 +71,30 @@ fun MultimodalViewModel.onOpenModelPicker() {
 }
 
 fun MultimodalViewModel.onStageModelSelection(option: StudioModelOptionUi) {
-    overrideCoordinator.stageSelection(option.toDomainOverride())
+    val capability = overrideCoordinator.state.value.picker.modelType?.studioCapability
+    if (!option.requiresMaterialization || capability == null) {
+        overrideCoordinator.stageSelection(option.toDomainOverride())
+        return
+    }
+    // ENC-1315: a preset-free enabled Fal model has no provider row for the
+    // generation path to resolve, so selecting it saves one first (stable
+    // picker-derived id; re-selecting overwrites the same row). Blank
+    // credential alias rows generate through the proxy branch downstream.
+    vmScope.launch {
+        try {
+            val savedId = sessionInputs.saveMediaProviderUseCase(option.toMaterializedAsset(capability), null)
+            overrideCoordinator.stageSelection(
+                StudioModelOverride.MediaProvider(providerId = savedId, displayName = option.displayName),
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            errorHandler.handleStudioFailure(
+                operationName = "studio.model_picker.materialize",
+                userMessage = "Could not select that model. Please try again.",
+                cause = e,
+                devMessage = "studio_model_picker_materialize_failed",
+            )
+        }
+    }
 }

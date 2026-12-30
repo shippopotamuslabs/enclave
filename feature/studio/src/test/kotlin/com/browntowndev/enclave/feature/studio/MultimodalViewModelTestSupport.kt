@@ -6,6 +6,8 @@ import com.browntowndev.enclave.application.usecase.auth.ObserveAccountPresenceU
 import com.browntowndev.enclave.application.usecase.download.InFeatureOptionalPackUseCases
 import com.browntowndev.enclave.application.usecase.media.GetImageGenerationCapabilitiesUseCase
 import com.browntowndev.enclave.application.usecase.media.GetStudioCapablePresetsUseCase
+import com.browntowndev.enclave.application.usecase.media.ObserveEnabledMediaPickerModelsUseCase
+import com.browntowndev.enclave.application.usecase.media.SaveMediaProviderUseCase
 import com.browntowndev.enclave.application.usecase.media.ResolveMediaModelTypeUseCase
 import com.browntowndev.enclave.application.usecase.media.StudioTtsPlaybackUseCase
 import com.browntowndev.enclave.application.usecase.studio.AddEphemeralMediaUseCase
@@ -23,9 +25,12 @@ import com.browntowndev.enclave.application.usecase.studio.RemoveEphemeralMediaU
 import com.browntowndev.enclave.application.usecase.studio.SetSelectedStudioMediaTypeUseCase
 import com.browntowndev.enclave.application.usecase.studio.ShareStudioMediaUseCase
 import com.browntowndev.enclave.application.usecase.studio.StudioGenerationSession
+import com.browntowndev.enclave.core.testing.FakeApiModelCatalogPort
 import com.browntowndev.enclave.core.testing.FakeAuthManager
+import com.browntowndev.enclave.core.testing.FakeByokFalMediaEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeLocalModelPort
+import com.browntowndev.enclave.core.testing.FakeProvidedMediaEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeShareMediaPort
@@ -136,6 +141,14 @@ object MultimodalViewModelTestSupport {
             ),
         getStudioCapablePresetsUseCase: GetStudioCapablePresetsUseCase =
             GetStudioCapablePresetsUseCase(localModelRepository, mediaProviderRepository),
+        observeEnabledMediaPickerModelsUseCase: ObserveEnabledMediaPickerModelsUseCase =
+            ObserveEnabledMediaPickerModelsUseCase(
+                apiModelCatalogPort = FakeApiModelCatalogPort(),
+                mediaProviderRepository = mediaProviderRepository,
+                providedMediaEnabledModelsPort = FakeProvidedMediaEnabledModelsPort(),
+                byokFalMediaEnabledModelsPort = FakeByokFalMediaEnabledModelsPort(),
+            ),
+        saveMediaProviderUseCase: SaveMediaProviderUseCase = SaveMediaProviderUseCase(mediaProviderRepository),
         optionalPackUseCases: InFeatureOptionalPackUseCases =
             FakeInFeatureOptionalPackUseCases().bundle,
         optionalPackCoordinator: InFeatureOptionalPackCoordinator =
@@ -154,6 +167,8 @@ object MultimodalViewModelTestSupport {
                     getImageGenerationCapabilitiesUseCase = getImageGenerationCapabilitiesUseCase,
                     studioUiStateReducer = studioUiStateReducer,
                     getStudioCapablePresetsUseCase = getStudioCapablePresetsUseCase,
+                    observeEnabledMediaPickerModelsUseCase = observeEnabledMediaPickerModelsUseCase,
+                    saveMediaProviderUseCase = saveMediaProviderUseCase,
                 ),
             sessionCoordinators =
                 MultimodalSessionCoordinators(
