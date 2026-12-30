@@ -25,7 +25,7 @@ private val sampleEmptyState =
         repositories = emptyList(),
     )
 
-/** ENC-1339 goldens: GitHub connection section in all four states, Tonal Light + Dark. */
+/** GitHub connection section previews for Connected, No repos, Disconnected, and Failed (Tonal Light + Dark). */
 @PreviewTest
 @Preview(name = "GitHub Connected Tonal Light", showBackground = true)
 @Composable

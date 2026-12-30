@@ -33,7 +33,7 @@ class GitHubConnectionSectionTest {
         setSection(GitHubSectionUiState.Disconnected(), GitHubSectionActions(onConnect = { clicks++ }))
         composeExtension.onNodeWithText("Not connected").assertExists()
         composeExtension
-            .onNodeWithText("Connect GitHub so coding sessions can work with your repositories.")
+            .onNodeWithText(GITHUB_DISCONNECTED_PROMPT_COPY)
             .assertExists()
         composeExtension.onNodeWithText("Connect GitHub").performClick()
         assertEquals(1, clicks)
@@ -130,5 +130,27 @@ class GitHubConnectionSectionTest {
         composeExtension.onNodeWithText("Disconnect").assertDoesNotExist()
         composeExtension.onNodeWithText("Retry").performClick()
         assertEquals(1, retries)
+    }
+
+    @Test
+    fun connectedBusy_disablesAddRepositoriesAndRepoRows() {
+        var connects = 0
+        var disconnects = 0
+        setSection(
+            GitHubSectionUiState.Connected(
+                accountLogin = "octocat",
+                repositories = listOf("enclave"),
+                isBusy = true,
+            ),
+            GitHubSectionActions(
+                onConnect = { connects++ },
+                onDisconnect = { disconnects++ },
+            ),
+        )
+        composeExtension.onNodeWithText("enclave").performClick()
+        composeExtension.onNodeWithText("Add repositories").performClick()
+        composeExtension.onNodeWithText("Disconnect").performClick()
+        assertEquals(0, connects)
+        assertEquals(0, disconnects)
     }
 }
