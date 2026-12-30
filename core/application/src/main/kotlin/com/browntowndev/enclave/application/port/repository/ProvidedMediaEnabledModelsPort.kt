@@ -28,6 +28,12 @@ interface ProvidedMediaEnabledModelsPort {
         unseededBaselineIds: Set<String> = emptySet(),
     )
 
+    /** Records an explicit disable override without seeding a partial catalog allowlist. */
+    suspend fun setModelDisabledOverride(
+        modelId: String,
+        disabled: Boolean,
+    )
+
     /** Clears persisted ids and resets the store to the unseeded state. */
     suspend fun clear()
 }

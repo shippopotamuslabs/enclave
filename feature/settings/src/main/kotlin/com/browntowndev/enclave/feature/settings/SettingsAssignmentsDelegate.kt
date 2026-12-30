@@ -308,8 +308,8 @@ internal class SettingsAssignmentsDelegate
                     assignmentUseCases.setProvidedMediaModelEnabled(
                         modelId = modelId,
                         enabled = enabled,
-                        baselineModelIds =
-                            assignmentUseCases.observeProvidedMediaCatalog.currentModelIds(),
+                        // Partial trending pages must not seed an authoritative allowlist.
+                        baselineModelIds = emptySet(),
                     )
                 enabledModelsTransient.update { current ->
                     when (outcome) {

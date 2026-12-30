@@ -30,7 +30,9 @@ open class DiscoverApiModelsUseCase
                     (
                         request.provider == ApiProvider.FAL &&
                             request.selectedModelId != null &&
-                            models.none { it.id == request.selectedModelId && it.tasks.isNotEmpty() }
+                            models.none {
+                                it.id == request.selectedModelId && it.inputSchema != null && it.tasks.isNotEmpty()
+                            }
                     )
             val selectedModelDetail =
                 if (needsDetailFetch) {

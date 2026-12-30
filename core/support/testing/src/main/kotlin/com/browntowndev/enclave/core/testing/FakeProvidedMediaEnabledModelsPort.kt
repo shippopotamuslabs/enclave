@@ -51,6 +51,16 @@ class FakeProvidedMediaEnabledModelsPort(
         }
     }
 
+    override suspend fun setModelDisabledOverride(
+        modelId: String,
+        disabled: Boolean,
+    ) {
+        failure?.let { throw it }
+        state.update { current ->
+            current.withModelDisabledOverride(modelId = modelId, disabled = disabled)
+        }
+    }
+
     override suspend fun clear() {
         failure?.let { throw it }
         state.value = ProvidedMediaEnabledModelsState()

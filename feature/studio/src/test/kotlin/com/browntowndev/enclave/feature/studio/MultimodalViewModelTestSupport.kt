@@ -147,6 +147,9 @@ object MultimodalViewModelTestSupport {
                 mediaProviderRepository = mediaProviderRepository,
                 providedMediaEnabledModelsPort = FakeProvidedMediaEnabledModelsPort(),
                 byokFalMediaEnabledModelsPort = FakeByokFalMediaEnabledModelsPort(),
+                backoff = com.browntowndev.enclave.application.usecase.media.FalCatalogRateLimitBackoff(
+                    com.browntowndev.enclave.core.testing.TestClock(),
+                ),
             ),
         saveMediaProviderUseCase: SaveMediaProviderUseCase = SaveMediaProviderUseCase(mediaProviderRepository),
         optionalPackUseCases: InFeatureOptionalPackUseCases =

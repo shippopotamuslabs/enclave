@@ -1,11 +1,14 @@
 package com.browntowndev.enclave.application.usecase.media
 
-import com.browntowndev.enclave.application.port.repository.ApiModelCatalogPort
+import com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode
+import com.browntowndev.enclave.application.port.repository.ApiModelCatalogException
 import com.browntowndev.enclave.application.port.repository.ApiModelCatalogResult
 import com.browntowndev.enclave.application.port.repository.byokFalMediaEnabledKey
+import com.browntowndev.enclave.core.testing.FakeApiModelCatalogPort
 import com.browntowndev.enclave.core.testing.FakeByokFalMediaEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeProvidedMediaEnabledModelsPort
+import com.browntowndev.enclave.core.testing.TestClock
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
@@ -28,19 +31,8 @@ class ObserveEnabledMediaPickerModelsUseCaseTest {
     private val vaultAlias = "vaulted:fal-cred-1"
 
     private fun catalogPort(modelsByCredential: Map<String, List<DiscoveredApiModel>>) =
-        object : ApiModelCatalogPort {
-            override suspend fun fetchModels(
-                provider: ApiProvider,
-                credential: String,
-                baseUrl: String?,
-            ): ApiModelCatalogResult = ApiModelCatalogResult(modelsByCredential[credential].orEmpty())
-
-            override suspend fun fetchModel(
-                provider: ApiProvider,
-                credential: String,
-                modelId: String,
-                baseUrl: String?,
-            ): DiscoveredApiModel? = null
+        FakeApiModelCatalogPort().apply {
+            falPageHandler = { call -> ApiModelCatalogResult(modelsByCredential[call.credential].orEmpty()) }
         }
 
     private fun imageModel(id: String) =
@@ -72,6 +64,7 @@ class ObserveEnabledMediaPickerModelsUseCaseTest {
         mediaProviderRepository = FakeMediaProviderPort(presets),
         providedMediaEnabledModelsPort = FakeProvidedMediaEnabledModelsPort(providedState),
         byokFalMediaEnabledModelsPort = FakeByokFalMediaEnabledModelsPort(byokState),
+        backoff = FalCatalogRateLimitBackoff(TestClock()),
     )
 
     @Test
@@ -179,33 +172,11 @@ class ObserveEnabledMediaPickerModelsUseCaseTest {
         }
 
     @Test
-    fun `opening picker issues one bounded call per category and stops immediately on 429`() =
+    fun `opening picker issues one bounded call per category across Provided and BYOK`() =
         runTest {
-            val calls = mutableListOf<Pair<String, String?>>()
             val port =
-                object : ApiModelCatalogPort {
-                    override suspend fun fetchModels(
-                        provider: ApiProvider,
-                        credential: String,
-                        baseUrl: String?,
-                    ): ApiModelCatalogResult = error("unexpected fetchModels")
-
-                    override suspend fun fetchModel(
-                        provider: ApiProvider,
-                        credential: String,
-                        modelId: String,
-                        baseUrl: String?,
-                    ): DiscoveredApiModel? = null
-
-                    override suspend fun fetchFalCatalogPage(
-                        credential: String,
-                        category: String?,
-                        query: String?,
-                        status: String,
-                    ): ApiModelCatalogResult {
-                        calls += credential to category
-                        return ApiModelCatalogResult(listOf(imageModel("fal-ai/$category")))
-                    }
+                FakeApiModelCatalogPort().apply {
+                    falPageHandler = { call -> ApiModelCatalogResult(listOf(imageModel("fal-ai/${call.category}"))) }
                 }
             val uc =
                 ObserveEnabledMediaPickerModelsUseCase(
@@ -213,6 +184,7 @@ class ObserveEnabledMediaPickerModelsUseCaseTest {
                     mediaProviderRepository = FakeMediaProviderPort(listOf(presetRow())),
                     providedMediaEnabledModelsPort = FakeProvidedMediaEnabledModelsPort(),
                     byokFalMediaEnabledModelsPort = FakeByokFalMediaEnabledModelsPort(),
+                    backoff = FalCatalogRateLimitBackoff(TestClock()),
                 )
 
             uc(MediaCapability.IMAGE, requiredTask = null)
@@ -223,47 +195,36 @@ class ObserveEnabledMediaPickerModelsUseCaseTest {
                     vaultAlias to "text-to-image",
                     vaultAlias to "image-to-image",
                 ),
-                calls,
+                port.fetchFalCatalogPageCalls.map { it.credential to it.category },
             )
+        }
 
-            val rateLimitedCalls = mutableListOf<Pair<String, String?>>()
-            val rateLimitedPort =
-                object : ApiModelCatalogPort {
-                    override suspend fun fetchModels(
-                        provider: ApiProvider,
-                        credential: String,
-                        baseUrl: String?,
-                    ): ApiModelCatalogResult = error("unexpected")
-
-                    override suspend fun fetchModel(
-                        provider: ApiProvider,
-                        credential: String,
-                        modelId: String,
-                        baseUrl: String?,
-                    ): DiscoveredApiModel? = null
-
-                    override suspend fun fetchFalCatalogPage(
-                        credential: String,
-                        category: String?,
-                        query: String?,
-                        status: String,
-                    ): ApiModelCatalogResult {
-                        rateLimitedCalls += credential to category
-                        throw com.browntowndev.enclave.application.port.repository.ApiModelCatalogException(
-                            errorCode = com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode.RATE_LIMITED,
+    @Test
+    fun `rate limited response stops remaining categories and vault aliases immediately`() =
+        runTest {
+            val port =
+                FakeApiModelCatalogPort().apply {
+                    falPageHandler = {
+                        throw ApiModelCatalogException(
+                            errorCode = ApiModelCatalogErrorCode.RATE_LIMITED,
                             message = "429",
                             retryAfterMs = 10_000L,
                         )
                     }
                 }
-            val rateLimitedUc =
+            val uc =
                 ObserveEnabledMediaPickerModelsUseCase(
-                    apiModelCatalogPort = rateLimitedPort,
-                    mediaProviderRepository = FakeMediaProviderPort(emptyList()),
+                    apiModelCatalogPort = port,
+                    mediaProviderRepository = FakeMediaProviderPort(listOf(presetRow())),
                     providedMediaEnabledModelsPort = FakeProvidedMediaEnabledModelsPort(),
                     byokFalMediaEnabledModelsPort = FakeByokFalMediaEnabledModelsPort(),
+                    backoff = FalCatalogRateLimitBackoff(TestClock()),
                 )
-            rateLimitedUc(MediaCapability.IMAGE, requiredTask = null)
-            assertEquals(listOf("" to "text-to-image"), rateLimitedCalls)
+
+            uc(MediaCapability.IMAGE, requiredTask = null)
+            assertEquals(
+                listOf("" to "text-to-image"),
+                port.fetchFalCatalogPageCalls.map { it.credential to it.category },
+            )
         }
 }

@@ -333,11 +333,22 @@ class FakeApiModelCatalogPort : ApiModelCatalogPort {
         val baseUrl: String?,
     )
 
+    data class FetchFalCatalogPageCall(
+        val credential: String,
+        val category: String?,
+        val query: String?,
+        val status: String,
+    )
+
     val fetchModelsCalls = mutableListOf<FetchModelsCall>()
     val fetchModelCalls = mutableListOf<FetchModelCall>()
+    val fetchFalCatalogPageCalls = mutableListOf<FetchFalCatalogPageCall>()
 
     /** Result returned by [fetchModels]; defaults to the historical empty catalog. */
     var modelsResult: ApiModelCatalogResult = ApiModelCatalogResult(models = emptyList())
+
+    /** Optional handler for [fetchFalCatalogPage]; when null, delegates to [fetchModels]. */
+    var falPageHandler: (suspend (FetchFalCatalogPageCall) -> ApiModelCatalogResult)? = null
 
     /** Model returned by [fetchModel]; defaults to the historical null. */
     var modelResult: DiscoveredApiModel? = null
@@ -370,5 +381,15 @@ class FakeApiModelCatalogPort : ApiModelCatalogPort {
         return modelResult
     }
 
-
+    override suspend fun fetchFalCatalogPage(
+        credential: String,
+        category: String?,
+        query: String?,
+        status: String,
+    ): ApiModelCatalogResult {
+        val call = FetchFalCatalogPageCall(credential, category, query, status)
+        fetchFalCatalogPageCalls += call
+        falPageHandler?.let { return it(call) }
+        return fetchModels(provider = ApiProvider.FAL, credential = credential)
+    }
 }

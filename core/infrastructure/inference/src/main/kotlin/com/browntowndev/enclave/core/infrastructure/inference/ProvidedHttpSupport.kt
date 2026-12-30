@@ -227,6 +227,22 @@ internal object ProvidedHttpSupport {
         }
     }
 
+    /** Executes [request], returning body text on 2xx or parsed error info (including `Retry-After`) otherwise. */
+    suspend fun executeTextOrError(
+        client: OkHttpClient,
+        request: Request,
+        tag: String,
+    ): Pair<String?, ProvidedHttpErrorInfo?> {
+        val response = executeCall(client.newCall(request))
+        return response.use { resp ->
+            if (resp.isSuccessful) {
+                withContext(Dispatchers.IO) { resp.body.string() } to null
+            } else {
+                null to readErrorInfo(resp, tag)
+            }
+        }
+    }
+
     /** Reads (on IO) and parses the error info of a failed [response]. */
     suspend fun readErrorInfo(
         response: Response,

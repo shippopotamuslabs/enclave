@@ -81,10 +81,20 @@ class StudioFalPickerTest {
                         modelId: String,
                         baseUrl: String?,
                     ): DiscoveredApiModel? = null
+
+                    override suspend fun fetchFalCatalogPage(
+                        credential: String,
+                        category: String?,
+                        query: String?,
+                        status: String,
+                    ): ApiModelCatalogResult = ApiModelCatalogResult(modelsByCredential[credential].orEmpty())
                 },
             mediaProviderRepository = mediaProviderRepository,
             providedMediaEnabledModelsPort = FakeProvidedMediaEnabledModelsPort(),
             byokFalMediaEnabledModelsPort = FakeByokFalMediaEnabledModelsPort(),
+            backoff = com.browntowndev.enclave.application.usecase.media.FalCatalogRateLimitBackoff(
+                com.browntowndev.enclave.core.testing.TestClock(),
+            ),
         )
 
     private fun imageModel(id: String) =

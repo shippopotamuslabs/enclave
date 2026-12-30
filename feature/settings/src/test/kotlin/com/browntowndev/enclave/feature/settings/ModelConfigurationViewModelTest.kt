@@ -363,6 +363,9 @@ class ModelConfigurationViewModelTest {
             mediaProviderRepository = com.browntowndev.enclave.core.testing.FakeMediaProviderPort(),
             providedMediaEnabledModelsPort = mediaEnabledModelsPort,
             byokFalMediaEnabledModelsPort = com.browntowndev.enclave.core.testing.FakeByokFalMediaEnabledModelsPort(),
+            backoff = com.browntowndev.enclave.application.usecase.media.FalCatalogRateLimitBackoff(
+                com.browntowndev.enclave.core.testing.TestClock(),
+            ),
         )
 
     /** Per-credential Fal catalog for ENC-1315 picker tests. */
@@ -385,10 +388,20 @@ class ModelConfigurationViewModelTest {
                         modelId: String,
                         baseUrl: String?,
                     ): DiscoveredApiModel? = null
+
+                    override suspend fun fetchFalCatalogPage(
+                        credential: String,
+                        category: String?,
+                        query: String?,
+                        status: String,
+                    ) = ApiModelCatalogResult(modelsByCredential[credential].orEmpty())
                 },
             mediaProviderRepository = com.browntowndev.enclave.core.testing.FakeMediaProviderPort(presets),
             providedMediaEnabledModelsPort = mediaEnabledModelsPort,
             byokFalMediaEnabledModelsPort = com.browntowndev.enclave.core.testing.FakeByokFalMediaEnabledModelsPort(),
+            backoff = com.browntowndev.enclave.application.usecase.media.FalCatalogRateLimitBackoff(
+                com.browntowndev.enclave.core.testing.TestClock(),
+            ),
         )
 
     private fun falPresetRow(

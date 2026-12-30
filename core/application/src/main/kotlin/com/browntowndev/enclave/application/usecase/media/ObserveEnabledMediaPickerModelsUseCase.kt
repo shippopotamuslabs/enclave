@@ -61,18 +61,19 @@ class ObserveEnabledMediaPickerModelsUseCase
         private val mediaProviderRepository: MediaProviderPort,
         private val providedMediaEnabledModelsPort: ProvidedMediaEnabledModelsPort,
         private val byokFalMediaEnabledModelsPort: ByokFalMediaEnabledModelsPort,
+        private val backoff: FalCatalogRateLimitBackoff,
     ) {
         suspend operator fun invoke(
             capability: MediaCapability,
             requiredTask: MediaTask? = null,
             currentAssignmentKeys: Set<String> = emptySet(),
         ): List<MediaPickerModel> {
+            if (backoff.isRateLimited()) return emptyList()
             val presets = mediaProviderRepository.getMediaProviders().first()
             val required = requiredTask?.let { setOf(it) }.orEmpty()
             val categories = falCategoriesFor(capability, requiredTask)
-            val provided =
-                fetchFalCategories("", categories)
-                    .let { ApiProviderModelPolicy.filterMediaModels(it, capability, required) }
+            val providedFetch = fetchFalCategories("", categories)
+            val provided = ApiProviderModelPolicy.filterMediaModels(providedFetch.models, capability, required)
             val providedState = providedMediaEnabledModelsPort.getState()
             val providedFallback = provided.mapTo(HashSet()) { it.id }
             fun toPicker(
@@ -108,60 +109,103 @@ class ObserveEnabledMediaPickerModelsUseCase
                         providedState.isEnabled(model.id, providedFallback),
                     )
                 }.toMutableList()
+            if (providedFetch.stopAll) return rows
             val vaultAliases =
                 presets.filter { it.provider == ApiProvider.FAL }
                     .map { it.credentialAlias.trim() }
                     .filter { ByokVaultCredentialMarker.vaultCredentialIdFromAlias(it) != null }
                     .distinct()
             val byokState = byokFalMediaEnabledModelsPort.getState()
-            vaultAliases.forEach { alias ->
-                val catalog = fetchFalCategories(alias, categories)
-                val fallback = catalog.mapTo(HashSet()) { byokFalMediaEnabledKey(alias, it.id) }
+            for (alias in vaultAliases) {
+                val fetch = fetchFalCategories(alias, categories)
+                val fallback = fetch.models.mapTo(HashSet()) { byokFalMediaEnabledKey(alias, it.id) }
                 rows +=
-                    ApiProviderModelPolicy.filterMediaModels(catalog, capability, required).mapNotNull { model ->
+                    ApiProviderModelPolicy.filterMediaModels(fetch.models, capability, required).mapNotNull { model ->
                         toPicker(
                             MediaPickerModelSource.BYOK_FAL, model, alias,
                             byokState.isEnabled(byokFalMediaEnabledKey(alias, model.id), fallback),
                         )
                     }
+                if (fetch.stopAll) break
             }
             return rows
         }
 
+        private data class FetchCategoriesResult(
+            val models: List<DiscoveredApiModel>,
+            val stopAll: Boolean,
+        )
 
-        /**
-         * Loads one bounded trending page per matching category (ENC-1328).
-         * Stops immediately on HTTP 429 so a rate-limited picker never bursts
-         * into subsequent category requests.
-         */
+        private sealed interface CategoryFetchOutcome {
+            data class Loaded(
+                val models: List<DiscoveredApiModel>,
+            ) : CategoryFetchOutcome
+
+            data object StopAll : CategoryFetchOutcome
+
+            data object StopCredential : CategoryFetchOutcome
+
+            data object SkipCategory : CategoryFetchOutcome
+        }
+
         private suspend fun fetchFalCategories(
             credential: String,
             categories: List<String>,
-        ): List<DiscoveredApiModel> {
+        ): FetchCategoriesResult {
             val models = mutableListOf<DiscoveredApiModel>()
             val seenIds = mutableSetOf<String>()
             for (category in categories) {
-                try {
-                    val page =
-                        apiModelCatalogPort.fetchFalCatalogPage(
-                            credential = credential,
-                            category = category,
-                        ).models
-                    page.forEach { model ->
-                        if (seenIds.add(model.id)) models.add(model)
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: ApiModelCatalogException) {
-                    if (e.errorCode == ApiModelCatalogErrorCode.RATE_LIMITED) {
-                        break
-                    }
-                } catch (_: Throwable) {
-                    // Fail soft per category; other categories may still render.
+                when (val outcome = fetchSingleFalCategory(credential, category)) {
+                    is CategoryFetchOutcome.Loaded ->
+                        outcome.models.filterTo(models) { seenIds.add(it.id) }
+                    CategoryFetchOutcome.StopAll ->
+                        return FetchCategoriesResult(models = models, stopAll = true)
+                    CategoryFetchOutcome.StopCredential ->
+                        return FetchCategoriesResult(models = models, stopAll = false)
+                    CategoryFetchOutcome.SkipCategory -> Unit
                 }
             }
-            return models
+            return FetchCategoriesResult(models = models, stopAll = false)
         }
+
+        private suspend fun fetchSingleFalCategory(
+            credential: String,
+            category: String,
+        ): CategoryFetchOutcome {
+            if (backoff.isRateLimited()) return CategoryFetchOutcome.StopAll
+            return try {
+                val models =
+                    apiModelCatalogPort.fetchFalCatalogPage(
+                        credential = credential,
+                        category = category,
+                    ).models
+                CategoryFetchOutcome.Loaded(models)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ApiModelCatalogException) {
+                classifyCategoryFailure(e)
+            }
+        }
+
+        private fun classifyCategoryFailure(error: ApiModelCatalogException): CategoryFetchOutcome =
+            when (error.errorCode) {
+                ApiModelCatalogErrorCode.RATE_LIMITED -> {
+                    backoff.record(error.retryAfterMs)
+                    CategoryFetchOutcome.StopAll
+                }
+                ApiModelCatalogErrorCode.UNAUTHENTICATED,
+                ApiModelCatalogErrorCode.NOT_ENTITLED,
+                ApiModelCatalogErrorCode.CATALOG_NOT_CONFIGURED,
+                -> CategoryFetchOutcome.StopAll
+                ApiModelCatalogErrorCode.INVALID_CREDENTIAL -> CategoryFetchOutcome.StopCredential
+                ApiModelCatalogErrorCode.NETWORK_ERROR,
+                ApiModelCatalogErrorCode.UPSTREAM_SERVER_ERROR,
+                ApiModelCatalogErrorCode.UPSTREAM_CLIENT_ERROR,
+                ApiModelCatalogErrorCode.UPSTREAM_ERROR,
+                ApiModelCatalogErrorCode.MALFORMED_RESPONSE,
+                ApiModelCatalogErrorCode.UNSUPPORTED_PROVIDER,
+                -> CategoryFetchOutcome.SkipCategory
+            }
     }
 
 internal fun falCategoriesFor(

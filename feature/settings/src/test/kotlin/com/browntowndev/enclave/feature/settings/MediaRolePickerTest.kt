@@ -51,6 +51,13 @@ class MediaRolePickerTest {
                 modelId: String,
                 baseUrl: String?,
             ): DiscoveredApiModel? = null
+
+            override suspend fun fetchFalCatalogPage(
+                credential: String,
+                category: String?,
+                query: String?,
+                status: String,
+            ): ApiModelCatalogResult = ApiModelCatalogResult(modelsByCredential[credential].orEmpty())
         }
 
     private fun imageModel(id: String) =
@@ -79,6 +86,9 @@ class MediaRolePickerTest {
         mediaProviderRepository = FakeMediaProviderPort(presets),
         providedMediaEnabledModelsPort = FakeProvidedMediaEnabledModelsPort(providedState),
         byokFalMediaEnabledModelsPort = FakeByokFalMediaEnabledModelsPort(),
+        backoff = com.browntowndev.enclave.application.usecase.media.FalCatalogRateLimitBackoff(
+            com.browntowndev.enclave.core.testing.TestClock(),
+        ),
     )
 
     @Test

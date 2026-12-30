@@ -1426,7 +1426,13 @@ internal fun enabledModelsTestPair(
         observeLocalEnabledModels = ObserveLocalEnabledModelsUseCase(localEnabledModelsPort),
         observeProvidedMediaEnabledModels = ObserveProvidedMediaEnabledModelsUseCase(providedMediaEnabledModelsPort),
         setProvidedMediaModelEnabled = SetProvidedMediaModelEnabledUseCase(providedMediaEnabledModelsPort),
-        observeProvidedMediaCatalog = ObserveProvidedMediaCatalogUseCase(providedMediaCatalogPort),
+        observeProvidedMediaCatalog =
+            ObserveProvidedMediaCatalogUseCase(
+                providedMediaCatalogPort,
+                com.browntowndev.enclave.application.usecase.media.FalCatalogRateLimitBackoff(
+                    com.browntowndev.enclave.core.testing.TestClock(),
+                ),
+            ),
         setLocalModelEnabled =
             SetLocalModelEnabledUseCase(
                 LocalEnabledModelsGuard(localEnabledModelsPort),
