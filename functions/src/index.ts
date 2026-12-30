@@ -32,6 +32,7 @@ export { byokCredentialEnroll, byokCredentialDelete, byokCacCredentialRestore } 
 export { byokModelDiscovery } from './inference/byokModelDiscovery';
 export { providedLiveCatalog, rebuildOpenRouterCatalog } from './inference/providedLiveCatalog';
 export { refreshFalPricing, rebuildFalPricing } from './inference/providedFalPricing';
+export { rebuildFalMediaCatalog } from './inference/providedFalMediaCatalog';
 
 admin.initializeApp();
 

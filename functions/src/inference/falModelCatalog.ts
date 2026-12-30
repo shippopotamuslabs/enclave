@@ -37,8 +37,15 @@ import { LEDGER_API_SERVICE_ACCOUNT } from './usageLedgerApi';
  * - Provided (neither present): query fal with the server-held
  *   `FAL_API_KEY` secret (503 `catalog_not_configured` when unset).
  *
- * No in-process cache (Sean's ENC-1027 direction: avoid unnecessary
- * cache maintenance for infrequent catalog/schema calls).
+ * ENC-1315 (D4): the Provided branch serves the published media
+ * catalog blob when one is readable (`readPublishedCatalog`, wired
+ * by `providedFalMediaCatalog.ts`); the daily `rebuildFalMediaCatalog`
+ * schedule owns that blob. Missing/corrupt/empty blob falls back to
+ * the live page fetch below, unchanged. BYOK branches always fetch
+ * live and never read the published blob. No in-process cache beyond
+ * the published service's builtAt-keyed memory entry (ENC-1027
+ * direction: avoid unnecessary cache maintenance for infrequent
+ * catalog/schema calls).
  *
  * Fail-closed: if fal returns a model without an OpenAPI schema or an
  * input schema that cannot be resolved, this endpoint fails with 502
@@ -130,6 +137,27 @@ export interface FalModelCatalogDeps {
     byokKms?: KmsEnvelopeClient;
     upstreamFetch: typeof fetch;
     nowMs: () => number;
+    /**
+     * Published Provided media catalog reader (ENC-1315). Consulted
+     * only on the Provided (`server_secret`) branch for list requests;
+     * `undefined` result (missing/corrupt/empty blob) falls back to
+     * the live fetch. Absent entirely in contexts that never wired it.
+     */
+    readPublishedCatalog?: () => Promise<FalModelDescriptor[] | undefined>;
+}
+
+let publishedCatalogReader: FalModelCatalogDeps['readPublishedCatalog'];
+
+/**
+ * Registers the process-wide published-catalog reader used by the
+ * default handler wiring. Called once at module load by
+ * `providedFalMediaCatalog.ts`; the one-way registration keeps this
+ * module free of a static import cycle with that module.
+ */
+export function setPublishedFalCatalogReader(
+    reader: NonNullable<FalModelCatalogDeps['readPublishedCatalog']>,
+): void {
+    publishedCatalogReader = reader;
 }
 
 type JsonObject = Record<string, unknown>;
@@ -722,6 +750,73 @@ function parseCatalogRequest(body: Record<string, unknown> | undefined): ParsedC
     return { credentialId, typedApiKey, modelId, category, query, cursor, limit };
 }
 
+/**
+ * Published-catalog pagination cursor (ENC-1315): an opaque offset
+ * into the filtered published list. Distinct prefix from Fal's own
+ * cursors so a foreign cursor (or one minted before a deploy) misses
+ * decode and the caller falls back to the live fetch, which forwards
+ * it to Fal unchanged.
+ */
+const PUBLISHED_CATALOG_CURSOR_PREFIX = 'enc-media-cursor:v1:';
+
+export function encodePublishedCatalogCursor(offset: number): string {
+    return `${PUBLISHED_CATALOG_CURSOR_PREFIX}${offset}`;
+}
+
+export function decodePublishedCatalogCursor(cursor: string | undefined): number | undefined {
+    if (cursor === undefined) {
+        return 0;
+    }
+    if (!cursor.startsWith(PUBLISHED_CATALOG_CURSOR_PREFIX)) {
+        return undefined;
+    }
+    const offset = Number.parseInt(cursor.slice(PUBLISHED_CATALOG_CURSOR_PREFIX.length), 10);
+    return Number.isInteger(offset) && offset >= 0 ? offset : undefined;
+}
+
+export interface PublishedCatalogPage {
+    models: FalModelDescriptor[];
+    nextCursor?: string;
+    hasMore: boolean;
+}
+
+/**
+ * Slices one page from the published catalog honoring the same
+ * `category`/`query`/`limit`/`cursor` params the live fetch forwards
+ * to Fal: exact category match, case-insensitive query substring over
+ * id + name, offset cursor. Returns `undefined` when the request
+ * carries a foreign cursor (caller falls back live). An offset past
+ * the end (catalog shrank under a stale cursor) is an empty final
+ * page, so paginating clients stop cleanly on `hasMore: false`.
+ */
+export function slicePublishedFalCatalog(
+    models: FalModelDescriptor[],
+    parsed: Pick<ParsedCatalogRequest, 'category' | 'query' | 'cursor' | 'limit'>,
+): PublishedCatalogPage | undefined {
+    const offset = decodePublishedCatalogCursor(parsed.cursor);
+    if (offset === undefined) {
+        return undefined;
+    }
+    const query = parsed.query?.toLowerCase();
+    const filtered = models.filter((model) => {
+        if (parsed.category !== undefined && model.category !== parsed.category) {
+            return false;
+        }
+        if (query !== undefined && !`${model.id} ${model.name}`.toLowerCase().includes(query)) {
+            return false;
+        }
+        return true;
+    });
+    const page = filtered.slice(offset, offset + parsed.limit);
+    const end = offset + page.length;
+    const hasMore = end < filtered.length;
+    return {
+        models: page,
+        ...(hasMore ? { nextCursor: encodePublishedCatalogCursor(end) } : {}),
+        hasMore,
+    };
+}
+
 function buildFalModelsUrl(parsed: ParsedCatalogRequest): string {
     const url = new URL(FAL_MODELS_API_URL);
     url.searchParams.set('expand', 'openapi-3.0');
@@ -1010,6 +1105,34 @@ export async function handleFalModelCatalogRequest(
               ? 'api_key'
               : 'server_secret';
     try {
+        // ENC-1315: the Provided branch serves the published catalog
+        // blob for list requests before any live fetch. Single-model
+        // (`modelId`) requests stay live — one page fetch is cheap and
+        // its miss/502 semantics stay exact. Any blob miss, read
+        // failure, or foreign cursor falls through to the live path.
+        if (keyBranch === 'server_secret' && parsed.modelId === undefined && deps.readPublishedCatalog) {
+            let published: FalModelDescriptor[] | undefined;
+            try {
+                published = await deps.readPublishedCatalog();
+            } catch (error) {
+                logger.warn('fal model catalog: published catalog read failed; falling back live', {
+                    uid,
+                    message: error instanceof Error ? error.message : String(error),
+                });
+            }
+            if (published) {
+                const page = slicePublishedFalCatalog(published, parsed);
+                if (page) {
+                    res.status(200).json({
+                        models: page.models,
+                        ...(page.nextCursor !== undefined ? { nextCursor: page.nextCursor } : {}),
+                        hasMore: page.hasMore,
+                    });
+                    return;
+                }
+            }
+        }
+
         let apiKey: string | undefined;
         if (parsed.credentialId !== undefined) {
             if (!deps.byokStore || !deps.byokKms) {
@@ -1144,6 +1267,7 @@ function defaultFalModelCatalogDeps(): FalModelCatalogDeps {
         },
         upstreamFetch: fetch,
         nowMs: () => Date.now(),
+        readPublishedCatalog: async () => publishedCatalogReader?.(),
     };
 }
 
