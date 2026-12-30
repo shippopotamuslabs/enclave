@@ -6,7 +6,7 @@ import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryFolderDao
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemDao
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemMutationDao
-import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemSyncDao
+import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemStateDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MediaProviderDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileAnalysisRunDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileCorpusDao
@@ -23,6 +23,8 @@ import dagger.hilt.components.SingletonComponent
 /**
  * Remaining model, studio, and profile DAO providers, split from
  * DataContentDaoModule for ENC-938 (TooManyFunctions). Bindings unchanged.
+ * ENC-1064: absorbed the library-item state DAO provider; the sync
+ * DAO provider moved to DataLibraryRepositoryModule.
  */
 @Module
 @InstallIn(SingletonComponent::class)
@@ -40,7 +42,7 @@ object DataContentDaoModulePart2 {
     fun provideLibraryItemMutationDao(database: EnclaveDatabase): LibraryItemMutationDao = database.libraryItemMutationDao()
 
     @Provides
-    fun provideLibraryItemSyncDao(database: EnclaveDatabase): LibraryItemSyncDao = database.libraryItemSyncDao()
+    fun provideLibraryItemStateDao(database: EnclaveDatabase): LibraryItemStateDao = database.libraryItemStateDao()
 
     @Provides
     fun provideArtifactBlockEmbeddingDao(database: EnclaveDatabase): ArtifactBlockEmbeddingDao = database.artifactBlockEmbeddingDao()

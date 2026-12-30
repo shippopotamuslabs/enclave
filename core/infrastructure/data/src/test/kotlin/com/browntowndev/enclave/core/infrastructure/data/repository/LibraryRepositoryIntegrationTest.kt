@@ -75,22 +75,28 @@ class LibraryRepositoryIntegrationTest : InMemoryEnclaveDatabaseTest() {
             )
         itemRepository =
             LibraryItemRepositoryImpl(
-                libraryItemDao = database.libraryItemDao(),
-                libraryItemMutationDao = database.libraryItemMutationDao(),
-                healer = healer,
-                readRepairSink = repairSink,
-                syncTrigger = syncTrigger,
-                clock = clock,
-                generateLibraryPreview =
-                    com.browntowndev.enclave.application.usecase.library.GenerateLibraryPreviewUseCase(previewPort),
-                libraryItemStatePort =
-                    LibraryItemStateRepositoryImpl(
+                persistence =
+                    LibraryItemPersistenceDeps(
+                        libraryItemDao = database.libraryItemDao(),
+                        libraryItemMutationDao = database.libraryItemMutationDao(),
                         libraryItemStateDao = database.libraryItemStateDao(),
-                        healer = healer,
-                        syncTrigger = syncTrigger,
+                        transactionProvider = FakeTransactionProvider(),
                     ),
-                libraryItemStateDao = database.libraryItemStateDao(),
-                transactionProvider = FakeTransactionProvider(),
+                support =
+                    LibraryItemSupportDeps(
+                        healer = healer,
+                        readRepairSink = repairSink,
+                        syncTrigger = syncTrigger,
+                        clock = clock,
+                        generateLibraryPreview =
+                            com.browntowndev.enclave.application.usecase.library.GenerateLibraryPreviewUseCase(previewPort),
+                        libraryItemStatePort =
+                            LibraryItemStateRepositoryImpl(
+                                libraryItemStateDao = database.libraryItemStateDao(),
+                                healer = healer,
+                                syncTrigger = syncTrigger,
+                            ),
+                    ),
             )
     }
 

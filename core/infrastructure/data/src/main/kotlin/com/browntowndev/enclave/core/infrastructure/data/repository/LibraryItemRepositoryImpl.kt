@@ -28,23 +28,53 @@ import kotlinx.coroutines.flow.mapLatest
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/**
+ * Persistence dependencies for [LibraryItemRepositoryImpl] (ENC-1064):
+ * bundles the DAO/transaction part of the constructor graph behind one
+ * `@Inject` holder so the impl stays within Detekt's LongParameterList
+ * limit. Hilt provides this holder like any other `@Inject` class; tests
+ * construct it directly with fakes.
+ */
 @Singleton
-class LibraryItemRepositoryImpl
-    // ENC-943 (LongParameterList, 10 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
-    @Suppress("LongParameterList")
+class LibraryItemPersistenceDeps
     @Inject
     constructor(
-        private val libraryItemDao: LibraryItemDao,
-        private val libraryItemMutationDao: LibraryItemMutationDao,
-        private val healer: SensitivePersistenceSelfHealer,
-        private val readRepairSink: SensitiveRoomRepairSink,
-        private val syncTrigger: CloudSyncTrigger,
-        private val clock: Clock,
-        private val generateLibraryPreview: GenerateLibraryPreviewUseCase,
-        private val libraryItemStatePort: LibraryItemStatePort,
-        private val libraryItemStateDao: LibraryItemStateDao,
-        private val transactionProvider: TransactionProviderPort,
+        val libraryItemDao: LibraryItemDao,
+        val libraryItemMutationDao: LibraryItemMutationDao,
+        val libraryItemStateDao: LibraryItemStateDao,
+        val transactionProvider: TransactionProviderPort,
+    )
+
+/** Support dependencies for [LibraryItemRepositoryImpl] (ENC-1064; same holder pattern as [LibraryItemPersistenceDeps]). */
+@Singleton
+class LibraryItemSupportDeps
+    @Inject
+    constructor(
+        val healer: SensitivePersistenceSelfHealer,
+        val readRepairSink: SensitiveRoomRepairSink,
+        val syncTrigger: CloudSyncTrigger,
+        val clock: Clock,
+        val generateLibraryPreview: GenerateLibraryPreviewUseCase,
+        val libraryItemStatePort: LibraryItemStatePort,
+    )
+
+@Singleton
+class LibraryItemRepositoryImpl
+    @Inject
+    constructor(
+        private val persistence: LibraryItemPersistenceDeps,
+        private val support: LibraryItemSupportDeps,
     ) : LibraryItemPort {
+        private val libraryItemDao: LibraryItemDao get() = persistence.libraryItemDao
+        private val libraryItemMutationDao: LibraryItemMutationDao get() = persistence.libraryItemMutationDao
+        private val libraryItemStateDao: LibraryItemStateDao get() = persistence.libraryItemStateDao
+        private val transactionProvider: TransactionProviderPort get() = persistence.transactionProvider
+        private val healer: SensitivePersistenceSelfHealer get() = support.healer
+        private val readRepairSink: SensitiveRoomRepairSink get() = support.readRepairSink
+        private val syncTrigger: CloudSyncTrigger get() = support.syncTrigger
+        private val clock: Clock get() = support.clock
+        private val generateLibraryPreview: GenerateLibraryPreviewUseCase get() = support.generateLibraryPreview
+        private val libraryItemStatePort: LibraryItemStatePort get() = support.libraryItemStatePort
         override fun observeItems(segment: LibrarySegment): Flow<List<LibraryItem>> =
             libraryItemDao.observeItems(segment.name).mapDecrypting(healer, readRepairSink)
 

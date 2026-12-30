@@ -38,27 +38,68 @@ import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/**
+ * Persistence dependencies for [StudioRepositoryImpl] (ENC-1064):
+ * bundles the DAO/transaction part of the constructor graph behind one
+ * `@Inject` holder so the impl stays within Detekt's LongParameterList
+ * limit. Hilt provides this holder like any other `@Inject` class; tests
+ * construct it directly with fakes.
+ */
+@Singleton
+class StudioPersistenceDeps
+    @Inject
+    constructor(
+        val libraryItemDao: LibraryItemDao,
+        val libraryItemMutationDao: LibraryItemMutationDao,
+        val libraryFolderDao: LibraryFolderDao,
+        val transactionProvider: TransactionProviderPort,
+        val cleanupDao: CleanupDao,
+        val libraryItemStateDao: LibraryItemStateDao,
+    )
+
+/** Support dependencies for [StudioRepositoryImpl] (ENC-1064; same holder pattern as [StudioPersistenceDeps]). */
+@Singleton
+class StudioSupportDeps
+    @Inject
+    constructor(
+        val syncTrigger: CloudSyncTrigger,
+        val healer: SensitivePersistenceSelfHealer,
+        val readRepairApplier: SensitiveRoomReadRepairApplier,
+        val activeGenerationPersistence: ActiveStudioGenerationPersistence,
+    )
+
+/** Media dependencies for [StudioRepositoryImpl] (ENC-1064; split from [StudioSupportDeps] so no holder reaches the parameter threshold). */
+@Singleton
+class StudioMediaDeps
+    @Inject
+    constructor(
+        val mediaStore: EncryptedMediaFileStore,
+        @param:ApplicationContext val context: Context,
+        val ingestLibraryItem: IngestLibraryItemUseCase,
+    )
+
 @Suppress("TooManyFunctions")
 @Singleton
 class StudioRepositoryImpl
-    // ENC-943 (LongParameterList, 13 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
-    @Suppress("LongParameterList")
     @Inject
     constructor(
-        private val libraryItemDao: LibraryItemDao,
-        private val libraryItemMutationDao: LibraryItemMutationDao,
-        private val libraryFolderDao: LibraryFolderDao,
-        private val transactionProvider: TransactionProviderPort,
-        private val cleanupDao: CleanupDao,
-        private val syncTrigger: CloudSyncTrigger,
-        private val healer: SensitivePersistenceSelfHealer,
-        private val readRepairApplier: SensitiveRoomReadRepairApplier,
-        private val activeGenerationPersistence: ActiveStudioGenerationPersistence,
-        private val mediaStore: EncryptedMediaFileStore,
-        @param:ApplicationContext private val context: Context,
-        private val ingestLibraryItem: IngestLibraryItemUseCase,
-        private val libraryItemStateDao: LibraryItemStateDao,
+        private val persistence: StudioPersistenceDeps,
+        private val support: StudioSupportDeps,
+        private val media: StudioMediaDeps,
     ) : StudioPort {
+        private val libraryItemDao: LibraryItemDao get() = persistence.libraryItemDao
+        private val libraryItemMutationDao: LibraryItemMutationDao get() = persistence.libraryItemMutationDao
+        private val libraryFolderDao: LibraryFolderDao get() = persistence.libraryFolderDao
+        private val transactionProvider: TransactionProviderPort get() = persistence.transactionProvider
+        private val cleanupDao: CleanupDao get() = persistence.cleanupDao
+        private val libraryItemStateDao: LibraryItemStateDao get() = persistence.libraryItemStateDao
+        private val syncTrigger: CloudSyncTrigger get() = support.syncTrigger
+        private val healer: SensitivePersistenceSelfHealer get() = support.healer
+        private val readRepairApplier: SensitiveRoomReadRepairApplier get() = support.readRepairApplier
+        private val activeGenerationPersistence: ActiveStudioGenerationPersistence get() = support.activeGenerationPersistence
+        private val mediaStore: EncryptedMediaFileStore get() = media.mediaStore
+        private val context: Context get() = media.context
+        private val ingestLibraryItem: IngestLibraryItemUseCase get() = media.ingestLibraryItem
         // ENC-780: sanctioned per the rule's contract record - singleton repository owns its scope for its lifetime.
         private val repositoryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -77,14 +118,20 @@ class StudioRepositoryImpl
             )
         private val mediaWriteDelegate =
             StudioRepositoryImplMediaWriteDelegate(
-                libraryItemMutationDao = libraryItemMutationDao,
-                mediaStore = mediaStore,
-                context = context,
-                getMediaById = { id -> getMediaById(id) },
-                localPath = { localUri -> localPath(localUri) },
-                triggerSync = { triggerSync() },
-                ingestLibraryItem = ingestLibraryItem,
-                libraryItemStateDao = libraryItemStateDao,
+                persistence =
+                    StudioMediaWritePersistenceDeps(
+                        libraryItemMutationDao = libraryItemMutationDao,
+                        libraryItemStateDao = libraryItemStateDao,
+                        mediaStore = mediaStore,
+                        context = context,
+                    ),
+                operations =
+                    StudioMediaWriteOperationsDeps(
+                        getMediaById = { id -> getMediaById(id) },
+                        localPath = { localUri -> localPath(localUri) },
+                        triggerSync = { triggerSync() },
+                        ingestLibraryItem = ingestLibraryItem,
+                    ),
             )
         private val ephemeralDelegate = StudioRepositoryImplEphemeralDelegate()
 
