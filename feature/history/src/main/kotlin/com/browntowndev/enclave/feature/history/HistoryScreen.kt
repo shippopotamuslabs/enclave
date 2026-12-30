@@ -62,7 +62,7 @@ fun HistoryScreen(
     onSettingsClick: () -> Unit,
 ) {
     var optionsState by remember { mutableStateOf<HistoryOptionsState>(HistoryOptionsState.Hidden) }
-    val sheetState = rememberModalBottomSheetState()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     // Always compute shimmer — used for loading skeleton AND inline syncing items
     val shimmer = rememberEnclaveShimmer(label = "shimmer")
