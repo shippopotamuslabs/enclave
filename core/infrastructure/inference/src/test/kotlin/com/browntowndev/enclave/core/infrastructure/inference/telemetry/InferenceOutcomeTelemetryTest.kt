@@ -55,4 +55,23 @@ class InferenceOutcomeTelemetryTest {
             assertEquals(OperationErrorType.NETWORK_OFFLINE, outcome.errorType)
             assertEquals(com.browntowndev.enclave.domain.model.telemetry.FailureClassification.EXPECTED, outcome.effectiveFailureClass)
         }
+
+    @Test
+    fun `sanitizeTelemetryProvider keeps host and base path without credentials or query`() {
+        assertEquals(
+            "https://openrouter.ai/api/v1",
+            sanitizeTelemetryProvider("https://user:secret@openrouter.ai:443/api/v1/?api_key=sk-123#frag", "fallback"),
+        )
+        assertEquals(
+            "https://us-central1-enclave-497101.cloudfunctions.net/inferenceProxy",
+            sanitizeTelemetryProvider("https://us-central1-enclave-497101.cloudfunctions.net/inferenceProxy?token=abc", "provided"),
+        )
+        assertEquals(
+            "http://localhost:8080/v1",
+            sanitizeTelemetryProvider("http://localhost:8080/v1/", "fallback"),
+        )
+        assertEquals("local", sanitizeTelemetryProvider("LOCAL", "fallback"))
+        assertEquals("fallback", sanitizeTelemetryProvider("not a url", "fallback"))
+        assertEquals("fallback", sanitizeTelemetryProvider("   ", "fallback"))
+    }
 }

@@ -58,4 +58,20 @@ class ProvidedSseParserCharacterizationTest {
             assertEquals(listOf("foo", "bar"), result.toolCalls.map { it.name })
             assertEquals(listOf("AA", "BB"), result.toolCalls.map { it.argumentsJson })
         }
+
+    @Test
+    fun `captures resolved model slug after fallback substitution`() =
+        runTest {
+            val state = ProvidedSseParser.SseState()
+            parser.processSseLine(
+                line = """data: {"model":"nvidia/nemotron-3.5-lightning:free","choices":[{"delta":{"content":"Hi"},"finish_reason":"stop"}]}""",
+                state = state,
+                onTextToken = {},
+                onThinkingToken = {},
+            )
+
+            val result = with(parser) { state.toResult() }
+
+            assertEquals("nvidia/nemotron-3.5-lightning:free", result.resolvedModelId)
+        }
 }

@@ -22,6 +22,7 @@ import com.browntowndev.enclave.application.usecase.inference.ResolveCompactionS
 import com.browntowndev.enclave.core.infrastructure.inference.appendonly.clearAppendOnlyOnRustCompactionBoundary
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.emitInferenceExecutionOutcome
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.inferenceFailureErrorType
+import com.browntowndev.enclave.core.infrastructure.inference.telemetry.sanitizeTelemetryProvider
 import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
@@ -176,6 +177,10 @@ class RustLoopInferenceService(
                         modelTurnInProgress = context.modelTurnInProgress,
                         telemetrySequenceIndex = telemetrySequenceIndex,
                         scope = producerScope,
+                        onAttemptOutcomeEmitted = { isFailure ->
+                            context.attemptOutcomeEmitted.set(true)
+                            context.lastAttemptFailed.set(isFailure)
+                        },
                     )
 
                 val sessionContext = buildSessionContext(options)
@@ -216,6 +221,8 @@ class RustLoopInferenceService(
         val assistantText: StringBuilder = StringBuilder(),
         val sessionTurnIndex: AtomicInteger = AtomicInteger(0),
         val modelTurnInProgress: AtomicBoolean = AtomicBoolean(false),
+        val attemptOutcomeEmitted: AtomicBoolean = AtomicBoolean(false),
+        val lastAttemptFailed: AtomicBoolean = AtomicBoolean(false),
     )
 
     private fun seedRustLoopTurn(
@@ -242,6 +249,7 @@ class RustLoopInferenceService(
         modelTurnInProgress: AtomicBoolean,
         telemetrySequenceIndex: AtomicInteger,
         scope: ProducerScope<InferenceEvent>,
+        onAttemptOutcomeEmitted: (isFailure: Boolean) -> Unit,
     ): RustLoopAgentLoopHost =
         RustLoopAgentLoopHost(
             inner = inner,
@@ -261,6 +269,8 @@ class RustLoopInferenceService(
             sendEvent = { event -> scope.send(event) },
             telemetry = telemetry,
             cloudTurnSteerFeed = turnSessionRegistry?.let(::CloudTurnSteerFeed),
+            providerLabel = provider,
+            onAttemptOutcomeEmitted = onAttemptOutcomeEmitted,
         )
 
     private suspend fun handleRustLoopEvent(
@@ -386,14 +396,17 @@ class RustLoopInferenceService(
                 )
             }
             is AgentLoopEvent.Failed -> {
-                telemetry.emitInferenceExecutionOutcome(
-                    startedAtMs = context.startedAtMs,
-                    provider = provider,
-                    modelId = modelType.name,
-                    success = false,
-                    errorType = inferenceFailureErrorType(failureKind = event.failureKind, cause = event.cause),
-                    baseUrl = baseUrl,
-                )
+                if (!context.lastAttemptFailed.get()) {
+                    telemetry.emitInferenceExecutionOutcome(
+                        startedAtMs = context.startedAtMs,
+                        provider = resolvedTelemetryProvider(),
+                        modelId = resolvedTelemetryModelId(),
+                        success = false,
+                        errorType = inferenceFailureErrorType(failureKind = event.failureKind, cause = event.cause),
+                        baseUrl = baseUrl,
+                        providerLabel = provider,
+                    )
+                }
                 val errorToEmit =
                     event.cause ?: AgentFailureException(
                         kind = event.failureKind ?: ChatInferenceFailureKind.UNKNOWN,
@@ -431,13 +444,16 @@ class RustLoopInferenceService(
         scope: ProducerScope<InferenceEvent>,
         context: RustLoopTurnContext,
     ) {
-        telemetry.emitInferenceExecutionOutcome(
-            startedAtMs = context.startedAtMs,
-            provider = provider,
-            modelId = modelType.name,
-            success = true,
-            baseUrl = baseUrl,
-        )
+        if (!context.attemptOutcomeEmitted.get()) {
+            telemetry.emitInferenceExecutionOutcome(
+                startedAtMs = context.startedAtMs,
+                provider = resolvedTelemetryProvider(),
+                modelId = resolvedTelemetryModelId(),
+                success = true,
+                baseUrl = baseUrl,
+                providerLabel = provider,
+            )
+        }
         context.options.userMessageId?.let { userMessageId ->
             committedInferencePrompts.commit(
                 userMessageId = userMessageId,
@@ -459,6 +475,15 @@ class RustLoopInferenceService(
         if (context.closeConversation) closeSession()
         scope.send(InferenceEvent.Finished(modelType))
     }
+
+    private fun resolvedTelemetryModelId(): String =
+        inner.resolvedModelId?.takeIf { it.isNotBlank() } ?: modelType.name
+
+    private fun resolvedTelemetryProvider(): String =
+        sanitizeTelemetryProvider(
+            rawUrl = inner.telemetryProvider ?: inner.baseUrl,
+            fallback = provider,
+        )
 
     override suspend fun completeSingleTurn(
         sessionMessages: List<AgentLoopMessage>,

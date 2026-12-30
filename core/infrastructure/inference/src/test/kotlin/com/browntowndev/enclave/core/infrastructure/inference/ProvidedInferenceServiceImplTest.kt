@@ -80,6 +80,13 @@ class ProvidedInferenceServiceImplTest {
     private fun sseBody(text: String): ResponseBody = text.toResponseBody("text/event-stream".toMediaType())
 
     @Test
+    fun `exposes catalog model slug and sanitized proxy provider`() {
+        val service = serviceWith(body = sseBody(""))
+        assertEquals("openai/gpt-5", service.resolvedModelId)
+        assertEquals("https://example.test/inferenceProxy", service.telemetryProvider)
+    }
+
+    @Test
     fun `streams content and tool_call deltas incrementally and handles terminal usage chunk`() =
         runBlocking {
             val source = BlockingSource()

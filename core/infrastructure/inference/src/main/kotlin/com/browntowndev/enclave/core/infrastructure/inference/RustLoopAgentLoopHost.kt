@@ -9,8 +9,13 @@ import com.browntowndev.enclave.application.telemetry.emitCloudSteerSuccessSafel
 import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
 import com.browntowndev.enclave.application.usecase.chat.ToolSessionActivationRegistry
 import com.browntowndev.enclave.application.usecase.inference.AgentTurnTaintTracker
+import com.browntowndev.enclave.core.infrastructure.inference.telemetry.emitInferenceExecutionOutcome
+import com.browntowndev.enclave.core.infrastructure.inference.telemetry.inferenceFailureErrorType
+import com.browntowndev.enclave.core.infrastructure.inference.telemetry.sanitizeTelemetryProvider
 import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
+import com.browntowndev.enclave.domain.model.error.AgentFailureException
+import kotlinx.coroutines.CancellationException
 import com.browntowndev.enclave.domain.model.inference.AgentLoopHostCallbacks
 import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
 import com.browntowndev.enclave.domain.model.inference.CloudSteerSubmit
@@ -58,6 +63,8 @@ internal class RustLoopAgentLoopHost(
     private val sendEvent: suspend (InferenceEvent) -> Unit,
     private val telemetry: Telemetry,
     private val cloudTurnSteerFeed: CloudTurnSteerFeed? = null,
+    private val providerLabel: String = "",
+    private val onAttemptOutcomeEmitted: (isFailure: Boolean) -> Unit = {},
 ) : AgentLoopHostCallbacks {
     override suspend fun completeModelTurn(
         sessionMessages: List<AgentLoopMessage>,
@@ -81,46 +88,26 @@ internal class RustLoopAgentLoopHost(
                 telemetrySequenceIndex = telemetrySequenceIndex.get(),
                 transcriptRevision = transcriptRevision,
             )
+        val attemptStartedAtMs = System.currentTimeMillis()
         logCacheHintsIfPresent(cacheHints)
         val result =
             try {
-                inner.completeSingleTurn(
+                executeInnerTurn(
                     sessionMessages = sessionMessages,
                     systemPrompt = systemPrompt,
-                    contextSidecars = buildContextSidecars(contextReferenceIds),
-                    availableTools =
-                        wireToolsForRequest(
-                            activeToolNames = activeToolNames,
-                        ),
+                    activeToolNames = activeToolNames,
                     allowToolCall = allowToolCall,
-                    onTextToken = { token ->
-                        val cleaned = harnessOutputBuffer.append(token)
-                        if (cleaned.isNotEmpty()) {
-                            onTextToken(cleaned)
-                        }
-                    },
+                    contextReferenceIds = contextReferenceIds,
+                    turnOptions = turnOptions,
+                    onTextToken = onTextToken,
                     onThinkingToken = onThinkingToken,
-                    options = turnOptions,
-                    // ENC-1239: mapped lifecycle signals ride the caller's token
-                    // channel in emission order (RustLoopLifecycleEventMapper),
-                    // never the direct inference send. F1: drain sanitizer-held
-                    // text first, so no signal enqueues ahead of slice text the
-                    // buffer is still holding (it would otherwise flush only in
-                    // the finally below, after the boundary). Direct-routed
-                    // variants keep the legacy send.
-                    onLifecycleEvent = { event ->
-                        when (val route = RustLoopLifecycleEventMapper.map(event)) {
-                            is RustLoopLifecycleEventMapper.Route.Mapped -> {
-                                val heldText = harnessOutputBuffer.flush()
-                                if (heldText.isNotEmpty()) {
-                                    onTextToken(heldText)
-                                }
-                                onLifecycleEvent(route.event)
-                            }
-                            RustLoopLifecycleEventMapper.Route.Direct -> sendEvent(event)
-                        }
-                    },
+                    onLifecycleEvent = onLifecycleEvent,
                 )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                emitAttemptOutcome(attemptStartedAtMs, resultModelId = null, failure = e)
+                throw e
             } finally {
                 val trailingHarnessText = harnessOutputBuffer.flush()
                 if (trailingHarnessText.isNotEmpty()) {
@@ -128,12 +115,83 @@ internal class RustLoopAgentLoopHost(
                 }
                 modelTurnInProgress.set(false)
             }
+        emitAttemptOutcome(attemptStartedAtMs, resultModelId = result.resolvedModelId, failure = null)
         onProviderTranscript(transcriptBuilder.buildProviderTranscript(sessionMessages, result))
         result.telemetry?.let { telemetry ->
             onLifecycleEvent(AgentModelTurnLifecycleEvent.TelemetryCaptured(telemetry, modelType))
         }
         telemetrySequenceIndex.incrementAndGet()
         return result
+    }
+
+    @Suppress("LongParameterList")
+    private suspend fun executeInnerTurn(
+        sessionMessages: List<AgentLoopMessage>,
+        systemPrompt: String,
+        activeToolNames: List<String>,
+        allowToolCall: Boolean,
+        contextReferenceIds: List<String>,
+        turnOptions: GenerationOptions,
+        onTextToken: suspend (String) -> Unit,
+        onThinkingToken: suspend (String) -> Unit,
+        onLifecycleEvent: suspend (AgentModelTurnLifecycleEvent) -> Unit,
+    ): AgentModelTurnResult =
+        inner.completeSingleTurn(
+            sessionMessages = sessionMessages,
+            systemPrompt = systemPrompt,
+            contextSidecars = buildContextSidecars(contextReferenceIds),
+            availableTools = wireToolsForRequest(activeToolNames = activeToolNames),
+            allowToolCall = allowToolCall,
+            onTextToken = { token ->
+                val cleaned = harnessOutputBuffer.append(token)
+                if (cleaned.isNotEmpty()) {
+                    onTextToken(cleaned)
+                }
+            },
+            onThinkingToken = onThinkingToken,
+            options = turnOptions,
+            // ENC-1239: mapped lifecycle signals ride the caller's token
+            // channel in emission order (RustLoopLifecycleEventMapper),
+            // never the direct inference send. F1: drain sanitizer-held
+            // text first, so no signal enqueues ahead of slice text the
+            // buffer is still holding (it would otherwise flush only in
+            // the finally below, after the boundary). Direct-routed
+            // variants keep the legacy send.
+            onLifecycleEvent = { event ->
+                when (val route = RustLoopLifecycleEventMapper.map(event)) {
+                    is RustLoopLifecycleEventMapper.Route.Mapped -> {
+                        val heldText = harnessOutputBuffer.flush()
+                        if (heldText.isNotEmpty()) {
+                            onTextToken(heldText)
+                        }
+                        onLifecycleEvent(route.event)
+                    }
+                    RustLoopLifecycleEventMapper.Route.Direct -> sendEvent(event)
+                }
+            },
+        )
+
+    private suspend fun emitAttemptOutcome(
+        startedAtMs: Long,
+        resultModelId: String?,
+        failure: Exception?,
+    ) {
+        val attemptProvider =
+            sanitizeTelemetryProvider(
+                rawUrl = inner.telemetryProvider ?: inner.baseUrl,
+                fallback = providerLabel.ifBlank { "unknown" },
+            )
+        val failureKind = (failure as? AgentFailureException)?.kind
+        telemetry.emitInferenceExecutionOutcome(
+            startedAtMs = startedAtMs,
+            provider = attemptProvider,
+            modelId = resolveAttemptModelId(resultModelId = resultModelId),
+            success = failure == null,
+            baseUrl = inner.baseUrl,
+            errorType = failure?.let { inferenceFailureErrorType(failureKind = failureKind, cause = it) },
+            providerLabel = providerLabel.ifBlank { null },
+        )
+        onAttemptOutcomeEmitted(failure != null)
     }
 
     override suspend fun executeTools(calls: List<AgentToolCall>): List<AgentToolResult> =
@@ -296,6 +354,11 @@ internal class RustLoopAgentLoopHost(
         val poolByName = toolDefinitionLookupPool(options).associateBy { it.name }
         return activeToolNames.sorted().mapNotNull { poolByName[it] }
     }
+
+    private fun resolveAttemptModelId(resultModelId: String?): String =
+        resultModelId?.takeIf { it.isNotBlank() }
+            ?: inner.resolvedModelId?.takeIf { it.isNotBlank() }
+            ?: modelType.name
 
     private fun logCacheHintsIfPresent(cacheHints: List<String>) {
         if (cacheHints.isEmpty()) return

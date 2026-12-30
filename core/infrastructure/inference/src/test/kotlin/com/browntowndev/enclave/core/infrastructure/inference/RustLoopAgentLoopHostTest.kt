@@ -24,6 +24,7 @@ import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.TestClock
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
@@ -35,12 +36,19 @@ import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.Mode
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.chat.SteerSubmitResult
+import com.browntowndev.enclave.domain.model.inference.AgentFinishReason
+import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
+import com.browntowndev.enclave.domain.model.inference.AgentModelTurnResult
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.util.HarnessOutputSanitizer
+import io.mockk.coEvery
+import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -276,6 +284,115 @@ class RustLoopAgentLoopHostTest {
             }
         }
 
+    @Test
+    fun `completeModelTurn emits fallback resolved model slug and sanitized provider on success`() =
+        runTest {
+            val telemetry = FakeTelemetry()
+            val inner =
+                mockk<RustCompatibleInferenceService>(relaxed = true) {
+                    every { resolvedModelId } returns "requested/model:free"
+                    every { telemetryProvider } returns "https://us-central1-enclave.cloudfunctions.net/inferenceProxy?secret=1"
+                    every { baseUrl } returns "https://us-central1-enclave.cloudfunctions.net/inferenceProxy?secret=1"
+                    coEvery {
+                        completeSingleTurn(any(), any(), any(), any(), any(), any(), any(), any(), any())
+                    } returns
+                        AgentModelTurnResult(
+                            assistantText = "ok",
+                            toolCalls = emptyList(),
+                            finishReason = AgentFinishReason.Stop,
+                            resolvedModelId = "nvidia/nemotron-3.5-lightning:free",
+                        )
+                }
+            val emittedFlags = mutableListOf<Boolean>()
+            val host = host(feed = null, telemetry = telemetry, inner = inner, onAttemptOutcomeEmitted = { emittedFlags.add(it) })
+
+            host.completeModelTurn(
+                sessionMessages = listOf(AgentLoopMessage(id = "u1", role = Role.USER, content = "hi")),
+                systemPrompt = "",
+                activeToolNames = emptyList(),
+                allowToolCall = false,
+                contextReferenceIds = emptyList(),
+                cacheHints = emptyList(),
+                transcriptRevision = 0L,
+                onTextToken = {},
+                onThinkingToken = {},
+                onLifecycleEvent = {},
+            )
+
+            val outcome = telemetry.emittedEvents.filterIsInstance<InferenceOutcome>().single()
+            assertTrue(outcome.success)
+            assertEquals("nvidia/nemotron-3.5-lightning:free", outcome.modelId.value)
+            assertEquals("https://us-central1-enclave.cloudfunctions.net/inferenceProxy", outcome.provider.value)
+            assertEquals(listOf(false), emittedFlags)
+        }
+
+    @Test
+    fun `completeModelTurn emits local slug and failure outcome on exception and skips cancellation`() =
+        runTest {
+            val telemetry = FakeTelemetry()
+            val inner =
+                mockk<RustCompatibleInferenceService>(relaxed = true) {
+                    every { resolvedModelId } returns "local-gemma-3"
+                    every { telemetryProvider } returns "local"
+                    every { baseUrl } returns null
+                    coEvery {
+                        completeSingleTurn(any(), any(), any(), any(), any(), any(), any(), any(), any())
+                    } throws java.net.SocketTimeoutException("timed out")
+                }
+            val emittedFlags = mutableListOf<Boolean>()
+            val host = host(feed = null, telemetry = telemetry, inner = inner, onAttemptOutcomeEmitted = { emittedFlags.add(it) })
+
+            val error =
+                runCatching {
+                    host.completeModelTurn(
+                        sessionMessages = listOf(AgentLoopMessage(id = "u1", role = Role.USER, content = "hi")),
+                        systemPrompt = "",
+                        activeToolNames = emptyList(),
+                        allowToolCall = false,
+                        contextReferenceIds = emptyList(),
+                        cacheHints = emptyList(),
+                        transcriptRevision = 0L,
+                        onTextToken = {},
+                        onThinkingToken = {},
+                        onLifecycleEvent = {},
+                    )
+                }.exceptionOrNull()
+
+            assertTrue(error is java.net.SocketTimeoutException)
+            val outcome = telemetry.emittedEvents.filterIsInstance<InferenceOutcome>().single()
+            assertFalse(outcome.success)
+            assertEquals("local-gemma-3", outcome.modelId.value)
+            assertEquals("local", outcome.provider.value)
+            assertEquals(OperationErrorType.NETWORK_TIMEOUT, outcome.errorType)
+            assertEquals(listOf(true), emittedFlags)
+
+            val cancelTelemetry = FakeTelemetry()
+            val cancelInner =
+                mockk<RustCompatibleInferenceService>(relaxed = true) {
+                    coEvery {
+                        completeSingleTurn(any(), any(), any(), any(), any(), any(), any(), any(), any())
+                    } throws CancellationException("cancelled")
+                }
+            val cancelHost = host(feed = null, telemetry = cancelTelemetry, inner = cancelInner)
+            val cancelError =
+                runCatching {
+                    cancelHost.completeModelTurn(
+                        sessionMessages = emptyList(),
+                        systemPrompt = "",
+                        activeToolNames = emptyList(),
+                        allowToolCall = false,
+                        contextReferenceIds = emptyList(),
+                        cacheHints = emptyList(),
+                        transcriptRevision = 0L,
+                        onTextToken = {},
+                        onThinkingToken = {},
+                        onLifecycleEvent = {},
+                    )
+                }.exceptionOrNull()
+            assertTrue(cancelError is CancellationException)
+            assertTrue(cancelTelemetry.emittedEvents.isEmpty())
+        }
+
     private fun assertCloudSteerOutcome(
         outcome: OperationOutcome,
         expectedErrorType: OperationErrorType,
@@ -296,9 +413,11 @@ class RustLoopAgentLoopHostTest {
             chatId = chatId,
             assistantMessageId = assistantMessageId,
         ),
+        inner: RustCompatibleInferenceService = mockk(relaxed = true),
+        onAttemptOutcomeEmitted: (Boolean) -> Unit = {},
     ): RustLoopAgentLoopHost =
         RustLoopAgentLoopHost(
-            inner = mockk(relaxed = true),
+            inner = inner,
             options = options,
             taintTracker = AgentTurnTaintTracker(),
             rustLoopToolExecutor = mockk(relaxed = true),
@@ -315,6 +434,7 @@ class RustLoopAgentLoopHostTest {
             sendEvent = {},
             telemetry = telemetry,
             cloudTurnSteerFeed = feed,
+            onAttemptOutcomeEmitted = onAttemptOutcomeEmitted,
         )
 
     private suspend fun harness(): Harness {

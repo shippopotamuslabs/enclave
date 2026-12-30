@@ -5,6 +5,7 @@ import com.browntowndev.enclave.application.port.inference.ProvidedInferenceToke
 import com.browntowndev.enclave.application.port.repository.NoopProvidedModelRoutingPort
 import com.browntowndev.enclave.application.port.repository.ProvidedModelRoutingPort
 import com.browntowndev.enclave.application.telemetry.Telemetry
+import com.browntowndev.enclave.core.infrastructure.inference.telemetry.sanitizeTelemetryProvider
 import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.config.OpenRouterRoutingConfiguration
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
@@ -48,6 +49,11 @@ internal class ProvidedInferenceServiceImpl(
     override val endpointNotConfiguredMessage: String get() = "Provided inference endpoint is not configured."
 
     override val requestModelId: String get() = catalogModelId
+
+    override val resolvedModelId: String? get() = catalogModelId
+
+    override val telemetryProvider: String?
+        get() = sanitizeTelemetryProvider(baseUrl, fallback = "provided")
 
     override fun turnDebugMessage(): String = "Provided turn modelType=$modelType model=$catalogModelId"
 
