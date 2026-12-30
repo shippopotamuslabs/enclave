@@ -11,7 +11,10 @@ import {
     handleProvidedLiveCatalogRequest,
     handleRebuildOpenRouterCatalog,
     normalizeOpenRouterLiveModels,
+    openRouterApiKey,
     ProvidedLiveCatalogDeps,
+    providedLiveCatalogOptions,
+    rebuildOpenRouterCatalogOptions,
 } from './providedLiveCatalog';
 
 const VALID_TOKEN = 'valid-' + 'token';
@@ -397,6 +400,14 @@ describe('providedLiveCatalog (ENC-1072 / ENC-1082)', () => {
 
     it('re-exports normalizeOpenRouterLiveModels', () => {
         expect(normalizeOpenRouterLiveModels({ data: [] })).to.deep.equal([]);
+    });
+
+    it('binds the regular OpenRouter API key secret in both catalog function options', () => {
+        expect(providedLiveCatalogOptions.secrets).to.have.lengthOf(1);
+        expect(providedLiveCatalogOptions.secrets).to.include(openRouterApiKey);
+        expect(rebuildOpenRouterCatalogOptions.secrets).to.have.lengthOf(1);
+        expect(rebuildOpenRouterCatalogOptions.secrets).to.include(openRouterApiKey);
+        expect(openRouterApiKey.name).to.equal('OPENROUTER_API_KEY');
     });
 
     it('memoizes getDefaultProvidedLiveModelResolver', () => {
