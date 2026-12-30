@@ -83,6 +83,11 @@ class FakeInitializeModelsUseCase(
         ResolveSd15QnnPackCatalogAssetUseCase(FakeSnapdragonTier()),
         FakeQnnPackInstaller(),
         com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort(),
+        com.browntowndev.enclave.application.usecase.modelconfig.PruneStaleLocalModelsUseCase(
+            FakeLocalModelPort(),
+            FakeDefaultModelPort(),
+            FakeModelFileScanner(),
+        ),
     ioDispatcher = Dispatchers.IO,
     ) {
     var result: DownloadModelsResult = emptyModelsResult()

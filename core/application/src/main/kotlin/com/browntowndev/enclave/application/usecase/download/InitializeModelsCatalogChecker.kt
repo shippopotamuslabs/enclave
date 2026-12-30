@@ -14,6 +14,7 @@ import com.browntowndev.enclave.application.port.media.LocalImageGenerationCapab
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.application.port.repository.ModelConfigFetcherPort
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
+import com.browntowndev.enclave.application.usecase.modelconfig.PruneStaleLocalModelsUseCase
 
 // ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
@@ -26,6 +27,7 @@ internal class InitializeModelsCatalogChecker(
     private val checkModelsUseCase: CheckModelsUseCase,
     private val modelDownloadOrchestrator: ModelDownloadOrchestratorPort,
     private val assetPlanner: InitializeModelsAssetPlanner,
+    private val pruneStaleLocalModelsUseCase: PruneStaleLocalModelsUseCase,
 ) {
     /**
      * Returns the full DownloadModelsResult including scan result and models to download.
@@ -39,6 +41,12 @@ internal class InitializeModelsCatalogChecker(
         val catalogResolution = resolveCatalogWithFallback(localImageGenerationSupported)
         catalogResolution.earlyResult?.let { return it }
         val catalog = checkNotNull(catalogResolution.catalog)
+
+        // ENC-1313: this point is only reached after a successful catalog
+        // load (the failure path returns an early result above), so stale
+        // catalog-sourced entries can be pruned before slots are planned
+        // and downloaded replacements are synced into the cleared slots.
+        pruneStaleLocalModelsUseCase(catalog)
 
         val remoteAssets = catalog.assets
 
