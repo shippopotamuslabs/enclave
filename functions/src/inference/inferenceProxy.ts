@@ -1167,7 +1167,7 @@ export async function handleInferenceProxyRequest(
                     ? 'BYOK proxy rate limit exceeded. Please try again later.'
                     : 'Inference rate limit exceeded. Please try again later.',
             });
-            logger.warn('inference proxy: gate rejected', d.logFields);
+            logger.warn('inference proxy: gate rejected', { status: d.status, ...d.logFields });
             sendError(res, d.status, d.errorCode, d.message);
             return;
         }

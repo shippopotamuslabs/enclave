@@ -162,7 +162,7 @@ describe('providedSearch gates', () => {
     });
 
     it('logs gate rejection reason and authErrorCode on 401 (ENC-1327)', async () => {
-        const { logged } = await captureWarnLogs(async () => {
+        const logged = await captureWarnLogs(async () => {
             const missingBearerRes = await run(makeDeps(), 'tavily_search', request({ query: 'cats' }, { headers: {} }));
             expect(missingBearerRes.statusCode).to.equal(401);
             const expiredError = Object.assign(new Error('expired'), { code: 'auth/id-token-expired' });

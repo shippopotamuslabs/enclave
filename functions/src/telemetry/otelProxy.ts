@@ -346,6 +346,7 @@ export async function handleOtlpProxyRequest(
             JSON.stringify({
                 event: 'otel_proxy_gate_rejected',
                 signal,
+                status: d.status,
                 ...d.logFields,
             }),
         );

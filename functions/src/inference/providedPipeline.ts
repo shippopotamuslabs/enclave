@@ -136,7 +136,7 @@ export async function handleProvidedRequest<D extends ProvidedPipelineDeps, V>(
                 unauthenticated: config.unauthenticatedMessage,
                 'resource-exhausted': config.rateLimitedMessage,
             });
-            logger.warn(`${label}: gate rejected`, { operation: operationId, ...d.logFields });
+            logger.warn(`${label}: gate rejected`, { operation: operationId, status: d.status, ...d.logFields });
             sendError(res, d.status, d.errorCode, d.message);
             return;
         }

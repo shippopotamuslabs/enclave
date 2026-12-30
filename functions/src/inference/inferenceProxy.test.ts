@@ -356,7 +356,7 @@ describe('inferenceProxy (ENC-740)', () => {
         });
 
         it('logs gate rejection reason and authErrorCode on 401 (ENC-1327)', async () => {
-            const { logged } = await captureWarnLogs(async () => {
+            const logged = await captureWarnLogs(async () => {
                 const missing = makeDeps();
                 const missingRes = await run(makeRequest({ headers: {} }), missing.deps);
                 expect(missingRes.statusCode).to.equal(401);

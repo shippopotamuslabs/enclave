@@ -135,10 +135,11 @@ const GATE_REJECTION_WIRE: Record<
  * cannot log one status and send another. Only the two varying
  * messages are required; the permission-denied message is the
  * invariant ENTITLEMENT_REQUIRED_MESSAGE imported from
- * `entitlement/assertEntitled`. Log fields:
- * status, gateCode, reason (the unauthenticated reason, else the
- * gate code), and authErrorCode only when present. Bounded
- * enum/code values only; never token material.
+ * `entitlement/assertEntitled`. Log fields (no status; callers
+ * add `status: d.status` beside the spread): gateCode, reason
+ * (the unauthenticated reason, else the gate code), and
+ * authErrorCode only when present. Bounded enum/code values
+ * only; never token material.
  */
 export function describeGateRejection(
     gate: HttpProxyGateRejection,
@@ -146,7 +147,6 @@ export function describeGateRejection(
 ) {
     const { status, errorCode } = GATE_REJECTION_WIRE[gate.code];
     const logFields = {
-        status,
         gateCode: gate.code,
         reason: gate.code === 'unauthenticated' ? gate.reason : gate.code,
         ...(gate.code === 'unauthenticated' && gate.authErrorCode

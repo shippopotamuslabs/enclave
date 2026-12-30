@@ -125,7 +125,7 @@ export async function runByokGate(
         unauthenticated: messages.unauthenticated,
         'resource-exhausted': messages.rateLimited,
     });
-    logger.warn('byok gate: rejected', d.logFields);
+    logger.warn('byok gate: rejected', { status: d.status, ...d.logFields });
     if (d.rateLimited) {
         options?.onRateLimited?.(policy.bucket);
     }
