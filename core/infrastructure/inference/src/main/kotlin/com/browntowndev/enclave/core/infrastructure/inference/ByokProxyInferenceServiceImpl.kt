@@ -3,6 +3,7 @@ package com.browntowndev.enclave.core.infrastructure.inference
 import com.browntowndev.enclave.application.port.inference.ProvidedEndpointsPort
 import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
 import com.browntowndev.enclave.application.telemetry.Telemetry
+import com.browntowndev.enclave.core.infrastructure.inference.telemetry.sanitizeTelemetryProvider
 import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.config.byokVaultProviderId
 import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
@@ -49,6 +50,7 @@ internal class ByokProxyInferenceServiceImpl(
     endpointPort: ProvidedEndpointsPort,
     telemetry: Telemetry,
     okHttpClient: OkHttpClient = OkHttpClient(),
+    private val providerBaseUrl: String? = null,
 ) : ProvidedProxyInferenceServiceBase(tokenPort, endpointPort, okHttpClient, telemetry) {
     override val logTag: String get() = TAG
 
@@ -57,6 +59,15 @@ internal class ByokProxyInferenceServiceImpl(
     override val endpointNotConfiguredMessage: String get() = "BYOK proxy endpoint is not configured."
 
     override val requestModelId: String get() = modelId
+
+    override val resolvedModelId: String? get() = modelId
+
+    override val telemetryProvider: String?
+        get() =
+            sanitizeTelemetryProvider(
+                rawUrl = providerBaseUrl ?: provider.defaultBaseUrl() ?: defaultProxyProviderBaseUrl(provider),
+                fallback = provider.name.lowercase(),
+            )
 
     override fun turnDebugMessage(): String =
         "BYOK proxy turn modelType=$modelType provider=$provider model=$modelId"
@@ -102,5 +113,13 @@ internal class ByokProxyInferenceServiceImpl(
     private companion object {
         const val TAG = "ByokProxyInference"
         const val CHAT_COMPLETIONS_PATH = "/chat/completions"
+
+        fun defaultProxyProviderBaseUrl(provider: ApiProvider): String? =
+            when (provider) {
+                ApiProvider.OPENAI -> "https://api.openai.com/v1"
+                ApiProvider.ANTHROPIC -> "https://api.anthropic.com/v1"
+                ApiProvider.OPENROUTER -> "https://openrouter.ai/api/v1"
+                else -> null
+            }
     }
 }

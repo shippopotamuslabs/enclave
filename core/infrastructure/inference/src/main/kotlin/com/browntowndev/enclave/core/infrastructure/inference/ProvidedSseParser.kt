@@ -39,6 +39,7 @@ internal class ProvidedSseParser {
         val reasoning = StringBuilder()
         val toolCalls = mutableMapOf<Int, TrackedToolCall>()
         var finishReason: String? = null
+        var modelId: String? = null
         var sawDone = false
         var lastToolCallIndex: Int? = null
     }
@@ -58,6 +59,12 @@ internal class ProvidedSseParser {
             return true
         }
         val chunk = parseChunk(payload) ?: return false
+        // Capture the resolved model slug reported by upstream (after any
+        // routing/fallback substitution) for inference outcome telemetry.
+        (chunk["model"] as? JsonPrimitive)
+            ?.contentOrNull
+            ?.takeIf { it.isNotBlank() }
+            ?.let { state.modelId = it }
         // Terminal usage chunk: choices empty/absent, usage present.
         // Server-side metering settles from the same stream; the client
         // only needs deltas + finish signal, so usage is acknowledged.
@@ -104,6 +111,7 @@ internal class ProvidedSseParser {
             toolCalls = calls,
             finishReason = ProviderFinishReasonMapper.fromProvided(finishReason, calls.isNotEmpty()),
             providerReasoningContent = reasoning.toString().takeIf { it.isNotBlank() },
+            resolvedModelId = modelId,
         )
     }
 

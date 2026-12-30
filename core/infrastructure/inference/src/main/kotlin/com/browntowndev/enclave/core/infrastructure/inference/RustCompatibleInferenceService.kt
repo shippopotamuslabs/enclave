@@ -15,6 +15,17 @@ interface RustCompatibleInferenceService : LlmInferencePort {
     val baseUrl: String?
         get() = null
 
+    /** Configured or last-resolved model slug for this service (ENC-1320). */
+    val resolvedModelId: String?
+        get() = null
+
+    /**
+     * Sanitized provider host/base URL for inference telemetry, or `"local"`
+     * for on-device services (ENC-1320). Never contains credentials or query params.
+     */
+    val telemetryProvider: String?
+        get() = null
+
     /**
      * Complete one model turn. The Rust engine manages history and compaction; this method
      * is called once per turn with the full session context it assembled.

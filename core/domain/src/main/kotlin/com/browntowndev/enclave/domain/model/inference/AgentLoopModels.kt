@@ -325,6 +325,12 @@ data class AgentModelTurnResult(
     val providerReasoningContent: String? = null,
     val telemetry: com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry? = null,
     /**
+     * Resolved model slug reported by the upstream response (e.g. OpenRouter
+     * SSE `model` field after routing/fallback substitution). Null when the
+     * provider did not report one or the attempt failed before a chunk arrived.
+     */
+    val resolvedModelId: String? = null,
+    /**
      * Messages this provider folded into the session mid-turn itself (ENC-1236:
      * the llama steer fold — partial assistant slice, then the steer envelope
      * as a user message), in order, between the session prefix and the final

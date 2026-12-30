@@ -297,6 +297,8 @@ class LlamaInferenceServiceImplTest {
 
             assertEquals(listOf("reasoning"), thinkingTokens)
             assertEquals(listOf("Hello", " world"), textTokens)
+            assertEquals("99", service.resolvedModelId)
+            assertEquals("local", service.telemetryProvider)
         }
 
     @Test

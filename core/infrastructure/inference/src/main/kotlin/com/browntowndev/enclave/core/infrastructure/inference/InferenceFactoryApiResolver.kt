@@ -46,6 +46,8 @@ internal class InferenceFactoryApiResolver(
             endpointPort = providedEndpointPort,
             telemetry = telemetry,
             okHttpClient = providedHttpClient,
+            providerBaseUrl =
+                inputs.apiCreds.baseUrl?.takeIf { it.isNotBlank() } ?: inputs.apiCreds.provider.defaultBaseUrl(),
         )
 
     internal suspend fun resolveRawServiceForApiConfig(configId: ApiModelConfigurationId): RustCompatibleInferenceService {
@@ -169,6 +171,7 @@ internal class InferenceFactoryApiResolver(
                     endpointPort = providedEndpointPort,
                     telemetry = telemetry,
                     okHttpClient = providedHttpClient,
+                    providerBaseUrl = resolvedBaseUrl,
                 )
 
             val finalService = rustLoopWrapperFactory.wrapWithRustLoop(newService, apiCreds.provider.name, modelType)

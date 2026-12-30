@@ -138,4 +138,25 @@ class ByokProxyInferenceServiceImplTest {
             assertEquals(401, (upstream as ProvidedInferenceException.Upstream).status)
             assertEquals("invalid_api_key", upstream.code)
         }
+
+    @Test
+    fun `exposes resolved model slug and sanitized provider base url`() {
+        val openai = serviceWith(body = sseBody(""))
+        assertEquals("gpt-5", openai.resolvedModelId)
+        assertEquals("https://api.openai.com/v1", openai.telemetryProvider)
+
+        val custom =
+            ByokProxyInferenceServiceImpl(
+                vaultCredentialId = "cred-42",
+                provider = ApiProvider.OPENROUTER,
+                modelId = "nvidia/nemotron-3.5-lightning:free",
+                modelType = ModelType.DEFAULT,
+                tokenPort = FakeProvidedInferenceTokenPort("tok"),
+                endpointPort = FakeProvidedEndpointsPort(),
+                telemetry = FakeTelemetry(),
+                providerBaseUrl = "https://user:pass@openrouter.ai/api/v1/?key=secret#frag",
+            )
+        assertEquals("nvidia/nemotron-3.5-lightning:free", custom.resolvedModelId)
+        assertEquals("https://openrouter.ai/api/v1", custom.telemetryProvider)
+    }
 }

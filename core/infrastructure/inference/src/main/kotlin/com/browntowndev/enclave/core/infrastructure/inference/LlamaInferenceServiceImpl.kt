@@ -10,6 +10,7 @@ import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
 import com.browntowndev.enclave.core.infrastructure.inference.llama.LlamaChatSessionManager
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTelemetrySupport
+import com.browntowndev.enclave.core.infrastructure.inference.telemetry.LOCAL_TELEMETRY_PROVIDER
 import com.browntowndev.enclave.core.infrastructure.inference.wire.AgentLoopRowKind
 import com.browntowndev.enclave.core.infrastructure.inference.wire.classify
 import com.browntowndev.enclave.core.support.debuglog.DebugLog
@@ -76,9 +77,17 @@ class LlamaInferenceServiceImpl
 
         private val mutex = Mutex()
         private var currentSignature: SessionSignature? = null
+        @Volatile
+        private var lastResolvedModelId: String? = null
         private var history: List<DomainChatMessage> = emptyList()
         private val kvHolder = LlamaKvContinuationHolder()
         private var isInitialized = false
+
+        override val resolvedModelId: String?
+            get() = lastResolvedModelId ?: currentSignature?.modelId?.value
+
+        override val telemetryProvider: String?
+            get() = LOCAL_TELEMETRY_PROVIDER
 
         /**
          * Ensures the engine is loaded with the current model from registry.
@@ -142,6 +151,7 @@ class LlamaInferenceServiceImpl
                     ?: failResolveActiveLocalAsset(
                         "No registered asset for config ${activeConfig.id}. Download a model first.",
                     )
+            lastResolvedModelId = asset.metadata.id.value
             return ResolvedLlamaAsset(
                 configId = configId,
                 activeConfig = activeConfig,
