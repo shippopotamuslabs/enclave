@@ -339,15 +339,146 @@ class ModelConfigurationViewModelTest {
         subscriptionScope = null
     }
 
-    private fun createViewModel(holder: AssignmentStateHolder): ModelConfigurationViewModel =
+    private fun createViewModel(
+        holder: AssignmentStateHolder,
+        pickerUseCase: com.browntowndev.enclave.application.usecase.media.ObserveEnabledMediaPickerModelsUseCase =
+            defaultMediaPickerUseCase(),
+    ): ModelConfigurationViewModel =
         ModelConfigurationViewModel(
             assignmentsDelegate = assignmentsDelegate,
             settingsUseCases = settingsUseCases,
             settingsUiStateFactory = buildSettingsUiStateFactory(),
-            observeDownloadWorkUseCase = ObserveDownloadWorkUseCase(FakeDownloadWorkObserverPort()),
+            observables =
+                ModelConfigurationObservables(
+                    downloadWork = ObserveDownloadWorkUseCase(FakeDownloadWorkObserverPort()),
+                    mediaPicker = pickerUseCase,
+                ),
             assignmentHolder = holder,
             byokState = byokState,
         )
+
+    private fun defaultMediaPickerUseCase() =
+        com.browntowndev.enclave.application.usecase.media.ObserveEnabledMediaPickerModelsUseCase(
+            apiModelCatalogPort = mediaCatalogPort,
+            mediaProviderRepository = com.browntowndev.enclave.core.testing.FakeMediaProviderPort(),
+            providedMediaEnabledModelsPort = mediaEnabledModelsPort,
+            byokFalMediaEnabledModelsPort = com.browntowndev.enclave.core.testing.FakeByokFalMediaEnabledModelsPort(),
+        )
+
+    /** Per-credential Fal catalog for ENC-1315 picker tests. */
+    private fun mediaPickerUseCase(
+        modelsByCredential: Map<String, List<DiscoveredApiModel>>,
+        presets: List<com.browntowndev.enclave.domain.model.config.MediaProviderAsset>,
+    ) =
+        com.browntowndev.enclave.application.usecase.media.ObserveEnabledMediaPickerModelsUseCase(
+            apiModelCatalogPort =
+                object : com.browntowndev.enclave.application.port.repository.ApiModelCatalogPort {
+                    override suspend fun fetchModels(
+                        provider: com.browntowndev.enclave.domain.model.inference.ApiProvider,
+                        credential: String,
+                        baseUrl: String?,
+                    ) = ApiModelCatalogResult(modelsByCredential[credential].orEmpty())
+
+                    override suspend fun fetchModel(
+                        provider: com.browntowndev.enclave.domain.model.inference.ApiProvider,
+                        credential: String,
+                        modelId: String,
+                        baseUrl: String?,
+                    ): DiscoveredApiModel? = null
+                },
+            mediaProviderRepository = com.browntowndev.enclave.core.testing.FakeMediaProviderPort(presets),
+            providedMediaEnabledModelsPort = mediaEnabledModelsPort,
+            byokFalMediaEnabledModelsPort = com.browntowndev.enclave.core.testing.FakeByokFalMediaEnabledModelsPort(),
+        )
+
+    private fun falPresetRow(
+        id: String,
+        modelId: String,
+        alias: String,
+    ) = com.browntowndev.enclave.domain.model.config.MediaProviderAsset(
+        id = MediaProviderId(id),
+        displayName = modelId,
+        provider = com.browntowndev.enclave.domain.model.inference.ApiProvider.FAL,
+        capability = com.browntowndev.enclave.domain.model.config.MediaCapability.IMAGE,
+        modelName = modelId,
+        credentialAlias = alias,
+        tasks = setOf(MediaTask.TEXT_TO_IMAGE),
+    )
+
+    @Test
+    fun `media role sheet lists enabled BYOK and Provided models without presets (ENC-1315)`() =
+        runTest {
+            val vaultAlias = "vaulted:fal-cred-1"
+            val preset = falPresetRow("cosmos-preset", "nvidia/cosmos-tti", vaultAlias)
+            val vm =
+                createViewModel(
+                    assignmentHolder,
+                    mediaPickerUseCase(
+                        modelsByCredential =
+                            mapOf(
+                                "" to
+                                    listOf(
+                                        DiscoveredApiModel(
+                                            id = "fal-ai/flux/dev",
+                                            name = "Flux Dev",
+                                            isImageGenerationCapable = true,
+                                            tasks = setOf(MediaTask.TEXT_TO_IMAGE),
+                                        ),
+                                    ),
+                                vaultAlias to
+                                    listOf(
+                                        DiscoveredApiModel(
+                                            id = "fal-ai/flux/schnell",
+                                            name = "Flux Schnell",
+                                            isImageGenerationCapable = true,
+                                            tasks = setOf(MediaTask.TEXT_TO_IMAGE),
+                                        ),
+                                    ),
+                            ),
+                        presets = listOf(preset),
+                    ),
+                )
+            var latest: SettingsUiState? = null
+            val collectJob = launch { vm.uiState.collect { latest = it } }
+            vm.onShowAssignmentDialog(true, ModelType.IMAGE_GENERATION)
+            advanceUntilIdle()
+
+            val pickerAssets = latest?.assignments?.mediaPickerAssets.orEmpty()
+            assertTrue(pickerAssets.any { it.modelName == "fal-ai/flux/schnell" && it.credentialAlias == vaultAlias }, pickerAssets.toString())
+            assertTrue(pickerAssets.any { it.modelName == "fal-ai/flux/dev" && it.credentialAlias.isBlank() }, pickerAssets.toString())
+            collectJob.cancel()
+        }
+
+    @Test
+    fun `assigning a no-preset BYOK picker model materializes a row and sets the default (ENC-1315)`() =
+        runTest {
+            val vaultAlias = "vaulted:fal-cred-1"
+            val vm =
+                createViewModel(
+                    assignmentHolder,
+                    mediaPickerUseCase(emptyMap(), presets = listOf(falPresetRow("cosmos-preset", "nvidia/cosmos-tti", vaultAlias))),
+                )
+            vm.onShowAssignmentDialog(true, ModelType.IMAGE_GENERATION)
+            val syntheticId = mediaPickerRowId("BYOK_FAL:$vaultAlias:fal-ai/flux/schnell")
+
+            vm.onSetDefaultModel(ModelType.IMAGE_GENERATION, DefaultModelTarget.Media(MediaProviderId(syntheticId)))
+            advanceUntilIdle()
+
+            assertEquals(1, saveMediaProviderUseCase.calls.size)
+            val saved = saveMediaProviderUseCase.calls.single().first
+            assertEquals(vaultAlias, saved.credentialAlias)
+            assertEquals("fal-ai/flux/schnell", saved.modelName)
+            assertEquals(
+                listOf(
+                    FakeSetDefaultModelUseCase.Args(
+                        ModelType.IMAGE_GENERATION,
+                        DefaultModelTarget.Media(saved.id),
+                    ),
+                ),
+                setDefaultModelCalls,
+            )
+            assertFalse(assignmentHolder.assignmentsState.value.isOpen)
+        }
 
     @Test
     fun `onShowAssignmentDialog updates holder state`() =

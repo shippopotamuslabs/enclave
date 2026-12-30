@@ -216,11 +216,21 @@ private fun liveVoiceAssetsForSlot(
         emptyList()
     }
 
+private val MEDIA_PICKER_SLOTS =
+    setOf(
+        ModelTypeUi.IMAGE_GENERATION,
+        ModelTypeUi.VIDEO_GENERATION,
+        ModelTypeUi.IMAGE_TO_VIDEO,
+    )
+
 private fun mediaAssetsForSlot(
     slot: ModelTypeUi,
     uiState: SettingsUiState,
 ): List<com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetUi> {
     if (!isMediaSlot(slot)) return emptyList()
+    // ENC-1315: the three Fal role sheets list enabled picker models, not
+    // only saved preset rows. Other media slots keep the preset filter.
+    if (slot in MEDIA_PICKER_SLOTS) return uiState.assignments.mediaPickerAssets
     if (slot == ModelTypeUi.MUSIC_GENERATION) {
         return uiState.mediaProvidersSheet.assets.filter { it.capability == MediaCapabilityUi.MUSIC }
     }
