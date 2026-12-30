@@ -152,9 +152,7 @@ internal fun buildEnabledModelsUiState(
     val providedEnabledCount = rows.count { it.ui.isEnabled }
     val byokEnabledCount = byokSortableRows.count { it.ui.isEnabled }
     val localEnabledCount = localSortableRows.count { it.ui.isEnabled }
-    val mediaTrendingModels = mediaSortableRows.take(MAX_TRENDING_ROWS).mapIndexed { i, r -> r.ui.copy(trendingRank = i + 1) }
-    val mediaSearchState = buildMediaSearchUiState(transient, mediaState, mediaCatalogState)
-    val mergedMediaEnabled = mergeEnabledMediaRows(mediaSortableRows, mediaSearchState.results)
+    val mediaBlock = buildMediaEnabledUiBlock(mediaSortableRows, transient, mediaState, mediaCatalogState)
     return EnabledModelsUiState(
         accountPresence = accountPresence,
         sourceTab = transient.sourceTab,
@@ -167,7 +165,7 @@ internal fun buildEnabledModelsUiState(
         enabledOnly = transient.enabledOnly,
         sortOption = transient.sortOption,
         models = filtered.sortedByEnabledModelsSort(transient.sortOption).map { it.ui },
-        enabledCount = providedEnabledCount + byokEnabledCount + localEnabledCount + mergedMediaEnabled.size,
+        enabledCount = providedEnabledCount + byokEnabledCount + localEnabledCount + mediaBlock.enabledCount,
         totalCount = rows.size + byokSortableRows.size + localSortableRows.size + mediaSortableRows.size,
         providedEnabledCount = providedEnabledCount,
         providedTotalCount = rows.size,
@@ -179,17 +177,41 @@ internal fun buildEnabledModelsUiState(
         localEnabledCount = localEnabledCount,
         localTotalCount = localSortableRows.size,
         mediaModels = filteredSubsectionModels(mediaSortableRows, transient, query),
-        mediaEnabledCount = mergedMediaEnabled.size,
+        mediaEnabledCount = mediaBlock.enabledCount,
         mediaTotalCount = mediaSortableRows.size,
         mediaCatalogStatus = mediaCatalogStatusUi(mediaCatalogState),
         enabledModels = rows.filter { it.ui.isEnabled }.sortedBy { it.ui.displayName.lowercase(Locale.US) }.map { it.ui },
         trendingModels = buildCloudTrendingModels(rows, catalogState),
         byokEnabledModels = byokSortableRows.filter { it.ui.isEnabled }.map { it.ui },
         localEnabledModels = localSortableRows.filter { it.ui.isEnabled }.map { it.ui },
-        mediaEnabledModels = mergedMediaEnabled,
-        mediaTrendingModels = mediaTrendingModels,
-        mediaSearch = mediaSearchState,
+        mediaEnabledModels = mediaBlock.enabledModels,
+        mediaTrendingModels = mediaBlock.trendingModels,
+        mediaSearch = mediaBlock.searchState,
     )
+}
+
+private data class MediaEnabledUiBlock(
+    val enabledCount: Int,
+    val trendingModels: List<EnabledModelUi>,
+    val enabledModels: List<EnabledModelUi>,
+    val searchState: MediaSearchUiState,
+)
+
+private fun buildMediaEnabledUiBlock(
+    mediaSortableRows: List<SortableEnabledModelRow>,
+    transient: EnabledModelsTransientState,
+    mediaState: ProvidedMediaEnabledModelsState,
+    mediaCatalogState: ProvidedMediaCatalogLoadState,
+): MediaEnabledUiBlock {
+    // Enabled counts use catalog rows only, so the headline never exceeds totals.
+    val enabledCount = mediaSortableRows.count { it.ui.isEnabled }
+    val trendingModels =
+        mediaSortableRows.take(MAX_TRENDING_ROWS).mapIndexed { i, r -> r.ui.copy(trendingRank = i + 1) }
+    val searchState = buildMediaSearchUiState(transient, mediaState, mediaCatalogState)
+    val loadedSearchResults =
+        if (searchState.status == MediaSearchStatusUi.LOADED) searchState.results else emptyList()
+    val enabledModels = mergeEnabledMediaRows(mediaSortableRows, loadedSearchResults)
+    return MediaEnabledUiBlock(enabledCount, trendingModels, enabledModels, searchState)
 }
 
 private fun ProvidedMediaCatalogLoadState.loadedModels(): List<DiscoveredApiModel> =
@@ -359,19 +381,8 @@ private fun buildMediaEnabledModelRows(
 ): List<SortableEnabledModelRow> {
     val effectiveIds = state.effectiveEnabledIds(fallbackCatalogIds)
     return catalog.map { model ->
-        val categoryChip = mediaCategoryLabel(model.category, model.tasks)
         SortableEnabledModelRow(
-            ui =
-                EnabledModelUi(
-                    id = model.id,
-                    displayName = model.name?.takeIf { it.isNotBlank() } ?: model.id,
-                    lab = model.id.substringBefore('/').trim(),
-                    priceLabel = "",
-                    contextLabel = "",
-                    capabilityLabel = model.tasks.joinToString(" · ") { mediaTaskLabel(it) },
-                    isEnabled = model.id in effectiveIds,
-                    categoryLabel = categoryChip,
-                ),
+            ui = toMediaSearchRowUi(model).copy(isEnabled = model.id in effectiveIds),
             priceSortKey = 0.0,
             contextSortKey = 0,
         )

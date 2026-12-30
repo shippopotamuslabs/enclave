@@ -114,11 +114,12 @@ internal fun EnabledModelsCountSectionHeader(
     title: String,
     count: Int? = null,
     caption: String? = null,
+    modifier: Modifier = Modifier,
 ) {
     val primaryColor = EnclaveThemeAccessor.colors.textPrimary
     val mutedColor = EnclaveThemeAccessor.colors.textMuted
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -150,6 +151,7 @@ internal fun EnabledModelsCountSectionHeader(
 internal fun EnabledModelsSortChip(
     sortOption: EnabledModelsSortOptionUi,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val isAscending = sortOption.direction == EnabledModelsSortDirectionUi.ASCENDING
     val sortArrow = if (isAscending) Icons.Default.ArrowUpward else Icons.Default.ArrowDownward
@@ -157,6 +159,7 @@ internal fun EnabledModelsSortChip(
         label = "Sort: ${sortOption.fieldLabel}",
         selected = false,
         onClick = onClick,
+        modifier = modifier,
         trailingIcon = {
             Icon(
                 imageVector = sortArrow,
@@ -172,10 +175,11 @@ internal fun EnabledModelRow(
     model: EnabledModelUi,
     onCheckedChange: (Boolean) -> Unit,
     onClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
 ) {
     Row(
         modifier =
-            Modifier
+            modifier
                 .fillMaxWidth()
                 .enclaveSurface(
                     backgroundColor = EnclaveThemeAccessor.colors.surfaceRaised,
@@ -334,9 +338,10 @@ internal fun MediaExplicitSearchControls(
     onStatusChange: (String) -> Unit,
     onSortClick: () -> Unit,
     onSearchSubmit: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s12),
     ) {
         EnclaveSearchField(

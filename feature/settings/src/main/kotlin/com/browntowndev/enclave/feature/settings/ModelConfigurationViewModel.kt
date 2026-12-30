@@ -294,13 +294,13 @@ internal class EnabledModelsHandlers(
         assignmentsDelegate.onRetryProvidedMediaCatalog(scope, enabledModelsTransient)
 
     fun onMediaSearchQueryChange(query: String) =
-        enabledModelsTransient.update { it.copy(mediaSearchQuery = query, blockedMessage = null) }
+        assignmentsDelegate.onMediaSearchQueryChange(enabledModelsTransient, query)
 
     fun onMediaSearchCategoryChange(category: String?) =
-        enabledModelsTransient.update { it.copy(mediaSearchCategory = category, blockedMessage = null) }
+        assignmentsDelegate.onMediaSearchCategoryChange(enabledModelsTransient, category)
 
     fun onMediaSearchStatusFilterChange(statusFilter: String) =
-        enabledModelsTransient.update { it.copy(mediaSearchStatusFilter = statusFilter, blockedMessage = null) }
+        assignmentsDelegate.onMediaSearchStatusFilterChange(enabledModelsTransient, statusFilter)
 
     fun onMediaSearchSubmit() =
         assignmentsDelegate.onMediaSearchSubmit(scope, enabledModelsTransient)

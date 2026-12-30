@@ -59,6 +59,11 @@ private enum class EnabledModelsActiveSheet {
     SORT,
 }
 
+// Cloud/Media refresh failures must not render on BYOK or Local surfaces.
+// Toggle-block messages keep their own surface, so they pass through unchanged.
+internal fun sourceTabBlockedMessage(blockedMessage: String?): String? =
+    blockedMessage?.takeIf { it != ENABLED_MODELS_REFRESH_FAILED_MESSAGE }
+
 internal fun enabledModelsEmptyText(state: EnabledModelsUiState): String {
     val hasSearch = state.searchQuery.isNotBlank()
     val hasAvailableOnly = state.availableOnly
@@ -437,7 +442,7 @@ private fun SourceModelsTab(
         contentPadding = PaddingValues(bottom = ShippopotamusSpacing.s24),
         verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s12),
     ) {
-        state.blockedMessage?.let { message ->
+        sourceTabBlockedMessage(state.blockedMessage)?.let { message ->
             item(key = "${keyPrefix}blocked") {
                 EnabledModelsCatalogHeaderBlock(
                     headerLabel = null,
@@ -696,10 +701,11 @@ private fun EnabledModelsSheets(
         show = activeSheet == EnabledModelsActiveSheet.SORT,
         sortOption = state.sortOption,
         sourceTab = state.sourceTab,
-        onSelection = { option, shouldDismiss ->
+        onSelect = { option ->
             onSortSelection(option)
-            if (shouldDismiss) onDismiss()
+            onDismiss()
         },
+        onFlipDirection = { option -> onSortSelection(option) },
         onDismiss = onDismiss,
     )
 }

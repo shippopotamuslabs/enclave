@@ -2,10 +2,10 @@ package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode
 import com.browntowndev.enclave.application.port.repository.ApiModelCatalogException
-import com.browntowndev.enclave.application.port.repository.ApiModelCatalogPort
 import com.browntowndev.enclave.application.port.repository.ApiModelCatalogResult
 import com.browntowndev.enclave.application.usecase.media.FalCatalogRateLimitBackoff
 import com.browntowndev.enclave.application.usecase.settings.ObserveProvidedMediaCatalogUseCase
+import com.browntowndev.enclave.core.testing.FakeApiModelCatalogPort
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.TestClock
 import com.browntowndev.enclave.domain.model.config.EnabledModelsState
@@ -14,7 +14,6 @@ import com.browntowndev.enclave.domain.model.config.ProvidedCatalogLoadState
 import com.browntowndev.enclave.domain.model.config.ProvidedMediaCatalogLoadState
 import com.browntowndev.enclave.domain.model.config.ProvidedMediaEnabledModelsState
 import com.browntowndev.enclave.domain.model.config.ProvidedRosterModel
-import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -122,7 +121,9 @@ class EnabledModelsRedesignTest {
 
         assertEquals(true, state.mediaSearch.results.single().isEnabled)
         assertEquals(setOf("fal-ai/flux", "fal-ai/veo3"), state.mediaEnabledModels.map { it.id }.toSet())
-        assertEquals(2, state.mediaEnabledCount)
+        // Catalog count stays bounded by mediaTotalCount so "X of Y enabled" never exceeds Y.
+        assertEquals(1, state.mediaEnabledCount)
+        assertEquals(1, state.mediaTotalCount)
     }
 
     @Test
@@ -151,28 +152,8 @@ class EnabledModelsRedesignTest {
         runTest {
             val loadedModel = DiscoveredApiModel(id = "fal-ai/flux-2", name = "FLUX 2", category = "text-to-image")
             val port =
-                object : ApiModelCatalogPort {
-                    var next: suspend () -> ApiModelCatalogResult = { ApiModelCatalogResult(listOf(loadedModel)) }
-
-                    override suspend fun fetchModels(
-                        provider: ApiProvider,
-                        credential: String,
-                        baseUrl: String?,
-                    ): ApiModelCatalogResult = error("unused")
-
-                    override suspend fun fetchModel(
-                        provider: ApiProvider,
-                        credential: String,
-                        modelId: String,
-                        baseUrl: String?,
-                    ): DiscoveredApiModel? = error("unused")
-
-                    override suspend fun fetchFalCatalogPage(
-                        credential: String,
-                        category: String?,
-                        query: String?,
-                        status: String,
-                    ): ApiModelCatalogResult = next()
+                FakeApiModelCatalogPort().apply {
+                    falPageHandler = { ApiModelCatalogResult(listOf(loadedModel)) }
                 }
             val clock = TestClock()
             val backoff = FalCatalogRateLimitBackoff(clock)
@@ -186,12 +167,12 @@ class EnabledModelsRedesignTest {
             assertEquals(MediaSearchStatusUi.LOADED, transient.value.mediaSearchStatus)
             assertEquals(listOf("fal-ai/flux-2"), transient.value.mediaSearchResults.map { it.id })
 
-            port.next = { throw IllegalStateException("boom") }
+            port.falPageHandler = { throw IllegalStateException("boom") }
             coordinator.submit(this, useCase, errorHandler, transient)
             advanceUntilIdle()
             assertEquals(MediaSearchStatusUi.FAILED, transient.value.mediaSearchStatus)
 
-            port.next = {
+            port.falPageHandler = {
                 throw ApiModelCatalogException(
                     errorCode = ApiModelCatalogErrorCode.RATE_LIMITED,
                     message = "429",
@@ -200,13 +181,22 @@ class EnabledModelsRedesignTest {
             }
             coordinator.submit(this, useCase, errorHandler, transient)
             advanceUntilIdle()
-            assertEquals(MediaSearchStatusUi.FAILED, transient.value.mediaSearchStatus)
+            assertEquals(MediaSearchStatusUi.BACKOFF, transient.value.mediaSearchStatus)
+            assertEquals("Rate limited by Fal. Try again in 2s.", transient.value.mediaSearchMessage)
 
             coordinator.submit(this, useCase, errorHandler, transient)
             advanceUntilIdle()
             assertEquals(MediaSearchStatusUi.BACKOFF, transient.value.mediaSearchStatus)
             assertEquals("Rate limited by Fal. Try again in 2s.", transient.value.mediaSearchMessage)
         }
+
+    @Test
+    fun `sourceTabBlockedMessage hides refresh failures and keeps toggle blocks`() {
+        assertEquals(null, sourceTabBlockedMessage(ENABLED_MODELS_REFRESH_FAILED_MESSAGE))
+        assertEquals(null, sourceTabBlockedMessage(null))
+        val toggleBlock = "Reassign this model from Chat first, then disable it."
+        assertEquals(toggleBlock, sourceTabBlockedMessage(toggleBlock))
+    }
 
     @Test
     fun `mediaCategoryLabel maps known slugs and humanizes unknown ones`() {

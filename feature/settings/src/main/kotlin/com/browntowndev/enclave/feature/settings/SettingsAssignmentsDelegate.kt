@@ -16,8 +16,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-// ENC-943 (TooManyFunctions, 16 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
-@Suppress("TooManyFunctions")
+// ENC-943 (TooManyFunctions, LargeClass): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+@Suppress("TooManyFunctions", "LargeClass")
 internal class SettingsAssignmentsDelegate
     @Inject
     constructor(
@@ -131,6 +131,18 @@ internal class SettingsAssignmentsDelegate
             enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
             option: EnabledModelsSortOptionUi,
         ) = updateEnabledModelsTransient(enabledModelsTransient) { it.copy(sortOption = option) }
+
+        fun onMediaSearchQueryChange(
+            enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>, query: String,
+        ) = updateEnabledModelsTransient(enabledModelsTransient) { it.copy(mediaSearchQuery = query) }
+
+        fun onMediaSearchCategoryChange(
+            enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>, category: String?,
+        ) = updateEnabledModelsTransient(enabledModelsTransient) { it.copy(mediaSearchCategory = category) }
+
+        fun onMediaSearchStatusFilterChange(
+            enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>, statusFilter: String,
+        ) = updateEnabledModelsTransient(enabledModelsTransient) { it.copy(mediaSearchStatusFilter = statusFilter) }
 
         fun onRetryEnabledModelsCatalog(
             scope: CoroutineScope,
@@ -277,7 +289,7 @@ internal class SettingsAssignmentsDelegate
         /** Re-fetches the live Fal catalog for the Media tab (ENC-1158). */
         fun onRetryProvidedMediaCatalog(
             scope: CoroutineScope,
-            enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>? = null,
+            enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
         ) = refreshProvidedMediaCatalog(
             scope,
             assignmentUseCases.observeProvidedMediaCatalog,

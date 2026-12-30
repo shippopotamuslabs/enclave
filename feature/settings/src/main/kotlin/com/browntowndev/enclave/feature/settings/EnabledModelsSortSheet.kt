@@ -29,21 +29,25 @@ import com.browntowndev.enclave.core.ui.theme.ShippopotamusShapeScale
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 
 internal const val ENABLED_MODELS_SORT_FOOTER_NOTE =
-    "Price sort is Cloud-only: Fal returns no pricing, so Media sorts by Name and Category instead."
+    "Price sort applies to Cloud and BYOK: Fal and Local carry no pricing, so Media sorts by Name and Category."
 
+// ENC-943 (LongParameterList, 6 params): Sort sheet hoisting surface; split select/flip callbacks are the contract.
+@Suppress("LongParameterList")
 @Composable
 internal fun EnabledModelsSortIfVisible(
     show: Boolean,
     sortOption: EnabledModelsSortOptionUi,
     sourceTab: EnabledModelsSourceTabUi,
-    onSelection: (EnabledModelsSortOptionUi, Boolean) -> Unit,
+    onSelect: (EnabledModelsSortOptionUi) -> Unit,
+    onFlipDirection: (EnabledModelsSortOptionUi) -> Unit,
     onDismiss: () -> Unit,
 ) {
     if (show) {
         EnabledModelsSortSheet(
             sortOption = sortOption,
             sourceTab = sourceTab,
-            onSelection = onSelection,
+            onSelect = onSelect,
+            onFlipDirection = onFlipDirection,
             onDismiss = onDismiss,
         )
     }
@@ -53,15 +57,16 @@ internal fun EnabledModelsSortIfVisible(
 private fun EnabledModelsSortSheet(
     sortOption: EnabledModelsSortOptionUi,
     sourceTab: EnabledModelsSourceTabUi,
-    onSelection: (EnabledModelsSortOptionUi, Boolean) -> Unit,
+    onSelect: (EnabledModelsSortOptionUi) -> Unit,
+    onFlipDirection: (EnabledModelsSortOptionUi) -> Unit,
     onDismiss: () -> Unit,
 ) {
     EnabledModelsSheet(onDismiss = onDismiss) {
         EnabledModelsSortContent(
             sortOption = sortOption,
             sourceTab = sourceTab,
-            onSelect = { option -> onSelection(option, true) },
-            onFlipDirection = { option -> onSelection(option, false) },
+            onSelect = onSelect,
+            onFlipDirection = onFlipDirection,
             onDismiss = onDismiss,
         )
     }
@@ -71,6 +76,8 @@ private fun EnabledModelsSortSheet(
  * Sort sheet body with source-scoped fields and a single 48dp naked
  * direction-flip control rendered on the selected row only.
  */
+// ENC-943 (LongParameterList, 6 params): Sort sheet body hoisting surface; modifier is the trailing layout contract.
+@Suppress("LongParameterList")
 @Composable
 internal fun EnabledModelsSortContent(
     sortOption: EnabledModelsSortOptionUi,
@@ -78,10 +85,11 @@ internal fun EnabledModelsSortContent(
     onFlipDirection: (EnabledModelsSortOptionUi) -> Unit = {},
     onDismiss: () -> Unit,
     sourceTab: EnabledModelsSourceTabUi = EnabledModelsSourceTabUi.ENCLAVE_CLOUD,
+    modifier: Modifier = Modifier,
 ) {
     val fields = allowedEnabledModelsSortFields(sourceTab)
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s8),
     ) {
         EnclaveSheetHeader(

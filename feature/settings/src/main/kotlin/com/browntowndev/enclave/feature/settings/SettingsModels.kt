@@ -489,7 +489,7 @@ enum class MediaSearchStatusUi {
 data class MediaSearchUiState(
     val query: String = "",
     val category: String? = null,
-    val statusFilter: String = "active",
+    val statusFilter: String = MEDIA_STATUS_ACTIVE,
     val status: MediaSearchStatusUi = MediaSearchStatusUi.IDLE,
     val results: List<EnabledModelUi> = emptyList(),
     val message: String? = null,
