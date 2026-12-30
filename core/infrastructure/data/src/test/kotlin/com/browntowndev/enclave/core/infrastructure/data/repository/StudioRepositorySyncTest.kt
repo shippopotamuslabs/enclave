@@ -55,26 +55,35 @@ class StudioRepositorySyncTest {
 
         repository =
             StudioRepositoryImpl(
-                libraryItemDao = libraryItemDao,
-                libraryItemMutationDao = libraryItemMutationDao,
-                libraryFolderDao = libraryFolderDao,
-                transactionProvider = transactionProvider,
-                cleanupDao = FakeCleanupDao(),
-                syncTrigger = syncTrigger,
-                healer = healer,
-                readRepairApplier = FakeEnclaveDatabase().realReadRepairApplier(),
-                activeGenerationPersistence = activeGenerationPersistence,
-                mediaStore = unlockedStore(),
-                context = context,
-                ingestLibraryItem =
-                    FakeEnclaveDatabase().testIngestLibraryItemUseCase(
-                        previewPort = com.browntowndev.enclave.core.testing.FakeLibraryPreviewPort(),
+                persistence =
+                    StudioPersistenceDeps(
+                        libraryItemDao = libraryItemDao,
+                        libraryItemMutationDao = libraryItemMutationDao,
+                        libraryFolderDao = libraryFolderDao,
+                        transactionProvider = transactionProvider,
+                        cleanupDao = FakeCleanupDao(),
+                        libraryItemStateDao = FakeEnclaveDatabase().libraryItemStateDao(),
+                    ),
+                support =
+                    StudioSupportDeps(
                         syncTrigger = syncTrigger,
                         healer = healer,
-                        itemDao = libraryItemDao,
-                        mutationDao = libraryItemMutationDao,
+                        readRepairApplier = FakeEnclaveDatabase().realReadRepairApplier(),
+                        activeGenerationPersistence = activeGenerationPersistence,
                     ),
-                libraryItemStateDao = FakeEnclaveDatabase().libraryItemStateDao(),
+                media =
+                    StudioMediaDeps(
+                        mediaStore = unlockedStore(),
+                        context = context,
+                        ingestLibraryItem =
+                            FakeEnclaveDatabase().testIngestLibraryItemUseCase(
+                                previewPort = com.browntowndev.enclave.core.testing.FakeLibraryPreviewPort(),
+                                syncTrigger = syncTrigger,
+                                healer = healer,
+                                itemDao = libraryItemDao,
+                                mutationDao = libraryItemMutationDao,
+                            ),
+                    ),
             )
     }
 

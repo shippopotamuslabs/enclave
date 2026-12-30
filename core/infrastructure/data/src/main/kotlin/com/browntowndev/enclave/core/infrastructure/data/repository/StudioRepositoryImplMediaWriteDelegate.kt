@@ -17,18 +17,38 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 
-// ENC-943 (LongParameterList, 10 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-@Suppress("LongParameterList")
+/**
+ * Persistence dependencies for [StudioRepositoryImplMediaWriteDelegate]
+ * (ENC-1064): plain holder (no Hilt); the delegate is constructed only
+ * at its call site in `StudioRepositoryImpl`.
+ */
+internal class StudioMediaWritePersistenceDeps(
+    val libraryItemMutationDao: LibraryItemMutationDao,
+    val libraryItemStateDao: LibraryItemStateDao,
+    val mediaStore: EncryptedMediaFileStore,
+    val context: Context,
+)
+
+/** Operation dependencies for [StudioRepositoryImplMediaWriteDelegate] (ENC-1064; same plain-holder pattern as [StudioMediaWritePersistenceDeps]). */
+internal class StudioMediaWriteOperationsDeps(
+    val getMediaById: suspend (String) -> StudioMediaAsset?,
+    val localPath: (String) -> String,
+    val triggerSync: () -> Unit,
+    val ingestLibraryItem: IngestLibraryItemUseCase,
+)
+
 internal class StudioRepositoryImplMediaWriteDelegate(
-    private val libraryItemMutationDao: LibraryItemMutationDao,
-    private val mediaStore: EncryptedMediaFileStore,
-    private val context: Context,
-    private val getMediaById: suspend (String) -> StudioMediaAsset?,
-    private val localPath: (String) -> String,
-    private val triggerSync: () -> Unit,
-    private val ingestLibraryItem: IngestLibraryItemUseCase,
-    private val libraryItemStateDao: LibraryItemStateDao,
+    private val persistence: StudioMediaWritePersistenceDeps,
+    private val operations: StudioMediaWriteOperationsDeps,
 ) {
+    private val libraryItemMutationDao: LibraryItemMutationDao get() = persistence.libraryItemMutationDao
+    private val libraryItemStateDao: LibraryItemStateDao get() = persistence.libraryItemStateDao
+    private val mediaStore: EncryptedMediaFileStore get() = persistence.mediaStore
+    private val context: Context get() = persistence.context
+    private val getMediaById: suspend (String) -> StudioMediaAsset? get() = operations.getMediaById
+    private val localPath: (String) -> String get() = operations.localPath
+    private val triggerSync: () -> Unit get() = operations.triggerSync
+    private val ingestLibraryItem: IngestLibraryItemUseCase get() = operations.ingestLibraryItem
     suspend fun saveMedia(
         localUri: String,
         prompt: String,
@@ -57,11 +77,13 @@ internal class StudioRepositoryImplMediaWriteDelegate(
             requireNotNull(
                 ingestLibraryItem(
                     studioIngestRequest(
-                        prompt = prompt,
-                        mediaType = mediaType,
-                        localUri = finalUri,
-                        albumId = albumId,
-                        createdAt = createdAt,
+                        StudioIngestInputs(
+                            prompt = prompt,
+                            mediaType = mediaType,
+                            localUri = finalUri,
+                            albumId = albumId,
+                            createdAt = createdAt,
+                        ),
                     ),
                 ),
             ) { "Studio media ingest returned no item" }
@@ -90,40 +112,49 @@ internal class StudioRepositoryImplMediaWriteDelegate(
     suspend fun updateMedia(asset: StudioMediaAsset) {
         ingestLibraryItem(
             studioIngestRequest(
-                prompt = asset.prompt,
-                mediaType = asset.mediaType,
-                localUri = asset.localUri,
-                albumId = asset.albumId,
-                createdAt = asset.createdAt,
-                id = asset.id,
-                preserveExistingSyncState = true,
+                StudioIngestInputs(
+                    prompt = asset.prompt,
+                    mediaType = asset.mediaType,
+                    localUri = asset.localUri,
+                    albumId = asset.albumId,
+                    createdAt = asset.createdAt,
+                ),
+                ExistingMediaUpdate(id = asset.id, preserveExistingSyncState = true),
             ),
         )
     }
 
+    private class StudioIngestInputs(
+        val prompt: String,
+        val mediaType: String,
+        val localUri: String,
+        val albumId: String?,
+        val createdAt: Long?,
+    )
+
+    private class ExistingMediaUpdate(
+        val id: String?,
+        val preserveExistingSyncState: Boolean,
+    )
+
     private fun studioIngestRequest(
-        prompt: String,
-        mediaType: String,
-        localUri: String,
-        albumId: String?,
-        createdAt: Long?,
-        id: String? = null,
-        preserveExistingSyncState: Boolean = false,
+        inputs: StudioIngestInputs,
+        existing: ExistingMediaUpdate = ExistingMediaUpdate(id = null, preserveExistingSyncState = false),
     ): LibraryIngestRequest {
-        val folderId = albumId.toPersistentAlbumId()
+        val folderId = inputs.albumId.toPersistentAlbumId()
         return LibraryIngestRequest(
-            id = id,
-            title = prompt,
-            mimeType = LibraryMimeResolver.mimeTypeForMediaType(mediaType),
+            id = existing.id,
+            title = inputs.prompt,
+            mimeType = LibraryMimeResolver.mimeTypeForMediaType(inputs.mediaType),
             segment = LibrarySegment.MEDIA,
             provenance = LibraryProvenance(sourceKind = LibrarySourceKind.STUDIO_MEDIA),
-            localUri = localUri,
+            localUri = inputs.localUri,
             folderId = folderId,
-            prompt = prompt,
-            mediaType = mediaType,
-            createdAt = createdAt,
-            preserveExistingSyncState = preserveExistingSyncState,
-            clearFolder = folderId == null && id != null,
+            prompt = inputs.prompt,
+            mediaType = inputs.mediaType,
+            createdAt = inputs.createdAt,
+            preserveExistingSyncState = existing.preserveExistingSyncState,
+            clearFolder = folderId == null && existing.id != null,
         )
     }
 

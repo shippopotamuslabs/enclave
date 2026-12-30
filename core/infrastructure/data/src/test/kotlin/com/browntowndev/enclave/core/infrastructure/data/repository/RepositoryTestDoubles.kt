@@ -233,23 +233,29 @@ fun EnclaveDatabase.testLibraryItemPort(
     healer: SensitivePersistenceSelfHealer = testSensitiveSelfHealer(FakeLocalDataEncryptionService()),
 ): LibraryItemRepositoryImpl =
     LibraryItemRepositoryImpl(
-        libraryItemDao = libraryItemDao(),
-        libraryItemMutationDao = libraryItemMutationDao(),
-        healer = healer,
-        readRepairSink = SensitiveRoomRepairSink { },
-        syncTrigger = syncTrigger,
-        clock = com.browntowndev.enclave.core.testing.TestClock(10_000L),
-        generateLibraryPreview =
-            com.browntowndev.enclave.application.usecase.library.GenerateLibraryPreviewUseCase(previewPort),
-        libraryItemStatePort =
-            LibraryItemStateRepositoryImpl(
+        persistence =
+            LibraryItemPersistenceDeps(
+                libraryItemDao = libraryItemDao(),
+                libraryItemMutationDao = libraryItemMutationDao(),
                 libraryItemStateDao = libraryItemStateDao(),
-                healer = healer,
-                syncTrigger = syncTrigger,
+                transactionProvider =
+                    com.browntowndev.enclave.core.infrastructure.data.repository.RoomTransactionProvider(this),
             ),
-        libraryItemStateDao = libraryItemStateDao(),
-        transactionProvider =
-            com.browntowndev.enclave.core.infrastructure.data.repository.RoomTransactionProvider(this),
+        support =
+            LibraryItemSupportDeps(
+                healer = healer,
+                readRepairSink = SensitiveRoomRepairSink { },
+                syncTrigger = syncTrigger,
+                clock = com.browntowndev.enclave.core.testing.TestClock(10_000L),
+                generateLibraryPreview =
+                    com.browntowndev.enclave.application.usecase.library.GenerateLibraryPreviewUseCase(previewPort),
+                libraryItemStatePort =
+                    LibraryItemStateRepositoryImpl(
+                        libraryItemStateDao = libraryItemStateDao(),
+                        healer = healer,
+                        syncTrigger = syncTrigger,
+                    ),
+            ),
     )
 
 /** Real ingest use case over this database's DAOs with a recording preview port. */
@@ -269,18 +275,24 @@ fun EnclaveDatabase.testIngestLibraryItemUseCase(
         )
     val port =
         LibraryItemRepositoryImpl(
-            libraryItemDao = itemDao,
-            libraryItemMutationDao = mutationDao,
-            healer = healer,
-            readRepairSink = SensitiveRoomRepairSink { },
-            syncTrigger = syncTrigger,
-            clock = clock,
-            generateLibraryPreview =
-                com.browntowndev.enclave.application.usecase.library.GenerateLibraryPreviewUseCase(previewPort),
-            libraryItemStatePort = statePort,
-            libraryItemStateDao = libraryItemStateDao(),
-            transactionProvider =
-                com.browntowndev.enclave.core.infrastructure.data.repository.RoomTransactionProvider(this),
+            persistence =
+                LibraryItemPersistenceDeps(
+                    libraryItemDao = itemDao,
+                    libraryItemMutationDao = mutationDao,
+                    libraryItemStateDao = libraryItemStateDao(),
+                    transactionProvider =
+                        com.browntowndev.enclave.core.infrastructure.data.repository.RoomTransactionProvider(this),
+                ),
+            support =
+                LibraryItemSupportDeps(
+                    healer = healer,
+                    readRepairSink = SensitiveRoomRepairSink { },
+                    syncTrigger = syncTrigger,
+                    clock = clock,
+                    generateLibraryPreview =
+                        com.browntowndev.enclave.application.usecase.library.GenerateLibraryPreviewUseCase(previewPort),
+                    libraryItemStatePort = statePort,
+                ),
         )
     return com.browntowndev.enclave.application.usecase.library.IngestLibraryItemUseCase(
         port,

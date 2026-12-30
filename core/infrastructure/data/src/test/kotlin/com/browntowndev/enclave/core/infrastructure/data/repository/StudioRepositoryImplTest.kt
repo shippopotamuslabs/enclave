@@ -82,26 +82,35 @@ class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
 
         repository =
             StudioRepositoryImpl(
-                libraryItemDao = libraryItemDao,
-                libraryItemMutationDao = libraryItemMutationDao,
-                libraryFolderDao = libraryFolderDao,
-                transactionProvider = transactionProvider,
-                cleanupDao = database.cleanupDao(),
-                syncTrigger = syncTrigger,
-                healer = healer,
-                readRepairApplier = database.realReadRepairApplier(),
-                activeGenerationPersistence = activeGenerationPersistence,
-                mediaStore = unlockedStore(),
-                context = context,
-                ingestLibraryItem =
-                    database.testIngestLibraryItemUseCase(
-                        previewPort = previewPort,
+                persistence =
+                    StudioPersistenceDeps(
+                        libraryItemDao = libraryItemDao,
+                        libraryItemMutationDao = libraryItemMutationDao,
+                        libraryFolderDao = libraryFolderDao,
+                        transactionProvider = transactionProvider,
+                        cleanupDao = database.cleanupDao(),
+                        libraryItemStateDao = database.libraryItemStateDao(),
+                    ),
+                support =
+                    StudioSupportDeps(
                         syncTrigger = syncTrigger,
                         healer = healer,
-                        itemDao = libraryItemDao,
-                        mutationDao = libraryItemMutationDao,
+                        readRepairApplier = database.realReadRepairApplier(),
+                        activeGenerationPersistence = activeGenerationPersistence,
                     ),
-            libraryItemStateDao = database.libraryItemStateDao(),
+                media =
+                    StudioMediaDeps(
+                        mediaStore = unlockedStore(),
+                        context = context,
+                        ingestLibraryItem =
+                            database.testIngestLibraryItemUseCase(
+                                previewPort = previewPort,
+                                syncTrigger = syncTrigger,
+                                healer = healer,
+                                itemDao = libraryItemDao,
+                                mutationDao = libraryItemMutationDao,
+                            ),
+                    ),
             )
     }
 
@@ -469,26 +478,35 @@ class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
 
     private fun repositoryWithLockedStore(): StudioRepositoryImpl =
         StudioRepositoryImpl(
-            libraryItemDao = libraryItemDao,
-            libraryItemMutationDao = libraryItemMutationDao,
-            libraryFolderDao = libraryFolderDao,
-            transactionProvider = transactionProvider,
-            cleanupDao = database.cleanupDao(),
-            syncTrigger = syncTrigger,
-            healer = healer,
-            readRepairApplier = database.realReadRepairApplier(),
-            activeGenerationPersistence = activeGenerationPersistence,
-            mediaStore = lockedStore(),
-            context = context,
-            ingestLibraryItem =
-                    database.testIngestLibraryItemUseCase(
-                        previewPort = previewPort,
-                        syncTrigger = syncTrigger,
-                        healer = healer,
-                        itemDao = libraryItemDao,
-                        mutationDao = libraryItemMutationDao,
-                    ),
-            libraryItemStateDao = database.libraryItemStateDao(),
+            persistence =
+                StudioPersistenceDeps(
+                    libraryItemDao = libraryItemDao,
+                    libraryItemMutationDao = libraryItemMutationDao,
+                    libraryFolderDao = libraryFolderDao,
+                    transactionProvider = transactionProvider,
+                    cleanupDao = database.cleanupDao(),
+                    libraryItemStateDao = database.libraryItemStateDao(),
+                ),
+            support =
+                StudioSupportDeps(
+                    syncTrigger = syncTrigger,
+                    healer = healer,
+                    readRepairApplier = database.realReadRepairApplier(),
+                    activeGenerationPersistence = activeGenerationPersistence,
+                ),
+            media =
+                StudioMediaDeps(
+                    mediaStore = lockedStore(),
+                    context = context,
+                    ingestLibraryItem =
+                        database.testIngestLibraryItemUseCase(
+                            previewPort = previewPort,
+                            syncTrigger = syncTrigger,
+                            healer = healer,
+                            itemDao = libraryItemDao,
+                            mutationDao = libraryItemMutationDao,
+                        ),
+                ),
         )
 
     @Test
