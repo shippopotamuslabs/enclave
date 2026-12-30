@@ -903,11 +903,15 @@ describe('providedFalModelCatalog HTTP handler (ENC-1027)', () => {
             );
             expect(badTokenRes.statusCode).to.equal(401);
         });
-        const gateLogs = expectGateRejectionLogs(
-            warnLogs,
-            'byok gate: rejected',
-            'auth/invalid',
-        );
+        const gateLogs = expectGateRejectionLogs(warnLogs, 'byok gate: rejected', [
+            { status: 401, gateCode: 'unauthenticated', reason: 'missing_bearer' },
+            {
+                status: 401,
+                gateCode: 'unauthenticated',
+                reason: 'verify_failed',
+                authErrorCode: 'auth/invalid',
+            },
+        ]);
         expect(JSON.stringify(gateLogs)).to.not.include('bad-token');
     });
 

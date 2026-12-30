@@ -177,12 +177,21 @@ describe('providedSearch gates', () => {
             );
             expect(verifyFailedRes.statusCode).to.equal(401);
         });
-        expectGateRejectionLogs(
-            logged,
-            'provided search: gate rejected',
-            'auth/id-token-expired',
-            { operation: 'tavily_search' },
-        );
+        expectGateRejectionLogs(logged, 'provided search: gate rejected', [
+            {
+                operation: 'tavily_search',
+                status: 401,
+                gateCode: 'unauthenticated',
+                reason: 'missing_bearer',
+            },
+            {
+                operation: 'tavily_search',
+                status: 401,
+                gateCode: 'unauthenticated',
+                reason: 'verify_failed',
+                authErrorCode: 'auth/id-token-expired',
+            },
+        ]);
     });
 
     it('403 entitlement_required when not entitled', async () => {

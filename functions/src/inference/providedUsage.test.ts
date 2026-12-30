@@ -181,11 +181,15 @@ describe('providedUsage auth', () => {
             );
             expect(badTokenRes.statusCode).to.equal(401);
         });
-        const gateLogs = expectGateRejectionLogs(
-            logged,
-            'provided usage: gate rejected',
-            'auth/id-token-revoked',
-        );
+        const gateLogs = expectGateRejectionLogs(logged, 'provided usage: gate rejected', [
+            { status: 401, gateCode: 'unauthenticated', reason: 'missing_bearer' },
+            {
+                status: 401,
+                gateCode: 'unauthenticated',
+                reason: 'verify_failed',
+                authErrorCode: 'auth/id-token-revoked',
+            },
+        ]);
         expect(JSON.stringify(gateLogs)).to.not.include('bad-token');
         const { logged: refusedLogs } = await captureWarnLogs(async () => {
             const notEntitledRes = new FakeResponse();
@@ -213,18 +217,10 @@ describe('providedUsage auth', () => {
             );
             expect(rateLimitedRes.statusCode).to.equal(429);
         });
-        const refused = refusedLogs.filter((entry) => entry.msg === 'provided usage: gate rejected');
-        expect(refused).to.have.lengthOf(2);
-        expect(refused[0]!.meta).to.deep.equal({
-            status: 403,
-            gateCode: 'permission-denied',
-            reason: 'permission-denied',
-        });
-        expect(refused[1]!.meta).to.deep.equal({
-            status: 429,
-            gateCode: 'resource-exhausted',
-            reason: 'resource-exhausted',
-        });
+        expectGateRejectionLogs(refusedLogs, 'provided usage: gate rejected', [
+            { status: 403, gateCode: 'permission-denied', reason: 'permission-denied' },
+            { status: 429, gateCode: 'resource-exhausted', reason: 'resource-exhausted' },
+        ]);
     });
 
     it('405 for non-GET', async () => {

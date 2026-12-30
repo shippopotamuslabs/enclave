@@ -173,31 +173,21 @@ export async function captureWarnLogs<T>(
 }
 
 /**
- * Asserts the shared ENC-1327 gate-rejection log pair (missing bearer,
- * then verify failed with `authErrorCode`) under `msg`, with optional
- * call-site extras (e.g. `operation`) first in each meta. Returns the
- * matched entries so callers can keep token-absence assertions.
+ * Asserts the ENC-1327 gate-rejection log entries under `msg` match
+ * `expectedMetas` exactly, in order (length and each meta deep-equal).
+ * Callers spell out every expected meta, including any extras
+ * (e.g. `operation`). Returns the matched entries so callers can
+ * keep token-absence assertions.
  */
 export function expectGateRejectionLogs(
     logged: CapturedWarnLog[],
     msg: string,
-    authErrorCode: string,
-    extra?: Record<string, unknown>,
+    expectedMetas: Array<Record<string, unknown>>,
 ): CapturedWarnLog[] {
     const gateLogs = logged.filter((entry) => entry.msg === msg);
-    expect(gateLogs).to.have.lengthOf(2);
-    expect(gateLogs[0]!.meta).to.deep.equal({
-        ...(extra ?? {}),
-        status: 401,
-        gateCode: 'unauthenticated',
-        reason: 'missing_bearer',
-    });
-    expect(gateLogs[1]!.meta).to.deep.equal({
-        ...(extra ?? {}),
-        status: 401,
-        gateCode: 'unauthenticated',
-        reason: 'verify_failed',
-        authErrorCode,
+    expect(gateLogs).to.have.lengthOf(expectedMetas.length);
+    expectedMetas.forEach((meta, index) => {
+        expect(gateLogs[index]!.meta).to.deep.equal(meta);
     });
     return gateLogs;
 }

@@ -371,11 +371,15 @@ describe('inferenceProxy (ENC-740)', () => {
                 );
                 expect(revokedRes.statusCode).to.equal(401);
             });
-            const gateLogs = expectGateRejectionLogs(
-                logged,
-                'inference proxy: gate rejected',
-                'auth/id-token-revoked',
-            );
+            const gateLogs = expectGateRejectionLogs(logged, 'inference proxy: gate rejected', [
+                { status: 401, gateCode: 'unauthenticated', reason: 'missing_bearer' },
+                {
+                    status: 401,
+                    gateCode: 'unauthenticated',
+                    reason: 'verify_failed',
+                    authErrorCode: 'auth/id-token-revoked',
+                },
+            ]);
             expect(JSON.stringify(gateLogs)).to.not.include('revoked-token');
         });
 

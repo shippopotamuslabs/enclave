@@ -12,12 +12,11 @@ import {
     INFERENCE_PROXY_RATE_LIMIT,
 } from '../security/callableGuard';
 import {
-    HttpProxyGateRejection,
+    HttpProxyGateUnexpectedError,
     HttpProxyRequestLike,
     HttpProxyResponseLike,
-    httpErrorCode,
-    parseBearerToken,
     rejectGateRejection,
+    runHttpProxyGate,
     sendError,
     verifyIdTokenRevocationChecked,
 } from '../security/httpProxyGuard';
@@ -64,66 +63,53 @@ export async function handleProvidedUsageRequest(
         sendError(res, 405, 'method_not_allowed', 'Method not allowed.');
         return;
     }
-    // This endpoint keeps its hand-rolled verify -> entitle ->
-    // rate-limit sequence (not runHttpProxyGate): the gate rethrows
-    // unexpected entitlement/rate-limit errors bare, losing the
-    // stage and uid this endpoint's distinct 500 log lines carry.
-    // Refusals still go through rejectGateRejection, so they log
-    // reason/authErrorCode exactly like the other proxies (ENC-1327).
-    const reject = (gate: HttpProxyGateRejection): void =>
-        rejectGateRejection(
-            res,
-            gate,
-            {
-                unauthenticated: 'User must be logged in to view usage.',
-                'permission-denied': ENTITLEMENT_REQUIRED_MESSAGE,
-                'resource-exhausted': 'Usage check rate limit exceeded. Please try again later.',
-            },
-            { log: (fields) => logger.warn('provided usage: gate rejected', fields) },
-        );
-    const authorization = req.headers.authorization;
-    const idToken = parseBearerToken(Array.isArray(authorization) ? authorization[0] : authorization);
-    if (idToken === null) {
-        reject({ ok: false, code: 'unauthenticated', reason: 'missing_bearer' });
-        return;
-    }
+    // Shared gate (ENC-1327 round 14): runHttpProxyGate does the
+    // Bearer parse (incl. array-authorization unwrap), verify,
+    // entitle, and rate-limit sequence. The onUnexpectedError hook
+    // makes unexpected entitlement/rate-limit failures surface as
+    // HttpProxyGateUnexpectedError carrying stage+uid, so this
+    // endpoint keeps its distinct 500 log lines. Expected refusals
+    // go through rejectGateRejection, so they log
+    // reason/authErrorCode exactly like the other proxies.
+    const nowMs = deps.nowMs();
     let uid: string;
     try {
-        uid = (await deps.verifyIdToken(idToken)).uid;
-    } catch (error) {
-        const authErrorCode = httpErrorCode(error);
-        reject({
-            ok: false,
-            code: 'unauthenticated',
-            reason: 'verify_failed',
-            ...(typeof authErrorCode === 'string' && authErrorCode.length > 0
-                ? { authErrorCode }
-                : {}),
+        const gate = await runHttpProxyGate({
+            authorization: req.headers.authorization,
+            verifyIdToken: deps.verifyIdToken,
+            assertEntitled: deps.assertEntitled,
+            rateLimiter: deps.rateLimiter,
+            nowMs: () => nowMs,
+            onUnexpectedError: () => true,
         });
-        return;
-    }
-    try {
-        await deps.assertEntitled(uid);
-    } catch (error) {
-        if (httpErrorCode(error) === 'permission-denied') {
-            reject({ ok: false, code: 'permission-denied' });
-        } else {
-            logger.error('provided usage: entitlement assert failed', { uid });
-            sendError(res, 500, 'internal', 'Internal error.');
+        if (!gate.ok) {
+            rejectGateRejection(
+                res,
+                gate,
+                {
+                    unauthenticated: 'User must be logged in to view usage.',
+                    'permission-denied': ENTITLEMENT_REQUIRED_MESSAGE,
+                    'resource-exhausted':
+                        'Usage check rate limit exceeded. Please try again later.',
+                },
+                { log: (fields) => logger.warn('provided usage: gate rejected', fields) },
+            );
+            return;
         }
-        return;
-    }
-    const nowMs = deps.nowMs();
-    try {
-        await deps.rateLimiter.assertAndRecord(uid, nowMs);
+        uid = gate.uid;
     } catch (error) {
-        if (httpErrorCode(error) === 'resource-exhausted') {
-            reject({ ok: false, code: 'resource-exhausted' });
-        } else {
-            logger.error('provided usage: rate limit failed', { uid });
+        if (error instanceof HttpProxyGateUnexpectedError) {
+            if (error.stage === 'entitle') {
+                logger.error('provided usage: entitlement assert failed', { uid: error.uid });
+            } else if (error.stage === 'rate-limit') {
+                logger.error('provided usage: rate limit failed', { uid: error.uid });
+            } else {
+                throw error;
+            }
             sendError(res, 500, 'internal', 'Internal error.');
+            return;
         }
-        return;
+        throw error;
     }
     try {
         const docs = await deps.getEntitlementDocs(uid);
