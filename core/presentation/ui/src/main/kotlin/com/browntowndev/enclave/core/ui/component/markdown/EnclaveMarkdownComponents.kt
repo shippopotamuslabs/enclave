@@ -28,24 +28,26 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.browntowndev.enclave.core.ui.theme.EnclaveCodeAccentColor
 import com.browntowndev.enclave.core.ui.theme.EnclaveCodeBlockBackground
+import com.browntowndev.enclave.core.ui.theme.EnclaveCodeTextColor
 import com.browntowndev.enclave.core.ui.theme.LocalEnclaveTheme
+import com.browntowndev.enclave.core.ui.theme.compactMarkdownPadding
 import com.browntowndev.enclave.core.ui.util.rememberCopyToClipboard
 import com.mikepenz.markdown.compose.LocalMarkdownColors
 import com.mikepenz.markdown.compose.LocalMarkdownComponents
 import com.mikepenz.markdown.compose.LocalMarkdownDimens
-import com.mikepenz.markdown.compose.LocalMarkdownPadding
 import com.mikepenz.markdown.compose.Markdown
 import com.mikepenz.markdown.compose.MarkdownElement
 import com.mikepenz.markdown.compose.components.MarkdownComponentModel
 import com.mikepenz.markdown.compose.components.markdownComponents
 import com.mikepenz.markdown.compose.elements.MarkdownBlockQuote
+import com.mikepenz.markdown.compose.elements.MarkdownHeader
 import com.mikepenz.markdown.compose.elements.MarkdownHighlightedCodeBlock
 import com.mikepenz.markdown.compose.elements.MarkdownHighlightedCodeFence
 import com.mikepenz.markdown.utils.getUnescapedTextInNode
@@ -54,12 +56,6 @@ import dev.snipme.highlights.Highlights
 import dev.snipme.highlights.model.SyntaxThemes
 import kotlinx.coroutines.delay
 import java.util.Locale
-
-/** Old fenced-code header label color on the code background (ENC-1326 golden). */
-private val CodeFenceLabelColor: Color = Color(0xFF4D525E)
-
-/** Old fenced-code Copy affordance color on the code background (ENC-1326 golden). */
-private val CodeFenceCopyColor: Color = Color(0xFF5694C9)
 
 /**
  * Enclave markdown components: math-aware paragraphs, highlighted code
@@ -70,6 +66,12 @@ private val CodeFenceCopyColor: Color = Color(0xFF5694C9)
  */
 fun enclaveMarkdownComponents() =
     markdownComponents(
+        heading1 = { model -> EnclaveHeading(model, model.typography.h1) },
+        heading2 = { model -> EnclaveHeading(model, model.typography.h2) },
+        heading3 = { model -> EnclaveHeading(model, model.typography.h3) },
+        heading4 = { model -> EnclaveHeading(model, model.typography.h4) },
+        heading5 = { model -> EnclaveHeading(model, model.typography.h5) },
+        heading6 = { model -> EnclaveHeading(model, model.typography.h6) },
         paragraph = { model -> EnclaveMathParagraph(model) },
         blockQuote = { model -> EnclaveBlockQuote(model) },
         codeFence = { model ->
@@ -153,6 +155,26 @@ internal fun parseAdmonition(plainText: String): Admonition? {
     )
 }
 
+/**
+ * Heading with its pre-heading gap (ENC-1391): the library spacer before
+ * a block is 8dp, so 8dp of top padding here brings the gap before a
+ * heading to 16dp. The gap after a heading stays the 8dp spacer before
+ * the following block.
+ */
+@Composable
+private fun EnclaveHeading(
+    model: MarkdownComponentModel,
+    style: TextStyle,
+) {
+    Column(modifier = Modifier.padding(top = 8.dp)) {
+        MarkdownHeader(
+            content = model.content,
+            node = model.node,
+            style = style,
+        )
+    }
+}
+
 @Composable
 private fun EnclaveBlockQuote(model: MarkdownComponentModel) {
     val admonition =
@@ -214,6 +236,9 @@ private fun AdmonitionContent(
             color = colors.textPrimary,
             fontWeight = FontWeight.Bold,
         )
+    // ENC-1391: nested admonition bodies use scoped compact padding
+    // (8dp block gap), not the top-level padding.
+    val compactPadding = remember { compactMarkdownPadding() }
     Column(
         modifier =
             Modifier
@@ -245,7 +270,7 @@ private fun AdmonitionContent(
                 modifier = Modifier.height(IntrinsicSize.Min),
                 colors = LocalMarkdownColors.current,
                 typography = typography,
-                padding = LocalMarkdownPadding.current,
+                padding = compactPadding,
                 dimens = LocalMarkdownDimens.current,
                 components = LocalMarkdownComponents.current,
                 immediate = true,
@@ -303,16 +328,16 @@ private fun EnclaveCodeFence(
                 .clip(RoundedCornerShape(8.dp))
                 .background(EnclaveCodeBlockBackground),
     ) {
-        if (parts.language.isNotBlank()) {
-            CodeFenceHeader(
-                language = parts.language,
-                copied = copied,
-                onCopy = {
-                    copyToClipboard(parts.code)
-                    copied = true
-                },
-            )
-        }
+        // ENC-1391: the copy action shows even when the fence has no
+        // language label.
+        CodeFenceHeader(
+            language = parts.language,
+            copied = copied,
+            onCopy = {
+                copyToClipboard(parts.code)
+                copied = true
+            },
+        )
         MarkdownHighlightedCodeFence(
             content = model.content,
             node = model.node,
@@ -339,10 +364,12 @@ private fun CodeFenceHeader(
             text = language,
             style =
                 TextStyle(
-                    color = CodeFenceLabelColor,
+                    color = EnclaveCodeTextColor,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 12.sp,
+                    lineHeight = 16.sp,
                     fontWeight = FontWeight.Medium,
+                    letterSpacing = 0.sp,
                 ),
         )
         Spacer(modifier = Modifier.weight(1f))
@@ -353,7 +380,7 @@ private fun CodeFenceHeader(
             Icon(
                 imageVector = if (copied) Icons.Filled.Check else Icons.Filled.ContentCopy,
                 contentDescription = if (copied) "Copied" else "Copy code",
-                tint = CodeFenceCopyColor,
+                tint = EnclaveCodeAccentColor,
                 modifier = Modifier.size(16.dp),
             )
         }

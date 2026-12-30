@@ -3,7 +3,6 @@ package com.browntowndev.enclave.core.ui.component.markdown
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
@@ -23,7 +22,6 @@ import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import com.mikepenz.markdown.annotator.annotatorSettings
@@ -204,8 +202,10 @@ private fun DisplayMathBlock(
 ) {
     val widthDp = with(density) { rendered.widthPx.toDp() }
     val heightDp = with(density) { rendered.heightPx.toDp() }
+    // ENC-1391: no extra vertical padding; the container block spacer
+    // provides the gap around a display formula.
     Box(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth(),
         contentAlignment = Alignment.Center,
     ) {
         Canvas(modifier = Modifier.size(widthDp, heightDp).semantics { contentDescription = segment.tex }) {

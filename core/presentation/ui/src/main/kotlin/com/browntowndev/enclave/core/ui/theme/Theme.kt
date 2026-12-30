@@ -4,7 +4,6 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Typography
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
@@ -108,61 +107,70 @@ fun EnclaveTheme(
 }
 
 /**
- * Shared markdown heading builder (Chomp round 1): the six heading styles
- * differ between dark and light only in [primary] (headings 1–4) and
- * [secondary] (headings 5–6) colors; sizes come from the spec-derived
- * [typography] resolved once by the caller.
+ * Markdown heading styles (ENC-1391): the six styles carry the reading
+ * family from the spec (Inter in the shipped spec bundle) with the
+ * reviewed Markdown scale — H1 24sp/32sp Bold, H2 20sp/28sp SemiBold,
+ * H3 18sp/26sp SemiBold, H4 16sp/24sp SemiBold, H5–H6 14sp/20sp Medium,
+ * all 0 letter spacing. Headings 1–4 use [primary] and headings 5–6
+ * use [secondary]; sizes no longer follow the gospel UI scale.
  */
 private fun headingStyles(
     spec: EnclaveThemeSpec,
-    typography: Typography,
     primary: Color,
     secondary: Color,
-): List<TextStyle> =
-    listOf(
-        spec.typography.readingTextStyle.copy(
-            color = primary,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = typography.headlineLarge.fontSize,
-            lineHeight = typography.headlineLarge.lineHeight,
-            textDecoration = TextDecoration.None,
-        ),
-        spec.typography.readingTextStyle.copy(
-            color = primary,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = typography.headlineMedium.fontSize,
-            lineHeight = typography.headlineMedium.lineHeight,
-            textDecoration = TextDecoration.None,
-        ),
-        spec.typography.readingTextStyle.copy(
+): List<TextStyle> {
+    val reading = spec.typography.readingTextStyle
+    return listOf(
+        reading.copy(
             color = primary,
             fontWeight = FontWeight.Bold,
-            fontSize = typography.titleLarge.fontSize,
-            lineHeight = typography.titleLarge.lineHeight,
+            fontSize = 24.sp,
+            lineHeight = 32.sp,
+            letterSpacing = 0.sp,
             textDecoration = TextDecoration.None,
         ),
-        spec.typography.readingTextStyle.copy(
+        reading.copy(
             color = primary,
-            fontWeight = FontWeight.Bold,
-            fontSize = typography.titleMedium.fontSize,
-            lineHeight = typography.titleMedium.lineHeight,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 20.sp,
+            lineHeight = 28.sp,
+            letterSpacing = 0.sp,
             textDecoration = TextDecoration.None,
         ),
-        spec.typography.readingTextStyle.copy(
+        reading.copy(
+            color = primary,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 18.sp,
+            lineHeight = 26.sp,
+            letterSpacing = 0.sp,
+            textDecoration = TextDecoration.None,
+        ),
+        reading.copy(
+            color = primary,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 16.sp,
+            lineHeight = 24.sp,
+            letterSpacing = 0.sp,
+            textDecoration = TextDecoration.None,
+        ),
+        reading.copy(
             color = secondary,
-            fontWeight = FontWeight.Bold,
-            fontSize = typography.titleMedium.fontSize,
-            lineHeight = typography.titleMedium.lineHeight,
+            fontWeight = FontWeight.Medium,
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            letterSpacing = 0.sp,
             textDecoration = TextDecoration.None,
         ),
-        spec.typography.readingTextStyle.copy(
+        reading.copy(
             color = secondary,
-            fontWeight = FontWeight.Bold,
-            fontSize = typography.titleMedium.fontSize,
-            lineHeight = typography.titleMedium.lineHeight,
+            fontWeight = FontWeight.Medium,
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            letterSpacing = 0.sp,
             textDecoration = TextDecoration.None,
         ),
     )
+}
 
 @Immutable
 private data class EnclaveMarkdownPadding(
@@ -198,6 +206,14 @@ val EnclaveInlineCodeBackground: Color = Color(0xFF30363D)
 val EnclaveCodeTextColor: Color = Color(0xFFABB2BF)
 
 /**
+ * Atom One Dark blue for the code-fence copy affordance (ENC-1391):
+ * 5.92:1 on [EnclaveCodeBlockBackground], so the header stays legible
+ * on the always-dark code surface in both modes. The label uses
+ * [EnclaveCodeTextColor] (6.57:1 on the same background).
+ */
+val EnclaveCodeAccentColor: Color = Color(0xFF61AFEF)
+
+/**
  * The mikepenz markdown slots as one bundle (ENC-1326). The former
  * huarangmeng-only slots have no counterpart here: layout block spacing
  * maps to [MarkdownPadding.block], the code layout shape maps to
@@ -231,16 +247,16 @@ data class EnclaveMarkdownTheme(
  * with bold underline; the divider uses `borderSubtle`; the table
  * background uses `surfaceSunken`. Code surfaces keep the OneDarkPro
  * exception in both modes: block background `#282C34`, inline chip
- * `#30363D`, fixed 13sp/20sp monospace, code padding 12dp horizontal
- * and 8dp vertical, and an 8dp corner. Block spacing stays 18dp.
+ * `#30363D`, an 8dp corner, and 12dp internal padding. Inline code is
+ * 14sp/20sp monospace and block code is 13sp/20sp monospace (ENC-1391).
+ * Block spacing is 8dp (see [markdownPadding]).
  */
 fun markdownTheme(
     spec: EnclaveThemeSpec,
     bodyStyle: TextStyle? = null,
 ): EnclaveMarkdownTheme {
     val colors = spec.colors
-    val typography = TypographyResolver.resolve(spec)
-    val headings = headingStyles(spec, typography, colors.textPrimary, colors.textMuted)
+    val headings = headingStyles(spec, colors.textPrimary, colors.textMuted)
     val body =
         bodyStyle ?: spec.typography.readingTextStyle.copy(color = colors.textPrimary)
     return EnclaveMarkdownTheme(
@@ -269,9 +285,13 @@ private fun markdownTypography(
         TextStyle(
             color = EnclaveCodeTextColor,
             fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Normal,
             fontSize = 13.sp,
             lineHeight = 20.sp,
+            letterSpacing = 0.sp,
         )
+    // ENC-1391: inline code is one step larger than block code.
+    val inlineCodeStyle = codeStyle.copy(fontSize = 14.sp)
     return DefaultMarkdownTypography(
         h1 = headings[0],
         h2 = headings[1],
@@ -281,7 +301,7 @@ private fun markdownTypography(
         h6 = headings[5],
         text = body,
         code = codeStyle,
-        inlineCode = codeStyle,
+        inlineCode = inlineCodeStyle,
         quote = body.copy(color = colors.textMuted),
         paragraph = body,
         ordered = body,
@@ -300,19 +320,32 @@ private fun markdownTypography(
     )
 }
 
-private fun markdownPadding(): MarkdownPadding =
+private fun markdownPadding(block: Dp = 8.dp): MarkdownPadding =
     EnclaveMarkdownPadding(
-        block = 18.dp,
+        // ENC-1391: the library inserts one spacer of this height between
+        // top-level blocks, so 8dp is the paragraph/block gap. Headings
+        // add their own top padding in the markdown components, which
+        // brings the gap before a heading to 16dp and keeps the gap
+        // after a heading at 8dp.
+        block = block,
         list = 4.dp,
-        listItemTop = 4.dp,
-        listItemBottom = 4.dp,
+        // ENC-1391: 2dp + 2dp = 4dp between list items.
+        listItemTop = 2.dp,
+        listItemBottom = 2.dp,
         listIndent = 8.dp,
-        codeBlock = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        codeBlock = PaddingValues(12.dp),
         blockQuote = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
         blockQuoteText = PaddingValues(vertical = 4.dp),
         blockQuoteBar =
             PaddingValues.Absolute(left = 4.dp, top = 2.dp, right = 4.dp, bottom = 2.dp),
     )
+
+/**
+ * Compact padding scoped to a nested admonition body (ENC-1391): an 8dp
+ * block gap inside `EnclaveAlert`, independent of the top-level
+ * [markdownTheme] padding.
+ */
+internal fun compactMarkdownPadding(): MarkdownPadding = markdownPadding(block = 8.dp)
 
 private fun markdownDimens(): MarkdownDimens =
     EnclaveMarkdownDimens(

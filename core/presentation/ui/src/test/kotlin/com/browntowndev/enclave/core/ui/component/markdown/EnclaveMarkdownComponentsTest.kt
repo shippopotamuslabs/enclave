@@ -108,6 +108,32 @@ class EnclaveMarkdownComponentsTest {
     }
 
     @Test
+    fun `code fence without language still shows the copy button`() {
+        composeExtension.setContent {
+            EnclaveTheme {
+                StreamableMarkdownText(
+                    markdown = "```\nval answer = 42\n```",
+                    isPreview = true,
+                )
+            }
+        }
+
+        composeExtension.waitUntil(timeoutMillis = 5_000) {
+            composeExtension
+                .onAllNodesWithContentDescription("Copy code")
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+        composeExtension.onNodeWithContentDescription("Copy code").assertExists()
+
+        composeExtension.onNodeWithContentDescription("Copy code").performClick()
+        composeExtension.waitUntil(timeoutMillis = 5_000) {
+            composeExtension.onAllNodesWithContentDescription("Copied").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeExtension.onNodeWithContentDescription("Copied").assertExists()
+    }
+
+    @Test
     fun `parseAdmonition extracts type title and body`() {
         val admonition = parseAdmonition("> [!TIP] Handy tip\n> Use **spec** colors.")
         assertEquals("TIP", admonition?.type)
