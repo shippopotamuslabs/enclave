@@ -792,6 +792,35 @@ class InitializeModelsUseCaseTest {
         }
 
     @Test
+    @DisplayName("ENC-1313 one stale asset's prune failure does not stop pruning the rest")
+    fun enc1313_pruneFailureForOneStaleAssetDoesNotStopPruningOthers() =
+        runTest {
+            val firstStale = storedAsset("first-stale-id", "first-stale-sha", "first-stale-config", isSystemPreset = true)
+            val secondStale = storedAsset("second-stale-id", "second-stale-sha", "second-stale-config", isSystemPreset = true)
+            val inCatalog = storedAsset("cat-id", "cat-sha", "cat-config", isSystemPreset = true)
+            localModelRepository.setAssets(listOf(firstStale, secondStale, inCatalog))
+            modelFileScanner.deleteModelFileFailures =
+                mapOf(LocalModelId("first-stale-id") to IllegalStateException("delete failed"))
+            modelConfigFetcher.parsedCatalogResult =
+                Result.success(ParsedModelCatalog(assets = listOf(inCatalog), packs = emptyList()))
+            checkModelsUseCase.result = emptyDownloadResult()
+
+            // Completing without throwing is part of the assertion: a prune
+            // failure must not escape into catalog sync.
+            useCase()
+
+            val remainingIds = localModelRepository.getAllLocalAssets().map { it.metadata.id }
+            // The failed asset keeps its metadata: its prune body aborted at
+            // the delete step, before metadata deletion.
+            assertTrue(remainingIds.contains(LocalModelId("first-stale-id")))
+            assertFalse(localModelRepository.deletedMetadataIds.contains(LocalModelId("first-stale-id")))
+            // The later stale asset is still pruned despite the earlier failure.
+            assertFalse(remainingIds.contains(LocalModelId("second-stale-id")))
+            assertTrue(modelFileScanner.deletedModelIds.contains(LocalModelId("second-stale-id")))
+            assertTrue(localModelRepository.deletedMetadataIds.contains(LocalModelId("second-stale-id")))
+        }
+
+    @Test
     @DisplayName("MPK-025 Catalog failure still excludes pack for API IMAGE_GENERATION")
     fun mpk025_catalogFailureStillExcludesPackForApiImageGeneration() =
         runTest {

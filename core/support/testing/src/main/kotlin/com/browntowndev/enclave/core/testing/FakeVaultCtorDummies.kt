@@ -88,6 +88,9 @@ class FakeModelFileScanner : ModelFileScannerPort {
     val deletedModelIds = mutableListOf<LocalModelId>()
     val deletedFileNames = mutableListOf<ModelFileName>()
 
+    /** When set for an id, [deleteModelFile] throws it without recording the delete (ENC-1313). */
+    var deleteModelFileFailures: Map<LocalModelId, Throwable> = emptyMap()
+
     /** Optional file-name allowlist; when non-null, only unlisted expected files are reported missing. */
     var presentFileNames: Set<String>? = null
 
@@ -116,6 +119,7 @@ class FakeModelFileScanner : ModelFileScannerPort {
     }
 
     override suspend fun deleteModelFile(localModelId: LocalModelId) {
+        deleteModelFileFailures[localModelId]?.let { throw it }
         deletedModelIds += localModelId
     }
 

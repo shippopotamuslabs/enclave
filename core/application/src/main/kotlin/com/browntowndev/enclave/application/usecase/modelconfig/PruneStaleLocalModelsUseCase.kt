@@ -5,6 +5,7 @@ import com.browntowndev.enclave.application.port.repository.DefaultModelPort
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.download.ParsedModelCatalog
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 
@@ -25,6 +26,10 @@ import javax.inject.Inject
  *
  * An empty catalog prunes nothing. Callers must only invoke this after a
  * successful catalog load; a failed load never reaches this use case.
+ *
+ * Pruning is best-effort maintenance: a failure for one asset is contained
+ * to that asset and never stops pruning the remaining stale assets or
+ * escapes this use case, so it cannot break the catalog sync that follows.
  */
 open class PruneStaleLocalModelsUseCase
     @Inject
@@ -43,9 +48,16 @@ open class PruneStaleLocalModelsUseCase
                 }
 
             staleAssets.forEach { asset ->
-                clearAssignmentsReferencing(asset)
-                modelFileScanner.deleteModelFile(asset.metadata.id)
-                localModelPort.deleteLocalModelMetadata(asset.metadata.id)
+                try {
+                    clearAssignmentsReferencing(asset)
+                    modelFileScanner.deleteModelFile(asset.metadata.id)
+                    localModelPort.deleteLocalModelMetadata(asset.metadata.id)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (@Suppress("SwallowedException") e: Exception) {
+                    // Best-effort prune: one asset's failure must not stop the
+                    // remaining assets or break catalog sync.
+                }
             }
         }
 
