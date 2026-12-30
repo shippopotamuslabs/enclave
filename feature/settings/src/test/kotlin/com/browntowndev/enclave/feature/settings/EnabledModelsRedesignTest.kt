@@ -94,10 +94,10 @@ class EnabledModelsRedesignTest {
         )
         assertEquals(
             listOf("Image editing", "Text to image", "Text to video"),
-            state.media.models.map { it.categoryLabel },
+            state.media.rows.models.map { it.categoryLabel },
         )
-        assertEquals(listOf("fal-ai/flux"), state.media.enabledModels.map { it.id })
-        assertEquals(listOf(1, 2, 3), state.media.trendingModels.map { it.trendingRank })
+        assertEquals(listOf("fal-ai/flux"), state.media.rows.enabledModels.map { it.id })
+        assertEquals(listOf(1, 2, 3), state.media.rows.trendingModels.map { it.trendingRank })
     }
 
     @Test
@@ -124,12 +124,12 @@ class EnabledModelsRedesignTest {
             )
 
         assertEquals(true, state.media.search.results.single().isEnabled)
-        assertEquals(setOf("fal-ai/flux", "fal-ai/veo3"), state.media.enabledModels.map { it.id }.toSet())
+        assertEquals(setOf("fal-ai/flux", "fal-ai/veo3"), state.media.rows.enabledModels.map { it.id }.toSet())
         // Catalog count stays bounded by totalCount so "X of Y enabled" never exceeds Y.
-        assertEquals(1, state.media.enabledCount)
-        assertEquals(1, state.media.totalCount)
+        assertEquals(1, state.media.rows.enabledCount)
+        assertEquals(1, state.media.rows.totalCount)
         // The pinned Enabled header count source equals the merged pinned list size.
-        assertEquals(state.media.enabledModels.size, 2)
+        assertEquals(state.media.rows.enabledModels.size, 2)
     }
 
     @Test
@@ -155,7 +155,7 @@ class EnabledModelsRedesignTest {
                 mediaCatalogState = ProvidedMediaCatalogLoadState.Loaded(trending),
             )
 
-        assertEquals(setOf("fal-ai/flux", "fal-ai/veo3"), state.media.enabledModels.map { it.id }.toSet())
+        assertEquals(setOf("fal-ai/flux", "fal-ai/veo3"), state.media.rows.enabledModels.map { it.id }.toSet())
     }
 
     @Test

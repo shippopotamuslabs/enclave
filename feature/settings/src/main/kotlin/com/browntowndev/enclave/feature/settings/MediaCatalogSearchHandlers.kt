@@ -21,64 +21,6 @@ private const val MILLIS_PER_SECOND = 1_000L
 private const val ROUND_UP_OFFSET_MS = 999L
 private const val SEARCH_FAILED_MESSAGE = "Couldn't search Fal models. Try again."
 
-/** Sets RefreshFailed unless a toggle block (or other reason) is already showing. */
-internal fun markRefreshFailedIfUnblocked(
-    enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
-) {
-    enabledModelsTransient.update { current ->
-        if (
-            current.blockedMessage == null || current.blockedMessage == EnabledModelsBlockedReason.RefreshFailed
-        ) {
-            current.copy(blockedMessage = EnabledModelsBlockedReason.RefreshFailed)
-        } else {
-            current
-        }
-    }
-}
-
-/** Clears RefreshFailed on success, leaving any toggle block untouched. */
-internal fun clearRefreshFailedIfPresent(
-    enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
-) {
-    enabledModelsTransient.update { current ->
-        if (current.blockedMessage == EnabledModelsBlockedReason.RefreshFailed) {
-            current.copy(blockedMessage = null)
-        } else {
-            current
-        }
-    }
-}
-
-internal data class CatalogRefreshOutcome(
-    val refreshed: Boolean,
-    val markFailed: Boolean,
-)
-
-internal data class CatalogRefreshSpec(
-    val tag: String,
-    val failureTitle: String,
-    val failureMessage: String,
-)
-
-internal fun runCatalogRefresh(
-    scope: CoroutineScope,
-    errorHandler: ViewModelErrorHandler,
-    enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
-    spec: CatalogRefreshSpec,
-    refresh: suspend () -> CatalogRefreshOutcome,
-) {
-    scope.launch(
-        errorHandler.settingsCoroutineExceptionHandler(spec.tag, spec.failureTitle, spec.failureMessage),
-    ) {
-        val outcome = refresh()
-        if (outcome.markFailed) {
-            markRefreshFailedIfUnblocked(enabledModelsTransient)
-        } else if (outcome.refreshed) {
-            clearRefreshFailedIfPresent(enabledModelsTransient)
-        }
-    }
-}
-
 internal fun refreshProvidedMediaCatalog(
     scope: CoroutineScope,
     observeProvidedMediaCatalog: ObserveProvidedMediaCatalogUseCase,

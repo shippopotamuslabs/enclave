@@ -222,12 +222,6 @@ internal class EnabledModelsHandlers(
     private val enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
     private val assignmentsDelegate: SettingsAssignmentsDelegate,
 ) {
-    private val mediaSearchCoordinator =
-        MediaCatalogSearchCoordinator(
-            assignmentsDelegate.providedMediaCatalog,
-            assignmentsDelegate.mediaSearchErrorHandler,
-            enabledModelsTransient,
-        )
     fun onEnabledModelsEntered() =
         assignmentsDelegate.onEnabledModelsEntered(enabledModelsTransient)
 
@@ -308,7 +302,7 @@ internal class EnabledModelsHandlers(
     fun onMediaSearchStatusFilterChange(statusFilter: String) =
         assignmentsDelegate.onMediaSearchStatusFilterChange(enabledModelsTransient, statusFilter)
 
-    fun onMediaSearchSubmit() = mediaSearchCoordinator.submit(scope)
+    fun onMediaSearchSubmit() = assignmentsDelegate.onMediaSearchSubmit(scope, enabledModelsTransient)
 
     fun onRetryEnabledModelsCatalog() =
         assignmentsDelegate.onRetryEnabledModelsCatalog(scope, enabledModelsTransient)

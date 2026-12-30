@@ -1131,13 +1131,13 @@ class EnabledModelsUiStateTest {
             )
 
         assertEquals(EnabledModelsCatalogStatusUi.LOADED, state.media.catalogStatus)
-        assertEquals(1, state.media.enabledCount)
-        assertEquals(2, state.media.totalCount)
-        assertEquals(listOf("fal-ai/flux/dev", "fal-ai/flux/schnell"), state.media.models.map { it.id })
+        assertEquals(1, state.media.rows.enabledCount)
+        assertEquals(2, state.media.rows.totalCount)
+        assertEquals(listOf("fal-ai/flux/dev", "fal-ai/flux/schnell"), state.media.rows.models.map { it.id })
         // Only the beyond-chip task rides the capability line (ENC-1331 F5).
         assertEquals(
             "Edit Image",
-            state.media.models.single { it.id == "fal-ai/flux/dev" }.capabilityLabel,
+            state.media.rows.models.single { it.id == "fal-ai/flux/dev" }.capabilityLabel,
         )
         // Headline counts include media rows (ENC-1158).
         assertEquals(state.enabledCount, state.cloud.enabledCount + 1)
@@ -1159,7 +1159,7 @@ class EnabledModelsUiStateTest {
                     ),
                 mediaState = seeded,
             )
-        assertEquals(listOf("fal-ai/flux/schnell"), searched.media.models.map { it.id })
+        assertEquals(listOf("fal-ai/flux/schnell"), searched.media.rows.models.map { it.id })
 
         val enabledOnly =
             mediaStateOf(
@@ -1170,19 +1170,19 @@ class EnabledModelsUiStateTest {
                     ),
                 mediaState = seeded,
             )
-        assertEquals(listOf("fal-ai/flux/dev"), enabledOnly.media.models.map { it.id })
+        assertEquals(listOf("fal-ai/flux/dev"), enabledOnly.media.rows.models.map { it.id })
     }
 
     @Test
     fun `media loading and failed states map with empty rows`() {
         val loading = mediaStateOf(mediaCatalogState = ProvidedMediaCatalogLoadState.Loading)
         assertEquals(EnabledModelsCatalogStatusUi.LOADING, loading.media.catalogStatus)
-        assertEquals(0, loading.media.totalCount)
-        assertTrue(loading.media.models.isEmpty())
+        assertEquals(0, loading.media.rows.totalCount)
+        assertTrue(loading.media.rows.models.isEmpty())
 
         val failed = mediaStateOf(mediaCatalogState = ProvidedMediaCatalogLoadState.Failed)
         assertEquals(EnabledModelsCatalogStatusUi.FAILED, failed.media.catalogStatus)
-        assertTrue(failed.media.models.isEmpty())
+        assertTrue(failed.media.rows.models.isEmpty())
     }
 
     @Test
@@ -1196,6 +1196,6 @@ class EnabledModelsUiStateTest {
                     ),
             )
 
-        assertEquals(listOf("fal-ai/flux/schnell", "fal-ai/flux/dev"), state.media.models.map { it.id })
+        assertEquals(listOf("fal-ai/flux/schnell", "fal-ai/flux/dev"), state.media.rows.models.map { it.id })
     }
 }

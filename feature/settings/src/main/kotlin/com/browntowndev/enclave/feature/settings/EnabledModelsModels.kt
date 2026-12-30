@@ -188,13 +188,7 @@ data class MediaSectionUi(
     /** Fal catalog load state for the Media tab (ENC-1158). */
     val catalogStatus: EnabledModelsCatalogStatusUi = EnabledModelsCatalogStatusUi.LOADING,
     val search: MediaSearchUiState = MediaSearchUiState(),
-) {
-    val enabledModels: List<EnabledModelUi> get() = rows.enabledModels
-    val trendingModels: List<EnabledModelUi> get() = rows.trendingModels
-    val models: List<EnabledModelUi> get() = rows.models
-    val enabledCount: Int get() = rows.enabledCount
-    val totalCount: Int get() = rows.totalCount
-}
+)
 
 /** The four media-search callbacks as one holder (ENC-1331 S2). */
 @Immutable
@@ -248,8 +242,8 @@ data class EnabledModelsUiState(
     val media: MediaSectionUi = MediaSectionUi(),
 ) {
     /** Headline enabled total: the sum of the four section counts. */
-    val enabledCount: Int get() = cloud.enabledCount + byok.enabledCount + local.enabledCount + media.enabledCount
+    val enabledCount: Int get() = cloud.enabledCount + byok.enabledCount + local.enabledCount + media.rows.enabledCount
 
     /** Headline model total: the sum of the four section counts. */
-    val totalCount: Int get() = cloud.totalCount + byok.totalCount + local.totalCount + media.totalCount
+    val totalCount: Int get() = cloud.totalCount + byok.totalCount + local.totalCount + media.rows.totalCount
 }

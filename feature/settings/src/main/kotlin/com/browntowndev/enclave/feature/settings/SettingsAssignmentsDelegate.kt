@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.application.usecase.byok.failureOrNull
-import com.browntowndev.enclave.application.usecase.settings.ObserveProvidedMediaCatalogUseCase
 import com.browntowndev.enclave.application.usecase.settings.SettingsAssignmentUseCases
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
@@ -25,13 +24,8 @@ internal class SettingsAssignmentsDelegate
         private val assignmentUseCases: SettingsAssignmentUseCases,
         private val errorHandler: ViewModelErrorHandler,
     ) {
-        /** Media catalog use case for the handlers-owned search coordinator (ENC-1331). */
-        internal val providedMediaCatalog: ObserveProvidedMediaCatalogUseCase
-            get() = assignmentUseCases.observeProvidedMediaCatalog
-
-        /** Error handler for the handlers-owned search coordinator (ENC-1331). */
-        internal val mediaSearchErrorHandler: ViewModelErrorHandler
-            get() = errorHandler
+        private var mediaSearchCoordinator: MediaCatalogSearchCoordinator? = null
+        private var mediaSearchCoordinatorTransient: MutableStateFlow<EnabledModelsTransientState>? = null
         fun onShowAssignmentDialog(
             assignmentState: MutableStateFlow<AssignmentDialogTransientState>,
             show: Boolean,
@@ -155,6 +149,24 @@ internal class SettingsAssignmentsDelegate
             statusFilter: String,
         ) = updateEnabledModelsTransient(enabledModelsTransient) {
             it.copy(mediaSearch = it.mediaSearch.copy(statusFilter = statusFilter))
+        }
+
+        /** Submits the explicit Fal search through the single delegate-owned coordinator (ENC-1158). */
+        fun onMediaSearchSubmit(
+            scope: CoroutineScope,
+            enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
+        ) {
+            val coordinator =
+                mediaSearchCoordinator?.takeIf { mediaSearchCoordinatorTransient === enabledModelsTransient }
+                    ?: MediaCatalogSearchCoordinator(
+                        assignmentUseCases.observeProvidedMediaCatalog,
+                        errorHandler,
+                        enabledModelsTransient,
+                    ).also { created ->
+                        mediaSearchCoordinator = created
+                        mediaSearchCoordinatorTransient = enabledModelsTransient
+                    }
+            coordinator.submit(scope)
         }
 
         /** Sets the Enabled Models sort option from the sort sheet (ENC-1075). */

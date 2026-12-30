@@ -648,8 +648,8 @@ class ModelConfigurationViewModelTest {
         runTest {
             advanceUntilIdle()
             val before = viewModel.uiState.value.enabledModels
-            assertEquals(2, before.media.totalCount)
-            assertEquals(2, before.media.enabledCount)
+            assertEquals(2, before.media.rows.totalCount)
+            assertEquals(2, before.media.rows.enabledCount)
             assertEquals(EnabledModelsCatalogStatusUi.LOADED, before.media.catalogStatus)
 
             viewModel.enabledModelsHandlers.onToggleProvidedMediaModelEnabled(
@@ -659,9 +659,9 @@ class ModelConfigurationViewModelTest {
             advanceUntilIdle()
 
             val after = viewModel.uiState.value.enabledModels
-            assertEquals(1, after.media.enabledCount)
-            assertFalse(after.media.models.single { it.id == "fal-ai/flux/schnell" }.isEnabled)
-            assertTrue(after.media.models.single { it.id == "fal-ai/flux/dev" }.isEnabled)
+            assertEquals(1, after.media.rows.enabledCount)
+            assertFalse(after.media.rows.models.single { it.id == "fal-ai/flux/schnell" }.isEnabled)
+            assertTrue(after.media.rows.models.single { it.id == "fal-ai/flux/dev" }.isEnabled)
         }
 
     @Test
@@ -690,7 +690,7 @@ class ModelConfigurationViewModelTest {
                 EnabledModelsCatalogStatusUi.LOADED,
                 viewModel.uiState.value.enabledModels.media.catalogStatus,
             )
-            assertEquals(2, viewModel.uiState.value.enabledModels.media.totalCount)
+            assertEquals(2, viewModel.uiState.value.enabledModels.media.rows.totalCount)
         }
 
     @Test

@@ -108,7 +108,7 @@ internal fun enabledModelsSourceSegmentLabels(state: EnabledModelsUiState): List
                 EnabledModelsSourceTabUi.ENCLAVE_CLOUD -> state.cloud.totalCount
                 EnabledModelsSourceTabUi.BYOK -> state.byok.totalCount
                 EnabledModelsSourceTabUi.LOCAL -> state.local.totalCount
-                EnabledModelsSourceTabUi.MEDIA -> state.media.totalCount
+                EnabledModelsSourceTabUi.MEDIA -> state.media.rows.totalCount
             }
         "${tab.label} · $count"
     }
@@ -214,75 +214,7 @@ private fun EnclaveCloudModelsTab(
         )
         return
     }
-    LazyColumn(
-        modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(bottom = ShippopotamusSpacing.s24),
-        verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s12),
-    ) {
-        item(key = "cloud-header") {
-            EnabledModelsCatalogHeaderBlock(
-                headerLabel = state.builtAtMillis?.let { formatEnabledModelsLastFetched(it, lastFetchedZone) },
-                partnerLine = ENABLED_MODELS_PARTNER_LINE,
-                blockedMessage = state.blockedMessage?.displayText,
-                onRefreshClick = actions.onRefreshCatalog,
-            )
-        }
-        cloudModelsBody(
-            state = state,
-            actions = actions,
-            onSheetRequest = onSheetRequest,
-        )
-    }
-}
-
-// Hoisted Cloud tab LazyListScope section builder.
-private fun LazyListScope.cloudModelsBody(
-    state: EnabledModelsUiState,
-    actions: EnabledModelsActions,
-    onSheetRequest: (EnabledModelsActiveSheet) -> Unit,
-) {
-    modelSection(
-        keyPrefix = "cloud-enabled-",
-        title = "Enabled",
-        count = state.cloud.enabledCount,
-        caption = ENABLED_MODELS_PINNED_CAPTION,
-        models = state.cloud.enabledModels,
-        onToggle = actions.onToggleEnabledModel,
-        onOpenModel = actions.onOpenProvidedModel,
-        emptyText = "No enabled models yet.",
-    )
-    if (state.cloud.trendingModels.isNotEmpty()) {
-        modelSection(
-            keyPrefix = "cloud-trending-",
-            title = "Trending",
-            caption = ENABLED_MODELS_TRENDING_CLOUD_CAPTION,
-            models = state.cloud.trendingModels,
-            onToggle = actions.onToggleEnabledModel,
-            onOpenModel = actions.onOpenProvidedModel,
-        )
-    }
-    cloudBrowseHeaderItems(
-        state = state,
-        actions = actions,
-        onSheetRequest = onSheetRequest,
-    )
-    if (state.cloud.models.isEmpty()) {
-        item(key = "enabled-models-empty") {
-            Text(
-                text = enabledModelsEmptyText(state),
-                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-                color = EnclaveThemeAccessor.colors.textMuted,
-            )
-        }
-    } else {
-        items(items = state.cloud.models, key = { model -> model.id }) { model ->
-            EnabledModelRow(
-                model = model,
-                onCheckedChange = { actions.onToggleEnabledModel(model.id, it) },
-                onClick = { actions.onOpenProvidedModel(model.id) },
-            )
-        }
-    }
+    EnabledModelsTabList(spec = cloudTabSpec(state, actions, onSheetRequest, lastFetchedZone), modifier = modifier)
 }
 
 // Hoisted Media tab callbacks passed through to the explicit search section.
@@ -301,76 +233,10 @@ private fun MediaModelsTab(
         )
         return
     }
-    LazyColumn(
-        modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(bottom = ShippopotamusSpacing.s24),
-        verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s12),
-    ) {
-        item(key = "media-header") {
-            EnabledModelsCatalogHeaderBlock(
-                headerLabel = "Model catalog",
-                partnerLine = ENABLED_MODELS_MEDIA_PARTNER_LINE,
-                blockedMessage = state.blockedMessage?.displayText,
-                onRefreshClick = actions.onRetryProvidedMediaCatalog,
-            )
-        }
-        mediaModelsBody(
-            state = state,
-            actions = actions,
-            onSortChipClick = onSortChipClick,
-        )
-    }
-}
-
-// Hoisted Media tab LazyListScope section builder.
-private fun LazyListScope.mediaModelsBody(
-    state: EnabledModelsUiState,
-    actions: EnabledModelsActions,
-    onSortChipClick: () -> Unit,
-) {
-    modelSection(
-        keyPrefix = "media-enabled-",
-        title = "Enabled",
-        caption = ENABLED_MODELS_PINNED_CAPTION,
-        models = state.media.enabledModels,
-        onToggle = actions.onToggleProvidedMediaModelEnabled,
-        emptyText = "No enabled models yet.",
-    )
-    if (state.media.trendingModels.isNotEmpty()) {
-        modelSection(
-            keyPrefix = "media-trending-",
-            title = "Trending",
-            caption = ENABLED_MODELS_TRENDING_MEDIA_CAPTION,
-            models = state.media.trendingModels,
-            onToggle = actions.onToggleProvidedMediaModelEnabled,
-        )
-    }
-    item(key = "media-search-header") {
-        EnabledModelsCountSectionHeader(
-            title = "Search",
-            count = state.media.search.results.size.takeIf { state.media.search.status == MediaSearchStatusUi.LOADED },
-        )
-    }
-    item(key = "media-search-controls") {
-        MediaExplicitSearchControls(
-            search = state.media.search,
-            sortOption = state.sortOption,
-            handlers = actions.mediaSearch,
-            onSortClick = onSortChipClick,
-        )
-    }
-    if (state.media.search.status == MediaSearchStatusUi.LOADED && state.media.search.results.isNotEmpty()) {
-        items(items = state.media.search.results, key = { model -> "media-search-${model.id}" }) { model ->
-            EnabledModelRow(
-                model = model,
-                onCheckedChange = { actions.onToggleProvidedMediaModelEnabled(model.id, it) },
-            )
-        }
-    }
+    EnabledModelsTabList(spec = mediaTabSpec(state, actions, onSortChipClick), modifier = modifier)
 }
 
 // Cohesive BYOK/Local source tab list surface.
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SourceModelsTab(
     state: EnabledModelsUiState,
@@ -379,60 +245,275 @@ private fun SourceModelsTab(
     onSortChipClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val spec = sourceTabSpec(state, actions, sourceTab)
-    val (section, keyPrefix, noModelsText) = spec
+    EnabledModelsTabList(spec = sourceTabSpec(state, actions, sourceTab, onSortChipClick), modifier = modifier)
+}
+
+@Composable
+private fun EnabledModelsLocalOnlyList(
+    state: EnabledModelsUiState,
+    onToggleLocalModelEnabled: (String, Boolean) -> Unit,
+    onEnabledOnlyChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    EnabledModelsTabList(
+        spec = localOnlyTabSpec(state, onToggleLocalModelEnabled, onEnabledOnlyChange),
+        modifier = modifier,
+    )
+}
+
+private data class EnabledModelsTabSpec(
+    val section: EnabledModelsSectionRowsUi,
+    val pinnedKeyPrefix: String,
+    val pinnedCount: Int?,
+    val trendingKeyPrefix: String?,
+    val trendingCaption: String?,
+    val headerKey: String?,
+    val headerLabel: String?,
+    val partnerLine: String?,
+    val headerBlockedMessage: String?,
+    val onRefreshClick: (() -> Unit)?,
+    val browseHeaderKey: String,
+    val browseHeaderTitle: String,
+    val browseHeaderCount: Int?,
+    val browseModels: List<EnabledModelUi>,
+    val browseKeyPrefix: String,
+    val emptyKey: String?,
+    val emptyText: String?,
+    val onToggle: (String, Boolean) -> Unit,
+    val onOpenModel: ((String) -> Unit)? = null,
+    val browseControls: LazyListScope.() -> Unit = {},
+)
+
+@Composable
+private fun EnabledModelsTabList(
+    spec: EnabledModelsTabSpec,
+    modifier: Modifier = Modifier,
+) {
     LazyColumn(
         modifier = modifier.fillMaxWidth(),
         contentPadding = PaddingValues(bottom = ShippopotamusSpacing.s24),
         verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s12),
     ) {
-        state.blockedMessage.toggleBlockedMessage()?.let { message ->
-            item(key = "${keyPrefix}blocked") {
-                EnabledModelsCatalogHeaderBlock(
-                    headerLabel = null,
-                    partnerLine = null,
-                    blockedMessage = message,
-                    onRefreshClick = null,
-                )
-            }
+        enabledModelsTabBody(spec)
+    }
+}
+
+private fun LazyListScope.enabledModelsTabBody(spec: EnabledModelsTabSpec) {
+    spec.headerKey?.let { key ->
+        item(key = key) {
+            EnabledModelsCatalogHeaderBlock(
+                headerLabel = spec.headerLabel,
+                partnerLine = spec.partnerLine,
+                blockedMessage = spec.headerBlockedMessage,
+                onRefreshClick = spec.onRefreshClick,
+            )
         }
+    }
+    modelSection(
+        keyPrefix = spec.pinnedKeyPrefix,
+        title = "Enabled",
+        count = spec.pinnedCount,
+        caption = ENABLED_MODELS_PINNED_CAPTION,
+        models = spec.section.enabledModels,
+        onToggle = spec.onToggle,
+        onOpenModel = spec.onOpenModel,
+        emptyText = "No enabled models yet.",
+    )
+    spec.trendingCaption?.let { caption ->
         modelSection(
-            keyPrefix = "${keyPrefix}pinned-", title = "Enabled", count = section.enabledCount,
-            caption = ENABLED_MODELS_PINNED_CAPTION, models = section.enabledModels, onToggle = spec.onToggle,
-            emptyText = "No enabled models yet.",
+            keyPrefix = spec.trendingKeyPrefix.orEmpty(),
+            title = "Trending",
+            caption = caption,
+            models = spec.section.trendingModels,
+            onToggle = spec.onToggle,
+            onOpenModel = spec.onOpenModel,
         )
-        item(key = "${keyPrefix}browse-header") {
-            EnabledModelsCountSectionHeader(title = "All models", count = section.totalCount)
-        }
-        sourceTabSearchAndSortItems(
-            state = state,
-            actions = actions,
-            keyPrefix = keyPrefix,
-            onSortChipClick = onSortChipClick,
-        )
-        if (section.models.isEmpty()) {
-            item(key = "${keyPrefix}empty") {
+    }
+    item(key = spec.browseHeaderKey) {
+        EnabledModelsCountSectionHeader(title = spec.browseHeaderTitle, count = spec.browseHeaderCount)
+    }
+    spec.browseControls(this)
+    if (spec.browseModels.isEmpty()) {
+        if (spec.emptyKey != null && spec.emptyText != null) {
+            item(key = spec.emptyKey) {
                 Text(
-                    text =
-                        enabledModelsEmptyText(
-                            state = state,
-                            totalCount = section.totalCount,
-                            noModelsText = noModelsText,
-                            includeCloudFilters = false,
-                        ),
+                    text = spec.emptyText,
                     style = EnclaveThemeAccessor.spec.typography.bodyMedium,
                     color = EnclaveThemeAccessor.colors.textMuted,
                 )
             }
-        } else {
-            items(items = section.models, key = { model -> "$keyPrefix${model.id}" }) { model ->
-                EnabledModelRow(
-                    model = model,
-                    onCheckedChange = { enabled -> spec.onToggle(model.id, enabled) },
-                )
-            }
+        }
+    } else {
+        items(items = spec.browseModels, key = { model -> "${spec.browseKeyPrefix}${model.id}" }) { model ->
+            EnabledModelRow(
+                model = model,
+                onCheckedChange = { enabled -> spec.onToggle(model.id, enabled) },
+                onClick = spec.onOpenModel?.let { open -> { open(model.id) } },
+            )
         }
     }
+}
+
+private fun cloudTabSpec(
+    state: EnabledModelsUiState,
+    actions: EnabledModelsActions,
+    onSheetRequest: (EnabledModelsActiveSheet) -> Unit,
+    lastFetchedZone: ZoneId,
+): EnabledModelsTabSpec =
+    EnabledModelsTabSpec(
+        section = state.cloud,
+        pinnedKeyPrefix = "cloud-enabled-",
+        pinnedCount = state.cloud.enabledCount,
+        trendingKeyPrefix = "cloud-trending-",
+        trendingCaption = ENABLED_MODELS_TRENDING_CLOUD_CAPTION,
+        headerKey = "cloud-header",
+        headerLabel = state.builtAtMillis?.let { formatEnabledModelsLastFetched(it, lastFetchedZone) },
+        partnerLine = ENABLED_MODELS_PARTNER_LINE,
+        headerBlockedMessage = state.blockedMessage?.displayText,
+        onRefreshClick = actions.onRefreshCatalog,
+        browseHeaderKey = "cloud-browse-header",
+        browseHeaderTitle = "All models",
+        browseHeaderCount = state.cloud.totalCount,
+        browseModels = state.cloud.models,
+        browseKeyPrefix = "",
+        emptyKey = "enabled-models-empty",
+        emptyText = enabledModelsEmptyText(state),
+        onToggle = actions.onToggleEnabledModel,
+        onOpenModel = actions.onOpenProvidedModel,
+        browseControls = { cloudBrowseControlsItems(state, actions, onSheetRequest) },
+    )
+
+private fun mediaTabSpec(
+    state: EnabledModelsUiState,
+    actions: EnabledModelsActions,
+    onSortChipClick: () -> Unit,
+): EnabledModelsTabSpec =
+    EnabledModelsTabSpec(
+        section = state.media.rows,
+        pinnedKeyPrefix = "media-enabled-",
+        pinnedCount = null,
+        trendingKeyPrefix = "media-trending-",
+        trendingCaption = ENABLED_MODELS_TRENDING_MEDIA_CAPTION,
+        headerKey = "media-header",
+        headerLabel = "Model catalog",
+        partnerLine = ENABLED_MODELS_MEDIA_PARTNER_LINE,
+        headerBlockedMessage = state.blockedMessage?.displayText,
+        onRefreshClick = actions.onRetryProvidedMediaCatalog,
+        browseHeaderKey = "media-search-header",
+        browseHeaderTitle = "Search",
+        browseHeaderCount =
+            state.media.search.results.size.takeIf { state.media.search.status == MediaSearchStatusUi.LOADED },
+        browseModels =
+            if (state.media.search.status == MediaSearchStatusUi.LOADED) state.media.search.results else emptyList(),
+        browseKeyPrefix = "media-search-",
+        emptyKey = null,
+        emptyText = null,
+        onToggle = actions.onToggleProvidedMediaModelEnabled,
+        browseControls = {
+            item(key = "media-search-controls") {
+                MediaExplicitSearchControls(
+                    search = state.media.search,
+                    sortOption = state.sortOption,
+                    handlers = actions.mediaSearch,
+                    onSortClick = onSortChipClick,
+                )
+            }
+        },
+    )
+
+private fun sourceTabSpec(
+    state: EnabledModelsUiState,
+    actions: EnabledModelsActions,
+    sourceTab: EnabledModelsSourceTabUi,
+    onSortChipClick: () -> Unit,
+): EnabledModelsTabSpec {
+    val section: EnabledModelsSectionRowsUi
+    val keyPrefix: String
+    val noModelsText: String
+    val onToggle: (String, Boolean) -> Unit
+    when (sourceTab) {
+        EnabledModelsSourceTabUi.BYOK -> {
+            section = state.byok
+            keyPrefix = "byok-"
+            noModelsText = "No BYOK models configured."
+            onToggle = actions.onToggleByokModelEnabled
+        }
+        EnabledModelsSourceTabUi.LOCAL -> {
+            section = state.local
+            keyPrefix = "local-"
+            noModelsText = "No local models configured."
+            onToggle = actions.onToggleLocalModelEnabled
+        }
+        EnabledModelsSourceTabUi.ENCLAVE_CLOUD -> error("Enclave Cloud does not use the source tab spec.")
+        EnabledModelsSourceTabUi.MEDIA -> error("Media does not use the source tab spec.")
+    }
+    val blockedMessage = state.blockedMessage.toggleBlockedMessage()
+    return EnabledModelsTabSpec(
+        section = section,
+        pinnedKeyPrefix = "${keyPrefix}pinned-",
+        pinnedCount = section.enabledCount,
+        trendingKeyPrefix = null,
+        trendingCaption = null,
+        headerKey = blockedMessage?.let { "${keyPrefix}blocked" },
+        headerLabel = null,
+        partnerLine = null,
+        headerBlockedMessage = blockedMessage,
+        onRefreshClick = null,
+        browseHeaderKey = "${keyPrefix}browse-header",
+        browseHeaderTitle = "All models",
+        browseHeaderCount = section.totalCount,
+        browseModels = section.models,
+        browseKeyPrefix = keyPrefix,
+        emptyKey = "${keyPrefix}empty",
+        emptyText =
+            enabledModelsEmptyText(
+                state = state,
+                totalCount = section.totalCount,
+                noModelsText = noModelsText,
+                includeCloudFilters = false,
+            ),
+        onToggle = onToggle,
+        browseControls = { sourceTabSearchAndSortItems(state, actions, keyPrefix, onSortChipClick) },
+    )
+}
+
+private fun localOnlyTabSpec(
+    state: EnabledModelsUiState,
+    onToggleLocalModelEnabled: (String, Boolean) -> Unit,
+    onEnabledOnlyChange: (Boolean) -> Unit,
+): EnabledModelsTabSpec {
+    val blockedMessage = state.blockedMessage.toggleBlockedMessage()
+    return EnabledModelsTabSpec(
+        section = state.local,
+        pinnedKeyPrefix = "local-only-enabled-",
+        pinnedCount = state.local.enabledCount,
+        trendingKeyPrefix = null,
+        trendingCaption = null,
+        headerKey = blockedMessage?.let { "local-blocked" },
+        headerLabel = null,
+        partnerLine = null,
+        headerBlockedMessage = blockedMessage,
+        onRefreshClick = null,
+        browseHeaderKey = "enabled-models-local-header",
+        browseHeaderTitle = "Local",
+        browseHeaderCount = state.local.totalCount,
+        browseModels = state.local.models,
+        browseKeyPrefix = "local-",
+        emptyKey = "enabled-models-empty",
+        emptyText =
+            enabledModelsEmptyText(
+                state = state,
+                totalCount = state.local.totalCount,
+                noModelsText = "No local models configured.",
+                includeCloudFilters = false,
+            ),
+        onToggle = onToggleLocalModelEnabled,
+        browseControls = {
+            item(key = "enabled-models-enabled-only") {
+                EnabledOnlyChip(enabledOnly = state.enabledOnly, onEnabledOnlyChange = onEnabledOnlyChange)
+            }
+        },
+    )
 }
 
 // Hoisted BYOK/Local search and sort items inside LazyColumn.
@@ -463,29 +544,6 @@ private fun LazyListScope.sourceTabSearchAndSortItems(
         }
     }
 }
-
-private data class SourceTabSpec(
-    val section: EnabledModelsSectionRowsUi,
-    val keyPrefix: String,
-    val noModelsText: String,
-    val onToggle: (String, Boolean) -> Unit,
-)
-
-private fun sourceTabSpec(
-    state: EnabledModelsUiState,
-    actions: EnabledModelsActions,
-    sourceTab: EnabledModelsSourceTabUi,
-): SourceTabSpec =
-    when (sourceTab) {
-        EnabledModelsSourceTabUi.BYOK ->
-            SourceTabSpec(state.byok, "byok-", "No BYOK models configured.", actions.onToggleByokModelEnabled)
-        EnabledModelsSourceTabUi.LOCAL ->
-            SourceTabSpec(state.local, "local-", "No local models configured.", actions.onToggleLocalModelEnabled)
-        EnabledModelsSourceTabUi.ENCLAVE_CLOUD ->
-            error("Enclave Cloud does not use the source tab spec.")
-        EnabledModelsSourceTabUi.MEDIA ->
-            error("Media does not use the source tab spec.")
-    }
 
 // ENC-943 (LongParameterList, 8 params): Pinned and trending sections share this one header-and-rows surface.
 @Suppress("LongParameterList")
@@ -526,16 +584,13 @@ private fun LazyListScope.modelSection(
     }
 }
 
-// Hoisted Cloud tab header controls inside LazyColumn.
+// Hoisted Cloud tab search and chip controls inside LazyColumn.
 @OptIn(ExperimentalLayoutApi::class)
-private fun LazyListScope.cloudBrowseHeaderItems(
+private fun LazyListScope.cloudBrowseControlsItems(
     state: EnabledModelsUiState,
     actions: EnabledModelsActions,
     onSheetRequest: (EnabledModelsActiveSheet) -> Unit,
 ) {
-    item(key = "cloud-browse-header") {
-        EnabledModelsCountSectionHeader(title = "All models", count = state.cloud.totalCount)
-    }
     item(key = "enabled-models-search") {
         EnclaveSearchField(
             value = state.searchQuery,
@@ -591,56 +646,6 @@ private fun EnabledOnlyChip(
     )
 }
 
-@Composable
-private fun EnabledModelsLocalOnlyList(
-    state: EnabledModelsUiState,
-    onToggleLocalModelEnabled: (String, Boolean) -> Unit,
-    onEnabledOnlyChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    LazyColumn(
-        modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(bottom = ShippopotamusSpacing.s24),
-        verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s12),
-    ) {
-        modelSection(
-            keyPrefix = "local-only-enabled-",
-            title = "Enabled",
-            count = state.local.enabledCount,
-            caption = ENABLED_MODELS_PINNED_CAPTION,
-            models = state.local.enabledModels,
-            onToggle = onToggleLocalModelEnabled,
-            emptyText = "No enabled models yet.",
-        )
-        item(key = "enabled-models-local-header") {
-            EnabledModelsCountSectionHeader(title = "Local", count = state.local.totalCount)
-        }
-        item(key = "enabled-models-enabled-only") {
-            EnabledOnlyChip(enabledOnly = state.enabledOnly, onEnabledOnlyChange = onEnabledOnlyChange)
-        }
-        if (state.local.models.isEmpty()) {
-            item(key = "enabled-models-empty") {
-                Text(
-                    text =
-                        enabledModelsEmptyText(
-                            state = state,
-                            totalCount = state.local.totalCount,
-                            noModelsText = "No local models configured.",
-                        ),
-                    style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-                    color = EnclaveThemeAccessor.colors.textMuted,
-                )
-            }
-        } else {
-            items(items = state.local.models, key = { model -> "local-${model.id}" }) { model ->
-                EnabledModelRow(
-                    model = model,
-                    onCheckedChange = { enabled -> onToggleLocalModelEnabled(model.id, enabled) },
-                )
-            }
-        }
-    }
-}
 
 // ENC-943: Compose hoisting surface for the modal provider picker and sort sheets.
 @Suppress("LongParameterList")
