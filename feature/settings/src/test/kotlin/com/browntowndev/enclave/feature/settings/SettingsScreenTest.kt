@@ -125,7 +125,7 @@ class SettingsScreenTest {
             .onNode(hasText("Haptic Response") and isOn())
             .assertIsOn()
         // ENC-1086: main Settings shows the Connectors entry and no GitHub section.
-        composeExtension.onAllNodesWithText("Connect your GitHub account.").assertCountEquals(0)
+        composeExtension.onAllNodesWithText(GITHUB_DISCONNECTED_PROMPT_COPY).assertCountEquals(0)
         composeExtension.onNode(hasScrollAction()).performScrollToNode(hasText("Connectors"))
         composeExtension.onAllNodesWithText("Connectors")[0].assertExists()
     }
