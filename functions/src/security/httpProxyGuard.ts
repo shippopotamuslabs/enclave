@@ -163,6 +163,29 @@ export function describeGateRejection(
     };
 }
 
+/**
+ * Logs a gate rejection via the caller's `log` hook, then sends the
+ * mapped error. When `onRateLimited` is set, it runs after the log
+ * and before the send, only for rate-limit rejections — the order
+ * the BYOK gate has always used.
+ */
+export function rejectGateRejection(
+    res: HttpProxyResponseLike,
+    gate: HttpProxyGateRejection,
+    messages: Record<HttpProxyGateRejectionCode, string>,
+    hooks: {
+        log: (logFields: ReturnType<typeof describeGateRejection>['logFields']) => void;
+        onRateLimited?: () => void;
+    },
+): void {
+    const d = describeGateRejection(gate, messages);
+    hooks.log(d.logFields);
+    if (d.rateLimited) {
+        hooks.onRateLimited?.();
+    }
+    sendError(res, d.status, d.errorCode, d.message);
+}
+
 export interface HttpProxyGateDeps {
     authorization: string | string[] | undefined;
     verifyIdToken: (idToken: string) => Promise<{ uid: string }>;

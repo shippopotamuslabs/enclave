@@ -7,12 +7,11 @@ import {
     INFERENCE_PROXY_RATE_LIMIT,
 } from '../security/callableGuard';
 import {
-    describeGateRejection,
     HttpProxyRequestLike,
     HttpProxyResponseLike,
     rawBodyFromRequest,
+    rejectGateRejection,
     runHttpProxyGate,
-    sendError,
 } from '../security/httpProxyGuard';
 import {
     byokKmsKey,
@@ -121,17 +120,21 @@ export async function runByokGate(
     }
     // ENC-1327: carry the gate's refusal classification into the log
     // via the shared helper, so a refused BYOK/fal-catalog call is
-    // diagnosable from logs alone.
-    const d = describeGateRejection(gate, {
-        unauthenticated: messages.unauthenticated,
-        'permission-denied': ENTITLEMENT_REQUIRED_MESSAGE,
-        'resource-exhausted': messages.rateLimited,
-    });
-    logger.warn('byok gate: rejected', d.logFields);
-    if (d.rateLimited) {
-        options?.onRateLimited?.(policy.bucket);
-    }
-    sendError(res, d.status, d.errorCode, d.message);
+    // diagnosable from logs alone. Hook order is warn, then the
+    // rate-limit metric, then the send.
+    rejectGateRejection(
+        res,
+        gate,
+        {
+            unauthenticated: messages.unauthenticated,
+            'permission-denied': ENTITLEMENT_REQUIRED_MESSAGE,
+            'resource-exhausted': messages.rateLimited,
+        },
+        {
+            log: (fields) => logger.warn('byok gate: rejected', fields),
+            onRateLimited: () => options?.onRateLimited?.(policy.bucket),
+        },
+    );
     return undefined;
 }
 

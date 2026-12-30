@@ -6,7 +6,7 @@ import {
     enforceCallableRateLimit,
     INFERENCE_PROXY_RATE_LIMIT,
 } from '../security/callableGuard';
-import { describeGateRejection, httpErrorCode, rawBodyFromRequest, runHttpProxyGate, verifyIdTokenRevocationChecked } from '../security/httpProxyGuard';
+import { httpErrorCode, rawBodyFromRequest, rejectGateRejection, runHttpProxyGate, verifyIdTokenRevocationChecked } from '../security/httpProxyGuard';
 import { CatalogModel, CatalogSource } from './providedRoster';
 import {
     getDefaultProvidedLiveModelResolver,
@@ -1159,17 +1159,20 @@ export async function handleInferenceProxyRequest(
             // ENC-1327: log the gate's refusal classification via
             // the shared helper, so a refused call is diagnosable
             // from logs alone.
-            const d = describeGateRejection(gate, {
-                unauthenticated: byokBranch
-                    ? 'User must be logged in to use BYOK proxy.'
-                    : 'User must be logged in to use inference.',
-                'permission-denied': ENTITLEMENT_REQUIRED_MESSAGE,
-                'resource-exhausted': byokBranch
-                    ? 'BYOK proxy rate limit exceeded. Please try again later.'
-                    : 'Inference rate limit exceeded. Please try again later.',
-            });
-            logger.warn('inference proxy: gate rejected', d.logFields);
-            sendError(res, d.status, d.errorCode, d.message);
+            rejectGateRejection(
+                res,
+                gate,
+                {
+                    unauthenticated: byokBranch
+                        ? 'User must be logged in to use BYOK proxy.'
+                        : 'User must be logged in to use inference.',
+                    'permission-denied': ENTITLEMENT_REQUIRED_MESSAGE,
+                    'resource-exhausted': byokBranch
+                        ? 'BYOK proxy rate limit exceeded. Please try again later.'
+                        : 'Inference rate limit exceeded. Please try again later.',
+                },
+                { log: (fields) => logger.warn('inference proxy: gate rejected', fields) },
+            );
             return;
         }
         uid = gate.uid;

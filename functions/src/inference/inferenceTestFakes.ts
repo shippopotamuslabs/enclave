@@ -149,14 +149,13 @@ export interface CapturedWarnLog {
 
 /**
  * Runs `fn` with `logger.warn` stubbed to capture {msg, meta} entries,
- * restoring the original warn even when `fn` throws. `fn` receives the
- * live capture array so callers can assert on entries inside the
- * callback; the resolved capture array supports callers that assert
- * after the callback completes.
+ * restoring the original warn even when `fn` throws. Resolves with
+ * both the callback's result and the captured entries, so callers
+ * assert on logs after the callback completes (single channel).
  */
-export async function captureWarnLogs(
-    fn: (logged: CapturedWarnLog[]) => Promise<unknown> | unknown,
-): Promise<CapturedWarnLog[]> {
+export async function captureWarnLogs<T>(
+    fn: () => Promise<T> | T,
+): Promise<{ result: T; logged: CapturedWarnLog[] }> {
     const logged: CapturedWarnLog[] = [];
     const origWarn = logger.warn;
     (logger as { warn: typeof logger.warn }).warn = ((
@@ -166,8 +165,8 @@ export async function captureWarnLogs(
         logged.push({ msg, meta });
     }) as typeof logger.warn;
     try {
-        await fn(logged);
-        return logged;
+        const result = await fn();
+        return { result, logged };
     } finally {
         (logger as { warn: typeof logger.warn }).warn = origWarn;
     }
