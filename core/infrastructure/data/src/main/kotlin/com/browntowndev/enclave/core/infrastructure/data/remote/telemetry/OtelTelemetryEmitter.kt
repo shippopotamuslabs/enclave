@@ -467,6 +467,17 @@ internal class OtelTelemetryEmitterEmitDelegate(
                 outcome.correlationId?.let {
                     put(AttributeKey.stringKey(TelemetryCorrelationAttributes.CORRELATION_ID), helpersDelegate.scrub(it.value))
                 }
+                if (outcome.effectiveFailureClass == FailureClassification.EXCEPTIONAL) {
+                    outcome.exceptionClass?.let {
+                        put(AttributeKey.stringKey("exception.type"), helpersDelegate.scrub(it.value))
+                    }
+                    outcome.exceptionMessage?.let {
+                        put(
+                            AttributeKey.stringKey("exception.message"),
+                            helpersDelegate.scrub(it.value).take(TelemetryPiiScrubber.MAX_EXCEPTION_MESSAGE_CHARS),
+                        )
+                    }
+                }
             }
         helpersDelegate.emitLog(entity, outcome.severity, logger, attributes.build())
         // The counter is exactly the shared dimensions with a bounded

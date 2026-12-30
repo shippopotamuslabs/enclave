@@ -16,6 +16,8 @@ import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryBaseUrl
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryEventId
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryExceptionClass
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryExceptionMessage
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryMetricName
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryModelId
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryProviderName
@@ -815,5 +817,32 @@ class OtelTelemetryEmitterTest {
 
             assertTrue(result.isSuccess)
             assertTrue(capturedCounters.isEmpty())
+        }
+
+    @Test
+    fun `exceptional operation outcome emits exception attributes on log only, not counter`() =
+        runTest {
+            val exceptional =
+                OperationOutcome(
+                    eventId = TelemetryEventId("evt-op-ex-emit"),
+                    timestampMs = 100L,
+                    operationName = OperationName("settings.github.connection.load"),
+                    outcome = OperationOutcomeKind.FAILURE,
+                    errorType = OperationErrorType.UNEXPECTED_FAILURE,
+                    exceptionClass = TelemetryExceptionClass("java.lang.IllegalStateException"),
+                    exceptionMessage = TelemetryExceptionMessage("failed token=glc_eyJvIjoiMTIzNDU2In0="),
+                )
+
+            val result = emitter().emitBatch(listOf(exceptional.toEntity()))
+
+            assertTrue(result.isSuccess)
+            val log = capturedLogs.single()
+            assertEquals("java.lang.IllegalStateException", stringAttr(log.attributes, "exception.type"))
+            val emittedMsg = stringAttr(log.attributes, "exception.message")?.toString().orEmpty()
+            assertTrue(emittedMsg.contains("failed "))
+            assertFalse(emittedMsg.contains("glc_eyJvIjoiMTIzNDU2In0="))
+            val counterKeys = attributeKeys(capturedCounters.single().attributes)
+            assertFalse(counterKeys.contains("exception.type"))
+            assertFalse(counterKeys.contains("exception.message"))
         }
 }

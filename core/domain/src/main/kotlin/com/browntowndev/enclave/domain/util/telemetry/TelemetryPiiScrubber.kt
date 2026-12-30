@@ -7,7 +7,7 @@ import java.util.IdentityHashMap
  * Scrubs common PII and secret/token patterns from telemetry and log fields before persistence or remote upload.
  */
 object TelemetryPiiScrubber {
-    private const val MAX_EXCEPTION_MESSAGE_CHARS = 512
+    const val MAX_EXCEPTION_MESSAGE_CHARS = 512
     internal const val MAX_EXCEPTION_DEPTH = 8
     internal const val MAX_SUPPRESSED_PER_THROWABLE = 10
     internal const val MAX_TOTAL_THROWABLE_NODES = 32

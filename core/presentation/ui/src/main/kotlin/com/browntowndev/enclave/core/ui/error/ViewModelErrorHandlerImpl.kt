@@ -51,27 +51,30 @@ class ViewModelErrorHandlerImpl
             // operational signal plus an operation outcome (ENC-841). Both
             // classes also emit the outcome: exceptional outcomes ride its
             // sanctioned bare counter, never an exception record.
-            when (request.classification) {
-                FailureClassification.EXCEPTIONAL -> {
-                    val recorded = cause ?: missingCauseMarker(request, devMessage)
-                    val message = devMessage ?: recorded.message ?: request.operationName
-                    DebugLog.e(request.operationName, message, recorded)
-                    crashBoundary.recordUnexpected(
-                        UnexpectedFailure(
-                            site = BoundarySite.VIEW_MODEL,
-                            operation = OperationName(request.operationName),
-                            reason = resolveExceptionalErrorType(request.errorType),
-                            throwable = recorded,
-                            correlationId = CorrelationId(correlationId),
-                        ),
-                    )
+            val recordedExceptionalCause: Throwable? =
+                when (request.classification) {
+                    FailureClassification.EXCEPTIONAL -> {
+                        val recorded = cause ?: missingCauseMarker(request, devMessage)
+                        val message = devMessage ?: recorded.message ?: request.operationName
+                        DebugLog.e(request.operationName, message, recorded)
+                        crashBoundary.recordUnexpected(
+                            UnexpectedFailure(
+                                site = BoundarySite.VIEW_MODEL,
+                                operation = OperationName(request.operationName),
+                                reason = resolveExceptionalErrorType(request.errorType),
+                                throwable = recorded,
+                                correlationId = CorrelationId(correlationId),
+                            ),
+                        )
+                        recorded
+                    }
+                    FailureClassification.EXPECTED -> {
+                        val message = devMessage ?: request.operationName
+                        DebugLog.w(request.operationName, message, cause)
+                        null
+                    }
                 }
-                FailureClassification.EXPECTED -> {
-                    val message = devMessage ?: request.operationName
-                    DebugLog.w(request.operationName, message, cause)
-                }
-            }
-            emitOutcome(request, correlationId)
+            emitOutcome(request, correlationId, recordedExceptionalCause)
 
             // 2. Debounce and emit user-facing message. Recording above is
             // never debounced; only the UI event is. Exceptional failures
@@ -109,6 +112,7 @@ class ViewModelErrorHandlerImpl
         private fun emitOutcome(
             request: ViewModelErrorRequest,
             correlationId: String,
+            exceptionalCause: Throwable?,
         ) {
             val handledAtMs = clock.currentTimeMillis()
             val resolvedErrorType =
@@ -130,6 +134,7 @@ class ViewModelErrorHandlerImpl
                         errorType = resolvedErrorType,
                         correlationId = correlationId,
                         timestampMs = handledAtMs,
+                        cause = exceptionalCause,
                     )
                 }
             } catch (e: CancellationException) {

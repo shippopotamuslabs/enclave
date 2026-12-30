@@ -3,13 +3,17 @@ package com.browntowndev.enclave.core.ui.error
 import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.telemetry.CorrelationId
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.OperationName
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryEventId
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryExceptionClass
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryExceptionMessage
 import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.suspendRunCatching
+import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -46,7 +50,26 @@ class OperationOutcomeEmitter
         startedMs: Long? = null,
         correlationId: String? = null,
         timestampMs: Long? = null,
+        cause: Throwable? = null,
     ) {
+        val isExceptional = errorType.failureClass == FailureClassification.EXCEPTIONAL
+        val exceptionClass =
+            if (isExceptional && cause != null) {
+                cause.javaClass.name.takeIf { it.isNotBlank() }?.let(::TelemetryExceptionClass)
+            } else {
+                null
+            }
+        val exceptionMessage =
+            if (isExceptional && cause != null) {
+                cause.message
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let(TelemetryPiiScrubber::scrub)
+                    ?.take(TelemetryPiiScrubber.MAX_EXCEPTION_MESSAGE_CHARS)
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let(::TelemetryExceptionMessage)
+            } else {
+                null
+            }
         val outcome =
             buildOutcome(
                 kind = OperationOutcomeKind.FAILURE,
@@ -55,6 +78,8 @@ class OperationOutcomeEmitter
                 startedMs = startedMs,
                 correlationId = correlationId,
                 timestampMs = timestampMs ?: clock.currentTimeMillis(),
+                exceptionClass = exceptionClass,
+                exceptionMessage = exceptionMessage,
             )
         emit(outcome, tag, warningPrefix)
     }
@@ -90,6 +115,8 @@ class OperationOutcomeEmitter
         startedMs: Long?,
         correlationId: String?,
         timestampMs: Long = clock.currentTimeMillis(),
+        exceptionClass: TelemetryExceptionClass? = null,
+        exceptionMessage: TelemetryExceptionMessage? = null,
     ): OperationOutcome =
         OperationOutcome(
             eventId = TelemetryEventId(UUID.randomUUID().toString()),
@@ -99,6 +126,8 @@ class OperationOutcomeEmitter
             errorType = errorType,
             latencyMs = startedMs?.let { (timestampMs - it).coerceAtLeast(0L) },
             correlationId = correlationId?.let(::CorrelationId),
+            exceptionClass = exceptionClass,
+            exceptionMessage = exceptionMessage,
         )
 
     private suspend fun emit(
