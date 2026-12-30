@@ -7,7 +7,7 @@ import com.browntowndev.enclave.domain.model.share.SharedMessage
 import kotlinx.serialization.Serializable
 
 /**
- * Encrypted share-payload wire shape (ENC-687).
+ * Share-payload wire shape (ENC-687; server snapshot payload from ENC-1379).
  *
  * Field-for-field mirror of the domain share models, including field order
  * and defaults, so payloads written with the default Json
@@ -47,8 +47,7 @@ data class SharedFileAttachmentDto(
 data class SharedMediaDto(
     val id: String,
     val mediaType: String,
-    val encryptedBytes: String? = null, // base64 for small files or as a choice
-    val storagePath: String? = null,
+    val bytesB64: String? = null,
     val originalMime: String,
 )
 
@@ -112,8 +111,7 @@ private fun SharedMedia.toDto(): SharedMediaDto =
     SharedMediaDto(
         id = id,
         mediaType = mediaType,
-        encryptedBytes = encryptedBytes,
-        storagePath = storagePath,
+        bytesB64 = bytesB64,
         originalMime = originalMime,
     )
 
@@ -121,7 +119,6 @@ private fun SharedMediaDto.toDomain(): SharedMedia =
     SharedMedia(
         id = id,
         mediaType = mediaType,
-        encryptedBytes = encryptedBytes,
-        storagePath = storagePath,
+        bytesB64 = bytesB64,
         originalMime = originalMime,
     )

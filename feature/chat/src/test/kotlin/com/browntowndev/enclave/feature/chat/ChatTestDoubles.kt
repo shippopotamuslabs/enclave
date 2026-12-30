@@ -319,7 +319,7 @@ class FakeShareRepositoryPort : SharePort {
 
     override suspend fun shareChat(messages: List<Message>, chatId: ChatId?): SharedChat = sharedChat
 
-    override suspend fun getSharedChat(shareId: String, decryptionKey: String?): SharedChat? = null
+    override suspend fun getSharedChat(shareId: String): SharedChat? = null
 }
 
 // ---------- Chat use-case fakes ----------
@@ -649,18 +649,15 @@ class FakeShareChatUseCase :
         return result
     }
 
-    val getSharedChatCalls = mutableListOf<Pair<String, String?>>()
+    val getSharedChatCalls = mutableListOf<String>()
     var getSharedChatResult: Result<SharedChat?> = Result.success(null)
 
     /** When set, fully controls getSharedChat (gates, per-share results). Takes precedence. */
-    var getSharedChatBehavior: (suspend (String, String?) -> Result<SharedChat?>)? = null
+    var getSharedChatBehavior: (suspend (String) -> Result<SharedChat?>)? = null
 
-    override suspend fun getSharedChat(
-        shareReference: String,
-        decryptionKey: String?,
-    ): Result<SharedChat?> {
-        getSharedChatCalls += shareReference to decryptionKey
-        getSharedChatBehavior?.let { return it(shareReference, decryptionKey) }
+    override suspend fun getSharedChat(shareReference: String): Result<SharedChat?> {
+        getSharedChatCalls += shareReference
+        getSharedChatBehavior?.let { return it(shareReference) }
         return getSharedChatResult
     }
 }

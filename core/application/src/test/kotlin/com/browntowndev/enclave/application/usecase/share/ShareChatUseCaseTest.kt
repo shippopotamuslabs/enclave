@@ -219,20 +219,20 @@ class ShareChatUseCaseTest {
         }
 
     @Test
-    fun `getSharedChat should pass explicit decryption key to repository`() =
+    fun `getSharedChat passes bare share id to repository`() =
         runTest {
             val sharedChat = SharedChat("share-1", emptyList(), createdAt = 0, expiresAt = 0, shareUrl = "")
             shareRepository.getSharedChatResult = sharedChat
 
-            val result = shareChatUseCase.getSharedChat("share-1", "one-time-key")
+            val result = shareChatUseCase.getSharedChat("share-1")
 
             assertTrue(result.isSuccess)
             assertEquals(sharedChat, result.getOrNull())
-            assertEquals(listOf("share-1" to "one-time-key"), shareRepository.getSharedChatCalls)
+            assertEquals(listOf("share-1"), shareRepository.getSharedChatCalls)
         }
 
     @Test
-    fun `getSharedChat should parse decryption key from shared url fragment`() =
+    fun `getSharedChat extracts share id from shared url and ignores legacy fragment key`() =
         runTest {
             val sharedChat = SharedChat("share-1", emptyList(), createdAt = 0, expiresAt = 0, shareUrl = "")
             shareRepository.getSharedChatResult = sharedChat
@@ -241,32 +241,19 @@ class ShareChatUseCaseTest {
 
             assertTrue(result.isSuccess)
             assertEquals(sharedChat, result.getOrNull())
-            assertEquals(listOf("share-1" to "abc-123"), shareRepository.getSharedChatCalls)
+            assertEquals(listOf("share-1"), shareRepository.getSharedChatCalls)
         }
 
     @Test
-    fun `getSharedChat should parse decryption key from enclave deep link fragment`() =
+    fun `getSharedChat extracts share id from enclave deep link and ignores query key`() =
         runTest {
             val sharedChat = SharedChat("share-1", emptyList(), createdAt = 0, expiresAt = 0, shareUrl = "")
             shareRepository.getSharedChatResult = sharedChat
 
-            val result = shareChatUseCase.getSharedChat("enclave://shared/share-1#key=abc-123")
+            val result = shareChatUseCase.getSharedChat("enclave://shared/share-1?key=abc-123#key=abc-123")
 
             assertTrue(result.isSuccess)
-            assertEquals(sharedChat, result.getOrNull())
-            assertEquals(listOf("share-1" to "abc-123"), shareRepository.getSharedChatCalls)
-        }
-
-    @Test
-    fun `adversarial getSharedChat rejects query string key parameter`() =
-        runTest {
-            val sharedChat = SharedChat("share-1", emptyList(), createdAt = 0, expiresAt = 0, shareUrl = "")
-            shareRepository.getSharedChatResult = sharedChat
-
-            val result = shareChatUseCase.getSharedChat("https://enclave-app.com/share/share-1?key=abc-123")
-
-            assertTrue(result.isSuccess)
-            assertEquals(listOf("share-1" to null), shareRepository.getSharedChatCalls)
+            assertEquals(listOf("share-1"), shareRepository.getSharedChatCalls)
         }
 
     private fun createMessage(

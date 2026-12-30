@@ -17,8 +17,8 @@ class FakeSharePort : SharePort {
     /** When set, [shareChat] throws this after recording the call. */
     var shareChatFailure: Throwable? = null
 
-    /** Every (shareId, decryptionKey) pair passed to [getSharedChat], in call order. */
-    val getSharedChatCalls = mutableListOf<Pair<String, String?>>()
+    /** Every shareId passed to [getSharedChat], in call order. */
+    val getSharedChatCalls = mutableListOf<String>()
 
     /** Chat returned by [getSharedChat]. */
     var getSharedChatResult: SharedChat? = null
@@ -32,11 +32,8 @@ class FakeSharePort : SharePort {
         return shareChatResult
     }
 
-    override suspend fun getSharedChat(
-        shareId: String,
-        decryptionKey: String?,
-    ): SharedChat? {
-        getSharedChatCalls += shareId to decryptionKey
+    override suspend fun getSharedChat(shareId: String): SharedChat? {
+        getSharedChatCalls += shareId
         return getSharedChatResult
     }
 }

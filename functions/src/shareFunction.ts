@@ -1,7 +1,7 @@
 import * as admin from 'firebase-admin';
 import { onRequest } from 'firebase-functions/v2/https';
 import { randomBytes } from 'node:crypto';
-import { CORE_FUNCTIONS_SERVICE_ACCOUNT } from './coreFunctionsRuntime';
+import { USER_CONTENT_SERVICE_ACCOUNT } from './coreFunctionsRuntime';
 import { KmsEnvelopeClient } from './inference/byokKms';
 import { createFirestoreUserDekStore, UserDekStore } from './content/userDekStore';
 import { getDefaultUserContentKms } from './content/userContentKms';
@@ -31,7 +31,7 @@ import {
 
 export const shareOptions = {
     region: 'us-central1',
-    serviceAccount: CORE_FUNCTIONS_SERVICE_ACCOUNT,
+    serviceAccount: USER_CONTENT_SERVICE_ACCOUNT,
     invoker: 'public',
 };
 

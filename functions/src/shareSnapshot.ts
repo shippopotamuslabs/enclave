@@ -2,7 +2,7 @@ import * as admin from 'firebase-admin';
 import { logger } from 'firebase-functions';
 import { CallableRequest, HttpsError, onCall } from 'firebase-functions/v2/https';
 import { randomUUID } from 'node:crypto';
-import { CORE_FUNCTIONS_SERVICE_ACCOUNT } from './coreFunctionsRuntime';
+import { USER_CONTENT_SERVICE_ACCOUNT } from './coreFunctionsRuntime';
 import { assertUserEntitled } from './entitlement/assertEntitled';
 import { KmsEnvelopeClient } from './inference/byokKms';
 import {
@@ -323,6 +323,58 @@ function newValidId(deps: ShareSnapshotDeps): string {
     return id;
 }
 
+// ENC-1379 fix1: the server assigns media ids positionally for wire
+// media[i], so the payload's client ids must be rewritten to the server
+// ids before encryption or the fetch-side zip cannot align them.
+// Defensive: absent/non-array fields stay unchanged; shape surprises
+// never throw (parseCreateInput already ensured valid JSON).
+function rewritePayloadMediaIds(payloadJson: string, mediaIds: string[]): string {
+    let parsed: unknown;
+    try {
+        parsed = JSON.parse(payloadJson);
+    } catch {
+        return payloadJson;
+    }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return payloadJson;
+    }
+    const root = parsed as Record<string, unknown>;
+    if (!Array.isArray(root.media)) {
+        return payloadJson;
+    }
+    const idMap = new Map<string, string>();
+    root.media.forEach((entry, index) => {
+        if (
+            entry &&
+            typeof entry === 'object' &&
+            !Array.isArray(entry) &&
+            typeof (entry as { id?: unknown }).id === 'string' &&
+            mediaIds[index] !== undefined
+        ) {
+            const clientId = (entry as { id: string }).id;
+            idMap.set(clientId, mediaIds[index]);
+            (entry as { id: string }).id = mediaIds[index];
+        }
+    });
+    if (Array.isArray(root.messages)) {
+        for (const message of root.messages) {
+            if (!message || typeof message !== 'object' || Array.isArray(message)) {
+                continue;
+            }
+            const record = message as Record<string, unknown>;
+            for (const field of ['attachedImageMediaIds', 'generatedMediaIds']) {
+                const refs = record[field];
+                if (Array.isArray(refs)) {
+                    record[field] = refs.map((ref) =>
+                        typeof ref === 'string' && idMap.has(ref) ? idMap.get(ref) : ref,
+                    );
+                }
+            }
+        }
+    }
+    return JSON.stringify(root);
+}
+
 export async function handleCreateShareSnapshot(
     uid: string,
     data: unknown,
@@ -335,6 +387,7 @@ export async function handleCreateShareSnapshot(
     await deps.repository.reserveCreateSlot(uid, nowMs);
     const shareId = newValidId(deps);
     const mediaIds = media.map(() => newValidId(deps));
+    const rewrittenPayloadJson = rewritePayloadMediaIds(payloadJson, mediaIds);
     const wrapped = await deps.dekStore.getWrappedDek(uid);
     if (!wrapped) {
         throw new HttpsError('failed-precondition', 'User is not enrolled for user content.');
@@ -348,7 +401,7 @@ export async function handleCreateShareSnapshot(
                 const encrypted = encryptUserContent(
                     dek,
                     { uid, collection: COLLECTION, field: 'payload', entityId: shareId },
-                    payloadJson,
+                    rewrittenPayloadJson,
                 );
                 const metas: ShareSnapshotMediaMeta[] = [];
                 for (let i = 0; i < media.length; i += 1) {
@@ -663,7 +716,7 @@ function defaultShareSnapshotDeps(): ShareSnapshotDeps {
 
 export const shareSnapshotCallOptions = {
     region: 'us-central1',
-    serviceAccount: CORE_FUNCTIONS_SERVICE_ACCOUNT,
+    serviceAccount: USER_CONTENT_SERVICE_ACCOUNT,
 };
 
 export const createShareSnapshot = onCall<unknown>(shareSnapshotCallOptions, (req) =>

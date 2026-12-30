@@ -80,7 +80,7 @@ class ChatShareCoordinatorTest {
             val importUseCase = FakeImportSharedChatUseCase()
             val coordinator = ChatShareCoordinator(shareChatUseCase, importUseCase, errorHandler)
 
-            coordinator.onLoadSharedChat(this, "share-1", "key")
+            coordinator.onLoadSharedChat(this, "share-1")
             advanceUntilIdle()
 
             assertEquals(ShareState.PendingImportConfirmation(messageCount = 2), coordinator.shareState.value)
@@ -96,7 +96,7 @@ class ChatShareCoordinatorTest {
             val coordinator = ChatShareCoordinator(shareChatUseCase, importUseCase, errorHandler)
 
             coordinator.shareUiEvents.test {
-                coordinator.onLoadSharedChat(this, "share-1", "key")
+                coordinator.onLoadSharedChat(this, "share-1")
                 advanceUntilIdle()
 
                 coordinator.onConfirmSharedChatImport(this)
@@ -115,7 +115,7 @@ class ChatShareCoordinatorTest {
             val importUseCase = FakeImportSharedChatUseCase()
             val coordinator = ChatShareCoordinator(shareChatUseCase, importUseCase, errorHandler)
 
-            coordinator.onLoadSharedChat(this, "share-1", "key")
+            coordinator.onLoadSharedChat(this, "share-1")
             advanceUntilIdle()
             coordinator.onCancelSharedChatImport()
             coordinator.onConfirmSharedChatImport(this)
@@ -138,7 +138,7 @@ class ChatShareCoordinatorTest {
             val coordinator = ChatShareCoordinator(shareChatUseCase, importUseCase, errorHandler)
 
             coordinator.shareUiEvents.test {
-                coordinator.onLoadSharedChat(this, "share-1", "key")
+                coordinator.onLoadSharedChat(this, "share-1")
                 advanceUntilIdle()
 
                 coordinator.onConfirmSharedChatImport(this)
@@ -172,7 +172,7 @@ class ChatShareCoordinatorTest {
             val coordinator = ChatShareCoordinator(shareChatUseCase, importUseCase, errorHandler)
 
             coordinator.shareUiEvents.test {
-                coordinator.onLoadSharedChat(this, "share-1", "key")
+                coordinator.onLoadSharedChat(this, "share-1")
                 advanceUntilIdle()
 
                 coordinator.onConfirmSharedChatImport(this)
@@ -201,7 +201,7 @@ class ChatShareCoordinatorTest {
             val coordinator = ChatShareCoordinator(shareChatUseCase, importUseCase, errorHandler)
 
             coordinator.shareUiEvents.test {
-                coordinator.onLoadSharedChat(this, "share-1", "key")
+                coordinator.onLoadSharedChat(this, "share-1")
                 advanceUntilIdle()
 
                 coordinator.onConfirmSharedChatImport(this)
@@ -213,7 +213,7 @@ class ChatShareCoordinatorTest {
 
                 // A second load while the import is gated must be ignored:
                 // no pending/state clobber, and the first job handle survives.
-                coordinator.onLoadSharedChat(this, "share-2", "key")
+                coordinator.onLoadSharedChat(this, "share-2")
                 advanceUntilIdle()
                 assertEquals(
                     ShareState.PendingImportConfirmation(messageCount = 2, isImporting = true),
@@ -246,7 +246,7 @@ class ChatShareCoordinatorTest {
             val coordinator = ChatShareCoordinator(shareChatUseCase, importUseCase, errorHandler)
 
             coordinator.shareUiEvents.test {
-                coordinator.onLoadSharedChat(this, "share-1", "key")
+                coordinator.onLoadSharedChat(this, "share-1")
                 advanceUntilIdle()
 
                 coordinator.onConfirmSharedChatImport(this)
@@ -274,7 +274,7 @@ class ChatShareCoordinatorTest {
                 FakeShareChatUseCase().apply {
                     // The "slow" load stays in flight until the gate opens;
                     // any other load completes immediately.
-                    getSharedChatBehavior = { shareId, _ ->
+                    getSharedChatBehavior = { shareId ->
                         if (shareId == "slow") gate.await()
                         Result.success(sharedChat())
                     }
@@ -285,10 +285,10 @@ class ChatShareCoordinatorTest {
 
             coordinator.shareUiEvents.test {
                 // Slow load launched first, still in flight...
-                coordinator.onLoadSharedChat(this, "slow", "key")
+                coordinator.onLoadSharedChat(this, "slow")
                 runCurrent()
                 // ...a second load completes and stages the confirmation...
-                coordinator.onLoadSharedChat(this, "share-1", "key")
+                coordinator.onLoadSharedChat(this, "share-1")
                 advanceUntilIdle()
                 assertEquals(ShareState.PendingImportConfirmation(messageCount = 2), coordinator.shareState.value)
 
@@ -320,7 +320,7 @@ class ChatShareCoordinatorTest {
             val importUseCase = FakeImportSharedChatUseCase()
             val coordinator = ChatShareCoordinator(shareChatUseCase, importUseCase, errorHandler)
 
-            coordinator.onLoadSharedChat(this, "share-1", "bad-key")
+            coordinator.onLoadSharedChat(this, "share-1")
             advanceUntilIdle()
 
             assertTrue(coordinator.shareState.value is ShareState.Error)
@@ -373,7 +373,7 @@ class ChatShareCoordinatorTest {
                 }
             val coordinator = ChatShareCoordinator(shareChatUseCase, FakeImportSharedChatUseCase(), errorHandler)
 
-            coordinator.onLoadSharedChat(this, "share-1", "key")
+            coordinator.onLoadSharedChat(this, "share-1")
             advanceUntilIdle()
 
             assertEquals(
