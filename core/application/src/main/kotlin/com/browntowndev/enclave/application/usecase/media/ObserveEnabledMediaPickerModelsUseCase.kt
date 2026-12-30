@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.application.usecase.media
 
+import com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode
+import com.browntowndev.enclave.application.port.repository.ApiModelCatalogException
 import com.browntowndev.enclave.application.port.repository.ApiModelCatalogPort
 import com.browntowndev.enclave.application.port.repository.ByokFalMediaEnabledModelsPort
 import com.browntowndev.enclave.application.port.repository.MediaProviderPort
@@ -67,8 +69,10 @@ class ObserveEnabledMediaPickerModelsUseCase
         ): List<MediaPickerModel> {
             val presets = mediaProviderRepository.getMediaProviders().first()
             val required = requiredTask?.let { setOf(it) }.orEmpty()
+            val categories = falCategoriesFor(capability, requiredTask)
             val provided =
-                fetchFal("").let { ApiProviderModelPolicy.filterMediaModels(it, capability, required) }
+                fetchFalCategories("", categories)
+                    .let { ApiProviderModelPolicy.filterMediaModels(it, capability, required) }
             val providedState = providedMediaEnabledModelsPort.getState()
             val providedFallback = provided.mapTo(HashSet()) { it.id }
             fun toPicker(
@@ -111,7 +115,7 @@ class ObserveEnabledMediaPickerModelsUseCase
                     .distinct()
             val byokState = byokFalMediaEnabledModelsPort.getState()
             vaultAliases.forEach { alias ->
-                val catalog = fetchFal(alias)
+                val catalog = fetchFalCategories(alias, categories)
                 val fallback = catalog.mapTo(HashSet()) { byokFalMediaEnabledKey(alias, it.id) }
                 rows +=
                     ApiProviderModelPolicy.filterMediaModels(catalog, capability, required).mapNotNull { model ->
@@ -125,12 +129,54 @@ class ObserveEnabledMediaPickerModelsUseCase
         }
 
 
-        private suspend fun fetchFal(credential: String): List<DiscoveredApiModel> =
-            try {
-                apiModelCatalogPort.fetchModels(provider = ApiProvider.FAL, credential = credential).models
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Throwable) {
-                emptyList()
+        /**
+         * Loads one bounded trending page per matching category (ENC-1328).
+         * Stops immediately on HTTP 429 so a rate-limited picker never bursts
+         * into subsequent category requests.
+         */
+        private suspend fun fetchFalCategories(
+            credential: String,
+            categories: List<String>,
+        ): List<DiscoveredApiModel> {
+            val models = mutableListOf<DiscoveredApiModel>()
+            val seenIds = mutableSetOf<String>()
+            for (category in categories) {
+                try {
+                    val page =
+                        apiModelCatalogPort.fetchFalCatalogPage(
+                            credential = credential,
+                            category = category,
+                        ).models
+                    page.forEach { model ->
+                        if (seenIds.add(model.id)) models.add(model)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: ApiModelCatalogException) {
+                    if (e.errorCode == ApiModelCatalogErrorCode.RATE_LIMITED) {
+                        break
+                    }
+                } catch (_: Throwable) {
+                    // Fail soft per category; other categories may still render.
+                }
+            }
+            return models
+        }
+    }
+
+internal fun falCategoriesFor(
+    capability: MediaCapability,
+    requiredTask: MediaTask?,
+): List<String> =
+    when (requiredTask) {
+        MediaTask.TEXT_TO_IMAGE -> listOf("text-to-image")
+        MediaTask.EDIT_IMAGE -> listOf("image-to-image")
+        MediaTask.TEXT_TO_VIDEO -> listOf("text-to-video")
+        MediaTask.IMAGE_TO_VIDEO -> listOf("image-to-video")
+        null ->
+            when (capability) {
+                MediaCapability.IMAGE -> listOf("text-to-image", "image-to-image")
+                MediaCapability.VIDEO -> listOf("text-to-video", "image-to-video")
+                MediaCapability.MUSIC -> listOf("text-to-audio")
             }
     }

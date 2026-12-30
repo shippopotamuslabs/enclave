@@ -29,6 +29,8 @@ class ApiModelCatalogException(
     val errorCode: ApiModelCatalogErrorCode,
     override val message: String,
     cause: Throwable? = null,
+    /** Server `Retry-After` delay in milliseconds (ENC-1328); null when absent or unparsable. */
+    val retryAfterMs: Long? = null,
 ) : RuntimeException(message, cause)
 
 /**
@@ -49,6 +51,20 @@ interface ApiModelCatalogPort {
         modelId: String,
         baseUrl: String? = null,
     ): DiscoveredApiModel?
+
+    /**
+     * Fetches one bounded metadata-only page from the Fal catalog (ENC-1328):
+     * omit [query] for trending browse (`sort=relevant`), pass [query] for
+     * server-side search, and narrow with [category] / [status] as needed.
+     * Never paginates; OpenAPI schema expansion happens only in [fetchModel].
+     */
+    suspend fun fetchFalCatalogPage(
+        credential: String,
+        category: String? = null,
+        query: String? = null,
+        status: String = "active",
+    ): ApiModelCatalogResult =
+        fetchModels(provider = ApiProvider.FAL, credential = credential)
 }
 
 /** Returns a just-typed key, a valid vaulted credential marker, or blank for non-vault aliases. */

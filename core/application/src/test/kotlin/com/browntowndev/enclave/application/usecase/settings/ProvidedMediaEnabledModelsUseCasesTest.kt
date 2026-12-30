@@ -192,4 +192,66 @@ class ProvidedMediaEnabledModelsUseCasesTest {
                 observe().first().enabledModelIds,
             )
         }
+
+    @Test
+    fun `rate limit backoff preserves cached models and skips burst retries until deadline`() =
+        runTest {
+            var now = 1_000L
+            var calls = 0
+            var should429 = false
+            val port =
+                object : ApiModelCatalogPort {
+                    override suspend fun fetchModels(
+                        provider: ApiProvider,
+                        credential: String,
+                        baseUrl: String?,
+                    ): ApiModelCatalogResult = error("unexpected")
+
+                    override suspend fun fetchModel(
+                        provider: ApiProvider,
+                        credential: String,
+                        modelId: String,
+                        baseUrl: String?,
+                    ): DiscoveredApiModel? = null
+
+                    override suspend fun fetchFalCatalogPage(
+                        credential: String,
+                        category: String?,
+                        query: String?,
+                        status: String,
+                    ): ApiModelCatalogResult {
+                        calls++
+                        if (should429) {
+                            throw com.browntowndev.enclave.application.port.repository.ApiModelCatalogException(
+                                errorCode = com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode.RATE_LIMITED,
+                                message = "rate limited",
+                                retryAfterMs = 15_000L,
+                            )
+                        }
+                        return ApiModelCatalogResult(listOf(fluxSchnell))
+                    }
+                }
+            val useCase = ObserveProvidedMediaCatalogUseCase(port, nowMs = { now })
+
+            assertTrue(useCase.refresh())
+            assertEquals(1, calls)
+
+            should429 = true
+            assertFalse(useCase.refresh())
+            assertEquals(2, calls)
+            // Cached trending result is preserved during 429.
+            assertEquals(ProvidedMediaCatalogLoadState.Loaded(listOf(fluxSchnell)), useCase.loadState.value)
+
+            // Subsequent refresh and search inside backoff window skip network.
+            now = 5_000L
+            assertTrue(useCase.refresh())
+            assertTrue(useCase.search("flux").isFailure)
+            assertEquals(2, calls)
+
+            // Once backoff expires, network calls resume.
+            now = 17_000L
+            should429 = false
+            assertTrue(useCase.refresh())
+            assertEquals(3, calls)
+        }
 }

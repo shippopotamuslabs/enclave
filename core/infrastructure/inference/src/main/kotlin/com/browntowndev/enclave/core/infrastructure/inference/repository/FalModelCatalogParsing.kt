@@ -42,6 +42,8 @@ private fun parseFalCatalogModel(row: JsonObject): DiscoveredApiModel? {
     return DiscoveredApiModel(
         id = id,
         name = (row["name"] as? JsonPrimitive)?.contentOrNull,
+        category = (row["category"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() },
+        status = (row["status"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() },
         isChatCapable = false,
         isImageGenerationCapable = (row["isImageGenerationCapable"] as? JsonPrimitive)?.booleanOrNull ?: false,
         isVideoGenerationCapable = (row["isVideoGenerationCapable"] as? JsonPrimitive)?.booleanOrNull ?: false,

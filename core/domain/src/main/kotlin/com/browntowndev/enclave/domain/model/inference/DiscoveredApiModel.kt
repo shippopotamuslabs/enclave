@@ -19,6 +19,8 @@ data class DiscoveredApiModel(
     val isVideoGenerationCapable: Boolean = false,
     val isAudioGenerationCapable: Boolean = false,
     val tasks: Set<MediaTask> = emptySet(),
+    val category: String? = null,
+    val status: String? = null,
     val inputSchema: ModelGenerationInputSchema? = null,
     val outputSchema: ModelGenerationOutputSchema? = null,
 )

@@ -177,4 +177,93 @@ class ObserveEnabledMediaPickerModelsUseCaseTest {
 
             assertTrue(rows.none { it.modelId == videoOnly.id })
         }
+
+    @Test
+    fun `opening picker issues one bounded call per category and stops immediately on 429`() =
+        runTest {
+            val calls = mutableListOf<Pair<String, String?>>()
+            val port =
+                object : ApiModelCatalogPort {
+                    override suspend fun fetchModels(
+                        provider: ApiProvider,
+                        credential: String,
+                        baseUrl: String?,
+                    ): ApiModelCatalogResult = error("unexpected fetchModels")
+
+                    override suspend fun fetchModel(
+                        provider: ApiProvider,
+                        credential: String,
+                        modelId: String,
+                        baseUrl: String?,
+                    ): DiscoveredApiModel? = null
+
+                    override suspend fun fetchFalCatalogPage(
+                        credential: String,
+                        category: String?,
+                        query: String?,
+                        status: String,
+                    ): ApiModelCatalogResult {
+                        calls += credential to category
+                        return ApiModelCatalogResult(listOf(imageModel("fal-ai/$category")))
+                    }
+                }
+            val uc =
+                ObserveEnabledMediaPickerModelsUseCase(
+                    apiModelCatalogPort = port,
+                    mediaProviderRepository = FakeMediaProviderPort(listOf(presetRow())),
+                    providedMediaEnabledModelsPort = FakeProvidedMediaEnabledModelsPort(),
+                    byokFalMediaEnabledModelsPort = FakeByokFalMediaEnabledModelsPort(),
+                )
+
+            uc(MediaCapability.IMAGE, requiredTask = null)
+            assertEquals(
+                listOf(
+                    "" to "text-to-image",
+                    "" to "image-to-image",
+                    vaultAlias to "text-to-image",
+                    vaultAlias to "image-to-image",
+                ),
+                calls,
+            )
+
+            val rateLimitedCalls = mutableListOf<Pair<String, String?>>()
+            val rateLimitedPort =
+                object : ApiModelCatalogPort {
+                    override suspend fun fetchModels(
+                        provider: ApiProvider,
+                        credential: String,
+                        baseUrl: String?,
+                    ): ApiModelCatalogResult = error("unexpected")
+
+                    override suspend fun fetchModel(
+                        provider: ApiProvider,
+                        credential: String,
+                        modelId: String,
+                        baseUrl: String?,
+                    ): DiscoveredApiModel? = null
+
+                    override suspend fun fetchFalCatalogPage(
+                        credential: String,
+                        category: String?,
+                        query: String?,
+                        status: String,
+                    ): ApiModelCatalogResult {
+                        rateLimitedCalls += credential to category
+                        throw com.browntowndev.enclave.application.port.repository.ApiModelCatalogException(
+                            errorCode = com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode.RATE_LIMITED,
+                            message = "429",
+                            retryAfterMs = 10_000L,
+                        )
+                    }
+                }
+            val rateLimitedUc =
+                ObserveEnabledMediaPickerModelsUseCase(
+                    apiModelCatalogPort = rateLimitedPort,
+                    mediaProviderRepository = FakeMediaProviderPort(emptyList()),
+                    providedMediaEnabledModelsPort = FakeProvidedMediaEnabledModelsPort(),
+                    byokFalMediaEnabledModelsPort = FakeByokFalMediaEnabledModelsPort(),
+                )
+            rateLimitedUc(MediaCapability.IMAGE, requiredTask = null)
+            assertEquals(listOf("" to "text-to-image"), rateLimitedCalls)
+        }
 }

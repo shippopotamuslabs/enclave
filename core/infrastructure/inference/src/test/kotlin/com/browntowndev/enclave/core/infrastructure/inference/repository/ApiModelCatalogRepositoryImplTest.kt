@@ -36,6 +36,7 @@ class ApiModelCatalogRepositoryImplTest {
     private fun repoWith(
         responseBody: String,
         statusCode: Int = 200,
+        responseHeaders: Map<String, String> = emptyMap(),
     ): ApiModelCatalogRepositoryImpl {
         val interceptor =
             Interceptor { chain ->
@@ -47,14 +48,16 @@ class ApiModelCatalogRepositoryImplTest {
                         requestBody.writeTo(buffer)
                         buffer.readUtf8()
                     }
-                Response
-                    .Builder()
-                    .request(request)
-                    .protocol(Protocol.HTTP_1_1)
-                    .code(statusCode)
-                    .message(if (statusCode in 200..299) "OK" else "Error")
-                    .body(responseBody.toResponseBody("application/json".toMediaType()))
-                    .build()
+                val builder =
+                    Response
+                        .Builder()
+                        .request(request)
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(statusCode)
+                        .message(if (statusCode in 200..299) "OK" else "Error")
+                        .body(responseBody.toResponseBody("application/json".toMediaType()))
+                responseHeaders.forEach { (k, v) -> builder.header(k, v) }
+                builder.build()
             }
         return ApiModelCatalogRepositoryImpl(
             tokenPort = FakeProvidedInferenceTokenPort("test-id-token"),
@@ -254,43 +257,74 @@ class ApiModelCatalogRepositoryImplTest {
         }
 
     @Test
-    fun `fetchModels follows fal nextCursor across pages and dedupes overlapping ids`() =
+    fun `fetchFalCatalogPage sends category, query, and status in one request without cursor pagination`() =
+        runTest {
+            capturedBodies.clear()
+            val repo =
+                repoWithPages(
+                    listOf(
+                        """{"models":[{"id":"fal-ai/a","name":"Model A","category":"text-to-image","status":"active","isImageGenerationCapable":true,"tasks":["TEXT_TO_IMAGE"]}],"hasMore":true,"nextCursor":"ignored-cursor"}""",
+                    ),
+                )
+
+            val result =
+                repo.fetchFalCatalogPage(
+                    credential = "",
+                    category = "text-to-image",
+                    query = "flux",
+                    status = "active",
+                )
+
+            assertEquals(1, capturedBodies.size)
+            val body = capturedBodies[0]
+            assertTrue(body.contains(""""category":"text-to-image""""), body)
+            assertTrue(body.contains(""""query":"flux""""), body)
+            assertTrue(body.contains(""""status":"active""""), body)
+            assertTrue(!body.contains("cursor"), body)
+            assertEquals(listOf("fal-ai/a"), result.models.map { it.id })
+            assertEquals("text-to-image", result.models[0].category)
+            assertEquals("active", result.models[0].status)
+        }
+
+    @Test
+    fun `fetchModels on Fal never loops over nextCursor (ENC-1328)`() =
         runTest {
             capturedBodies.clear()
             val repo =
                 repoWithPages(
                     listOf(
                         falPage("fal-ai/a", "fal-ai/b", hasMore = true, nextCursor = "cur-1"),
-                        falPage("fal-ai/b", "fal-ai/c", hasMore = true, nextCursor = "cur-2"),
-                        falPage("fal-ai/d", hasMore = false),
-                    ),
-                )
-
-            val result = repo.fetchModels(ApiProvider.FAL, credential = "")
-
-            assertEquals(listOf("fal-ai/a", "fal-ai/b", "fal-ai/c", "fal-ai/d"), result.models.map { it.id })
-            assertEquals(3, capturedBodies.size)
-            assertTrue(!capturedBodies[0].contains("cursor"), capturedBodies[0])
-            assertTrue(capturedBodies[1].contains(""""cursor":"cur-1""""), capturedBodies[1])
-            assertTrue(capturedBodies[2].contains(""""cursor":"cur-2""""), capturedBodies[2])
-        }
-
-    @Test
-    fun `fetchModels stops fal pagination when the cursor repeats`() =
-        runTest {
-            capturedBodies.clear()
-            val repo =
-                repoWithPages(
-                    listOf(
-                        falPage("fal-ai/a", hasMore = true, nextCursor = "cur-1"),
-                        falPage("fal-ai/b", hasMore = true, nextCursor = "cur-1"),
+                        falPage("fal-ai/c", hasMore = false),
                     ),
                 )
 
             val result = repo.fetchModels(ApiProvider.FAL, credential = "")
 
             assertEquals(listOf("fal-ai/a", "fal-ai/b"), result.models.map { it.id })
-            assertEquals(2, capturedBodies.size)
+            assertEquals(1, capturedBodies.size)
+            assertTrue(!capturedBodies[0].contains("cursor"), capturedBodies[0])
+        }
+
+    @Test
+    fun `fetchFalCatalogPage surfaces Retry-After millis on HTTP 429 rate_limited`() =
+        runTest {
+            val repo =
+                repoWith(
+                    responseBody = """{"error":{"code":"rate_limited","message":"Rate limit exceeded"}}""",
+                    statusCode = 429,
+                    responseHeaders = mapOf("Retry-After" to "12"),
+                )
+
+            val thrown =
+                runCatching {
+                    repo.fetchFalCatalogPage(credential = "", category = "text-to-image")
+                }.exceptionOrNull() as? com.browntowndev.enclave.application.port.repository.ApiModelCatalogException
+
+            assertEquals(
+                com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode.RATE_LIMITED,
+                thrown?.errorCode,
+            )
+            assertEquals(12_000L, thrown?.retryAfterMs)
         }
 
     @Test
