@@ -91,6 +91,22 @@ function nonEmptyString(value: unknown): string | undefined {
     return typeof value === 'string' && value.trim().length > 0 ? value.trim() : undefined;
 }
 
+function parseTrendingModelIds(raw: unknown): string[] | undefined {
+    if (!Array.isArray(raw)) {
+        return undefined;
+    }
+    const seen = new Set<string>();
+    const result: string[] = [];
+    for (const item of raw) {
+        const id = nonEmptyString(item);
+        if (id && !seen.has(id)) {
+            seen.add(id);
+            result.push(id);
+        }
+    }
+    return result;
+}
+
 function parseMetaData(data: unknown): CatalogMeta | undefined {
     if (!isRecord(data)) {
         return undefined;
@@ -310,12 +326,14 @@ export function createStorageCatalogBlobStore(
             ) {
                 return { kind: 'corrupt', reason: 'invalid_shape' };
             }
+            const trendingModelIds = parseTrendingModelIds(parsed.trendingModelIds);
             return {
                 kind: 'ok',
                 blob: {
                     builtAt: parsed.builtAt,
                     modelCount: finiteOrUndefined(parsed.modelCount) ?? parsed.models.length,
                     models: parsed.models as MergedCatalogModel[],
+                    ...(trendingModelIds !== undefined ? { trendingModelIds } : {}),
                 },
             };
         },

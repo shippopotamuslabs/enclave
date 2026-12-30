@@ -105,4 +105,26 @@ describe('openRouterCatalogStore (ENC-1082)', () => {
     it('formats immutable versioned blob paths using builtAt and lock token', () => {
         expect(versionedCatalogBlobPath(1234, 'tok-1')).to.equal('server_cache/openrouter_catalog_1234_tok-1.json');
     });
+
+    it('preserves valid deduplicated trendingModelIds strings when reading a blob (ENC-1331)', async () => {
+        const store = createStorageCatalogBlobStore(
+            fakeBucket({
+                download: async () => [
+                    Buffer.from(
+                        JSON.stringify({
+                            builtAt: NOW,
+                            modelCount: 1,
+                            models: [{ id: 'a/b', name: 'A/B', endpoints: [] }],
+                            trendingModelIds: [' a/b ', '', 42, 'a/b', 'c/d'],
+                        }),
+                        'utf8',
+                    ),
+                ],
+            }),
+        );
+        const result = await store.read('server_cache/with-trending.json');
+        expect(result.kind).to.equal('ok');
+        if (result.kind !== 'ok') return;
+        expect(result.blob.trendingModelIds).to.deep.equal(['a/b', 'c/d']);
+    });
 });

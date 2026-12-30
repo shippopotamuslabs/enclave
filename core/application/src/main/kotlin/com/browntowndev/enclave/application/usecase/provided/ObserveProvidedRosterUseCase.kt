@@ -123,6 +123,7 @@ internal fun mergeProvidedCatalog(
             ProvidedCatalogLoadState.Loaded(
                 models = merged,
                 builtAtMillis = liveState.builtAtMillis,
+                trendingModelIds = liveState.trendingModelIds,
             ),
     )
 }

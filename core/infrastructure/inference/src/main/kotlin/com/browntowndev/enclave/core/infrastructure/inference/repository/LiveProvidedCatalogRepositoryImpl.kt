@@ -237,6 +237,7 @@ class LiveProvidedCatalogRepositoryImpl
                         ProvidedCatalogLoadState.Loaded(
                             models = parsed.models,
                             builtAtMillis = parsed.builtAtMillis,
+                            trendingModelIds = parsed.trendingModelIds,
                         )
                     lastSuccessfulFetchMillis = clockMillis()
                     true
@@ -305,6 +306,7 @@ class LiveProvidedCatalogRepositoryImpl
 private data class ParsedCatalog(
     val models: List<ProvidedRosterModel>,
     val builtAtMillis: Long?,
+    val trendingModelIds: List<String>,
     val totalRows: Int,
     val skippedRows: Int,
 )
@@ -321,6 +323,7 @@ private fun parseModels(
             null
         } ?: return null
     val builtAtMillis = longOrNullStrict(root, "builtAt")?.takeIf { it > 0L }
+    val trendingModelIds = parseTrendingModelIds(root["trendingModelIds"])
     var skipped = 0
     val models = mutableListOf<ProvidedRosterModel>()
     val seenIds = mutableSetOf<String>()
@@ -331,9 +334,27 @@ private fun parseModels(
     return ParsedCatalog(
         models = models,
         builtAtMillis = builtAtMillis,
+        trendingModelIds = trendingModelIds,
         totalRows = rows.size,
         skippedRows = skipped,
     )
+}
+
+private fun parseTrendingModelIds(element: JsonElement?): List<String> {
+    val array = element as? JsonArray ?: return emptyList()
+    val seen = LinkedHashSet<String>()
+    array.forEach { item ->
+        val id =
+            (item as? JsonPrimitive)
+                ?.takeIf { it.isString }
+                ?.contentOrNull
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+        if (id != null) {
+            seen.add(id)
+        }
+    }
+    return seen.toList()
 }
 
 private val WHITESPACE_REGEX = Regex("\\s+")

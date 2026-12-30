@@ -236,6 +236,7 @@ export async function handleProvidedLiveCatalogRequest(
         res.status(200).json({
             models: result.models,
             builtAt: result.builtAt,
+            trendingModelIds: result.trendingModelIds ?? [],
         });
     } catch (error) {
         if (res.headersSent) {

@@ -30,9 +30,15 @@ import {
 
 export const CATALOG_DEFAULT_CONCURRENCY = 12;
 export const CATALOG_DEFAULT_MAX_RETRIES = 2;
+export const OPENROUTER_RANKINGS_DAILY_URL = 'https://openrouter.ai/api/v1/datasets/rankings-daily';
+export const OPENROUTER_TRENDING_WINDOW_DAYS = 7;
+export const OPENROUTER_TRENDING_LIMIT = 10;
 const CATALOG_UPSTREAM_TIMEOUT_MS = 30_000;
 const CATALOG_RETRY_BASE_MS = 250;
 const CATALOG_RETRY_MAX_MS = 5_000;
+const ISO_DAY_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+const NON_NEGATIVE_INT_REGEX = /^\d+$/;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface OpenRouterEndpointPricing {
     promptUsdPerMillion?: number;
@@ -71,6 +77,12 @@ export interface MergedCatalogBlob {
     builtAt: number;
     modelCount: number;
     models: MergedCatalogModel[];
+    /**
+     * ENC-1331: weekly top model slugs aggregated from OpenRouter's
+     * `GET /api/v1/datasets/rankings-daily` over the trailing 7 UTC days.
+     * Absent on blobs built before ENC-1331 (read as empty array).
+     */
+    trendingModelIds?: string[];
 }
 
 export interface CatalogBuildStats {
@@ -101,7 +113,14 @@ export type LiveModelsFetchResult =
     | { kind: 'error'; status: number; message: string; reason: string; retryAfter?: string; cause?: unknown };
 
 export type CatalogServeResult =
-    | { kind: 'ok'; models: MergedCatalogModel[]; builtAt: number; rebuilt: boolean; fromMemory: boolean }
+    | {
+          kind: 'ok';
+          models: MergedCatalogModel[];
+          builtAt: number;
+          rebuilt: boolean;
+          fromMemory: boolean;
+          trendingModelIds?: string[];
+      }
     | { kind: 'error'; status: number; message: string; reason: string; retryAfter?: string; cause?: unknown };
 
 export interface CatalogBuilderDeps {
@@ -425,6 +444,101 @@ function dedupeModelsById(models: DiscoveredModel[]): DiscoveredModel[] {
     return result;
 }
 
+function parseUtcDayMs(raw: unknown): number | undefined {
+    if (typeof raw !== 'string' || !ISO_DAY_REGEX.test(raw)) {
+        return undefined;
+    }
+    const [year, month, day] = raw.split('-').map((part) => Number.parseInt(part, 10));
+    const ms = Date.UTC(year, month - 1, day);
+    const check = new Date(ms);
+    if (
+        check.getUTCFullYear() !== year ||
+        check.getUTCMonth() !== month - 1 ||
+        check.getUTCDate() !== day
+    ) {
+        return undefined;
+    }
+    return ms;
+}
+
+/**
+ * ENC-1331: aggregates OpenRouter `rankings-daily` rows across the trailing
+ * 7 UTC days (anchored to `meta.end_date` or the latest valid row date) by
+ * summing `BigInt(total_tokens)` per `model_permaslug`, excluding `"other"`.
+ */
+export function aggregateWeeklyTrendingModelIds(
+    payload: unknown,
+    limit: number = OPENROUTER_TRENDING_LIMIT,
+    windowDays: number = OPENROUTER_TRENDING_WINDOW_DAYS,
+): string[] {
+    if (!isRecord(payload) || !Array.isArray(payload.data) || limit <= 0 || windowDays <= 0) {
+        return [];
+    }
+    let anchorDayMs = isRecord(payload.meta) ? parseUtcDayMs(payload.meta.end_date) : undefined;
+    if (anchorDayMs === undefined) {
+        for (const row of payload.data) {
+            if (!isRecord(row)) continue;
+            const dayMs = parseUtcDayMs(row.date);
+            if (dayMs !== undefined && (anchorDayMs === undefined || dayMs > anchorDayMs)) {
+                anchorDayMs = dayMs;
+            }
+        }
+    }
+    if (anchorDayMs === undefined) {
+        return [];
+    }
+    const minDayMs = anchorDayMs - (windowDays - 1) * DAY_MS;
+    const totals = new Map<string, bigint>();
+    for (const row of payload.data) {
+        if (!isRecord(row)) continue;
+        const dayMs = parseUtcDayMs(row.date);
+        if (dayMs === undefined || dayMs < minDayMs || dayMs > anchorDayMs) continue;
+        const slug = nonEmptyString(row.model_permaslug);
+        if (!slug || slug.toLowerCase() === 'other') continue;
+        const rawTokens = row.total_tokens;
+        if (typeof rawTokens !== 'string' || !NON_NEGATIVE_INT_REGEX.test(rawTokens)) continue;
+        const tokens = BigInt(rawTokens);
+        totals.set(slug, (totals.get(slug) ?? BigInt(0)) + tokens);
+    }
+    return [...totals.entries()]
+        .sort((a, b) => (b[1] > a[1] ? 1 : b[1] < a[1] ? -1 : a[0].localeCompare(b[0])))
+        .slice(0, limit)
+        .map(([slug]) => slug);
+}
+
+/**
+ * Best-effort fetch of weekly trending model slugs from OpenRouter Data API.
+ * Always resolves to `[]` when unauthorized, rate-limited, or unavailable so
+ * catalog builds never fail due to rankings unavailability.
+ */
+export async function fetchWeeklyTrendingModelIds(params: {
+    upstreamFetch: typeof fetch;
+    apiKey?: string;
+}): Promise<string[]> {
+    const headers = requestHeaders(params.apiKey);
+    let upstream: Response;
+    try {
+        upstream = await params.upstreamFetch(OPENROUTER_RANKINGS_DAILY_URL, {
+            method: 'GET',
+            ...(headers ? { headers } : {}),
+            redirect: 'manual',
+            signal: AbortSignal.timeout(CATALOG_UPSTREAM_TIMEOUT_MS),
+        });
+    } catch {
+        return [];
+    }
+    if (upstream.status < 200 || upstream.status >= 300) {
+        await cancelBodySafely(upstream);
+        return [];
+    }
+    try {
+        const payload: unknown = await upstream.json();
+        return aggregateWeeklyTrendingModelIds(payload);
+    } catch {
+        return [];
+    }
+}
+
 /**
  * Fetches `/models`, fans out `/models/{id}/endpoints` in bounded parallel
  * batches with per-call retry, and returns a single merged catalog blob.
@@ -490,7 +604,12 @@ export async function buildMergedOpenRouterCatalog(
         }
     };
 
+    const trendingPromise = fetchWeeklyTrendingModelIds({
+        upstreamFetch: deps.upstreamFetch,
+        apiKey: deps.apiKey,
+    });
     await Promise.all(Array.from({ length: Math.min(concurrency, baseModels.length) }, () => worker()));
+    const trendingModelIds = await trendingPromise;
 
     const builtAt = deps.nowMs();
     const stats: CatalogBuildStats = {
@@ -517,7 +636,7 @@ export async function buildMergedOpenRouterCatalog(
 
     return {
         kind: 'ok',
-        blob: { builtAt, modelCount: merged.length, models: merged },
+        blob: { builtAt, modelCount: merged.length, models: merged, trendingModelIds },
         stats,
     };
 }
@@ -578,6 +697,7 @@ export function createOpenRouterCatalogService(deps: CatalogServiceDeps): OpenRo
             builtAt: loaded.blob.builtAt,
             rebuilt: false,
             fromMemory: loaded.fromMemory,
+            trendingModelIds: [...(loaded.blob.trendingModelIds ?? [])],
         };
     };
 
@@ -706,6 +826,7 @@ export function createOpenRouterCatalogService(deps: CatalogServiceDeps): OpenRo
                     builtAt: buildResult.blob.builtAt,
                     rebuilt: true,
                     fromMemory: false,
+                    trendingModelIds: [...(buildResult.blob.trendingModelIds ?? [])],
                 };
             }
 
