@@ -1,0 +1,521 @@
+{
+  "_meta": {
+    "datasource_placeholder": "${DS_GOOGLE_CLOUD_LOGGING} - replace with the uid/name of the live Google Cloud Logging datasource (plugin googlecloud-logging-datasource) already bound to the existing server-logs panels, at apply time. Queries use projectId enclave-497101.",
+    "format": "Partial Grafana v2 dashboard model holding ONLY the two new ENC-1329 panel groups for the live Enclave server logs dashboard (live uid smmv9t4). This file's own uid is smmv9t4-partial-enc1329, deliberately NOT smmv9t4, so importing this file whole can never overwrite the live dashboard. Never import this file as a full dashboard. It is not a full dashboard export: the three pre-existing panels (inferenceProxy warnings, function errors, otelProxy warnings) are intentionally absent and must not be recreated from guesswork. Merge these elements/layout rows into the live dashboard (see README 'ENC-1329 server logs panels' section).",
+    "status": "NOT YET APPLIED LIVE - no Grafana token was found on this machine (searched env var names matching GRAFANA, ~/.config/grafana*, shell rc files, repo docs, sibling repos; unauthenticated GET to shippopotamuslabs.grafana.net/api/dashboards/uid/smmv9t4 returned HTTP 401).",
+    "ticket": "ENC-1329",
+    "validation_counts": {
+      "cacGateway_by_method": {
+        "GET /api/account/github-installation": 11,
+        "GET /api/environments": 12,
+        "initialize": 11,
+        "null": 4
+      },
+      "cacGateway_by_status": {
+        "401": 37,
+        "404": 1
+      },
+      "cacGateway_reason_present_rows": 0,
+      "cacGateway_refused_total": 38,
+      "plain_falModelCatalog_endpoint_rows": 0,
+      "providedFalModelCatalog_429_range_utc": "2026-12-30T11:39:58Z..2026-12-30T11:40:21Z",
+      "providedFalModelCatalog_by_status": {
+        "200": 70,
+        "429": 7,
+        "5xx": 0
+      },
+      "providedFalModelCatalog_total": 77
+    },
+    "validation_window_utc": "2026-12-29T11:44:00Z..2026-12-30T11:55:00Z"
+  },
+  "apiVersion": "v2",
+  "dashboard": {
+    "elements": {
+      "panel-132901": {
+        "kind": "Panel",
+        "spec": {
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "hidden": false,
+                    "query": {
+                      "datasource": {
+                        "name": "${DS_GOOGLE_CLOUD_LOGGING}"
+                      },
+                      "group": "googlecloud-logging-datasource",
+                      "kind": "DataQuery",
+                      "spec": {
+                        "projectId": "enclave-497101",
+                        "queryText": "jsonPayload.message=\"cac gateway: call\" AND jsonPayload.outcome=\"refused\""
+                      },
+                      "version": "v0"
+                    },
+                    "refId": "A"
+                  }
+                }
+              ],
+              "queryOptions": {},
+              "transformations": []
+            }
+          },
+          "description": "cacGateway calls the gate refused (HTTP 401/404 etc.), over time, split by jsonPayload.status and jsonPayload.method. Series grouping by jsonPayload.status and jsonPayload.method is configured at apply time via transformations (labelsToFields, then Group by jsonPayload.status + jsonPayload.method); the query returns raw log rows. Filter: jsonPayload.message=\"cac gateway: call\" AND jsonPayload.outcome=\"refused\". Validated ENC-1329: 38 refusals in 2026-12-29T11:44Z..2026-12-30T11:55Z (401 x37, 404 x1). Empty here over a window that should contain refusals means check the datasource binding/filter, not that none occurred.",
+          "id": 132901,
+          "links": [],
+          "title": "cacGateway refusals over time by status and method",
+          "vizConfig": {
+            "group": "timeseries",
+            "kind": "VizConfig",
+            "spec": {
+              "fieldConfig": {
+                "defaults": {
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "custom": {
+                    "axisBorderShow": false,
+                    "axisCenteredZero": false,
+                    "axisColorMode": "text",
+                    "axisLabel": "failures / hour",
+                    "axisPlacement": "auto",
+                    "barAlignment": 0,
+                    "barWidthFactor": 0.6,
+                    "drawStyle": "bars",
+                    "fillOpacity": 70,
+                    "gradientMode": "none",
+                    "hideFrom": {
+                      "legend": false,
+                      "tooltip": false,
+                      "viz": false
+                    },
+                    "insertNulls": false,
+                    "lineInterpolation": "linear",
+                    "lineWidth": 1,
+                    "pointSize": 5,
+                    "scaleDistribution": {
+                      "type": "linear"
+                    },
+                    "showPoints": "auto",
+                    "showValues": false,
+                    "spanNulls": false,
+                    "stacking": {
+                      "group": "A",
+                      "mode": "normal"
+                    },
+                    "thresholdsStyle": {
+                      "mode": "off"
+                    }
+                  },
+                  "decimals": 0,
+                  "min": 0,
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "green",
+                        "value": 0
+                      },
+                      {
+                        "color": "red",
+                        "value": 80
+                      }
+                    ]
+                  },
+                  "unit": "short"
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "calcs": [
+                    "sum",
+                    "max"
+                  ],
+                  "displayMode": "table",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "hideZeros": true,
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              }
+            },
+            "version": "13.4.0-50351026126"
+          }
+        }
+      },
+      "panel-132902": {
+        "kind": "Panel",
+        "spec": {
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "hidden": false,
+                    "query": {
+                      "datasource": {
+                        "name": "${DS_GOOGLE_CLOUD_LOGGING}"
+                      },
+                      "group": "googlecloud-logging-datasource",
+                      "kind": "DataQuery",
+                      "spec": {
+                        "projectId": "enclave-497101",
+                        "queryText": "jsonPayload.message=\"cac gateway: call\" AND jsonPayload.outcome=\"refused\""
+                      },
+                      "version": "v0"
+                    },
+                    "refId": "A"
+                  }
+                }
+              ],
+              "queryOptions": {},
+              "transformations": []
+            }
+          },
+          "description": "Newest cacGateway refused calls first: timestamp, method, status, and the gate reason (jsonPayload.reason, emitted since ENC-1327; blank on pre-fix rows). Filter: jsonPayload.message=\"cac gateway: call\" AND jsonPayload.outcome=\"refused\".",
+          "id": 132902,
+          "links": [],
+          "title": "Latest cacGateway refusals",
+          "vizConfig": {
+            "group": "table",
+            "kind": "VizConfig",
+            "spec": {
+              "fieldConfig": {
+                "defaults": {
+                  "custom": {
+                    "align": "auto",
+                    "cellOptions": {
+                      "type": "auto"
+                    },
+                    "footer": {
+                      "reducers": []
+                    },
+                    "inspect": false
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "green",
+                        "value": 0
+                      },
+                      {
+                        "color": "red",
+                        "value": 80
+                      }
+                    ]
+                  }
+                },
+                "overrides": []
+              },
+              "options": {
+                "cellHeight": "sm",
+                "showHeader": true,
+                "showRowNumbers": false,
+                "sortBy": [
+                  {
+                    "desc": true,
+                    "displayName": "timestamp"
+                  }
+                ],
+                "zebraStriping": false
+              }
+            },
+            "version": "13.4.0-50351026126"
+          }
+        }
+      },
+      "panel-132903": {
+        "kind": "Panel",
+        "spec": {
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "hidden": false,
+                    "query": {
+                      "datasource": {
+                        "name": "${DS_GOOGLE_CLOUD_LOGGING}"
+                      },
+                      "group": "googlecloud-logging-datasource",
+                      "kind": "DataQuery",
+                      "spec": {
+                        "projectId": "enclave-497101",
+                        "queryText": "logName=\"projects/enclave-497101/logs/run.googleapis.com%2Frequests\" AND httpRequest.requestUrl:\"providedFalModelCatalog\""
+                      },
+                      "version": "v0"
+                    },
+                    "refId": "A"
+                  }
+                }
+              ],
+              "queryOptions": {},
+              "transformations": []
+            }
+          },
+          "description": "HTTP calls to providedFalModelCatalog by httpRequest.status over time. Series grouping by httpRequest.status is configured at apply time via transformations (labelsToFields, then Group by httpRequest.status); the query returns raw log rows. Watch 429 (upstream rate limit) and 5xx. Filter: logName=\"projects/enclave-497101/logs/run.googleapis.com%2Frequests\" AND httpRequest.requestUrl:\"providedFalModelCatalog\". Validated ENC-1329: 77 calls in 2026-12-29T11:44Z..2026-12-30T11:55Z (200 x70, 429 x7 at 2026-12-30T11:39:58Z..11:40:21Z, 5xx x0). No distinct plain falModelCatalog endpoint rows exist in that window (substring search returns these same providedFalModelCatalog rows).",
+          "id": 132903,
+          "links": [],
+          "title": "providedFalModelCatalog calls by status",
+          "vizConfig": {
+            "group": "timeseries",
+            "kind": "VizConfig",
+            "spec": {
+              "fieldConfig": {
+                "defaults": {
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "custom": {
+                    "axisBorderShow": false,
+                    "axisCenteredZero": false,
+                    "axisColorMode": "text",
+                    "axisLabel": "calls / hour",
+                    "axisPlacement": "auto",
+                    "barAlignment": 0,
+                    "barWidthFactor": 0.6,
+                    "drawStyle": "bars",
+                    "fillOpacity": 70,
+                    "gradientMode": "none",
+                    "hideFrom": {
+                      "legend": false,
+                      "tooltip": false,
+                      "viz": false
+                    },
+                    "insertNulls": false,
+                    "lineInterpolation": "linear",
+                    "lineWidth": 1,
+                    "pointSize": 5,
+                    "scaleDistribution": {
+                      "type": "linear"
+                    },
+                    "showPoints": "auto",
+                    "showValues": false,
+                    "spanNulls": false,
+                    "stacking": {
+                      "group": "A",
+                      "mode": "normal"
+                    },
+                    "thresholdsStyle": {
+                      "mode": "off"
+                    }
+                  },
+                  "decimals": 0,
+                  "min": 0,
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "green",
+                        "value": 0
+                      },
+                      {
+                        "color": "red",
+                        "value": 80
+                      }
+                    ]
+                  },
+                  "unit": "short"
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "calcs": [
+                    "sum",
+                    "max"
+                  ],
+                  "displayMode": "table",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "hideZeros": true,
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              }
+            },
+            "version": "13.4.0-50351026126"
+          }
+        }
+      },
+      "panel-132904": {
+        "kind": "Panel",
+        "spec": {
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "hidden": false,
+                    "query": {
+                      "datasource": {
+                        "name": "${DS_GOOGLE_CLOUD_LOGGING}"
+                      },
+                      "group": "googlecloud-logging-datasource",
+                      "kind": "DataQuery",
+                      "spec": {
+                        "projectId": "enclave-497101",
+                        "queryText": "logName=\"projects/enclave-497101/logs/run.googleapis.com%2Frequests\" AND httpRequest.requestUrl:\"providedFalModelCatalog\" AND (httpRequest.status=429 OR httpRequest.status>=500)"
+                      },
+                      "version": "v0"
+                    },
+                    "refId": "A"
+                  }
+                }
+              ],
+              "queryOptions": {},
+              "transformations": []
+            }
+          },
+          "description": "Newest providedFalModelCatalog calls with status 429 or 5xx: timestamp, httpRequest.status, requestUrl. Filter: logName=\"projects/enclave-497101/logs/run.googleapis.com%2Frequests\" AND httpRequest.requestUrl:\"providedFalModelCatalog\" AND (httpRequest.status=429 OR httpRequest.status>=500).",
+          "id": 132904,
+          "links": [],
+          "title": "Latest providedFalModelCatalog errors (429 / 5xx)",
+          "vizConfig": {
+            "group": "table",
+            "kind": "VizConfig",
+            "spec": {
+              "fieldConfig": {
+                "defaults": {
+                  "custom": {
+                    "align": "auto",
+                    "cellOptions": {
+                      "type": "auto"
+                    },
+                    "footer": {
+                      "reducers": []
+                    },
+                    "inspect": false
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "green",
+                        "value": 0
+                      },
+                      {
+                        "color": "red",
+                        "value": 80
+                      }
+                    ]
+                  }
+                },
+                "overrides": []
+              },
+              "options": {
+                "cellHeight": "sm",
+                "showHeader": true,
+                "showRowNumbers": false,
+                "sortBy": [
+                  {
+                    "desc": true,
+                    "displayName": "timestamp"
+                  }
+                ],
+                "zebraStriping": false
+              }
+            },
+            "version": "13.4.0-50351026126"
+          }
+        }
+      }
+    },
+    "layout": {
+      "kind": "RowsLayout",
+      "spec": {
+        "rows": [
+          {
+            "kind": "RowsLayoutRow",
+            "spec": {
+              "collapse": false,
+              "layout": {
+                "kind": "AutoGridLayout",
+                "spec": {
+                  "columnWidthMode": "standard",
+                  "items": [
+                    {
+                      "kind": "AutoGridLayoutItem",
+                      "spec": {
+                        "element": {
+                          "kind": "ElementReference",
+                          "name": "panel-132901"
+                        }
+                      }
+                    },
+                    {
+                      "kind": "AutoGridLayoutItem",
+                      "spec": {
+                        "element": {
+                          "kind": "ElementReference",
+                          "name": "panel-132902"
+                        }
+                      }
+                    }
+                  ],
+                  "maxColumnCount": 2,
+                  "rowHeightMode": "standard"
+                }
+              },
+              "title": "cacGateway refusals (ENC-1329)"
+            }
+          },
+          {
+            "kind": "RowsLayoutRow",
+            "spec": {
+              "collapse": false,
+              "layout": {
+                "kind": "AutoGridLayout",
+                "spec": {
+                  "columnWidthMode": "standard",
+                  "items": [
+                    {
+                      "kind": "AutoGridLayoutItem",
+                      "spec": {
+                        "element": {
+                          "kind": "ElementReference",
+                          "name": "panel-132903"
+                        }
+                      }
+                    },
+                    {
+                      "kind": "AutoGridLayoutItem",
+                      "spec": {
+                        "element": {
+                          "kind": "ElementReference",
+                          "name": "panel-132904"
+                        }
+                      }
+                    }
+                  ],
+                  "maxColumnCount": 2,
+                  "rowHeightMode": "standard"
+                }
+              },
+              "title": "Fal model catalog (ENC-1329)"
+            }
+          }
+        ]
+      }
+    },
+    "title": "Enclave \u2014 Server Logs",
+    "variables": []
+  },
+  "uid": "smmv9t4-partial-enc1329",
+  "version": 0
+}
