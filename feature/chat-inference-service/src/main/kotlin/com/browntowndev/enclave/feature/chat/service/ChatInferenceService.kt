@@ -47,7 +47,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import javax.inject.Inject
-import com.browntowndev.enclave.core.ui.R as CoreUiR
+import com.browntowndev.enclave.core.notifications.R as NotificationsR
 
 private data class InferenceStatesArgs(
     val prompt: String,
@@ -452,7 +452,7 @@ class ChatInferenceService : Service() {
             .Builder(this, CHANNEL_ID)
             .setContentTitle("Enclave")
             .setContentText("Replying to your prompt...")
-            .setSmallIcon(CoreUiR.drawable.ic_notification)
+            .setSmallIcon(NotificationsR.drawable.ic_notification)
             .setOngoing(true)
             .setSilent(true)
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop", stopPendingIntent)
@@ -487,7 +487,7 @@ class ChatInferenceService : Service() {
                 .Builder(this, COMPLETION_CHANNEL_ID)
                 .setContentTitle("Enclave")
                 .setContentText("Response ready — tap to view")
-                .setSmallIcon(CoreUiR.drawable.ic_notification)
+                .setSmallIcon(NotificationsR.drawable.ic_notification)
                 .setAutoCancel(true)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setContentIntent(deepLinkPendingIntent)

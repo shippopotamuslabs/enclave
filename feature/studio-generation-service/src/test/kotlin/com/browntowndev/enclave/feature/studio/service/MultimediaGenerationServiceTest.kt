@@ -9,7 +9,7 @@ import com.browntowndev.enclave.application.usecase.studio.ReportStudioGeneratio
 import com.browntowndev.enclave.application.usecase.studio.ReportStudioGenerationProgressUseCase
 import com.browntowndev.enclave.core.testing.FakeLocalImageGenerationCancelPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
-import com.browntowndev.enclave.core.ui.R
+import com.browntowndev.enclave.core.notifications.R
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.media.GeneratedMediaAsset
 import com.browntowndev.enclave.domain.model.media.ImageGenerationProgress

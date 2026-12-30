@@ -7,6 +7,8 @@ plugins {
     // wired centrally in root build.gradle.kts (ENC-624 programme).
 }
 
+val notificationsIconDep = dependencies.create(project(":core:support:notifications"))
+
 android {
     namespace = "com.browntowndev.enclave.core.ui"
     compileSdk = 37
@@ -21,6 +23,15 @@ android {
         unitTests {
             isIncludeAndroidResources = true
             isReturnDefaultValues = true
+        }
+        // ENC-1343: the notification-icon screenshot test renders the
+        // canonical asset from :core:support:notifications. The suite
+        // itself is created centrally in root build.gradle.kts
+        // (ENC-624), so configure it lazily here (test-only edge).
+        screenshotTests.configureEach {
+            dependencies {
+                implementation(notificationsIconDep)
+            }
         }
     }
 

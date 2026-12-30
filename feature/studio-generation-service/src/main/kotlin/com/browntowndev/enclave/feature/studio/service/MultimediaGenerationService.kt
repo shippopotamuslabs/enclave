@@ -17,7 +17,7 @@ import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.core.ui.model.notificationLabel
 import androidx.core.app.NotificationCompat
 import com.browntowndev.enclave.core.notifications.ForegroundNotificationChannels
-import com.browntowndev.enclave.core.ui.R as CoreUiR
+import com.browntowndev.enclave.core.notifications.R as NotificationsR
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -211,7 +211,7 @@ class MultimediaGenerationService : Service() {
             .Builder(this, CHANNEL_ID)
             .setContentTitle("Enclave")
             .setContentText(content)
-            .setSmallIcon(CoreUiR.drawable.ic_notification)
+            .setSmallIcon(NotificationsR.drawable.ic_notification)
             .setContentIntent(createStudioContentIntent(this))
             .setOngoing(true)
             .setSilent(true)

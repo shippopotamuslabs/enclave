@@ -20,7 +20,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import javax.inject.Inject
-import com.browntowndev.enclave.core.ui.R as CoreUiR
+import com.browntowndev.enclave.core.notifications.R as NotificationsR
 
 /**
  * Foreground service reporting background progress for a bound CAC session
@@ -178,7 +178,7 @@ class CacSessionProgressService : Service() {
                 .Builder(this, COMPLETION_CHANNEL_ID)
                 .setContentTitle(title)
                 .setContentText(text)
-                .setSmallIcon(CoreUiR.drawable.ic_notification)
+                .setSmallIcon(NotificationsR.drawable.ic_notification)
                 .setAutoCancel(true)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setContentIntent(ChatNotificationDeepLink.pendingIntent(this, ChatId(chatId)))

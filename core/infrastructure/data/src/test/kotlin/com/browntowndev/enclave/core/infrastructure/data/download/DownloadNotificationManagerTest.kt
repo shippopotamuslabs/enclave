@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.browntowndev.enclave.core.notifications.R
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.BeforeEach
@@ -48,6 +49,15 @@ class DownloadNotificationManagerTest {
 
         assertEquals(DownloadNotificationManager.NOTIFICATION_ID, foregroundInfo.notificationId)
         assertNotNull(foregroundInfo.notification)
+    }
+
+    @Test
+    fun createForegroundInfo_usesHippoNotificationIcon() {
+        val pendingIntent = PendingIntent.getActivity(context, 0, android.content.Intent(), PendingIntent.FLAG_IMMUTABLE)
+
+        val foregroundInfo = notificationManager.createForegroundInfo(pendingIntent)
+
+        assertEquals(R.drawable.ic_notification, foregroundInfo.notification.smallIcon.resId)
     }
 
     @Test

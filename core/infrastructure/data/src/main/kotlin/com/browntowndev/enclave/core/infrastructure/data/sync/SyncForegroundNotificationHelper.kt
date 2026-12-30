@@ -6,7 +6,7 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
-import com.browntowndev.enclave.core.infrastructure.data.R
+import com.browntowndev.enclave.core.notifications.R
 import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.core.notifications.ForegroundNotificationChannels
 import com.browntowndev.enclave.core.notifications.ProgressNotifications
