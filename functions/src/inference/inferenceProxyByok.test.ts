@@ -1,6 +1,5 @@
 import { randomBytes } from 'node:crypto';
 import { expect } from 'chai';
-import { logger } from 'firebase-functions';
 import { EventEmitter } from 'node:events';
 import 'mocha';
 import { InMemoryCallableRateLimiter } from '../security/callableGuard';
@@ -19,6 +18,7 @@ import {
     handleByokCredentialEnroll,
 } from './byokVault';
 import { handleInferenceProxyRequest, InferenceProxyDeps } from './inferenceProxy';
+import { captureWarnLogs } from './inferenceTestFakes';
 import {
     InferenceProxyRequestLike,
     InferenceProxyResponseLike,
@@ -338,24 +338,6 @@ describe('inferenceProxy BYOK branch execution', () => {
         expect(harness.upstreamKeyCalls()).to.equal(0);
         await expectLedgerUntouched(harness);
     });
-
-    async function captureWarnLogs<T>(
-        fn: (logged: Array<{ msg: unknown; meta: Record<string, unknown> }>) => Promise<T>,
-    ): Promise<T> {
-        const logged: Array<{ msg: unknown; meta: Record<string, unknown> }> = [];
-        const origWarn = logger.warn;
-        (logger as { warn: typeof logger.warn }).warn = ((
-            msg: unknown,
-            meta: Record<string, unknown>,
-        ) => {
-            logged.push({ msg, meta });
-        }) as typeof logger.warn;
-        try {
-            return await fn(logged);
-        } finally {
-            (logger as { warn: typeof logger.warn }).warn = origWarn;
-        }
-    }
 
     it('normalizes BYOK upstream 400 error to byok_upstream_error, logs bounded excerpt, and stays unmetered', async () => {
         await captureWarnLogs(async (logged) => {

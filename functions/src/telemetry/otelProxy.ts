@@ -8,7 +8,7 @@ import {
     InMemoryCallableRateLimiter,
     OTEL_PROXY_RATE_LIMIT,
 } from '../security/callableGuard';
-import { parseBearerToken, rawBodyFromRequest, runHttpProxyGate, verifyIdTokenRevocationChecked } from '../security/httpProxyGuard';
+import { gateRejectionLogFields, gateRejectionStatus, parseBearerToken, rawBodyFromRequest, runHttpProxyGate, verifyIdTokenRevocationChecked } from '../security/httpProxyGuard';
 import {
     buildProxyDropCounterPayload,
     filterStaleLogs,
@@ -205,16 +205,13 @@ export function buildOtlpAuthHeader(apiKey: string, instanceId: string): string 
     return `Basic ${trimmed}`;
 }
 
-const GATE_REJECTION_RESPONSES: Record<
+const GATE_REJECTION_MESSAGES: Record<
     import('../security/httpProxyGuard').HttpProxyGateRejectionCode,
-    { status: number; message: string }
+    string
 > = {
-    unauthenticated: { status: 401, message: 'User must be logged in to upload telemetry.' },
-    'permission-denied': { status: 403, message: 'Enclave subscription required.' },
-    'resource-exhausted': {
-        status: 429,
-        message: 'Telemetry upload rate limit exceeded. Please try again later.',
-    },
+    unauthenticated: 'User must be logged in to upload telemetry.',
+    'permission-denied': 'Enclave subscription required.',
+    'resource-exhausted': 'Telemetry upload rate limit exceeded. Please try again later.',
 };
 
 /**
@@ -349,18 +346,14 @@ export async function handleOtlpProxyRequest(
         nowMs: () => deps.nowMs,
     });
     if (!gate.ok) {
-        const { status, message } = GATE_REJECTION_RESPONSES[gate.code];
+        const status = gateRejectionStatus(gate.code);
+        const message = GATE_REJECTION_MESSAGES[gate.code];
         // Token-free diagnostic: never log Authorization header or token material.
         console.warn(
             JSON.stringify({
                 event: 'otel_proxy_gate_rejected',
                 signal,
-                status,
-                gateCode: gate.code,
-                reason: gate.code === 'unauthenticated' ? gate.reason : gate.code,
-                ...(gate.code === 'unauthenticated' && gate.authErrorCode
-                    ? { authErrorCode: gate.authErrorCode }
-                    : {}),
+                ...gateRejectionLogFields(gate),
             }),
         );
         return errorResponse(status, message);

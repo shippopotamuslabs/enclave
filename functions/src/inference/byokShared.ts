@@ -6,6 +6,7 @@ import {
     INFERENCE_PROXY_RATE_LIMIT,
 } from '../security/callableGuard';
 import {
+    gateRejectionLogFields,
     HttpProxyRequestLike,
     HttpProxyResponseLike,
     rawBodyFromRequest,
@@ -117,19 +118,10 @@ export async function runByokGate(
     if (gate.ok) {
         return gate.uid;
     }
-    // ENC-1327: carry the gate's refusal classification into the log,
-    // mirroring otelProxy's otel_proxy_gate_rejected fields, so a
-    // refused BYOK/fal-catalog call is diagnosable from logs alone.
-    // Bounded enum/code values only; never token material.
-    const status = gate.code === 'unauthenticated' ? 401 : gate.code === 'permission-denied' ? 403 : 429;
-    logger.warn('byok gate: rejected', {
-        status,
-        gateCode: gate.code,
-        reason: gate.code === 'unauthenticated' ? gate.reason : gate.code,
-        ...(gate.code === 'unauthenticated' && gate.authErrorCode
-            ? { authErrorCode: gate.authErrorCode }
-            : {}),
-    });
+    // ENC-1327: carry the gate's refusal classification into the log
+    // via the shared helper, so a refused BYOK/fal-catalog call is
+    // diagnosable from logs alone.
+    logger.warn('byok gate: rejected', gateRejectionLogFields(gate));
     if (gate.code === 'unauthenticated') {
         sendError(res, 401, 'unauthenticated', messages.unauthenticated);
     } else if (gate.code === 'permission-denied') {

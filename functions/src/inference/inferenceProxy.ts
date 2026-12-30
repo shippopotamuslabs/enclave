@@ -6,7 +6,7 @@ import {
     enforceCallableRateLimit,
     INFERENCE_PROXY_RATE_LIMIT,
 } from '../security/callableGuard';
-import { httpErrorCode, rawBodyFromRequest, runHttpProxyGate, verifyIdTokenRevocationChecked } from '../security/httpProxyGuard';
+import { gateRejectionLogFields, httpErrorCode, rawBodyFromRequest, runHttpProxyGate, verifyIdTokenRevocationChecked } from '../security/httpProxyGuard';
 import { CatalogModel, CatalogSource } from './providedRoster';
 import {
     getDefaultProvidedLiveModelResolver,
@@ -1156,18 +1156,10 @@ export async function handleInferenceProxyRequest(
         const byokBranch = isByokEnvelope(callerBody);
 
         if (!gate.ok) {
-            // ENC-1327: log the gate's refusal classification, mirroring
-            // otelProxy's otel_proxy_gate_rejected fields, so a refused
-            // call is diagnosable from logs alone. Bounded enum/code
-            // values only; never token material.
-            logger.warn('inference proxy: gate rejected', {
-                status: gate.code === 'unauthenticated' ? 401 : gate.code === 'permission-denied' ? 403 : 429,
-                gateCode: gate.code,
-                reason: gate.code === 'unauthenticated' ? gate.reason : gate.code,
-                ...(gate.code === 'unauthenticated' && gate.authErrorCode
-                    ? { authErrorCode: gate.authErrorCode }
-                    : {}),
-            });
+            // ENC-1327: log the gate's refusal classification via
+            // the shared helper, so a refused call is diagnosable
+            // from logs alone.
+            logger.warn('inference proxy: gate rejected', gateRejectionLogFields(gate));
             if (gate.code === 'unauthenticated') {
                 sendError(
                     res,

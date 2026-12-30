@@ -237,6 +237,19 @@ function logRefused(
     });
 }
 
+/** Logs a structural refusal and sends its error from one status/code binding. */
+function refuseStructural(
+    deps: CacGatewayDeps,
+    res: HttpProxyResponseLike,
+    method: string | null,
+    status: number,
+    code: string,
+    message: string,
+): void {
+    logRefused(deps, method, status, code);
+    sendError(res, status, code, message);
+}
+
 /** Maps a gate rejection to its call-log line and error response. */
 function rejectGate(
     gate: Extract<HttpProxyGateOutcome, { ok: false }>,
@@ -641,13 +654,11 @@ async function handleManagementRequest(request: ManagementRequest): Promise<void
     const { req, res, deps, pathname, httpMethod } = request;
     const classification = classifyManagement(pathname, httpMethod);
     if (classification.kind === 'not_found') {
-        logRefused(deps, null, 404, 'not_found');
-        sendError(res, 404, 'not_found', 'Not found.');
+        refuseStructural(deps, res, null, 404, 'not_found', 'Not found.');
         return;
     }
     if (classification.kind === 'method_not_allowed') {
-        logRefused(deps, `${httpMethod} ${classification.pathTemplate}`, 405, 'method_not_allowed');
-        sendError(res, 405, 'method_not_allowed', 'Method not allowed.');
+        refuseStructural(deps, res, `${httpMethod} ${classification.pathTemplate}`, 405, 'method_not_allowed', 'Method not allowed.');
         return;
     }
     const route = classification.route;
@@ -664,8 +675,7 @@ async function handleManagementRequest(request: ManagementRequest): Promise<void
                 body = undefined;
             }
             if (!isRecord(body)) {
-                logRefused(deps, template, 400, 'invalid_request');
-                sendError(res, 400, 'invalid_request', 'Invalid request.');
+                refuseStructural(deps, res, template, 400, 'invalid_request', 'Invalid request.');
                 return;
             }
             parsed = body;
@@ -752,8 +762,7 @@ export async function handleCacGatewayRequest(
             return;
         }
         if (pathname === '/' && httpMethod !== 'POST') {
-            logRefused(deps, null, 404, 'not_found');
-            sendError(res, 404, 'not_found', 'Not found.');
+            refuseStructural(deps, res, null, 404, 'not_found', 'Not found.');
             return;
         }
 
@@ -769,8 +778,7 @@ export async function handleCacGatewayRequest(
             parsed = undefined;
         }
         if (!isRecord(parsed)) {
-            logRefused(deps, null, 400, 'invalid_request');
-            sendError(res, 400, 'invalid_request', 'Invalid request.');
+            refuseStructural(deps, res, null, 400, 'invalid_request', 'Invalid request.');
             return;
         }
         const method = typeof parsed.method === 'string' ? parsed.method : null;

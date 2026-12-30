@@ -116,6 +116,40 @@ export type HttpProxyGateOutcome =
     | { ok: false; code: 'permission-denied' }
     | { ok: false; code: 'resource-exhausted' };
 
+export type HttpProxyGateRejection = Extract<HttpProxyGateOutcome, { ok: false }>;
+
+const GATE_REJECTION_STATUSES: Record<HttpProxyGateRejectionCode, number> = {
+    unauthenticated: 401,
+    'permission-denied': 403,
+    'resource-exhausted': 429,
+};
+
+/** The HTTP status every proxy sends for a gate rejection code. */
+export function gateRejectionStatus(code: HttpProxyGateRejectionCode): number {
+    return GATE_REJECTION_STATUSES[code];
+}
+
+/**
+ * The shared gate-rejection log fields (ENC-1327): status, gateCode,
+ * reason (the unauthenticated reason, else the gate code), and
+ * authErrorCode only when present. Bounded enum/code values only;
+ * never token material. Call-site extras come first.
+ */
+export function gateRejectionLogFields(
+    gate: HttpProxyGateRejection,
+    extra?: Record<string, unknown>,
+): Record<string, unknown> {
+    return {
+        ...(extra ?? {}),
+        status: gateRejectionStatus(gate.code),
+        gateCode: gate.code,
+        reason: gate.code === 'unauthenticated' ? gate.reason : gate.code,
+        ...(gate.code === 'unauthenticated' && gate.authErrorCode
+            ? { authErrorCode: gate.authErrorCode }
+            : {}),
+    };
+}
+
 export interface HttpProxyGateDeps {
     authorization: string | string[] | undefined;
     verifyIdToken: (idToken: string) => Promise<{ uid: string }>;

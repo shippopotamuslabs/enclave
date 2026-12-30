@@ -1,5 +1,4 @@
 import { expect } from 'chai';
-import { logger } from 'firebase-functions';
 import { EventEmitter } from 'node:events';
 import 'mocha';
 import { InMemoryCallableRateLimiter } from '../security/callableGuard';
@@ -32,6 +31,7 @@ import {
     normalizeOpenRouterLiveModels,
     ProvidedLiveModelResolver,
 } from './providedLiveCatalog';
+import { captureWarnLogs } from './inferenceTestFakes';
 import { createDefaultUpstreamKeyResolver, KeyNotProvisionedError } from './upstreamKeyResolver';
 import { InMemoryUserKeySecretStore } from './userKeyStore';
 
@@ -356,15 +356,7 @@ describe('inferenceProxy (ENC-740)', () => {
         });
 
         it('logs gate rejection reason and authErrorCode on 401 (ENC-1327)', async () => {
-            const logged: Array<{ msg: unknown; meta: Record<string, unknown> }> = [];
-            const origWarn = logger.warn;
-            (logger as { warn: typeof logger.warn }).warn = ((
-                msg: unknown,
-                meta: Record<string, unknown>,
-            ) => {
-                logged.push({ msg, meta });
-            }) as typeof logger.warn;
-            try {
+            const logged = await captureWarnLogs(async () => {
                 const missing = makeDeps();
                 const missingRes = await run(makeRequest({ headers: {} }), missing.deps);
                 expect(missingRes.statusCode).to.equal(401);
@@ -378,9 +370,7 @@ describe('inferenceProxy (ENC-740)', () => {
                     revoked.deps,
                 );
                 expect(revokedRes.statusCode).to.equal(401);
-            } finally {
-                (logger as { warn: typeof logger.warn }).warn = origWarn;
-            }
+            });
             const gateLogs = logged.filter((entry) => entry.msg === 'inference proxy: gate rejected');
             expect(gateLogs).to.have.lengthOf(2);
             expect(gateLogs[0]!.meta).to.deep.equal({
@@ -620,24 +610,6 @@ describe('inferenceProxy (ENC-740)', () => {
             expect(usageEvents).to.have.lengthOf(0);
             res.expectNoRawKey();
         });
-
-        async function captureWarnLogs<T>(
-            fn: (logged: Array<{ msg: unknown; meta: Record<string, unknown> }>) => Promise<T>,
-        ): Promise<T> {
-            const logged: Array<{ msg: unknown; meta: Record<string, unknown> }> = [];
-            const origWarn = logger.warn;
-            (logger as { warn: typeof logger.warn }).warn = ((
-                msg: unknown,
-                meta: Record<string, unknown>,
-            ) => {
-                logged.push({ msg, meta });
-            }) as typeof logger.warn;
-            try {
-                return await fn(logged);
-            } finally {
-                (logger as { warn: typeof logger.warn }).warn = origWarn;
-            }
-        }
 
         it('maps upstream 404 to provided_model_not_found and logs bounded redacted body excerpt with providerRouting (ENC-1145)', async () => {
             await captureWarnLogs(async (logged) => {

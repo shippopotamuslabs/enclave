@@ -1,7 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { expect } from 'chai';
 import { EventEmitter } from 'node:events';
-import { logger } from 'firebase-functions';
 import 'mocha';
 import {
     FAL_MODEL_CATALOG_RATE_LIMIT,
@@ -9,6 +8,7 @@ import {
     InMemoryCallableRateLimiter,
 } from '../security/callableGuard';
 import { createFakeKmsEnvelopeClient, InMemoryByokVaultStore } from './byokTestFakes';
+import { captureWarnLogs } from './inferenceTestFakes';
 import { handleByokCredentialEnroll } from './byokVault';
 import {
     deriveFalModelDescriptor,
@@ -888,25 +888,6 @@ describe('providedFalModelCatalog HTTP handler (ENC-1027)', () => {
         expect(unauthRes.statusCode).to.equal(401);
         expect(fetch.calls).to.have.lengthOf(0);
     });
-
-    async function captureWarnLogs(
-        fn: () => Promise<void>,
-    ): Promise<Array<{ msg: string; meta: Record<string, unknown> }>> {
-        const warnLogs: Array<{ msg: string; meta: Record<string, unknown> }> = [];
-        const origWarn = logger.warn;
-        (logger as { warn: typeof logger.warn }).warn = ((
-            msg: string,
-            meta: Record<string, unknown>,
-        ) => {
-            warnLogs.push({ msg, meta });
-        }) as typeof logger.warn;
-        try {
-            await fn();
-        } finally {
-            (logger as { warn: typeof logger.warn }).warn = origWarn;
-        }
-        return warnLogs;
-    }
 
     it('logs gate rejection reason and authErrorCode on 401 (ENC-1327)', async () => {
         const { deps } = await makeHarness(FAL_SERVER_KEY);
